@@ -1,11 +1,20 @@
 import { t } from "@lingui/core/macro";
+import { useState } from "react";
 import { create } from "zustand";
 
+import {
+  commands as dictationCommands,
+  events as dictationEvents,
+} from "@anlg/plugin-dictation";
 import { commands as shortcuts, events } from "@anlg/plugin-shortcut";
 import { commands as tray } from "@anlg/plugin-tray";
 import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
+import {
+  createKeyboardLayoutSwitcher,
+  parseKeyboardLayoutPresets,
+} from "./keyboard-layout";
 import { waitForDictationCleanup } from "./lifecycle";
 import { waitForPasteLastCleanup } from "./paste-last";
 import {
@@ -36,6 +45,9 @@ export const useDictationPresetStatus = create<{ error: string | null }>(
 let registration: Promise<void> = Promise.resolve();
 let trayUpdates: Promise<void> = Promise.resolve();
 let switching: Promise<void> = Promise.resolve();
+let keyboardWatch: Promise<void> = Promise.resolve();
+// A preset picked by hand wins over a keyboard layout switch still waiting.
+let cancelKeyboardSwitch = () => {};
 // The preset to switch to once the dictation or meeting in progress is done.
 let deferred: number | null = null;
 let releaseHold = () => {};
@@ -81,13 +93,9 @@ async function apply(preset: DictationPreset) {
   toast(presetLabel(preset));
 }
 
-/**
- * Switches dictation to the preset at `request`, or to the one after the
- * preset in use when `request` is null. During a dictation the switch waits
- * for it, and every dictation waiting to be transcribed, to finish; during a
- * meeting, for the meeting to end.
- */
-export function switchDictationPreset(request: number | null) {
+function queueSwitch(
+  pick: (presets: DictationPreset[], from: number) => number | null,
+) {
   switching = switching
     .then(async () => {
       const values = resolveConfigValues(
@@ -107,9 +115,9 @@ export function switchDictationPreset(request: number | null) {
           provider: values.current_stt_provider,
           model: values.current_stt_model,
         });
-      const index = request ?? (from + 1) % presets.length;
-      const preset = presets[index];
-      if (!preset) return;
+      const index = pick(presets, from);
+      const preset = index === null ? undefined : presets[index];
+      if (index === null || !preset) return;
       if (dictating() || meetingRecording()) {
         deferred = index;
         const label = presetLabel(preset);
@@ -129,6 +137,24 @@ export function switchDictationPreset(request: number | null) {
   return switching;
 }
 
+/**
+ * Switches dictation to the preset at `request`, or to the one after the
+ * preset in use when `request` is null. During a dictation the switch waits
+ * for it, and every dictation waiting to be transcribed, to finish; during a
+ * meeting, for the meeting to end.
+ */
+export function switchDictationPreset(request: number | null) {
+  return queueSwitch((presets, from) => request ?? (from + 1) % presets.length);
+}
+
+/** As `switchDictationPreset`, to the preset `id` unless it is in use. */
+export function switchToDictationPreset(id: string) {
+  return queueSwitch((presets, from) => {
+    const index = presets.findIndex((preset) => preset.id === id);
+    return index === -1 || index === from ? null : index;
+  });
+}
+
 export function DictationPresetLifecycle() {
   const settingsReady = useSettingsReady();
   const dictationEnabled = useConfigValue("dictation_enabled");
@@ -140,6 +166,7 @@ export function DictationPresetLifecycle() {
   return (
     <>
       <PresetRequests />
+      <KeyboardLayoutSwitch />
       <PresetTray />
       {shortcut && !released && (
         <PresetShortcut key={shortcut} shortcut={shortcut} />
@@ -153,7 +180,10 @@ function PresetRequests() {
     let disposed = false;
     let unlisten: (() => void) | undefined;
     void events.dictationPresetEvent
-      .listen(({ payload }) => void switchDictationPreset(payload.preset))
+      .listen(({ payload }) => {
+        cancelKeyboardSwitch();
+        void switchDictationPreset(payload.preset);
+      })
       .then((stop) => {
         if (disposed) stop();
         else unlisten = stop;
@@ -174,6 +204,85 @@ function PresetRequests() {
       deferred = null;
       releaseHold();
       releaseHold = () => {};
+    };
+  });
+  return null;
+}
+
+type KeyboardLayoutSwitcher = ReturnType<typeof createKeyboardLayoutSwitcher>;
+
+function KeyboardLayoutSwitch() {
+  const enabled = useConfigValue("dictation_preset_keyboard_switch");
+  const layouts = parseKeyboardLayoutPresets(
+    useConfigValue("dictation_preset_keyboard_layouts"),
+  );
+  const settings = { enabled, layouts };
+  const [switcher] = useState(() =>
+    createKeyboardLayoutSwitcher({
+      settings,
+      onSwitch: (id) => void switchToDictationPreset(id),
+    }),
+  );
+  useMountEffect(() => {
+    cancelKeyboardSwitch = switcher.manualChoice;
+    return () => {
+      cancelKeyboardSwitch = () => {};
+      switcher.dispose();
+    };
+  });
+  return (
+    <>
+      <KeyboardLayoutSettings
+        key={JSON.stringify(settings)}
+        settings={settings}
+        switcher={switcher}
+      />
+      {enabled && <KeyboardLayoutWatch switcher={switcher} />}
+    </>
+  );
+}
+
+function KeyboardLayoutSettings({
+  settings,
+  switcher,
+}: {
+  settings: { enabled: boolean; layouts: Record<string, string> };
+  switcher: KeyboardLayoutSwitcher;
+}) {
+  useMountEffect(() => switcher.configure(settings));
+  return null;
+}
+
+// Started and stopped in order, so a quick remount does not end watching.
+function watchKeyboardLayout(on: boolean) {
+  keyboardWatch = keyboardWatch
+    .then(async () => {
+      unwrap(await dictationCommands.watchKeyboardLayout(on));
+    })
+    .catch((error) => console.error("[dictation-preset] keyboard", error));
+}
+
+function KeyboardLayoutWatch({
+  switcher,
+}: {
+  switcher: KeyboardLayoutSwitcher;
+}) {
+  useMountEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void dictationEvents.keyboardLayoutEvent
+      .listen(({ payload }) => switcher.layoutChanged(payload.id))
+      .then((stop) => {
+        if (disposed) return stop();
+        unlisten = stop;
+        watchKeyboardLayout(true);
+      });
+    return () => {
+      disposed = true;
+      if (unlisten) {
+        unlisten();
+        watchKeyboardLayout(false);
+      }
     };
   });
   return null;

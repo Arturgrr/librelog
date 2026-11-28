@@ -329,12 +329,39 @@ async suggestDictationTerms(request: SuggestRequest) : Promise<string[]> {
  */
 async keptDictationText(start: FieldText, now: FieldText) : Promise<string | null> {
     return await TAURI_INVOKE("plugin:dictation|kept_dictation_text", { start, now });
+},
+/**
+ * The keyboard layouts this computer has, and the one in use.
+ */
+async keyboardLayouts() : Promise<Result<KeyboardLayouts, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|keyboard_layouts") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Starts or stops reporting the layout in use as `KeyboardLayoutEvent`s.
+ */
+async watchKeyboardLayout(on: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|watch_keyboard_layout", { on }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
 /** user-defined events **/
 
 
+export const events = __makeEvents__<{
+keyboardLayoutEvent: KeyboardLayoutEvent
+}>({
+keyboardLayoutEvent: "plugin:dictation:keyboard-layout-event"
+})
 
 /** user-defined constants **/
 
@@ -570,6 +597,25 @@ export type InsertMode =
  * did then.
  */
 { type: "replaceSelection"; fingerprint: string }
+/**
+ * One keyboard layout the user can switch to.
+ */
+export type KeyboardLayout = { 
+/**
+ * Stable across restarts: `com.apple.keylayout.Brazilian-ABNT2`,
+ * `04160416`, `br(abnt2)`.
+ */
+id: string; name: string }
+/**
+ * The layout in use, once when watching starts and then on every change.
+ */
+export type KeyboardLayoutEvent = { id: string }
+export type KeyboardLayoutSupport = "supported" | 
+/**
+ * A Wayland desktop other than KDE Plasma: no protocol names the layout.
+ */
+"wayland" | "unavailable"
+export type KeyboardLayouts = { support: KeyboardLayoutSupport; layouts: KeyboardLayout[]; current: string | null }
 /**
  * Where the meter reads its level from.
  */
@@ -886,7 +932,6 @@ dictionary: string[];
  * Names seen in this dictation's context, used only to spell a suggestion as it was seen.
  */
 seen: string[] }
-export type TAURI_CHANNEL<TSend> = null
 /**
  * The application that has focus: its display name, and its bundle
  * identifier (macOS), executable (Windows, Linux) when known.

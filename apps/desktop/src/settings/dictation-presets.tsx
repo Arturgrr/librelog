@@ -1,8 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 
+import { commands as dictationCommands } from "@anlg/plugin-dictation";
 import { commands as shortcutCommands } from "@anlg/plugin-shortcut";
 import { Plus, X } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
@@ -26,10 +27,12 @@ import {
 
 import { useAnnotateShortcuts } from "~/annotate/system";
 import { useCaptureShortcuts } from "~/capture/system";
+import { parseKeyboardLayoutPresets } from "~/dictation/keyboard-layout";
 import { useDictationPresetStatus } from "~/dictation/preset-switch";
 import {
   type DictationPreset,
   parseDictationPresets,
+  presetLabel,
 } from "~/dictation/presets";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { providerDisplayName } from "~/settings/ai/shared/provider-labels";
@@ -41,7 +44,7 @@ import {
   getBaseLanguageDisplayName,
 } from "~/settings/general/language";
 import { setSettingValue } from "~/settings/queries";
-import { SettingRow } from "~/settings/setting-row";
+import { SettingRow, SettingSwitchRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
 
 const MAX_PRESETS = 6;
@@ -96,6 +99,7 @@ export function DictationPresetSettings() {
       </div>
       <PresetList presets={presets} />
       {presets.length >= 2 && <PresetShortcutSetting />}
+      {presets.length >= 2 && <KeyboardLayoutSetting presets={presets} />}
     </div>
   );
 }
@@ -357,6 +361,136 @@ function PresetShortcutSetting() {
       {error && (
         <p role="alert" className="text-destructive text-sm">
           {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const NO_PRESET = "none";
+
+function KeyboardLayoutSetting({ presets }: { presets: DictationPreset[] }) {
+  const { t } = useLingui();
+  const enabled = useConfigValue("dictation_preset_keyboard_switch");
+  const links = parseKeyboardLayoutPresets(
+    useConfigValue("dictation_preset_keyboard_layouts"),
+  );
+  const layouts = useQuery({
+    queryKey: ["keyboard-layouts"],
+    enabled,
+    queryFn: async () => {
+      const result = await dictationCommands.keyboardLayouts();
+      if (result.status === "error") throw new Error(result.error);
+      return result.data;
+    },
+    refetchOnWindowFocus: true,
+  });
+  const toggle = useMutation({
+    mutationFn: (on: boolean) =>
+      setSettingValue("dictation_preset_keyboard_switch", on),
+  });
+  const link = useMutation({
+    mutationFn: ({ layout, preset }: { layout: string; preset: string }) => {
+      const next = { ...links };
+      if (preset === NO_PRESET) delete next[layout];
+      else next[layout] = preset;
+      return setSettingValue(
+        "dictation_preset_keyboard_layouts",
+        JSON.stringify(next),
+      );
+    },
+  });
+  const listed = layouts.data?.layouts ?? [];
+  // A linked layout stays listed after it is removed from the system.
+  const shown = [
+    ...listed,
+    ...Object.keys(links)
+      .filter((id) => !listed.some((layout) => layout.id === id))
+      .map((id) => ({ id, name: id })),
+  ];
+  const support = layouts.data?.support;
+  const error = toggle.error?.message ?? link.error?.message;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <SettingSwitchRow
+        title={<Trans>Switch with keyboard layout</Trans>}
+        description={
+          <Trans>
+            Changing the keyboard layout switches dictation to the preset you
+            link to it. During a dictation or a meeting, the switch waits until
+            it ends.
+          </Trans>
+        }
+        checked={enabled}
+        disabled={toggle.isPending}
+        onChange={(on) => toggle.mutate(on)}
+      />
+      {enabled && support === "wayland" && (
+        <p className="text-muted-foreground text-xs">
+          <Trans>
+            This desktop does not tell apps which keyboard layout is in use.
+            Switching with the layout works on X11 sessions and on KDE Plasma.
+          </Trans>
+        </p>
+      )}
+      {enabled && (support === "unavailable" || layouts.isError) && (
+        <p className="text-muted-foreground text-xs">
+          <Trans>
+            Librelog cannot read the keyboard layout on this computer.
+          </Trans>
+        </p>
+      )}
+      {enabled && support === "supported" && (
+        <div className="flex flex-col gap-2">
+          {shown.map((layout) => {
+            const linked = links[layout.id];
+            const preset = presets.some(({ id }) => id === linked)
+              ? linked
+              : NO_PRESET;
+            const name = layout.name;
+            return (
+              <div key={layout.id} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-sm">
+                  {name}
+                  {layouts.data?.current === layout.id && (
+                    <span className="text-muted-foreground ml-2 text-xs">
+                      <Trans>In use</Trans>
+                    </span>
+                  )}
+                </span>
+                <Select
+                  value={preset}
+                  disabled={link.isPending}
+                  onValueChange={(value) =>
+                    link.mutate({ layout: layout.id, preset: value })
+                  }
+                >
+                  <SelectTrigger
+                    className="h-8 w-56"
+                    aria-label={t`Preset for ${name}`}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_PRESET}>
+                      <Trans>Do not switch</Trans>
+                    </SelectItem>
+                    {presets.map((option) => (
+                      <SelectItem key={option.id} value={option.id}>
+                        {presetLabel(option)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-destructive text-sm">
+          {localizeExternalMessage(error)}
         </p>
       )}
     </div>

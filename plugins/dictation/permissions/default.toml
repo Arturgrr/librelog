@@ -36,4 +36,6 @@ permissions = [
   "allow-record-dictation-terms",
   "allow-suggest-dictation-terms",
   "allow-kept-dictation-text",
+  "allow-keyboard-layouts",
+  "allow-watch-keyboard-layout",
 ]

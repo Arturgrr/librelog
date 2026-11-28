@@ -39,6 +39,8 @@ Default permissions for the plugin
 - `allow-record-dictation-terms`
 - `allow-suggest-dictation-terms`
 - `allow-kept-dictation-text`
+- `allow-keyboard-layouts`
+- `allow-watch-keyboard-layout`
 
 ## Permission Table
 
@@ -546,6 +548,32 @@ Denies the kept_dictation_text command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-keyboard-layouts`
+
+</td>
+<td>
+
+Enables the keyboard_layouts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-keyboard-layouts`
+
+</td>
+<td>
+
+Denies the keyboard_layouts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-may-read-dictation-for-fitting`
 
 </td>
@@ -955,6 +983,32 @@ Enables the suggest_dictation_terms command without any pre-configured scope.
 <td>
 
 Denies the suggest_dictation_terms command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-watch-keyboard-layout`
+
+</td>
+<td>
+
+Enables the watch_keyboard_layout command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-watch-keyboard-layout`
+
+</td>
+<td>
+
+Denies the watch_keyboard_layout command without any pre-configured scope.
 
 </td>
 </tr>

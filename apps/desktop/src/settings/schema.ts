@@ -109,6 +109,17 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "preset_active"],
     default: "" as string,
   },
+  dictation_preset_keyboard_switch: {
+    type: "boolean",
+    path: ["dictation", "preset_keyboard_switch"],
+    default: false as boolean,
+  },
+  // JSON `{ [keyboard layout id]: preset id }`.
+  dictation_preset_keyboard_layouts: {
+    type: "string",
+    path: ["dictation", "preset_keyboard_layouts"],
+    default: "{}" as string,
+  },
   dictation_keep_on_clipboard: {
     type: "boolean",
     path: ["dictation", "keep_on_clipboard"],

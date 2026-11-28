@@ -523,6 +523,18 @@
           "markdownDescription": "Denies the kept_dictation_text command without any pre-configured scope."
         },
         {
+          "description": "Enables the keyboard_layouts command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-keyboard-layouts",
+          "markdownDescription": "Enables the keyboard_layouts command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the keyboard_layouts command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-keyboard-layouts",
+          "markdownDescription": "Denies the keyboard_layouts command without any pre-configured scope."
+        },
+        {
           "description": "Enables the may_read_dictation_for_fitting command without any pre-configured scope.",
           "type": "string",
           "const": "allow-may-read-dictation-for-fitting",

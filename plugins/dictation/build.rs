@@ -34,6 +34,8 @@ const COMMANDS: &[&str] = &[
     "record_dictation_terms",
     "suggest_dictation_terms",
     "kept_dictation_text",
+    "keyboard_layouts",
+    "watch_keyboard_layout",
 ];
 
 fn main() {

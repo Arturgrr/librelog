@@ -6,6 +6,7 @@ mod ext;
 mod handler;
 mod history;
 mod insertion;
+mod keyboard_layout;
 #[cfg(target_os = "linux")]
 mod kwin;
 mod level;
@@ -21,6 +22,9 @@ mod warm;
 pub use error::*;
 pub use events::*;
 pub use ext::*;
+pub use keyboard_layout::{
+    KeyboardLayout, KeyboardLayoutEvent, KeyboardLayoutSupport, KeyboardLayouts,
+};
 
 use handler::Handler;
 use recorder::Recorder;
@@ -67,7 +71,10 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::record_dictation_terms,
             commands::suggest_dictation_terms,
             commands::kept_dictation_text,
+            keyboard_layout::keyboard_layouts::<tauri::Wry>,
+            keyboard_layout::watch_keyboard_layout::<tauri::Wry>,
         ])
+        .events(tauri_specta::collect_events![KeyboardLayoutEvent])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
 
@@ -77,7 +84,9 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::new(PLUGIN_NAME)
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app, _api| {
+            specta_builder.mount_events(app);
             app.manage(Handler::new(app.clone()));
+            app.manage(keyboard_layout::Watching::default());
             app.manage(Recorder::new());
             match app.path().app_data_dir() {
                 Ok(directory) => {

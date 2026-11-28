@@ -158,6 +158,20 @@ To copy an earlier one, open **Copy recent dictation** in the menu bar or notifi
 
 Turn on **Keep last dictation on the clipboard** to leave each dictation's text on the clipboard after it is inserted, or after the insertion fails, so you can paste it anywhere with ⌘V or Control + V. It replaces what was on the clipboard.
 
+## Dictation presets
+
+A preset pairs a spoken language with a speech model. Add presets under **Dictation presets** in **Settings → Dictation**, then switch between them with the **Switch preset shortcut** or from the menu bar or notification area icon's menu. A switch you ask for during a dictation waits until it, and every dictation waiting to be transcribed, is done; during a meeting, until the meeting ends. A preset's speech model is also the one meetings use.
+
+### Switch with keyboard layout
+
+With two presets or more, turn on **Switch with keyboard layout** and link each keyboard layout to a preset, for example **Portuguese (Brazil)** to Portuguese and **U.S.** to English. When you change the layout, dictation switches to its preset, with the same wait during a dictation or a meeting. It is off by default, and a layout set to **Do not switch** leaves the preset as it is.
+
+- Cycling through several layouts switches only to the one you stop on, a third of a second later.
+- The layout in use when Librelog starts switches nothing; turning the setting on, or changing the preset linked to the layout in use, switches right away.
+- Picking a preset with the shortcut or the menu cancels a switch still waiting.
+- On Windows the layout is the one of the window you type in; focusing a Librelog window is not a change.
+- On Linux it works on X11 sessions and on KDE Plasma under Wayland. Other Wayland desktops, such as GNOME, do not tell apps which layout is in use, so Settings says it is unavailable there.
+
 ## While dictating
 
 Choose what happens to other audio while you record a dictation in **Settings → Dictation → While dictating**:
