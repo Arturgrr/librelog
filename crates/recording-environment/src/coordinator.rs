@@ -9,6 +9,8 @@ use std::panic::AssertUnwindSafe;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
+use crate::route::OutputRoute;
+
 pub(crate) type Callback = Box<dyn FnOnce() + Send>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -61,6 +63,7 @@ impl Effect {
 pub(crate) trait Environment {
     type Held;
     fn hold(&mut self, effect: Effect) -> Self::Held;
+    fn output_route(&mut self) -> OutputRoute;
 }
 
 pub(crate) enum Command {
@@ -70,6 +73,9 @@ pub(crate) enum Command {
         /// Holds the effects back this long, unless other audio is still
         /// quiet from an earlier session.
         delay: Duration,
+        /// Drops the effects that quiet other audio while the default output
+        /// is headphones.
+        speakers_only: bool,
     },
     End {
         session: u64,
@@ -153,9 +159,20 @@ impl<E: Environment> Worker<E> {
         match command {
             Command::Begin {
                 session,
-                effects,
+                mut effects,
                 delay,
+                speakers_only,
             } => {
+                // Read here, once per session, so the capture never waits on
+                // the audio server.
+                if speakers_only && effects.iter().any(|effect| effect.kind().quiets_audio()) {
+                    let environment = &mut self.environment;
+                    let route =
+                        contained("reading the output route", || environment.output_route());
+                    if route == Some(OutputRoute::Headphones) {
+                        effects.retain(|effect| !effect.kind().quiets_audio());
+                    }
+                }
                 // Waiting while an earlier session still keeps other audio
                 // down would let it come back in between: back-to-back
                 // captures take it over at once instead.
@@ -302,6 +319,7 @@ mod tests {
     struct Observer {
         events: Sender<Event>,
         panics_on: Option<Effect>,
+        route: OutputRoute,
     }
 
     impl Environment for Observer {
@@ -314,6 +332,10 @@ mod tests {
             }
             let _ = self.events.send(Event::Held(effect));
             Observed(effect.kind(), self.events.clone())
+        }
+
+        fn output_route(&mut self) -> OutputRoute {
+            self.route
         }
     }
 
@@ -330,10 +352,19 @@ mod tests {
         }
 
         fn panicking_once_on(grace: Duration, panics_on: Option<Effect>) -> Self {
+            Self::with(grace, panics_on, OutputRoute::Speakers)
+        }
+
+        fn on_route(route: OutputRoute) -> Self {
+            Self::with(Duration::ZERO, None, route)
+        }
+
+        fn with(grace: Duration, panics_on: Option<Effect>, route: OutputRoute) -> Self {
             let (events_sender, events) = mpsc::channel();
             let observer = Observer {
                 events: events_sender.clone(),
                 panics_on,
+                route,
             };
             Self {
                 commands: spawn(grace, move || observer).unwrap(),
@@ -348,12 +379,21 @@ mod tests {
         }
 
         fn begin_after(&mut self, effects: &[Effect], delay: Duration) -> u64 {
+            self.send_begin(effects, delay, false)
+        }
+
+        fn begin_speakers_only(&mut self, effects: &[Effect]) -> u64 {
+            self.send_begin(effects, Duration::ZERO, true)
+        }
+
+        fn send_begin(&mut self, effects: &[Effect], delay: Duration, speakers_only: bool) -> u64 {
             self.next += 1;
             self.commands
                 .send(Command::Begin {
                     session: self.next,
                     effects: effects.to_vec(),
                     delay,
+                    speakers_only,
                 })
                 .unwrap();
             self.next
@@ -398,6 +438,25 @@ mod tests {
     use Event::{Held, Restored, Then};
 
     const DUCK: Effect = Effect::Duck { volume: 0.2 };
+
+    #[test]
+    fn speakers_only_leaves_audio_alone_on_headphones_but_still_keeps_the_computer_awake() {
+        let mut headphones = Harness::on_route(OutputRoute::Headphones);
+        let session = headphones.begin_speakers_only(&[Effect::Mute, Effect::Sleep]);
+        assert_eq!(headphones.settled(), [Held(Effect::Sleep)]);
+        headphones.end(session);
+        let session = headphones.begin(&[Effect::Mute]);
+        assert_eq!(
+            headphones.settled(),
+            [Restored(Kind::Sleep), Held(Effect::Mute)]
+        );
+        headphones.end(session);
+
+        // An output that can't be classified counts as speakers.
+        let mut unknown = Harness::on_route(OutputRoute::Unknown);
+        unknown.begin_speakers_only(&[DUCK]);
+        assert_eq!(unknown.settled(), [Held(DUCK)]);
+    }
 
     #[test]
     fn an_overlapping_session_never_captures_the_lowered_output_as_original() {

@@ -16,6 +16,7 @@
 //!     Config {
 //!         behavior: AudioBehavior::Duck { volume: 0.2 },
 //!         prevent_sleep: true,
+//!         speakers_only: false,
 //!     },
 //!     Duration::from_millis(400),
 //! );
@@ -48,6 +49,7 @@ mod mute;
 mod native;
 mod ramp;
 mod records;
+mod route;
 
 #[cfg(any(all(target_os = "macos", feature = "macos-private-api"), test))]
 mod browser;
@@ -96,6 +98,11 @@ pub struct Config {
     pub behavior: AudioBehavior,
     /// Keeps the computer from idle sleep while the session lasts.
     pub prevent_sleep: bool,
+    /// Leaves other audio alone while the default output is headphones,
+    /// which the microphone cannot hear. Read once as the session begins;
+    /// an output that can't be classified counts as speakers.
+    #[serde(default)]
+    pub speakers_only: bool,
 }
 
 impl Config {
@@ -173,6 +180,7 @@ pub fn begin(config: Config, delay: Duration) -> Session {
             session: id,
             effects,
             delay,
+            speakers_only: config.speakers_only,
         })
         .is_err()
     {
@@ -299,6 +307,7 @@ mod tests {
             Config {
                 behavior: AudioBehavior::PauseMedia { browsers: true },
                 prevent_sleep: true,
+                speakers_only: false,
             }
         );
         let config: Config = serde_json::from_str(

@@ -148,6 +148,14 @@ Choose what happens to other audio while you record a dictation in **Settings �
 
 Librelog makes the change as recording starts, right after the start sound, and undoes it when recording ends; **Mute** and **Lower audio** act on the default output device. The stop sound plays once your audio is back. Dictations that follow each other closely keep it quiet in between, so the next one's start sound may be quiet or silent. If Librelog quits unexpectedly while your sound is muted or lowered, it restores it the next time it starts, unless you changed it meanwhile. Nothing changes while Librelog records a meeting, so you never silence a call.
 
+Turn on **Only when using speakers** to leave other audio alone while you listen on headphones, since the microphone can't hear them. It is off by default. Librelog checks the default output once as each dictation starts:
+
+- On macOS, Bluetooth devices and the built-in headphone jack count as headphones. USB, Thunderbolt, AirPlay, HDMI and display outputs count as speakers, because a USB headset can't be told from a USB interface driving speakers.
+- On Linux, a sink whose active port or form factor names headphones or a headset, and a Bluetooth sink that doesn't say it is a speaker, count as headphones, read through `pactl`, or `wpctl` where `pactl` is missing. With only `wpctl`, a headphone jack counts as speakers.
+- On Windows, an output that Windows reports as headphones, a headset or a handset counts as headphones.
+
+An output Librelog can't identify counts as speakers, so the change still applies. The computer is kept awake either way.
+
 What **Pause media** reaches depends on the platform:
 
 - On macOS it pauses Music, Spotify and VLC, but only those you allow Librelog to control. Choosing **Pause media**, or clicking **Allow…** under **Media player access**, asks macOS for each of them that is running, so open a player first. A dictation never asks: it leaves a player you haven't allowed playing. To change your answer, open **System Settings → Privacy & Security → Automation**. **Also pause the browser** pauses a browser tab that is playing sound, and needs System Audio Recording permission. Librelog from the App Store cannot pause other apps, so it offers only **Mute** and **Lower audio**.

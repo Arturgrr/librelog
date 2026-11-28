@@ -132,6 +132,13 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "audio_pause_browser"],
     default: false as boolean,
   },
+  // Off by default, as before it existed: some outputs can't be told apart,
+  // and one taken for headphones would leave other audio playing.
+  dictation_audio_speakers_only: {
+    type: "boolean",
+    path: ["dictation", "audio_speakers_only"],
+    default: false as boolean,
+  },
   // "top" | "bottom" | "hidden" | "notch" (macOS); see
   // `normalizeHudPosition`.
   dictation_hud_position: {

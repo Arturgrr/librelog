@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use crate::coordinator::{Effect, Environment};
+use crate::route::OutputRoute;
 use crate::{mute, ramp, records};
 
 #[cfg(target_os = "linux")]
@@ -79,6 +80,12 @@ impl Environment for Native {
                 }
             },
         }
+    }
+
+    fn output_route(&mut self) -> OutputRoute {
+        let route = platform::default_output_route();
+        tracing::debug!(?route, "default output route");
+        route
     }
 }
 

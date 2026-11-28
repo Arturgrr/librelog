@@ -379,7 +379,13 @@ export type Config = { behavior: AudioBehavior;
 /**
  * Keeps the computer from idle sleep while the session lasts.
  */
-preventSleep: boolean }
+preventSleep: boolean; 
+/**
+ * Leaves other audio alone while the default output is headphones,
+ * which the microphone cannot hear. Read once as the session begins;
+ * an output that can't be classified counts as speakers.
+ */
+speakersOnly?: boolean }
 export type ContextAccess = { type: "allowed" } | { type: "denied"; reason: DenyReason }
 /**
  * What the person keeps out of dictation context.

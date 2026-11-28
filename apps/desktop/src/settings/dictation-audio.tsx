@@ -47,6 +47,8 @@ export function DictationAudioSettings() {
   const setDuckVolume = useSetSettingValue("dictation_audio_duck_volume");
   const pauseBrowser = useConfigValue("dictation_audio_pause_browser");
   const setPauseBrowser = useSetSettingValue("dictation_audio_pause_browser");
+  const speakersOnly = useConfigValue("dictation_audio_speakers_only");
+  const setSpeakersOnly = useSetSettingValue("dictation_audio_speakers_only");
   // Windows and Linux report browser tabs like any other player, and need no
   // consent to pause one. On macOS, the browser pause relies on private APIs
   // the App Store build leaves out, and players need Automation consent,
@@ -218,6 +220,20 @@ export function DictationAudioSettings() {
           }
           checked={pauseBrowser}
           onChange={setPauseBrowser}
+        />
+      )}
+      {behavior !== "nothing" && (
+        <SettingSwitchRow
+          title={<Trans>Only when using speakers</Trans>}
+          description={
+            <Trans>
+              Leaves other audio alone while you listen on headphones, wired or
+              Bluetooth, since the microphone can't hear them. An output
+              Librelog can't identify counts as speakers.
+            </Trans>
+          }
+          checked={speakersOnly}
+          onChange={setSpeakersOnly}
         />
       )}
     </div>

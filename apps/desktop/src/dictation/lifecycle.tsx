@@ -248,6 +248,7 @@ function ActiveDictation() {
     behavior: useConfigValue("dictation_audio_behavior"),
     duckVolume: useConfigValue("dictation_audio_duck_volume"),
     pauseBrowser: useConfigValue("dictation_audio_pause_browser"),
+    speakersOnly: useConfigValue("dictation_audio_speakers_only"),
   };
   const meetingActive = useListener(
     (state) => state.live.status !== "inactive" || state.live.loading,

@@ -10,6 +10,7 @@ use zbus::Connection;
 use zbus::zvariant::{OwnedFd, OwnedValue};
 
 use crate::media::{self, Players};
+use crate::route::{self, OutputRoute};
 use crate::{mute, ramp, records};
 
 const MPRIS_PREFIX: &str = "org.mpris.MediaPlayer2.";
@@ -134,6 +135,23 @@ impl ramp::Volume for Sink {
     fn id(&self) -> String {
         Sink::id(self)
     }
+}
+
+/// The default sink's route through `pactl`, else `wpctl`.
+pub(crate) fn default_output_route() -> OutputRoute {
+    let listed = run("pactl", &["get-default-sink"]).and_then(|default| {
+        let sinks = run("pactl", &["-f", "json", "list", "sinks"])?;
+        let sinks: Vec<route::Sink> = serde_json::from_str(&sinks)
+            .inspect_err(|error| tracing::debug!(%error, "could not read pactl's sinks"))
+            .ok()?;
+        Some(route::classify_sink(default.trim(), &sinks))
+    });
+    listed
+        .or_else(|| {
+            run("wpctl", &["inspect", WPCTL_SINK])
+                .map(|output| route::classify_wpctl_inspect(&output))
+        })
+        .unwrap_or(OutputRoute::Unknown)
 }
 
 fn run(program: &str, args: &[&str]) -> Option<String> {

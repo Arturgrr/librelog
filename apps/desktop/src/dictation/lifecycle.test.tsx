@@ -1495,6 +1495,7 @@ describe("dictation access and lifecycle", () => {
     expect(environment.config).toEqual({
       behavior: { type: "mute" },
       preventSleep: true,
+      speakersOnly: false,
     });
     expect(environment.delayMs).toBeGreaterThan(0);
     mocks.stopRecording.mockResolvedValueOnce({

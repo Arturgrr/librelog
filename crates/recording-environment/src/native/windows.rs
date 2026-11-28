@@ -13,11 +13,13 @@ use windows::Media::Control::{
 };
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::Media::Audio::PKEY_AudioEndpoint_FormFactor;
 use windows::Win32::Media::Audio::{
     IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eMultimedia, eRender,
 };
+use windows::Win32::System::Com::StructuredStorage::PropVariantToUInt32;
 use windows::Win32::System::Com::{
-    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
+    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, STGM_READ,
 };
 use windows::Win32::System::Power::{
     PowerClearRequest, PowerCreateRequest, PowerRequestSystemRequired, PowerSetRequest,
@@ -28,6 +30,7 @@ use windows::Win32::System::Threading::{
 use windows::core::{HSTRING, PWSTR};
 
 use crate::media::{self, Players};
+use crate::route::{self, OutputRoute};
 use crate::{mute, ramp, records};
 
 /// The worker and each ramp use COM from their own thread. The apartment
@@ -78,6 +81,26 @@ impl Endpoint {
         // SAFETY: A plain query of a device by ID.
         Self::open(|enumerator| unsafe { enumerator.GetDevice(&HSTRING::from(id)) })
     }
+}
+
+/// The default render endpoint's route, from its form factor.
+pub(crate) fn default_output_route() -> OutputRoute {
+    let form_factor = (|| -> windows::core::Result<u32> {
+        // SAFETY: COM is initialized on this thread; every call is checked,
+        // and the property variant is read before it drops.
+        unsafe {
+            let enumerator: IMMDeviceEnumerator =
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let device = enumerator.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
+            let value = device
+                .OpenPropertyStore(STGM_READ)?
+                .GetValue(&PKEY_AudioEndpoint_FormFactor)?;
+            PropVariantToUInt32(&value)
+        }
+    })();
+    form_factor
+        .inspect_err(|error| tracing::debug!(%error, "could not read the output's form factor"))
+        .map_or(OutputRoute::Unknown, route::classify_form_factor)
 }
 
 pub(crate) fn mute_output() -> Option<Endpoint> {

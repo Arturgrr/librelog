@@ -991,6 +991,7 @@ mod tests {
                         config: anlg_recording_environment::Config {
                             behavior: anlg_recording_environment::AudioBehavior::Nothing,
                             prevent_sleep: false,
+                            speakers_only: false,
                         },
                         delay_ms: 0,
                     }),
