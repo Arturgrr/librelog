@@ -165,6 +165,26 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "cleanup_deadline_seconds"],
     default: 6 as number,
   },
+  // A spoken phrase ("rewrite this", "reescreva isto") makes the words after it
+  // an instruction the AI model applies to the words before it.
+  dictation_voice_prompt: {
+    type: "boolean",
+    path: ["dictation", "voice_prompt"],
+    default: false as boolean,
+  },
+  // Empty uses the phrases of the languages dictated in.
+  dictation_voice_prompt_phrase: {
+    type: "string",
+    path: ["dictation", "voice_prompt_phrase"],
+    default: "" as string,
+  },
+  // "literal" | "polished" | "casual" | "notes", applied without a model; see
+  // `dictationStyle`.
+  dictation_style: {
+    type: "string",
+    path: ["dictation", "style"],
+    default: "literal" as string,
+  },
   // A dictation over selected text is an instruction to edit it.
   dictation_voice_edit: {
     type: "boolean",

@@ -89,6 +89,25 @@ pub(super) fn accept_edit(selection: &str, reply: &str) -> Result<String, Refine
     Ok(format!("{lead}{text}{trail}"))
 }
 
+/// The rewritten text. The speaker asked for a change, so its length is theirs to decide; only an
+/// empty reply or one carrying the prompt's markup is refused.
+pub(super) fn accept_rewrite(reply: &str) -> Result<String, RefineReason> {
+    let reply = without_reasoning(reply).ok_or(RefineReason::Malformed)?;
+    let text = reply.trim();
+    if text.is_empty() {
+        return Err(RefineReason::EmptyReply);
+    }
+    let lower = text.to_lowercase();
+    if has_prompt_markup(text)
+        || ["<text>", "</text>", "<result>"]
+            .iter()
+            .any(|tag| lower.contains(tag))
+    {
+        return Err(RefineReason::Malformed);
+    }
+    Ok(text.to_owned())
+}
+
 /// The cleaned text, or why the raw transcript is typed instead: the model answered what it
 /// heard, dropped most of it, repeated the text before the caret, looped, or replied with
 /// markup. A self-correction resolved to what the speaker settled on (`<corrected/>`), personal

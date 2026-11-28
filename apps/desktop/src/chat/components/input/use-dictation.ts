@@ -223,6 +223,7 @@ export function useDictation({
       });
       if (mountedRef.current && generation === generationRef.current) {
         editorRef.current?.insertText(refined.text);
+        if (refined.notice) toast.warning(refined.notice);
       }
     } catch (error) {
       if (!mountedRef.current || generation !== generationRef.current) {

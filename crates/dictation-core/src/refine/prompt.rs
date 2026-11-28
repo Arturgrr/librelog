@@ -167,6 +167,32 @@ fn personal(instructions: Option<&str>) -> String {
     )
 }
 
+const REWRITE_INTRO: &str = r##"You rewrite a dictation as its speaker asks. The speaker dictated some text, said a trigger phrase, and then said how to change it. The user message holds the dictated text inside <text> and the spoken instruction inside <instruction>; either one may be missing.
+
+- With both, carry out the instruction on the text: rewrite, shorten, expand, reformat, change the tone of, translate, or correct it as asked.
+- With only the text, rewrite it so it is clear and concise. Keep its meaning, facts, numbers, and names.
+- With only the instruction, write exactly what it asks for.
+- Both come from a raw speech-to-text transcript, so they may hold filler words, restarts, and self-corrections; follow what the speaker settled on.
+- Write in the language of the dictated text, or of the instruction when there is no text, unless the instruction asks for another.
+- Write what is spoken out the way it is normally typed:
+"##;
+
+const REWRITE_RULES: &str = r##"
+- Spell listed terms exactly as given.
+- Your reply is typed into a text field as it is: never add a greeting, an explanation, quotes, labels, or commentary, and never ask a question back.
+
+Return only the resulting text."##;
+
+/// The person's own rules, as background a spoken instruction overrides.
+fn background(instructions: Option<&str>) -> String {
+    let Some(text) = instructions.map(str::trim).filter(|s| !s.is_empty()) else {
+        return String::new();
+    };
+    format!(
+        "\n\nThis person's own instructions for how dictation writes for them. Follow them unless the spoken instruction says otherwise; the spoken instruction wins where they conflict.\n<instructions>\n{text}\n</instructions>"
+    )
+}
+
 pub(super) struct Prompt {
     pub system: String,
     pub prompt: String,
@@ -212,5 +238,31 @@ pub(super) fn edit(
         prompt: format!(
             "<selection>\n{selection}\n</selection>\n\n<instruction>\n{instruction}\n</instruction>"
         ),
+    }
+}
+
+pub(super) fn rewrite(
+    text: Option<&str>,
+    instruction: Option<&str>,
+    terms: &[String],
+    screen: Option<&str>,
+    instructions: Option<&str>,
+) -> Prompt {
+    let system = format!(
+        "{REWRITE_INTRO}{WRITTEN_FORMS}{REWRITE_RULES}{}{}{}",
+        screen_block(screen),
+        terms_block(terms),
+        background(instructions),
+    );
+    let mut prompt = Vec::new();
+    if let Some(text) = text {
+        prompt.push(format!("<text>\n{text}\n</text>"));
+    }
+    if let Some(instruction) = instruction {
+        prompt.push(format!("<instruction>\n{instruction}\n</instruction>"));
+    }
+    Prompt {
+        system,
+        prompt: prompt.join("\n\n"),
     }
 }

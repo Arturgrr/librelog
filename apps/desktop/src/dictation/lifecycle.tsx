@@ -616,7 +616,7 @@ function ActiveDictation() {
       },
       refine: async (text, context, signal) => {
         try {
-          return await refineTranscript({
+          const refined = await refineTranscript({
             operationId: context.operationId,
             text,
             terms: await keywords(),
@@ -628,6 +628,8 @@ function ActiveDictation() {
             },
             signal,
           });
+          if (refined.notice && !disposed) toast.warning(refined.notice);
+          return refined;
         } catch (error) {
           if (error instanceof VoiceEditFailed) failedEdits.add(context);
           throw error;

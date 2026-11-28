@@ -1,7 +1,9 @@
 //! Cleanup of a finished dictation and editing a selection by voice, through the one model the
-//! person selected. The core decides whether a model call happens and what it says, and what of
-//! the reply may be typed; the caller only makes the call. There is never a second route: a
-//! failure types the raw words (cleanup) or nothing (an edit).
+//! person selected, and rewriting a dictation by a spoken instruction. The core decides whether a
+//! model call happens and what it says, and what of the reply may be typed; the caller only makes
+//! the call. There is never a second route: a failure types the raw words (cleanup), the words
+//! before the spoken instruction (a rewrite), or nothing (an edit). The dictation's style is
+//! applied last to whatever a dictation that edits nothing types.
 
 mod accept;
 mod prompt;
@@ -11,8 +13,10 @@ use serde::{Deserialize, Serialize};
 use crate::context::{ContextSnapshot, MAX_BEFORE_LENGTH};
 use crate::replace::{Replacement, apply_replacements};
 use crate::spoken::{SpokenRules, apply_spoken_rules};
+use crate::style::{StyleRules, apply_style};
 use crate::terms::{MAX_TERMS, rank_sources};
 use crate::text::{char_len, tail_chars};
+use crate::voice_prompt::{Instruction, VoicePrompt, instruction};
 
 /// Cleanup is a nicety: past this, the raw transcript is typed instead of waiting.
 pub const CLEANUP_DEADLINE_MS: u32 = 6_000;
@@ -61,8 +65,14 @@ pub struct RefineRequest {
     pub spoken: Option<SpokenRules>,
     /// How long cleanup waits for the model before typing the words as said; `None` keeps
     /// [`CLEANUP_DEADLINE_MS`]. An edit waits at least [`EDIT_DEADLINE_MS`], since it has no raw
-    /// words to fall back to.
+    /// words to fall back to. A rewrite by voice waits as long as cleanup.
     pub deadline_ms: Option<u32>,
+    /// Rewrite by voice, while the person has it on: a dictation that edits nothing and says its
+    /// phrase is rewritten as the words after the phrase ask, in place of cleanup.
+    pub voice_prompt: Option<VoicePrompt>,
+    /// How a dictation that edits nothing is written once its replacements, cleanup or rewrite
+    /// are done; `None` leaves it as it is.
+    pub style: Option<StyleRules>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -98,6 +108,13 @@ pub enum RefineOutcome {
     Edited { text: String },
     /// Type nothing; the selection stays as it was.
     EditFailed { reason: RefineReason },
+    /// Type `text`, the dictation rewritten as its spoken instruction asked.
+    Rewritten { text: String },
+    /// Type `text`, what was said before the rewrite's phrase (the whole dictation when nothing
+    /// was), since the rewrite could not be made.
+    RewriteFailed { text: String, reason: RefineReason },
+    /// The dictation was only the rewrite's phrase: there is nothing to rewrite, so type nothing.
+    NothingToRewrite,
     /// The operation was cancelled; type nothing.
     Cancelled,
     /// Nothing was said.
@@ -118,6 +135,7 @@ pub struct ModelCall {
 pub enum RefineKind {
     Cleanup,
     Edit,
+    Rewrite,
 }
 
 /// What the reply is checked against; passed back unchanged with the reply.
@@ -130,6 +148,7 @@ pub struct PendingRefinement {
     pub before: Option<String>,
     pub instructed: bool,
     pub replacements: Vec<Replacement>,
+    pub style: Option<StyleRules>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -158,6 +177,16 @@ pub enum ModelReply {
     Failed,
 }
 
+/// What a dictation that edits nothing types: `text` with the person's replacements, in their
+/// style.
+fn finish(text: &str, replacements: &[Replacement], style: Option<&StyleRules>) -> String {
+    let replaced = apply_replacements(text, replacements);
+    match style {
+        Some(style) => apply_style(&replaced, style),
+        None => replaced,
+    }
+}
+
 fn bounded(text: Option<&str>, limit: usize) -> Option<String> {
     text.map(str::trim)
         .filter(|text| !text.is_empty())
@@ -168,6 +197,35 @@ fn bounded(text: Option<&str>, limit: usize) -> Option<String> {
 /// whether the selected model is usable, and the bounds. Context belonging to another
 /// operation, or too old, is left out.
 pub fn prepare_refinement(request: RefineRequest) -> RefinePlan {
+    match plan(request) {
+        RefinePlan::Done { outcome } => RefinePlan::Done {
+            outcome: typed(outcome),
+        },
+        ask => ask,
+    }
+}
+
+/// What to type once the model call settled.
+pub fn resolve_refinement(pending: PendingRefinement, reply: ModelReply) -> RefineOutcome {
+    typed(resolve(pending, reply))
+}
+
+/// A dictation its style left without words (it was only hesitations) types nothing.
+fn typed(outcome: RefineOutcome) -> RefineOutcome {
+    match &outcome {
+        RefineOutcome::Cleaned { text }
+        | RefineOutcome::Raw { text, .. }
+        | RefineOutcome::Rewritten { text }
+        | RefineOutcome::RewriteFailed { text, .. }
+            if text.trim().is_empty() =>
+        {
+            RefineOutcome::Empty
+        }
+        _ => outcome,
+    }
+}
+
+fn plan(request: RefineRequest) -> RefinePlan {
     let done = |outcome| RefinePlan::Done { outcome };
     let selection = request.selection.as_deref().filter(|s| !s.is_empty());
     // An instruction to edit a selection is the model's to read as said.
@@ -180,15 +238,35 @@ pub fn prepare_refinement(request: RefineRequest) -> RefinePlan {
     if raw.is_empty() {
         return done(RefineOutcome::Empty);
     }
+    let style = request.style.as_ref().filter(|_| selection.is_none());
     let fallback = |reason| RefineOutcome::Raw {
-        text: apply_replacements(raw, &request.replacements),
+        text: finish(raw, &request.replacements, style),
         reason,
     };
     let edit_failed = |reason| RefineOutcome::EditFailed { reason };
+    let rewrite = request
+        .voice_prompt
+        .as_ref()
+        .filter(|_| selection.is_none())
+        .and_then(|voice| instruction(raw, voice));
+    let rewrite_failed = |instruction: &Instruction, reason| RefineOutcome::RewriteFailed {
+        text: finish(
+            instruction.text().unwrap_or(raw),
+            &request.replacements,
+            style,
+        ),
+        reason,
+    };
+    if rewrite == Some(Instruction::Nothing) {
+        return done(RefineOutcome::NothingToRewrite);
+    }
     let Some(policy) = request.policy else {
-        return done(match selection {
-            Some(_) => edit_failed(RefineReason::PolicyUnreadable),
-            None => fallback(RefineReason::PolicyUnreadable),
+        return done(match (selection, &rewrite) {
+            (Some(_), _) => edit_failed(RefineReason::PolicyUnreadable),
+            (None, Some(instruction)) => {
+                rewrite_failed(instruction, RefineReason::PolicyUnreadable)
+            }
+            (None, None) => fallback(RefineReason::PolicyUnreadable),
         });
     };
     let context = request
@@ -233,6 +311,43 @@ pub fn prepare_refinement(request: RefineRequest) -> RefinePlan {
                 before: None,
                 instructed: instructions.is_some(),
                 replacements: Vec::new(),
+                style: None,
+            },
+        };
+    }
+
+    let screen = context.as_ref().and_then(|c| c.screen.as_deref());
+    let deadline_ms = request.deadline_ms.map_or(CLEANUP_DEADLINE_MS, |chosen| {
+        chosen.clamp(MIN_CLEANUP_DEADLINE_MS, MAX_CLEANUP_DEADLINE_MS)
+    });
+    if let Some(instruction) = &rewrite {
+        if !request.model_ready {
+            return done(rewrite_failed(instruction, RefineReason::NoModel));
+        }
+        if char_len(raw) > MAX_TEXT_LENGTH {
+            return done(rewrite_failed(instruction, RefineReason::TooLong));
+        }
+        let prompt = prompt::rewrite(
+            instruction.text(),
+            instruction.prompt(),
+            &terms,
+            screen,
+            instructions.as_deref(),
+        );
+        return RefinePlan::Ask {
+            call: ModelCall {
+                system: prompt.system,
+                prompt: prompt.prompt,
+                deadline_ms,
+            },
+            pending: PendingRefinement {
+                kind: RefineKind::Rewrite,
+                raw: instruction.text().unwrap_or(raw).to_owned(),
+                selection: None,
+                before: None,
+                instructed: true,
+                replacements: request.replacements,
+                style: style.cloned(),
             },
         };
     }
@@ -252,7 +367,6 @@ pub fn prepare_refinement(request: RefineRequest) -> RefinePlan {
             MAX_BEFORE_LENGTH,
         )
     });
-    let screen = context.as_ref().and_then(|c| c.screen.as_deref());
     let prompt = prompt::cleanup(
         raw,
         &terms,
@@ -265,9 +379,7 @@ pub fn prepare_refinement(request: RefineRequest) -> RefinePlan {
         call: ModelCall {
             system: prompt.system,
             prompt: prompt.prompt,
-            deadline_ms: request.deadline_ms.map_or(CLEANUP_DEADLINE_MS, |chosen| {
-                chosen.clamp(MIN_CLEANUP_DEADLINE_MS, MAX_CLEANUP_DEADLINE_MS)
-            }),
+            deadline_ms,
         },
         pending: PendingRefinement {
             kind: RefineKind::Cleanup,
@@ -276,16 +388,17 @@ pub fn prepare_refinement(request: RefineRequest) -> RefinePlan {
             before,
             instructed: instructions.is_some(),
             replacements: request.replacements,
+            style: style.cloned(),
         },
     }
 }
 
-/// What to type once the model call settled.
-pub fn resolve_refinement(pending: PendingRefinement, reply: ModelReply) -> RefineOutcome {
+fn resolve(pending: PendingRefinement, reply: ModelReply) -> RefineOutcome {
+    let finish = |text: &str| finish(text, &pending.replacements, pending.style.as_ref());
     match pending.kind {
         RefineKind::Cleanup => {
             let raw = |reason| RefineOutcome::Raw {
-                text: apply_replacements(&pending.raw, &pending.replacements),
+                text: finish(&pending.raw),
                 reason,
             };
             match reply {
@@ -299,9 +412,26 @@ pub fn resolve_refinement(pending: PendingRefinement, reply: ModelReply) -> Refi
                     pending.before.as_deref(),
                 ) {
                     Ok(cleaned) => RefineOutcome::Cleaned {
-                        text: apply_replacements(&cleaned, &pending.replacements),
+                        text: finish(&cleaned),
                     },
                     Err(reason) => raw(reason),
+                },
+            }
+        }
+        RefineKind::Rewrite => {
+            let failed = |reason| RefineOutcome::RewriteFailed {
+                text: finish(&pending.raw),
+                reason,
+            };
+            match reply {
+                ModelReply::Cancelled => RefineOutcome::Cancelled,
+                ModelReply::TimedOut => failed(RefineReason::TimedOut),
+                ModelReply::Failed => failed(RefineReason::Failed),
+                ModelReply::Text { text } => match accept::accept_rewrite(&text) {
+                    Ok(text) => RefineOutcome::Rewritten {
+                        text: finish(&text),
+                    },
+                    Err(reason) => failed(reason),
                 },
             }
         }

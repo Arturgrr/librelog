@@ -22,6 +22,7 @@ import {
   cleanupDeadlineSeconds,
   MAX_CLEANUP_INSTRUCTIONS,
   refineOutcome,
+  rewriteFailedNotice,
   useCleanupPreferences,
   useSpokenRules,
 } from "~/dictation/refine";
@@ -354,20 +355,36 @@ function TryResult({
       </p>
     );
   }
-  if (outcome.type !== "cleaned" && outcome.type !== "raw") return null;
+  if (outcome.type === "nothingToRewrite") {
+    return (
+      <p role="status" className="text-muted-foreground text-xs">
+        <Trans>There's nothing before your rewrite phrase to rewrite.</Trans>
+      </p>
+    );
+  }
+  if (
+    outcome.type !== "cleaned" &&
+    outcome.type !== "raw" &&
+    outcome.type !== "rewritten" &&
+    outcome.type !== "rewriteFailed"
+  ) {
+    return null;
+  }
   const error = modelError instanceof Error ? modelError.message : "";
   const note =
-    outcome.type === "cleaned"
+    outcome.type === "cleaned" || outcome.type === "rewritten"
       ? null
-      : outcome.reason === "timedOut"
-        ? t`Your model didn't answer within ${seconds} seconds, so dictation would type your words as you said them.`
-        : outcome.reason === "noModel"
-          ? t`No AI model is available, so dictation would type your words as you said them.`
-          : outcome.reason === "failed"
-            ? error
-              ? t`Your model failed (${error}), so dictation would type your words as you said them.`
-              : t`Your model failed, so dictation would type your words as you said them.`
-            : t`The model's reply changed what you said, so dictation would type your words as you said them.`;
+      : outcome.type === "rewriteFailed"
+        ? rewriteFailedNotice(outcome.reason)
+        : outcome.reason === "timedOut"
+          ? t`Your model didn't answer within ${seconds} seconds, so dictation would type your words as you said them.`
+          : outcome.reason === "noModel"
+            ? t`No AI model is available, so dictation would type your words as you said them.`
+            : outcome.reason === "failed"
+              ? error
+                ? t`Your model failed (${error}), so dictation would type your words as you said them.`
+                : t`Your model failed, so dictation would type your words as you said them.`
+              : t`The model's reply changed what you said, so dictation would type your words as you said them.`;
 
   return (
     <div className="flex flex-col gap-2">

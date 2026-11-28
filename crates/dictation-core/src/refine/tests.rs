@@ -1,4 +1,5 @@
 use super::*;
+use crate::style::DictationStyle;
 
 const OPERATION: &str = "op-1";
 const NOW: u64 = 1_700_000_000_000;
@@ -21,6 +22,8 @@ fn request(text: &str) -> RefineRequest {
         context: None,
         spoken: None,
         deadline_ms: None,
+        voice_prompt: None,
+        style: None,
     }
 }
 
@@ -547,4 +550,157 @@ fn spoken_commands_leave_an_edit_instruction_as_said_and_a_dictation_of_only_fil
         }),
         RefineOutcome::Empty
     );
+}
+
+fn voice(languages: &[&str]) -> Option<VoicePrompt> {
+    Some(VoicePrompt {
+        phrase: None,
+        languages: languages.iter().map(|tag| (*tag).to_owned()).collect(),
+    })
+}
+
+fn rewrite_failed(text: &str, reason: RefineReason) -> RefineOutcome {
+    RefineOutcome::RewriteFailed {
+        text: text.into(),
+        reason,
+    }
+}
+
+#[test]
+fn a_spoken_instruction_replaces_cleanup_and_falls_back_to_the_words_before_it() {
+    let said = |text: &str| RefineRequest {
+        policy: Some(TextPolicy::default()),
+        voice_prompt: voice(&["pt-BR"]),
+        ..request(text)
+    };
+    // Cleanup off: the rewrite still asks, with the text and the instruction apart.
+    let (call, pending) = ask(said("Entregamos sexta. Reescreva isto, deixe formal."));
+    assert_eq!(
+        call.prompt,
+        "<text>\nEntregamos sexta.\n</text>\n\n<instruction>\ndeixe formal.\n</instruction>"
+    );
+    assert_eq!(call.deadline_ms, CLEANUP_DEADLINE_MS);
+    assert_eq!(
+        resolve_refinement(
+            pending.clone(),
+            ModelReply::Text {
+                text: "  Entregaremos o projeto na sexta-feira. ".into()
+            }
+        ),
+        RefineOutcome::Rewritten {
+            text: "Entregaremos o projeto na sexta-feira.".into()
+        }
+    );
+    for reply in [
+        ModelReply::TimedOut,
+        ModelReply::Failed,
+        ModelReply::Text { text: " ".into() },
+        ModelReply::Text {
+            text: "<instruction>deixe formal</instruction>".into(),
+        },
+    ] {
+        assert!(
+            matches!(
+                resolve_refinement(pending.clone(), reply),
+                RefineOutcome::RewriteFailed { text, .. } if text == "Entregamos sexta."
+            ),
+            "the words before the phrase are typed"
+        );
+    }
+    assert_eq!(
+        resolve_refinement(pending, ModelReply::Cancelled),
+        RefineOutcome::Cancelled
+    );
+
+    // Only an instruction: it is written, and a failure types the whole dictation.
+    let (call, pending) = ask(said("Reescreve isso: um e-mail pro Bruno sobre sexta"));
+    assert_eq!(
+        call.prompt,
+        "<instruction>\num e-mail pro Bruno sobre sexta\n</instruction>"
+    );
+    assert_eq!(
+        resolve_refinement(pending, ModelReply::Failed),
+        rewrite_failed(
+            "Reescreve isso: um e-mail pro Bruno sobre sexta",
+            RefineReason::Failed
+        )
+    );
+
+    // Only the phrase: nothing to ask, nothing typed, even with no model.
+    assert_eq!(
+        done(RefineRequest {
+            model_ready: false,
+            ..said("Reescreva isto, obrigado.")
+        }),
+        RefineOutcome::NothingToRewrite
+    );
+    // No model: the words before the phrase, with the replacements.
+    assert_eq!(
+        done(RefineRequest {
+            model_ready: false,
+            replacements: vec![Replacement {
+                from: "sexta".into(),
+                to: "sexta-feira".into(),
+            }],
+            ..said("Entregamos sexta. Reescreva isto, deixe formal.")
+        }),
+        rewrite_failed("Entregamos sexta-feira.", RefineReason::NoModel)
+    );
+    // No phrase, or Rewrite by voice off, or a selection to edit: nothing changes.
+    assert_eq!(
+        done(said("Entregamos sexta.")),
+        raw("Entregamos sexta.", RefineReason::CleanupOff)
+    );
+    let off = RefineRequest {
+        voice_prompt: None,
+        ..said("Entregamos sexta. Reescreva isto, deixe formal.")
+    };
+    assert_eq!(
+        done(off),
+        raw(
+            "Entregamos sexta. Reescreva isto, deixe formal.",
+            RefineReason::CleanupOff
+        )
+    );
+    let (_, pending) = ask(RefineRequest {
+        selection: Some("Entregamos sexta.".into()),
+        policy: Some(TextPolicy {
+            cleanup: false,
+            voice_edit: true,
+        }),
+        ..said("reescreva isto, deixe formal")
+    });
+    assert_eq!(pending.kind, RefineKind::Edit);
+}
+
+#[test]
+fn the_style_writes_what_a_dictation_types_after_replacements_and_any_model() {
+    let styled = |text: &str| RefineRequest {
+        replacements: vec![Replacement {
+            from: "librelog".into(),
+            to: "Librelog".into(),
+        }],
+        style: Some(StyleRules {
+            style: DictationStyle::Casual,
+            languages: vec!["en".into()],
+        }),
+        ..request(text)
+    };
+    assert_eq!(
+        done(RefineRequest {
+            policy: Some(TextPolicy::default()),
+            ..styled("Yeah, I use librelog.")
+        }),
+        raw("yeah i use Librelog", RefineReason::CleanupOff)
+    );
+    assert_eq!(
+        cleaned(styled("yeah I use librelog"), "Yeah, I use librelog."),
+        kept("yeah i use Librelog")
+    );
+    // A voice edit's replacement is the selection's, never styled.
+    let (_, pending) = ask(RefineRequest {
+        selection: Some("Hello.".into()),
+        ..styled("make it shorter")
+    });
+    assert_eq!(pending.style, None);
 }

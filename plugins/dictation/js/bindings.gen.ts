@@ -434,6 +434,23 @@ fingerprint: string | null;
  * What cleanup may use of the window.
  */
 context: ContextSnapshot | null }
+export type DictationStyle = 
+/**
+ * The words exactly as heard and corrected.
+ */
+"literal" | 
+/**
+ * Full sentences: capitals, a final full stop, and informal contractions written out.
+ */
+"polished" | 
+/**
+ * As people text: lowercase sentence starts and no final full stop on a short message.
+ */
+"casual" | 
+/**
+ * Concise lines, and a list when several items are said.
+ */
+"notes"
 export type FieldRequest = { operationId: string; 
 /**
  * The person's opt-in to window context for cleanup.
@@ -576,7 +593,7 @@ export type ModelReply = { type: "text"; text: string } |
 /**
  * What the reply is checked against; passed back unchanged with the reply.
  */
-export type PendingRefinement = { kind: RefineKind; raw: string; selection: string | null; before: string | null; instructed: boolean; replacements: Replacement[] }
+export type PendingRefinement = { kind: RefineKind; raw: string; selection: string | null; before: string | null; instructed: boolean; replacements: Replacement[]; style: StyleRules | null }
 export type PlayerControl = { player: string; control: MediaControl }
 export type PreviewConfig = { provider: string; baseUrl: string; apiKey: string; params: ListenParams }
 export type RankRequest = { nowMs: number; dictionary: string[]; replacements: Replacement[]; 
@@ -618,7 +635,7 @@ export type RecordingUpdate = { type: "transcript"; text: string; partial: strin
  * again, so a stop sound played now is heard.
  */
 { type: "ended" }
-export type RefineKind = "cleanup" | "edit"
+export type RefineKind = "cleanup" | "edit" | "rewrite"
 export type RefineOutcome = 
 /**
  * Type `text`, the cleaned dictation with replacements applied.
@@ -636,6 +653,19 @@ export type RefineOutcome =
  * Type nothing; the selection stays as it was.
  */
 { type: "editFailed"; reason: RefineReason } | 
+/**
+ * Type `text`, the dictation rewritten as its spoken instruction asked.
+ */
+{ type: "rewritten"; text: string } | 
+/**
+ * Type `text`, what was said before the rewrite's phrase (the whole dictation when nothing
+ * was), since the rewrite could not be made.
+ */
+{ type: "rewriteFailed"; text: string; reason: RefineReason } | 
+/**
+ * The dictation was only the rewrite's phrase: there is nothing to rewrite, so type nothing.
+ */
+{ type: "nothingToRewrite" } | 
 /**
  * The operation was cancelled; type nothing.
  */
@@ -703,9 +733,19 @@ spoken: SpokenRules | null;
 /**
  * How long cleanup waits for the model before typing the words as said; `None` keeps
  * [`CLEANUP_DEADLINE_MS`]. An edit waits at least [`EDIT_DEADLINE_MS`], since it has no raw
- * words to fall back to.
+ * words to fall back to. A rewrite by voice waits as long as cleanup.
  */
-deadlineMs: number | null }
+deadlineMs: number | null; 
+/**
+ * Rewrite by voice, while the person has it on: a dictation that edits nothing and says its
+ * phrase is rewritten as the words after the phrase ask, in place of cleanup.
+ */
+voicePrompt: VoicePrompt | null; 
+/**
+ * How a dictation that edits nothing is written once its replacements, cleanup or rewrite
+ * are done; `None` leaves it as it is.
+ */
+style: StyleRules | null }
 /**
  * A phrase said in dictation, and what is typed in its place.
  */
@@ -740,6 +780,14 @@ formatting: boolean;
  * "at sign", "arroba", "underscore" and the like become symbols joined to their words.
  */
 symbols: boolean }
+/**
+ * The style to write a dictation in, and the languages it is dictated in.
+ */
+export type StyleRules = { style: DictationStyle; 
+/**
+ * The dictation's languages as BCP 47 tags ("pt-BR", "en").
+ */
+languages: string[] }
 export type SuggestRequest = { 
 /**
  * What the dictation typed.
@@ -784,6 +832,16 @@ cleanup: boolean;
  * Treat a dictation over selected text as an instruction to edit it.
  */
 voiceEdit: boolean }
+/**
+ * Rewrite by voice, turned on: the person's own phrase, or `None` for the phrases of the
+ * languages they dictate in.
+ */
+export type VoicePrompt = { phrase: string | null; 
+/**
+ * The dictation's languages as BCP 47 tags; English and Portuguese have default phrases,
+ * and any other language uses the English one.
+ */
+languages: string[] }
 /**
  * What the native side knows about the window and field a dictation is typed into. Every
  * privacy fact is `None` when it couldn't be told, and an unknown fact denies the read.

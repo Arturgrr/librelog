@@ -46,6 +46,27 @@ You don't have to wait for a dictation to appear before starting the next one. U
 - A dictation that is ready waits while you record the next one, so its text never arrives while you hold the shortcut. It is inserted as soon as that recording ends. It also waits while you record a new shortcut in **Settings → Dictation**.
 - Escape cancels only the dictation you are recording. Dictations already waiting still finish. **Cancel dictation** in **Settings → Dictation** cancels all of them.
 
+## Rewrite by voice
+
+Turn on **Rewrite by voice** in **Settings → Dictation** to change one dictation as you say it. Dictate your text, say "rewrite this", then say how to change it: "We ship Friday. Rewrite this, make it formal." Your AI model applies the instruction to the words before the phrase and types the result, in place of **Clean up with AI** for that dictation. It is off by default, because while it is on a dictation with the phrase goes to your AI model even when cleanup is off.
+
+- In Portuguese the phrase is "reescreva isto", and "reescreva isso", "reescreve isto" and "reescreve isso" work too. The phrases follow the languages you dictate in: with English and Portuguese, both work; with a language that has no phrase of its own, "rewrite this" does. Under the switch you can set your own phrase of at least two words and six letters, which replaces these.
+- The phrase matches as whole words, in any case and with any punctuation around it: "Re-write this:" counts, "overwrite this" does not. When you say it more than once, the last one splits the dictation.
+- With nothing after the phrase, or only "thanks" or "please" ("obrigado", "por favor"), the text before it is rewritten to be clear and concise. With nothing before it, the model writes what you ask for ("Rewrite this: an email to Ana about Friday"). With only the phrase, nothing is typed.
+- It uses the cleanup model and **Wait for cleanup** time when you chose them, and your instructions as background that your spoken instruction overrides. If no AI model is available, the model fails or returns nothing, or the time runs out, the words before the phrase are typed and a notice says why. When there were none, the whole dictation is typed as you said it.
+- It never applies while you edit selected text by voice: then the whole dictation is the instruction.
+
+## Writing style
+
+**Writing style** in **Settings → Dictation** writes each dictation without an AI model, after your replacements and any cleanup or rewrite, and before the text is fitted where the cursor is. Edits of selected text by voice are not styled.
+
+- **Literal**, the default, keeps your words exactly as they come.
+- **Polished** capitalizes each sentence and ends each line with a period. In English it writes "gonna", "wanna", "gotta", "kinda" and "lemme" out and the pronoun "I" in capitals; in Portuguese it writes "pra", "pro", "tô", "tava", "cê" and similar forms out ("vou pro escritório" becomes "Vou para o escritório"). Words in quotes and capitalized names stay as said, and "tá" changes only before another word, so "Tá, entendi" stays.
+- **Casual** starts sentences in lowercase, except acronyms and names like "iPhone", and drops the final period of a short message. In English "I" becomes "i", and an opening "yeah," or "ok," loses its comma; in Portuguese, an opening "oi," "sim," or "então," does.
+- **Notes** writes concise lines: several sentences become a list, a short "List: eggs, milk and bread" becomes a list under its colon, an opening "so" or "and then" ("então", "e depois", "aí") goes, and the final period is dropped. Line breaks you dictate with **Spoken formatting** are kept as lines.
+
+Polished, Casual and Notes also drop hesitations, with the same words as **Remove hesitations**. The English and Portuguese rules apply only when you dictate in just one of these languages (your main language and spoken languages, or the dictation preset's language). With both, or another language, only the rules that hold in every language run: capitals, periods, spacing and lists.
+
 ## Where the text goes
 
 Text goes to whatever has keyboard focus when it is inserted, so you can move to another field or app while Librelog transcribes. Insertions happen one at a time: dictations and **Paste last dictation** never interrupt each other.
