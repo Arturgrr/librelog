@@ -12,6 +12,7 @@ mod level;
 mod microphone;
 mod preview;
 mod recorder;
+mod speech;
 mod tail;
 mod target_app;
 mod warm;
@@ -36,6 +37,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::stop_recording::<tauri::Wry>,
             commands::cancel_recording::<tauri::Wry>,
             commands::discard_recording::<tauri::Wry>,
+            commands::skip_long_pauses::<tauri::Wry>,
             commands::set_warm_microphone::<tauri::Wry>,
             commands::dictation_microphone::<tauri::Wry>,
             commands::start_input_level::<tauri::Wry>,
@@ -53,6 +55,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::apply_dictation_replacements,
             commands::fit_dictation_text,
             commands::join_dictation_transcript,
+            commands::drop_dictation_ghost_text,
             commands::prepare_dictation_refinement,
             commands::resolve_dictation_refinement,
             commands::decide_dictation_context,

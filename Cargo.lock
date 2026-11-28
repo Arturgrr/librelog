@@ -12912,7 +12912,9 @@ dependencies = [
  "ashpd",
  "atspi",
  "audio",
+ "audio-chunking",
  "audio-device",
+ "data",
  "desktop-portal",
  "device-monitor",
  "dictation-core",
@@ -14652,6 +14654,7 @@ name = "transcribe-gguf"
 version = "0.1.0"
 dependencies = [
  "data",
+ "dictation-core",
  "gguf-model",
  "hound",
  "serde",

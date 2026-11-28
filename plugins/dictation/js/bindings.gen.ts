@@ -71,6 +71,19 @@ async discardRecording(filePath: string) : Promise<Result<null, string>> {
 }
 },
 /**
+ * A copy of a stopped dictation with its long pauses cut, for a batch
+ * transcription to send instead; `None` when it has none. Discarded like a
+ * recording.
+ */
+async skipLongPauses(filePath: string) : Promise<Result<string | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|skip_long_pauses", { filePath }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Keeps the dictation microphone open between dictations, so each one
  * includes a moment from before its shortcut, or closes it. A change waits
  * for a dictation reading the open microphone to end. Without a chosen
@@ -241,6 +254,13 @@ async fitDictationText(text: string, before: string | null, canJoin: boolean) : 
  */
 async joinDictationTranscript(committed: string, next: string) : Promise<string> {
     return await TAURI_INVOKE("plugin:dictation|join_dictation_transcript", { committed, next });
+},
+/**
+ * A dictation's transcript without the subtitle credits models invent at its end and, unless
+ * the speech detector heard someone (`speech`), without a lone thanks.
+ */
+async dropDictationGhostText(text: string, speech: Speech) : Promise<string> {
+    return await TAURI_INVOKE("plugin:dictation|drop_dictation_ghost_text", { text, speech });
 },
 /**
  * Whether the dictation needs a model call (cleanup or voice edit) and what it says. A `done`
@@ -616,7 +636,11 @@ export type RecordedAudio = { filePath: string; durationMs: number; transcript: 
  * The microphone failed or stopped before the recording was stopped;
  * this is what it captured until then.
  */
-interrupted: boolean }
+interrupted: boolean; 
+/**
+ * Whether it is worth transcribing.
+ */
+speech: Speech }
 /**
  * What a dictation asks of the computer's other audio, and of sleep, while
  * it records.
@@ -764,6 +788,23 @@ export type SendAfterInsert = {
  * case-insensitively; empty sends in every app.
  */
 apps: string[] }
+/**
+ * What a recording holds, decided before it is transcribed.
+ */
+export type Speech = 
+/**
+ * Nothing worth transcribing: it never got loud enough, or the speech
+ * detector heard nobody speak.
+ */
+"none" | 
+/**
+ * The speech detector heard someone speak.
+ */
+"detected" | 
+/**
+ * Loud enough, but the speech detector could not run.
+ */
+"unconfirmed"
 /**
  * Which spoken commands apply to a dictation, and the languages it is dictated in.
  */

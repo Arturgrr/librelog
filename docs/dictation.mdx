@@ -71,6 +71,23 @@ Turn on **Rewrite by voice** in **Settings → Dictation** to change one dictati
 
 Polished, Casual and Notes also drop hesitations, with the same words as **Remove hesitations**. The English and Portuguese rules apply only when you dictate in just one of these languages (your main language and spoken languages, or the dictation preset's language). With both, or another language, only the rules that hold in every language run: capitals, periods, spacing and lists.
 
+## When nothing was said
+
+If you start a dictation and say nothing, it ends quietly: the indicator goes away, nothing is typed, and no error shows. Before anything is transcribed, Librelog checks how loud the recording is and runs the on-device speech detector it also uses for on-device transcription. A recording that is too quiet, or holds only noise such as a key click, a fan or the room, never reaches your transcription model or provider, because models tend to invent text such as "Thank you." for silence. The same happens when a dictation's transcript comes back empty.
+
+Such a dictation still appears in **Settings → Dictation history**. If Librelog took a very quiet voice for silence, and **Keep dictation audio** is on, choose **Transcribe again** there, and speak closer to the microphone next time.
+
+Pauses longer than about three seconds are shortened to under three seconds before a dictation is sent to be transcribed, so there is less to send and no long silence for the model to fill. The recording in your history keeps every pause, and meeting recordings are never shortened.
+
+## Text you didn't say
+
+Speech models trained on subtitled video sometimes add a closing line to the end of a dictation. Librelog removes these from the end of the text, whichever model or provider transcribed it:
+
+- Subtitle credits, such as "Legendas pela comunidade Amara.org", "Subtitles by the Amara.org community" and "Subtítulos realizados por la comunidad de Amara.org", and their French, German, Turkish and Russian counterparts.
+- A thanks for watching or a request to subscribe: "Obrigado por assistir", "Inscreva-se no canal", "Thanks for watching", "Gracias por ver el video" and similar.
+
+These are removed only at the very end: the same words elsewhere in a dictation are kept. If you really end a dictation with one of them, add it yourself. A dictation that is only "Thank you.", "Obrigado." or "Gracias." is dropped too, unless the speech detector heard you speak.
+
 ## Where the text goes
 
 Text goes to whatever has keyboard focus when it is inserted, so you can move to another field or app while Librelog transcribes. Insertions happen one at a time: dictations and **Paste last dictation** never interrupt each other.

@@ -18,6 +18,7 @@ function setup(handsFree = false) {
       filePath: `/tmp/dictation-${++recordings}.wav`,
       durationMs: 1_000,
       transcript: null,
+      speech: "detected" as "none" | "detected" | "unconfirmed",
     })),
     cancel: vi.fn().mockResolvedValue(undefined),
     transcribe: vi.fn().mockResolvedValue(said("안녕하세요, world.")),
@@ -141,10 +142,10 @@ describe("system dictation", () => {
   });
 
   it("cleans up failed and silent transcriptions without inserting", async () => {
-    for (const transcript of [
-      Promise.reject(new Error("Network unavailable")),
-      Promise.resolve(said("  ")),
-    ]) {
+    for (const [transcript, errors] of [
+      [Promise.reject(new Error("Network unavailable")), 1],
+      [Promise.resolve(said("  ")), 0],
+    ] as const) {
       const state = setup();
       state.transcribe.mockReturnValueOnce(transcript);
       state.controller.press();
@@ -152,8 +153,27 @@ describe("system dictation", () => {
       await settle(state);
       expect(state.insert).not.toHaveBeenCalled();
       expect(state.discard).toHaveBeenCalledOnce();
-      expect(state.onError).toHaveBeenCalledOnce();
+      expect(state.onError).toHaveBeenCalledTimes(errors);
     }
+  });
+
+  it("ends a dictation without speech quietly, never transcribing a recording that holds none", async () => {
+    const state = setup();
+    state.stop.mockResolvedValueOnce({
+      filePath: "/tmp/silent.wav",
+      durationMs: 800,
+      transcript: null,
+      speech: "none",
+    });
+    await dictate(state);
+    await settle(state);
+    expect(state.transcribe).not.toHaveBeenCalled();
+    expect(state.insert).not.toHaveBeenCalled();
+    expect(state.onError).not.toHaveBeenCalled();
+    expect(state.onStatus.mock.lastCall?.[1]).toBe("cancelled");
+    expect(state.onJobFinished).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cancelled: false, error: null }),
+    );
   });
 
   it("hands every finished dictation, silent ones included, to history before its audio is removed", async () => {
@@ -176,7 +196,7 @@ describe("system dictation", () => {
       inserted: false,
       cancelled: false,
       audioPath: "/tmp/dictation-1.wav",
-      error: expect.stringMatching(/no speech/iu),
+      error: null,
     });
     expect(state.discard).not.toHaveBeenCalled();
     finished.open({ claimedAudio: false });

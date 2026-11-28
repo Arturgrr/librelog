@@ -105,6 +105,8 @@ vi.mock("@anlg/plugin-dictation", () => ({
     stopRecording: mocks.stopRecording,
     cancelRecording: mocks.cancelRecording,
     discardRecording: mocks.discardRecording,
+    skipLongPauses: async () => ({ status: "ok", data: null }),
+    dropDictationGhostText: async (text: string) => text,
     insertText: mocks.insertText,
     // What a fitted insertion typed, as heard; `insertText` decides how it went.
     insertDictation: async (
@@ -487,7 +489,7 @@ describe("dictation access and lifecycle", () => {
     );
 
     mocks.hud.mockClear();
-    mocks.runBatch.mockImplementation(async () => USED);
+    mocks.runBatch.mockRejectedValueOnce(new Error("Network unavailable"));
     await act(async () => {
       mocks.listener?.({ payload: { type: "pressed" } });
     });

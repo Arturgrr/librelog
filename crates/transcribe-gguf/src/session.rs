@@ -6,7 +6,7 @@
 //!
 //! Adapted from anomalyco/hex at 3dc7f538 (`src/transcription/gguf_session.rs`).
 
-use crate::credits;
+use anlg_dictation_core::credits;
 
 /// On a GPU only the per-token decoder runs on the CPU, and extra
 /// spin-waiting ggml workers stall it under load, so it keeps to the calling

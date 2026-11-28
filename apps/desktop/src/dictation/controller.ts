@@ -17,7 +17,16 @@ type Recording = {
   durationMs: number;
   /** The live preview's final transcript, when it has one. */
   transcript?: Transcript | null;
+  /** "none" when it holds nothing worth transcribing. */
+  speech?: "none" | "detected" | "unconfirmed";
 };
+
+/** Nothing worth typing was heard, so the dictation ends quietly. */
+export class NothingHeard extends Error {
+  constructor() {
+    super(t`No speech detected. Please try again.`);
+  }
+}
 
 type Capture<Context> = {
   abort: AbortController;
@@ -55,11 +64,15 @@ export class DictationController<Context> {
       start: (signal: AbortSignal) => Promise<Context>;
       stop: () => Promise<Recording>;
       cancel: () => Promise<void>;
-      transcribe: (path: string, signal: AbortSignal) => Promise<Transcript>;
+      transcribe: (
+        recording: Recording,
+        signal: AbortSignal,
+      ) => Promise<Transcript>;
       /**
        * What to type for a transcript, and whether it rewrites the selection
-       * the dictation started over. Throws when nothing should be typed.
-       * Without it, the transcript is typed as heard.
+       * the dictation started over. Throws when nothing should be typed,
+       * `NothingHeard` when that is not a failure. Without it, the transcript
+       * is typed as heard.
        */
       refine?: (
         text: string,
@@ -250,19 +263,21 @@ export class DictationController<Context> {
     let finalText: string | null = null;
     let inserted = false;
     let error: string | null = null;
+    let silent = false;
     try {
       const recorded = await job.recording;
       audioPath = recorded.filePath;
       durationMs = recorded.durationMs;
       signal.throwIfAborted();
-      const made =
-        recorded.transcript ??
-        (await this.dependencies.transcribe(recorded.filePath, signal));
-      transcript = { ...made, text: made.text.trim() };
-      signal.throwIfAborted();
-      if (!transcript.text) {
-        throw new Error(t`No speech detected. Please try again.`);
+      // Models invent text for audio without speech, so it never reaches one.
+      if (recorded.speech !== "none") {
+        const made =
+          recorded.transcript ??
+          (await this.dependencies.transcribe(recorded, signal));
+        transcript = { ...made, text: made.text.trim() };
+        signal.throwIfAborted();
       }
+      if (!transcript?.text) throw new NothingHeard();
       const refined = this.dependencies.refine
         ? await this.dependencies.refine(transcript.text, job.context, signal)
         : { text: transcript.text, edit: false };
@@ -290,14 +305,17 @@ export class DictationController<Context> {
     } catch (caught) {
       if (signal.aborted) {
         error = t`Dictation cancelled.`;
+      } else if (caught instanceof NothingHeard) {
+        silent = true;
       } else {
         error = caught instanceof Error ? caught.message : String(caught);
         this.dependencies.onError(caught);
       }
     }
+    // Nothing heard is not a failure: the HUD goes away as if cancelled.
     this.outcome = inserted
       ? "completed"
-      : signal.aborted
+      : signal.aborted || silent
         ? "cancelled"
         : "failed";
     let claimedAudio = false;
@@ -313,7 +331,7 @@ export class DictationController<Context> {
         rawText: transcript?.text ?? "",
         finalText: finalText ?? transcript?.text ?? "",
         inserted,
-        cancelled: this.outcome === "cancelled",
+        cancelled: signal.aborted,
         audioPath,
         error,
       }));

@@ -10,6 +10,7 @@ Default permissions for the plugin
 - `allow-stop-recording`
 - `allow-cancel-recording`
 - `allow-discard-recording`
+- `allow-skip-long-pauses`
 - `allow-set-warm-microphone`
 - `allow-dictation-microphone`
 - `allow-start-input-level`
@@ -27,6 +28,7 @@ Default permissions for the plugin
 - `allow-apply-dictation-replacements`
 - `allow-fit-dictation-text`
 - `allow-join-dictation-transcript`
+- `allow-drop-dictation-ghost-text`
 - `allow-prepare-dictation-refinement`
 - `allow-resolve-dictation-refinement`
 - `allow-decide-dictation-context`
@@ -224,6 +226,32 @@ Enables the discard_recording command without any pre-configured scope.
 <td>
 
 Denies the discard_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-drop-dictation-ghost-text`
+
+</td>
+<td>
+
+Enables the drop_dictation_ghost_text command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-drop-dictation-ghost-text`
+
+</td>
+<td>
+
+Denies the drop_dictation_ghost_text command without any pre-configured scope.
 
 </td>
 </tr>
@@ -718,6 +746,32 @@ Enables the set_warm_microphone command without any pre-configured scope.
 <td>
 
 Denies the set_warm_microphone command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-skip-long-pauses`
+
+</td>
+<td>
+
+Enables the skip_long_pauses command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-skip-long-pauses`
+
+</td>
+<td>
+
+Denies the skip_long_pauses command without any pre-configured scope.
 
 </td>
 </tr>

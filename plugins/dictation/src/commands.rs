@@ -141,6 +141,23 @@ pub(crate) async fn cancel_recording<R: tauri::Runtime>(
         .map_err(|error| error.to_string())
 }
 
+/// A copy of a stopped dictation with its long pauses cut, for a batch
+/// transcription to send instead; `None` when it has none. Discarded like a
+/// recording.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn skip_long_pauses<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    file_path: String,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Recorder>().skip_long_pauses(&file_path)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn discard_recording<R: tauri::Runtime>(
@@ -422,6 +439,17 @@ pub(crate) async fn fit_dictation_text(
 #[specta::specta]
 pub(crate) async fn join_dictation_transcript(committed: String, next: String) -> String {
     anlg_dictation_core::join_transcript(&committed, &next)
+}
+
+/// A dictation's transcript without the subtitle credits models invent at its end and, unless
+/// the speech detector heard someone (`speech`), without a lone thanks.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn drop_dictation_ghost_text(
+    text: String,
+    speech: crate::speech::Speech,
+) -> String {
+    anlg_dictation_core::credits::drop_ghost_text(&text, speech == crate::speech::Speech::Detected)
 }
 
 /// Whether the dictation needs a model call (cleanup or voice edit) and what it says. A `done`

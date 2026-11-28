@@ -573,9 +573,16 @@ function ActiveDictation() {
         return {
           filePath: recorded.filePath,
           durationMs: recorded.durationMs,
+          speech: recorded.speech,
           transcript:
             recorded.transcript != null && capture?.preview
-              ? { text: recorded.transcript, ...capture.preview }
+              ? {
+                  text: await dictation.dropDictationGhostText(
+                    recorded.transcript,
+                    recorded.speech,
+                  ),
+                  ...capture.preview,
+                }
               : null,
         };
       },
@@ -584,29 +591,45 @@ function ActiveDictation() {
         live = null;
         unwrap(await dictation.cancelRecording(id));
       },
-      transcribe: async (path, signal) => {
+      transcribe: async ({ filePath, speech = "unconfirmed" }, signal) => {
         let text = "";
-        const used = await current.current.runBatch(path, {
-          signal,
-          deferAudioFinalization: true,
-          notifyOnCompletion: false,
-          numSpeakers: 1,
-          keywords: await keywords(),
-          languages: current.current.preset
-            ? [current.current.preset.language]
-            : undefined,
-          handlePersist: (words) => {
-            text = words
-              .slice()
-              .sort((a, b) => a.start_ms - b.start_ms)
-              .map((word) => word.text)
-              .join("")
-              .replace(/\s+/gu, " ")
-              .trim();
-          },
-        });
+        // Shorter to send, and no long silence for the model to fill in.
+        const shortened = await dictation
+          .skipLongPauses(filePath)
+          .then(unwrap)
+          .catch((error: unknown) => {
+            console.error("[dictation] skip long pauses", error);
+            return null;
+          });
+        const used = await current.current
+          .runBatch(shortened ?? filePath, {
+            signal,
+            deferAudioFinalization: true,
+            notifyOnCompletion: false,
+            numSpeakers: 1,
+            keywords: await keywords(),
+            languages: current.current.preset
+              ? [current.current.preset.language]
+              : undefined,
+            handlePersist: (words) => {
+              text = words
+                .slice()
+                .sort((a, b) => a.start_ms - b.start_ms)
+                .map((word) => word.text)
+                .join("")
+                .replace(/\s+/gu, " ")
+                .trim();
+            },
+          })
+          .finally(() => {
+            if (shortened)
+              void dictation
+                .discardRecording(shortened)
+                .then(unwrap)
+                .catch(console.error);
+          });
         return {
-          text,
+          text: await dictation.dropDictationGhostText(text, speech),
           provider: used.provider,
           model: used.model,
           language: used.languages.join(",") || null,

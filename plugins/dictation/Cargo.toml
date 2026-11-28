@@ -14,12 +14,14 @@ macos-private-api = ["anlg-recording-environment/macos-private-api"]
 tauri-plugin = { workspace = true, features = ["build"] }
 
 [dev-dependencies]
+anlg-data = { workspace = true }
 specta-typescript = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite = { workspace = true }
 
 [dependencies]
 anlg-audio = { workspace = true }
+anlg-audio-chunking = { workspace = true }
 anlg-audio-device = { workspace = true }
 anlg-dictation-core = { workspace = true }
 anlg-recording-environment = { workspace = true }

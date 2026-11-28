@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-drop-dictation-ghost-text"
+description = "Enables the drop_dictation_ghost_text command without any pre-configured scope."
+commands.allow = ["drop_dictation_ghost_text"]
+
+[[permission]]
+identifier = "deny-drop-dictation-ghost-text"
+description = "Denies the drop_dictation_ghost_text command without any pre-configured scope."
+commands.deny = ["drop_dictation_ghost_text"]

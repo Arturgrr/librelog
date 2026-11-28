@@ -10,6 +10,8 @@ import type {
   SpokenRules,
 } from "@anlg/plugin-dictation";
 
+import { NothingHeard } from "./controller";
+
 import { refineDictation } from "~/ai/dictation-refine";
 import { useConfigValue } from "~/shared/config";
 
@@ -236,7 +238,7 @@ export async function refineTranscript(
         t`Could not edit the selected text with your AI model. It was left unchanged.`,
       );
     case "empty":
-      throw new Error(t`No speech detected. Please try again.`);
+      throw new NothingHeard();
     case "cancelled":
       args.signal.throwIfAborted();
       throw new Error(t`Dictation cancelled.`);
