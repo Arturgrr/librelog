@@ -529,6 +529,56 @@ describe("browser-safe editor controls", () => {
     toJSON.mockRestore();
   });
 
+  it("takes content saved in another window while its own window is in the background", async () => {
+    const ref = createRef<NoteEditorRef>();
+    const props = { ref, handleChange: vi.fn(), enforceTitleHeading: false };
+    const rendered = render(
+      createElement(NoteEditor, { ...props, initialContent: baseDoc }),
+    );
+    await waitFor(() => expect(ref.current?.view).not.toBeNull());
+    act(() => ref.current?.view?.focus());
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+
+    rendered.rerender(
+      createElement(NoteEditor, { ...props, initialContent: nextDoc }),
+    );
+
+    expect(ref.current?.view?.hasFocus()).toBe(true);
+    expect(ref.current?.view?.state.doc.textContent).toBe("new");
+  });
+
+  it("saves its unsaved typing instead of taking stored content when its window goes to the background", async () => {
+    const ref = createRef<NoteEditorRef>();
+    const handleChange = vi.fn();
+    const props = { ref, handleChange, enforceTitleHeading: false };
+    const rendered = render(
+      createElement(NoteEditor, { ...props, initialContent: baseDoc }),
+    );
+    await waitFor(() => expect(ref.current?.view).not.toBeNull());
+    act(() => ref.current?.view?.focus());
+    // The echo of an earlier save arrives while typing goes on.
+    rendered.rerender(
+      createElement(NoteEditor, { ...props, initialContent: nextDoc }),
+    );
+    act(() => {
+      const view = ref.current?.view;
+      view?.dispatch(view.state.tr.insertText("!", 4));
+    });
+
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    act(() => {
+      ref.current?.view?.dom.dispatchEvent(new FocusEvent("blur"));
+    });
+
+    expect(ref.current?.view?.state.doc.textContent).toBe("old!");
+    expect(handleChange).toHaveBeenCalledExactlyOnceWith({
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "old!" }] },
+      ],
+    });
+  });
+
   it("preserves undo history across external edits without persisting the sync", async () => {
     vi.useFakeTimers();
     const ref = createRef<NoteEditorRef>();

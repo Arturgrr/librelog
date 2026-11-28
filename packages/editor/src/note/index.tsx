@@ -256,6 +256,12 @@ export type CompositionState = {
   endedAt: number;
 };
 
+// An editor keeps DOM focus while its window is in the background, where the
+// note may be edited in another window.
+function hasFocusInInactiveWindow(view: EditorView) {
+  return view.hasFocus() && !view.dom.ownerDocument.hasFocus();
+}
+
 function isSameContent(
   left: JSONContent | undefined,
   right: JSONContent | undefined,
@@ -667,6 +673,7 @@ export const NoteEditor = forwardRef<NoteEditorRef, NoteEditorProps>(
       reconciledInitialContent,
     );
     const viewRef = useRef<EditorView | null>(null);
+    const syncedDocRef = useRef<PMNode | null>(null);
     const commandsRef = useRef<EditorCommands>(noopCommands);
     const compositionStateRef = useRef<CompositionState>({
       active: false,
@@ -881,7 +888,8 @@ export const NoteEditor = forwardRef<NoteEditorRef, NoteEditorProps>(
           return;
         }
 
-        if (view.hasFocus() && !syncContentWhenFocused) {
+        const inactiveWindow = hasFocusInInactiveWindow(view);
+        if (view.hasFocus() && !inactiveWindow && !syncContentWhenFocused) {
           deferredView = view;
           view.dom.addEventListener("blur", syncContent, { once: true });
           return;
@@ -890,6 +898,18 @@ export const NoteEditor = forwardRef<NoteEditorRef, NoteEditorProps>(
         const currentContent = view.state.doc.toJSON() as JSONContent;
         if (isSameContent(currentContent, reconciledInitialContent)) {
           previousContentRef.current = reconciledInitialContent;
+          syncedDocRef.current = view.state.doc;
+          return;
+        }
+
+        if (
+          inactiveWindow &&
+          syncedDocRef.current &&
+          !view.state.doc.eq(syncedDocRef.current)
+        ) {
+          // This window's typing is newer than the stored content it last
+          // read; save it now and take it back when it is stored.
+          onUpdate.flush();
           return;
         }
 
@@ -906,7 +926,7 @@ export const NoteEditor = forwardRef<NoteEditorRef, NoteEditorProps>(
           !shouldReplaceEditorContent({
             currentContent,
             nextContent: reconciledInitialContent,
-            hasFocus: view.hasFocus(),
+            hasFocus: view.hasFocus() && !inactiveWindow,
             isComposing: false,
             syncContentWhenFocused,
           })
@@ -925,15 +945,20 @@ export const NoteEditor = forwardRef<NoteEditorRef, NoteEditorProps>(
               EditorState.create({ doc, plugins: view.state.plugins }),
             );
           } else {
-            view.dispatch(
-              closeHistory(
-                view.state.tr
-                  .replaceWith(0, view.state.doc.content.size, doc.content)
-                  .setMeta("externalContentSync", true),
-              ),
-            );
+            const tr = view.state.tr
+              .replaceWith(0, view.state.doc.content.size, doc.content)
+              .setMeta("externalContentSync", true);
+            if (inactiveWindow) {
+              const anchor = Math.min(
+                view.state.selection.anchor,
+                tr.doc.content.size,
+              );
+              tr.setSelection(Selection.near(tr.doc.resolve(anchor)));
+            }
+            view.dispatch(closeHistory(tr));
           }
           previousContentRef.current = reconciledInitialContent;
+          syncedDocRef.current = view.state.doc;
         } catch {
           // invalid content
         }
@@ -957,8 +982,19 @@ export const NoteEditor = forwardRef<NoteEditorRef, NoteEditorProps>(
       collaboration,
     ]);
 
+    useEffect(() => {
+      // Runs after the editor's own blur, so a sync deferred until then still
+      // sees this window's unsaved typing as pending.
+      const saveWhenWindowBlurs = () => {
+        setTimeout(() => onUpdate.flush());
+      };
+      window.addEventListener("blur", saveWhenWindowBlurs);
+      return () => window.removeEventListener("blur", saveWhenWindowBlurs);
+    }, [onUpdate]);
+
     const onViewReady = useCallback(
       (view: EditorView) => {
+        syncedDocRef.current = view.state.doc;
         onViewReadyProp?.(view);
         if (!readOnly && taskSource && taskStorage) {
           syncTasks(view.state.doc.toJSON() as JSONContent);
