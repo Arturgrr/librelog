@@ -2,7 +2,9 @@
 //! Qt apps join AT-SPI only when a screen reader or the accessibility setting
 //! is on, off by default on Plasma, and XWayland sees only its own windows.
 //! KWin runs a short script that reads its active window and calls back over
-//! the session bus, as kdotool does. The window's title is not read.
+//! the session bus, as kdotool does. The window's title is not read. The same
+//! script can first make a window active again, for a dictation returning to
+//! the app it started in.
 
 use std::future::Future;
 use std::path::Path;
@@ -24,11 +26,14 @@ pub struct Window {
     pub name: String,
     /// The desktop entry KWin matched, `org.kde.konsole`, when it found one.
     pub desktop_file: Option<String>,
+    /// `internalId`, which names the window for as long as it is open.
+    pub id: String,
 }
 
 impl Window {
-    fn new(pid: &str, class: &str, name: &str, desktop_file: &str) -> Self {
+    fn new(pid: &str, class: &str, name: &str, desktop_file: &str, id: &str) -> Self {
         Self {
+            id: id.to_owned(),
             pid: pid.parse().ok().filter(|pid| *pid > 0),
             class: class.to_owned(),
             name: name.to_owned(),
@@ -81,15 +86,30 @@ async fn probe(
     window
 }
 
-/// The script, calling back `destination` at `path`. Plasma 5 names the
-/// active window `activeClient`.
-fn script(destination: &str, path: &str) -> String {
+/// The script, calling back `destination` at `path` with the active window, once it has made
+/// the window `activate` names active when one is given. Plasma 5 names the active window
+/// `activeClient` and lists windows with `clientList`.
+fn script(destination: &str, path: &str, activate: Option<&str>) -> String {
     let quote = |text: &str| serde_json::to_string(text).unwrap_or_default();
+    let activate = activate.map_or_else(String::new, |id| {
+        format!(
+            "var id = {};\n\
+             var list = workspace.windowList ? workspace.windowList() : workspace.clientList();\n\
+             for (var i = 0; i < list.length; i++) {{\n\
+             if (String(list[i].internalId) === id) {{\n\
+             if (workspace.windowList) workspace.activeWindow = list[i]; else workspace.activeClient = list[i];\n\
+             break;\n\
+             }}\n\
+             }}\n",
+            quote(id)
+        )
+    });
     format!(
-        "var w = workspace.activeWindow || workspace.activeClient;\n\
+        "{activate}var w = workspace.activeWindow || workspace.activeClient;\n\
          callDBus({}, {}, {}, \"Active\",\n\
          w ? String(w.pid) : \"\", w ? String(w.resourceClass) : \"\",\n\
-         w ? String(w.resourceName) : \"\", w && w.desktopFileName ? String(w.desktopFileName) : \"\");\n",
+         w ? String(w.resourceName) : \"\", w && w.desktopFileName ? String(w.desktopFileName) : \"\",\n\
+         w ? String(w.internalId) : \"\");\n",
         quote(destination),
         quote(path),
         quote(INTERFACE),
@@ -155,9 +175,9 @@ struct Answer(std::sync::Mutex<Option<tokio::sync::oneshot::Sender<Window>>>);
 #[zbus::interface(name = "librelog.ActiveWindow")]
 impl Answer {
     #[zbus(name = "Active")]
-    fn active(&self, pid: &str, class: &str, name: &str, desktop_file: &str) {
+    fn active(&self, pid: &str, class: &str, name: &str, desktop_file: &str, id: &str) {
         if let Some(sender) = self.0.lock().unwrap_or_else(|e| e.into_inner()).take() {
-            let _ = sender.send(Window::new(pid, class, name, desktop_file));
+            let _ = sender.send(Window::new(pid, class, name, desktop_file, id));
         }
     }
 }
@@ -165,10 +185,19 @@ impl Answer {
 /// The active window, when KWin can say; `None` elsewhere or when it does
 /// not answer in time.
 pub async fn active_window() -> Option<Window> {
+    run(None).await
+}
+
+/// Makes the window KWin calls `id` active; whether it then is.
+pub async fn activate(id: &str) -> bool {
+    run(Some(id)).await.is_some_and(|window| window.id == id)
+}
+
+async fn run(activate: Option<&str>) -> Option<Window> {
     if !on_kde() {
         return None;
     }
-    match tokio::time::timeout(TIMEOUT * 2, ask()).await {
+    match tokio::time::timeout(TIMEOUT * 2, ask(activate)).await {
         Ok(Ok(window)) => window,
         Ok(Err(error)) => {
             tracing::debug!(%error, "KWin did not name the active window");
@@ -178,7 +207,7 @@ pub async fn active_window() -> Option<Window> {
     }
 }
 
-async fn ask() -> Result<Option<Window>, String> {
+async fn ask(activate: Option<&str>) -> Result<Option<Window>, String> {
     static PROBES: AtomicU64 = AtomicU64::new(0);
     let probe_id = PROBES.fetch_add(1, Ordering::Relaxed);
     let plugin = format!("librelog-active-window-{}-{probe_id}", std::process::id());
@@ -200,7 +229,7 @@ async fn ask() -> Result<Option<Window>, String> {
         .map(std::path::PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
     let file = dir.join(format!("{plugin}.js"));
-    write_private(&file, &script(&destination, &path)).map_err(|e| e.to_string())?;
+    write_private(&file, &script(&destination, &path, activate)).map_err(|e| e.to_string())?;
     let window = probe(&Bus(&connection), &file, &plugin, async {
         receiver.await.ok()
     })
@@ -258,7 +287,13 @@ mod tests {
     /// failed run or a missing answer would pile up in KWin.
     #[tokio::test(start_paused = true)]
     async fn the_script_is_unloaded_whatever_kwin_answers() {
-        let konsole = Window::new("42", "org.kde.konsole", "konsole", "org.kde.konsole");
+        let konsole = Window::new(
+            "42",
+            "org.kde.konsole",
+            "konsole",
+            "org.kde.konsole",
+            "{0b5d}",
+        );
         let answered = Fake {
             load: Some(3),
             runs: true,

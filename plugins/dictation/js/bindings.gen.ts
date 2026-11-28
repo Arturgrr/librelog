@@ -155,15 +155,25 @@ async insertText(text: string) : Promise<Result<null, string>> {
  * Inserts a dictation where the focus is when its turn comes, fitted to the text before the
  * caret or over the selection a voice edit read; returns what was typed. `exclusions` keeps
  * the field of an excluded app unread. `send` presses Return once the whole dictation is in,
- * while the field it went into still has focus.
+ * while the field it went into still has focus. `return_to`, from `dictation_return_target`
+ * as the dictation started, brings that app back first when another one came to the front,
+ * and fails without inserting when it can't.
  */
-async insertDictation(text: string, mode: InsertMode, exclusions: ContextExclusions | null, send: SendAfterInsert | null) : Promise<Result<string, string>> {
+async insertDictation(text: string, mode: InsertMode, exclusions: ContextExclusions | null, send: SendAfterInsert | null, returnTo: ReturnTarget | null) : Promise<Result<string, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|insert_dictation", { text, mode, exclusions, send }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|insert_dictation", { text, mode, exclusions, send, returnTo }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The app in front now, read as a dictation starts and as its recording ends, so its
+ * insertion returns to the app it started in only when another came forward meanwhile;
+ * `None` when it can't be told.
+ */
+async dictationReturnTarget() : Promise<ReturnTarget | null> {
+    return await TAURI_INVOKE("plugin:dictation|dictation_return_target");
 },
 /**
  * The focused field as a dictation starts: its text around the caret, the selection a voice
@@ -505,7 +515,12 @@ export type HudEvent =
 /**
  * The text arrived; the HUD clears and folds away.
  */
-{ type: "completed" } | { type: "failed" } | { type: "cancelled" } | 
+{ type: "completed" } | 
+/**
+ * The text went to the clipboard rather than into a field: done, with `label` shown beside
+ * the HUD for a moment.
+ */
+{ type: "copied"; label: string } | { type: "failed" } | { type: "cancelled" } | 
 /**
  * The live preview's words so far, shown beside the HUD while recording.
  */
@@ -779,6 +794,15 @@ style: StyleRules | null }
  * A phrase said in dictation, and what is typed in its place.
  */
 export type Replacement = { from: string; to: string }
+/**
+ * An app in front, as a dictation starts or as its recording ends.
+ */
+export type ReturnTarget = { pid: number; 
+/**
+ * Its window, where one can be brought back: a window handle on Windows, an X11 window id,
+ * or KWin's id for the window.
+ */
+window: string | null }
 /**
  * Pressing Return once a dictation is in, so a chat or a coding agent sends it.
  */

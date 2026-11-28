@@ -102,6 +102,20 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "keep_on_clipboard"],
     default: false as boolean,
   },
+  // "paste" | "copy": "copy" leaves each dictation on the clipboard instead
+  // of inserting it.
+  dictation_output_mode: {
+    type: "string",
+    path: ["dictation", "output_mode"],
+    default: "paste" as string,
+  },
+  // Brings the app a dictation started in back to the front before inserting
+  // when another app came forward meanwhile; it changes nothing otherwise.
+  dictation_return_to_app: {
+    type: "boolean",
+    path: ["dictation", "return_to_app"],
+    default: true as boolean,
+  },
   dictation_audio_behavior: {
     type: "string",
     path: ["dictation", "audio_behavior"],

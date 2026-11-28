@@ -36,6 +36,8 @@ export function localizeExternalMessage(message: string): string {
       return t`Clear the text selection before dictating, or copy your last dictation to replace it.`;
     case "Dictation is unavailable in password fields.":
       return t`Dictation is unavailable in password fields.`;
+    case "Couldn't switch back to the app you started dictating in, so nothing was inserted. Paste your last dictation to insert it.":
+      return t`Couldn't switch back to the app you started dictating in, so nothing was inserted. Paste your last dictation to insert it.`;
     case "Your dictation is on the clipboard. Press Control+V to paste it.":
       return t`Your dictation is on the clipboard. Press Control+V to paste it.`;
     case "Your dictation is on the clipboard. Press Control+Shift+V to paste it.":

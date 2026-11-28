@@ -209,3 +209,135 @@ fn return_into(target: &str) -> Result<(), String> {
         Err(format!("Windows accepted {sent} of 2 Return key events"))
     }
 }
+
+/// How long a read of the focused field may take: an app that doesn't answer is fitted to
+/// nothing, as one that can't be read.
+const READ_TIMEOUT: Duration = Duration::from_millis(300);
+
+/// The focused field, read for fitting a dictation to the text before its caret.
+pub struct FocusedField;
+
+impl super::field::FieldSource for FocusedField {
+    async fn facts(&self) -> Option<anlg_dictation_core::context::WindowFacts> {
+        bounded(field_facts).await
+    }
+
+    async fn read(&self, _deep: bool) -> Option<super::field::FieldRead> {
+        bounded(text_before_caret).await
+    }
+
+    async fn window_text(&self, _max_chars: usize) -> Option<String> {
+        None
+    }
+}
+
+async fn bounded<T: Send + 'static>(read: fn() -> Option<T>) -> Option<T> {
+    let task = tauri::async_runtime::spawn_blocking(read);
+    tokio::time::timeout(READ_TIMEOUT, task).await.ok()?.ok()?
+}
+
+/// UI Automation's focused element, held with the COM apartment it was read in, which outlives
+/// it.
+fn focused_element() -> Option<(IUIAutomationElement, IUIAutomation, Com)> {
+    unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok() }.ok()?;
+    let com = Com;
+    let automation: IUIAutomation =
+        unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }.ok()?;
+    if let Ok(timed) = windows::core::Interface::cast::<IUIAutomation2>(&automation) {
+        let ms = READ_TIMEOUT.as_millis() as u32;
+        unsafe {
+            let _ = timed.SetConnectionTimeout(ms);
+            let _ = timed.SetTransactionTimeout(ms);
+        }
+    }
+    let element = unsafe { automation.GetFocusedElement() }.ok()?;
+    Some((element, automation, com))
+}
+
+/// The app, window and field, read before any text: the executable stands in for a bundle id.
+fn field_facts() -> Option<anlg_dictation_core::context::WindowFacts> {
+    let (element, _automation, _com) = focused_element()?;
+    let secure = unsafe { element.CurrentIsPassword() }.ok()?.as_bool();
+    let app = crate::target_app::frontmost_now()?;
+    let bundle_id = app.id.map(|id| id.to_lowercase());
+    // UI Automation can't tell a private browser window from another, so a browser's is
+    // unknown, which denies the read; other apps have no private windows.
+    let browser = bundle_id
+        .as_deref()
+        .is_some_and(anlg_dictation_core::context::is_browser);
+    Some(anlg_dictation_core::context::WindowFacts {
+        bundle_id,
+        app_name: Some(app.name),
+        title: foreground_title(),
+        secure_field: Some(secure),
+        private_window: (!browser).then_some(false),
+        browser_host: None,
+    })
+}
+
+fn foreground_title() -> Option<String> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
+    let mut buffer = [0_u16; 512];
+    let length = unsafe { GetWindowTextW(GetForegroundWindow(), &mut buffer) };
+    let title = String::from_utf16_lossy(&buffer[..usize::try_from(length).ok()?]);
+    Some(title).filter(|title| !title.trim().is_empty())
+}
+
+/// The text before the caret, or before the selection a dictation replaces, the last
+/// [`super::field::FIELD_WINDOW`] characters of it. Only that is read: fitting needs nothing
+/// else. A field with only a value says nothing of where its caret is, so it is read only when
+/// empty, where the caret can only be at the start.
+fn text_before_caret() -> Option<super::field::FieldRead> {
+    let (element, _automation, _com) = focused_element()?;
+    // Checked again on the element read: focus may have moved since the facts were.
+    if unsafe { element.CurrentIsPassword() }.ok()?.as_bool() {
+        return None;
+    }
+    let window = super::field::FIELD_WINDOW;
+    let before = unsafe {
+        match element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) {
+            Ok(text) => {
+                let ranges = text.GetSelection().ok()?;
+                if ranges.Length().ok()? < 1 {
+                    return None;
+                }
+                let selection = ranges.GetElement(0).ok()?;
+                let before = selection.Clone().ok()?;
+                before
+                    .MoveEndpointByUnit(
+                        TextPatternRangeEndpoint_Start,
+                        TextUnit_Character,
+                        -(window as i32),
+                    )
+                    .ok()?;
+                before
+                    .MoveEndpointByRange(
+                        TextPatternRangeEndpoint_End,
+                        &selection,
+                        TextPatternRangeEndpoint_Start,
+                    )
+                    .ok()?;
+                before.GetText(2 * window as i32).ok()?.to_string()
+            }
+            Err(_) => {
+                let value = element
+                    .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+                    .ok()?;
+                if !value.CurrentValue().ok()?.is_empty() {
+                    return None;
+                }
+                String::new()
+            }
+        }
+    };
+    let chars: Vec<char> = before.chars().collect();
+    let before: String = chars[chars.len().saturating_sub(window)..].iter().collect();
+    let length = before.chars().count();
+    Some(super::field::FieldRead {
+        length,
+        start: length,
+        before,
+        selected: String::new(),
+        after: String::new(),
+    })
+}

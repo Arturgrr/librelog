@@ -367,6 +367,18 @@
           "markdownDescription": "Denies the dictation_microphone command without any pre-configured scope."
         },
         {
+          "description": "Enables the dictation_return_target command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dictation-return-target",
+          "markdownDescription": "Enables the dictation_return_target command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dictation_return_target command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dictation-return-target",
+          "markdownDescription": "Denies the dictation_return_target command without any pre-configured scope."
+        },
+        {
           "description": "Enables the discard_recording command without any pre-configured scope.",
           "type": "string",
           "const": "allow-discard-recording",
@@ -703,10 +715,10 @@
           "markdownDescription": "Denies the suggest_dictation_terms command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-hud`\n- `allow-start-recording`\n- `allow-start-system-recording`\n- `allow-stop-recording`\n- `allow-cancel-recording`\n- `allow-discard-recording`\n- `allow-skip-long-pauses`\n- `allow-set-warm-microphone`\n- `allow-dictation-microphone`\n- `allow-start-input-level`\n- `allow-stop-input-level`\n- `allow-check-insertion`\n- `allow-insert-text`\n- `allow-insert-dictation`\n- `allow-read-dictation-field`\n- `allow-frontmost-app`\n- `allow-keep-history-audio`\n- `allow-history-audio-path`\n- `allow-delete-history-audio`\n- `allow-prune-history-audio`\n- `allow-request-media-control`\n- `allow-apply-dictation-replacements`\n- `allow-fit-dictation-text`\n- `allow-join-dictation-transcript`\n- `allow-drop-dictation-ghost-text`\n- `allow-prepare-dictation-refinement`\n- `allow-resolve-dictation-refinement`\n- `allow-decide-dictation-context`\n- `allow-may-read-dictation-for-fitting`\n- `allow-extract-dictation-terms`\n- `allow-rank-dictation-terms`\n- `allow-record-dictation-terms`\n- `allow-suggest-dictation-terms`\n- `allow-kept-dictation-text`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-hud`\n- `allow-start-recording`\n- `allow-start-system-recording`\n- `allow-stop-recording`\n- `allow-cancel-recording`\n- `allow-discard-recording`\n- `allow-skip-long-pauses`\n- `allow-set-warm-microphone`\n- `allow-dictation-microphone`\n- `allow-start-input-level`\n- `allow-stop-input-level`\n- `allow-check-insertion`\n- `allow-insert-text`\n- `allow-insert-dictation`\n- `allow-dictation-return-target`\n- `allow-read-dictation-field`\n- `allow-frontmost-app`\n- `allow-keep-history-audio`\n- `allow-history-audio-path`\n- `allow-delete-history-audio`\n- `allow-prune-history-audio`\n- `allow-request-media-control`\n- `allow-apply-dictation-replacements`\n- `allow-fit-dictation-text`\n- `allow-join-dictation-transcript`\n- `allow-drop-dictation-ghost-text`\n- `allow-prepare-dictation-refinement`\n- `allow-resolve-dictation-refinement`\n- `allow-decide-dictation-context`\n- `allow-may-read-dictation-for-fitting`\n- `allow-extract-dictation-terms`\n- `allow-rank-dictation-terms`\n- `allow-record-dictation-terms`\n- `allow-suggest-dictation-terms`\n- `allow-kept-dictation-text`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-hud`\n- `allow-start-recording`\n- `allow-start-system-recording`\n- `allow-stop-recording`\n- `allow-cancel-recording`\n- `allow-discard-recording`\n- `allow-skip-long-pauses`\n- `allow-set-warm-microphone`\n- `allow-dictation-microphone`\n- `allow-start-input-level`\n- `allow-stop-input-level`\n- `allow-check-insertion`\n- `allow-insert-text`\n- `allow-insert-dictation`\n- `allow-read-dictation-field`\n- `allow-frontmost-app`\n- `allow-keep-history-audio`\n- `allow-history-audio-path`\n- `allow-delete-history-audio`\n- `allow-prune-history-audio`\n- `allow-request-media-control`\n- `allow-apply-dictation-replacements`\n- `allow-fit-dictation-text`\n- `allow-join-dictation-transcript`\n- `allow-drop-dictation-ghost-text`\n- `allow-prepare-dictation-refinement`\n- `allow-resolve-dictation-refinement`\n- `allow-decide-dictation-context`\n- `allow-may-read-dictation-for-fitting`\n- `allow-extract-dictation-terms`\n- `allow-rank-dictation-terms`\n- `allow-record-dictation-terms`\n- `allow-suggest-dictation-terms`\n- `allow-kept-dictation-text`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-hud`\n- `allow-start-recording`\n- `allow-start-system-recording`\n- `allow-stop-recording`\n- `allow-cancel-recording`\n- `allow-discard-recording`\n- `allow-skip-long-pauses`\n- `allow-set-warm-microphone`\n- `allow-dictation-microphone`\n- `allow-start-input-level`\n- `allow-stop-input-level`\n- `allow-check-insertion`\n- `allow-insert-text`\n- `allow-insert-dictation`\n- `allow-dictation-return-target`\n- `allow-read-dictation-field`\n- `allow-frontmost-app`\n- `allow-keep-history-audio`\n- `allow-history-audio-path`\n- `allow-delete-history-audio`\n- `allow-prune-history-audio`\n- `allow-request-media-control`\n- `allow-apply-dictation-replacements`\n- `allow-fit-dictation-text`\n- `allow-join-dictation-transcript`\n- `allow-drop-dictation-ghost-text`\n- `allow-prepare-dictation-refinement`\n- `allow-resolve-dictation-refinement`\n- `allow-decide-dictation-context`\n- `allow-may-read-dictation-for-fitting`\n- `allow-extract-dictation-terms`\n- `allow-rank-dictation-terms`\n- `allow-record-dictation-terms`\n- `allow-suggest-dictation-terms`\n- `allow-kept-dictation-text`"
         }
       ]
     }

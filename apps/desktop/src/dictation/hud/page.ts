@@ -44,7 +44,7 @@ function tick(time: number) {
   last = time;
   model.step(now(), dt, reduceQuery.matches);
   renderer?.draw(model, darkQuery.matches, devicePixelRatio);
-  if (!model.recording && !plate.hidden) plate.hidden = true;
+  if (!model.recording && !model.notice && !plate.hidden) plate.hidden = true;
   if (model.active) {
     frame = requestAnimationFrame(tick);
   } else {
@@ -62,6 +62,17 @@ const measure = document.createElement("canvas").getContext("2d")!;
 
 /** One line; the newest words stay in view and the start gives way with "…". */
 function layoutLiveText() {
+  const copied = model.notice;
+  if (copied) {
+    plate.replaceChildren(
+      Object.assign(document.createElement("span"), {
+        className: "stable",
+        textContent: copied,
+      }),
+    );
+    plate.hidden = false;
+    return;
+  }
   const words = notice || stable.trim();
   const after = notice ? "" : words ? tentative : tentative.trimStart();
   if (!model.recording || (!words && !after.trim())) {

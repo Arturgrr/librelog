@@ -13,6 +13,7 @@ const COMMANDS: &[&str] = &[
     "check_insertion",
     "insert_text",
     "insert_dictation",
+    "dictation_return_target",
     "read_dictation_field",
     "frontmost_app",
     "keep_history_audio",

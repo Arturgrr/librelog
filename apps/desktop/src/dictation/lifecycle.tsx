@@ -7,6 +7,7 @@ import {
   commands as dictation,
   type HudEvent,
   type RecordingUpdate,
+  type ReturnTarget,
 } from "@anlg/plugin-dictation";
 import { commands as permissions } from "@anlg/plugin-permissions";
 import { type AppSounds, commands as sfx } from "@anlg/plugin-sfx";
@@ -15,7 +16,7 @@ import { commands as transcription } from "@anlg/plugin-transcription";
 import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
-import { keepOnClipboard } from "./clipboard";
+import { copyDictation, keepOnClipboard } from "./clipboard";
 import { DictationController } from "./controller";
 import {
   dictationAudioBehaviors,
@@ -37,6 +38,7 @@ import {
   VoiceEditFailed,
   type RefineOptions,
 } from "./refine";
+import { returnTarget } from "./return-to-app";
 import { sendAfterInsert } from "./send";
 import { shortcutsReleased, useDictationStatus } from "./state";
 
@@ -55,6 +57,12 @@ import { useSTTConnection } from "~/stt/useSTTConnection";
 export { useDictationStatus } from "./state";
 
 let lifecycle: Promise<void> = Promise.resolve();
+
+/** The app in front as a dictation started and as its recording ended. */
+type Returning = {
+  start: Promise<ReturnTarget | null>;
+  end: Promise<ReturnTarget | null>;
+};
 
 // How long the start cue sounds once it plays. Muting or lowering other audio
 // waits for it, so the cue is heard, unless the last dictation left other
@@ -233,6 +241,8 @@ function ActiveDictation() {
   const spoken = useSpokenRules(preset?.language);
   const sounds = useConfigValue("dictation_sounds");
   const hudPosition = useConfigValue("dictation_hud_position");
+  const outputMode = useConfigValue("dictation_output_mode");
+  const returnToApp = useConfigValue("dictation_return_to_app");
   const audio = {
     behavior: useConfigValue("dictation_audio_behavior"),
     duckVolume: useConfigValue("dictation_audio_duck_volume"),
@@ -267,6 +277,8 @@ function ActiveDictation() {
     meetingActive,
     conn,
     handsFree,
+    outputMode,
+    returnToApp,
   });
   current.current = {
     runBatch,
@@ -293,6 +305,8 @@ function ActiveDictation() {
     meetingActive,
     conn,
     handsFree,
+    outputMode,
+    returnToApp,
   };
 
   useMountEffect(() => {
@@ -313,6 +327,7 @@ function ActiveDictation() {
     // The capture whose live words the HUD shows, and what makes them.
     let live: {
       stopped: boolean;
+      returning: Returning | null;
       preview: {
         provider: string;
         model: string;
@@ -325,6 +340,10 @@ function ActiveDictation() {
     // Dictations whose words were an instruction to edit a selection that
     // could not be carried out: they are not text to type or paste.
     const failedEdits = new WeakSet<object>();
+    // Dictations "Copy only" left on the clipboard: nothing was typed to learn
+    // from, and the HUD says where the text went.
+    const copied = new WeakSet<object>();
+    let lastCopied = false;
     // One at a time, so the HUD sees events in the order they happened.
     let hudEvents: Promise<unknown> = Promise.resolve();
     const sendHud = (event: HudEvent) => {
@@ -363,6 +382,8 @@ function ActiveDictation() {
       const app = await dictation.frontmostApp();
       return app.status === "ok" ? app.data : null;
     };
+    const frontForReturn = () =>
+      dictation.dictationReturnTarget().catch(() => null);
     const meetingRecording = async () => {
       if (current.current.meetingActive) return true;
       const capture = await transcription.getCaptureState();
@@ -378,6 +399,12 @@ function ActiveDictation() {
         const pressedAtMs = Date.now();
         // First, while the app being dictated into is still in front.
         const app = frontmostApp().catch(() => null);
+        const copyOnly = current.current.outputMode === "copy";
+        // The app in front now and as the recording ends.
+        const returning: Returning | null =
+          current.current.returnToApp && !copyOnly
+            ? { start: frontForReturn(), end: Promise.resolve(null) }
+            : null;
         const {
           learning,
           cleanup,
@@ -435,7 +462,8 @@ function ActiveDictation() {
         signal.throwIfAborted();
         // Ahead of the microphone, so the cue answers the press.
         const started = cue("StartRecording");
-        unwrap(await dictation.checkInsertion());
+        // Copied text needs no field to go into.
+        if (!copyOnly) unwrap(await dictation.checkInsertion());
         // A self-hosted server may take one live connection at a time: a
         // second one would cut off the meeting's transcript, or contend with
         // an earlier dictation still finishing or transcribing there. This
@@ -496,6 +524,7 @@ function ActiveDictation() {
         releaseModel = holdLocalModelUntilReleased(conn);
         const capture = {
           stopped: false,
+          returning,
           preview: conn &&
             preview && {
               provider: conn.provider,
@@ -555,10 +584,20 @@ function ActiveDictation() {
           releaseModel();
           throw error;
         }
-        return { app, field, read, options, operationId, exclusions };
+        return {
+          app,
+          field,
+          read,
+          options,
+          operationId,
+          exclusions,
+          copyOnly,
+          returning,
+        };
       },
       stop: async () => {
         const capture = live;
+        if (capture?.returning) capture.returning.end = frontForReturn();
         // Its transcription starts now, with the model loaded.
         releaseModel();
         live = null;
@@ -657,6 +696,12 @@ function ActiveDictation() {
         }
       },
       insert: async (text, { context, edit }) => {
+        lastCopied = context.copyOnly;
+        if (context.copyOnly) {
+          await copyDictation(text);
+          copied.add(context);
+          return text;
+        }
         const fingerprint = edit ? (await context.read)?.fingerprint : null;
         // A rewritten selection is read before anything is sent.
         const send = edit ? null : await sendAfterInsert().catch(() => null);
@@ -669,6 +714,11 @@ function ActiveDictation() {
                 : { type: "fit" },
               context.exclusions,
               send,
+              context.returning &&
+                returnTarget(
+                  await context.returning.start,
+                  await context.returning.end,
+                ),
             ),
           );
         } finally {
@@ -680,8 +730,8 @@ function ActiveDictation() {
       },
       onJobFinished: async (job) => {
         if (job.cancelled) return { claimedAudio: false };
-        if (job.inserted) {
-          void recordUsedTerms(job.finalText);
+        if (job.inserted) void recordUsedTerms(job.finalText);
+        if (job.inserted && !copied.has(job.context)) {
           correction.abort();
           correction = new AbortController();
           void watchCorrection({
@@ -741,7 +791,11 @@ function ActiveDictation() {
         if (next.phase !== previous.phase) {
           if (next.phase === "transcribing") hud({ type: "processing" });
           if (next.phase === "idle") {
-            hud({ type: outcome });
+            hud(
+              outcome === "completed" && lastCopied
+                ? { type: "copied", label: t`Copied` }
+                : { type: outcome },
+            );
             hudShown = false;
           }
         }

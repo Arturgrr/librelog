@@ -50,7 +50,9 @@ pub(crate) async fn insert_text(text: String) -> Result<(), String> {
 /// Inserts a dictation where the focus is when its turn comes, fitted to the text before the
 /// caret or over the selection a voice edit read; returns what was typed. `exclusions` keeps
 /// the field of an excluded app unread. `send` presses Return once the whole dictation is in,
-/// while the field it went into still has focus.
+/// while the field it went into still has focus. `return_to`, from `dictation_return_target`
+/// as the dictation started, brings that app back first when another one came to the front,
+/// and fails without inserting when it can't.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn insert_dictation(
@@ -58,9 +60,19 @@ pub(crate) async fn insert_dictation(
     mode: crate::insertion::InsertMode,
     exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
     send: Option<crate::insertion::SendAfterInsert>,
+    return_to: Option<crate::return_to_app::ReturnTarget>,
 ) -> Result<String, String> {
     insertable(&text)?;
-    crate::insertion::insert_dictation(text, mode, exclusions, send).await
+    crate::insertion::insert_dictation(text, mode, exclusions, send, return_to).await
+}
+
+/// The app in front now, read as a dictation starts and as its recording ends, so its
+/// insertion returns to the app it started in only when another came forward meanwhile;
+/// `None` when it can't be told.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn dictation_return_target() -> Option<crate::return_to_app::ReturnTarget> {
+    crate::return_to_app::front().await
 }
 
 /// The focused field as a dictation starts: its text around the caret, the selection a voice

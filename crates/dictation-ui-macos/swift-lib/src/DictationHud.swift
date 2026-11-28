@@ -268,7 +268,7 @@ final class DictationHud: NSObject {
       render()
     }
     layoutEars()
-    if liveText?.isHidden == false && !model.recording {
+    if liveText?.isHidden == false && !model.recording && model.notice == nil {
       liveText?.isHidden = true
     }
     if !notice.isEmpty && CACurrentMediaTime() >= noticeUntil {
@@ -317,13 +317,14 @@ final class DictationHud: NSObject {
 
   private func layoutLiveText() {
     guard let liveText, let panel else { return }
-    guard model.recording, let placed else {
+    let copied = model.notice
+    guard model.recording || copied != nil, let placed else {
       liveText.isHidden = true
       return
     }
-    let noticed = !notice.isEmpty
+    let shown = copied ?? (notice.isEmpty ? nil : notice)
     liveText.show(
-      stable: noticed ? notice : stable, tentative: noticed ? "" : tentative, dark: dark,
+      stable: shown ?? stable, tentative: shown == nil ? tentative : "", dark: dark,
       centerX: HudLayout.panelWidth / 2, y: placed.liveTextY, scale: panel.backingScaleFactor)
   }
 

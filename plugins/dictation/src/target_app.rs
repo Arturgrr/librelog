@@ -54,6 +54,12 @@ pub async fn frontmost() -> Option<TargetApp> {
         .flatten()
 }
 
+/// The app in front now, read on the calling thread.
+#[cfg(target_os = "windows")]
+pub fn frontmost_now() -> Option<TargetApp> {
+    windows::frontmost()
+}
+
 #[cfg(target_os = "linux")]
 pub async fn frontmost() -> Option<TargetApp> {
     let found = tokio::time::timeout(std::time::Duration::from_secs(2), linux::frontmost())
@@ -65,6 +71,17 @@ pub async fn frontmost() -> Option<TargetApp> {
         // Plasma keeps Qt apps off AT-SPI unless accessibility is turned on.
         None => linux::kwin_frontmost().await,
     }
+}
+
+/// The process of the app AT-SPI finds active, for a dictation to tell whether it is still in
+/// front.
+#[cfg(target_os = "linux")]
+pub async fn frontmost_pid() -> Option<u32> {
+    tokio::time::timeout(std::time::Duration::from_secs(2), linux::active())
+        .await
+        .ok()
+        .flatten()
+        .and_then(|(_, process)| process)
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
@@ -180,6 +197,15 @@ mod linux {
     /// The AT-SPI application owning the active window, named as it names
     /// itself, with its executable when the bus knows the process.
     pub async fn frontmost() -> Option<TargetApp> {
+        let (app, process) = active().await?;
+        Some(TargetApp {
+            id: process.and_then(executable),
+            ..app
+        })
+    }
+
+    /// The active window's app, with its process when the bus knows it.
+    pub async fn active() -> Option<(TargetApp, Option<u32>)> {
         let connection = AccessibilityConnection::new().await.ok()?;
         let bus = connection.connection();
         let root = AccessibleProxy::builder(bus)
@@ -221,10 +247,7 @@ mod linux {
                     .await
                     .ok()
                     .and_then(|reply| reply.body().deserialize::<u32>().ok());
-                return Some(TargetApp {
-                    name,
-                    id: process.and_then(executable),
-                });
+                return Some((TargetApp { name, id: None }, process));
             }
         }
         None

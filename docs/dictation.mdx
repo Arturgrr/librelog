@@ -92,6 +92,8 @@ These are removed only at the very end: the same words elsewhere in a dictation 
 
 Text goes to whatever has keyboard focus when it is inserted, so you can move to another field or app while Librelog transcribes. Insertions happen one at a time: dictations and **Paste last dictation** never interrupt each other.
 
+Each dictation is fitted to the text before the cursor: it gets a space after a word or a sentence, and its first word is capitalized at the start of a sentence and lowercased in the middle of one. Librelog reads that text through accessibility on macOS, AT-SPI on Linux, and UI Automation on Windows, and never in password fields, password managers, browsers, or apps you excluded from context. Where it can't read the text, or the app takes longer than a moment to answer, the dictation goes in as transcribed.
+
 On macOS:
 
 - Native macOS text fields, such as those in Notes and TextEdit, receive the text directly and your clipboard is left alone.
@@ -101,6 +103,18 @@ On macOS:
 The paste works with any keyboard layout, including Dvorak, Dvorak – QWERTY ⌘, AZERTY and Cyrillic layouts. Librelog waits up to two seconds for you to release the shortcut keys before it inserts text.
 
 Dictation does not insert into password fields. On macOS it is also unavailable while the focused app has Secure Keyboard Entry on, which Terminal and iTerm2 offer in their app menus.
+
+### Return to the app you started in
+
+If another app comes to the front while you are still speaking, such as a window that pops up or a dialog that opens, Librelog switches back to the app you started dictating in before inserting the text, and waits up to half a second for it to come back. If it can't confirm that it did, nothing is inserted: Librelog tells you so, and your dictation waits for **Paste last dictation** and **Copy recent dictation**. Moving to another app once you have finished speaking, while Librelog transcribes, still sends the text there. Turn this off under **Return to the app you started in** in **Settings → Dictation** to insert wherever the focus is.
+
+- On macOS, the app comes back with its own focused field, which is where the text goes.
+- On Windows, Librelog asks Windows to bring the window back. Windows may refuse an app in the background, and a minimized window stays where it is; the dictation then waits for **Paste last dictation**.
+- On Linux, KDE Plasma brings the window back on Wayland and X11, and other X11 desktops do through the window manager. GNOME on Wayland and other Wayland desktops let no app switch windows: when Librelog can tell that another app is in front, it does not insert, and the dictation waits for **Paste last dictation**.
+
+### Copy only
+
+Set **Output** to **Copy only** in **Settings → Dictation** to put each dictation on the clipboard instead of inserting it, then paste it where you want it with ⌘V or Control + V. The indicator says **Copied** when it is there. Dictation then works without a focused text field, and it replaces what was on the clipboard.
 
 ## If insertion fails
 

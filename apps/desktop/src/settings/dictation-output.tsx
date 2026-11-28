@@ -1,0 +1,79 @@
+import { Trans, useLingui } from "@lingui/react/macro";
+
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@anlg/ui/components/ui/select";
+
+import { useSetSettingValue } from "~/settings/queries";
+import {
+  SETTING_CONTROL_CLASS,
+  SettingRow,
+  SettingSwitchRow,
+} from "~/settings/setting-row";
+import { useConfigValue } from "~/shared/config";
+
+const MODES = ["paste", "copy"] as const;
+
+/** Where a dictation goes: into the focused field, or only to the clipboard. */
+export function DictationOutputSettings() {
+  const { t } = useLingui();
+  const stored = useConfigValue("dictation_output_mode");
+  const mode = MODES.find((mode) => mode === stored) ?? "paste";
+  const setMode = useSetSettingValue("dictation_output_mode");
+  const returnToApp = useConfigValue("dictation_return_to_app");
+  const setReturnToApp = useSetSettingValue("dictation_return_to_app");
+  const labels = { paste: t`Paste`, copy: t`Copy only` };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <SettingRow
+        title={<Trans>Output</Trans>}
+        description={
+          mode === "copy" ? (
+            <Trans>
+              Each dictation goes to the clipboard, and nothing is typed. Paste
+              it where you want it.
+            </Trans>
+          ) : (
+            <Trans>
+              Each dictation is inserted into the focused text field.
+            </Trans>
+          )
+        }
+      >
+        {(labelProps) => (
+          <Select value={mode} onValueChange={setMode}>
+            <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {MODES.map((option) => (
+                <SelectItem key={option} value={option}>
+                  {labels[option]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </SettingRow>
+      {mode === "paste" && (
+        <SettingSwitchRow
+          title={<Trans>Return to the app you started in</Trans>}
+          description={
+            <Trans>
+              If another app comes to the front while you speak, Librelog
+              switches back before inserting. When it can't, nothing is inserted
+              and the dictation waits for Paste last dictation.
+            </Trans>
+          }
+          checked={returnToApp}
+          onChange={setReturnToApp}
+        />
+      )}
+    </div>
+  );
+}

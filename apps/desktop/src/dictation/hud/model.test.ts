@@ -62,6 +62,21 @@ describe("dictation HUD", () => {
     expect(model.active).toBe(false);
   });
 
+  it("holds a copied dictation's notice long enough to read, then folds away", () => {
+    const model = new HudModel();
+    model.handle({ type: "started" }, 0, false);
+    run(model, 0, 0.5);
+    model.handle({ type: "processing" }, 0.5, false);
+    model.handle({ type: "copied", label: "Copied" }, 0.5, false);
+    expect(model.notice).toBe("Copied");
+    run(model, 0.5, 1);
+    expect(model.scope.stage).toBe("done");
+    expect(model.notice).toBe("Copied");
+    run(model, 1.5, 2);
+    expect(model.notice).toBeNull();
+    expect(model.active).toBe(false);
+  });
+
   it("turns red on failure and only fades on cancel", () => {
     const model = new HudModel();
     model.handle({ type: "started" }, 0, false);

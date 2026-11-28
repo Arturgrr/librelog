@@ -12,6 +12,7 @@ mod level;
 mod microphone;
 mod preview;
 mod recorder;
+mod return_to_app;
 mod speech;
 mod tail;
 mod target_app;
@@ -45,6 +46,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::check_insertion,
             commands::insert_text,
             commands::insert_dictation,
+            commands::dictation_return_target,
             commands::read_dictation_field,
             commands::frontmost_app,
             commands::keep_history_audio::<tauri::Wry>,

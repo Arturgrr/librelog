@@ -12,6 +12,7 @@ import { DictationAiSettings } from "./dictation-ai";
 import { DictationAudioSettings } from "./dictation-audio";
 import { DictationIndicatorSetting } from "./dictation-indicator";
 import { DictationMicrophoneSettings } from "./dictation-microphone";
+import { DictationOutputSettings } from "./dictation-output";
 import { DictationPasteLastSettings } from "./dictation-paste-last";
 import { DictationPresetSettings } from "./dictation-presets";
 import { DictationSendSettings } from "./dictation-send";
@@ -158,6 +159,7 @@ export function SettingsDictation() {
         />
         <DictationIndicatorSetting />
         <DictationAudioSettings />
+        <DictationOutputSettings />
         <DictationPasteLastSettings />
         <DictationPresetSettings />
         <DictationSendSettings />

@@ -15,6 +15,7 @@ permissions = [
   "allow-check-insertion",
   "allow-insert-text",
   "allow-insert-dictation",
+  "allow-dictation-return-target",
   "allow-read-dictation-field",
   "allow-frontmost-app",
   "allow-keep-history-audio",

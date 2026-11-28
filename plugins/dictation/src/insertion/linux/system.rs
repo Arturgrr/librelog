@@ -274,27 +274,43 @@ fn wait_for_modifiers(connection: &impl Connection) -> Result<(), String> {
     Ok(())
 }
 
-/// The active window's app in an X11 session, which AT-SPI may not know.
-pub fn x11_active_app() -> Option<App> {
-    if env("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()) {
-        // XWayland knows only its own windows.
-        return None;
-    }
-    let (connection, screen) = x11rb::connect(None).ok()?;
-    let root = connection.setup().roots[screen].root;
-    let atom = |name: &[u8]| {
-        connection
-            .intern_atom(false, name)
-            .ok()?
-            .reply()
-            .ok()
-            .map(|reply| reply.atom)
-    };
+/// Whether this is an X11 session: XWayland knows only its own windows.
+pub fn x11_session() -> bool {
+    env("WAYLAND_DISPLAY").is_none_or(|display| display.is_empty())
+}
+
+fn atom(connection: &impl Connection, name: &[u8]) -> Option<u32> {
+    connection
+        .intern_atom(false, name)
+        .ok()?
+        .reply()
+        .ok()
+        .map(|reply| reply.atom)
+}
+
+fn window_pid(connection: &impl Connection, window: u32) -> Option<u32> {
+    connection
+        .get_property(
+            false,
+            window,
+            atom(connection, b"_NET_WM_PID")?,
+            AtomEnum::CARDINAL,
+            0,
+            1,
+        )
+        .ok()?
+        .reply()
+        .ok()?
+        .value32()?
+        .next()
+}
+
+fn active_window(connection: &impl Connection, root: u32) -> Option<(u32, Option<u32>)> {
     let window = connection
         .get_property(
             false,
             root,
-            atom(b"_NET_ACTIVE_WINDOW")?,
+            atom(connection, b"_NET_ACTIVE_WINDOW")?,
             AtomEnum::WINDOW,
             0,
             1,
@@ -305,18 +321,54 @@ pub fn x11_active_app() -> Option<App> {
         .value32()?
         .next()
         .filter(|window| *window != 0)?;
-    let pid = connection
-        .get_property(
+    Some((window, window_pid(connection, window)))
+}
+
+/// The active window in an X11 session, with its process when it names one.
+pub fn x11_active_window() -> Option<(u32, Option<u32>)> {
+    if !x11_session() {
+        return None;
+    }
+    let (connection, screen) = x11rb::connect(None).ok()?;
+    active_window(&connection, connection.setup().roots[screen].root)
+}
+
+/// Asks the window manager to activate `window`, only while it is still `pid`'s, as a pager
+/// does (xdotool's `windowactivate`), which focus-stealing prevention lets through.
+pub fn x11_activate(window: u32, pid: u32) -> bool {
+    use x11rb::protocol::xproto::{ClientMessageEvent, EventMask};
+    if !x11_session() {
+        return false;
+    }
+    let Ok((connection, screen)) = x11rb::connect(None) else {
+        return false;
+    };
+    let root = connection.setup().roots[screen].root;
+    if window_pid(&connection, window) != Some(pid) {
+        return false;
+    }
+    let Some(active) = atom(&connection, b"_NET_ACTIVE_WINDOW") else {
+        return false;
+    };
+    let event = ClientMessageEvent::new(32, window, active, [2, x11rb::CURRENT_TIME, 0, 0, 0]);
+    connection
+        .send_event(
             false,
-            window,
-            atom(b"_NET_WM_PID")?,
-            AtomEnum::CARDINAL,
-            0,
-            1,
+            root,
+            EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+            event,
         )
-        .ok()
-        .and_then(|cookie| cookie.reply().ok())
-        .and_then(|reply| reply.value32()?.next());
+        .is_ok()
+        && connection.flush().is_ok()
+}
+
+/// The active window's app in an X11 session, which AT-SPI may not know.
+pub fn x11_active_app() -> Option<App> {
+    if !x11_session() {
+        return None;
+    }
+    let (connection, screen) = x11rb::connect(None).ok()?;
+    let (window, pid) = active_window(&connection, connection.setup().roots[screen].root)?;
     let class = connection
         .get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256)
         .ok()

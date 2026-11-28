@@ -18,6 +18,7 @@ Default permissions for the plugin
 - `allow-check-insertion`
 - `allow-insert-text`
 - `allow-insert-dictation`
+- `allow-dictation-return-target`
 - `allow-read-dictation-field`
 - `allow-frontmost-app`
 - `allow-keep-history-audio`
@@ -200,6 +201,32 @@ Enables the dictation_microphone command without any pre-configured scope.
 <td>
 
 Denies the dictation_microphone command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-dictation-return-target`
+
+</td>
+<td>
+
+Enables the dictation_return_target command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-dictation-return-target`
+
+</td>
+<td>
+
+Denies the dictation_return_target command without any pre-configured scope.
 
 </td>
 </tr>

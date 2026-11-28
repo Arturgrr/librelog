@@ -45,6 +45,7 @@ const mocks = vi.hoisted(() => ({
   holdLocalModel: vi.fn(),
   releaseModel: vi.fn(),
   keepOnClipboard: vi.fn(),
+  copyDictation: vi.fn(),
   stopTranscription: vi.fn(),
   unlisten: vi.fn(),
   listener: null as ((event: { payload: { type: string } }) => void) | null,
@@ -90,7 +91,10 @@ vi.mock("@anlg/plugin-shortcut", () => ({
 vi.mock("./history/store", () => ({
   recordDictation: mocks.recordDictation,
 }));
-vi.mock("./clipboard", () => ({ keepOnClipboard: mocks.keepOnClipboard }));
+vi.mock("./clipboard", () => ({
+  keepOnClipboard: mocks.keepOnClipboard,
+  copyDictation: mocks.copyDictation,
+}));
 vi.mock("./learning", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./learning")>()),
   recordUsedTerms: mocks.recordUsedTerms,
@@ -245,6 +249,8 @@ describe("dictation access and lifecycle", () => {
     mocks.rankDictationTerms.mockResolvedValue([]);
     mocks.recordUsedTerms.mockResolvedValue(undefined);
     mocks.keepOnClipboard.mockResolvedValue(undefined);
+    mocks.copyDictation.mockResolvedValue(undefined);
+    mocks.settings.dictation_output_mode = "paste";
     mocks.model = null;
     mocks.cleanupModel = null;
     mocks.settings.dictation_voice_edit = false;
@@ -1443,6 +1449,31 @@ describe("dictation access and lifecycle", () => {
     await act(async () => fail());
     await waitFor(() =>
       expect(mocks.keepOnClipboard).toHaveBeenCalledWith("Hello"),
+    );
+  });
+
+  it("copy only leaves the dictation on the clipboard, needs no field and says it was copied", async () => {
+    mocks.settings.dictation_output_mode = "copy";
+    mocks.checkInsertion.mockResolvedValue({
+      status: "error",
+      error: "Focus an editable text field before dictating.",
+    });
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await shortcut("pressed");
+    await shortcut("released");
+    await waitFor(() =>
+      expect(mocks.copyDictation).toHaveBeenCalledWith("Hello"),
+    );
+    await waitFor(() =>
+      expect(mocks.hud).toHaveBeenLastCalledWith({
+        type: "copied",
+        label: expect.any(String),
+      }),
+    );
+    expect(mocks.insertText).not.toHaveBeenCalled();
+    expect(mocks.recordDictation).toHaveBeenCalledWith(
+      expect.objectContaining({ finalText: "Hello", inserted: true }),
     );
   });
 
