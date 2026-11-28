@@ -553,7 +553,7 @@ describe("dictation access and lifecycle", () => {
     expect(mocks.play).not.toHaveBeenCalled();
   });
 
-  it("plays the chosen set's cancel and error sounds at the chosen volume when a dictation ends that way", async () => {
+  it("plays the chosen set's cancel and error sounds at the chosen volume when a dictation ends that way, but no error sound when nothing was heard", async () => {
     mocks.settings.dictation_sound_set = "wood";
     mocks.settings.dictation_sound_volume = 40;
     render(<DictationLifecycle />);
@@ -576,9 +576,24 @@ describe("dictation access and lifecycle", () => {
       mocks.listener?.({ payload: { type: "released" } });
     });
     await waitFor(() =>
+      expect(mocks.recordDictation).toHaveBeenCalledTimes(1),
+    );
+    expect(mocks.play).toHaveBeenLastCalledWith("wood", "stop", 0.4);
+    expect(mocks.insertText).not.toHaveBeenCalled();
+
+    mocks.insertText.mockResolvedValueOnce({
+      status: "error",
+      error: "Focus changed",
+    });
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "pressed" } });
+    });
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "released" } });
+    });
+    await waitFor(() =>
       expect(mocks.play).toHaveBeenLastCalledWith("wood", "error", 0.4),
     );
-    expect(mocks.insertText).not.toHaveBeenCalled();
   });
 
   it("still dictates when the HUD cannot show, since the indicator is only a cue", async () => {

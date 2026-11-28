@@ -774,7 +774,7 @@ function ActiveDictation() {
               signal: correction.signal,
             }).catch(console.error);
           }
-        } else {
+        } else if (job.error !== null) {
           void cue("error");
         }
         try {
