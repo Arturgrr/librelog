@@ -77,6 +77,7 @@ export class HudModel {
         this.completionPending = false;
         break;
       case "preview":
+      case "notice":
         break;
     }
   }

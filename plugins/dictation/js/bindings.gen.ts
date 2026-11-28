@@ -489,7 +489,12 @@ export type HudEvent =
 /**
  * The live preview's words so far, shown beside the HUD while recording.
  */
-{ type: "preview"; stable: string; tentative: string }
+{ type: "preview"; stable: string; tentative: string } | 
+/**
+ * A notice in the live text's place while recording, for a few
+ * seconds: a long dictation's first cancel asking for a second.
+ */
+{ type: "notice"; text: string }
 /**
  * Where the dictation HUD shows, from the dictation settings.
  */

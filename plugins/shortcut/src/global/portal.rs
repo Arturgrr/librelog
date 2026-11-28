@@ -302,7 +302,7 @@ impl Handler {
                     self.locks.lock().unwrap_or_else(|e| e.into_inner()).clear();
                     let state = app.state::<super::GlobalState>();
                     if state.active.load(Ordering::SeqCst) {
-                        press::cancel(app);
+                        press::cancel_pressed(app);
                     }
                     if state.annotate_escape.load(Ordering::SeqCst) {
                         let _ = AnnotateShortcutEvent::Escape.emit(app);

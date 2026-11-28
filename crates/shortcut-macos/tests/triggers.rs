@@ -80,3 +80,55 @@ fn one_tap_reports_fn_and_a_left_option_double_tap_by_their_own_index() {
         (vec![(1, Output::StopRecording)], false)
     );
 }
+
+/// A long dictation's first Escape only asks: the hold it kept running must
+/// still stop on release, and Escape held until it repeats never asks again.
+#[test]
+fn an_escape_the_gate_refuses_leaves_the_hold_recording() {
+    const ESCAPE: u16 = 0x35;
+    let clock = Arc::new(MockClock {
+        start: Instant::now(),
+        offset_ms: Mutex::new(0),
+    });
+    let mut set = TriggerSet::with_clock(
+        &[Trigger::HotKey {
+            hotkey: HotKey::modifier_only(Modifiers::from([Modifier::Fn])),
+            options: Options {
+                double_tap_lock_enabled: false,
+                ..Default::default()
+            },
+        }],
+        clock.clone(),
+    );
+    let asked = Arc::new(Mutex::new(0));
+    let gate = asked.clone();
+    set.set_cancel_gate(move || {
+        let mut asked = gate.lock().unwrap();
+        *asked += 1;
+        *asked > 1
+    });
+    let mut at = |ms: u64, event: TapEvent| {
+        *clock.offset_ms.lock().unwrap() = ms;
+        set.process(event, true)
+    };
+    let escape = |repeat: bool| {
+        TapEvent::Key(
+            KeyEvent::new(Some(ESCAPE), Modifiers::from([Modifier::Fn])).with_repeat(repeat),
+        )
+    };
+
+    assert_eq!(
+        at(0, modifier(FN, &[Modifier::Fn], true)).0,
+        vec![(0, Output::StartRecording)]
+    );
+    assert_eq!(at(12_000, escape(false)), (vec![], false));
+    assert_eq!(at(12_500, escape(true)), (vec![], false));
+    assert_eq!(*asked.lock().unwrap(), 1);
+    assert_eq!(
+        at(13_000, modifier(FN, &[], false)).0,
+        vec![(0, Output::StopRecording)]
+    );
+
+    at(20_000, modifier(FN, &[Modifier::Fn], true));
+    assert_eq!(at(32_000, escape(false)).0, vec![(0, Output::Cancel)]);
+}

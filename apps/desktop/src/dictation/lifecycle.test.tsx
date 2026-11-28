@@ -886,6 +886,26 @@ describe("dictation access and lifecycle", () => {
     ]);
   });
 
+  /** A long dictation's first cancel press asks for a second; it must not discard. */
+  it("keeps recording and shows the notice when a cancel asks for a second press", async () => {
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await shortcut("pressed");
+    await waitFor(() =>
+      expect(useDictationStatus.getState().phase).toBe("recording"),
+    );
+    await shortcut("cancelAsked");
+    await waitFor(() =>
+      expect(mocks.hud).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: "notice" }),
+      ),
+    );
+    expect(mocks.cancelRecording).not.toHaveBeenCalled();
+    expect(useDictationStatus.getState().phase).toBe("recording");
+    await shortcut("cancelled");
+    await waitFor(() => expect(mocks.cancelRecording).toHaveBeenCalledOnce());
+  });
+
   it("still inserts and records a dictation waiting to be transcribed when the shortcuts change", async () => {
     const finishFirst = holdFirstTranscription();
     const view = render(<DictationLifecycle />);

@@ -63,6 +63,9 @@ common_event_derives! {
         Released,
         Cancelled,
         Discarded,
+        /// A long dictation's cancel shortcut was pressed once: it keeps
+        /// recording until a second press within a few seconds discards it.
+        CancelAsked,
     }
 }
 

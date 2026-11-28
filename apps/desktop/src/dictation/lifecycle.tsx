@@ -746,6 +746,11 @@ function ActiveDictation() {
       onShortcut: (type) => {
         if (type === "pressed") controller.press();
         else if (type === "released") controller.release();
+        else if (type === "cancelAsked")
+          hud({
+            type: "notice",
+            text: t`Press again to discard this dictation`,
+          });
         else void controller.cancelCapture();
       },
       stopCapture: async () => {

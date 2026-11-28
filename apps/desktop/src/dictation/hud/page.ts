@@ -26,6 +26,11 @@ try {
 let session = 0;
 let stable = "";
 let tentative = "";
+// Shown in the live text's place for as long as a cancel waits for its
+// second press.
+const NOTICE_VISIBLE_MS = 3000;
+let notice = "";
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 let frame = 0;
 let last: number | null = null;
 
@@ -57,8 +62,8 @@ const measure = document.createElement("canvas").getContext("2d")!;
 
 /** One line; the newest words stay in view and the start gives way with "…". */
 function layoutLiveText() {
-  const words = stable.trim();
-  const after = words ? tentative : tentative.trimStart();
+  const words = notice || stable.trim();
+  const after = notice ? "" : words ? tentative : tentative.trimStart();
   if (!model.recording || (!words && !after.trim())) {
     plate.hidden = true;
     return;
@@ -109,10 +114,19 @@ void (async () => {
         );
         stable = "";
         tentative = "";
+        notice = "";
+        clearTimeout(noticeTimer);
       }
       if (event.type === "preview") {
         stable = event.stable;
         tentative = event.tentative;
+      } else if (event.type === "notice") {
+        notice = event.text;
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(() => {
+          notice = "";
+          layoutLiveText();
+        }, NOTICE_VISIBLE_MS);
       } else {
         model.handle(event, now(), reduceQuery.matches);
         wake();

@@ -34,7 +34,7 @@ If the indicator can't be shown, the dictation still goes ahead without it.
 
 You hear a short sound when dictation starts and another when it stops and sends your audio to transcription. Cancelling is silent, and no sound plays while Librelog records a meeting. To dictate silently, turn off **Dictation sounds** in **Settings → Dictation**.
 
-Dictation stops after five minutes. Press Escape to cancel; on Wayland, use Control + Alt + period.
+Dictation stops after five minutes. Press Escape to cancel; on Wayland, use Control + Alt + period. Once a dictation has recorded for 10 seconds, the first press keeps recording and the indicator shows **Press again to discard this dictation**; press it again within 3 seconds to discard the recording. A later press asks again, so one stray key press never throws a long dictation away. Shorter dictations cancel on the first press, and **Cancel dictation** in Settings always cancels at once.
 
 Dictation also works while Librelog records a meeting, for example to type into the call's chat. The meeting keeps recording, and what you dictate is part of its microphone audio and transcript. With a self-hosted transcription server, the dictation skips the live preview and is transcribed when you finish, so it doesn't take the meeting's connection. With an on-device model, a dictation may wait a moment while the meeting's audio is being transcribed.
 

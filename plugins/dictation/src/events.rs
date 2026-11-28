@@ -22,6 +22,11 @@ pub enum HudEvent {
         stable: String,
         tentative: String,
     },
+    /// A notice in the live text's place while recording, for a few
+    /// seconds: a long dictation's first cancel asking for a second.
+    Notice {
+        text: String,
+    },
 }
 
 /// Where the dictation HUD shows, from the dictation settings.

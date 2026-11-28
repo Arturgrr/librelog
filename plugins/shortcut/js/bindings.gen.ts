@@ -443,7 +443,12 @@ export type ShortcutEvent =
   | { type: "pressed" }
   | { type: "released" }
   | { type: "cancelled" }
-  | { type: "discarded" };
+  | { type: "discarded" }
+  /**
+   * A long dictation's cancel shortcut was pressed once: it keeps
+   * recording until a second press within a few seconds discards it.
+   */
+  | { type: "cancelAsked" };
 
 /** tauri-specta globals **/
 

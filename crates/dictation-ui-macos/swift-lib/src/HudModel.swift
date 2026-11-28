@@ -10,12 +10,15 @@ enum HudEvent: Decodable, Equatable {
   case failed
   case cancelled
   case preview(stable: String, tentative: String)
+  /// Shown in the live text's place for a few seconds while recording.
+  case notice(text: String)
 
   private enum CodingKeys: String, CodingKey {
     case type
     case position
     case stable
     case tentative
+    case text
   }
 
   init(from decoder: Decoder) throws {
@@ -32,6 +35,7 @@ enum HudEvent: Decodable, Equatable {
       self = .preview(
         stable: try container.decode(String.self, forKey: .stable),
         tentative: try container.decode(String.self, forKey: .tentative))
+    case "notice": self = .notice(text: try container.decode(String.self, forKey: .text))
     case let other:
       throw DecodingError.dataCorruptedError(
         forKey: .type, in: container, debugDescription: "unknown HUD event \(other)")
@@ -134,7 +138,7 @@ final class HudModel {
       phase = .cancelled
       phaseStarted = now
       completionPending = false
-    case .preview:
+    case .preview, .notice:
       break
     }
   }

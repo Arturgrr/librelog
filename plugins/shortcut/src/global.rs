@@ -591,7 +591,7 @@ impl Backend for Global<'_> {
                         return;
                     }
                     if enabled.load(Ordering::SeqCst) {
-                        press::cancel(app);
+                        press::cancel_pressed(app);
                     }
                     if annotate.load(Ordering::SeqCst) {
                         let _ = AnnotateShortcutEvent::Escape.emit(app);
@@ -770,6 +770,8 @@ pub async fn set_active(app: tauri::AppHandle, active: bool) -> Result<(), Strin
     let state = app.state::<GlobalState>();
     let mut registration = state.registration.lock().await;
     state.active.store(active, Ordering::SeqCst);
+    app.state::<crate::cancel_confirm::CancelConfirm>()
+        .set_active(active);
     let presses = app.state::<press::Presses>();
     if active {
         presses.activate();

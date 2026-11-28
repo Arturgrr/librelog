@@ -1,4 +1,5 @@
 mod annotate;
+mod cancel_confirm;
 mod commands;
 mod error;
 mod events;
@@ -61,6 +62,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             app.manage(handler);
             app.manage(global::GlobalState::default());
             app.manage(press::Presses::default());
+            app.manage(cancel_confirm::CancelConfirm::default());
             app.manage(annotate::AnnotateGesture::default());
             app.manage(global::status::DesktopStatus::default());
             #[cfg(target_os = "linux")]

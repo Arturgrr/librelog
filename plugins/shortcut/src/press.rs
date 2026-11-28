@@ -31,6 +31,7 @@ impl Presses {
                 state.owner.is_some_and(|(owner, _)| owner == source)
             }
             ShortcutEvent::Cancelled => true,
+            ShortcutEvent::CancelAsked => false,
         };
         if pass {
             state.owner = if matches!(event, ShortcutEvent::Pressed) {
@@ -123,6 +124,14 @@ pub fn forget<R: Runtime>(app: &AppHandle<R>, source: usize) {
 pub fn emit<R: Runtime>(app: &AppHandle<R>, source: usize, event: ShortcutEvent) {
     if let Some(event) = app.state::<Presses>().filter(source, event) {
         let _ = event.emit(app);
+    }
+}
+
+/// The cancel shortcut was pressed: a long dictation asks first
+/// ([`crate::cancel_confirm`]).
+pub fn cancel_pressed<R: Runtime>(app: &AppHandle<R>) {
+    if crate::cancel_confirm::pressed(app) {
+        cancel(app);
     }
 }
 

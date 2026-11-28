@@ -22,6 +22,7 @@ enum Detector {
 /// Runs every trigger on each tap event, so several shortcuts share one tap.
 pub struct TriggerSet {
     detectors: Vec<Detector>,
+    cancels: Box<dyn Fn() -> bool + Send>,
 }
 
 impl TriggerSet {
@@ -43,12 +44,36 @@ impl TriggerSet {
                 }
             })
             .collect();
-        Self { detectors }
+        Self {
+            detectors,
+            cancels: Box::new(|| true),
+        }
+    }
+
+    /// Asked when Escape is pressed while a hotkey records: whether it
+    /// cancels now. When it says no, the recording goes on as if Escape had
+    /// not been pressed, and so does Escape held down until it repeats.
+    pub fn set_cancel_gate(&mut self, cancels: impl Fn() -> bool + Send + 'static) {
+        self.cancels = Box::new(cancels);
+    }
+
+    fn recording(&self) -> bool {
+        self.detectors.iter().any(|detector| match detector {
+            Detector::HotKey(processor) => processor.is_matched(),
+            Detector::DoubleTap(_) => false,
+        })
     }
 
     /// Returns each trigger's output by its index, and whether the event
     /// should be kept from the focused app.
     pub fn process(&mut self, event: TapEvent, active: bool) -> (Vec<(usize, Output)>, bool) {
+        if let TapEvent::Key(key) = event
+            && key.is_escape()
+            && self.recording()
+            && (key.repeat || !(self.cancels)())
+        {
+            return (Vec::new(), false);
+        }
         let mut outputs = Vec::new();
         let mut consume = false;
         for (index, detector) in self.detectors.iter_mut().enumerate() {
