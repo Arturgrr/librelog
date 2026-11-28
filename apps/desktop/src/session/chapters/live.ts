@@ -78,6 +78,9 @@ type Run = {
 export class LiveChaptersService {
   private run: Run | null = null;
   private recording: string | null = null;
+  // A stopped run still saving its chapters, by session: a resumed meeting
+  // reads them once they are saved.
+  private stopping = new Map<string, Promise<void>>();
   private refining = new Map<string, AbortController>();
   private awaitingRefine = new Set<string>();
   private unsubscribe: (() => void) | null = null;
@@ -104,7 +107,15 @@ export class LiveChaptersService {
       live.status === "active" && live.sessionId ? live.sessionId : null;
     if (recording !== this.recording) {
       this.recording = recording;
-      if (this.run) void this.stop(this.run);
+      if (this.run) {
+        const { sessionId } = this.run;
+        const stopped = this.stop(this.run).finally(() => {
+          if (this.stopping.get(sessionId) === stopped) {
+            this.stopping.delete(sessionId);
+          }
+        });
+        this.stopping.set(sessionId, stopped);
+      }
       this.run = null;
       if (recording) {
         this.awaitingRefine.delete(recording);
@@ -130,7 +141,12 @@ export class LiveChaptersService {
       timer: null,
       ready: Promise.resolve(),
     };
+    const stopping = this.stopping.get(sessionId);
     run.ready = (async () => {
+      if (stopping) {
+        await stopping;
+        if (run.stopped) return;
+      }
       try {
         // A resumed meeting keeps its chapters and reads only what follows.
         const [stored, transcript] = await Promise.all([
@@ -235,6 +251,8 @@ export class LiveChaptersService {
     await run.ready;
     const { state, changed } = closeChaptering(run.state);
     if (changed) await this.persist(run.sessionId, state.chapters, false);
+    // Resumed meanwhile: its own stop asks for the boundary pass.
+    if (this.recording === run.sessionId) return;
     this.awaitingRefine.add(run.sessionId);
     this.onLive(this.deps.getLive());
   }
