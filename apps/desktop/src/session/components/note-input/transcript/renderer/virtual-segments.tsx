@@ -3,6 +3,7 @@ import {
   type FocusEvent,
   type ReactNode,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -19,6 +20,7 @@ import {
   type TranscriptSearchSource,
 } from "../../search/matching";
 
+import { onTranscriptJump } from "~/session/chapters/jump";
 import type { Segment } from "~/stt/live-segment";
 
 const ESTIMATED_LINE_HEIGHT = 22;
@@ -52,6 +54,7 @@ export function useVirtualSegments({
   searchEnabled,
   currentMs,
   offsetMs,
+  sessionId,
 }: {
   segments: Segment[];
   segmentKeys: string[];
@@ -60,6 +63,7 @@ export function useVirtualSegments({
   searchEnabled: boolean;
   currentMs: number;
   offsetMs: number;
+  sessionId?: string;
 }) {
   const [listElement, setListElement] = useState<HTMLDivElement | null>(null);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
@@ -232,6 +236,18 @@ export function useVirtualSegments({
     [listElement, offsets, scrollElement, segments.length],
   );
   scrollToIndexRef.current = scrollToIndex;
+
+  const jumpTargetRef = useRef<(ms: number) => number | null>(() => null);
+  jumpTargetRef.current = (ms) =>
+    findJumpSegmentIndex(segmentIndex, ms - offsetMs);
+  useEffect(() => {
+    if (!sessionId) return;
+    return onTranscriptJump((request) => {
+      if (request.sessionId !== sessionId) return;
+      const index = jumpTargetRef.current(request.ms);
+      if (index !== null) scrollToIndexRef.current(index, "smooth");
+    });
+  }, [sessionId]);
 
   const previousActiveMatchRef = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -550,6 +566,26 @@ function createSegmentIndex(segments: Segment[]) {
     playbackSegmentIndexes,
     playbackPrefixMaxEnds,
   };
+}
+
+// The segment a chapter starting at `target` begins in, when this list's
+// transcript covers that time.
+function findJumpSegmentIndex(
+  index: ReturnType<typeof createSegmentIndex>,
+  target: number,
+): number | null {
+  const starts = index.playbackStarts;
+  if (starts.length === 0) return null;
+  const last = index.playbackPrefixMaxEnds[starts.length - 1]!;
+  if (target < starts[0]! - 1_000 || target > last + 1_000) return null;
+  let low = 0;
+  let high = starts.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (starts[middle]! <= target) low = middle + 1;
+    else high = middle;
+  }
+  return index.playbackSegmentIndexes[Math.max(0, low - 1)]!;
 }
 
 function findPlaybackSegmentIndex(

@@ -14,12 +14,14 @@ export function MeetingSettingsView({
   meetingDisclosureAutoPost,
   captureMeetingChat,
   captureSharedScreens,
+  liveChapters,
 }: {
   autoStopMeetings: SettingItem;
   floatingBar: SettingItem;
   meetingDisclosureAutoPost: SettingItem;
   captureMeetingChat: SettingItem;
   captureSharedScreens: SettingItem;
+  liveChapters: SettingItem;
 }) {
   const currentPlatform = platform();
   const supportsMeetingAx =
@@ -76,6 +78,18 @@ export function MeetingSettingsView({
           onChange={captureSharedScreens.onChange}
         />
       )}
+      <SettingSwitchRow
+        title={<Trans>Live chapters</Trans>}
+        description={
+          <Trans>
+            Split the transcript into topics while you record, using your
+            Intelligence model. Sends new transcript to it about every three
+            minutes.
+          </Trans>
+        }
+        checked={liveChapters.value}
+        onChange={liveChapters.onChange}
+      />
       <SettingSwitchRow
         title={<Trans>Show floating bar</Trans>}
         description={

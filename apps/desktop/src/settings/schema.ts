@@ -616,6 +616,13 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "capture_shared_screens"],
     default: false as boolean,
   },
+  // Off by default: each pass is another call to the selected model about
+  // every three minutes of meeting, billed to BYOK keys.
+  meeting_live_chapters: {
+    type: "boolean",
+    path: ["general", "live_chapters"],
+    default: false as boolean,
+  },
   ai_language: {
     type: "string",
     path: ["language", "ai_language"],

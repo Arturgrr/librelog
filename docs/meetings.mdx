@@ -33,6 +33,25 @@ Open **Transcript** to follow live text when your selected transcription model s
 
 If live transcription from a remote provider stalls during speech, Librelog attempts to reconnect while keeping audio capture running. The warning clears when finalized transcript text resumes.
 
+### Live chapters
+
+Live chapters split a long meeting into topics while you record. Each chapter has a short name, a one-line summary, and the time it starts. They appear at the top of **Transcript** as soon as the first one is found; click one to jump to that point in the transcript, or, after the meeting, to play the recording from there.
+
+Live chapters are off by default. Turn on **Live chapters** in **Settings → Meetings**. The setting is read when a recording starts, and it needs an [Intelligence model](/ai-setup). Nothing runs while AI is turned off or no language model is configured.
+
+How chapters are found:
+
+- About every three minutes of meeting, once at least 40 new words were transcribed, Librelog sends only the new transcript (about 3,600 characters at most) to your Intelligence model and asks what it is about. Only one request runs at a time.
+- A new topic becomes a chapter only when two requests in a row move away from the current one, and the current chapter has lasted at least 90 seconds. Short tangents stay in the chapter they interrupt.
+- A request that fails or takes longer than 30 seconds is skipped without retrying, and the next one waits one more minute for each failure in a row, up to five minutes. Failures are only logged; no error is shown.
+- After you stop and the transcript is final, one request per chapter change checks the lines around it and moves the chapter's start to where the topic actually begins.
+
+<Note>
+  With a cloud provider, each request is billed to your API key: roughly 20 short requests per hour of meeting, plus one per chapter change after you stop. With a local model, requests run on your computer and can compete with transcription for its resources.
+</Note>
+
+Chapters are part of the note. They are included in Markdown exports that include the transcript, and the CLI's `get_meeting` MCP tool returns them as `chapters`.
+
 ### Floating bar
 
 The floating bar is a small stop control that stays on screen while Librelog listens, so you can stop without opening the full window. When your model transcribes live, the bar can also expand to show the transcript. It is off by default. To turn it on, enable **Show floating bar** in **Settings → Meetings**, or choose **Show floating bar** from the **•••** menu of the note you are recording.
