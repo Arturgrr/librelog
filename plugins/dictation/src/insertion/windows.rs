@@ -214,16 +214,36 @@ fn return_into(target: &str) -> Result<(), String> {
 /// nothing, as one that can't be read.
 const READ_TIMEOUT: Duration = Duration::from_millis(300);
 
-/// The focused field, read for fitting a dictation to the text before its caret.
-pub struct FocusedField;
+/// The focused field, read for fitting a dictation to the text before its caret. Its facts and
+/// its text come from one read of one element, so the text is never another field's than the
+/// one the privacy decision was made on, and it is read only where that decision allows.
+pub struct FocusedField {
+    exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
+    text: std::sync::Mutex<Option<super::field::FieldRead>>,
+}
+
+impl FocusedField {
+    pub fn new(exclusions: Option<anlg_dictation_core::context::ContextExclusions>) -> Self {
+        Self {
+            exclusions,
+            text: std::sync::Mutex::new(None),
+        }
+    }
+}
 
 impl super::field::FieldSource for FocusedField {
     async fn facts(&self) -> Option<anlg_dictation_core::context::WindowFacts> {
-        bounded(field_facts).await
+        let exclusions = self.exclusions.clone();
+        let (facts, text) = bounded(move || read_focused(exclusions.as_ref())).await?;
+        if let Ok(mut slot) = self.text.lock() {
+            *slot = text;
+        }
+        Some(facts)
     }
 
+    /// Only what was read with the facts: a field is never read apart from its own facts.
     async fn read(&self, _deep: bool) -> Option<super::field::FieldRead> {
-        bounded(text_before_caret).await
+        self.text.lock().ok()?.take()
     }
 
     async fn window_text(&self, _max_chars: usize) -> Option<String> {
@@ -231,9 +251,26 @@ impl super::field::FieldSource for FocusedField {
     }
 }
 
-async fn bounded<T: Send + 'static>(read: fn() -> Option<T>) -> Option<T> {
+async fn bounded<T: Send + 'static>(
+    read: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
     let task = tauri::async_runtime::spawn_blocking(read);
     tokio::time::timeout(READ_TIMEOUT, task).await.ok()?.ok()?
+}
+
+/// The focused element's facts, and the text before its caret where they allow reading it.
+fn read_focused(
+    exclusions: Option<&anlg_dictation_core::context::ContextExclusions>,
+) -> Option<(
+    anlg_dictation_core::context::WindowFacts,
+    Option<super::field::FieldRead>,
+)> {
+    let (element, _automation, _com) = focused_element()?;
+    let facts = field_facts(&element)?;
+    let text = anlg_dictation_core::context::may_read_for_fitting(&facts, exclusions)
+        .then(|| text_before_caret(&element))
+        .flatten();
+    Some((facts, text))
 }
 
 /// UI Automation's focused element, held with the COM apartment it was read in, which outlives
@@ -255,8 +292,9 @@ fn focused_element() -> Option<(IUIAutomationElement, IUIAutomation, Com)> {
 }
 
 /// The app, window and field, read before any text: the executable stands in for a bundle id.
-fn field_facts() -> Option<anlg_dictation_core::context::WindowFacts> {
-    let (element, _automation, _com) = focused_element()?;
+fn field_facts(
+    element: &IUIAutomationElement,
+) -> Option<anlg_dictation_core::context::WindowFacts> {
     let secure = unsafe { element.CurrentIsPassword() }.ok()?.as_bool();
     let app = crate::target_app::frontmost_now()?;
     let bundle_id = app.id.map(|id| id.to_lowercase());
@@ -287,12 +325,7 @@ fn foreground_title() -> Option<String> {
 /// [`super::field::FIELD_WINDOW`] characters of it. Only that is read: fitting needs nothing
 /// else. A field with only a value says nothing of where its caret is, so it is read only when
 /// empty, where the caret can only be at the start.
-fn text_before_caret() -> Option<super::field::FieldRead> {
-    let (element, _automation, _com) = focused_element()?;
-    // Checked again on the element read: focus may have moved since the facts were.
-    if unsafe { element.CurrentIsPassword() }.ok()?.as_bool() {
-        return None;
-    }
+fn text_before_caret(element: &IUIAutomationElement) -> Option<super::field::FieldRead> {
     let window = super::field::FIELD_WINDOW;
     let before = unsafe {
         match element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) {

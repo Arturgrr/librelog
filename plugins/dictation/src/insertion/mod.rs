@@ -128,7 +128,7 @@ pub async fn insert_dictation(
     dictation_in(
         &LANE,
         &Native,
-        caret_source(),
+        caret_source(exclusions.clone()),
         text,
         mode,
         exclusions,
@@ -195,12 +195,16 @@ async fn source() -> impl field::FieldSource {
 /// What a dictation is fitted to. Windows reads only the text before the caret, for fitting, and
 /// nothing for context, learning or voice edits.
 #[cfg(target_os = "windows")]
-async fn caret_source() -> impl field::FieldSource {
-    windows::FocusedField
+async fn caret_source(
+    exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
+) -> impl field::FieldSource {
+    windows::FocusedField::new(exclusions)
 }
 
 #[cfg(not(target_os = "windows"))]
-async fn caret_source() -> impl field::FieldSource {
+async fn caret_source(
+    _exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
+) -> impl field::FieldSource {
     source().await
 }
 
