@@ -195,6 +195,8 @@ export type TrayLabels = {
    */
   captureArea?: string;
   recordScreen?: string;
+  pauseShortcuts?: string;
+  resumeShortcuts?: string;
   settings: string;
   checkForUpdates: string;
   downloadingUpdate: string;

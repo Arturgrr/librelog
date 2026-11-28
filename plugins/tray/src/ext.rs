@@ -26,8 +26,8 @@ use crate::menu_items::{
     AppInfo, AppNew, HelpReportBug, HelpSuggestFeature, TrayPasteLast, TrayQuit,
 };
 use crate::menu_items::{
-    MenuItemHandler, TrayCaptureArea, TrayCheckUpdate, TrayHide, TrayOpen, TrayQuitCompletely,
-    TrayRecordScreen, TraySettings, TrayStart, TrayVersion,
+    MenuItemHandler, TrayCaptureArea, TrayCheckUpdate, TrayHide, TrayOpen, TrayPauseShortcuts,
+    TrayQuitCompletely, TrayRecordScreen, TraySettings, TrayStart, TrayVersion,
 };
 
 const TRAY_ID: &str = "anlg-tray";
@@ -278,8 +278,24 @@ fn icon_reachable(wanted: bool, created: bool, desktop_shows: Option<bool>) -> b
     wanted && created && desktop_shows == Some(true)
 }
 
+/// The pause item's label follows the pause, wherever it was changed. Not
+/// from the plugin's setup: the shortcut plugin registers its events after
+/// this one.
+fn listen_for_paused_shortcuts(app: &AppHandle<tauri::Wry>) {
+    use tauri_specta::Event;
+
+    static LISTENING: std::sync::Once = std::sync::Once::new();
+    LISTENING.call_once(|| {
+        let handle = app.clone();
+        tauri_plugin_shortcut::ShortcutsPausedEvent::listen(app, move |_event| {
+            let _ = handle.tray().refresh_menu();
+        });
+    });
+}
+
 impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
     pub fn create_tray_menu(&self) -> Result<()> {
+        listen_for_paused_shortcuts(self.manager.app_handle());
         on_main_thread(self.manager.app_handle(), |app| {
             app.tray().create_tray_menu_on_main_thread()
         })
@@ -433,6 +449,7 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         if let Some(presets) = crate::menu_items::tray_dictation_presets::build(app)? {
             menu.append(&presets)?;
         }
+        menu.append(&TrayPauseShortcuts::build(app)?)?;
         menu.append(&TraySettings::build(app)?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
         menu.append(&TrayVersion::build(app)?)?;

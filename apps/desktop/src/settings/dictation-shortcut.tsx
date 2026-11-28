@@ -222,6 +222,35 @@ export function ShortcutCaptureHint({
   );
 }
 
+// Paused from the tray: nothing is registered until they are resumed.
+function PausedShortcuts() {
+  const resume = useMutation({
+    mutationFn: () => shortcutCommands.setShortcutsPaused(false),
+  });
+  return (
+    <div
+      role="status"
+      className="flex items-center justify-between gap-4 rounded-md border px-3 py-2"
+    >
+      <p className="text-muted-foreground text-xs">
+        <Trans>
+          Librelog's shortcuts are paused. They stay off until you resume them
+          or quit Librelog.
+        </Trans>
+      </p>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        disabled={resume.isPending}
+        onClick={() => resume.mutate()}
+      >
+        <Trans>Resume shortcuts</Trans>
+      </Button>
+    </div>
+  );
+}
+
 export function DictationShortcuts({ shortcuts }: { shortcuts: string[] }) {
   const { t } = useLingui();
   const mac = platform() === "macos";
@@ -233,6 +262,7 @@ export function DictationShortcuts({ shortcuts }: { shortcuts: string[] }) {
   const annotateShortcuts = useAnnotateShortcuts();
   const captureShortcuts = useCaptureShortcuts();
   const presetShortcut = useDictationPresetShortcut();
+  const paused = useDictationStatus((state) => state.shortcutsPaused);
   const recorder = useShortcutRecorder<number>({
     validate: async (value, index) => {
       const identity = shortcutIdentity(value);
@@ -351,6 +381,7 @@ export function DictationShortcuts({ shortcuts }: { shortcuts: string[] }) {
           {error.message}
         </p>
       )}
+      {paused && <PausedShortcuts />}
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"

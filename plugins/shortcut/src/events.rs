@@ -70,6 +70,13 @@ common_event_derives! {
 }
 
 common_event_derives! {
+    /// Every Librelog shortcut was paused from the tray, or resumed.
+    pub struct ShortcutsPausedEvent {
+        pub paused: bool,
+    }
+}
+
+common_event_derives! {
     /// What the Annotate shortcut asks for, decided by its taps and holds.
     #[serde(tag = "type", rename_all = "camelCase")]
     pub enum AnnotateShortcutEvent {

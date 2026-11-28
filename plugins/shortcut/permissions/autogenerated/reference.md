@@ -18,6 +18,8 @@ Default permissions for the plugin
 - `allow-validate-dictation-preset`
 - `allow-desktop-shortcuts`
 - `allow-ask-desktop-again`
+- `allow-shortcuts-paused`
+- `allow-set-shortcuts-paused`
 - `allow-register-hotkey`
 - `allow-unregister-hotkey`
 
@@ -286,6 +288,58 @@ Enables the set_annotate_recording command without any pre-configured scope.
 <td>
 
 Denies the set_annotate_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-set-shortcuts-paused`
+
+</td>
+<td>
+
+Enables the set_shortcuts_paused command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-set-shortcuts-paused`
+
+</td>
+<td>
+
+Denies the set_shortcuts_paused command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-shortcuts-paused`
+
+</td>
+<td>
+
+Enables the shortcuts_paused command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-shortcuts-paused`
+
+</td>
+<td>
+
+Denies the shortcuts_paused command without any pre-configured scope.
 
 </td>
 </tr>

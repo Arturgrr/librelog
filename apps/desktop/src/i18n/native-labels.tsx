@@ -19,6 +19,8 @@ export function NativeLabelsSync() {
       pasteLastDictation: t`Paste last dictation`,
       captureArea: t`Capture Area`,
       recordScreen: t`Record Screen`,
+      pauseShortcuts: t`Pause Shortcuts`,
+      resumeShortcuts: t`Resume Shortcuts`,
       settings: t`Settings`,
       checkForUpdates: t`Check for Updates`,
       downloadingUpdate: t`Downloading...`,

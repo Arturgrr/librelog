@@ -200,7 +200,10 @@ describe("dictation access and lifecycle", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    useDictationStatus.setState({ capturingShortcut: false });
+    useDictationStatus.setState({
+      capturingShortcut: false,
+      shortcutsPaused: false,
+    });
     mocks.platform = "macos";
     mocks.connection = null;
     mocks.settings.dictation_live_preview = false;
@@ -904,6 +907,29 @@ describe("dictation access and lifecycle", () => {
     expect(useDictationStatus.getState().phase).toBe("recording");
     await shortcut("cancelled");
     await waitFor(() => expect(mocks.cancelRecording).toHaveBeenCalledOnce());
+  });
+
+  it("releases the shortcuts while paused, cancelling only the capture in progress", async () => {
+    const finishFirst = holdFirstTranscription();
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await shortcut("pressed");
+    await shortcut("released");
+    await shortcut("pressed");
+    await waitFor(() =>
+      expect(useDictationStatus.getState().phase).toBe("recording"),
+    );
+    act(() => useDictationStatus.setState({ shortcutsPaused: true }));
+    await waitFor(() => expect(mocks.configure).toHaveBeenLastCalledWith([]));
+    expect(mocks.cancelRecording).toHaveBeenCalledOnce();
+    await finishFirst();
+    await waitFor(() =>
+      expect(mocks.insertText).toHaveBeenCalledWith("First."),
+    );
+    act(() => useDictationStatus.setState({ shortcutsPaused: false }));
+    await waitFor(() =>
+      expect(mocks.configure).toHaveBeenLastCalledWith(["Control+Alt+Space"]),
+    );
   });
 
   it("still inserts and records a dictation waiting to be transcribed when the shortcuts change", async () => {

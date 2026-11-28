@@ -10,7 +10,7 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { latestDictation } from "./history/store";
 import { waitForDictationCleanup } from "./lifecycle";
-import { useDictationStatus } from "./state";
+import { shortcutsReleased, useDictationStatus } from "./state";
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSettingsReady } from "~/settings/queries";
@@ -98,17 +98,13 @@ export function PasteLastLifecycle() {
   const dictationEnabled = useConfigValue("dictation_enabled");
   const enabled = useConfigValue("dictation_paste_last_enabled");
   const shortcut = useConfigValue("dictation_paste_last_shortcut");
-  const capturingShortcut = useDictationStatus(
-    (state) => state.capturingShortcut,
-  );
+  const released = useDictationStatus(shortcutsReleased);
 
   if (!settingsReady || !dictationEnabled || !enabled) return null;
   return (
     <>
       <PasteLastRequests />
-      {!capturingShortcut && (
-        <PasteLastShortcut key={shortcut} shortcut={shortcut} />
-      )}
+      {!released && <PasteLastShortcut key={shortcut} shortcut={shortcut} />}
     </>
   );
 }

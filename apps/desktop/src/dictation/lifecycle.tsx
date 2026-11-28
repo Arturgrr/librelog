@@ -38,7 +38,7 @@ import {
   type RefineOptions,
 } from "./refine";
 import { sendAfterInsert } from "./send";
-import { useDictationStatus } from "./state";
+import { shortcutsReleased, useDictationStatus } from "./state";
 
 import {
   useDictationCleanupModel,
@@ -204,9 +204,7 @@ function isLocalServer(baseUrl: string) {
 function ActiveDictation() {
   const configured = useConfigValue("dictation_shortcuts");
   const handsFree = useConfigValue("dictation_hands_free");
-  const capturingShortcut = useDictationStatus(
-    (state) => state.capturingShortcut,
-  );
+  const released = useDictationStatus(shortcutsReleased);
   const retry = useDictationStatus((state) => state.retry);
   const [session, setSession] = useState<Dictation | null>(null);
   const id = useRef(`system-dictation-${crypto.randomUUID()}`).current;
@@ -781,7 +779,7 @@ function ActiveDictation() {
     };
   });
 
-  if (!session || capturingShortcut) return null;
+  if (!session || released) return null;
   return (
     <ShortcutRegistration
       key={`${JSON.stringify(configured)}:${handsFree}:${retry}`}

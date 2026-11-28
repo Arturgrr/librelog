@@ -14,7 +14,7 @@ import {
   parseDictationPresets,
   presetLabel,
 } from "./presets";
-import { useDictationStatus } from "./state";
+import { shortcutsReleased, useDictationStatus } from "./state";
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import {
@@ -134,16 +134,14 @@ export function DictationPresetLifecycle() {
   const dictationEnabled = useConfigValue("dictation_enabled");
   const presets = parseDictationPresets(useConfigValue("dictation_presets"));
   const shortcut = useConfigValue("dictation_preset_shortcut");
-  const capturingShortcut = useDictationStatus(
-    (state) => state.capturingShortcut,
-  );
+  const released = useDictationStatus(shortcutsReleased);
 
   if (!settingsReady || !dictationEnabled || presets.length < 2) return null;
   return (
     <>
       <PresetRequests />
       <PresetTray />
-      {shortcut && !capturingShortcut && (
+      {shortcut && !released && (
         <PresetShortcut key={shortcut} shortcut={shortcut} />
       )}
     </>

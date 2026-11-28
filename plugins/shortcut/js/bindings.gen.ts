@@ -304,6 +304,12 @@ export const commands = {
   async askDesktopAgain(): Promise<void> {
     await TAURI_INVOKE("plugin:shortcut|ask_desktop_again");
   },
+  async shortcutsPaused(): Promise<boolean> {
+    return await TAURI_INVOKE("plugin:shortcut|shortcuts_paused");
+  },
+  async setShortcutsPaused(paused: boolean): Promise<void> {
+    await TAURI_INVOKE("plugin:shortcut|set_shortcuts_paused", { paused });
+  },
 };
 
 /** user-defined events **/
@@ -316,6 +322,7 @@ export const events = __makeEvents__<{
   pasteLastAnnotationEvent: PasteLastAnnotationEvent;
   pasteLastEvent: PasteLastEvent;
   shortcutEvent: ShortcutEvent;
+  shortcutsPausedEvent: ShortcutsPausedEvent;
 }>({
   annotateShortcutEvent: "plugin:shortcut:annotate-shortcut-event",
   captureShortcutEvent: "plugin:shortcut:capture-shortcut-event",
@@ -324,6 +331,7 @@ export const events = __makeEvents__<{
   pasteLastAnnotationEvent: "plugin:shortcut:paste-last-annotation-event",
   pasteLastEvent: "plugin:shortcut:paste-last-event",
   shortcutEvent: "plugin:shortcut:shortcut-event",
+  shortcutsPausedEvent: "plugin:shortcut:shortcuts-paused-event",
 });
 
 /** user-defined constants **/
@@ -449,6 +457,10 @@ export type ShortcutEvent =
    * recording until a second press within a few seconds discards it.
    */
   | { type: "cancelAsked" };
+/**
+ * Every Librelog shortcut was paused from the tray, or resumed.
+ */
+export type ShortcutsPausedEvent = { paused: boolean };
 
 /** tauri-specta globals **/
 

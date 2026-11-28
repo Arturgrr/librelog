@@ -6,6 +6,7 @@ mod events;
 mod ext;
 mod global;
 mod handler;
+mod pause;
 mod press;
 
 pub use error::*;
@@ -38,6 +39,8 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             global::validate_dictation_preset,
             global::status::desktop_shortcuts,
             global::status::ask_desktop_again,
+            pause::shortcuts_paused,
+            pause::set_shortcuts_paused,
         ])
         .events(tauri_specta::collect_events![
             ShortcutEvent,
@@ -46,7 +49,8 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             PasteLastAnnotationEvent,
             CaptureShortcutEvent,
             DictationPresetEvent,
-            DesktopShortcutsEvent
+            DesktopShortcutsEvent,
+            ShortcutsPausedEvent
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
@@ -63,6 +67,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             app.manage(global::GlobalState::default());
             app.manage(press::Presses::default());
             app.manage(cancel_confirm::CancelConfirm::default());
+            app.manage(pause::Pause::default());
             app.manage(annotate::AnnotateGesture::default());
             app.manage(global::status::DesktopStatus::default());
             #[cfg(target_os = "linux")]
