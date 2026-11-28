@@ -45,7 +45,7 @@ pub enum Speech {
     None,
     /// The speech detector heard someone speak.
     Detected,
-    /// Loud enough, but the speech detector could not run.
+    /// Past the level gate, but the speech detector could not run.
     Unconfirmed,
 }
 
@@ -112,9 +112,7 @@ impl LevelGate {
     }
 
     /// What the recording holds, asking `detect` (whether it holds speech, or
-    /// `None` when the detector cannot run) only once the level passes. A
-    /// quiet clip that passed only on its noise floor needs the detector to
-    /// confirm speech.
+    /// `None` when the detector cannot run) only once the level passes.
     pub(crate) fn judge(&self, detect: impl FnOnce() -> Option<bool>) -> Speech {
         if !self.passes() {
             tracing::info!(
@@ -132,7 +130,8 @@ impl LevelGate {
                 );
                 Speech::None
             }
-            None if !self.reaches_fixed_threshold() => Speech::None,
+            // A quiet dictation is still transcribed; what models invent for silence is
+            // filtered from the text.
             None => Speech::Unconfirmed,
         }
     }
@@ -391,20 +390,21 @@ mod tests {
     }
 
     #[test]
-    fn a_loud_clip_is_kept_only_if_the_detector_hears_speech() {
+    fn a_clip_past_the_level_gate_is_dropped_only_when_the_detector_hears_no_speech() {
         let mut seed = 11;
         let noisy = noise(32_000, -30.0, &mut seed);
         assert_eq!(gate(&noisy).judge(|| Some(false)), Speech::None);
         assert_eq!(gate(&noisy).judge(|| Some(true)), Speech::Detected);
         assert_eq!(gate(&noisy).judge(|| None), Speech::Unconfirmed);
 
-        // Quiet speech over a quieter room passes on its noise floor, but
-        // only the detector can keep it.
+        // Quiet speech over a quieter room passes on its noise floor: the
+        // detector can drop it, but one that can't run never drops it unheard.
         let mut quiet = noise(16_000, -75.0, &mut seed);
         quiet.extend(noise(8_000, -55.0, &mut seed));
         quiet.extend(noise(16_000, -75.0, &mut seed));
         assert_eq!(gate(&quiet).judge(|| Some(true)), Speech::Detected);
-        assert_eq!(gate(&quiet).judge(|| None), Speech::None);
+        assert_eq!(gate(&quiet).judge(|| Some(false)), Speech::None);
+        assert_eq!(gate(&quiet).judge(|| None), Speech::Unconfirmed);
     }
 
     fn write_wav(path: &Path, samples: &[f32]) {
