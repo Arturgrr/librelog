@@ -342,7 +342,7 @@ async keyboardLayouts() : Promise<Result<KeyboardLayouts, string>> {
 }
 },
 /**
- * Starts or stops reporting the layout in use as `KeyboardLayoutEvent`s.
+ * Starts (or starts over) or stops reporting the layout in use as `KeyboardLayoutEvent`s.
  */
 async watchKeyboardLayout(on: boolean) : Promise<Result<null, string>> {
     try {
@@ -883,7 +883,7 @@ export type Speech =
  */
 "detected" | 
 /**
- * Loud enough, but the speech detector could not run.
+ * Past the level gate, but the speech detector could not run.
  */
 "unconfirmed"
 /**

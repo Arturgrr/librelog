@@ -179,7 +179,7 @@ pub(crate) async fn keyboard_layouts<R: tauri::Runtime>(
     platform::layouts(&app).await
 }
 
-/// Starts or stops reporting the layout in use as `KeyboardLayoutEvent`s.
+/// Starts (or starts over) or stops reporting the layout in use as `KeyboardLayoutEvent`s.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn watch_keyboard_layout<R: tauri::Runtime>(
@@ -188,11 +188,10 @@ pub(crate) async fn watch_keyboard_layout<R: tauri::Runtime>(
 ) -> Result<(), String> {
     let state = app.state::<Watching>();
     let mut watch = state.0.lock().unwrap_or_else(|error| error.into_inner());
-    if !on {
-        watch.take();
-        return Ok(());
-    }
-    if watch.is_none() {
+    // A webview that reloaded never turned its watch off, and waits for the layout in use: a
+    // new watch reports it. The old one stops first, since macOS keeps one observer.
+    watch.take();
+    if on {
         let handle = app.clone();
         *watch = Some(platform::watch(&app, move |id| {
             let _ = KeyboardLayoutEvent { id }.emit(&handle);
