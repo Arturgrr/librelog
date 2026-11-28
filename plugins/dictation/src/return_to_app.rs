@@ -340,7 +340,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_dictation_returns_only_once_its_app_is_confirmed_in_front_in_time_and_otherwise_stays() {
+    async fn a_dictation_returns_once_its_app_is_back_in_time_and_otherwise_stays() {
         let fake = |fronts: Vec<Option<u32>>, activates| Fake {
             fronts: Mutex::new(fronts),
             activates,

@@ -575,9 +575,7 @@ describe("dictation access and lifecycle", () => {
     await act(async () => {
       mocks.listener?.({ payload: { type: "released" } });
     });
-    await waitFor(() =>
-      expect(mocks.recordDictation).toHaveBeenCalledTimes(1),
-    );
+    await waitFor(() => expect(mocks.recordDictation).toHaveBeenCalledTimes(1));
     expect(mocks.play).toHaveBeenLastCalledWith("wood", "stop", 0.4);
     expect(mocks.insertText).not.toHaveBeenCalled();
 
