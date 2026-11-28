@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
 
-import { resolveConfigValue } from ".";
+import { resolveConfigValue, resolveDictionaryEntries } from ".";
 
 import type { StoredSettingValues } from "~/settings/queries";
 import type { SettingKey } from "~/settings/schema";
+import { dictionaryEntriesSettings } from "~/stt/keywords";
 
 const cases = [
   {
@@ -111,5 +112,53 @@ describe("resolveConfigValue", () => {
         hasValues: new Set(Object.keys(values) as SettingKey[]),
       }),
     ).toEqual(expected);
+  });
+});
+
+describe("resolveDictionaryEntries", () => {
+  const resolve = (values: StoredSettingValues["values"]) =>
+    resolveDictionaryEntries({
+      values,
+      hasValues: new Set(Object.keys(values) as SettingKey[]),
+    });
+
+  test("reads a Dictionary saved by older builds as terms without spellings", () => {
+    expect(
+      resolve({ personalization_dictionary_terms: '["Librelog","Char"]' }),
+    ).toEqual([
+      { term: "Librelog", soundsLike: [] },
+      { term: "Char", soundsLike: [] },
+    ]);
+  });
+
+  test("joins misheard spellings to their terms, also from entries in the terms list", () => {
+    expect(
+      resolve({
+        personalization_dictionary_terms: JSON.stringify([
+          "Arturgrr",
+          { term: "Supabase", soundsLike: ["supa base"] },
+        ]),
+        personalization_dictionary_sounds_like: JSON.stringify([
+          { term: "arturgrr", soundsLike: ["arthur gr", " Arthur  GR ", 3] },
+          { term: "Removed", soundsLike: ["gone"] },
+        ]),
+      }),
+    ).toEqual([
+      { term: "Arturgrr", soundsLike: ["arthur gr"] },
+      { term: "Supabase", soundsLike: ["supa base"] },
+    ]);
+  });
+
+  test("stores the terms as the strings older builds read", () => {
+    const entries = [
+      { term: "Arturgrr", soundsLike: ["arthur gr"] },
+      { term: "Char", soundsLike: [] },
+    ];
+    const stored = dictionaryEntriesSettings(entries);
+    expect(JSON.parse(stored.personalization_dictionary_terms)).toEqual([
+      "Arturgrr",
+      "Char",
+    ]);
+    expect(resolve(stored)).toEqual(entries);
   });
 });

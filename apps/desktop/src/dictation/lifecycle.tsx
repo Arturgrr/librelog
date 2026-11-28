@@ -49,7 +49,7 @@ import {
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSettingsReady } from "~/settings/queries";
 import { isAppStoreBuild } from "~/shared/app-store";
-import { useConfigValue } from "~/shared/config";
+import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import { useListener } from "~/stt/contexts";
 import { holdLocalModelUntilReleased } from "~/stt/local-model-hold";
 import { useRunBatch } from "~/stt/useRunBatch";
@@ -225,6 +225,7 @@ function ActiveDictation() {
   const replacements = useConfigValue(
     "personalization_dictionary_replacements",
   );
+  const vocabulary = useDictionaryEntries();
   const learning = useConfigValue("dictation_learning");
   const cleanup = useConfigValue("dictation_cleanup");
   const voiceEdit = useConfigValue("dictation_voice_edit");
@@ -261,6 +262,7 @@ function ActiveDictation() {
     preset,
     dictionary,
     replacements,
+    vocabulary,
     learning,
     cleanup,
     voiceEdit,
@@ -289,6 +291,7 @@ function ActiveDictation() {
     preset,
     dictionary,
     replacements,
+    vocabulary,
     learning,
     cleanup,
     voiceEdit,
@@ -419,6 +422,7 @@ function ActiveDictation() {
           voiceEdit,
           context,
           replacements: current.current.replacements || [],
+          vocabulary: current.current.vocabulary,
           spoken,
           ...preferences,
         };

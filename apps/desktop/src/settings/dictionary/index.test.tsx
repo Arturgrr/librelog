@@ -30,75 +30,137 @@ vi.mock("@lingui/react/macro", () => ({
 
 vi.mock("~/settings/queries", () => ({
   useSetSettingValue: () => vi.fn(),
+  useSetSettingValues: () => vi.fn(),
 }));
 
 vi.mock("~/shared/config", () => ({
   useConfigValue: () => [],
+  useDictionaryEntries: () => [],
 }));
 
 import { DictionarySettings } from "./index";
 
+const entries = (...terms: string[]) =>
+  terms.map((term) => ({ term, soundsLike: [] as string[] }));
+
 describe("DictionarySettings", () => {
   afterEach(cleanup);
 
+  const termInput = () => screen.getByRole("textbox", { name: "Spell as" });
+  const misheardInput = () =>
+    screen.getByRole("textbox", { name: "Misheard as (optional)" });
+  const addButton = () =>
+    screen.getByRole("button", { name: "Add" }) as HTMLButtonElement;
+
   it("adds entered terms and keeps them normalized", async () => {
     const onSave = vi.fn();
-    render(<DictionarySettings terms={["Librelog"]} onSave={onSave} />);
+    render(
+      <DictionarySettings entries={entries("Librelog")} onSave={onSave} />,
+    );
 
-    fireEvent.change(screen.getByRole("textbox"), {
+    fireEvent.change(termInput(), {
       target: { value: " FastConformer, Parakeet TDT " },
     });
-    const addButton = screen.getByRole("button", {
-      name: "Add",
-    }) as HTMLButtonElement;
-    await waitFor(() => expect(addButton.disabled).toBe(false));
-    fireEvent.click(addButton);
+    await waitFor(() => expect(addButton().disabled).toBe(false));
+    fireEvent.click(addButton());
 
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith(
-        JSON.stringify(["Librelog", "FastConformer", "Parakeet TDT"]),
+        entries("Librelog", "FastConformer", "Parakeet TDT"),
       ),
     );
+  });
+
+  it("adds a term with the spellings it is misheard as, and more to a saved term", async () => {
+    const onSave = vi.fn();
+    const { rerender } = render(
+      <DictionarySettings entries={[]} onSave={onSave} />,
+    );
+
+    fireEvent.change(termInput(), { target: { value: "Arturgrr" } });
+    fireEvent.change(misheardInput(), {
+      target: { value: "arthur gr,  artur , Arturgrr" },
+    });
+    await waitFor(() => expect(addButton().disabled).toBe(false));
+    fireEvent.click(addButton());
+    await waitFor(() =>
+      expect(onSave).toHaveBeenLastCalledWith([
+        { term: "Arturgrr", soundsLike: ["arthur gr", "artur"] },
+      ]),
+    );
+
+    rerender(
+      <DictionarySettings
+        entries={[{ term: "Arturgrr", soundsLike: ["arthur gr"] }]}
+        onSave={onSave}
+      />,
+    );
+    fireEvent.change(termInput(), { target: { value: "arturgrr" } });
+    fireEvent.change(misheardInput(), { target: { value: "art grr" } });
+    await waitFor(() => expect(addButton().disabled).toBe(false));
+    fireEvent.click(addButton());
+    await waitFor(() =>
+      expect(onSave).toHaveBeenLastCalledWith([
+        { term: "Arturgrr", soundsLike: ["arthur gr", "art grr"] },
+      ]),
+    );
+  });
+
+  it("does not add a term or spelling longer than 64 characters", async () => {
+    const onSave = vi.fn();
+    render(<DictionarySettings entries={[]} onSave={onSave} />);
+
+    fireEvent.change(termInput(), { target: { value: "Arturgrr" } });
+    fireEvent.change(misheardInput(), { target: { value: "a".repeat(65) } });
+
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect(addButton().disabled).toBe(true);
   });
 
   it("removes saved terms", () => {
     const onSave = vi.fn();
     render(
       <DictionarySettings
-        terms={["Librelog", "Parakeet TDT"]}
+        entries={entries("Librelog", "Parakeet TDT")}
         onSave={onSave}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Remove Librelog" }));
 
-    expect(onSave).toHaveBeenCalledWith(JSON.stringify(["Parakeet TDT"]));
+    expect(onSave).toHaveBeenCalledWith(entries("Parakeet TDT"));
   });
 
-  it("edits saved terms inline", () => {
+  it("edits a saved term and its spellings inline", () => {
     const onSave = vi.fn();
     render(
       <DictionarySettings
-        terms={["Librelog", "Parakeet TDT"]}
+        entries={entries("Librelog", "Parakeet TDT")}
         onSave={onSave}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Edit: Librelog" }));
-    const input = screen.getByRole("textbox", { name: "Edit: Librelog" });
-    fireEvent.change(input, { target: { value: " Librelog AI " } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Edit: Librelog" }), {
+      target: { value: " Librelog AI " },
+    });
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Misheard as: Librelog" }),
+      { target: { value: "libre log" } },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(onSave).toHaveBeenCalledWith(
-      JSON.stringify(["Librelog AI", "Parakeet TDT"]),
-    );
+    expect(onSave).toHaveBeenCalledWith([
+      { term: "Librelog AI", soundsLike: ["libre log"] },
+      { term: "Parakeet TDT", soundsLike: [] },
+    ]);
   });
 
   it("does not save an edit that duplicates another term", () => {
     const onSave = vi.fn();
     render(
       <DictionarySettings
-        terms={["Librelog", "Parakeet TDT"]}
+        entries={entries("Librelog", "Parakeet TDT")}
         onSave={onSave}
       />,
     );
@@ -117,7 +179,9 @@ describe("DictionarySettings", () => {
 
   it("cancels inline edits with Escape", () => {
     const onSave = vi.fn();
-    render(<DictionarySettings terms={["Librelog"]} onSave={onSave} />);
+    render(
+      <DictionarySettings entries={entries("Librelog")} onSave={onSave} />,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Edit: Librelog" }));
     const input = screen.getByRole("textbox", { name: "Edit: Librelog" });
@@ -130,31 +194,26 @@ describe("DictionarySettings", () => {
 
   it("does not enable adding duplicate terms", async () => {
     const onSave = vi.fn();
-    render(<DictionarySettings terms={["Librelog"]} onSave={onSave} />);
+    render(
+      <DictionarySettings entries={entries("Librelog")} onSave={onSave} />,
+    );
 
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "librelog" },
-    });
+    fireEvent.change(termInput(), { target: { value: "librelog" } });
 
-    const addButton = screen.getByRole("button", {
-      name: "Add",
-    }) as HTMLButtonElement;
-    await waitFor(() => expect(addButton.disabled).toBe(true));
-    fireEvent.click(addButton);
+    await waitFor(() => expect(addButton().disabled).toBe(true));
+    fireEvent.click(addButton());
     expect(onSave).not.toHaveBeenCalled();
   });
 
   it("filters saved terms while typing", async () => {
     render(
       <DictionarySettings
-        terms={["Librelog", "FastConformer", "Parakeet TDT"]}
+        entries={entries("Librelog", "FastConformer", "Parakeet TDT")}
         onSave={vi.fn()}
       />,
     );
 
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "fast" },
-    });
+    fireEvent.change(termInput(), { target: { value: "fast" } });
 
     await waitFor(() => expect(screen.getByText("FastConformer")).toBeTruthy());
     expect(screen.queryByText("Librelog")).toBeNull();

@@ -158,6 +158,17 @@ While you record a dictation, your computer does not go to sleep from inactivity
 
 Dictation is a desktop interaction. The CLI and MCP interfaces do not start dictation or insert text into other apps.
 
+## Dictionary
+
+Under **Settings → Dictionary**, add the names, acronyms and product terms you want spelled right. Each term has two columns:
+
+- **Spell as**: the term as it should be written, such as `Arturgrr`. Transcription hears these terms, and cleanup and summaries spell them exactly.
+- **Misheard as (optional)**: spellings transcription tends to write instead, separated by commas, such as `arthur gr, artur`. Leave it empty for most terms.
+
+After a dictation is transcribed, each misheard spelling said as whole words, in any case, is written as its term, in the same pass as your **Replacements**, with cleanup on or off. A spelling inside one of your terms leaves the term alone, so `next` listed for `Next.js` never turns `Next.js` into `Next.js.js`. Cleanup and meeting summaries are told the misheard spellings too. Transcription itself never hears them, so it isn't taught the mistake. Note search, which Chat and note mentions use, also finds a term's misheard spellings, so searching `Arturgrr` finds a transcript that says "arthur gr"; a meeting's transcript keeps the words as transcribed.
+
+The Dictionary holds up to 500 terms. A term or spelling can be up to 64 characters, and a term can have up to 16 misheard spellings. A spelling shorter than two letters or digits is ignored, and so is one that is the term itself. A spelling that is also an ordinary word is replaced wherever you say it, so keep spellings distinctive.
+
 ## Linux
 
 ### Shortcuts on Wayland

@@ -657,6 +657,14 @@ export const SETTING_DEFINITIONS = {
     path: ["personalization", "dictionary_terms"],
     default: "[]" as string,
   },
+  // JSON `[{ term, soundsLike }]`: how speech-to-text tends to mishear a
+  // Dictionary term. Kept apart from the terms, which older builds read as a
+  // list of strings, so going back to one keeps the terms.
+  personalization_dictionary_sounds_like: {
+    type: "string",
+    path: ["personalization", "dictionary_sounds_like"],
+    default: "[]" as string,
+  },
   // JSON `[{ from, to }]`: a phrase said in dictation and what is typed instead.
   personalization_dictionary_replacements: {
     type: "string",

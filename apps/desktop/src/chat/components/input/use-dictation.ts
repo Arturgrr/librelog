@@ -16,7 +16,7 @@ import {
   useCleanupPreferences,
   useSpokenRules,
 } from "~/dictation/refine";
-import { useConfigValue } from "~/shared/config";
+import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import { useTabs } from "~/store/zustand/tabs";
 import { useRunBatch } from "~/stt/useRunBatch";
 
@@ -42,6 +42,7 @@ export function useDictation({
   const replacements = useConfigValue(
     "personalization_dictionary_replacements",
   );
+  const vocabulary = useDictionaryEntries();
   const model = useDictationCleanupModel();
   const preferences = useCleanupPreferences();
   const [phase, setPhaseState] = useState<DictationPhase>("idle");
@@ -213,6 +214,7 @@ export function useDictation({
           voiceEdit: false,
           context: false,
           replacements,
+          vocabulary,
           spoken,
           ...preferences,
         },
@@ -261,6 +263,7 @@ export function useDictation({
     stopElapsedTimer,
     t,
     transcriptionSessionId,
+    vocabulary,
   ]);
   stopRef.current = stop;
 

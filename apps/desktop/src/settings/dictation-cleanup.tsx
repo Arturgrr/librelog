@@ -34,7 +34,7 @@ import { displayLlmModelId } from "~/settings/ai/shared/model-display";
 import { providerDisplayName } from "~/settings/ai/shared/provider-labels";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
 import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
-import { useConfigValue } from "~/shared/config";
+import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 
 // Radix Select can't hold an empty value, so "the selected AI model" has its own.
 const SAME_AS_SELECTED = "selected";
@@ -250,6 +250,7 @@ function TryCleanup() {
   const replacements = useConfigValue(
     "personalization_dictionary_replacements",
   );
+  const vocabulary = useDictionaryEntries();
   const attempt = useMutation({
     mutationFn: async (text: string) => {
       let modelError: unknown = null;
@@ -262,6 +263,7 @@ function TryCleanup() {
           voiceEdit: false,
           context: false,
           replacements: replacements || [],
+          vocabulary,
           spoken,
           ...preferences,
         },

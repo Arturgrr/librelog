@@ -27,7 +27,7 @@ import { formatSessionSourceAppsContext } from "~/session/source-apps";
 import { extractSectionHeadings } from "~/session/title-content";
 import { modelSupportsImageInput } from "~/settings/ai/shared/model-capabilities";
 import type { SettingValues } from "~/settings/schema";
-import { parseDictionaryTermsJson } from "~/stt/keywords";
+import { parseDictionaryEntries } from "~/stt/keywords";
 import {
   formatMeetingChatContext,
   loadMeetingChatRecords,
@@ -143,8 +143,9 @@ async function transformArgs(
     transcripts,
     imageContext,
     lengthPolicy: policyResult.data,
-    dictionaryTerms: parseDictionaryTermsJson(
+    dictionaryTerms: parseDictionaryEntries(
       settingsValues.personalization_dictionary_terms,
+      settingsValues.personalization_dictionary_sounds_like,
     ),
   };
 }

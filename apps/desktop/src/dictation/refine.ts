@@ -8,6 +8,7 @@ import type {
   RefineReason,
   Replacement,
   SpokenRules,
+  VocabularyEntry,
 } from "@anlg/plugin-dictation";
 
 import { NothingHeard } from "./controller";
@@ -122,6 +123,8 @@ export type RefineOptions = {
   voiceEdit: boolean;
   context: boolean;
   replacements: Replacement[];
+  /** Dictionary terms with the spellings they are misheard as. */
+  vocabulary: VocabularyEntry[];
   spoken: SpokenRules;
   /** Empty for none: only the built-in rules apply. */
   instructions: string;
@@ -189,6 +192,7 @@ export function refineOutcome({
       modelReady: model !== null,
       terms,
       replacements: options.replacements,
+      vocabulary: options.vocabulary,
       instructions: options.instructions.trim() || null,
       before: null,
       context: options.context ? (field?.context ?? null) : null,

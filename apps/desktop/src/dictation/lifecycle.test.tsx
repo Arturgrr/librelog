@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     baseUrl: string;
   } | null,
   platform: "macos",
+  vocabulary: [] as { term: string; soundsLike: string[] }[],
   settings: {
     dictation_enabled: true,
     dictation_shortcuts: ["Control+Alt+Space"],
@@ -68,6 +69,7 @@ vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => mocks.platform }));
 vi.mock("~/settings/queries", () => ({ useSettingsReady: () => true }));
 vi.mock("~/shared/config", () => ({
   useConfigValue: (key: string) => mocks.settings[key],
+  useDictionaryEntries: () => mocks.vocabulary,
 }));
 vi.mock("~/stt/contexts", () => ({
   useListener: (select: (state: unknown) => unknown) =>
@@ -211,6 +213,7 @@ describe("dictation access and lifecycle", () => {
       shortcutsPaused: false,
     });
     mocks.platform = "macos";
+    mocks.vocabulary = [];
     mocks.connection = null;
     mocks.settings.dictation_live_preview = false;
     mocks.settings.dictation_sounds = true;
@@ -1058,8 +1061,9 @@ describe("dictation access and lifecycle", () => {
     );
   });
 
-  it("sends the ranked dictionary to batch transcription and weighs the terms once inserted", async () => {
+  it("sends the ranked dictionary to batch transcription, misheard spellings only to refinement, and weighs the terms once inserted", async () => {
     mocks.settings.personalization_dictionary_terms = ["Librelog"];
+    mocks.vocabulary = [{ term: "Librelog", soundsLike: ["libre log"] }];
     mocks.settings.personalization_dictionary_replacements = [
       { from: "work mail", to: "me@example.com" },
     ];
@@ -1081,6 +1085,11 @@ describe("dictation access and lifecycle", () => {
     expect(mocks.runBatch).toHaveBeenCalledWith(
       "/tmp/dictation.wav",
       expect.objectContaining({ keywords: ["Librelog", "me@example.com"] }),
+    );
+    expect(mocks.prepareDictationRefinement).toHaveBeenCalledWith(
+      expect.objectContaining({
+        vocabulary: [{ term: "Librelog", soundsLike: ["libre log"] }],
+      }),
     );
     await waitFor(() =>
       expect(mocks.recordUsedTerms).toHaveBeenCalledWith("Hello"),

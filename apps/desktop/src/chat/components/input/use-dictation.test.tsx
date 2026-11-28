@@ -45,6 +45,7 @@ vi.mock("@anlg/ui/components/ui/toast", () => ({
 vi.mock("~/shared/config", () => ({
   useConfigValue: (key: string) =>
     key === "microphone_device" ? "Built-in Microphone" : undefined,
+  useDictionaryEntries: () => [],
 }));
 
 vi.mock("~/ai/hooks/useLLMConnection", () => ({
