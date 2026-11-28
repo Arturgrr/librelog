@@ -2332,10 +2332,6 @@ msgstr ""
 msgid "Couldn't open Librelog. Please try again."
 msgstr ""
 
-#: src/i18n/external-messages.ts
-msgid "Couldn't switch back to the app you started dictating in, so nothing was inserted. Paste your last dictation to insert it."
-msgstr ""
-
 #: src/settings/capture.tsx
 msgid "Countdown"
 msgstr ""
@@ -3756,7 +3752,7 @@ msgid "Icons"
 msgstr ""
 
 #: src/settings/dictation-output.tsx
-msgid "If another app comes to the front while you speak, Librelog switches back before inserting. When it can't, nothing is inserted and the dictation waits for Paste last dictation."
+msgid "If another app comes to the front while you speak, Librelog switches back before inserting. When it can't, the text goes where the focus is."
 msgstr ""
 
 #: src/stt/meeting-apps.ts

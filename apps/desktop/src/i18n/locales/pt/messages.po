@@ -2345,10 +2345,6 @@ msgstr "Não foi possível carregar seus insights. Reabra esta página para tent
 msgid "Couldn't open Librelog. Please try again."
 msgstr "Não foi possível abrir o Librelog. Tente novamente."
 
-#: src/i18n/external-messages.ts
-msgid "Couldn't switch back to the app you started dictating in, so nothing was inserted. Paste your last dictation to insert it."
-msgstr "Não foi possível voltar ao app em que você começou a ditar, então nada foi inserido. Cole o último ditado para inseri-lo."
-
 #: src/settings/capture.tsx
 msgid "Countdown"
 msgstr "Contagem regressiva"
@@ -3769,8 +3765,8 @@ msgid "Icons"
 msgstr "Ícones"
 
 #: src/settings/dictation-output.tsx
-msgid "If another app comes to the front while you speak, Librelog switches back before inserting. When it can't, nothing is inserted and the dictation waits for Paste last dictation."
-msgstr "Se outro app vier para a frente enquanto você fala, o Librelog volta antes de inserir. Quando não consegue, nada é inserido e o ditado fica esperando em Colar último ditado."
+msgid "If another app comes to the front while you speak, Librelog switches back before inserting. When it can't, the text goes where the focus is."
+msgstr "Se outro app vier para a frente enquanto você fala, o Librelog volta antes de inserir. Quando não consegue, o texto vai para onde está o foco."
 
 #: src/stt/meeting-apps.ts
 msgid "Ignore {firstName} and {secondName}?"
