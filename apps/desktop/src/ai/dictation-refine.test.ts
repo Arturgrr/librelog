@@ -53,6 +53,7 @@ vi.mock("@anlg/plugin-dictation", () => ({
           before: null,
           instructed: false,
           replacements: [],
+          style: null,
         },
       };
     },
