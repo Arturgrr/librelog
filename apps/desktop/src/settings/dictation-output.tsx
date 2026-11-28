@@ -66,8 +66,8 @@ export function DictationOutputSettings() {
           description={
             <Trans>
               If another app comes to the front while you speak, Librelog
-              switches back before inserting. When it can't, nothing is inserted
-              and the dictation waits for Paste last dictation.
+              switches back before inserting. When it can't, the text goes where
+              the focus is.
             </Trans>
           }
           checked={returnToApp}

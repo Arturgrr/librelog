@@ -1,7 +1,7 @@
 //! A dictation goes into the app it started in. Another app can come to the front while the
 //! person is still talking (a window pops up, a dialog opens); this brings the starting app back
-//! before the text goes in. When that can't be confirmed in time, nothing is inserted and the
-//! dictation stays the last one, for Paste last dictation and the recent dictations.
+//! before the text goes in. When it can't be brought back (the desktop gives no way, refuses, or
+//! it doesn't arrive in time), the text goes where focus is, as it did before this existed.
 //!
 //! Ported from Hex's `src/paste/return_to_app.rs` (MIT, © 2026 Christopher Langton), which does
 //! this on macOS; Windows and Linux bring a window back where their desktop lets an app do so.
@@ -15,8 +15,6 @@ const RETURN_TIMEOUT: Duration = Duration::from_millis(500);
 const RETURN_POLL: Duration = Duration::from_millis(10);
 /// A short settle once it is in front, so its window takes the text.
 const RETURN_SETTLE: Duration = Duration::from_millis(50);
-
-pub const COULD_NOT_RETURN: &str = "Couldn't switch back to the app you started dictating in, so nothing was inserted. Paste your last dictation to insert it.";
 
 /// An app in front, as a dictation starts or as its recording ends.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -54,22 +52,31 @@ pub trait Front {
     fn activate(&self, target: &ReturnTarget) -> impl Future<Output = bool> + Send;
 }
 
-/// Brings `start` back to the front if another app took it. `Err` means nothing may be
-/// inserted.
-pub async fn bring_back(front: &impl Front, start: &ReturnTarget) -> Result<(), String> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// The starting app is in front, or it can't be told which app is.
+    Stayed,
+    /// The starting app came back to the front.
+    Returned,
+    /// It couldn't be brought back; the text goes where focus is.
+    NotReturned,
+}
+
+/// Brings `start` back to the front if another app took it.
+pub async fn bring_back(front: &impl Front, start: &ReturnTarget) -> Outcome {
     bring_back_from(front, start, std::process::id()).await
 }
 
-async fn bring_back_from(front: &impl Front, start: &ReturnTarget, own: u32) -> Result<(), String> {
+async fn bring_back_from(front: &impl Front, start: &ReturnTarget, own: u32) -> Outcome {
     if decision(start, front.current().await.as_ref(), own) == Decision::Stay {
-        return Ok(());
+        return Outcome::Stayed;
     }
     if !front.activate(start).await {
         tracing::info!(
             pid = start.pid,
             "could not bring back the app a dictation started in"
         );
-        return Err(COULD_NOT_RETURN.into());
+        return Outcome::NotReturned;
     }
     let arrived = tokio::time::timeout(RETURN_TIMEOUT, async {
         loop {
@@ -89,10 +96,10 @@ async fn bring_back_from(front: &impl Front, start: &ReturnTarget, own: u32) -> 
             pid = start.pid,
             "the app a dictation started in did not come back in time"
         );
-        return Err(COULD_NOT_RETURN.into());
+        return Outcome::NotReturned;
     }
     tokio::time::sleep(RETURN_SETTLE).await;
-    Ok(())
+    Outcome::Returned
 }
 
 /// The app in front now.
@@ -248,7 +255,8 @@ impl Front for Native {
         Some(ReturnTarget { pid, window: None })
     }
 
-    /// GNOME and other Wayland desktops give no app a way to bring another's window forward.
+    /// GNOME and other Wayland desktops give no app a way to bring another's window forward, so
+    /// the text goes where focus is there.
     async fn activate(&self, target: &ReturnTarget) -> bool {
         let Some(window) = target.window.clone() else {
             return false;
@@ -332,7 +340,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_dictation_returns_only_once_its_app_is_confirmed_in_front_in_time() {
+    async fn a_dictation_returns_only_once_its_app_is_confirmed_in_front_in_time_and_otherwise_stays() {
         let fake = |fronts: Vec<Option<u32>>, activates| Fake {
             fronts: Mutex::new(fronts),
             activates,
@@ -340,12 +348,12 @@ mod tests {
         let back = |front: Fake| async move { bring_back_from(&front, &app(7), 1).await };
         assert_eq!(
             back(fake(vec![Some(9), Some(9), Some(7)], true)).await,
-            Ok(())
+            Outcome::Returned
         );
-        assert_eq!(back(fake(vec![Some(7)], false)).await, Ok(()));
-        let failed = Err(COULD_NOT_RETURN.to_owned());
-        assert_eq!(back(fake(vec![Some(9)], false)).await, failed);
-        assert_eq!(back(fake(vec![Some(9)], true)).await, failed);
-        assert_eq!(back(fake(vec![Some(9), None], true)).await, failed);
+        assert_eq!(back(fake(vec![Some(7)], false)).await, Outcome::Stayed);
+        let not = Outcome::NotReturned;
+        assert_eq!(back(fake(vec![Some(9)], false)).await, not, "refused");
+        assert_eq!(back(fake(vec![Some(9)], true)).await, not, "timed out");
+        assert_eq!(back(fake(vec![Some(9), None], true)).await, not);
     }
 }

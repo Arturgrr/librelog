@@ -274,8 +274,10 @@ trait Focus {
     /// can't be told apart, that app) still has focus and is not a password field.
     fn press_return(&self, target: String) -> impl Future<Output = Result<(), String>> + Send;
     /// Brings the app a dictation started in back to the front when another one took it.
-    fn return_to(&self, start: &ReturnTarget) -> impl Future<Output = Result<(), String>> + Send {
-        crate::return_to_app::bring_back(&crate::return_to_app::Native, start)
+    fn return_to(&self, start: &ReturnTarget) -> impl Future<Output = ()> + Send {
+        async move {
+            crate::return_to_app::bring_back(&crate::return_to_app::Native, start).await;
+        }
     }
 }
 
@@ -300,7 +302,8 @@ struct Turn<'a> {
 
 /// Inserts what `prepare` settles on once the focus is read, inside the insertion's turn, so it
 /// reads the field the text goes into; returns that text. With `return_to`, the app the dictation
-/// started in comes back to the front first, or nothing is inserted. With `send`, Return follows
+/// started in comes back to the front first where it can; otherwise the text goes where focus
+/// is. With `send`, Return follows
 /// a whole insertion the app took, in its turn, so the next insertion never lands before it. A
 /// Return that can't go is only logged: the text is in.
 async fn prepared_insert_in(
@@ -311,7 +314,7 @@ async fn prepared_insert_in(
 ) -> Result<String, String> {
     let _turn = lane.lock().await;
     if let Some(start) = return_to {
-        focus.return_to(start).await?;
+        focus.return_to(start).await;
     }
     let target = focus.capture().await?;
     let text = prepare.await?;
@@ -464,8 +467,6 @@ mod tests {
         unread: bool,
         /// Focus moves to another field right after the text lands.
         moves: bool,
-        /// The app the dictation started in can't be brought back.
-        lost: bool,
     }
 
     impl Focus for Fake {
@@ -516,12 +517,7 @@ mod tests {
             Ok(())
         }
 
-        async fn return_to(&self, _start: &ReturnTarget) -> Result<(), String> {
-            if self.lost {
-                return Err(crate::return_to_app::COULD_NOT_RETURN.into());
-            }
-            Ok(())
-        }
+        async fn return_to(&self, _start: &ReturnTarget) {}
     }
 
     /// A focused field that reads `selected` as its selection.
@@ -562,16 +558,6 @@ mod tests {
         };
         let _ = dictation_in(&lane, focus, field, "Ship it.".into(), mode, None, target).await;
         focus.log.lock().unwrap().clone()
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_dictation_whose_app_cannot_be_brought_back_inserts_nothing() {
-        let lost = Fake {
-            app: Some("Slack"),
-            lost: true,
-            ..Fake::default()
-        };
-        assert!(dictate(&lost, InsertMode::Fit, &[]).await.is_empty());
     }
 
     #[tokio::test(start_paused = true)]
