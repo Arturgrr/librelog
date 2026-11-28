@@ -1,15 +1,12 @@
 use tantivy::collector::{Count, TopDocs};
 use tantivy::indexer::IndexWriterOptions;
-use tantivy::query::{
-    AllQuery, BooleanQuery, BoostQuery, FuzzyTermQuery, Occur, PhraseQuery, Query, QueryParser,
-    TermQuery,
-};
+use tantivy::query::{BooleanQuery, Occur, TermQuery};
 use tantivy::schema::{Facet, IndexRecordOption};
 use tantivy::snippet::SnippetGenerator;
 use tantivy::{DateTime, Index, ReloadPolicy, TantivyDocument, Term};
 use tauri_plugin_settings::SettingsPluginExt;
 
-use crate::query::build_created_at_range_query;
+use crate::query::{build_created_at_range_query, build_search_query};
 use crate::schema::{extract_search_document, get_fields};
 use crate::tokenizer::register_tokenizers;
 use crate::{
@@ -28,56 +25,6 @@ fn create_index_writer(index: &Index) -> tantivy::Result<tantivy::IndexWriter> {
 
 pub fn detect_language(text: &str) -> anlg_language::Language {
     anlg_language::detect(text)
-}
-
-fn parse_query_parts(query: &str) -> (Vec<&str>, Vec<&str>) {
-    let mut phrases = Vec::new();
-    let mut regular_terms = Vec::new();
-    let mut in_quote = false;
-    let mut quote_start = 0;
-    let mut current_start = 0;
-
-    let chars: Vec<char> = query.chars().collect();
-    let mut i = 0;
-
-    while i < chars.len() {
-        if chars[i] == '"' {
-            if in_quote {
-                let phrase = &query[quote_start..i];
-                if !phrase.trim().is_empty() {
-                    phrases.push(phrase.trim());
-                }
-                in_quote = false;
-                current_start = i + 1;
-            } else {
-                let before = &query[current_start..i];
-                for term in before.split_whitespace() {
-                    if !term.is_empty() {
-                        regular_terms.push(term);
-                    }
-                }
-                in_quote = true;
-                quote_start = i + 1;
-            }
-        }
-        i += 1;
-    }
-
-    if in_quote {
-        let phrase = &query[quote_start..];
-        if !phrase.trim().is_empty() {
-            phrases.push(phrase.trim());
-        }
-    } else {
-        let remaining = &query[current_start..];
-        for term in remaining.split_whitespace() {
-            if !term.is_empty() {
-                regular_terms.push(term);
-            }
-        }
-    }
-
-    (phrases, regular_terms)
 }
 
 pub struct Tantivy<'a, R: tauri::Runtime, M: tauri::Manager<R>> {
@@ -163,7 +110,7 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Tantivy<'a, R, M> {
     }
 
     pub async fn search(&self, request: SearchRequest) -> Result<SearchResult, crate::Error> {
-        let collection_name = Self::get_collection_name(request.collection);
+        let collection_name = Self::get_collection_name(request.collection.clone());
         let state = self.manager.state::<IndexState>();
         let guard = state.inner.read().await;
 
@@ -179,112 +126,7 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Tantivy<'a, R, M> {
         let fields = get_fields(schema);
         let searcher = reader.searcher();
 
-        let use_fuzzy = request.options.fuzzy.unwrap_or(false);
-        let phrase_slop = request.options.phrase_slop.unwrap_or(0);
-        let has_query = !request.query.trim().is_empty();
-
-        // Title boost factor (3x) to match Orama's title:3, content:1 behavior
-        const TITLE_BOOST: f32 = 3.0;
-
-        let mut combined_query: Box<dyn Query> = if !has_query {
-            Box::new(AllQuery)
-        } else if use_fuzzy {
-            let distance = request.options.distance.unwrap_or(1);
-
-            // Parse query to extract phrases (quoted) and regular terms
-            let (phrases, regular_terms) = parse_query_parts(&request.query);
-
-            let mut term_queries: Vec<(Occur, Box<dyn Query>)> = Vec::new();
-
-            // Handle quoted phrases with PhraseQuery
-            for phrase in phrases {
-                let words: Vec<&str> = phrase.split_whitespace().collect();
-                if words.len() > 1 {
-                    // Create phrase query for title field
-                    let title_terms: Vec<Term> = words
-                        .iter()
-                        .map(|w| Term::from_field_text(fields.title, w))
-                        .collect();
-                    let mut title_phrase = PhraseQuery::new(title_terms);
-                    title_phrase.set_slop(phrase_slop);
-
-                    // Create phrase query for content field
-                    let content_terms: Vec<Term> = words
-                        .iter()
-                        .map(|w| Term::from_field_text(fields.content, w))
-                        .collect();
-                    let mut content_phrase = PhraseQuery::new(content_terms);
-                    content_phrase.set_slop(phrase_slop);
-
-                    // Boost title matches by 3x
-                    let boosted_title: Box<dyn Query> =
-                        Box::new(BoostQuery::new(Box::new(title_phrase), TITLE_BOOST));
-                    let content_query: Box<dyn Query> = Box::new(content_phrase);
-
-                    // Phrase must match in at least one field (title OR content)
-                    let phrase_field_query = BooleanQuery::new(vec![
-                        (Occur::Should, boosted_title),
-                        (Occur::Should, content_query),
-                    ]);
-
-                    term_queries.push((Occur::Must, Box::new(phrase_field_query)));
-                } else if !words.is_empty() {
-                    // Single word "phrase" - treat as regular term
-                    let word = words[0];
-                    let title_fuzzy = FuzzyTermQuery::new(
-                        Term::from_field_text(fields.title, word),
-                        distance,
-                        true,
-                    );
-                    let content_fuzzy = FuzzyTermQuery::new(
-                        Term::from_field_text(fields.content, word),
-                        distance,
-                        true,
-                    );
-
-                    let boosted_title: Box<dyn Query> =
-                        Box::new(BoostQuery::new(Box::new(title_fuzzy), TITLE_BOOST));
-                    let content_query: Box<dyn Query> = Box::new(content_fuzzy);
-
-                    let term_field_query = BooleanQuery::new(vec![
-                        (Occur::Should, boosted_title),
-                        (Occur::Should, content_query),
-                    ]);
-
-                    term_queries.push((Occur::Must, Box::new(term_field_query)));
-                }
-            }
-
-            // Handle regular (unquoted) terms with fuzzy matching
-            for term in regular_terms {
-                let title_fuzzy =
-                    FuzzyTermQuery::new(Term::from_field_text(fields.title, term), distance, true);
-                let content_fuzzy = FuzzyTermQuery::new(
-                    Term::from_field_text(fields.content, term),
-                    distance,
-                    true,
-                );
-
-                // Boost title matches by 3x
-                let boosted_title: Box<dyn Query> =
-                    Box::new(BoostQuery::new(Box::new(title_fuzzy), TITLE_BOOST));
-                let content_query: Box<dyn Query> = Box::new(content_fuzzy);
-
-                // Each term must match in at least one field (title OR content)
-                let term_field_query = BooleanQuery::new(vec![
-                    (Occur::Should, boosted_title),
-                    (Occur::Should, content_query),
-                ]);
-
-                // All terms must be present (Must for each term)
-                term_queries.push((Occur::Must, Box::new(term_field_query)));
-            }
-
-            Box::new(BooleanQuery::new(term_queries))
-        } else {
-            let query_parser = QueryParser::for_index(index, vec![fields.title, fields.content]);
-            query_parser.parse_query(&request.query)?
-        };
+        let mut combined_query = build_search_query(index, &fields, &request)?;
 
         // Apply created_at filter
         if let Some(ref created_at_filter) = request.filters.created_at {
