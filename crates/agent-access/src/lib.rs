@@ -421,34 +421,37 @@ pub async fn get_meeting(pool: &SqlitePool, input: GetMeetingInput) -> Result<Me
     })
 }
 
-/// Reads the desktop app's chapters document (`{"chapters": [...]}`); anything
-/// unreadable reads as no chapters.
+/// Reads the desktop app's chapters document (`{"chapters": [...]}`) as the desktop app does:
+/// an entry without a title or a start is left out, and anything unreadable reads as no
+/// chapters.
 pub fn parse_chapters(json: &str) -> Vec<MeetingChapter> {
-    #[derive(Deserialize)]
-    struct Stored {
-        #[serde(default)]
-        chapters: Vec<StoredChapter>,
-    }
-    #[derive(Deserialize)]
-    struct StoredChapter {
-        #[serde(default)]
-        title: String,
-        #[serde(default)]
-        summary: String,
-        #[serde(default)]
-        start_ms: f64,
-    }
-    let Ok(stored) = serde_json::from_str::<Stored>(json) else {
+    let Ok(stored) = serde_json::from_str::<serde_json::Value>(json) else {
         return Vec::new();
     };
-    let mut chapters = stored
-        .chapters
-        .into_iter()
-        .filter(|chapter| !chapter.title.trim().is_empty())
-        .map(|chapter| MeetingChapter {
-            title: chapter.title.trim().to_string(),
-            summary: chapter.summary.trim().to_string(),
-            start_ms: chapter.start_ms.max(0.0).round() as u64,
+    let Some(entries) = stored.get("chapters").and_then(serde_json::Value::as_array) else {
+        return Vec::new();
+    };
+    let mut chapters = entries
+        .iter()
+        .filter_map(|entry| {
+            let title = entry.get("title")?.as_str()?.trim();
+            let start_ms = match entry.get("start_ms")? {
+                serde_json::Value::Number(number) => number.as_f64()?,
+                serde_json::Value::Null => 0.0,
+                serde_json::Value::String(text) if text.trim().is_empty() => 0.0,
+                serde_json::Value::String(text) => text.trim().parse::<f64>().ok()?,
+                _ => return None,
+            };
+            (!title.is_empty() && start_ms.is_finite()).then(|| MeetingChapter {
+                title: title.to_string(),
+                summary: entry
+                    .get("summary")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string(),
+                start_ms: start_ms.max(0.0).round() as u64,
+            })
         })
         .collect::<Vec<_>>();
     chapters.sort_by_key(|chapter| chapter.start_ms);
@@ -1253,7 +1256,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn meeting_export_lists_stored_chapters_in_meeting_order() {
+    async fn meeting_export_lists_stored_chapters_in_meeting_order_skipping_unreadable_ones() {
         let db = test_db().await;
         sqlx::query(
             "INSERT INTO sessions (id, title, started_at, chapters_json)
@@ -1266,6 +1269,9 @@ mod tests {
                     {"title": "Hiring plan", "summary": "Two roles open.", "start_ms": 3_725_000},
                     {"title": "Budget", "summary": "", "start_ms": 0},
                     {"title": " ", "summary": "No name.", "start_ms": 60_000},
+                    {"title": "Travel", "summary": "", "start_ms": {"at": 90_000}},
+                    {"title": 7, "summary": "", "start_ms": 120_000},
+                    {"title": "Office", "summary": ""},
                 ],
             })
             .to_string(),
