@@ -67,6 +67,18 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "sounds"],
     default: true as boolean,
   },
+  // A `SoundSet` of the sfx plugin; see `normalizeSoundSet`.
+  dictation_sound_set: {
+    type: "string",
+    path: ["dictation", "sound_set"],
+    default: "librelog" as string,
+  },
+  // Percent of each sound's own level.
+  dictation_sound_volume: {
+    type: "number",
+    path: ["dictation", "sound_volume"],
+    default: 100 as number,
+  },
   dictation_paste_last_enabled: {
     type: "boolean",
     path: ["dictation", "paste_last_enabled"],

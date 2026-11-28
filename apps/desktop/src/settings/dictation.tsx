@@ -17,6 +17,7 @@ import { DictationPasteLastSettings } from "./dictation-paste-last";
 import { DictationPresetSettings } from "./dictation-presets";
 import { DictationSendSettings } from "./dictation-send";
 import { DictationShortcuts, isDoubleTapShortcut } from "./dictation-shortcut";
+import { DictationSoundSettings } from "./dictation-sounds";
 import { DictationSpokenSettings } from "./dictation-spoken";
 
 import { useDictationStatus } from "~/dictation/state";
@@ -38,8 +39,6 @@ export function SettingsDictation() {
   const setWarmMicrophone = useSetSettingValue("dictation_warm_microphone");
   const setEnabled = useSetSettingValue("dictation_enabled");
   const setHandsFree = useSetSettingValue("dictation_hands_free");
-  const sounds = useConfigValue("dictation_sounds");
-  const setSounds = useSetSettingValue("dictation_sounds");
   const status = useDictationStatus(
     useShallow((state) => ({
       phase: state.phase,
@@ -146,17 +145,7 @@ export function SettingsDictation() {
           checked={handsFree}
           onChange={setHandsFree}
         />
-        <SettingSwitchRow
-          title={<Trans>Dictation sounds</Trans>}
-          description={
-            <Trans>
-              Play a short sound when dictation starts and when it stops. Muted
-              while Librelog records a meeting.
-            </Trans>
-          }
-          checked={sounds}
-          onChange={setSounds}
-        />
+        <DictationSoundSettings />
         <DictationIndicatorSetting />
         <DictationAudioSettings />
         <DictationOutputSettings />

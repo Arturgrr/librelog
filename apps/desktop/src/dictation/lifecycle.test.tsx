@@ -41,7 +41,7 @@ const mocks = vi.hoisted(() => ({
   checkPermission: vi.fn(),
   getCaptureState: vi.fn(),
   runBatch: vi.fn(),
-  play: vi.fn(),
+  play: vi.fn(async () => true),
   recordDictation: vi.fn(),
   holdLocalModel: vi.fn(),
   releaseModel: vi.fn(),
@@ -136,7 +136,7 @@ vi.mock("@anlg/plugin-permissions", () => ({
 vi.mock("@anlg/plugin-transcription", () => ({
   commands: { getCaptureState: mocks.getCaptureState },
 }));
-vi.mock("@anlg/plugin-sfx", () => ({ commands: { play: mocks.play } }));
+vi.mock("@anlg/plugin-sfx", () => ({ commands: { playCue: mocks.play } }));
 vi.mock("@anlg/ui/components/ui/toast", () => ({
   toast: { error: vi.fn(), warning: vi.fn() },
 }));
@@ -217,6 +217,8 @@ describe("dictation access and lifecycle", () => {
     mocks.connection = null;
     mocks.settings.dictation_live_preview = false;
     mocks.settings.dictation_sounds = true;
+    mocks.settings.dictation_sound_set = "librelog";
+    mocks.settings.dictation_sound_volume = 100;
     mocks.settings.dictation_enabled = true;
     mocks.settings.dictation_shortcuts = ["Control+Alt+Space"];
     mocks.settings.microphone_device = "";
@@ -540,8 +542,8 @@ describe("dictation access and lifecycle", () => {
     };
     await dictate(1);
     expect(mocks.play.mock.calls).toEqual([
-      ["StartRecording"],
-      ["StopRecording"],
+      ["librelog", "start", 1],
+      ["librelog", "stop", 1],
     ]);
 
     mocks.play.mockClear();
@@ -549,6 +551,34 @@ describe("dictation access and lifecycle", () => {
     view.rerender(<DictationLifecycle />);
     await dictate(2);
     expect(mocks.play).not.toHaveBeenCalled();
+  });
+
+  it("plays the chosen set's cancel and error sounds at the chosen volume when a dictation ends that way", async () => {
+    mocks.settings.dictation_sound_set = "wood";
+    mocks.settings.dictation_sound_volume = 40;
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "pressed" } });
+    });
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "cancelled" } });
+    });
+    await waitFor(() =>
+      expect(mocks.play).toHaveBeenLastCalledWith("wood", "cancel", 0.4),
+    );
+
+    mocks.runBatch.mockImplementationOnce(hears(""));
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "pressed" } });
+    });
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "released" } });
+    });
+    await waitFor(() =>
+      expect(mocks.play).toHaveBeenLastCalledWith("wood", "error", 0.4),
+    );
+    expect(mocks.insertText).not.toHaveBeenCalled();
   });
 
   it("still dictates when the HUD cannot show, since the indicator is only a cue", async () => {
@@ -1504,12 +1534,12 @@ describe("dictation access and lifecycle", () => {
     });
     await shortcut("released");
     await waitFor(() => expect(mocks.insertText).toHaveBeenCalled());
-    expect(mocks.play.mock.calls).toEqual([["StartRecording"]]);
+    expect(mocks.play.mock.calls).toEqual([["librelog", "start", 1]]);
     await act(async () => endCapture());
     await waitFor(() =>
       expect(mocks.play.mock.calls).toEqual([
-        ["StartRecording"],
-        ["StopRecording"],
+        ["librelog", "start", 1],
+        ["librelog", "stop", 1],
       ]),
     );
 

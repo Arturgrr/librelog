@@ -10,7 +10,7 @@ import {
   type ReturnTarget,
 } from "@anlg/plugin-dictation";
 import { commands as permissions } from "@anlg/plugin-permissions";
-import { type AppSounds, commands as sfx } from "@anlg/plugin-sfx";
+import { type DictationCue, commands as sfx } from "@anlg/plugin-sfx";
 import { commands as shortcuts, events } from "@anlg/plugin-shortcut";
 import { commands as transcription } from "@anlg/plugin-transcription";
 import { toast } from "@anlg/ui/components/ui/toast";
@@ -40,6 +40,7 @@ import {
 } from "./refine";
 import { returnTarget } from "./return-to-app";
 import { sendAfterInsert } from "./send";
+import { donePlays, normalizeSoundSet, soundLevel } from "./sounds";
 import { shortcutsReleased, useDictationStatus } from "./state";
 
 import {
@@ -241,6 +242,8 @@ function ActiveDictation() {
   const languages = preset ? [preset.language] : spokenLanguages;
   const spoken = useSpokenRules(preset?.language);
   const sounds = useConfigValue("dictation_sounds");
+  const soundSet = useConfigValue("dictation_sound_set");
+  const soundVolume = useConfigValue("dictation_sound_volume");
   const hudPosition = useConfigValue("dictation_hud_position");
   const outputMode = useConfigValue("dictation_output_mode");
   const returnToApp = useConfigValue("dictation_return_to_app");
@@ -275,6 +278,8 @@ function ActiveDictation() {
     preferences,
     weights,
     sounds,
+    soundSet,
+    soundVolume,
     hudPosition,
     audio,
     meetingActive,
@@ -304,6 +309,8 @@ function ActiveDictation() {
     preferences,
     weights,
     sounds,
+    soundSet,
+    soundVolume,
     hudPosition,
     audio,
     meetingActive,
@@ -332,6 +339,7 @@ function ActiveDictation() {
     let live: {
       stopped: boolean;
       returning: Returning | null;
+      cancelled: boolean;
       preview: {
         provider: string;
         model: string;
@@ -339,6 +347,8 @@ function ActiveDictation() {
       } | null;
     } | null = null;
     let hudShown = false;
+    // When the last stop sound played; null while one is still to play.
+    let stoppedAt: number | null = null;
     // Keeps the local model loaded while a dictation records.
     let releaseModel = () => {};
     // Dictations whose words were an instruction to edit a selection that
@@ -368,15 +378,20 @@ function ActiveDictation() {
     };
     // Through the speakers a cue would reach the microphone, so it never plays
     // while a meeting records: it would leak into the call and its recording.
-    // Resolves when it started playing, or null when it did not play.
-    const cue = async (sound: AppSounds) => {
-      const { sounds, meetingActive } = current.current;
+    // Resolves when it started playing, or null when it did not play, as
+    // when the chosen set has no sound for it.
+    const cue = async (sound: DictationCue) => {
+      const { sounds, soundSet, soundVolume, meetingActive } = current.current;
       if (disposed || !sounds || meetingActive) return null;
       try {
         const capture = unwrap(await transcription.getCaptureState());
         if (capture !== "inactive") return null;
-        await sfx.play(sound);
-        return Date.now();
+        const played = await sfx.playCue(
+          normalizeSoundSet(soundSet),
+          sound,
+          soundLevel(soundVolume),
+        );
+        return played ? Date.now() : null;
       } catch (error) {
         console.error(error);
         return null;
@@ -466,7 +481,7 @@ function ActiveDictation() {
         }
         signal.throwIfAborted();
         // Ahead of the microphone, so the cue answers the press.
-        const started = cue("StartRecording");
+        const started = cue("start");
         // Copied text needs no field to go into.
         if (!copyOnly) unwrap(await dictation.checkInsertion());
         // A self-hosted server may take one live connection at a time: a
@@ -530,6 +545,7 @@ function ActiveDictation() {
         const capture = {
           stopped: false,
           returning,
+          cancelled: false,
           preview: conn &&
             preview && {
               provider: conn.provider,
@@ -546,7 +562,11 @@ function ActiveDictation() {
               preview,
               new Channel<RecordingUpdate>((update) => {
                 if (update.type === "ended") {
-                  if (capture.stopped) void cue("StopRecording");
+                  if (capture.stopped)
+                    void cue("stop").then((at) => {
+                      if (at !== null) stoppedAt = at;
+                    });
+                  else if (capture.cancelled) void cue("cancel");
                   return;
                 }
                 // The microphone failed: what it recorded is kept, stopped
@@ -609,6 +629,7 @@ function ActiveDictation() {
         // The stop cue plays once the recording has ended and any audio it
         // quieted is back.
         if (capture) capture.stopped = true;
+        stoppedAt = null;
         const recorded = unwrap(await dictation.stopRecording(id));
         if (recorded.interrupted && !disposed)
           toast.warning(
@@ -632,6 +653,8 @@ function ActiveDictation() {
       },
       cancel: async () => {
         releaseModel();
+        // Like the stop cue, it plays once quieted audio is back.
+        if (live) live.cancelled = true;
         live = null;
         unwrap(await dictation.cancelRecording(id));
       },
@@ -734,17 +757,25 @@ function ActiveDictation() {
         unwrap(await dictation.discardRecording(path));
       },
       onJobFinished: async (job) => {
-        if (job.cancelled) return { claimedAudio: false };
-        if (job.inserted) void recordUsedTerms(job.finalText);
-        if (job.inserted && !copied.has(job.context)) {
-          correction.abort();
-          correction = new AbortController();
-          void watchCorrection({
-            start: job.context.field,
-            inserted: job.finalText,
-            readField: readDictationField,
-            signal: correction.signal,
-          }).catch(console.error);
+        if (job.cancelled) {
+          void cue("cancel");
+          return { claimedAudio: false };
+        }
+        if (job.inserted) {
+          if (donePlays(stoppedAt, Date.now())) void cue("done");
+          void recordUsedTerms(job.finalText);
+          if (!copied.has(job.context)) {
+            correction.abort();
+            correction = new AbortController();
+            void watchCorrection({
+              start: job.context.field,
+              inserted: job.finalText,
+              readField: readDictationField,
+              signal: correction.signal,
+            }).catch(console.error);
+          }
+        } else {
+          void cue("error");
         }
         try {
           const { audioKept } = await recordDictation({
@@ -791,6 +822,14 @@ function ActiveDictation() {
         const previous = status;
         status = next;
         if (!disposed) useDictationStatus.setState(next);
+        // A capture that ends while still starting has failed to start,
+        // unless it was cancelled.
+        if (
+          previous.phase === "starting" &&
+          !next.capturing &&
+          outcome === "failed"
+        )
+          void cue("error");
         // A capture shows recording over any pending jobs; once it ends the
         // jobs show processing, and the last one to finish shows how it went.
         if (next.phase !== previous.phase) {

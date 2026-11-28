@@ -14,6 +14,16 @@ async stop(sfx: AppSounds) : Promise<void> {
 },
 async setVolume(sfx: AppSounds, volume: number) : Promise<void> {
     await TAURI_INVOKE("plugin:sfx|set_volume", { sfx, volume });
+},
+/**
+ * Like `play`, for one of dictation's cues; resolves whether it played,
+ * which it does not when the set has no sound for the cue.
+ */
+async playCue(set: SoundSet, cue: DictationCue, volume: number) : Promise<boolean> {
+    return await TAURI_INVOKE("plugin:sfx|play_cue", { set, cue, volume });
+},
+async previewSet(set: SoundSet, volume: number) : Promise<void> {
+    await TAURI_INVOKE("plugin:sfx|preview_set", { set, volume });
 }
 }
 
@@ -27,7 +37,22 @@ async setVolume(sfx: AppSounds, volume: number) : Promise<void> {
 
 /** user-defined types **/
 
-export type AppSounds = "StartRecording" | "StopRecording" | "BGM"
+export type AppSounds = "BGM"
+export type DictationCue = "start" | "stop" | 
+/**
+ * The dictation was inserted.
+ */
+"done" | "error" | "cancel"
+export type SoundSet = 
+/**
+ * The start and stop sounds Librelog has always played, and nothing for
+ * the other moments.
+ */
+"librelog" | 
+/**
+ * Hex's original two clicks and swish; no done or error sound.
+ */
+"classic" | "kalimba" | "click" | "soft" | "wood" | "analog"
 
 /** tauri-specta globals **/
 

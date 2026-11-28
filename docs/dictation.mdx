@@ -32,7 +32,28 @@ The indicator shows while you dictate, on the display with the pointer. Choose w
 
 If the indicator can't be shown, the dictation still goes ahead without it.
 
-You hear a short sound when dictation starts and another when it stops and sends your audio to transcription. Cancelling is silent, and no sound plays while Librelog records a meeting. To dictate silently, turn off **Dictation sounds** in **Settings → Dictation**.
+You hear a short sound when dictation starts and another when it stops and sends your audio to transcription. No sound plays while Librelog records a meeting. To dictate silently, turn off **Dictation sounds** in **Settings → Dictation**.
+
+### Dictation sounds
+
+With **Dictation sounds** on, **Settings → Dictation** also offers:
+
+- **Sound volume**, from 0 to 100% of each sound's own level. At 0% no sound plays.
+- **Sound set**, the sounds you hear. Choosing a set plays a short dictation with it; the play button next to each set previews it without choosing it.
+
+| Set | Start and stop | Inserted | Failed | Cancelled |
+| --- | --- | --- | --- | --- |
+| **Librelog** (default) | Yes | No | No | No |
+| **Classic keys** | Yes | No | No | Yes |
+| **Kalimba**, **Click**, **Soft tone**, **Wood**, **Warm synth** | Yes | Yes | Yes | Yes |
+
+The **Librelog** set plays the sounds Librelog has always played, so nothing else sounds unless you choose another set. The other sets come from [Hex](https://github.com/anomalyco/hex) and are as loud as Librelog's own at the same volume.
+
+- The inserted sound plays only when the text lands at least two seconds after the stop sound, as after a slow transcription or cleanup; a dictation inserted right away already ended with the stop sound.
+- The failed sound plays when a dictation can't start, hears no speech, or can't be transcribed or inserted.
+- The cancelled sound plays when you cancel the dictation you're recording, once any audio it quieted is back, and when you cancel dictations still being transcribed.
+
+Librelog opens your sound output only while a sound plays and releases it right after, so it never keeps your computer awake between dictations.
 
 Dictation stops after five minutes. Press Escape to cancel; on Wayland, use Control + Alt + period. Once a dictation has recorded for 10 seconds, the first press keeps recording and the indicator shows **Press again to discard this dictation**; press it again within 3 seconds to discard the recording. A later press asks again, so one stray key press never throws a long dictation away. Shorter dictations cancel on the first press, and **Cancel dictation** in Settings always cancels at once.
 
