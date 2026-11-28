@@ -32,6 +32,8 @@ const PASS_TIMEOUT_MS = 30_000;
 const REFINE_TIMEOUT_MS = 60_000;
 const REFINE_CALL_TIMEOUT_MS = 20_000;
 const MAX_OUTPUT_TOKENS = 256;
+// A model that keeps failing is left alone for the rest of the recording.
+const MAX_PASS_FAILURES = 5;
 
 const passSchema = z.object({
   title: z.string(),
@@ -73,7 +75,8 @@ type Run = {
 /**
  * Chapters the meeting that is recording, one model call at a time, and
  * after it stops and its transcript settles, runs the boundary pass once.
- * Failures are logged and back off; nothing is shown to the user.
+ * Failures are logged and back off, and stop the passes for the recording
+ * after a few in a row; nothing is shown to the user.
  */
 export class LiveChaptersService {
   private run: Run | null = null;
@@ -235,6 +238,10 @@ export class LiveChaptersService {
         elapsedMs: Date.now() - started,
         error,
       });
+      if (run.plan.failures >= MAX_PASS_FAILURES) {
+        console.warn("[chapters] live passes stopped after repeated failures");
+        return;
+      }
     }
     this.schedule(run, CHECK_INTERVAL_MS);
   }

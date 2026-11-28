@@ -190,3 +190,18 @@ test("a meeting resumed while its stop still saves keeps the chapter that stop o
   ]);
   service.dispose();
 });
+
+test("a model that keeps failing is no longer called for the rest of the recording", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const generate = vi.fn(() => Promise.reject(new Error("model down")));
+  const startedAt = Date.now();
+  const { service } = recordMeeting({
+    generate,
+    loadTranscript: () =>
+      speech(0, Date.now() - startedAt + 4 * minute, "budget numbers"),
+  });
+  service.start();
+  await vi.advanceTimersByTimeAsync(2 * 60 * minute);
+  expect(generate).toHaveBeenCalledTimes(5);
+  service.dispose();
+});
