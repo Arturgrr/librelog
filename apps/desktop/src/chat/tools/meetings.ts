@@ -63,7 +63,7 @@ export const buildListMeetingsTool = () =>
 export const buildGetMeetingTool = () =>
   tool({
     description:
-      "Get one Librelog meeting with its canonical note, summaries, participants, and action items. Use get_meeting_transcript separately for transcript words.",
+      "Get one Librelog meeting with its canonical note, summaries, participants, action items, and chapters (topics with a start offset in milliseconds). Use get_meeting_transcript separately for transcript words.",
     inputSchema: z.object({
       meeting_id: z.string().describe("Librelog meeting id"),
     }),
