@@ -96,7 +96,8 @@ fn verify_file(path: &std::path::Path, expected: &Expected) -> Result<(), Checks
     Ok(())
 }
 
-fn sha256_hex(path: &std::path::Path) -> std::io::Result<String> {
+/// The file's SHA-256 in lower-case hex.
+pub fn sha256_hex(path: &std::path::Path) -> std::io::Result<String> {
     use sha2::Digest;
     use std::io::Read;
 

@@ -8,6 +8,7 @@ mod custom_model;
 mod download_pollers;
 mod error;
 mod ext;
+mod found_models;
 mod hold;
 mod model;
 mod server;
@@ -15,6 +16,7 @@ mod types;
 
 pub use error::*;
 pub use ext::*;
+pub use found_models::FoundSttModel;
 pub use model::*;
 pub use server::supervisor::{SUPERVISOR_NAME, SupervisorRef};
 pub use server::*;
@@ -55,6 +57,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::stop_server::<Wry>,
             commands::list_supported_models,
             commands::inspect_custom_model_path::<Wry>,
+            commands::find_cached_models::<Wry>,
+            commands::use_cached_model::<Wry>,
             commands::start_server_for_path::<Wry>,
             commands::list_stt_devices::<Wry>,
             commands::forget_stt_gpu_failures::<Wry>,

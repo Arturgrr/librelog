@@ -9,6 +9,27 @@ import { toast } from "@anlg/ui/components/ui/toast";
 import { setSettingValue, setSettingValues } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
 
+/** Loads the file at `path` and makes it the model in use, in place. */
+export async function selectLocalModelFile(path: string) {
+  const inspected = await localSttCommands.inspectCustomModelPath(path);
+  if (inspected.status === "error") {
+    throw new Error(inspected.error);
+  }
+
+  const started = await localSttCommands.startServerForPath(
+    inspected.data.path,
+  );
+  if (started.status === "error") {
+    throw new Error(started.error);
+  }
+
+  await setSettingValues({
+    current_stt_provider: "local_file",
+    current_stt_model: "local-file",
+    local_stt_model_path: inspected.data.path,
+  });
+}
+
 export function LocalFileModel() {
   const { t, i18n } = useLingui();
   const modelPath = useConfigValue("local_stt_model_path")?.trim() ?? "";
@@ -43,24 +64,7 @@ export function LocalFileModel() {
       if (typeof selected !== "string" || !selected) {
         return;
       }
-
-      const inspected = await localSttCommands.inspectCustomModelPath(selected);
-      if (inspected.status === "error") {
-        throw new Error(inspected.error);
-      }
-
-      const started = await localSttCommands.startServerForPath(
-        inspected.data.path,
-      );
-      if (started.status === "error") {
-        throw new Error(started.error);
-      }
-
-      await setSettingValues({
-        current_stt_provider: "local_file",
-        current_stt_model: "local-file",
-        local_stt_model_path: inspected.data.path,
-      });
+      await selectLocalModelFile(selected);
     },
     onError: (error) => {
       toast.error(t`Could not use the selected model`, {

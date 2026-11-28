@@ -11,6 +11,7 @@ mod params;
 mod steps;
 
 pub(crate) use params::DownloadTaskParams;
+pub use steps::sha256_hex;
 
 pub(crate) fn spawn_download_task<M: DownloadableModel>(
     params: DownloadTaskParams<M>,

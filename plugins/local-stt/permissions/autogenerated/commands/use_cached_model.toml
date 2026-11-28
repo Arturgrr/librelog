@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-use-cached-model"
+description = "Enables the use_cached_model command without any pre-configured scope."
+commands.allow = ["use_cached_model"]
+
+[[permission]]
+identifier = "deny-use-cached-model"
+description = "Denies the use_cached_model command without any pre-configured scope."
+commands.deny = ["use_cached_model"]

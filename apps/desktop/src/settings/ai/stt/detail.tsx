@@ -5,6 +5,8 @@ import { Input } from "@anlg/ui/components/ui/input";
 
 import type { SttEntry } from "./browse";
 import { usesFreeformSttModel } from "./catalog";
+import { SttModelCompare } from "./compare";
+import { FoundModels } from "./found-models";
 import { languageSupportKey, type LanguageSupport } from "./language-support";
 import { LocalFileModel } from "./local-file-model";
 import { LanguageSupportLine, ModeChip, SttModelRow } from "./model-rows";
@@ -80,6 +82,14 @@ export function SttProviderDetail({
         </DetailSection>
       )}
 
+      {provider.id === "gguf" && selectable && languages.length > 0 ? (
+        <SttModelCompare
+          models={models}
+          languages={languages}
+          inUse={checkedModel}
+        />
+      ) : null}
+
       <DetailSection title={<Trans>Models</Trans>}>
         {status.setup.kind === "unavailable" ? (
           <p className="text-muted-foreground">
@@ -149,6 +159,14 @@ export function SttProviderDetail({
           </p>
         ) : null}
       </DetailSection>
+
+      {selectable &&
+      (provider.id === "gguf" || provider.id === "local_file") ? (
+        <FoundModels
+          catalog={provider.id === "gguf" ? models : null}
+          onSelect={onSelect}
+        />
+      ) : null}
 
       {selectable &&
       (provider.id === "gguf" || provider.id === "local_file") ? (

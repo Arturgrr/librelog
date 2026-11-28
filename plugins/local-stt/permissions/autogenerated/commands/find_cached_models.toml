@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-find-cached-models"
+description = "Enables the find_cached_models command without any pre-configured scope."
+commands.allow = ["find_cached_models"]
+
+[[permission]]
+identifier = "deny-find-cached-models"
+description = "Denies the find_cached_models command without any pre-configured scope."
+commands.deny = ["find_cached_models"]

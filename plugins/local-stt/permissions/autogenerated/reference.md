@@ -17,6 +17,8 @@ Default permissions for the plugin
 - `allow-list-supported-models`
 - `allow-list-supported-languages`
 - `allow-inspect-custom-model-path`
+- `allow-find-cached-models`
+- `allow-use-cached-model`
 - `allow-start-server-for-path`
 - `allow-list-stt-devices`
 - `allow-forget-stt-gpu-failures`
@@ -106,6 +108,32 @@ Enables the download_model command without any pre-configured scope.
 <td>
 
 Denies the download_model command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:allow-find-cached-models`
+
+</td>
+<td>
+
+Enables the find_cached_models command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:deny-find-cached-models`
+
+</td>
+<td>
+
+Denies the find_cached_models command without any pre-configured scope.
 
 </td>
 </tr>
@@ -496,6 +524,32 @@ Enables the stop_server command without any pre-configured scope.
 <td>
 
 Denies the stop_server command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:allow-use-cached-model`
+
+</td>
+<td>
+
+Enables the use_cached_model command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:deny-use-cached-model`
+
+</td>
+<td>
+
+Denies the use_cached_model command without any pre-configured scope.
 
 </td>
 </tr>
