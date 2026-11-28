@@ -344,6 +344,7 @@ pub(crate) fn write_markdown_export_with_options(
     }
     if !selected.include_transcript {
         filtered.transcripts.clear();
+        filtered.meeting.chapters.clear();
     }
     if !selected.include_action_items {
         filtered.meeting.action_items.clear();

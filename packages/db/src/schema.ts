@@ -209,6 +209,7 @@ export const sessions = sqliteTable(
     deletionContext: text("deletion_context").notNull().default(""),
     noteTypeId: text("note_type_id").notNull().default(""),
     noteSubtypeId: text("note_subtype_id").notNull().default(""),
+    chaptersJson: text("chapters_json").notNull().default(""),
     deletedAt: text("deleted_at"),
   },
   (table) => [

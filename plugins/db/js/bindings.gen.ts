@@ -169,7 +169,16 @@ export type Meeting = { id: string; title: string; kind: string; status: string;
 /**
  * Folder path such as `Projects/Launch`; null when the meeting is not in a folder.
  */
-folder_path?: string | null; note: Document | null; summaries: Document[]; participants: Participant[]; action_items: ActionItem[] }
+folder_path?: string | null; note: Document | null; summaries: Document[]; participants: Participant[]; action_items: ActionItem[]; 
+/**
+ * Topics found while the meeting recorded, in meeting order.
+ */
+chapters?: MeetingChapter[] }
+/**
+ * One topic of a meeting, from `start_ms` (on the meeting's transcript
+ * timeline) to the next chapter's start.
+ */
+export type MeetingChapter = { title: string; summary: string; start_ms: number }
 export type MeetingListItem = { id: string; title: string; kind: string; status: string; created_at: string; updated_at: string; started_at: string; ended_at: string; series_id: string; 
 /**
  * Folder path such as `Projects/Launch`; null when the meeting is not in a folder.

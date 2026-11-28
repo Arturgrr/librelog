@@ -46,7 +46,7 @@ Returns `folders` sorted by path, plus `pagination`. Each folder contains `path`
 
 ### `get_meeting`
 
-Accepts required string `meeting_id`. Returns meeting metadata, including `folder_path`, the canonical memo, summaries, participants, and action items. Transcript words are intentionally separate.
+Accepts required string `meeting_id`. Returns meeting metadata, including `folder_path`, the canonical memo, summaries, participants, action items, and `chapters`. Each chapter has a `title`, a one-line `summary`, and `start_ms` on the transcript timeline; meetings recorded without live chapters return an empty list. Transcript words are intentionally separate.
 
 ### `get_meeting_transcript`
 
@@ -64,7 +64,7 @@ Accepts required string `meeting_id` plus optional integer `limit` and `offset`.
 
 ### `export_meeting`
 
-Accepts required string `meeting_id`. Returns the complete structured meeting record, including metadata, notes, summaries, participants, action items, and transcripts. Prefer the smaller detail or transcript tools unless the task explicitly needs a full export.
+Accepts required string `meeting_id`. Returns the complete structured meeting record, including metadata, notes, summaries, participants, action items, chapters, and transcripts. Prefer the smaller detail or transcript tools unless the task explicitly needs a full export.
 
 When available, `speakers` provides the names referenced by transcript speaker assignments, and `speaker_context` records microphone and call context. These fields are optional; older meetings may omit them.
 

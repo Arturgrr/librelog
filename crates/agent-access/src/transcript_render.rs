@@ -254,6 +254,7 @@ mod tests {
                     .collect(),
                 folder_path: None,
                 action_items: Vec::new(),
+                chapters: Vec::new(),
             },
             transcripts,
             speakers,

@@ -221,6 +221,19 @@ pub struct Meeting {
     pub summaries: Vec<Document>,
     pub participants: Vec<Participant>,
     pub action_items: Vec<ActionItem>,
+    /// Topics found while the meeting recorded, in meeting order.
+    #[serde(default)]
+    pub chapters: Vec<MeetingChapter>,
+}
+
+/// One topic of a meeting, from `start_ms` (on the meeting's transcript
+/// timeline) to the next chapter's start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct MeetingChapter {
+    pub title: String,
+    pub summary: String,
+    pub start_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type, sqlx::FromRow)]
@@ -367,12 +380,13 @@ pub async fn list_folders(pool: &SqlitePool, input: ListFoldersInput) -> Result<
 
 pub async fn get_meeting(pool: &SqlitePool, input: GetMeetingInput) -> Result<Meeting> {
     let meeting_id = input.meeting_id;
-    let (session, note, documents, participants, action_items) = tokio::try_join!(
+    let (session, note, documents, participants, action_items, chapters_json) = tokio::try_join!(
         anlg_db_app::get_session(pool, &meeting_id),
         anlg_db_app::get_session_note(pool, &meeting_id),
         anlg_db_app::list_session_documents(pool, &meeting_id),
         anlg_db_app::list_session_participants(pool, &meeting_id),
         anlg_db_app::list_session_action_items(pool, &meeting_id),
+        anlg_db_app::get_session_chapters_json(pool, &meeting_id),
     )
     .map_err(|source| Error::Database {
         action: "load meeting",
@@ -403,7 +417,52 @@ pub async fn get_meeting(pool: &SqlitePool, input: GetMeetingInput) -> Result<Me
         summaries,
         participants: participants.into_iter().map(Participant::from).collect(),
         action_items: action_items.into_iter().map(ActionItem::from).collect(),
+        chapters: parse_chapters(&chapters_json),
     })
+}
+
+/// Reads the desktop app's chapters document (`{"chapters": [...]}`); anything
+/// unreadable reads as no chapters.
+pub fn parse_chapters(json: &str) -> Vec<MeetingChapter> {
+    #[derive(Deserialize)]
+    struct Stored {
+        #[serde(default)]
+        chapters: Vec<StoredChapter>,
+    }
+    #[derive(Deserialize)]
+    struct StoredChapter {
+        #[serde(default)]
+        title: String,
+        #[serde(default)]
+        summary: String,
+        #[serde(default)]
+        start_ms: f64,
+    }
+    let Ok(stored) = serde_json::from_str::<Stored>(json) else {
+        return Vec::new();
+    };
+    let mut chapters = stored
+        .chapters
+        .into_iter()
+        .filter(|chapter| !chapter.title.trim().is_empty())
+        .map(|chapter| MeetingChapter {
+            title: chapter.title.trim().to_string(),
+            summary: chapter.summary.trim().to_string(),
+            start_ms: chapter.start_ms.max(0.0).round() as u64,
+        })
+        .collect::<Vec<_>>();
+    chapters.sort_by_key(|chapter| chapter.start_ms);
+    chapters
+}
+
+fn chapter_timestamp(ms: u64) -> String {
+    let seconds = ms / 1000;
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes:02}:{seconds:02}")
+    }
 }
 
 pub async fn get_meeting_transcript(
@@ -677,6 +736,26 @@ impl Meeting {
 
         if let Some(note) = &self.note {
             push_section(&mut sections, "Notes", &note.markdown);
+        }
+        if !self.chapters.is_empty() {
+            let body = self
+                .chapters
+                .iter()
+                .map(|chapter| {
+                    let line = format!(
+                        "- {} {}",
+                        chapter_timestamp(chapter.start_ms),
+                        chapter.title
+                    );
+                    if chapter.summary.is_empty() {
+                        line
+                    } else {
+                        format!("{line}: {}", chapter.summary)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            push_section(&mut sections, "Chapters", &body);
         }
         for summary in &self.summaries {
             let heading = if summary.title.trim().is_empty() {
@@ -1170,6 +1249,55 @@ mod tests {
         assert!(
             markdown.ends_with("## Transcript\n\nSpeaker 1: Hello there\n\nAlice: Hi"),
             "{markdown}"
+        );
+    }
+
+    #[tokio::test]
+    async fn meeting_export_lists_stored_chapters_in_meeting_order() {
+        let db = test_db().await;
+        sqlx::query(
+            "INSERT INTO sessions (id, title, started_at, chapters_json)
+             VALUES ('meeting-1', 'Planning', '2026-07-13', ?)",
+        )
+        .bind(
+            serde_json::json!({
+                "refined": true,
+                "chapters": [
+                    {"title": "Hiring plan", "summary": "Two roles open.", "start_ms": 3_725_000},
+                    {"title": "Budget", "summary": "", "start_ms": 0},
+                    {"title": " ", "summary": "No name.", "start_ms": 60_000},
+                ],
+            })
+            .to_string(),
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        let export = get_meeting_export(db.pool(), "meeting-1".to_string())
+            .await
+            .unwrap();
+        assert_eq!(
+            export.meeting.chapters,
+            vec![
+                MeetingChapter {
+                    title: "Budget".to_string(),
+                    summary: String::new(),
+                    start_ms: 0,
+                },
+                MeetingChapter {
+                    title: "Hiring plan".to_string(),
+                    summary: "Two roles open.".to_string(),
+                    start_ms: 3_725_000,
+                },
+            ]
+        );
+        assert!(
+            export
+                .to_markdown()
+                .contains("## Chapters\n\n- 00:00 Budget\n- 1:02:05 Hiring plan: Two roles open."),
+            "{}",
+            export.to_markdown()
         );
     }
 
