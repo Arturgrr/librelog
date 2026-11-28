@@ -1,4 +1,4 @@
-import { cleanup, renderHook } from "@testing-library/react";
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -13,6 +13,13 @@ const mocks = vi.hoisted(() => ({
       };
     }) => void
   >,
+  label: "main",
+  commandListeners: [] as Array<(event: { payload: string }) => void>,
+  setSettingValue: vi.fn((_key: string, _value: number) => Promise.resolve()),
+  stored: {
+    values: {} as Record<string, unknown>,
+    hasValues: new Set<string>(),
+  },
   setZoom: vi.fn(() => Promise.resolve()),
   setMinSize: vi.fn(() => Promise.resolve()),
   setSize: vi.fn(() => Promise.resolve()),
@@ -57,7 +64,21 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 vi.mock("@tauri-apps/api/webview", () => ({
-  getCurrentWebview: () => ({ label: "main", setZoom: mocks.setZoom }),
+  getCurrentWebview: () => ({ label: mocks.label, setZoom: mocks.setZoom }),
+}));
+
+vi.mock("@tauri-apps/api/webviewWindow", () => ({
+  getCurrentWebviewWindow: () => ({
+    listen: (_event: string, handler: (event: { payload: string }) => void) => {
+      mocks.commandListeners.push(handler);
+      return Promise.resolve(() => {});
+    },
+  }),
+}));
+
+vi.mock("~/settings/queries", () => ({
+  getStoredSettingValues: () => Promise.resolve(mocks.stored),
+  setSettingValue: mocks.setSettingValue,
 }));
 
 import {
@@ -116,6 +137,7 @@ describe("readZoomFactor", () => {
     ["1.25", 1.25],
     ["bogus", 1],
     ["-2", 1],
+    ["10", 3],
   ])("reads %s as zoom factor %s", (stored, expected) => {
     expect(readZoomFactor(storage(stored))).toBe(expected);
   });
@@ -126,6 +148,10 @@ describe("useZoomShortcuts", () => {
     vi.stubGlobal("isTauri", true);
     mocks.emit.mockClear();
     mocks.listeners.length = 0;
+    mocks.commandListeners.length = 0;
+    mocks.label = "main";
+    mocks.setSettingValue.mockClear();
+    mocks.stored = { values: {}, hasValues: new Set() };
     mocks.setZoom.mockClear();
     localStorage.clear();
   });
@@ -146,7 +172,33 @@ describe("useZoomShortcuts", () => {
     expect(mocks.setZoom).toHaveBeenCalledWith(1.25);
   });
 
-  it("zooms in with mod+= and persists and broadcasts it", () => {
+  it("takes the saved setting over this window's cached factor", async () => {
+    localStorage.setItem(ZOOM_STORAGE_KEY, "1.25");
+    mocks.stored = {
+      values: { zoom_factor: 1.5 },
+      hasValues: new Set(["zoom_factor"]),
+    };
+    renderHook(() => useZoomShortcuts());
+    await waitFor(() => expect(mocks.setZoom).toHaveBeenLastCalledWith(1.5));
+    expect(localStorage.getItem(ZOOM_STORAGE_KEY)).toBe("1.5");
+    expect(mocks.setSettingValue).not.toHaveBeenCalled();
+  });
+
+  it("leaves overlay windows at their native size", () => {
+    mocks.label = "floating-bar";
+    localStorage.setItem(ZOOM_STORAGE_KEY, "1.5");
+    renderHook(() => useZoomShortcuts());
+    keydown({ key: "=", metaKey: true });
+    expect(mocks.setZoom).not.toHaveBeenCalled();
+  });
+
+  it("follows the View menu's zoom commands", () => {
+    renderHook(() => useZoomShortcuts());
+    mocks.commandListeners[0]({ payload: "out" });
+    expect(mocks.setZoom).toHaveBeenLastCalledWith(0.9);
+  });
+
+  it("zooms in with mod+= and saves and broadcasts it", () => {
     renderHook(() => useZoomShortcuts());
     keydown({ key: "=", metaKey: true });
     expect(mocks.setZoom).toHaveBeenLastCalledWith(1.1);
@@ -154,6 +206,7 @@ describe("useZoomShortcuts", () => {
       document.documentElement.style.getPropertyValue(ZOOM_CSS_VARIABLE),
     ).toBe("1.1");
     expect(localStorage.getItem(ZOOM_STORAGE_KEY)).toBe("1.1");
+    expect(mocks.setSettingValue).toHaveBeenCalledWith("zoom_factor", 1.1);
     expect(mocks.emit).toHaveBeenCalledWith(ZOOM_CHANGED_EVENT, {
       factor: 1.1,
       source: "main",

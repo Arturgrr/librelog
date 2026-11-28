@@ -496,6 +496,12 @@ export const SETTING_DEFINITIONS = {
     default: "system" as string,
     synced: true,
   },
+  // Per device: a comfortable size depends on the display.
+  zoom_factor: {
+    type: "number",
+    path: ["general", "zoom_factor"],
+    default: 1 as number,
+  },
   app_icon: {
     type: "string",
     path: ["general", "app_icon"],

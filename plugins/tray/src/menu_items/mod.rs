@@ -15,6 +15,7 @@ pub(crate) mod tray_recent_dictations;
 mod tray_settings;
 mod tray_start;
 mod tray_version;
+mod view_zoom;
 
 pub use app_info::AppInfo;
 pub use app_new::AppNew;
@@ -37,6 +38,7 @@ pub use tray_recent_dictations::{
 pub use tray_settings::TraySettings;
 pub use tray_start::TrayStart;
 pub use tray_version::TrayVersion;
+pub use view_zoom::{ViewActualSize, ViewZoomIn, ViewZoomOut};
 
 use tauri::{AppHandle, Result, menu::MenuItemKind};
 
@@ -101,4 +103,7 @@ menu_items! {
     AppNew => AppNew,
     HelpReportBug => HelpReportBug,
     HelpSuggestFeature => HelpSuggestFeature,
+    ViewZoomIn => ViewZoomIn,
+    ViewZoomOut => ViewZoomOut,
+    ViewActualSize => ViewActualSize,
 }

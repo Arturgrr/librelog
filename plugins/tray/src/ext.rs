@@ -23,7 +23,8 @@ use crate::{
 
 #[cfg(target_os = "macos")]
 use crate::menu_items::{
-    AppInfo, AppNew, HelpReportBug, HelpSuggestFeature, TrayPasteLast, TrayQuit,
+    AppInfo, AppNew, HelpReportBug, HelpSuggestFeature, TrayPasteLast, TrayQuit, ViewActualSize,
+    ViewZoomIn, ViewZoomOut,
 };
 use crate::menu_items::{
     MenuItemHandler, TrayCaptureArea, TrayCheckUpdate, TrayHide, TrayOpen, TrayPauseShortcuts,
@@ -122,10 +123,13 @@ pub fn build_app_menu(app: &AppHandle<tauri::Wry>) -> Result<Menu<tauri::Wry>> {
         app,
         &labels.view_menu,
         true,
-        &[&PredefinedMenuItem::fullscreen(
-            app,
-            Some(&labels.fullscreen),
-        )?],
+        &[
+            &ViewZoomIn::build(app)?,
+            &ViewZoomOut::build(app)?,
+            &ViewActualSize::build(app)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::fullscreen(app, Some(&labels.fullscreen))?,
+        ],
     )?;
     let window_submenu = Submenu::with_id_and_items(
         app,
