@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   closeChaptering,
+  countFreshWords,
   mergePass,
   passDue,
   passPrompt,
@@ -44,6 +45,14 @@ describe("live chapter passes", () => {
       retryAtMs: 0,
       failures: 0,
     });
+  });
+
+  test("a Chinese or Japanese meeting reaches a pass on its characters, without spaces", () => {
+    const lines = [line(0, "我们今天讨论第三季度的预算和招聘计划。".repeat(5))];
+    expect(countFreshWords(lines, 0)).toBeGreaterThanOrEqual(40);
+    expect(countFreshWords([line(0, "budget, numbers — and plans")], 0)).toBe(
+      4,
+    );
   });
 
   test("a meeting resumed with transcript but no chapters opens its first chapter where the new transcript starts", () => {

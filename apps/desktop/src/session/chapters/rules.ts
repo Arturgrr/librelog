@@ -455,8 +455,16 @@ function contentWords(text: string) {
   return words;
 }
 
+// Chinese and Japanese run words together; two characters count as a word.
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+
 function wordCount(text: string) {
-  return text.split(/\s+/).filter(Boolean).length;
+  const unspaced = text.match(UNSPACED)?.length ?? 0;
+  const spaced = text
+    .replace(UNSPACED, " ")
+    .split(/\s+/)
+    .filter((token) => /[\p{L}\p{N}]/u.test(token));
+  return spaced.length + Math.floor(unspaced / 2);
 }
 
 function truncateWords(text: string, maxChars: number) {
