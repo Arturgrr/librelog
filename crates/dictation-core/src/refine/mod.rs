@@ -11,11 +11,12 @@ mod prompt;
 use serde::{Deserialize, Serialize};
 
 use crate::context::{ContextSnapshot, MAX_BEFORE_LENGTH};
-use crate::replace::{Replacement, apply_replacements};
+use crate::replace::Replacement;
 use crate::spoken::{SpokenRules, apply_spoken_rules};
 use crate::style::{StyleRules, apply_style};
 use crate::terms::{MAX_TERMS, rank_sources};
 use crate::text::{char_len, tail_chars};
+use crate::vocabulary::{VocabularyEntry, apply_dictionary};
 use crate::voice_prompt::{Instruction, VoicePrompt, instruction};
 
 /// Cleanup is a nicety: past this, the raw transcript is typed instead of waiting.
@@ -55,6 +56,10 @@ pub struct RefineRequest {
     pub model_ready: bool,
     pub terms: Vec<String>,
     pub replacements: Vec<Replacement>,
+    /// Dictionary terms with their misheard spellings, which become the term in what is typed
+    /// and are named in the prompt.
+    #[serde(default)]
+    pub vocabulary: Vec<VocabularyEntry>,
     pub instructions: Option<String>,
     /// The text before the caret in a Librelog field (chat).
     pub before: Option<String>,
@@ -149,6 +154,8 @@ pub struct PendingRefinement {
     pub instructed: bool,
     pub replacements: Vec<Replacement>,
     pub style: Option<StyleRules>,
+    #[serde(default)]
+    pub vocabulary: Vec<VocabularyEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -177,10 +184,15 @@ pub enum ModelReply {
     Failed,
 }
 
-/// What a dictation that edits nothing types: `text` with the person's replacements, in their
-/// style.
-fn finish(text: &str, replacements: &[Replacement], style: Option<&StyleRules>) -> String {
-    let replaced = apply_replacements(text, replacements);
+/// What a dictation that edits nothing types: `text` with the person's replacements and
+/// Dictionary spellings, in their style.
+fn finish(
+    text: &str,
+    replacements: &[Replacement],
+    vocabulary: &[VocabularyEntry],
+    style: Option<&StyleRules>,
+) -> String {
+    let replaced = apply_dictionary(text, replacements, vocabulary);
     match style {
         Some(style) => apply_style(&replaced, style),
         None => replaced,
@@ -240,7 +252,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
     }
     let style = request.style.as_ref().filter(|_| selection.is_none());
     let fallback = |reason| RefineOutcome::Raw {
-        text: finish(raw, &request.replacements, style),
+        text: finish(raw, &request.replacements, &request.vocabulary, style),
         reason,
     };
     let edit_failed = |reason| RefineOutcome::EditFailed { reason };
@@ -253,6 +265,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
         text: finish(
             instruction.text().unwrap_or(raw),
             &request.replacements,
+            &request.vocabulary,
             style,
         ),
         reason,
@@ -295,7 +308,13 @@ fn plan(request: RefineRequest) -> RefinePlan {
         if char_len(raw) > MAX_TEXT_LENGTH || char_len(selection) > MAX_SELECTION_LENGTH {
             return done(edit_failed(RefineReason::TooLong));
         }
-        let prompt = prompt::edit(raw, selection, &terms, instructions.as_deref());
+        let prompt = prompt::edit(
+            raw,
+            selection,
+            &terms,
+            &request.vocabulary,
+            instructions.as_deref(),
+        );
         return RefinePlan::Ask {
             call: ModelCall {
                 system: prompt.system,
@@ -312,6 +331,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
                 instructed: instructions.is_some(),
                 replacements: Vec::new(),
                 style: None,
+                vocabulary: Vec::new(),
             },
         };
     }
@@ -331,6 +351,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
             instruction.text(),
             instruction.prompt(),
             &terms,
+            &request.vocabulary,
             screen,
             instructions.as_deref(),
         );
@@ -348,6 +369,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
                 instructed: true,
                 replacements: request.replacements,
                 style: style.cloned(),
+                vocabulary: request.vocabulary,
             },
         };
     }
@@ -370,6 +392,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
     let prompt = prompt::cleanup(
         raw,
         &terms,
+        &request.vocabulary,
         screen,
         before.as_deref(),
         instructions.as_deref(),
@@ -389,12 +412,20 @@ fn plan(request: RefineRequest) -> RefinePlan {
             instructed: instructions.is_some(),
             replacements: request.replacements,
             style: style.cloned(),
+            vocabulary: request.vocabulary,
         },
     }
 }
 
 fn resolve(pending: PendingRefinement, reply: ModelReply) -> RefineOutcome {
-    let finish = |text: &str| finish(text, &pending.replacements, pending.style.as_ref());
+    let finish = |text: &str| {
+        finish(
+            text,
+            &pending.replacements,
+            &pending.vocabulary,
+            pending.style.as_ref(),
+        )
+    };
     match pending.kind {
         RefineKind::Cleanup => {
             let raw = |reason| RefineOutcome::Raw {

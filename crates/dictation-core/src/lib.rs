@@ -1,5 +1,5 @@
 //! Deterministic text rules for dictation, shared by the Tauri plugin and native consumers:
-//! phrase replacements, fitting text at the caret, cleanup and voice-edit prompts with the
+//! phrase replacements and misheard Dictionary spellings, fitting text at the caret, cleanup and voice-edit prompts with the
 //! checks a model reply must pass, privacy decisions and bounds for window context, term
 //! ranking with decayed use counts, and reviewable dictionary suggestions from the person's own
 //! edits, spoken commands (hesitations, line breaks, quotes, symbols) and dictation styles
@@ -18,6 +18,7 @@ mod spoken;
 mod style;
 pub mod terms;
 mod text;
+pub mod vocabulary;
 mod voice_prompt;
 mod weights;
 
@@ -31,6 +32,7 @@ pub use refine::{
 pub use replace::{Replacement, apply_replacements};
 pub use spoken::{SpokenRules, apply_spoken_rules};
 pub use style::{DictationStyle, StyleRules};
+pub use vocabulary::{VocabularyEntry, apply_dictionary};
 pub use voice_prompt::VoicePrompt;
 pub use weights::{RankRequest, RecordRequest, TermEvent, rank_terms, record_terms};
 

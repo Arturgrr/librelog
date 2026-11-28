@@ -633,7 +633,7 @@ export type ModelReply = { type: "text"; text: string } |
 /**
  * What the reply is checked against; passed back unchanged with the reply.
  */
-export type PendingRefinement = { kind: RefineKind; raw: string; selection: string | null; before: string | null; instructed: boolean; replacements: Replacement[]; style: StyleRules | null }
+export type PendingRefinement = { kind: RefineKind; raw: string; selection: string | null; before: string | null; instructed: boolean; replacements: Replacement[]; style: StyleRules | null; vocabulary?: VocabularyEntry[] }
 export type PlayerControl = { player: string; control: MediaControl }
 export type PreviewConfig = { provider: string; baseUrl: string; apiKey: string; params: ListenParams }
 export type RankRequest = { nowMs: number; dictionary: string[]; replacements: Replacement[]; 
@@ -760,7 +760,12 @@ policy: TextPolicy | null;
 /**
  * Whether the selected model connection is usable now.
  */
-modelReady: boolean; terms: string[]; replacements: Replacement[]; instructions: string | null; 
+modelReady: boolean; terms: string[]; replacements: Replacement[]; 
+/**
+ * Dictionary terms with their misheard spellings, which become the term in what is typed
+ * and are named in the prompt.
+ */
+vocabulary?: VocabularyEntry[]; instructions: string | null; 
 /**
  * The text before the caret in a Librelog field (chat).
  */
@@ -902,6 +907,10 @@ cleanup: boolean;
  * Treat a dictation over selected text as an instruction to edit it.
  */
 voiceEdit: boolean }
+/**
+ * A Dictionary term and the spellings a transcript may show instead of it.
+ */
+export type VocabularyEntry = { term: string; soundsLike?: string[] }
 /**
  * Rewrite by voice, turned on: the person's own phrase, or `None` for the phrases of the
  * languages they dictate in.

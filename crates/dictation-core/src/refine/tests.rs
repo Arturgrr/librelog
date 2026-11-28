@@ -17,6 +17,7 @@ fn request(text: &str) -> RefineRequest {
         model_ready: true,
         terms: vec![],
         replacements: vec![],
+        vocabulary: vec![],
         instructions: None,
         before: None,
         context: None,
@@ -188,6 +189,49 @@ fn types_the_raw_words_when_cleanup_times_out_fails_or_misbehaves_but_nothing_wh
         }),
         kept("Check https://johnjeong.com.")
     );
+}
+
+#[test]
+fn names_misheard_spellings_in_the_prompt_and_corrects_them_in_what_is_typed() {
+    let vocabulary = vec![VocabularyEntry {
+        term: "Arturgrr".into(),
+        sounds_like: vec!["arthur gr".into(), "artur gr".into()],
+    }];
+    let dictation = RefineRequest {
+        terms: vec!["Arturgrr".into()],
+        vocabulary: vocabulary.clone(),
+        ..request("ask arthur gr")
+    };
+    let (call, pending) = ask(dictation.clone());
+    assert!(call.system.contains("Terms to spell exactly: Arturgrr"));
+    assert!(
+        call.system
+            .contains("Arturgrr (may be transcribed as arthur gr, artur gr)")
+    );
+    assert_eq!(
+        resolve_refinement(
+            pending,
+            ModelReply::Text {
+                text: "Ask Artur gr.".into()
+            }
+        ),
+        kept("Ask Arturgrr.")
+    );
+    assert_eq!(
+        done(RefineRequest {
+            policy: Some(TextPolicy::default()),
+            ..dictation
+        }),
+        raw("ask Arturgrr", RefineReason::CleanupOff)
+    );
+    let (edit, _) = ask(RefineRequest {
+        selection: Some("Hi.".into()),
+        vocabulary,
+        ..request("add arthur gr")
+    });
+    assert!(edit.system.contains("may be transcribed as arthur gr"));
+    let (plain, _) = ask(request("ask arthur gr"));
+    assert!(!plain.system.contains("may be transcribed as"));
 }
 
 #[test]
