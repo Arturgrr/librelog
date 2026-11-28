@@ -84,7 +84,8 @@ export function startChaptering(
 
 /**
  * Folds one pass in. The first name opens the first chapter at the meeting's
- * start. Later, a pass departs unless its name stays in the current chapter;
+ * start, or, in a meeting resumed with transcript but no chapters, where the
+ * new transcript starts. Later, a pass departs unless its name stays in the current chapter;
  * a departure opens a chapter, named and dated by the first pass away, only
  * when the next pass departs too and the current chapter has had its minimum
  * length.
@@ -100,8 +101,9 @@ export function mergePass(
   if (!title) return { state: next, changed: false };
 
   if (next.chapters.length === 0) {
+    const startMs = state.coveredMs > 0 ? window.startMs : 0;
     return {
-      state: open(next, { title, summary, startMs: 0 }),
+      state: open(next, { title, summary, startMs }),
       changed: true,
     };
   }

@@ -46,6 +46,16 @@ describe("live chapter passes", () => {
     });
   });
 
+  test("a meeting resumed with transcript but no chapters opens its first chapter where the new transcript starts", () => {
+    const state = startChaptering([], 45 * minute);
+    const { state: next } = mergePass(
+      state,
+      pass("Budget"),
+      window(45 * minute + 5_000),
+    );
+    expect(next.chapters[0]!.startMs).toBe(45 * minute + 5_000);
+  });
+
   test("a new topic opens a chapter only on the second pass in a row, dated at the first", () => {
     let state = startChaptering();
     let result = mergePass(state, pass("Budget for Q3"), window(0));
