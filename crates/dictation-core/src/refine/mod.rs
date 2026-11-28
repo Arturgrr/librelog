@@ -13,10 +13,10 @@ use serde::{Deserialize, Serialize};
 use crate::context::{ContextSnapshot, MAX_BEFORE_LENGTH};
 use crate::replace::Replacement;
 use crate::spoken::{SpokenRules, apply_spoken_rules};
-use crate::style::{StyleRules, apply_style};
+use crate::style::{DictationStyle, StyleRules, apply_style};
 use crate::terms::{MAX_TERMS, rank_sources};
 use crate::text::{char_len, tail_chars};
-use crate::vocabulary::{VocabularyEntry, apply_dictionary};
+use crate::vocabulary::{VocabularyEntry, apply_dictionary, protect_dictionary};
 use crate::voice_prompt::{Instruction, VoicePrompt, instruction};
 
 /// Cleanup is a nicety: past this, the raw transcript is typed instead of waiting.
@@ -192,10 +192,15 @@ fn finish(
     vocabulary: &[VocabularyEntry],
     style: Option<&StyleRules>,
 ) -> String {
-    let replaced = apply_dictionary(text, replacements, vocabulary);
-    match style {
-        Some(style) => apply_style(&replaced, style),
-        None => replaced,
+    let style = style.filter(|style| style.style != DictationStyle::Literal);
+    let protected = style.and_then(|_| protect_dictionary(text, replacements, vocabulary));
+    match (style, protected) {
+        (Some(_), Some(protected)) if protected.alone => protected.restore(&protected.text),
+        (Some(style), Some(protected)) => protected.restore(&apply_style(&protected.text, style)),
+        (Some(style), None) => {
+            apply_style(&apply_dictionary(text, replacements, vocabulary), style)
+        }
+        (None, _) => apply_dictionary(text, replacements, vocabulary),
     }
 }
 

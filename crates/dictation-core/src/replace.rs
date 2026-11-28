@@ -64,9 +64,19 @@ pub fn apply_replacements(text: &str, replacements: &[Replacement]) -> String {
     apply_phrases(text, replacement_phrases(replacements))
 }
 
-pub(crate) fn apply_phrases(text: &str, mut phrases: Vec<Phrase>) -> String {
+pub(crate) fn apply_phrases(text: &str, phrases: Vec<Phrase>) -> String {
+    substitute(text, phrases, str::to_owned).0
+}
+
+/// `text` with each phrase matched as [`apply_phrases`] does, written as `put` says for what is
+/// typed in its place; and whether a saved replacement was all that was said.
+pub(crate) fn substitute(
+    text: &str,
+    mut phrases: Vec<Phrase>,
+    mut put: impl FnMut(&str) -> String,
+) -> (String, bool) {
     if phrases.is_empty() {
-        return text.to_owned();
+        return (text.to_owned(), false);
     }
     // Stable, so equally long phrases keep the person's order.
     phrases.sort_by_key(|phrase| std::cmp::Reverse(phrase_len(phrase)));
@@ -94,11 +104,11 @@ pub(crate) fn apply_phrases(text: &str, mut phrases: Vec<Phrase>) -> String {
             .find_map(|phrase| match_at(&chars, i, phrase).map(|end| (end, phrase.to)));
         match found {
             Some((end, Some(to))) if end > i => {
-                out.push_str(to);
+                out.push_str(&put(to));
                 i = end;
             }
             Some((end, None)) if end > i => {
-                out.extend(&chars[i..end]);
+                out.push_str(&put(&chars[i..end].iter().collect::<String>()));
                 i = end;
             }
             _ => {
@@ -107,7 +117,7 @@ pub(crate) fn apply_phrases(text: &str, mut phrases: Vec<Phrase>) -> String {
             }
         }
     }
-    out
+    (out, alone)
 }
 
 fn phrase_len(phrase: &Phrase) -> usize {

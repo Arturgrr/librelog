@@ -8,6 +8,7 @@ use super::spacing::{
     fix_spacing_before_punctuation,
 };
 use crate::spoken::Language;
+use crate::vocabulary::is_stand_in;
 
 /// Words before a full stop that end no sentence.
 const ABBREVIATIONS: &[&str] = &[
@@ -181,7 +182,7 @@ fn dropping_connectives(line: &str, connectives: &Connectives) -> String {
             if !next
                 .chars()
                 .next()
-                .is_some_and(|first| first.is_alphabetic() || first.is_numeric())
+                .is_some_and(|first| first.is_alphanumeric() || is_stand_in(first))
             {
                 continue;
             }

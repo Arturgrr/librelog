@@ -2,6 +2,8 @@
 //! `dictation/style/spacing.rs` (the iPhone app's rules, without its speech-only or insertion
 //! handling); see THIRD_PARTY_NOTICES.md.
 
+use crate::vocabulary::is_stand_in;
+
 fn is_horizontal(c: char) -> bool {
     c == ' ' || c == '\t'
 }
@@ -370,13 +372,16 @@ fn is_address(chars: &[char], index: usize) -> bool {
 }
 
 /// Capitalizes `text`'s first letter, unless it starts an address
-/// ("john@gmail.com"), whose case stays.
+/// ("john@gmail.com") or a saved term, whose case stays.
 pub(super) fn capitalize_first_letter(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
-    let Some(index) = chars.iter().position(|character| character.is_alphabetic()) else {
+    let Some(index) = chars
+        .iter()
+        .position(|&character| character.is_alphabetic() || is_stand_in(character))
+    else {
         return text.to_owned();
     };
-    if is_address(&chars, index) {
+    if is_stand_in(chars[index]) || is_address(&chars, index) {
         return text.to_owned();
     }
     let mut capitalized = String::with_capacity(text.len());

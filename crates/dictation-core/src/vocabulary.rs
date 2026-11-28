@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::replace::{Phrase, Replacement, apply_phrases, replacement_phrases};
+use crate::replace::{Phrase, Replacement, apply_phrases, replacement_phrases, substitute};
 use crate::text::char_len;
 
 /// Longest term or misheard spelling, in characters.
@@ -59,21 +59,110 @@ pub fn apply_dictionary(
     replacements: &[Replacement],
     vocabulary: &[VocabularyEntry],
 ) -> String {
+    apply_phrases(text, dictionary_phrases(replacements, vocabulary, false))
+}
+
+/// The phrases [`apply_dictionary`] matches; `every_term` also matches the terms as said when no
+/// term lists a spelling.
+fn dictionary_phrases<'a>(
+    replacements: &'a [Replacement],
+    vocabulary: &'a [VocabularyEntry],
+    every_term: bool,
+) -> Vec<Phrase<'a>> {
     let mut phrases = replacement_phrases(replacements);
     let corrections = misheard(vocabulary);
-    if !corrections.is_empty() {
-        for (term, spellings) in &corrections {
-            for spelling in spellings {
-                phrases.push(Phrase::new(spelling, Some(term), false));
-            }
+    for (term, spellings) in &corrections {
+        for spelling in spellings {
+            phrases.push(Phrase::new(spelling, Some(term), false));
         }
+    }
+    if every_term || !corrections.is_empty() {
         for entry in vocabulary.iter().take(MAX_ENTRIES) {
             if !entry.term.trim().is_empty() {
                 phrases.push(Phrase::new(&entry.term, None, false));
             }
         }
     }
-    apply_phrases(text, phrases)
+    phrases
+}
+
+/// A dictation with the person's replacements and Dictionary terms held out of what a style
+/// writes, so it neither recases them nor ends one said alone with a full stop.
+pub(crate) struct Protected {
+    /// The text with each span stood for by one character of its own.
+    pub(crate) text: String,
+    spans: Vec<String>,
+    /// A saved replacement was all that was said: it is typed exactly as saved.
+    pub(crate) alone: bool,
+}
+
+const FIRST_STAND_IN: u32 = 0xF0000;
+const LAST_STAND_IN: u32 = 0xFFFFD;
+
+fn stand_in(index: usize) -> Option<char> {
+    u32::try_from(index)
+        .ok()
+        .and_then(|index| FIRST_STAND_IN.checked_add(index))
+        .filter(|&code| code <= LAST_STAND_IN)
+        .and_then(char::from_u32)
+}
+
+/// Whether `c` stands for a span a style must leave as typed.
+pub(crate) fn is_stand_in(c: char) -> bool {
+    (FIRST_STAND_IN..=LAST_STAND_IN).contains(&(c as u32))
+}
+
+/// [`apply_dictionary`] for a dictation a style writes next. Each span it typed (a replacement,
+/// a spelling written as its term, or a term as said) becomes a character a style moves like a
+/// word but never recases. A span's last character stays in the text when it has no case, so
+/// the style still sees "Best regards." end its sentence. `None` when `text` already holds those
+/// characters.
+pub(crate) fn protect_dictionary(
+    text: &str,
+    replacements: &[Replacement],
+    vocabulary: &[VocabularyEntry],
+) -> Option<Protected> {
+    if text.chars().any(is_stand_in) {
+        return None;
+    }
+    let mut spans = Vec::new();
+    let mut fits = true;
+    let (text, alone) = substitute(
+        text,
+        dictionary_phrases(replacements, vocabulary, true),
+        |typed| {
+            let Some(stand_in) = stand_in(spans.len()) else {
+                fits = false;
+                return typed.to_owned();
+            };
+            let (span, kept) = match typed.chars().last() {
+                Some(last) if !last.is_lowercase() && !last.is_uppercase() => {
+                    (&typed[..typed.len() - last.len_utf8()], Some(last))
+                }
+                _ => (typed, None),
+            };
+            spans.push(span.to_owned());
+            stand_in.to_string() + &kept.map(String::from).unwrap_or_default()
+        },
+    );
+    fits.then_some(Protected { text, spans, alone })
+}
+
+impl Protected {
+    /// `styled` with each span typed back in.
+    pub(crate) fn restore(&self, styled: &str) -> String {
+        let mut out = String::with_capacity(styled.len());
+        for c in styled.chars() {
+            match (c as u32)
+                .checked_sub(FIRST_STAND_IN)
+                .and_then(|index| self.spans.get(index as usize))
+            {
+                Some(span) if is_stand_in(c) => out.push_str(span),
+                _ => out.push(c),
+            }
+        }
+        out
+    }
 }
 
 /// At least two letters or digits once spaces and ASCII punctuation are dropped, as Hex's

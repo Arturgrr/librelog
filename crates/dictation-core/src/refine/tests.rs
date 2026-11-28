@@ -748,3 +748,49 @@ fn the_style_writes_what_a_dictation_types_after_replacements_and_any_model() {
     });
     assert_eq!(pending.style, None);
 }
+
+#[test]
+fn a_style_keeps_the_spelling_of_replacements_and_dictionary_terms_and_never_ends_one_said_alone() {
+    let styled = |style, text: &str| RefineRequest {
+        policy: Some(TextPolicy::default()),
+        replacements: vec![Replacement {
+            from: "my website".into(),
+            to: "https://johnjeong.com".into(),
+        }],
+        vocabulary: vec![
+            VocabularyEntry {
+                term: "Supabase".into(),
+                sounds_like: vec![],
+            },
+            VocabularyEntry {
+                term: "iPhone".into(),
+                sounds_like: vec!["i phone".into()],
+            },
+        ],
+        style: Some(StyleRules {
+            style,
+            languages: vec!["en".into()],
+        }),
+        ..request(text)
+    };
+    let typed = |style, text| match done(styled(style, text)) {
+        RefineOutcome::Raw { text, .. } => text,
+        outcome => panic!("expected the raw words, got {outcome:?}"),
+    };
+    assert_eq!(
+        typed(DictationStyle::Casual, "Supabase is down."),
+        "Supabase is down"
+    );
+    assert_eq!(
+        typed(DictationStyle::Polished, "i phone is great. iPhone works"),
+        "iPhone is great. iPhone works."
+    );
+    assert_eq!(
+        typed(DictationStyle::Polished, "My website."),
+        "https://johnjeong.com"
+    );
+    assert_eq!(
+        typed(DictationStyle::Polished, "see my website, best regards."),
+        "See https://johnjeong.com, best regards."
+    );
+}
