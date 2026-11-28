@@ -35,6 +35,10 @@ vi.mock("~/db/write-queue", async (importOriginal) => {
   };
 });
 
+vi.mock("~/shared/note-window-flush", () => ({
+  flushNoteWindowsWithin: () => Promise.resolve(),
+}));
+
 vi.mock("~/types/tauri.gen", () => ({
   commands: { completeAppExit: mocks.completeAppExit },
 }));

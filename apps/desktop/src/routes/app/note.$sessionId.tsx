@@ -11,6 +11,7 @@ import { TabContentNote } from "~/session";
 import { flushAllCanonicalSessionEditors } from "~/session/editor-activity";
 import { useSession } from "~/session/queries";
 import { MainChatPanels } from "~/shared/main";
+import { saveNoteWindowOnAppExit } from "~/shared/note-window-flush";
 import {
   getEscapeShortcutContext,
   shouldSkipEscapeShortcut,
@@ -144,30 +145,31 @@ export function useCloseStandaloneNoteWindowOnEscape() {
   }, [chat.mode, chat.sendEvent]);
 }
 
-// Closing destroys the webview, so edits still in the editor's save debounce
-// or the write queue must reach the database first.
+// Closing the window or quitting destroys the webview, so edits still in the
+// editor's save debounce or the write queue must reach the database first.
 export function useSaveStandaloneNoteOnClose() {
   useMountEffect(() => {
-    let unlisten: (() => void) | undefined;
+    const unlisteners: (() => void)[] = [];
     let unmounted = false;
+    const keep = (fn: () => void) => {
+      if (unmounted) fn();
+      else unlisteners.push(fn);
+    };
+    const save = async () => {
+      flushAllCanonicalSessionEditors();
+      await flushDatabaseWritesWithin(CLOSE_FLUSH_TIMEOUT_MS).catch(
+        (error: unknown) => {
+          console.error("[note-window] failed to save before closing", error);
+        },
+      );
+    };
 
-    void getCurrentWindow()
-      .onCloseRequested(async () => {
-        flushAllCanonicalSessionEditors();
-        await flushDatabaseWritesWithin(CLOSE_FLUSH_TIMEOUT_MS).catch(
-          (error: unknown) => {
-            console.error("[note-window] failed to save before closing", error);
-          },
-        );
-      })
-      .then((fn) => {
-        if (unmounted) fn();
-        else unlisten = fn;
-      });
+    void getCurrentWindow().onCloseRequested(save).then(keep);
+    void saveNoteWindowOnAppExit(save).then(keep);
 
     return () => {
       unmounted = true;
-      unlisten?.();
+      for (const fn of unlisteners) fn();
     };
   });
 }

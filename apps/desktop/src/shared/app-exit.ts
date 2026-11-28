@@ -4,6 +4,7 @@ import { commands as store2Commands } from "@anlg/plugin-store2";
 
 import { flushDatabaseWritesWithin } from "~/db/write-queue";
 import { flushAllCanonicalSessionEditors } from "~/session/editor-activity";
+import { flushNoteWindowsWithin } from "~/shared/note-window-flush";
 import { confirmAllPendingDeletions } from "~/store/zustand/undo-delete";
 import { commands } from "~/types/tauri.gen";
 
@@ -30,6 +31,7 @@ const APPLICATION_STATE_FLUSH_TIMEOUT_MS = 5000;
 // A confirmed quit (Quit Completely, a second ⌘Q, ⌘⇧Q) only saves local edits,
 // so quitting stays prompt.
 const QUICK_EXIT_FLUSH_TIMEOUT_MS = 2000;
+const NOTE_WINDOWS_FLUSH_TIMEOUT_MS = 2000;
 
 async function flushApplicationStateWithin(timeoutMs: number): Promise<void> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -57,6 +59,11 @@ async function flushApplicationStateWithin(timeoutMs: number): Promise<void> {
 }
 
 async function flushAndExit(quick: boolean): Promise<void> {
+  const noteWindows = flushNoteWindowsWithin(
+    NOTE_WINDOWS_FLUSH_TIMEOUT_MS,
+  ).catch((error: unknown) => {
+    console.error("Failed to save note windows before exit", error);
+  });
   try {
     // The editors save 500 ms after the last key; hand those edits to the
     // write queue before it is drained.
@@ -78,6 +85,7 @@ async function flushAndExit(quick: boolean): Promise<void> {
   } catch (error) {
     console.error("Failed to flush application data before exit", error);
   } finally {
+    await noteWindows;
     await commands.completeAppExit();
   }
 }

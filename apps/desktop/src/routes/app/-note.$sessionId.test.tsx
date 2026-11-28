@@ -35,6 +35,10 @@ vi.mock("@tauri-apps/api/window", () => ({
   }),
 }));
 
+vi.mock("~/shared/note-window-flush", () => ({
+  saveNoteWindowOnAppExit: () => Promise.resolve(() => {}),
+}));
+
 vi.mock("~/session/editor-activity", () => ({
   flushAllCanonicalSessionEditors: mocks.flushEditors,
 }));
