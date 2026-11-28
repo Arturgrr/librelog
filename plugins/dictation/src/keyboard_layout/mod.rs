@@ -52,7 +52,7 @@ pub struct KeyboardLayouts {
 }
 
 impl KeyboardLayouts {
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub(crate) fn unsupported(support: KeyboardLayoutSupport) -> Self {
         Self {
             support,
