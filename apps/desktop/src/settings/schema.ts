@@ -842,6 +842,28 @@ export const SETTING_DEFINITIONS = {
     path: ["automations", "markdown_export_files"],
     default: "" as string,
   },
+  // Off by default: other apps reach the on-device model only once turned on.
+  local_transcription_api_enabled: {
+    type: "boolean",
+    path: ["local_api", "transcription_enabled"],
+    default: false as boolean,
+  },
+  local_transcription_api_port: {
+    type: "number",
+    path: ["local_api", "transcription_port"],
+    default: 47_810 as number,
+  },
+  local_transcription_api_max_upload_mb: {
+    type: "number",
+    path: ["local_api", "transcription_max_upload_mb"],
+    default: 100 as number,
+  },
+  // One origin per line; empty refuses every request from a web page.
+  local_transcription_api_allowed_origins: {
+    type: "string",
+    path: ["local_api", "transcription_allowed_origins"],
+    default: "" as string,
+  },
 } as const;
 
 export type SettingKey = keyof typeof SETTING_DEFINITIONS;

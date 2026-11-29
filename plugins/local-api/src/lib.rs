@@ -1,8 +1,17 @@
 mod commands;
 mod dispatch;
+mod transcription_api;
 mod types;
 
+use tauri::Manager;
+use tauri_specta::Event;
+
 pub use dispatch::{EVENT_MEETING_COMPLETED, EVENT_NOTE_ENHANCED, KNOWN_EVENTS};
+pub use transcription_api::{
+    API_VERSION as TRANSCRIPTION_API_VERSION, TranscriptionApiConfig, TranscriptionApiJob,
+    TranscriptionApiJobCancelled, TranscriptionApiJobOutcome, TranscriptionApiModel,
+    TranscriptionApiProcessing, TranscriptionApiStatus, TranscriptionApiWord,
+};
 pub use types::*;
 
 const PLUGIN_NAME: &str = "local-api";
@@ -10,7 +19,10 @@ const PLUGIN_NAME: &str = "local-api";
 fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .plugin_name(PLUGIN_NAME)
-        .events(tauri_specta::collect_events![])
+        .events(tauri_specta::collect_events![
+            TranscriptionApiJob,
+            TranscriptionApiJobCancelled,
+        ])
         .commands(tauri_specta::collect_commands![
             commands::list_webhooks::<tauri::Wry>,
             commands::create_webhook::<tauri::Wry>,
@@ -19,6 +31,13 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::test_webhook::<tauri::Wry>,
             commands::dispatch_event::<tauri::Wry>,
             commands::export_meeting_markdown::<tauri::Wry>,
+            transcription_api::commands::start_transcription_api::<tauri::Wry>,
+            transcription_api::commands::stop_transcription_api,
+            transcription_api::commands::transcription_api_status,
+            transcription_api::commands::transcription_api_token::<tauri::Wry>,
+            transcription_api::commands::regenerate_transcription_api_token::<tauri::Wry>,
+            transcription_api::commands::set_transcription_api_model,
+            transcription_api::commands::complete_transcription_api_job,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
@@ -30,7 +49,28 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app, _api| {
             specta_builder.mount_events(app);
+            let handle = app.app_handle().clone();
+            app.manage(transcription_api::TranscriptionApi::new(
+                transcription_api::bridge::Bridge::new(move |event| {
+                    let emitted = match event {
+                        transcription_api::bridge::BridgeEvent::Job(job) => job.emit(&handle),
+                        transcription_api::bridge::BridgeEvent::Cancelled(cancelled) => {
+                            cancelled.emit(&handle)
+                        }
+                    };
+                    if let Err(error) = emitted {
+                        tracing::warn!(%error, "transcription_api_event_failed");
+                    }
+                }),
+            ));
             Ok(())
+        })
+        .on_event(|app, event| {
+            if let tauri::RunEvent::Exit = event
+                && let Some(api) = app.try_state::<transcription_api::TranscriptionApi>()
+            {
+                api.stop_blocking();
+            }
         })
         .build()
 }

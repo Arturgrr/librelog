@@ -25,6 +25,7 @@ import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
 import { RecordingImportWorker } from "~/stt/recording-import";
+import { TranscriptionApiLifecycle } from "~/stt/transcription-api/lifecycle";
 import { MainListenerControlBridge } from "~/stt/window-control";
 
 export function useClassicMainLifecycle() {
@@ -67,6 +68,7 @@ export function ClassicMainServices() {
       <ToolRegistration />
       <EnhancerInit />
       <LiveChaptersLifecycle />
+      <TranscriptionApiLifecycle />
     </>
   );
 }

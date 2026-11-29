@@ -61,12 +61,78 @@ async exportMeetingMarkdown(meetingId: string, directory: string, options: Markd
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+async startTranscriptionApi(config: TranscriptionApiConfig) : Promise<Result<TranscriptionApiStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|start_transcription_api", { config }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async stopTranscriptionApi() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|stop_transcription_api") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async transcriptionApiStatus() : Promise<Result<TranscriptionApiStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|transcription_api_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async transcriptionApiToken() : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|transcription_api_token") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * A new token, in use at once: callers holding the old one get 401.
+ */
+async regenerateTranscriptionApiToken() : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|regenerate_transcription_api_token") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setTranscriptionApiModel(model: TranscriptionApiModel | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|set_transcription_api_model", { model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async completeTranscriptionApiJob(id: string, outcome: TranscriptionApiJobOutcome) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|complete_transcription_api_job", { id, outcome }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
 /** user-defined events **/
 
 
+export const events = __makeEvents__<{
+transcriptionApiJob: TranscriptionApiJob,
+transcriptionApiJobCancelled: TranscriptionApiJobCancelled
+}>({
+transcriptionApiJob: "plugin:local-api:transcription-api-job",
+transcriptionApiJobCancelled: "plugin:local-api:transcription-api-job-cancelled"
+})
 
 /** user-defined constants **/
 
@@ -77,6 +143,61 @@ async exportMeetingMarkdown(meetingId: string, directory: string, options: Markd
 export type CreatedWebhook = ({ id: string; url: string; events: string[]; active: boolean; created_at: string; last_delivery_at: string | null; last_delivery_status: string }) & { secret: string }
 export type MarkdownExportFile = { path: string; sha256: string }
 export type MarkdownExportOptions = { include_memo: boolean; include_summary: boolean; include_transcript: boolean; include_action_items: boolean; filename: string; include_id_suffix: boolean }
+/**
+ * How the desktop app starts the server; it reads these from its settings.
+ */
+export type TranscriptionApiConfig = { port: number; maxUploadMb: number; 
+/**
+ * Web origins allowed to call the API from a browser; empty refuses
+ * every request that carries an `Origin` header.
+ */
+allowedOrigins: string[] }
+/**
+ * A transcription the desktop app is asked to run.
+ */
+export type TranscriptionApiJob = { id: string; filePath: string; 
+/**
+ * The language the caller asked for; `None` uses the app's languages.
+ */
+language: string | null; processing: TranscriptionApiProcessing }
+/**
+ * The caller went away or the job ran out of time: the app stops it.
+ */
+export type TranscriptionApiJobCancelled = { id: string }
+/**
+ * What the desktop app answers a job with.
+ */
+export type TranscriptionApiJobOutcome = { type: "done"; text: string; rawText: string; words: TranscriptionApiWord[]; language: string | null; model: string; processingOutcome: string | null; processingReason: string | null } | { type: "failed"; code: string; message: string }
+/**
+ * The model the API transcribes with, which the desktop app reports as the
+ * person changes it; `None` while no on-device model is selected.
+ */
+export type TranscriptionApiModel = { id: string; provider: string; ready: boolean }
+/**
+ * What a job's text goes through after transcription, chosen per request
+ * with `librelog_processing`.
+ */
+export type TranscriptionApiProcessing = 
+/**
+ * The words as the model heard them.
+ */
+"none" | 
+/**
+ * Dictation's rules: spoken commands, replacements, Dictionary
+ * spellings and the dictation style, with no AI model.
+ */
+"rules" | 
+/**
+ * The rules and the dictation's AI cleanup, with its model, instructions
+ * and deadline.
+ */
+"cleanup"
+export type TranscriptionApiStatus = { running: boolean; url: string | null; 
+/**
+ * Why the server could not start, such as a port another app uses.
+ */
+error: string | null }
+export type TranscriptionApiWord = { text: string; startMs: number; endMs: number }
 export type WebhookDelivery = { delivered: boolean; status: string }
 export type WebhookInfo = { id: string; url: string; events: string[]; active: boolean; created_at: string; last_delivery_at: string | null; last_delivery_status: string }
 

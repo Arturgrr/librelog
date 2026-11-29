@@ -11,6 +11,13 @@ Default permissions for the plugin
 - `allow-test-webhook`
 - `allow-dispatch-event`
 - `allow-export-meeting-markdown`
+- `allow-start-transcription-api`
+- `allow-stop-transcription-api`
+- `allow-transcription-api-status`
+- `allow-transcription-api-token`
+- `allow-regenerate-transcription-api-token`
+- `allow-set-transcription-api-model`
+- `allow-complete-transcription-api-job`
 
 ## Permission Table
 
@@ -20,6 +27,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`local-api:allow-complete-transcription-api-job`
+
+</td>
+<td>
+
+Enables the complete_transcription_api_job command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-complete-transcription-api-job`
+
+</td>
+<td>
+
+Denies the complete_transcription_api_job command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -154,6 +187,58 @@ Denies the list_webhooks command without any pre-configured scope.
 <tr>
 <td>
 
+`local-api:allow-regenerate-transcription-api-token`
+
+</td>
+<td>
+
+Enables the regenerate_transcription_api_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-regenerate-transcription-api-token`
+
+</td>
+<td>
+
+Denies the regenerate_transcription_api_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-set-transcription-api-model`
+
+</td>
+<td>
+
+Enables the set_transcription_api_model command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-set-transcription-api-model`
+
+</td>
+<td>
+
+Denies the set_transcription_api_model command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `local-api:allow-set-webhook-active`
 
 </td>
@@ -180,6 +265,58 @@ Denies the set_webhook_active command without any pre-configured scope.
 <tr>
 <td>
 
+`local-api:allow-start-transcription-api`
+
+</td>
+<td>
+
+Enables the start_transcription_api command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-start-transcription-api`
+
+</td>
+<td>
+
+Denies the start_transcription_api command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-stop-transcription-api`
+
+</td>
+<td>
+
+Enables the stop_transcription_api command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-stop-transcription-api`
+
+</td>
+<td>
+
+Denies the stop_transcription_api command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `local-api:allow-test-webhook`
 
 </td>
@@ -199,6 +336,58 @@ Enables the test_webhook command without any pre-configured scope.
 <td>
 
 Denies the test_webhook command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-transcription-api-status`
+
+</td>
+<td>
+
+Enables the transcription_api_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-transcription-api-status`
+
+</td>
+<td>
+
+Denies the transcription_api_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-transcription-api-token`
+
+</td>
+<td>
+
+Enables the transcription_api_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-transcription-api-token`
+
+</td>
+<td>
+
+Denies the transcription_api_token command without any pre-configured scope.
 
 </td>
 </tr>

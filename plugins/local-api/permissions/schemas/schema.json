@@ -295,6 +295,18 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the complete_transcription_api_job command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-complete-transcription-api-job",
+          "markdownDescription": "Enables the complete_transcription_api_job command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the complete_transcription_api_job command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-complete-transcription-api-job",
+          "markdownDescription": "Denies the complete_transcription_api_job command without any pre-configured scope."
+        },
+        {
           "description": "Enables the create_webhook command without any pre-configured scope.",
           "type": "string",
           "const": "allow-create-webhook",
@@ -355,6 +367,30 @@
           "markdownDescription": "Denies the list_webhooks command without any pre-configured scope."
         },
         {
+          "description": "Enables the regenerate_transcription_api_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-regenerate-transcription-api-token",
+          "markdownDescription": "Enables the regenerate_transcription_api_token command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the regenerate_transcription_api_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-regenerate-transcription-api-token",
+          "markdownDescription": "Denies the regenerate_transcription_api_token command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_transcription_api_model command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-transcription-api-model",
+          "markdownDescription": "Enables the set_transcription_api_model command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_transcription_api_model command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-transcription-api-model",
+          "markdownDescription": "Denies the set_transcription_api_model command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_webhook_active command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-webhook-active",
@@ -365,6 +401,30 @@
           "type": "string",
           "const": "deny-set-webhook-active",
           "markdownDescription": "Denies the set_webhook_active command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the start_transcription_api command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-transcription-api",
+          "markdownDescription": "Enables the start_transcription_api command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_transcription_api command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-transcription-api",
+          "markdownDescription": "Denies the start_transcription_api command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_transcription_api command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-transcription-api",
+          "markdownDescription": "Enables the stop_transcription_api command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_transcription_api command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-transcription-api",
+          "markdownDescription": "Denies the stop_transcription_api command without any pre-configured scope."
         },
         {
           "description": "Enables the test_webhook command without any pre-configured scope.",
@@ -379,10 +439,34 @@
           "markdownDescription": "Denies the test_webhook command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-webhooks`\n- `allow-create-webhook`\n- `allow-delete-webhook`\n- `allow-set-webhook-active`\n- `allow-test-webhook`\n- `allow-dispatch-event`\n- `allow-export-meeting-markdown`",
+          "description": "Enables the transcription_api_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-transcription-api-status",
+          "markdownDescription": "Enables the transcription_api_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the transcription_api_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-transcription-api-status",
+          "markdownDescription": "Denies the transcription_api_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the transcription_api_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-transcription-api-token",
+          "markdownDescription": "Enables the transcription_api_token command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the transcription_api_token command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-transcription-api-token",
+          "markdownDescription": "Denies the transcription_api_token command without any pre-configured scope."
+        },
+        {
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-webhooks`\n- `allow-create-webhook`\n- `allow-delete-webhook`\n- `allow-set-webhook-active`\n- `allow-test-webhook`\n- `allow-dispatch-event`\n- `allow-export-meeting-markdown`\n- `allow-start-transcription-api`\n- `allow-stop-transcription-api`\n- `allow-transcription-api-status`\n- `allow-transcription-api-token`\n- `allow-regenerate-transcription-api-token`\n- `allow-set-transcription-api-model`\n- `allow-complete-transcription-api-job`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-webhooks`\n- `allow-create-webhook`\n- `allow-delete-webhook`\n- `allow-set-webhook-active`\n- `allow-test-webhook`\n- `allow-dispatch-event`\n- `allow-export-meeting-markdown`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-webhooks`\n- `allow-create-webhook`\n- `allow-delete-webhook`\n- `allow-set-webhook-active`\n- `allow-test-webhook`\n- `allow-dispatch-event`\n- `allow-export-meeting-markdown`\n- `allow-start-transcription-api`\n- `allow-stop-transcription-api`\n- `allow-transcription-api-status`\n- `allow-transcription-api-token`\n- `allow-regenerate-transcription-api-token`\n- `allow-set-transcription-api-model`\n- `allow-complete-transcription-api-job`"
         }
       ]
     }

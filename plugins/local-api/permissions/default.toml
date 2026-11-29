@@ -8,4 +8,11 @@ permissions = [
   "allow-test-webhook",
   "allow-dispatch-event",
   "allow-export-meeting-markdown",
+  "allow-start-transcription-api",
+  "allow-stop-transcription-api",
+  "allow-transcription-api-status",
+  "allow-transcription-api-token",
+  "allow-regenerate-transcription-api-token",
+  "allow-set-transcription-api-model",
+  "allow-complete-transcription-api-job",
 ]

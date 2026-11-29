@@ -6,6 +6,13 @@ const COMMANDS: &[&str] = &[
     "test_webhook",
     "dispatch_event",
     "export_meeting_markdown",
+    "start_transcription_api",
+    "stop_transcription_api",
+    "transcription_api_status",
+    "transcription_api_token",
+    "regenerate_transcription_api_token",
+    "set_transcription_api_model",
+    "complete_transcription_api_job",
 ];
 
 fn main() {
