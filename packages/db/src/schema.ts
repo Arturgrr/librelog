@@ -721,6 +721,7 @@ export const dictationHistory = sqliteTable(
     audioPath: text("audio_path"),
     transcribedAt: text("transcribed_at"),
     versionsJson: text("versions_json").notNull().default("[]"),
+    kind: text("kind").notNull().default("dictation"),
   },
   (table) => [
     index("idx_dictation_history_created_at").on(
