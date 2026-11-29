@@ -31,6 +31,10 @@ pub struct StartRequest {
     pub dir: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub labels: Option<Labels>,
+    /// What [`select`] chose (its reply's `region`); the display under the
+    /// pointer when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub region: Option<serde_json::Value>,
 }
 
 /// The capsule's words; one left out stays English.
@@ -88,6 +92,18 @@ pub fn open_screen_recording_settings() -> Result<(), AnnotateError> {
 /// up to 10 s each to list the displays, start the stream and begin the file.
 pub fn start(request: &str) -> Result<String, AnnotateError> {
     reply::parse(&sys::start(request)).map(|value| value.to_string())
+}
+
+/// Shows Capture's selector over every display before a recording of less
+/// than a display: `{"target": "area" | "window", "labels": {"area_hint",
+/// "window_hint"}}`. Returns `{"status": "selected", "region": {"display_id",
+/// "x", "y", "width", "height", "kind", "app", "window_title"}}` (points
+/// from the display's top-left corner; `kind` is `area`, `window` or
+/// `fullscreen`) or `{"status": "cancelled"}` as JSON, for [`start`]'s
+/// `region`. Blocks until something is picked, Escape, [`cancel`] or 15
+/// minutes.
+pub fn select(request: &str) -> Result<String, AnnotateError> {
+    reply::parse(&sys::select(request)).map(|value| value.to_string())
 }
 
 /// Stops the recording, finishes the movie and returns its result as JSON.
@@ -156,6 +172,7 @@ mod sys {
     swift!(fn _annotate_request() -> SRString);
     swift!(fn _annotate_open_settings() -> SRString);
     swift!(fn _annotate_start(request: &SRString) -> SRString);
+    swift!(fn _annotate_select(request: &SRString) -> SRString);
     swift!(fn _annotate_stop() -> SRString);
     swift!(fn _annotate_cancel() -> SRString);
     swift!(fn _annotate_set_ink_mode(mode: &SRString) -> SRString);
@@ -180,6 +197,10 @@ mod sys {
 
     pub fn start(request: &str) -> String {
         unsafe { _annotate_start(&SRString::from(request)) }.to_string()
+    }
+
+    pub fn select(request: &str) -> String {
+        unsafe { _annotate_select(&SRString::from(request)) }.to_string()
     }
 
     pub fn stop() -> String {
@@ -237,6 +258,10 @@ mod sys {
     }
 
     pub fn start(_request: &str) -> String {
+        UNSUPPORTED.to_owned()
+    }
+
+    pub fn select(_request: &str) -> String {
         UNSUPPORTED.to_owned()
     }
 

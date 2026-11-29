@@ -409,6 +409,13 @@ export const SETTING_DEFINITIONS = {
     path: ["annotate", "pen_shortcut"],
     default: "Shift+KeyC" as string,
   },
+  // "screen" | "area" | "window": what an annotation records; an area or a
+  // window is picked on screen first.
+  annotate_target: {
+    type: "string",
+    path: ["annotate", "target"],
+    default: "screen" as string,
+  },
   // "week" | "month" | "forever"; see `anlg_annotate_core::retention::Preset`.
   annotate_retention: {
     type: "string",

@@ -13,12 +13,16 @@ struct FakeScreen {
     events: Mutex<Vec<Value>>,
     cancels: AtomicUsize,
     stream: Mutex<Option<Stream>>,
+    /// The recorder's `mode`, and what its reply adds: an area's crop, or a
+    /// window instead.
+    mode: Mutex<String>,
+    recorded: Mutex<Option<Value>>,
 }
 
 impl Screen for FakeScreen {
     fn start(&self, request: &str) -> Result<String, AnnotateError> {
         let request: Value = serde_json::from_str(request).unwrap();
-        assert_eq!(request["mode"], "fullscreen");
+        *self.mode.lock().unwrap() = request["mode"].as_str().unwrap().to_owned();
         assert_eq!(request["microphone"], false);
         assert_eq!(request["max_duration_s"], 1200);
         let out = PathBuf::from(request["out_path"].as_str().unwrap());
@@ -27,7 +31,11 @@ impl Screen for FakeScreen {
             return reply;
         }
         std::fs::write(&out, b"movie").unwrap();
-        Ok(json!({ "status": "recording", "width_px": 1920, "height_px": 1080 }).to_string())
+        let mut reply = json!({ "status": "recording", "width_px": 1920, "height_px": 1080 });
+        if let Some(Value::Object(recorded)) = self.recorded.lock().unwrap().clone() {
+            reply.as_object_mut().unwrap().extend(recorded);
+        }
+        Ok(reply.to_string())
     }
     fn stop(&self) -> Result<String, AnnotateError> {
         let dir = self.dir.lock().unwrap().clone().unwrap();
@@ -95,6 +103,7 @@ struct FakeSurfaces {
     /// Taking (`true`) or giving back (`false`) the pointer fails.
     fail_taking: Option<bool>,
     opened: AtomicUsize,
+    opened_at: Mutex<Vec<Monitor>>,
     taken: Mutex<Vec<bool>>,
     closed: AtomicUsize,
     ink_closed: AtomicUsize,
@@ -106,8 +115,9 @@ impl Surfaces for FakeSurfaces {
     fn monitors(&self) -> Vec<Monitor> {
         self.monitors.clone()
     }
-    fn open(&self, _monitor: &Monitor) -> Opened {
+    fn open(&self, monitor: &Monitor) -> Opened {
         self.opened.fetch_add(1, Ordering::SeqCst);
+        self.opened_at.lock().unwrap().push(*monitor);
         Opened {
             ink: if self.fail_ink {
                 Err("no input shape".into())
@@ -289,6 +299,58 @@ fn a_recording_draws_on_the_monitor_shared_and_ends_with_its_strokes_and_frames(
             .all(|c| Path::new(c["path"].as_str().unwrap()).is_file())
     );
     assert!(rig.linux.stop().is_err());
+}
+
+/// Annotate recorded only whole screens: an area now records as a display
+/// of its own, with the ink over it alone, and a window without ink.
+#[test]
+fn an_area_is_drawn_on_alone_and_a_window_records_without_ink() {
+    let rig = rig();
+    *rig.screen.recorded.lock().unwrap() = Some(json!({
+        "kind": "area", "width_px": 640, "height_px": 360,
+        "crop": { "frame": [1920, 1080], "x": 100, "y": 200, "width": 640, "height": 360 },
+    }));
+    let request = json!({ "dir": rig.dir.path(), "target": "area" });
+    let started: Value =
+        serde_json::from_str(&rig.linux.start(&request.to_string()).unwrap()).unwrap();
+    assert_eq!(*rig.screen.mode.lock().unwrap(), "area");
+    assert_eq!(started["display"]["width_pt"], 640.0);
+    assert_eq!(started["display"]["height_pt"], 360.0);
+    let at = rig.surfaces.opened_at.lock().unwrap()[0];
+    assert_eq!((at.x, at.y, at.width, at.height), (100, 200, 640, 360));
+    // The capsule stays under the whole monitor's panels.
+    assert_eq!(at.work, monitor().work);
+    rig.linux.set_ink_mode("hover").unwrap();
+    rig.clock.at_ms(500);
+    rig.linux.pointer("move", 20.0, 30.0);
+    rig.clock.at_ms(520);
+    rig.linux.pointer("move", 60.0, 30.0);
+    rig.linux.set_ink_mode("off").unwrap();
+    let stopped = stop(&rig);
+    assert_eq!(stopped["display"]["width_pt"], 640.0);
+    let point = &stopped["strokes"][0]["points"][0];
+    // In the overlay's own points, which start at the area's corner.
+    assert_eq!(
+        (point["x"].as_f64(), point["y"].as_f64()),
+        (Some(20.0), Some(40.0))
+    );
+
+    *rig.screen.recorded.lock().unwrap() =
+        Some(json!({ "kind": "window", "width_px": 800, "height_px": 600 }));
+    std::fs::create_dir_all(rig.dir.path().join("window")).unwrap();
+    let request = json!({ "dir": rig.dir.path().join("window"), "target": "window" });
+    let started: Value =
+        serde_json::from_str(&rig.linux.start(&request.to_string()).unwrap()).unwrap();
+    assert_eq!(*rig.screen.mode.lock().unwrap(), "window");
+    assert_eq!(started["display"]["width_pt"], 800.0);
+    assert_eq!(rig.surfaces.ink_closed.load(Ordering::SeqCst), 2);
+    assert!(!rig.linux.surface().unwrap().drawable);
+    let stopped = stop(&rig);
+    assert!(
+        stopped["warnings"]
+            .to_string()
+            .contains("recorded a window")
+    );
 }
 
 #[test]

@@ -23,6 +23,7 @@ import { annotateRuns, useAnnotateStatus } from "./state";
 import {
   annotateAvailable,
   annotateOnLinux,
+  annotateTarget,
   openScreenRecordingSettings,
 } from "./system";
 
@@ -95,7 +96,14 @@ const live: {
   conn: ReturnType<typeof useSTTConnection>["conn"];
   microphone: string;
   avoidBluetooth: boolean;
-} = { runBatch: null, conn: null, microphone: "", avoidBluetooth: true };
+  target: ReturnType<typeof annotateTarget>;
+} = {
+  runBatch: null,
+  conn: null,
+  microphone: "",
+  avoidBluetooth: true,
+  target: "screen",
+};
 let shared: Flow | null = null;
 
 /**
@@ -128,14 +136,22 @@ function annotateFlow(): Flow {
           live.microphone || null,
         );
         return unwrap(
-          await annotate.start(microphone, live.avoidBluetooth, narrate, {
-            discardQuestion: t`Discard?`,
-            discard: t`Discard`,
-            keep: t`Keep`,
-            draw: t`Draw`,
-            stop: t`Stop`,
-            unheard: t`The narration isn't being recorded`,
-          }),
+          await annotate.start(
+            microphone,
+            live.avoidBluetooth,
+            narrate,
+            {
+              discardQuestion: t`Discard?`,
+              discard: t`Discard`,
+              keep: t`Keep`,
+              draw: t`Draw`,
+              stop: t`Stop`,
+              unheard: t`The narration isn't being recorded`,
+              areaHint: t`Drag to record · Space for a window · Return for the whole screen · Esc to cancel`,
+              windowHint: t`Click a window · Space for an area · Esc to cancel`,
+            },
+            live.target,
+          ),
         );
       },
       stop: async () => unwrap(await annotate.stop()),
@@ -266,11 +282,13 @@ function ActiveAnnotate() {
   // The setting dictation's microphone shares: a Bluetooth headset's
   // microphone drops what it plays to call quality while narrating too.
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
+  const target = annotateTarget(useConfigValue("annotate_target"));
   live.runBatch = runBatch;
   const { conn } = useSTTConnection();
   live.conn = conn;
   live.microphone = microphone;
   live.avoidBluetooth = avoidBluetooth;
+  live.target = target;
 
   useMountEffect(() => {
     let disposed = false;

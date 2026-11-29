@@ -58,6 +58,17 @@ public func annotateStart(request: SRString) -> SRString {
   }
 }
 
+@_cdecl("_annotate_select")
+public func annotateSelect(request: SRString) -> SRString {
+  let json = request.toString()
+  return blocking {
+    AnnotateReply.from(
+      AnnotateReply.decode(AnnotateSelectRequest.self, from: json).flatMap {
+        AnnotateSession.shared.select($0)
+      })
+  }
+}
+
 @_cdecl("_annotate_stop")
 public func annotateStop() -> SRString {
   blocking { AnnotateReply.from(AnnotateSession.shared.stop()) }

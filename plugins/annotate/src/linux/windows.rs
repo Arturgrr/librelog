@@ -59,6 +59,25 @@ impl Monitor {
         )
     }
 
+    /// The part of this monitor a crop of its `frame`-sized picture keeps
+    /// (`(x, y, width, height)` in the picture's pixels), as a monitor of
+    /// its own: the overlay covers only it, and the capsule stays under the
+    /// whole monitor's panels.
+    pub fn within(&self, frame: (u32, u32), rect: (u32, u32, u32, u32)) -> Monitor {
+        let across = f64::from(self.width) / f64::from(frame.0.max(1));
+        let down = f64::from(self.height) / f64::from(frame.1.max(1));
+        let (x, y, width, height) = rect;
+        let scaled = |value: u32, by: f64| (f64::from(value) * by).round();
+        Monitor {
+            x: self.x + scaled(x, across) as i32,
+            y: self.y + scaled(y, down) as i32,
+            width: (scaled(width, across) as u32).max(1),
+            height: (scaled(height, down) as u32).max(1),
+            scale: self.scale,
+            work: self.work,
+        }
+    }
+
     /// The capsule's top-left corner, physical: centred, under the panels.
     fn capsule(&self) -> (i32, i32) {
         let (x, y, width, _) = self.work;

@@ -41,6 +41,31 @@ enum AnnotateGeometry {
     CGPoint(x: point.x - screen.frame.minX, y: screen.frame.maxY - point.y)
   }
 
+  /// All of `screen`, in its top-left points.
+  static func whole(_ screen: AnnotateScreen) -> CGRect {
+    CGRect(origin: .zero, size: screen.frame.size)
+  }
+
+  /// `rect` (top-left points) kept on a display of `size`; nil when less
+  /// than a point of it is left.
+  static func region(_ rect: CGRect, on size: CGSize) -> CGRect? {
+    let kept = rect.intersection(CGRect(origin: .zero, size: size))
+    guard !kept.isNull, kept.width >= 1, kept.height >= 1 else { return nil }
+    return kept
+  }
+
+  /// A global point in `region`'s points, measured from its top-left
+  /// corner on `screen`; nil off the region, which keeps its left and top
+  /// edges and leaves out its right and bottom ones.
+  static func local(_ point: CGPoint, in region: CGRect, on screen: AnnotateScreen) -> CGPoint? {
+    guard contains(point, screen) else { return nil }
+    let local = local(point, on: screen)
+    guard local.x >= region.minX, local.x < region.maxX, local.y >= region.minY,
+      local.y < region.maxY
+    else { return nil }
+    return CGPoint(x: local.x - region.minX, y: local.y - region.minY)
+  }
+
   /// The encoded size of `points` at `scale` pixels per point: the long
   /// edge at most `longEdge` pixels, never above the display's own pixels,
   /// both sides even. Nil for an empty size.

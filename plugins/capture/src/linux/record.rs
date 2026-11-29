@@ -123,6 +123,9 @@ struct Active {
     /// Why and when it ended by itself.
     ended: Option<(&'static str, Instant)>,
     size: (u32, u32),
+    /// What of the stream the movie keeps, and whether it is a window's.
+    shape: Shape,
+    window: bool,
     warnings: Vec<String>,
     generation: u64,
 }
@@ -359,9 +362,23 @@ impl Recorder {
             }
         };
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        // An area's selector may have recorded a window or the whole screen
+        // instead; Annotate places its ink over what records.
+        let (kind, crop) = match active.shape {
+            _ if active.window => ("window", None),
+            Shape::Crop { frame, rect } => (
+                "area",
+                Some(serde_json::json!({
+                    "frame": [frame.0, frame.1],
+                    "x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height,
+                })),
+            ),
+            Shape::Whole => ("fullscreen", None),
+        };
         let reply = serde_json::json!({
             "status": "recording",
-            "kind": request.mode,
+            "kind": kind,
+            "crop": crop,
             "display_id": 0,
             "rect": { "x": 0, "y": 0, "width": 0, "height": 0 },
             "width_px": active.size.0,
@@ -549,6 +566,8 @@ impl Recorder {
                 max: Duration::from_secs(u64::from(request.max_duration_s.max(1))),
                 ended: None,
                 size,
+                shape,
+                window: source == Source::Window,
                 warnings,
                 generation: 0,
             })));
@@ -996,6 +1015,11 @@ pub(crate) mod tests {
         assert_eq!(
             (started["width_px"].as_u64(), started["height_px"].as_u64()),
             (Some(32), Some(20))
+        );
+        assert_eq!(started["kind"], "area");
+        assert_eq!(
+            started["crop"],
+            serde_json::json!({ "frame": [64, 32], "x": 4, "y": 2, "width": 32, "height": 20 })
         );
         let launched = rig.gst.launched.lock().unwrap().clone();
         assert_eq!(launched.len(), 2);

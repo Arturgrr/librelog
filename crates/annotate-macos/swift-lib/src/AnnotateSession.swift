@@ -44,10 +44,15 @@ final class AnnotateFinish {
 /// What a recording keeps from its start to its finish. Main thread.
 private final class AnnotateCurrent {
   let screen: AnnotateScreen
+  /// What records of the display, in its top-left points: all of it, or
+  /// the area or window picked. Strokes are measured from its corner.
+  let region: CGRect
   let dir: URL
   let front: AnnotateFrontApp
   let ink: AnnotateInkPanel
   let pill: AnnotatePill
+  /// Capture's ring around a region that isn't the whole display.
+  let outline: CaptureOutlinePanel?
   var recorder: AnnotateRecorder?
   var anchorTicks: UInt64 = 0
   var wallMs: Int64 = 0
@@ -60,13 +65,20 @@ private final class AnnotateCurrent {
   var scroll = AnnotateScrollPass()
   var scrollTarget: AnnotateWindowInfo?
 
-  init(screen: AnnotateScreen, dir: URL, front: AnnotateFrontApp, labels: AnnotateLabels) {
+  init(
+    screen: AnnotateScreen, region: CGRect, dir: URL, front: AnnotateFrontApp,
+    labels: AnnotateLabels
+  ) {
     self.screen = screen
+    self.region = region
     self.dir = dir
     self.front = front
-    ink = AnnotateInkPanel(screen: screen)
+    ink = AnnotateInkPanel(screen: screen, region: region)
     pill = AnnotatePill(screen: screen, labels: labels)
-    strokes = AnnotateStrokeRecorder(size: screen.frame.size)
+    outline =
+      region == AnnotateGeometry.whole(screen)
+      ? nil : CaptureOutlinePanel(region: region, on: screen)
+    strokes = AnnotateStrokeRecorder(size: region.size)
   }
 }
 
@@ -98,6 +110,8 @@ final class AnnotateSession {
   private var lingering: AnnotatePill?
   private var timer: Timer?
   private var monitors: [Any] = []
+  /// Capture's selector, while `select` waits for it.
+  private var selector: CaptureSelectorController?
   /// Told once that scrolls can't go through the pen without Accessibility.
   private var toldAccessibility = false
 
@@ -169,7 +183,8 @@ final class AnnotateSession {
     let dir = URL(fileURLWithPath: request.dir, isDirectory: true)
     let current: AnnotateCurrent
     let labels = request.labels ?? AnnotateLabels()
-    switch annotateOnMain({ reserve(dir: dir, labels: labels) }) {
+    let region = request.region
+    switch annotateOnMain({ reserve(dir: dir, labels: labels, region: region) }) {
     case .success(let reserved): current = reserved
     case .failure(let failure): return .failure(failure)
     }
@@ -180,6 +195,90 @@ final class AnnotateSession {
       remove(created)
     }
     return result
+  }
+
+  /// Capture's selector over every display, for a recording of an area or
+  /// a window: a drag makes an area, a click picks a window, Space switches
+  /// between them, Return or a click without a drag takes the whole display
+  /// and Escape cancels. Blocks this worker until then, `cancel`, or 15
+  /// minutes; nothing records meanwhile.
+  func select(_ request: AnnotateSelectRequest) -> Result<AnnotateSelectReply, AnnotateFailure> {
+    let mode: CaptureSelectMode
+    switch request.target {
+    case "area": mode = .area
+    case "window": mode = .window
+    default:
+      return .failure(
+        AnnotateFailure(.invalidArgument, "select an area or a window, not \(request.target)"))
+    }
+    let hints = (request.labels ?? CaptureLabels()).hints(for: .recording)
+    let answer = AnnotateLocked<CaptureSelection?>(nil)
+    let done = DispatchSemaphore(value: 0)
+    let shown = annotateOnMain { () -> Result<[AnnotateScreen], AnnotateFailure> in
+      guard machine.phase == .idle, selector == nil else {
+        return .failure(AnnotateFailure(.busy, "a recording is \(machine.phase.rawValue)"))
+      }
+      guard CaptureSession.shared.isIdle else {
+        return .failure(AnnotateFailure(.busy, "a screenshot or screen recording is under way"))
+      }
+      let screens = NSScreen.screens.compactMap { AnnotateScreen($0) }
+      guard !screens.isEmpty else { return .failure(AnnotateFailure(.noDisplay, "no display")) }
+      let displays = screens.map { CaptureDisplay(id: $0.id, bounds: CGDisplayBounds($0.id)) }
+      let controller = CaptureSelectorController(
+        selector: CaptureSelector(
+          purpose: .recording, mode: mode, displays: displays, windows: CaptureWindowList.read()),
+        hints: hints)
+      selector = controller
+      controller.show(screens.map { (screen: $0, image: nil) }) { selection in
+        answer.set(selection)
+        done.signal()
+      }
+      return .success(screens)
+    }
+    let screens: [AnnotateScreen]
+    switch shown {
+    case .success(let value): screens = value
+    case .failure(let failure): return .failure(failure)
+    }
+    let timedOut = done.wait(timeout: .now() + CaptureTimeouts.selection) == .timedOut
+    annotateOnMain {
+      selector?.finish(.cancelled)
+      selector = nil
+    }
+    if timedOut {
+      return .failure(AnnotateFailure(.timeout, "nothing was selected in 15 minutes"))
+    }
+    guard let region = Self.region(answer.get() ?? .cancelled, screens: screens) else {
+      return .success(AnnotateSelectReply(status: "cancelled", region: nil))
+    }
+    return .success(AnnotateSelectReply(status: "selected", region: region))
+  }
+
+  /// What the selector chose, as `start` takes it; nil when cancelled.
+  private static func region(_ selection: CaptureSelection, screens: [AnnotateScreen])
+    -> AnnotateRegion?
+  {
+    func make(_ id: UInt32, _ rect: CGRect?, kind: String, window: CaptureWindow?)
+      -> AnnotateRegion?
+    {
+      guard let screen = screens.first(where: { $0.id == id }) else { return nil }
+      let rect = rect ?? AnnotateGeometry.whole(screen)
+      return AnnotateRegion(
+        displayId: id, x: Double(rect.minX), y: Double(rect.minY), width: Double(rect.width),
+        height: Double(rect.height), kind: kind, app: window?.owner, windowTitle: window?.title)
+    }
+    switch selection {
+    case .cancelled:
+      return nil
+    case .display(let id):
+      return make(id, nil, kind: "fullscreen", window: nil)
+    case .area(let id, let rect):
+      guard !rect.isEmpty else { return nil }
+      return make(id, rect, kind: "area", window: nil)
+    case .window(let id, let rect, let window):
+      guard !rect.isEmpty else { return make(id, nil, kind: "fullscreen", window: nil) }
+      return make(id, rect, kind: "window", window: window)
+    }
   }
 
   func stop() -> Result<AnnotateStopResult, AnnotateFailure> {
@@ -199,8 +298,15 @@ final class AnnotateSession {
     }
   }
 
-  /// Stops and deletes. Idempotent: nothing to cancel is fine.
+  /// Stops and deletes, or takes the selector down. Idempotent: nothing to
+  /// cancel is fine.
   func cancel() -> Result<AnnotateNothing, AnnotateFailure> {
+    let dismissed = annotateOnMain { () -> Bool in
+      guard let selector = self.selector else { return false }
+      selector.finish(.cancelled)
+      return true
+    }
+    if dismissed { return .success(AnnotateNothing()) }
     switch annotateOnMain({ beginFinishing(reason: "cancel") }) {
     case .failure(let failure):
       if failure.code == .notRecording { return .success(AnnotateNothing()) }
@@ -265,11 +371,12 @@ final class AnnotateSession {
     }
     let filter = SCContentFilter(display: display, excludingWindows: excluded)
     let screen = current.screen
+    let region = current.region
     guard
       let video = AnnotateGeometry.pixelSize(
-        points: screen.frame.size, scale: screen.scale, longEdge: AnnotateRecorder.videoLongEdge),
+        points: region.size, scale: screen.scale, longEdge: AnnotateRecorder.videoLongEdge),
       let candidate = AnnotateGeometry.pixelSize(
-        points: screen.frame.size, scale: screen.scale,
+        points: region.size, scale: screen.scale,
         longEdge: AnnotateRecorder.candidateLongEdge)
     else {
       return .failure(AnnotateFailure(.noDisplay, "the display has no size"))
@@ -283,15 +390,18 @@ final class AnnotateSession {
     let wallMs = Int64((Date().timeIntervalSince1970 * 1000).rounded())
     let plan = AnnotateRecordingPlan(
       filter: filter, videoSize: video, candidateSize: candidate, dir: current.dir,
-      anchorTicks: anchor)
+      anchorTicks: anchor,
+      sourceRect: region == AnnotateGeometry.whole(screen) ? nil : region)
     if let failure = recorder.start(plan) {
       return .failure(failure)
     }
+    // A region records as a display of its own size: frames, strokes and
+    // the contact sheet all measure it from its corner.
     let info = AnnotateDisplayInfo(
-      id: screen.id, widthPt: Double(screen.frame.width), heightPt: Double(screen.frame.height),
+      id: screen.id, widthPt: Double(region.width), heightPt: Double(region.height),
       scale: Double(screen.scale),
-      widthPx: Int((screen.frame.width * screen.scale).rounded()),
-      heightPx: Int((screen.frame.height * screen.scale).rounded()), videoWidth: video.width,
+      widthPx: Int((region.width * screen.scale).rounded()),
+      heightPx: Int((region.height * screen.scale).rounded()), videoWidth: video.width,
       videoHeight: video.height)
     let ownsCandidates = created.contains(candidates)
     let running = annotateOnMain { () -> Bool in
@@ -393,7 +503,7 @@ final class AnnotateSession {
     case wait(AnnotateFinish)
   }
 
-  private func reserve(dir: URL, labels: AnnotateLabels) -> Result<
+  private func reserve(dir: URL, labels: AnnotateLabels, region: AnnotateRegion?) -> Result<
     AnnotateCurrent, AnnotateFailure
   > {
     if machine.phase == .idle, pending.get()?.isDone == true {
@@ -414,14 +524,34 @@ final class AnnotateSession {
     mailbox.update { mailbox in mailbox.events.removeAll() }
     lingering?.close()
     let screens = NSScreen.screens.compactMap { AnnotateScreen($0) }
-    guard let screen = AnnotateGeometry.screen(under: NSEvent.mouseLocation, in: screens) else {
+    var screen: AnnotateScreen?
+    var area: CGRect?
+    if let region = region {
+      screen = screens.first { $0.id == region.displayId }
+      if let picked = screen {
+        area = AnnotateGeometry.region(region.rect, on: picked.frame.size)
+      }
+    } else {
+      screen = AnnotateGeometry.screen(under: NSEvent.mouseLocation, in: screens)
+      area = screen.map { AnnotateGeometry.whole($0) }
+    }
+    guard let screen = screen, let area = area else {
       machine.reset()
       flush()
-      return .failure(AnnotateFailure(.noDisplay, "no display"))
+      return .failure(
+        AnnotateFailure(.noDisplay, region == nil ? "no display" : "the display picked is gone"))
+    }
+    var front = AnnotateFront.read()
+    if let region = region, region.kind == "window" {
+      // The window picked, rather than whatever was in front.
+      if region.app != front.name { front.bundleId = nil }
+      front.name = region.app ?? front.name
+      front.windowTitle = region.windowTitle
     }
     let current = AnnotateCurrent(
-      screen: screen, dir: dir, front: AnnotateFront.read(), labels: labels)
+      screen: screen, region: area, dir: dir, front: front, labels: labels)
     // On screen before the filter is built, so it can leave them out.
+    current.outline?.orderFrontRegardless()
     current.ink.orderFrontRegardless()
     current.pill.show()
     self.current = current
@@ -541,6 +671,8 @@ final class AnnotateSession {
       current.ink.takesPointer(false)
       current.ink.orderOut(nil)
       current.ink.close()
+      current.outline?.orderOut(nil)
+      current.outline?.close()
       if keepingPill {
         linger(current.pill)
       } else {
@@ -701,11 +833,11 @@ final class AnnotateSession {
   }
 
   private func hover(_ mouse: CGPoint, _ current: AnnotateCurrent, _ t: Int) {
-    guard AnnotateGeometry.contains(mouse, current.screen) else {
+    guard let point = AnnotateGeometry.local(mouse, in: current.region, on: current.screen)
+    else {
       current.strokes.end(tMs: t)
       return
     }
-    let point = AnnotateGeometry.local(mouse, on: current.screen)
     if current.strokes.live == nil {
       current.strokes.begin(.hover, at: point, tMs: t)
     } else {

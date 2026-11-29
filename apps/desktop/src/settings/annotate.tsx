@@ -29,6 +29,7 @@ import { useAnnotateStatus } from "~/annotate/state";
 import {
   annotateAvailable,
   annotateOnLinux,
+  annotateTarget,
   openScreenRecordingSettings,
 } from "~/annotate/system";
 import { useCaptureShortcuts } from "~/capture/system";
@@ -48,6 +49,7 @@ import {
 import { useConfigValue } from "~/shared/config";
 
 const RETENTIONS = ["week", "month", "forever"] as const;
+const TARGETS = ["screen", "area", "window"] as const;
 type Slot = "annotate" | "paste" | "pen";
 
 const SLOT_KEYS = {
@@ -69,6 +71,8 @@ export function SettingsAnnotate() {
   const setEnabled = useSetSettingValue("annotate_enabled");
   const retention = useConfigValue("annotate_retention");
   const setRetention = useSetSettingValue("annotate_retention");
+  const target = annotateTarget(useConfigValue("annotate_target"));
+  const setTarget = useSetSettingValue("annotate_target");
   const phase = useAnnotateStatus((state) => state.phase);
   const registrationError = useAnnotateStatus((state) => state.error);
   const available = annotateAvailable();
@@ -98,6 +102,11 @@ export function SettingsAnnotate() {
     week: t`Week`,
     month: t`Month`,
     forever: t`Forever`,
+  };
+  const targetLabels = {
+    screen: t`Whole screen`,
+    area: t`An area`,
+    window: t`A window`,
   };
 
   return (
@@ -151,6 +160,43 @@ export function SettingsAnnotate() {
         ) : (
           <ScreenRecordingPermission />
         )}
+        <SettingRow
+          title={<Trans>Record</Trans>}
+          description={
+            target === "screen" ? (
+              <Trans>The screen under the pointer.</Trans>
+            ) : linux && target === "window" ? (
+              <Trans>
+                Your desktop asks which window to record each time. A window
+                records without your red marks.
+              </Trans>
+            ) : (
+              <Trans>
+                Choose it on screen when you start: drag for an area, click a
+                window, press Space to switch, Return for the whole screen. Only
+                that part is recorded, and you draw only there.
+              </Trans>
+            )
+          }
+        >
+          {(labelProps) => (
+            <Select
+              value={target}
+              onValueChange={(next) => void setTarget(next)}
+            >
+              <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TARGETS.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {targetLabels[option]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </SettingRow>
         <SettingRow
           title={<Trans>Keep annotations for</Trans>}
           description={

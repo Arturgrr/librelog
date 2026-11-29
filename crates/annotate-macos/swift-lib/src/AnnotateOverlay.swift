@@ -166,16 +166,18 @@ final class AnnotateInkView: NSView {
   }
 }
 
-/// The ink overlay: covers the recorded display, click-through unless ink
-/// is on, and while a scroll goes through to the app underneath.
+/// The ink overlay: covers what records of the display (`region`, in its
+/// top-left points), click-through unless ink is on, and while a scroll
+/// goes through to the app underneath. Outside it the pointer always
+/// reaches the apps.
 final class AnnotateInkPanel: AnnotatePanel {
   let inkView: AnnotateInkView
   private var takes = false
   private var passing = false
 
-  init(screen: AnnotateScreen) {
-    inkView = AnnotateInkView(frame: NSRect(origin: .zero, size: screen.frame.size))
-    super.init(frame: screen.frame, level: AnnotateLevels.ink)
+  init(screen: AnnotateScreen, region: CGRect) {
+    inkView = AnnotateInkView(frame: NSRect(origin: .zero, size: region.size))
+    super.init(frame: CaptureGeometry.global(region, on: screen), level: AnnotateLevels.ink)
     ignoresMouseEvents = true
     contentView = inkView
   }
