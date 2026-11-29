@@ -13,11 +13,25 @@ Microphone detection is a reminder; it does not start recording by itself. Choos
 
 Microphone detection is available on macOS and Linux. On macOS, Accessibility permission is required to detect meeting apps and synchronize mute state; manage it under **Settings → Permissions**. On Linux, enable the meeting toggles under **Settings → Meetings** and allow assistive-technology access for the desktop session when prompted.
 
+## Always record calls from some apps
+
+Under **Settings → Meetings**, choose apps in **Always record calls from**: Zoom, Google Meet, Microsoft Teams, Slack, Webex, Discord, or FaceTime. When a call starts in one of them, Librelog starts recording a new note right away instead of asking, and a notification says which call it is recording. Click the notification to open the note, where you can stop.
+
+No app is chosen by default. A desktop app counts as being in a call while it uses your microphone. A browser counts only when Accessibility finds a call from a chosen service, such as Google Meet, in one of its windows, so other sites that use your microphone never start a recording. Apps you exclude from microphone detection never start one.
+
+This works on macOS and Linux, even with the **Microphone detection** reminder turned off.
+
 ## Stop when the call ends
 
 Under **Settings → Meetings**, enable **Stop when meeting ends**. Librelog stops listening when the meeting app releases the microphone.
 
+This applies to every meeting recording, including ones you start yourself: Librelog remembers the call apps that use your microphone during the recording. When the recording started from the meeting reminder or an app you always record, it stops right away. When you started it yourself, Librelog first asks **Did your meeting end?** and stops after 30 seconds unless you dismiss the notification. With recording notifications turned off under **Settings → Notifications**, it stops without asking.
+
 This control is available on macOS and Linux.
+
+## 12-hour limit
+
+A recording stops by itself after 12 hours, in case it was left running after everyone left. Librelog shows **Recording stopped** with the reason, in the app and as a notification. Resume the note to keep recording.
 
 <Warning>
   If you switch audio devices or use an app with unusual microphone behavior, automatic stop detection can misfire and end the recording early without warning. Check that the recording is still active before closing the meeting.
@@ -27,7 +41,7 @@ This control is available on macOS and Linux.
 
 On macOS and Linux, **Settings → Meetings** also includes:
 
-- **Post recording disclosure in meeting chat**, which tells participants when listening starts.
+- **Post recording disclosure in meeting chat**, which tells participants when listening starts. It is posted once per meeting: resuming the note or restarting Librelog does not post it again.
 - **Capture meeting chat in Memos**, which saves visible chat from supported meetings. On macOS this uses Accessibility; on Linux it uses assistive-technology access.
 
 These features are not available on Windows.
