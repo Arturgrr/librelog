@@ -58,6 +58,7 @@ import {
   SettingRow,
   SettingSwitchRow,
 } from "~/settings/setting-row";
+import { DictationStatsStrip } from "~/settings/stats/dictation-section";
 import { useConfigValue } from "~/shared/config";
 import { DestructiveConfirmationDialog } from "~/shared/ui/destructive-confirmation-dialog";
 
@@ -109,6 +110,7 @@ export function SettingsDictationHistory() {
           onChange={setKeepAudio}
           disabled={retention === "off"}
         />
+        <DictationStatsStrip />
         <History retention={retention} />
       </div>
     </div>

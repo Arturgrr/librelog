@@ -314,6 +314,13 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "style"],
     default: "literal" as string,
   },
+  // Words a minute Insights assumes you type, for dictation's time saved; see
+  // `typingSpeed`.
+  dictation_typing_wpm: {
+    type: "number",
+    path: ["dictation", "typing_wpm"],
+    default: 40 as number,
+  },
   // Rewrites plain dictation in plain, neutral wording with a model on this
   // computer, in place of cleanup.
   dictation_neutral_voice: {
