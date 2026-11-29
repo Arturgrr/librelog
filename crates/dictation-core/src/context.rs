@@ -178,8 +178,11 @@ fn local_read_denial(
     None
 }
 
-/// Whether the page a browser shows may be read to choose a dictation mode: only from a browser
-/// that has normal windows, in a window whose title doesn't say it is private.
+/// Whether the page a browser shows may be read to choose a dictation mode: only in a window
+/// known not to be private. Accessibility can't tell a private window from another, so a
+/// browser's window is known only by its title, and only for the browsers whose every private
+/// window says so there ([`PRIVATE_TITLED_BROWSERS`]); in any other browser, such as Safari and
+/// Chrome on macOS, the page is never read.
 pub fn may_read_page(facts: &WindowFacts) -> bool {
     let Some(bundle_id) = facts
         .bundle_id
@@ -190,9 +193,19 @@ pub fn may_read_page(facts: &WindowFacts) -> bool {
     else {
         return false;
     };
+    let known = match facts.private_window {
+        Some(private) => !private,
+        None => {
+            PRIVATE_TITLED_BROWSERS.contains(&bundle_id.trim_end_matches(".desktop"))
+                && facts
+                    .title
+                    .as_deref()
+                    .is_some_and(|title| !title.trim().is_empty())
+        }
+    };
     is_browser(&bundle_id)
         && !PRIVATE_BROWSERS.contains(&bundle_id.as_str())
-        && facts.private_window != Some(true)
+        && known
         && !facts.title.as_deref().is_some_and(title_looks_private)
 }
 
@@ -437,6 +450,26 @@ const OTHER_PLATFORM_BROWSERS: &[&str] = &[
 
 const PRIVATE_BROWSERS: &[&str] = &["org.torproject.torbrowser", "net.mullvad.mullvadbrowser"];
 
+/// Browsers whose private windows always say so in their title, by the id each platform
+/// reports: Firefox everywhere ("Private Browsing"), and Chrome, Chromium and Edge on Windows
+/// and Linux ("Incognito", "InPrivate"). On macOS, Chromium browsers and Safari leave their
+/// title as the page's.
+const PRIVATE_TITLED_BROWSERS: &[&str] = &[
+    "org.mozilla.firefox",
+    "org.mozilla.firefoxdeveloperedition",
+    "org.mozilla.nightly",
+    "firefox.exe",
+    "chrome.exe",
+    "msedge.exe",
+    "chromium.exe",
+    "firefox",
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+    "microsoft-edge",
+];
+
 const BROWSERS: &[&str] = &[
     "com.apple.safari",
     "com.apple.safaritechnologypreview",
@@ -614,7 +647,29 @@ mod tests {
             ..chrome.clone()
         };
         // A mode may be chosen by the page, but never by one in a private window or browser.
+        let titled = |id: &str, title: &str| WindowFacts {
+            private_window: None,
+            ..app(id, title)
+        };
         assert!(may_read_page(&chrome) && may_read_page(&firefox));
+        assert!(may_read_page(&titled(
+            "chrome.exe",
+            "Inbox - Google Chrome"
+        )));
+        assert!(may_read_page(&titled("org.mozilla.firefox", "Inbox")));
+        // Safari's and Chrome's private windows on macOS look like any other, so their pages
+        // were read from private windows.
+        for id in ["com.apple.Safari", "com.google.Chrome", "brave.exe"] {
+            assert!(!may_read_page(&titled(id, "Inbox")), "{id}");
+        }
+        assert!(!may_read_page(&WindowFacts {
+            title: None,
+            ..titled("firefox", "")
+        }));
+        assert!(!may_read_page(&titled(
+            "chrome.exe",
+            "Inbox - Google Chrome (Incognito)"
+        )));
         assert!(!may_read_page(&app("com.apple.notes", "Inbox")));
         assert!(!may_read_page(&app(
             "org.mozilla.firefox",

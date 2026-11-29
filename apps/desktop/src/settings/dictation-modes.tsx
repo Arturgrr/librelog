@@ -60,7 +60,10 @@ export function DictationModeSettings() {
             it lists: its own cleanup instructions, style and speech model. A
             website it lists wins over an app, and anywhere else your settings
             above apply. To tell the website, Librelog reads the address of the
-            page in front, on this computer only, never in a private window.
+            page in front, on this computer only, and only in a browser whose
+            private windows it can tell apart: Firefox, and Chrome, Chromium and
+            Edge on Windows and Linux. In other browsers, a mode for the browser
+            app applies.
           </Trans>
         </p>
       </div>
