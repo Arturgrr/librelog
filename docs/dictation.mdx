@@ -271,7 +271,7 @@ What **Pause media** reaches depends on the platform:
 
 While you record a dictation, your computer does not go to sleep from inactivity.
 
-Dictation is a desktop interaction. The CLI and MCP interfaces do not start dictation or insert text into other apps.
+With **Settings → Developers → Local transcription API** on, the [CLI](/reference/cli#dictation-and-transcription-commands) can start, stop, toggle and cancel a dictation as the shortcut does, which helps where global shortcuts don't work, such as some Wayland desktops: bind `librelog dictation toggle` to a key in your desktop's settings. `librelog dictation start --print` prints the dictation's text in the terminal instead of typing it. The CLI can also read your dictation history and edit the Dictionary. The MCP interface does not start dictation.
 
 ## Dictionary
 
@@ -310,7 +310,7 @@ On Wayland, Librelog runs its windows through XWayland, so the dictation indicat
 
 ## Dictation history
 
-**Settings → Dictation history** lists your dictations, newest first: when you dictated, the app the text went to, the model that transcribed it, and the text before and after any cleanup. A dictation whose text could not be inserted is marked **Not inserted**, so you can copy it from there, and one made with **Dictate without processing** is marked **Without processing**. Search matches the text, the app and the model. The history stays on this computer: it is not synced, indexed for search, exported, or available to the CLI and MCP interfaces.
+**Settings → Dictation history** lists your dictations, newest first: when you dictated, the app the text went to, the model that transcribed it, and the text before and after any cleanup. A dictation whose text could not be inserted is marked **Not inserted**, so you can copy it from there, and one made with **Dictate without processing** is marked **Without processing**. Search matches the text, the app and the model. The history stays on this computer: it is not synced, indexed for search or exported, and the MCP interface does not read it. `librelog dictation history` lists it in a terminal.
 
 Choose how long dictations are kept: 1 day, 7 days (the default), 30 days or forever. Older dictations and their audio are deleted when Librelog starts, when you change this, and every hour. **Off** stops saving new dictations; dictations already saved stay until you delete them or choose **Clear all**.
 

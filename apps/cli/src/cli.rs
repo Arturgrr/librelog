@@ -46,6 +46,14 @@ impl Args {
                 command: MeetingCommand::Import { .. },
                 ..
             } | Command::Mcp
+                | Command::Vocabulary {
+                    command: VocabularyCommand::Add { .. }
+                        | VocabularyCommand::Remove { .. }
+                        | VocabularyCommand::Replacements {
+                            command: ReplacementCommand::Add { .. }
+                                | ReplacementCommand::Remove { .. },
+                        },
+                }
         )
     }
 }
@@ -66,6 +74,137 @@ pub enum Command {
     },
     /// Run the Librelog MCP server over stdio
     Mcp,
+    /// Control dictation in the running app and read its history
+    Dictation {
+        #[command(subcommand)]
+        command: DictationCommand,
+    },
+    /// Edit the Dictionary terms, misheard spellings and replacements dictation uses
+    Vocabulary {
+        #[command(subcommand)]
+        command: VocabularyCommand,
+    },
+    /// Transcribe an audio file with the running app's on-device model
+    Transcribe {
+        file: PathBuf,
+        #[arg(long, help = "Language code such as en or pt-BR")]
+        language: Option<String>,
+        #[arg(long, value_enum, help = "Output format (default text)")]
+        format: Option<TranscriptFormat>,
+        #[arg(long, help = "Include word timestamps (verbose_json)")]
+        words: bool,
+        #[arg(long, value_enum, default_value_t = Processing::None)]
+        processing: Processing,
+        #[arg(short, long, value_name = "FILE")]
+        out: Option<PathBuf>,
+        #[arg(long, requires = "out", help = "Replace an existing output file")]
+        force: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DictationCommand {
+    /// Start dictating, as pressing the dictation shortcut does
+    Start {
+        /// Wait for the dictation to end and print its text instead of typing it
+        #[arg(long)]
+        print: bool,
+    },
+    /// Stop recording and type the text, as releasing the shortcut does
+    Stop,
+    /// Start dictating, or stop if a dictation is recording
+    Toggle,
+    /// Discard the dictation being recorded
+    Cancel,
+    /// Show whether dictation is on, recording or transcribing
+    Status,
+    /// List recent dictations, newest first
+    History {
+        #[arg(short, long, help = "Case-insensitive text to look for")]
+        query: Option<String>,
+        #[arg(long, help = "Only dictations into apps whose name contains this")]
+        app: Option<String>,
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..=200), help = "Maximum results (1-200)")]
+        limit: u32,
+        #[arg(long, default_value_t = 0, help = "Number of results to skip")]
+        offset: u32,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum VocabularyCommand {
+    /// List Dictionary terms with their misheard spellings, and replacements
+    List,
+    /// Add a Dictionary term, or misheard spellings to one
+    Add {
+        term: String,
+        #[arg(long = "sounds-like", value_name = "SPELLING")]
+        sounds_like: Vec<String>,
+    },
+    /// Remove a Dictionary term, or only some of its misheard spellings
+    Remove {
+        term: String,
+        #[arg(long = "sounds-like", value_name = "SPELLING")]
+        sounds_like: Vec<String>,
+    },
+    /// Phrases said in dictation and what is typed instead
+    Replacements {
+        #[command(subcommand)]
+        command: ReplacementCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ReplacementCommand {
+    /// List replacements
+    List,
+    /// Add a replacement, or change what an existing one types
+    Add { from: String, to: String },
+    /// Remove a replacement
+    Remove { from: String },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
+pub enum TranscriptFormat {
+    Text,
+    Json,
+    Srt,
+    Vtt,
+    #[value(name = "verbose_json")]
+    VerboseJson,
+}
+
+impl TranscriptFormat {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Json => "json",
+            Self::Srt => "srt",
+            Self::Vtt => "vtt",
+            Self::VerboseJson => "verbose_json",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum Processing {
+    /// The words as the model heard them
+    #[default]
+    None,
+    /// Dictation's replacements, Dictionary spellings and style, without AI
+    Rules,
+    /// The rules and dictation's AI cleanup
+    Cleanup,
+}
+
+impl Processing {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Rules => "rules",
+            Self::Cleanup => "cleanup",
+        }
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -386,6 +525,54 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn parses_dictation_vocabulary_and_transcribe_arguments() {
+        let Command::Dictation { command } =
+            Args::parse_from(["librelog", "dictation", "start", "--print"]).command
+        else {
+            panic!("expected dictation command");
+        };
+        assert!(matches!(command, DictationCommand::Start { print: true }));
+
+        let Command::Vocabulary { command } = Args::parse_from([
+            "librelog",
+            "vocabulary",
+            "add",
+            "Librelog",
+            "--sounds-like",
+            "libre log",
+            "--sounds-like",
+            "libra log",
+        ])
+        .command
+        else {
+            panic!("expected vocabulary command");
+        };
+        assert!(
+            matches!(command, VocabularyCommand::Add { term, sounds_like } if term == "Librelog" && sounds_like.len() == 2)
+        );
+
+        let Command::Transcribe {
+            format, processing, ..
+        } = Args::parse_from([
+            "librelog",
+            "transcribe",
+            "clip.wav",
+            "--format",
+            "verbose_json",
+            "--processing",
+            "cleanup",
+        ])
+        .command
+        else {
+            panic!("expected transcribe command");
+        };
+        assert_eq!(format, Some(TranscriptFormat::VerboseJson));
+        assert_eq!(processing, Processing::Cleanup);
+        assert!(Args::try_parse_from(["librelog", "transcribe", "clip.wav", "--force"]).is_err());
+        assert!(Args::try_parse_from(["librelog", "dictation", "stop", "--print"]).is_err());
     }
 
     #[test]

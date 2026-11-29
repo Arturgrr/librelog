@@ -52,6 +52,39 @@ librelog --db-path /path/to/app.db --json meetings list
 librelog --base /path/to/librelog-data --json meetings list
 ```
 
+### Dictation, transcription and vocabulary
+
+These need the desktop app open with **Settings → Developers → Local transcription API** turned on; the CLI finds its address and token in the `transcription-api.json` file beside `app.db`. Without it they fail with `local_api_unavailable` (exit 5). Only start, stop or cancel a dictation, or transcribe a file, when the user asks: a dictation records the microphone.
+
+```bash
+librelog --json dictation status
+librelog dictation start
+librelog dictation stop
+librelog dictation toggle
+librelog dictation cancel
+librelog dictation start --print
+librelog transcribe recording.wav --format text
+librelog --json transcribe recording.wav --words --language en --processing rules
+librelog transcribe recording.wav --format srt --out recording.srt
+```
+
+`dictation start --print` waits until the dictation ends and prints its text instead of typing it; it fails with `api_code` `no_speech`, `busy` or `cancelled`. `transcribe` takes `--format text|json|srt|vtt|verbose_json`, `--words` (word timestamps, `verbose_json`), `--processing none|rules|cleanup` and `--out FILE` (`--force` replaces an existing file only after the user approves).
+
+Dictation history and the vocabulary read the local database and work with the app closed:
+
+```bash
+librelog --json dictation history --query "invoice" --app Mail --limit 20 --offset 0
+librelog --json vocabulary list
+librelog --json vocabulary add Librelog --sounds-like "libre log"
+librelog --json vocabulary remove Librelog --sounds-like "libre log"
+librelog --json vocabulary remove Librelog
+librelog --json vocabulary replacements list
+librelog --json vocabulary replacements add "my email" "me@example.com"
+librelog --json vocabulary replacements remove "my email"
+```
+
+Vocabulary edits change the user's Dictionary: make them only when asked. Limits: 64 characters per term or spelling, 500 terms, 16 spellings per term, 100 replacements. `applied_in_running_app: false` means the app uses the change after it next reads its settings.
+
 ### Managed local capture
 
 `librelog meetings capabilities` reports managed-settings, calendar-identity, recording-attachment, capture-completion, hold-inventory (including parentless history and files without database rows), pilot-usage, and conditional-delete support without opening a database.

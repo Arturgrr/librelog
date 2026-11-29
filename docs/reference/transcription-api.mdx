@@ -59,6 +59,9 @@ The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share
 | `POST /v1/audio/transcriptions` | The transcription of one audio file. |
 | `GET /v1/models` | The on-device model in use, OpenAI's list format. Empty when none is selected. |
 | `GET /v1/health` | `status`, `api_version`, `app_version`, the `model` (`id`, `provider`, `ready`), whether it is `busy` and how many requests are `queued`. |
+| `GET /v1/dictation/status` | The state of dictation. See [Control dictation](#control-dictation). |
+| `POST /v1/dictation/start`, `/stop`, `/toggle`, `/cancel` | Drive dictation as its shortcut does. |
+| `POST /v1/settings/changed` | Tells the app to read settings another program changed in its database. |
 
 ## Transcribe a file
 
@@ -144,6 +147,39 @@ With `rules` or `cleanup`, `text` is the processed text, and the JSON formats ad
 ```
 
 `processing_outcome` is `cleaned` when the model cleaned up the text, or `raw` when the rules' text was kept, with `processing_reason` saying why (`noModel`, `timedOut`, `failed` and the like). `words`, `segments` and subtitles are always the words as heard, so `srt` and `vtt` refuse `librelog_processing`.
+
+## Control dictation
+
+The `librelog dictation` commands use these endpoints, with the same token. Each answers with `dictation`, the state after the command, and `changed`, false when the command left dictation as it was (a `stop` while nothing records):
+
+```json
+{
+  "changed": true,
+  "dictation": {
+    "enabled": true,
+    "ready": true,
+    "phase": "recording",
+    "capturing": true,
+    "pending": 0,
+    "error": null
+  }
+}
+```
+
+`phase` is `idle`, `starting`, `recording` or `transcribing`; `pending` counts recorded dictations still being transcribed or typed. `start` starts one only while none records, `stop` ends it and types its text, `toggle` does whichever applies, and `cancel` discards the recording.
+
+`POST /v1/dictation/start` with the JSON body `{"print": true}` starts a dictation whose text comes back in the response instead of being typed or copied. The request stays open until the dictation ends, however it is stopped, for up to 30 minutes, and adds `text` (processed as it would have been typed) and `raw_text` (the words as heard). Closing the connection cancels a printing dictation that is still recording.
+
+| Status | `code` | Meaning |
+| --- | --- | --- |
+| 409 | `dictation_off` | Dictation is off in Settings. |
+| 409 | `busy` | A printing start while another dictation records. |
+| 409 | `cancelled` | The printing dictation was cancelled, or ended before it recorded. |
+| 422 | `no_speech` | The printing dictation heard nothing. |
+| 500 | `dictation_failed` | The printing dictation failed to transcribe or process. |
+| 503 | `unavailable` | Dictation didn't answer. |
+
+`POST /v1/settings/changed` with `{"keys": ["personalization_dictionary_terms"]}` makes the app read those settings again from its database, as `librelog vocabulary` does after an edit. It accepts up to 32 setting keys of lowercase letters, digits and `_`, and ignores keys it doesn't know.
 
 ## Limits and queue
 

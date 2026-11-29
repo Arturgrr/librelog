@@ -13,6 +13,12 @@ pub enum Error {
         action: &'static str,
         reason: String,
     },
+    /// The running app's local API can't be reached.
+    #[error("{0}")]
+    LocalApiUnavailable(String),
+    /// The running app answered with an error.
+    #[error("{message}")]
+    Api { code: String, message: String },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -47,6 +53,8 @@ impl Error {
             Self::OutputExists(_) => 4,
             Self::InvalidRequest(_) => 1,
             Self::Operation { .. } => 1,
+            Self::LocalApiUnavailable(_) => 5,
+            Self::Api { .. } => 1,
         }
     }
 
@@ -57,17 +65,23 @@ impl Error {
             Self::OutputExists(_) => "output_exists",
             Self::InvalidRequest(_) => "invalid_request",
             Self::Operation { .. } => "operation_failed",
+            Self::LocalApiUnavailable(_) => "local_api_unavailable",
+            Self::Api { .. } => "api_error",
         }
     }
 
     pub fn to_json(&self) -> String {
+        let mut error = serde_json::json!({
+            "code": self.code(),
+            "message": self.to_string(),
+            "exit_code": self.exit_code(),
+        });
+        if let Self::Api { code, .. } = self {
+            error["api_code"] = code.as_str().into();
+        }
         serde_json::to_string_pretty(&serde_json::json!({
             "schema_version": crate::output::JSON_SCHEMA_VERSION,
-            "error": {
-                "code": self.code(),
-                "message": self.to_string(),
-                "exit_code": self.exit_code(),
-            }
+            "error": error,
         }))
         .expect("error response is always serializable")
     }

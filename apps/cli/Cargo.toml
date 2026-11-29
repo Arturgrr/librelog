@@ -17,6 +17,8 @@ anlg-db-core = { workspace = true }
 base64 = { workspace = true }
 clap = { workspace = true, features = ["derive", "env"] }
 dirs = { workspace = true }
+# Plain HTTP to the app on 127.0.0.1: no TLS, no system proxy.
+reqwest = { version = "0.13", default-features = false }
 rmcp = { workspace = true, features = ["server", "transport-io"] }
 schemars = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
@@ -33,3 +35,4 @@ insta = { workspace = true, features = ["json"] }
 rmcp = { workspace = true, features = ["client"] }
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite"] }
 tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net"] }

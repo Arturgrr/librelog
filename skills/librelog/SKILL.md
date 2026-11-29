@@ -1,6 +1,6 @@
 ---
 name: librelog
-description: Query Librelog meetings, notes, summaries, transcripts, participants, action items, and recurring history, or import a local recording. Use when a user asks about their Librelog meeting data or needs meeting context for another task.
+description: Query Librelog meetings, notes, summaries, transcripts, participants, action items, and recurring history, import a local recording, or (when asked) drive dictation, transcribe an audio file, read dictation history and edit the dictation vocabulary. Use when a user asks about their Librelog meeting data or needs meeting context for another task.
 ---
 
 # Librelog
