@@ -26,7 +26,7 @@ import {
   openScreenRecordingSettings,
 } from "./system";
 
-import { useDictationStatus } from "~/dictation/state";
+import { shortcutsReleased, useDictationStatus } from "~/dictation/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSettingsReady } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
@@ -259,9 +259,7 @@ function ActiveAnnotate() {
   const shortcut = useConfigValue("annotate_shortcut");
   const paste = useConfigValue("annotate_paste_shortcut");
   const pen = useConfigValue("annotate_pen_shortcut");
-  const capturingShortcut = useDictationStatus(
-    (state) => state.capturingShortcut,
-  );
+  const released = useDictationStatus(shortcutsReleased);
   const [flow, setFlow] = useState<Flow | null>(null);
   const runBatch = useRunBatch(BATCH_ID);
   const microphone = useConfigValue("microphone_device");
@@ -307,7 +305,7 @@ function ActiveAnnotate() {
     };
   });
 
-  if (!flow || capturingShortcut) return null;
+  if (!flow || released) return null;
   return (
     <AnnotateShortcuts
       key={`${shortcut}:${paste}:${pen}`}

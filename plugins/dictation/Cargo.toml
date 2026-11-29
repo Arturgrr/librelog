@@ -14,12 +14,14 @@ macos-private-api = ["anlg-recording-environment/macos-private-api"]
 tauri-plugin = { workspace = true, features = ["build"] }
 
 [dev-dependencies]
+anlg-data = { workspace = true }
 specta-typescript = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite = { workspace = true }
 
 [dependencies]
 anlg-audio = { workspace = true }
+anlg-audio-chunking = { workspace = true }
 anlg-audio-device = { workspace = true }
 anlg-dictation-core = { workspace = true }
 anlg-recording-environment = { workspace = true }
@@ -56,7 +58,7 @@ arboard = { version = "3.6", features = ["wayland-data-control"] }
 # remote_desktop does not build without screencast in ashpd 0.13.
 ashpd = { workspace = true, features = ["tokio", "remote_desktop", "screencast"] }
 atspi = { version = "0.25", default-features = false, features = ["tokio"] }
-x11rb = { version = "0.13", features = ["xtest"] }
+x11rb = { version = "0.13", features = ["xkb", "xtest"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
@@ -64,4 +66,4 @@ tokio = { workspace = true, features = ["net"] }
 zbus = { version = "5", default-features = false, features = ["tokio", "p2p"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

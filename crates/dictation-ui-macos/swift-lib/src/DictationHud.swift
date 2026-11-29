@@ -135,6 +135,11 @@ final class DictationHud: NSObject {
   private var reduceMotion = false
   private var stable = ""
   private var tentative = ""
+  /// A notice shown in the live text's place until `noticeUntil`.
+  private var notice = ""
+  private var noticeUntil: CFTimeInterval = 0
+  /// How long a notice shows: a cancel's window for its second press.
+  private static let noticeVisible: CFTimeInterval = 3
 
   /// Builds the panel now and the shader in the background, so the first
   /// dictation never waits on either.
@@ -172,11 +177,15 @@ final class DictationHud: NSObject {
       reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
       stable = ""
       tentative = ""
+      notice = ""
       model.handle(.started(position: position), now: now, reduceMotion: reduceMotion)
       show()
     case .preview(let stable, let tentative):
       self.stable = stable
       self.tentative = tentative
+    case .notice(let text):
+      notice = text
+      noticeUntil = now + Self.noticeVisible
     default:
       model.handle(event, now: now, reduceMotion: reduceMotion)
     }
@@ -259,8 +268,12 @@ final class DictationHud: NSObject {
       render()
     }
     layoutEars()
-    if liveText?.isHidden == false && !model.recording {
+    if liveText?.isHidden == false && !model.recording && model.notice == nil {
       liveText?.isHidden = true
+    }
+    if !notice.isEmpty && CACurrentMediaTime() >= noticeUntil {
+      notice = ""
+      layoutLiveText()
     }
     if !model.active {
       hide()
@@ -304,13 +317,15 @@ final class DictationHud: NSObject {
 
   private func layoutLiveText() {
     guard let liveText, let panel else { return }
-    guard model.recording, let placed else {
+    let copied = model.notice
+    guard model.recording || copied != nil, let placed else {
       liveText.isHidden = true
       return
     }
+    let shown = copied ?? (notice.isEmpty ? nil : notice)
     liveText.show(
-      stable: stable, tentative: tentative, dark: dark, centerX: HudLayout.panelWidth / 2,
-      y: placed.liveTextY, scale: panel.backingScaleFactor)
+      stable: shown ?? stable, tentative: shown == nil ? tentative : "", dark: dark,
+      centerX: HudLayout.panelWidth / 2, y: placed.liveTextY, scale: panel.backingScaleFactor)
   }
 
   /// Where the HUD goes on the screen with the pointer, else the main one.

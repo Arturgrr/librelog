@@ -1459,10 +1459,16 @@ describe("enhanceTransform.transformArgs", () => {
       {
         ...settingsValues,
         personalization_dictionary_terms: JSON.stringify(["Librelog", "Char"]),
+        personalization_dictionary_sounds_like: JSON.stringify([
+          { term: "Char", soundsLike: ["car"] },
+        ]),
       },
     );
 
-    expect(result.dictionaryTerms).toEqual(["Librelog", "Char"]);
+    expect(result.dictionaryTerms).toEqual([
+      { term: "Librelog", soundsLike: [] },
+      { term: "Char", soundsLike: ["car"] },
+    ]);
   });
 
   it("falls back to generic enhancement when template loading fails", async () => {

@@ -13,6 +13,7 @@ use crate::Error;
 use crate::environment::{Quiet, RecordingEnvironment};
 use crate::level::{LevelMonitor, LevelSource, LevelUpdate};
 use crate::preview::{Preview, PreviewConfig, RecordingUpdate};
+use crate::speech::{Levels, Speech};
 use crate::tail::{MAX_RELEASE_TAIL, RELEASE_TAIL, ReleaseTail, TAIL_DELIVERY_GRACE, Voice};
 use crate::warm::{Reading, Samples, Warm, WarmRequest, Window};
 use tauri::ipc::Channel;
@@ -44,6 +45,8 @@ pub struct RecordedAudio {
     /// The microphone failed or stopped before the recording was stopped;
     /// this is what it captured until then.
     pub interrupted: bool,
+    /// Whether it is worth transcribing.
+    pub speech: Speech,
 }
 
 /// What a capture reports while it records, and what it asks of the
@@ -316,6 +319,41 @@ impl Recorder {
         Ok(())
     }
 
+    /// A copy of the completed recording at `file_path` with its long pauses
+    /// cut, to be discarded like a recording; `None` when nothing was cut.
+    pub fn skip_long_pauses(&self, file_path: &str) -> Result<Option<String>, Error> {
+        let input = PathBuf::from(file_path);
+        if !self
+            .completed
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .contains(&input)
+        {
+            return Err(Error::UnknownRecording);
+        }
+        let (_, output) = tempfile::Builder::new()
+            .prefix("librelog-dictation-")
+            .suffix(".wav")
+            .tempfile()
+            .and_then(|file| file.keep().map_err(|error| error.error))
+            .map_err(|error| Error::Recording(error.to_string()))?;
+        match crate::speech::skip_long_pauses(&input, &output) {
+            Ok(true) => {
+                self.completed
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .insert(output.clone());
+                Ok(Some(output.to_string_lossy().into_owned()))
+            }
+            result => {
+                let _ = std::fs::remove_file(&output);
+                result
+                    .map(|_| None)
+                    .map_err(|error| Error::Recording(error.to_string()))
+            }
+        }
+    }
+
     pub fn discard(&self, file_path: String) -> Result<(), Error> {
         let path = PathBuf::from(file_path);
         let removed = self
@@ -393,6 +431,7 @@ struct Output {
     sample_count: u64,
     /// The loudest buffer's RMS.
     loudest: f32,
+    levels: Levels,
     meter: Option<Meter>,
     preview: Option<Preview>,
     pending: Vec<f32>,
@@ -408,6 +447,7 @@ impl Output {
         self.sample_count += samples.len() as u64;
         let rms = crate::events::rms(samples);
         self.loudest = self.loudest.max(rms);
+        self.levels.extend(samples);
         if let Some(meter) = &self.meter {
             meter(rms);
         }
@@ -449,6 +489,7 @@ async fn record_to_file(
         writer,
         sample_count: 0,
         loudest: 0.0,
+        levels: Levels::default(),
         meter,
         preview,
         pending: Vec::with_capacity(PREVIEW_CHUNK_SIZE),
@@ -544,6 +585,7 @@ async fn record_to_file(
         writer,
         sample_count,
         loudest,
+        levels,
         mut preview,
         pending,
         ..
@@ -566,6 +608,17 @@ async fn record_to_file(
         Some(_) => true,
         None => false,
     };
+    let speech = if stop.cancel.is_cancelled() {
+        Speech::None
+    } else {
+        let gate = levels.gate();
+        let detected = path.to_path_buf();
+        tauri::async_runtime::spawn_blocking(move || {
+            gate.judge(|| crate::speech::detect_speech(&detected))
+        })
+        .await
+        .unwrap_or(Speech::Unconfirmed)
+    };
 
     // An interrupted recording is finished as if stopped now, unless it is
     // cancelled first.
@@ -583,6 +636,7 @@ async fn record_to_file(
         file_path: path.to_string_lossy().into_owned(),
         duration_ms: sample_count.saturating_mul(1_000) / u64::from(SAMPLE_RATE),
         interrupted,
+        speech,
     })
 }
 
@@ -937,6 +991,7 @@ mod tests {
                         config: anlg_recording_environment::Config {
                             behavior: anlg_recording_environment::AudioBehavior::Nothing,
                             prevent_sleep: false,
+                            speakers_only: false,
                         },
                         delay_ms: 0,
                     }),

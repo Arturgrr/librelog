@@ -63,6 +63,16 @@ common_event_derives! {
         Released,
         Cancelled,
         Discarded,
+        /// A long dictation's cancel shortcut was pressed once: it keeps
+        /// recording until a second press within a few seconds discards it.
+        CancelAsked,
+    }
+}
+
+common_event_derives! {
+    /// Every Librelog shortcut was paused from the tray, or resumed.
+    pub struct ShortcutsPausedEvent {
+        pub paused: bool,
     }
 }
 

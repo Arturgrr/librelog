@@ -14,6 +14,10 @@ pub struct TrayLabels {
     pub capture_area: String,
     #[serde(default = "english_record_screen")]
     pub record_screen: String,
+    #[serde(default = "english_pause_shortcuts")]
+    pub pause_shortcuts: String,
+    #[serde(default = "english_resume_shortcuts")]
+    pub resume_shortcuts: String,
     pub settings: String,
     pub check_for_updates: String,
     pub downloading_update: String,
@@ -46,6 +50,9 @@ pub struct TrayLabels {
     pub paste: String,
     pub select_all: String,
     pub fullscreen: String,
+    pub zoom_in: String,
+    pub zoom_out: String,
+    pub actual_size: String,
     pub minimize: String,
     pub zoom: String,
     /// Contains `{version}`.
@@ -72,6 +79,14 @@ fn english_record_screen() -> String {
     "Record Screen".into()
 }
 
+fn english_pause_shortcuts() -> String {
+    "Pause Shortcuts".into()
+}
+
+fn english_resume_shortcuts() -> String {
+    "Resume Shortcuts".into()
+}
+
 impl Default for TrayLabels {
     fn default() -> Self {
         Self {
@@ -80,6 +95,8 @@ impl Default for TrayLabels {
             paste_last_dictation: "Paste last dictation".into(),
             capture_area: english_capture_area(),
             record_screen: english_record_screen(),
+            pause_shortcuts: english_pause_shortcuts(),
+            resume_shortcuts: english_resume_shortcuts(),
             settings: "Settings".into(),
             check_for_updates: "Check for Updates".into(),
             downloading_update: "Downloading...".into(),
@@ -112,6 +129,9 @@ impl Default for TrayLabels {
             paste: "Paste".into(),
             select_all: "Select All".into(),
             fullscreen: "Toggle Full Screen".into(),
+            zoom_in: "Zoom In".into(),
+            zoom_out: "Zoom Out".into(),
+            actual_size: "Actual Size".into(),
             minimize: "Minimize".into(),
             zoom: "Zoom".into(),
             update_available_message: "Update v{version} is available!".into(),

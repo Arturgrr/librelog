@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use plist::Value;
 
-use crate::fs::{lock_exclusive, write_new_atomic};
+use crate::fs::{lock_exclusive, move_to_free_name, write_new_atomic};
 use crate::hotkeys::{self, Error, Status, from_xml, to_xml};
 
 /// The `com.apple.symbolichotkeys` preferences.
@@ -65,8 +65,15 @@ fn load_backup(path: &Path) -> Result<Backup, Error> {
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let aside = path.with_file_name(format!("{name}.corrupt-{millis}"));
-            std::fs::rename(path, &aside)?;
+            // Two set aside within one millisecond must not replace each other.
+            let dir = path.parent().unwrap_or(Path::new("."));
+            let moved = move_to_free_name(path, dir, |copy| match copy {
+                1 => format!("{name}.corrupt-{millis}"),
+                copy => format!("{name}.corrupt-{millis}-{copy}"),
+            })?;
+            if let Some(error) = moved.leftover {
+                return Err(error.into());
+            }
             Ok(Backup::SetAside)
         }
     }

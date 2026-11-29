@@ -171,7 +171,7 @@ impl LibrelogMcpServer {
 
     #[tool(
         title = "Get meeting",
-        description = "Get one Librelog meeting with its canonical note, summaries, participants, and action items. Use get_meeting_transcript separately for transcript words.",
+        description = "Get one Librelog meeting with its canonical note, summaries, participants, action items, and chapters (topics with a start offset in milliseconds). Use get_meeting_transcript separately for transcript words.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<access::LocalMeeting>(),
         annotations(
             read_only_hint = true,

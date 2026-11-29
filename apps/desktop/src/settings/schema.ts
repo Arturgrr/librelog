@@ -67,6 +67,18 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "sounds"],
     default: true as boolean,
   },
+  // A `SoundSet` of the sfx plugin; see `normalizeSoundSet`.
+  dictation_sound_set: {
+    type: "string",
+    path: ["dictation", "sound_set"],
+    default: "librelog" as string,
+  },
+  // Percent of each sound's own level.
+  dictation_sound_volume: {
+    type: "number",
+    path: ["dictation", "sound_volume"],
+    default: 100 as number,
+  },
   dictation_paste_last_enabled: {
     type: "boolean",
     path: ["dictation", "paste_last_enabled"],
@@ -97,10 +109,35 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "preset_active"],
     default: "" as string,
   },
+  dictation_preset_keyboard_switch: {
+    type: "boolean",
+    path: ["dictation", "preset_keyboard_switch"],
+    default: false as boolean,
+  },
+  // JSON `{ [keyboard layout id]: preset id }`.
+  dictation_preset_keyboard_layouts: {
+    type: "string",
+    path: ["dictation", "preset_keyboard_layouts"],
+    default: "{}" as string,
+  },
   dictation_keep_on_clipboard: {
     type: "boolean",
     path: ["dictation", "keep_on_clipboard"],
     default: false as boolean,
+  },
+  // "paste" | "copy": "copy" leaves each dictation on the clipboard instead
+  // of inserting it.
+  dictation_output_mode: {
+    type: "string",
+    path: ["dictation", "output_mode"],
+    default: "paste" as string,
+  },
+  // Brings the app a dictation started in back to the front before inserting
+  // when another app came forward meanwhile; it changes nothing otherwise.
+  dictation_return_to_app: {
+    type: "boolean",
+    path: ["dictation", "return_to_app"],
+    default: true as boolean,
   },
   dictation_audio_behavior: {
     type: "string",
@@ -116,6 +153,13 @@ export const SETTING_DEFINITIONS = {
   dictation_audio_pause_browser: {
     type: "boolean",
     path: ["dictation", "audio_pause_browser"],
+    default: false as boolean,
+  },
+  // Off by default, as before it existed: some outputs can't be told apart,
+  // and one taken for headphones would leave other audio playing.
+  dictation_audio_speakers_only: {
+    type: "boolean",
+    path: ["dictation", "audio_speakers_only"],
     default: false as boolean,
   },
   // "top" | "bottom" | "hidden" | "notch" (macOS); see
@@ -164,6 +208,26 @@ export const SETTING_DEFINITIONS = {
     type: "number",
     path: ["dictation", "cleanup_deadline_seconds"],
     default: 6 as number,
+  },
+  // A spoken phrase ("rewrite this", "reescreva isto") makes the words after it
+  // an instruction the AI model applies to the words before it.
+  dictation_voice_prompt: {
+    type: "boolean",
+    path: ["dictation", "voice_prompt"],
+    default: false as boolean,
+  },
+  // Empty uses the phrases of the languages dictated in.
+  dictation_voice_prompt_phrase: {
+    type: "string",
+    path: ["dictation", "voice_prompt_phrase"],
+    default: "" as string,
+  },
+  // "literal" | "polished" | "casual" | "notes", applied without a model; see
+  // `dictationStyle`.
+  dictation_style: {
+    type: "string",
+    path: ["dictation", "style"],
+    default: "literal" as string,
   },
   // A dictation over selected text is an instruction to edit it.
   dictation_voice_edit: {
@@ -476,6 +540,12 @@ export const SETTING_DEFINITIONS = {
     default: "system" as string,
     synced: true,
   },
+  // Per device: a comfortable size depends on the display.
+  zoom_factor: {
+    type: "number",
+    path: ["general", "zoom_factor"],
+    default: 1 as number,
+  },
   app_icon: {
     type: "string",
     path: ["general", "app_icon"],
@@ -590,6 +660,13 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "capture_shared_screens"],
     default: false as boolean,
   },
+  // Off by default: each pass is another call to the selected model about
+  // every three minutes of meeting, billed to BYOK keys.
+  meeting_live_chapters: {
+    type: "boolean",
+    path: ["general", "live_chapters"],
+    default: false as boolean,
+  },
   ai_language: {
     type: "string",
     path: ["language", "ai_language"],
@@ -608,6 +685,14 @@ export const SETTING_DEFINITIONS = {
   personalization_dictionary_terms: {
     type: "string",
     path: ["personalization", "dictionary_terms"],
+    default: "[]" as string,
+  },
+  // JSON `[{ term, soundsLike }]`: how speech-to-text tends to mishear a
+  // Dictionary term. Kept apart from the terms, which older builds read as a
+  // list of strings, so going back to one keeps the terms.
+  personalization_dictionary_sounds_like: {
+    type: "string",
+    path: ["personalization", "dictionary_sounds_like"],
     default: "[]" as string,
   },
   // JSON `[{ from, to }]`: a phrase said in dictation and what is typed instead.

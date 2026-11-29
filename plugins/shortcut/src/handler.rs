@@ -67,16 +67,22 @@ mod macos {
                 return Ok(());
             }
             let (sources, triggers): (Vec<_>, Vec<_>) = triggers.into_iter().unzip();
+            let asker = app.clone();
             *listener = Some(
-                sm::Listener::start(&triggers, active, move |index, out| {
-                    let event = match out {
-                        sm::Output::StartRecording => ShortcutEvent::Pressed,
-                        sm::Output::StopRecording => ShortcutEvent::Released,
-                        sm::Output::Cancel => ShortcutEvent::Cancelled,
-                        sm::Output::Discard => ShortcutEvent::Discarded,
-                    };
-                    crate::press::emit(&app, sources[index], event);
-                })
+                sm::Listener::start(
+                    &triggers,
+                    active,
+                    move || crate::cancel_confirm::pressed(&asker),
+                    move |index, out| {
+                        let event = match out {
+                            sm::Output::StartRecording => ShortcutEvent::Pressed,
+                            sm::Output::StopRecording => ShortcutEvent::Released,
+                            sm::Output::Cancel => ShortcutEvent::Cancelled,
+                            sm::Output::Discard => ShortcutEvent::Discarded,
+                        };
+                        crate::press::emit(&app, sources[index], event);
+                    },
+                )
                 .map_err(|e| Error::TapStart(e.to_string()))?,
             );
             Ok(())

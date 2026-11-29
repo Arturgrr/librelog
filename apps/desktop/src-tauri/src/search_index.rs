@@ -550,6 +550,7 @@ async fn index_document_count(app: &AppHandle) -> Result<usize, tauri_plugin_tan
             filters: SearchFilters::default(),
             limit: 1,
             options: SearchOptions::default(),
+            aliases: Vec::new(),
         })
         .await?;
     Ok(result.count)

@@ -15,12 +15,22 @@ pub enum HudEvent {
     Processing,
     /// The text arrived; the HUD clears and folds away.
     Completed,
+    /// The text went to the clipboard rather than into a field: done, with `label` shown beside
+    /// the HUD for a moment.
+    Copied {
+        label: String,
+    },
     Failed,
     Cancelled,
     /// The live preview's words so far, shown beside the HUD while recording.
     Preview {
         stable: String,
         tentative: String,
+    },
+    /// A notice in the live text's place while recording, for a few
+    /// seconds: a long dictation's first cancel asking for a second.
+    Notice {
+        text: String,
     },
 }
 

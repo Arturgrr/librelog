@@ -11,6 +11,7 @@ import { TranscriptListeningState } from "./screens/listening";
 import { useTranscriptScreen } from "./state";
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
+import { TranscriptChapters } from "~/session/chapters/chapter-list";
 import { useIncompleteCapture } from "~/stt/capture-result";
 import { useListener } from "~/stt/contexts";
 import { useUploadFile } from "~/stt/useUploadFile";
@@ -123,6 +124,12 @@ function TranscriptContent({
           onRetranscribe={regenerateTranscript}
           onUploadAudio={uploadAudio}
           onUploadTranscript={uploadTranscript}
+        />
+      )}
+      {screen.kind === "ready" && (
+        <TranscriptChapters
+          sessionId={sessionId}
+          recording={screen.currentActive}
         />
       )}
       {screen.kind === "ready" && (

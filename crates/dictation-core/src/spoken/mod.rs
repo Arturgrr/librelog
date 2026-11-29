@@ -26,7 +26,7 @@ pub struct SpokenRules {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Language {
+pub(crate) enum Language {
     English,
     Portuguese,
 }
@@ -51,19 +51,29 @@ impl Language {
     }
 }
 
+/// The languages of `tags` that have tables, each once.
+pub(crate) fn known_languages(tags: &[String]) -> Vec<Language> {
+    let mut found = Vec::new();
+    for language in tags.iter().filter_map(|tag| Language::from_tag(tag)) {
+        if !found.contains(&language) {
+            found.push(language);
+        }
+    }
+    found
+}
+
+/// `text` without the hesitations of the languages in `tags`, as "Remove hesitations" drops them.
+pub(crate) fn remove_fillers(text: &str, tags: &[String]) -> String {
+    let languages = known_languages(tags);
+    if languages.is_empty() {
+        return text.to_owned();
+    }
+    fillers::apply(text, &languages)
+}
+
 impl SpokenRules {
     fn languages(&self) -> Vec<Language> {
-        let mut found = Vec::new();
-        for language in self
-            .languages
-            .iter()
-            .filter_map(|tag| Language::from_tag(tag))
-        {
-            if !found.contains(&language) {
-                found.push(language);
-            }
-        }
-        found
+        known_languages(&self.languages)
     }
 
     /// Whether the text may now hold line breaks, quotes or symbols the speaker asked for.

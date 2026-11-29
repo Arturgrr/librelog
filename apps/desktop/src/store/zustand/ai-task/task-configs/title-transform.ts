@@ -3,7 +3,7 @@ import type { TaskArgsMap, TaskArgsMapTransformed, TaskConfig } from ".";
 import { resolveSummaryLanguage } from "~/services/enhancer/summary-language";
 import { loadSessionContentSnapshot } from "~/session/content-queries";
 import type { SettingValues } from "~/settings/schema";
-import { parseDictionaryTermsJson } from "~/stt/keywords";
+import { parseDictionaryEntries } from "~/stt/keywords";
 
 export const titleTransform: Pick<TaskConfig<"title">, "transformArgs"> = {
   transformArgs,
@@ -31,8 +31,9 @@ async function transformArgs(
   return {
     language,
     enhancedNote,
-    dictionaryTerms: parseDictionaryTermsJson(
+    dictionaryTerms: parseDictionaryEntries(
       settingsValues.personalization_dictionary_terms,
+      settingsValues.personalization_dictionary_sounds_like,
     ),
   };
 }

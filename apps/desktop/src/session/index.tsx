@@ -32,6 +32,7 @@ import { revealLockedNote } from "~/lock/notes";
 import { NoteLockScreen } from "~/lock/screen";
 import { useAppLock } from "~/lock/store";
 import { useSession } from "~/session/queries";
+import { openStandaloneNoteWindow } from "~/session/window";
 import { type Tab, useTabs } from "~/store/zustand/tabs";
 import { useListener } from "~/stt/contexts";
 import { SessionAutoStart } from "~/stt/session-auto-start";
@@ -234,6 +235,17 @@ function TabContentNoteInner({
       preventDefault: true,
     },
     [handleTranscriptEditModeChange],
+  );
+  useHotkeys(
+    "mod+shift+o",
+    () => void openStandaloneNoteWindow(sessionId),
+    {
+      enabled: tab.active && !standaloneWindow && !lockOverlay,
+      enableOnContentEditable: true,
+      enableOnFormTags: true,
+      preventDefault: true,
+    },
+    [sessionId],
   );
   return (
     <>

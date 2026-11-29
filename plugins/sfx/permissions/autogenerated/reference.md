@@ -7,6 +7,8 @@ Default permissions for the plugin
 - `allow-play`
 - `allow-stop`
 - `allow-set-volume`
+- `allow-play-cue`
+- `allow-preview-set`
 
 ## Permission Table
 
@@ -39,6 +41,58 @@ Enables the play command without any pre-configured scope.
 <td>
 
 Denies the play command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:allow-play-cue`
+
+</td>
+<td>
+
+Enables the play_cue command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:deny-play-cue`
+
+</td>
+<td>
+
+Denies the play_cue command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:allow-preview-set`
+
+</td>
+<td>
+
+Enables the preview_set command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:deny-preview-set`
+
+</td>
+<td>
+
+Denies the preview_set command without any pre-configured scope.
 
 </td>
 </tr>

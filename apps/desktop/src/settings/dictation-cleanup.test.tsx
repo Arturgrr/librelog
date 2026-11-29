@@ -20,6 +20,7 @@ vi.mock("~/ai/hooks/useLLMConnection", () => ({
 }));
 vi.mock("~/shared/config", () => ({
   useConfigValue: (key: string) => mocks.settings[key],
+  useDictionaryEntries: () => [],
 }));
 vi.mock("~/settings/queries", () => ({
   useSetSettingValue: () => vi.fn(),

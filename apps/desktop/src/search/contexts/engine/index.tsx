@@ -1,10 +1,13 @@
-import { createContext, useCallback, useContext } from "react";
+import { createContext, useCallback, useContext, useMemo } from "react";
 
 import { commands as tantivy } from "@anlg/plugin-tantivy";
 
 import { buildTantivyFilters } from "./filters";
 import type { SearchEntityType, SearchFilters, SearchHit } from "./types";
 import { normalizeQuery } from "./utils";
+
+import { useDictionaryEntries } from "~/shared/config";
+import { dictionarySearchAliases } from "~/stt/keywords";
 
 export type { SearchFilters, SearchHit } from "./types";
 
@@ -20,6 +23,9 @@ export function SearchEngineProvider({
 }: {
   children: React.ReactNode;
 }) {
+  // A Dictionary term also finds the spellings transcripts mishear it as.
+  const entries = useDictionaryEntries();
+  const aliases = useMemo(() => dictionarySearchAliases(entries), [entries]);
   const search = useCallback(
     async (
       query: string,
@@ -32,6 +38,7 @@ export function SearchEngineProvider({
         const result = await tantivy.search({
           query: normalizedQuery,
           filters: tantivyFilters,
+          aliases,
         });
 
         if (result.status === "error") {
@@ -55,7 +62,7 @@ export function SearchEngineProvider({
         return [];
       }
     },
-    [],
+    [aliases],
   );
 
   const value = {

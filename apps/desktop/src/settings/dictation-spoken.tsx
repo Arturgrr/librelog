@@ -1,7 +1,20 @@
-import { Trans } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@anlg/ui/components/ui/select";
+
+import { DICTATION_STYLES, dictationStyle } from "~/dictation/refine";
 import { useSetSettingValue } from "~/settings/queries";
-import { SettingSwitchRow } from "~/settings/setting-row";
+import {
+  SETTING_CONTROL_CLASS,
+  SettingRow,
+  SettingSwitchRow,
+} from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
 
 /**
@@ -65,6 +78,51 @@ export function DictationSpokenSettings() {
         checked={symbols}
         onChange={setSymbols}
       />
+      <DictationStyleSetting />
     </div>
+  );
+}
+
+function DictationStyleSetting() {
+  const { t } = useLingui();
+  const style = dictationStyle(useConfigValue("dictation_style"));
+  const setStyle = useSetSettingValue("dictation_style");
+  const labels = {
+    literal: t`Literal`,
+    polished: t`Polished`,
+    casual: t`Casual`,
+    notes: t`Notes`,
+  };
+
+  return (
+    <SettingRow
+      title={<Trans>Writing style</Trans>}
+      description={
+        <Trans>
+          How each dictation is written, after any AI cleanup or rewrite.
+          Literal keeps your words as they are. Polished capitalizes sentences,
+          ends them with a period and writes out "gonna" or "pra". Casual starts
+          sentences in lowercase and drops the last period of a short message.
+          Notes writes short lines, and a list when you say several sentences.
+          Polished, Casual and Notes also drop hesitations. Rules for English or
+          Portuguese apply only when you dictate in just one of them.
+        </Trans>
+      }
+    >
+      {(labelProps) => (
+        <Select value={style} onValueChange={setStyle}>
+          <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {DICTATION_STYLES.map((option) => (
+              <SelectItem key={option} value={option}>
+                {labels[option]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </SettingRow>
   );
 }

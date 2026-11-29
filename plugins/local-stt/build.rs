@@ -12,6 +12,8 @@ const COMMANDS: &[&str] = &[
     "list_supported_models",
     "list_supported_languages",
     "inspect_custom_model_path",
+    "find_cached_models",
+    "use_cached_model",
     "start_server_for_path",
     "list_stt_devices",
     "forget_stt_gpu_failures",

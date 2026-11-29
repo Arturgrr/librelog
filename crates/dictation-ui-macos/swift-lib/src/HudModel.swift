@@ -7,15 +7,21 @@ enum HudEvent: Decodable, Equatable {
   case started(position: HudPosition)
   case processing
   case completed
+  /// The text went to the clipboard rather than into a field.
+  case copied(label: String)
   case failed
   case cancelled
   case preview(stable: String, tentative: String)
+  /// Shown in the live text's place for a few seconds while recording.
+  case notice(text: String)
 
   private enum CodingKeys: String, CodingKey {
     case type
     case position
+    case label
     case stable
     case tentative
+    case text
   }
 
   init(from decoder: Decoder) throws {
@@ -26,12 +32,14 @@ enum HudEvent: Decodable, Equatable {
       self = .started(position: position.flatMap { HudPosition(rawValue: $0) } ?? .top)
     case "processing": self = .processing
     case "completed": self = .completed
+    case "copied": self = .copied(label: try container.decode(String.self, forKey: .label))
     case "failed": self = .failed
     case "cancelled": self = .cancelled
     case "preview":
       self = .preview(
         stable: try container.decode(String.self, forKey: .stable),
         tentative: try container.decode(String.self, forKey: .tentative))
+    case "notice": self = .notice(text: try container.decode(String.self, forKey: .text))
     case let other:
       throw DecodingError.dataCorruptedError(
         forKey: .type, in: container, debugDescription: "unknown HUD event \(other)")
@@ -63,6 +71,8 @@ final class HudModel {
   private static let completedVisible: Double = 0.1
   /// The notch indicator holds its check mark longer: it is the whole cue.
   private static let earsCompletedVisible: Double = 0.7
+  /// Long enough to read the notice that the text was only copied.
+  private static let copiedVisible: Double = 1.2
   private static let failedVisible: Double = 0.6
   /// The ears open and fold with the scope's bounce.
   private static let earsSpring = HudSpringSpec(
@@ -75,6 +85,7 @@ final class HudModel {
   private var completionPending = false
   private var stage = HudStage.recording
   private var loudness = HudModel.silent
+  private var copied: String?
   private var stageSince: Double = 0
   private var earsOpen = HudSpring(at: 0)
   private var earsFade = HudSpring(at: 0)
@@ -93,9 +104,16 @@ final class HudModel {
   /// text shows.
   var recording: Bool { phase == .recording }
 
+  /// What shows in place of the live text once a dictation was only copied.
+  var notice: String? { shown ? copied : nil }
+
   func handle(_ event: HudEvent, now: Double, reduceMotion: Bool) {
     let wasActive = active
     active = true
+    switch event {
+    case .preview: break
+    default: copied = nil
+    }
     switch event {
     case .started:
       // Outside notch mode the HUD hides without waiting for the ears to
@@ -120,7 +138,11 @@ final class HudModel {
       phase = .transcribing
       phaseStarted = now
       completionPending = false
-    case .completed:
+    case .completed, .copied:
+      if case .copied(let label) = event {
+        copied = label
+        shown = true
+      }
       if phase != .transcribing {
         phase = .transcribing
         workingSince = now
@@ -134,7 +156,7 @@ final class HudModel {
       phase = .cancelled
       phaseStarted = now
       completionPending = false
-    case .preview:
+    case .preview, .notice:
       break
     }
   }
@@ -155,7 +177,9 @@ final class HudModel {
     let elapsed = now - phaseStarted
     let shownFor: Double? =
       switch phase {
-      case .completed: ears ? Self.earsCompletedVisible : Self.completedVisible
+      case .completed:
+        copied != nil
+          ? Self.copiedVisible : ears ? Self.earsCompletedVisible : Self.completedVisible
       case .cancelled: 0
       case .failed: Self.failedVisible
       case .hidden, .recording, .transcribing: nil

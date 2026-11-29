@@ -148,6 +148,30 @@ pub async fn get_session(
         .await
 }
 
+/// The session's chapters document, or an empty string when it has none. A
+/// database last migrated by a build without the column reads as none, since
+/// read-only callers such as the CLI never migrate it.
+pub async fn get_session_chapters_json(
+    pool: &SqlitePool,
+    session_id: &str,
+) -> Result<String, sqlx::Error> {
+    let has_column: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'chapters_json')",
+    )
+    .fetch_one(pool)
+    .await?;
+    if !has_column {
+        return Ok(String::new());
+    }
+    let chapters: Option<String> = sqlx::query_scalar(
+        "SELECT chapters_json FROM sessions WHERE id = ? AND deleted_at IS NULL LIMIT 1",
+    )
+    .bind(session_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(chapters.unwrap_or_default())
+}
+
 pub async fn list_session_documents(
     pool: &SqlitePool,
     session_id: &str,

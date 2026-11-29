@@ -14,20 +14,36 @@ pub struct Replacement {
     pub to: String,
 }
 
-struct Phrase<'a> {
+pub(crate) struct Phrase<'a> {
     words: Vec<Vec<char>>,
     // Korean, Japanese and Chinese attach particles straight to a word, so a phrase starting or
     // ending in those scripts still matches with more letters next to it.
     bounded_start: bool,
     bounded_end: bool,
-    to: &'a str,
+    /// What is typed in its place; `None` keeps the text as said.
+    to: Option<&'a str>,
+    /// Whether, said alone, it takes the period cleanup ended it with: only a saved replacement.
+    drops_period: bool,
 }
 
-/// `text` with each phrase said swapped for what the person saved, in any case and spacing.
-/// Longer phrases go first, and text put in is never replaced again. When the phrase is all that
-/// was said, the period cleanup ended it with goes too, so "Work mail." types just the address.
-pub fn apply_replacements(text: &str, replacements: &[Replacement]) -> String {
-    let mut phrases: Vec<Phrase> = replacements
+impl<'a> Phrase<'a> {
+    pub(crate) fn new(from: &str, to: Option<&'a str>, drops_period: bool) -> Self {
+        let from = from.trim();
+        Phrase {
+            words: from
+                .split_whitespace()
+                .map(|w| w.chars().collect())
+                .collect(),
+            bounded_start: !from.chars().next().is_some_and(is_unspaced),
+            bounded_end: !from.chars().last().is_some_and(is_unspaced),
+            to,
+            drops_period,
+        }
+    }
+}
+
+pub(crate) fn replacement_phrases(replacements: &[Replacement]) -> Vec<Phrase<'_>> {
+    replacements
         .iter()
         .take(MAX_REPLACEMENTS)
         .filter(|r| {
@@ -37,21 +53,30 @@ pub fn apply_replacements(text: &str, replacements: &[Replacement]) -> String {
                 && char_len(from) <= MAX_REPLACEMENT_FROM_LENGTH
                 && char_len(&r.to) <= MAX_REPLACEMENT_TO_LENGTH
         })
-        .map(|r| {
-            let from = r.from.trim();
-            Phrase {
-                words: from
-                    .split_whitespace()
-                    .map(|w| w.chars().collect())
-                    .collect(),
-                bounded_start: !from.chars().next().is_some_and(is_unspaced),
-                bounded_end: !from.chars().last().is_some_and(is_unspaced),
-                to: &r.to,
-            }
-        })
-        .collect();
+        .map(|r| Phrase::new(&r.from, Some(&r.to), true))
+        .collect()
+}
+
+/// `text` with each phrase said swapped for what the person saved, in any case and spacing.
+/// Longer phrases go first, and text put in is never replaced again. When the phrase is all that
+/// was said, the period cleanup ended it with goes too, so "Work mail." types just the address.
+pub fn apply_replacements(text: &str, replacements: &[Replacement]) -> String {
+    apply_phrases(text, replacement_phrases(replacements))
+}
+
+pub(crate) fn apply_phrases(text: &str, phrases: Vec<Phrase>) -> String {
+    substitute(text, phrases, str::to_owned).0
+}
+
+/// `text` with each phrase matched as [`apply_phrases`] does, written as `put` says for what is
+/// typed in its place; and whether a saved replacement was all that was said.
+pub(crate) fn substitute(
+    text: &str,
+    mut phrases: Vec<Phrase>,
+    mut put: impl FnMut(&str) -> String,
+) -> (String, bool) {
     if phrases.is_empty() {
-        return text.to_owned();
+        return (text.to_owned(), false);
     }
     // Stable, so equally long phrases keep the person's order.
     phrases.sort_by_key(|phrase| std::cmp::Reverse(phrase_len(phrase)));
@@ -62,9 +87,9 @@ pub fn apply_replacements(text: &str, replacements: &[Replacement]) -> String {
         .or_else(|| trimmed.strip_suffix('。'))
         .unwrap_or(trimmed);
     let unended_chars: Vec<char> = unended.chars().collect();
-    let alone = phrases
-        .iter()
-        .any(|phrase| match_at(&unended_chars, 0, phrase) == Some(unended_chars.len()));
+    let alone = phrases.iter().any(|phrase| {
+        phrase.drops_period && match_at(&unended_chars, 0, phrase) == Some(unended_chars.len())
+    });
     let chars: Vec<char> = if alone {
         unended_chars
     } else {
@@ -78,8 +103,12 @@ pub fn apply_replacements(text: &str, replacements: &[Replacement]) -> String {
             .iter()
             .find_map(|phrase| match_at(&chars, i, phrase).map(|end| (end, phrase.to)));
         match found {
-            Some((end, to)) if end > i => {
-                out.push_str(to);
+            Some((end, Some(to))) if end > i => {
+                out.push_str(&put(to));
+                i = end;
+            }
+            Some((end, None)) if end > i => {
+                out.push_str(&put(&chars[i..end].iter().collect::<String>()));
                 i = end;
             }
             _ => {
@@ -88,7 +117,7 @@ pub fn apply_replacements(text: &str, replacements: &[Replacement]) -> String {
             }
         }
     }
-    out
+    (out, alone)
 }
 
 fn phrase_len(phrase: &Phrase) -> usize {

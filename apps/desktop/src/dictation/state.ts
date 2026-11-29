@@ -4,6 +4,8 @@ import type { DictationPhase } from "./controller";
 
 export const useDictationStatus = create<{
   capturingShortcut: boolean;
+  /** Every Librelog shortcut is paused from the tray until resumed. */
+  shortcutsPaused: boolean;
   /** A capture's phase while one is in progress, else `transcribing` while jobs are pending. */
   phase: DictationPhase;
   /** A capture is starting or recording. */
@@ -18,6 +20,7 @@ export const useDictationStatus = create<{
   cancel: (() => void) | null;
 }>(() => ({
   capturingShortcut: false,
+  shortcutsPaused: false,
   phase: "idle",
   capturing: false,
   pending: 0,
@@ -27,3 +30,14 @@ export const useDictationStatus = create<{
   retry: 0,
   cancel: null,
 }));
+
+/**
+ * The global shortcuts are released while Settings records one, and while
+ * they are paused, so the keys reach other apps.
+ */
+export function shortcutsReleased(state: {
+  capturingShortcut: boolean;
+  shortcutsPaused: boolean;
+}) {
+  return state.capturingShortcut || state.shortcutsPaused;
+}

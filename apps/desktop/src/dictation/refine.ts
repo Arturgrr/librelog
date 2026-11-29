@@ -3,10 +3,15 @@ import type { LanguageModel } from "ai";
 
 import type {
   DictationField,
+  DictationStyle,
   RefineOutcome,
+  RefineReason,
   Replacement,
   SpokenRules,
+  VocabularyEntry,
 } from "@anlg/plugin-dictation";
+
+import { NothingHeard } from "./controller";
 
 import { refineDictation } from "~/ai/dictation-refine";
 import { useConfigValue } from "~/shared/config";
@@ -19,6 +24,14 @@ export const MAX_CLEANUP_INSTRUCTIONS = 4_000;
 
 /** The deadlines offered for cleanup, in seconds; 6 is the one it always had. */
 export const CLEANUP_DEADLINES = [3, 6, 10, 20] as const;
+
+/** Literal first: it writes a dictation as dictation always did. */
+export const DICTATION_STYLES = [
+  "literal",
+  "polished",
+  "casual",
+  "notes",
+] as const satisfies readonly DictationStyle[];
 
 /**
  * The spoken commands the person turned on, with the languages they dictate
@@ -38,17 +51,65 @@ export function useSpokenRules(presetLanguage?: string): SpokenRules {
   };
 }
 
-/** The person's own instructions and how long cleanup waits for the model. */
+/**
+ * The person's own instructions, how long cleanup and rewrites wait for the
+ * model, Rewrite by voice with its phrase, and the dictation style.
+ */
 export function useCleanupPreferences(): {
   instructions: string;
   deadlineMs: number;
+  voicePrompt: boolean;
+  voicePromptPhrase: string;
+  style: DictationStyle;
 } {
   const instructions = useConfigValue("dictation_cleanup_instructions");
   const seconds = useConfigValue("dictation_cleanup_deadline_seconds");
+  const voicePrompt = useConfigValue("dictation_voice_prompt");
+  const voicePromptPhrase = useConfigValue("dictation_voice_prompt_phrase");
+  const style = useConfigValue("dictation_style");
   return {
     instructions: instructions || "",
     deadlineMs: cleanupDeadlineSeconds(seconds) * 1_000,
+    voicePrompt,
+    voicePromptPhrase: voicePromptPhrase || "",
+    style: dictationStyle(style),
   };
+}
+
+/** One of {@link DICTATION_STYLES}: anything else stored reads as Literal. */
+export function dictationStyle(stored: unknown): DictationStyle {
+  return DICTATION_STYLES.find((style) => style === stored) ?? "literal";
+}
+
+/**
+ * Why a phrase can't start a rewrite by voice, or null when it can: at least
+ * two words and six letters, as dictation-core requires before it uses one.
+ * Empty keeps the phrases of the languages you dictate in.
+ */
+export function voicePromptPhraseProblem(phrase: string): string | null {
+  const words = phrase
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}'’-]+/u)
+    .map((word) => word.replace(/['’-]/gu, ""))
+    .filter(Boolean);
+  if (!phrase.trim()) return null;
+  if (words.length < 2) return t`Use at least two words.`;
+  if ((words.join("").match(/\p{L}/gu)?.length ?? 0) < 6) {
+    return t`Use at least six letters.`;
+  }
+  return null;
+}
+
+/** Why a rewrite by voice typed the words before its phrase instead. */
+export function rewriteFailedNotice(reason: RefineReason) {
+  switch (reason) {
+    case "noModel":
+      return t`No AI model is available to rewrite this dictation, so the words before your rewrite phrase were typed.`;
+    case "timedOut":
+      return t`Your AI model didn't rewrite this dictation in time, so the words before your rewrite phrase were typed.`;
+    default:
+      return t`Your AI model couldn't rewrite this dictation, so the words before your rewrite phrase were typed.`;
+  }
 }
 
 /** One of {@link CLEANUP_DEADLINES}: anything else stored reads as the default. */
@@ -62,10 +123,16 @@ export type RefineOptions = {
   voiceEdit: boolean;
   context: boolean;
   replacements: Replacement[];
+  /** Dictionary terms with the spellings they are misheard as. */
+  vocabulary: VocabularyEntry[];
   spoken: SpokenRules;
   /** Empty for none: only the built-in rules apply. */
   instructions: string;
   deadlineMs: number;
+  voicePrompt: boolean;
+  /** Empty for the phrases of the dictated languages. */
+  voicePromptPhrase: string;
+  style: DictationStyle;
 };
 
 /**
@@ -125,29 +192,49 @@ export function refineOutcome({
       modelReady: model !== null,
       terms,
       replacements: options.replacements,
+      vocabulary: options.vocabulary,
       instructions: options.instructions.trim() || null,
       before: null,
       context: options.context ? (field?.context ?? null) : null,
       spoken: options.spoken,
       deadlineMs: options.deadlineMs,
+      voicePrompt: options.voicePrompt
+        ? {
+            phrase: options.voicePromptPhrase.trim() || null,
+            languages: options.spoken.languages,
+          }
+        : null,
+      style: { style: options.style, languages: options.spoken.languages },
     },
   });
 }
 
 /**
  * What to type for a transcript: the words with the spoken commands the person
- * turned on and their replacements, cleaned up by their model when they asked
- * for it, or a voice edit of the selected text. Throws when nothing should be
- * typed.
+ * turned on and their replacements, cleaned up or rewritten by their model when
+ * they asked for it, in their style, or a voice edit of the selected text.
+ * `notice` says why a spoken rewrite typed the words before its phrase instead.
+ * Throws when nothing should be typed.
  */
 export async function refineTranscript(
   args: RefineArgs,
-): Promise<{ text: string; edit: boolean }> {
+): Promise<{ text: string; edit: boolean; notice?: string }> {
   const outcome = await refineOutcome(args);
   switch (outcome.type) {
     case "cleaned":
     case "raw":
+    case "rewritten":
       return { text: outcome.text, edit: false };
+    case "rewriteFailed":
+      return {
+        text: outcome.text,
+        edit: false,
+        notice: rewriteFailedNotice(outcome.reason),
+      };
+    case "nothingToRewrite":
+      throw new Error(
+        t`You only said your rewrite phrase, so there was nothing to rewrite and nothing was typed.`,
+      );
     case "edited":
       return { text: outcome.text, edit: true };
     case "editFailed":
@@ -155,7 +242,7 @@ export async function refineTranscript(
         t`Could not edit the selected text with your AI model. It was left unchanged.`,
       );
     case "empty":
-      throw new Error(t`No speech detected. Please try again.`);
+      throw new NothingHeard();
     case "cancelled":
       args.signal.throwIfAborted();
       throw new Error(t`Dictation cancelled.`);

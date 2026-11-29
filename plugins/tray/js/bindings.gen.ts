@@ -195,6 +195,8 @@ export type TrayLabels = {
    */
   captureArea?: string;
   recordScreen?: string;
+  pauseShortcuts?: string;
+  resumeShortcuts?: string;
   settings: string;
   checkForUpdates: string;
   downloadingUpdate: string;
@@ -227,6 +229,9 @@ export type TrayLabels = {
   paste: string;
   selectAll: string;
   fullscreen: string;
+  zoomIn: string;
+  zoomOut: string;
+  actualSize: string;
   minimize: string;
   zoom: string;
   /**

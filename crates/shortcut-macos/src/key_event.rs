@@ -15,6 +15,8 @@ pub struct KeyEvent {
     pub key: Option<u16>,
     pub modifiers: Modifiers,
     pub modifier_change: Option<ModifierChange>,
+    /// A key held down long enough to repeat sends this again.
+    pub repeat: bool,
 }
 
 impl KeyEvent {
@@ -23,6 +25,7 @@ impl KeyEvent {
             key,
             modifiers,
             modifier_change: None,
+            repeat: false,
         }
     }
 
@@ -32,6 +35,11 @@ impl KeyEvent {
 
     pub const fn with_modifier_change(mut self, change: ModifierChange) -> Self {
         self.modifier_change = Some(change);
+        self
+    }
+
+    pub const fn with_repeat(mut self, repeat: bool) -> Self {
+        self.repeat = repeat;
         self
     }
 

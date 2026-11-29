@@ -12,10 +12,12 @@ describe("recordingEnvironmentConfig", () => {
         behavior: "duck",
         duckVolume: 35,
         pauseBrowser: true,
+        speakersOnly: true,
       }),
     ).toEqual({
       behavior: { type: "duck", volume: 0.35 },
       preventSleep: true,
+      speakersOnly: true,
     });
     expect(
       recordingEnvironmentConfig({

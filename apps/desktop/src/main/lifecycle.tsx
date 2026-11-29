@@ -13,9 +13,11 @@ import { DictationLifecycle } from "~/dictation/lifecycle";
 import { PasteLastLifecycle } from "~/dictation/paste-last";
 import { DictationPresetLifecycle } from "~/dictation/preset-switch";
 import { RecentDictationsTray } from "~/dictation/recent-tray";
+import { ShortcutPauseSync } from "~/dictation/shortcut-pause";
 import { takePendingWelcomeSession } from "~/onboarding/welcome-note";
 import { useSearchEngine } from "~/search/contexts/engine";
 import { initEnhancerService } from "~/services/enhancer";
+import { LiveChaptersLifecycle } from "~/session/chapters/lifecycle";
 import { useConfigValue } from "~/shared/config";
 import { useDesktopTabLifecycle } from "~/shared/desktop-tab-lifecycle";
 import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
@@ -53,6 +55,7 @@ export function ClassicMainServices() {
       <BatchTranscriptionRecovery />
       <RecordingImportWorker />
       <MainListenerControlBridge />
+      <ShortcutPauseSync />
       <DictationLifecycle />
       <PasteLastLifecycle />
       <DictationPresetLifecycle />
@@ -63,6 +66,7 @@ export function ClassicMainServices() {
       <CaptureLifecycle />
       <ToolRegistration />
       <EnhancerInit />
+      <LiveChaptersLifecycle />
     </>
   );
 }

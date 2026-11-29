@@ -17,16 +17,21 @@ impl Listener {
     /// Watches every trigger with one event tap and reports outputs by the
     /// trigger's index. While `active` is set, one press of a double-tap key
     /// is enough. Only modifier-only hotkeys that fire are kept from the
-    /// focused app.
-    pub fn start<F>(
+    /// focused app. Escape pressed while a hotkey records cancels only when
+    /// `cancels` says so ([`TriggerSet::set_cancel_gate`]).
+    pub fn start<C, F>(
         triggers: &[Trigger],
         active: Arc<AtomicBool>,
+        cancels: C,
         callback: F,
     ) -> Result<Self, TapError>
     where
+        C: Fn() -> bool + Send + 'static,
         F: Fn(usize, Output) + Send + Sync + 'static,
     {
-        let set = Mutex::new(TriggerSet::new(triggers));
+        let mut set = TriggerSet::new(triggers);
+        set.set_cancel_gate(cancels);
+        let set = Mutex::new(set);
         let tap = EventTap::start_filtered(move |event| {
             let (outputs, consume) = set
                 .lock()

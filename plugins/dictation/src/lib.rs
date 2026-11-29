@@ -6,12 +6,15 @@ mod ext;
 mod handler;
 mod history;
 mod insertion;
+mod keyboard_layout;
 #[cfg(target_os = "linux")]
 mod kwin;
 mod level;
 mod microphone;
 mod preview;
 mod recorder;
+mod return_to_app;
+mod speech;
 mod tail;
 mod target_app;
 mod warm;
@@ -19,6 +22,9 @@ mod warm;
 pub use error::*;
 pub use events::*;
 pub use ext::*;
+pub use keyboard_layout::{
+    KeyboardLayout, KeyboardLayoutEvent, KeyboardLayoutSupport, KeyboardLayouts,
+};
 
 use handler::Handler;
 use recorder::Recorder;
@@ -36,6 +42,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::stop_recording::<tauri::Wry>,
             commands::cancel_recording::<tauri::Wry>,
             commands::discard_recording::<tauri::Wry>,
+            commands::skip_long_pauses::<tauri::Wry>,
             commands::set_warm_microphone::<tauri::Wry>,
             commands::dictation_microphone::<tauri::Wry>,
             commands::start_input_level::<tauri::Wry>,
@@ -43,6 +50,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::check_insertion,
             commands::insert_text,
             commands::insert_dictation,
+            commands::dictation_return_target,
             commands::read_dictation_field,
             commands::frontmost_app,
             commands::keep_history_audio::<tauri::Wry>,
@@ -53,6 +61,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::apply_dictation_replacements,
             commands::fit_dictation_text,
             commands::join_dictation_transcript,
+            commands::drop_dictation_ghost_text,
             commands::prepare_dictation_refinement,
             commands::resolve_dictation_refinement,
             commands::decide_dictation_context,
@@ -62,7 +71,10 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::record_dictation_terms,
             commands::suggest_dictation_terms,
             commands::kept_dictation_text,
+            keyboard_layout::keyboard_layouts::<tauri::Wry>,
+            keyboard_layout::watch_keyboard_layout::<tauri::Wry>,
         ])
+        .events(tauri_specta::collect_events![KeyboardLayoutEvent])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
 
@@ -72,7 +84,9 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri::plugin::Builder::new(PLUGIN_NAME)
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app, _api| {
+            specta_builder.mount_events(app);
             app.manage(Handler::new(app.clone()));
+            app.manage(keyboard_layout::Watching::default());
             app.manage(Recorder::new());
             match app.path().app_data_dir() {
                 Ok(directory) => {

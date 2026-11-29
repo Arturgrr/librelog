@@ -204,6 +204,28 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
             ],
             "type": "object"
           },
+          "MeetingChapter": {
+            "description": "One topic of a meeting, from `start_ms` (on the meeting's transcript\ntimeline) to the next chapter's start.",
+            "properties": {
+              "start_ms": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "summary",
+              "start_ms"
+            ],
+            "type": "object"
+          },
           "Participant": {
             "properties": {
               "display_name": {
@@ -320,6 +342,14 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
           "action_items": {
             "items": {
               "$ref": "#/$defs/ActionItem"
+            },
+            "type": "array"
+          },
+          "chapters": {
+            "default": [],
+            "description": "Topics found while the meeting recorded, in meeting order.",
+            "items": {
+              "$ref": "#/$defs/MeetingChapter"
             },
             "type": "array"
           },
@@ -537,7 +567,7 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Get one Librelog meeting with its canonical note, summaries, participants, and action items. Use get_meeting_transcript separately for transcript words.",
+      "description": "Get one Librelog meeting with its canonical note, summaries, participants, action items, and chapters (topics with a start offset in milliseconds). Use get_meeting_transcript separately for transcript words.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
@@ -627,6 +657,28 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
             ],
             "type": "object"
           },
+          "MeetingChapter": {
+            "description": "One topic of a meeting, from `start_ms` (on the meeting's transcript\ntimeline) to the next chapter's start.",
+            "properties": {
+              "start_ms": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "summary": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "summary",
+              "start_ms"
+            ],
+            "type": "object"
+          },
           "Participant": {
             "properties": {
               "display_name": {
@@ -698,6 +750,14 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
           "action_items": {
             "items": {
               "$ref": "#/$defs/ActionItem"
+            },
+            "type": "array"
+          },
+          "chapters": {
+            "default": [],
+            "description": "Topics found while the meeting recorded, in meeting order.",
+            "items": {
+              "$ref": "#/$defs/MeetingChapter"
             },
             "type": "array"
           },

@@ -85,12 +85,12 @@ const CATALOG_LANGUAGE_ALIASES = new Map([
   ["fil", "tl"],
 ]);
 
-function catalogLanguageCode(language: string) {
+export function catalogLanguageCode(language: string) {
   const code = language.split(/[-_]/)[0]?.toLowerCase() ?? "";
   return CATALOG_LANGUAGE_ALIASES.get(code) ?? code;
 }
 
-function modelCoversLanguages(
+export function modelCoversLanguages(
   modelLanguages: readonly string[],
   languages: readonly string[],
 ) {

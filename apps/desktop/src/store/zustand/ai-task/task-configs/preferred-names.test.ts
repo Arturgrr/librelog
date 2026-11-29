@@ -11,12 +11,12 @@ describe("preferred names guidance", () => {
     expect(appendPreferredNamesGuidance("Base prompt", [])).toBe("Base prompt");
   });
 
-  it("appends preferred names after the rendered prompt", () => {
+  it("appends preferred names with their misheard spellings after the rendered prompt", () => {
     expect(
       appendPreferredNamesGuidance("Base prompt", [
-        "Librelog",
-        "Char",
-        "librelog",
+        { term: "Librelog", soundsLike: [] },
+        { term: "Arturgrr", soundsLike: ["arthur gr", "artur"] },
+        { term: "librelog", soundsLike: [] },
       ]),
     ).toBe(
       `Base prompt
@@ -25,7 +25,7 @@ describe("preferred names guidance", () => {
 
 Use these names and terms exactly when they appear, even if the transcript or notes spell them differently:
 - Librelog
-- Char`,
+- Arturgrr (may be transcribed as arthur gr, artur)`,
     );
   });
 });

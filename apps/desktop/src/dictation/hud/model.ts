@@ -20,6 +20,8 @@ const PROCESSING_MINIMUM = 0.2;
  * wipe, so the collapse and the wipe end together.
  */
 const COMPLETED_VISIBLE = 0.1;
+/** Long enough to read the notice that the text was only copied. */
+const COPIED_VISIBLE = 1.2;
 const FAILED_VISIBLE = 0.6;
 
 type Phase =
@@ -38,6 +40,8 @@ export class HudModel {
   private completionPending = false;
   private stage: Stage = "recording";
   private loudness = SILENT;
+  private copied: string | null = null;
+  private visible = false;
   /** Since an event, until a step finds everything settled out of sight. */
   active = false;
 
@@ -46,8 +50,14 @@ export class HudModel {
     return this.phase === "recording";
   }
 
+  /** What shows in place of the live text once a dictation was only copied. */
+  get notice() {
+    return this.visible ? this.copied : null;
+  }
+
   handle(event: HudEvent, now: number, reduceMotion: boolean) {
     this.active = true;
+    if (event.type !== "preview") this.copied = null;
     switch (event.type) {
       case "started":
         this.phase = "recording";
@@ -63,7 +73,12 @@ export class HudModel {
         this.phaseStarted = now;
         this.completionPending = false;
         break;
+      case "copied":
       case "completed":
+        if (event.type === "copied") {
+          this.copied = event.label;
+          this.visible = true;
+        }
         if (this.phase !== "transcribing") {
           this.phase = "transcribing";
           this.workingSince = now;
@@ -77,6 +92,7 @@ export class HudModel {
         this.completionPending = false;
         break;
       case "preview":
+      case "notice":
         break;
     }
   }
@@ -101,7 +117,9 @@ export class HudModel {
     }
     const shownFor =
       this.phase === "completed"
-        ? COMPLETED_VISIBLE
+        ? this.copied
+          ? COPIED_VISIBLE
+          : COMPLETED_VISIBLE
         : this.phase === "cancelled"
           ? 0
           : this.phase === "failed"
@@ -109,6 +127,7 @@ export class HudModel {
             : null;
     const finished = shownFor !== null && now - this.phaseStarted >= shownFor;
     const visible = this.phase !== "hidden" && !finished;
+    this.visible = visible;
     if (this.phase === "recording") this.stage = "recording";
     else if (this.phase === "transcribing") this.stage = "processing";
     else if (this.phase === "completed") this.stage = "done";

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::Layout;
-use crate::fs::write_atomic;
+use crate::fs::{move_to_free_name, write_atomic};
 
 pub const MAX_ENTRIES: usize = 200;
 const VERSION: u32 = 1;
@@ -118,10 +118,17 @@ impl Index {
             let millis = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_millis());
-            let aside = path.with_file_name(format!("index.corrupt-{millis}.json"));
-            std::fs::rename(path, &aside)?;
+            // Two set aside within one millisecond must not replace each other.
+            let dir = path.parent().unwrap_or(Path::new("."));
+            let moved = move_to_free_name(path, dir, |copy| match copy {
+                1 => format!("index.corrupt-{millis}.json"),
+                copy => format!("index.corrupt-{millis}-{copy}.json"),
+            })?;
+            if let Some(error) = moved.leftover {
+                return Err(error);
+            }
             return Ok(Loaded {
-                set_aside: Some(aside),
+                set_aside: Some(moved.path),
                 ..Loaded::default()
             });
         };

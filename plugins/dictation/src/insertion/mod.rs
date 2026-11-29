@@ -16,7 +16,7 @@ pub mod field;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::set_data_dir;
+pub use linux::{set_data_dir, x11_activate, x11_active_window, x11_session};
 #[cfg(target_os = "windows")]
 mod windows;
 
@@ -24,6 +24,8 @@ use std::future::Future;
 use std::time::Duration;
 
 use tokio::sync::Mutex;
+
+use crate::return_to_app::ReturnTarget;
 
 static LANE: Mutex<()> = Mutex::const_new(());
 
@@ -113,14 +115,32 @@ pub enum InsertMode {
 }
 
 /// Inserts a dictation where the focus is when its turn comes; returns what was typed. `send`
-/// presses Return after it, never after a voice edit.
+/// presses Return after it, never after a voice edit. `return_to`, the app it started in, comes
+/// back to the front first when another one took it.
 pub async fn insert_dictation(
     text: String,
     mode: InsertMode,
     exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
     send: Option<SendAfterInsert>,
+    return_to: Option<ReturnTarget>,
 ) -> Result<String, String> {
-    dictation_in(&LANE, &Native, source(), text, mode, exclusions, send).await
+    let target = DictationTarget { send, return_to };
+    dictation_in(
+        &LANE,
+        &Native,
+        caret_source(exclusions.clone()),
+        text,
+        mode,
+        exclusions,
+        target,
+    )
+    .await
+}
+
+#[derive(Default)]
+struct DictationTarget {
+    send: Option<SendAfterInsert>,
+    return_to: Option<ReturnTarget>,
 }
 
 async fn dictation_in(
@@ -130,11 +150,15 @@ async fn dictation_in(
     text: String,
     mode: InsertMode,
     exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
-    send: Option<SendAfterInsert>,
+    target: DictationTarget,
 ) -> Result<String, String> {
     // A voice edit rewrote a selection: the person reads it before anything is sent.
-    let send = send.filter(|_| matches!(mode, InsertMode::Fit));
-    prepared_insert_in(lane, focus, send.as_ref(), async move {
+    let send = target.send.filter(|_| matches!(mode, InsertMode::Fit));
+    let turn = Turn {
+        send: send.as_ref(),
+        return_to: target.return_to.as_ref(),
+    };
+    prepared_insert_in(lane, focus, turn, async move {
         let source = source.await;
         match mode {
             InsertMode::Fit => Ok(field::fit(&source, &text, exclusions.as_ref()).await),
@@ -166,6 +190,22 @@ async fn source() -> impl field::FieldSource {
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 async fn source() -> impl field::FieldSource {
     field::Unreadable
+}
+
+/// What a dictation is fitted to. Windows reads only the text before the caret, for fitting, and
+/// nothing for context, learning or voice edits.
+#[cfg(target_os = "windows")]
+async fn caret_source(
+    exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
+) -> impl field::FieldSource {
+    windows::FocusedField::new(exclusions)
+}
+
+#[cfg(not(target_os = "windows"))]
+async fn caret_source(
+    _exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
+) -> impl field::FieldSource {
+    source().await
 }
 
 #[cfg(target_os = "macos")]
@@ -237,6 +277,12 @@ trait Focus {
     /// Presses Return where `target`'s insertion went, only while that field (or, where fields
     /// can't be told apart, that app) still has focus and is not a password field.
     fn press_return(&self, target: String) -> impl Future<Output = Result<(), String>> + Send;
+    /// Brings the app a dictation started in back to the front when another one took it.
+    fn return_to(&self, start: &ReturnTarget) -> impl Future<Output = ()> + Send {
+        async move {
+            crate::return_to_app::bring_back(&crate::return_to_app::Native, start).await;
+        }
+    }
 }
 
 async fn check_in(lane: &Mutex<()>, focus: &impl Focus) -> Result<(), String> {
@@ -247,22 +293,33 @@ async fn check_in(lane: &Mutex<()>, focus: &impl Focus) -> Result<(), String> {
 }
 
 async fn insert_in(lane: &Mutex<()>, focus: &impl Focus, text: String) -> Result<(), String> {
-    prepared_insert_in(lane, focus, None, std::future::ready(Ok(text)))
+    prepared_insert_in(lane, focus, Turn::default(), std::future::ready(Ok(text)))
         .await
         .map(drop)
 }
 
+#[derive(Default)]
+struct Turn<'a> {
+    send: Option<&'a SendAfterInsert>,
+    return_to: Option<&'a ReturnTarget>,
+}
+
 /// Inserts what `prepare` settles on once the focus is read, inside the insertion's turn, so it
-/// reads the field the text goes into; returns that text. With `send`, Return follows a whole
-/// insertion the app took, in its turn, so the next insertion never lands before it. A Return
-/// that can't go is only logged: the text is in.
+/// reads the field the text goes into; returns that text. With `return_to`, the app the dictation
+/// started in comes back to the front first where it can; otherwise the text goes where focus
+/// is. With `send`, Return follows
+/// a whole insertion the app took, in its turn, so the next insertion never lands before it. A
+/// Return that can't go is only logged: the text is in.
 async fn prepared_insert_in(
     lane: &Mutex<()>,
     focus: &impl Focus,
-    send: Option<&SendAfterInsert>,
+    Turn { send, return_to }: Turn<'_>,
     prepare: impl Future<Output = Result<String, String>>,
 ) -> Result<String, String> {
     let _turn = lane.lock().await;
+    if let Some(start) = return_to {
+        focus.return_to(start).await;
+    }
     let target = focus.capture().await?;
     let text = prepare.await?;
     if text.is_empty() {
@@ -463,6 +520,8 @@ mod tests {
             self.log.lock().unwrap().push("⏎".into());
             Ok(())
         }
+
+        async fn return_to(&self, _start: &ReturnTarget) {}
     }
 
     /// A focused field that reads `selected` as its selection.
@@ -494,16 +553,14 @@ mod tests {
             apps: apps.iter().map(|app| (*app).into()).collect(),
         };
         let field = async { Field("Kubernetes") };
-        let _ = dictation_in(
-            &lane,
-            focus,
-            field,
-            "Ship it.".into(),
-            mode,
-            None,
-            Some(send),
-        )
-        .await;
+        let target = DictationTarget {
+            send: Some(send),
+            return_to: Some(ReturnTarget {
+                pid: 7,
+                window: None,
+            }),
+        };
+        let _ = dictation_in(&lane, focus, field, "Ship it.".into(), mode, None, target).await;
         focus.log.lock().unwrap().clone()
     }
 

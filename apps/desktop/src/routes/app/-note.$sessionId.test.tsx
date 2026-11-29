@@ -10,6 +10,11 @@ const mocks = vi.hoisted(() => ({
     | "FloatingOpen"
     | "RightPanelOpen",
   close: vi.fn(),
+  closeRequested: undefined as (() => Promise<void>) | undefined,
+  destroy: vi.fn(),
+  flushEditors: vi.fn(),
+  flushWrites: vi.fn(() => Promise.resolve()),
+  session: null as { id: string } | null,
   listenerState: {
     attachLiveSession: vi.fn(),
     live: {
@@ -22,7 +27,28 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
     close: mocks.close,
+    destroy: mocks.destroy,
+    onCloseRequested: (handler: () => Promise<void>) => {
+      mocks.closeRequested = handler;
+      return Promise.resolve(() => {});
+    },
   }),
+}));
+
+vi.mock("~/shared/note-window-flush", () => ({
+  saveNoteWindowOnAppExit: () => Promise.resolve(() => {}),
+}));
+
+vi.mock("~/session/editor-activity", () => ({
+  flushAllCanonicalSessionEditors: mocks.flushEditors,
+}));
+
+vi.mock("~/db/write-queue", () => ({
+  flushDatabaseWritesWithin: mocks.flushWrites,
+}));
+
+vi.mock("~/session/queries", () => ({
+  useSession: () => mocks.session,
 }));
 
 vi.mock("~/contexts/shell", () => ({
@@ -42,6 +68,8 @@ vi.mock("~/stt/contexts", () => ({
 import {
   useAttachStandaloneNoteToLiveSession,
   useCloseStandaloneNoteWindowOnEscape,
+  useCloseStandaloneNoteWindowWhenDeleted,
+  useSaveStandaloneNoteOnClose,
   useStandaloneNoteTab,
 } from "./note.$sessionId";
 
@@ -54,6 +82,10 @@ describe("standalone note window route", () => {
     mocks.chatMode = "FloatingClosed";
     mocks.attachLiveSession.mockClear();
     mocks.close.mockClear();
+    mocks.closeRequested = undefined;
+    mocks.destroy.mockClear();
+    mocks.flushEditors.mockClear();
+    mocks.session = null;
     mocks.sendEvent.mockClear();
     resetTabsStore();
   });
@@ -102,6 +134,39 @@ describe("standalone note window route", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(mocks.sendEvent).not.toHaveBeenCalled();
     expect(mocks.close).not.toHaveBeenCalled();
+  });
+
+  it("closes only after the note's unsaved edits reach the database", async () => {
+    let finishWrites = () => {};
+    mocks.flushWrites.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishWrites = resolve)),
+    );
+    renderHook(() => useSaveStandaloneNoteOnClose());
+    await waitFor(() => expect(mocks.closeRequested).toBeDefined());
+
+    let closed = false;
+    const closing = mocks.closeRequested!().then(() => (closed = true));
+    await Promise.resolve();
+
+    expect(mocks.flushEditors).toHaveBeenCalled();
+    expect(closed).toBe(false);
+    finishWrites();
+    await closing;
+    expect(closed).toBe(true);
+  });
+
+  it("closes the window once its note is deleted, not while it loads", () => {
+    const { rerender } = renderHook(() =>
+      useCloseStandaloneNoteWindowWhenDeleted("session-1"),
+    );
+    expect(mocks.destroy).not.toHaveBeenCalled();
+
+    mocks.session = { id: "session-1" };
+    rerender();
+    mocks.session = null;
+    rerender();
+
+    expect(mocks.destroy).toHaveBeenCalled();
   });
 
   it("returns the subscribed standalone note tab after tab state updates", async () => {

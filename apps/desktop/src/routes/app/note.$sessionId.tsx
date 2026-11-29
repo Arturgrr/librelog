@@ -1,11 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+
+import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { useShell } from "~/contexts/shell";
+import { flushDatabaseWritesWithin } from "~/db/write-queue";
 import { ClassicMainLayout } from "~/main/layout";
 import { TabContentNote } from "~/session";
+import { flushAllCanonicalSessionEditors } from "~/session/editor-activity";
+import { useSession } from "~/session/queries";
 import { MainChatPanels } from "~/shared/main";
+import { saveNoteWindowOnAppExit } from "~/shared/note-window-flush";
 import {
   getEscapeShortcutContext,
   shouldSkipEscapeShortcut,
@@ -15,6 +21,7 @@ import { type Tab, useTabs } from "~/store/zustand/tabs";
 import { useListener } from "~/stt/contexts";
 
 const STANDALONE_NOTE_SURFACE_MIN_WIDTH_PX = 420;
+const CLOSE_FLUSH_TIMEOUT_MS = 3000;
 
 export const Route = createFileRoute("/app/note/$sessionId")({
   component: StandaloneNoteWindow,
@@ -32,6 +39,8 @@ function StandaloneNoteWindow() {
 
 function StandaloneNoteContent({ sessionId }: { sessionId: string }) {
   useCloseStandaloneNoteWindowOnEscape();
+  useSaveStandaloneNoteOnClose();
+  useCloseStandaloneNoteWindowWhenDeleted(sessionId);
   useAttachStandaloneNoteToLiveSession(sessionId);
   const tab = useStandaloneNoteTab(sessionId);
 
@@ -134,4 +143,47 @@ export function useCloseStandaloneNoteWindowOnEscape() {
       window.removeEventListener("keydown", handleKeyDown, { capture: true });
     };
   }, [chat.mode, chat.sendEvent]);
+}
+
+// Closing the window or quitting destroys the webview, so edits still in the
+// editor's save debounce or the write queue must reach the database first.
+export function useSaveStandaloneNoteOnClose() {
+  useMountEffect(() => {
+    const unlisteners: (() => void)[] = [];
+    let unmounted = false;
+    const keep = (fn: () => void) => {
+      if (unmounted) fn();
+      else unlisteners.push(fn);
+    };
+    const save = async () => {
+      flushAllCanonicalSessionEditors();
+      await flushDatabaseWritesWithin(CLOSE_FLUSH_TIMEOUT_MS).catch(
+        (error: unknown) => {
+          console.error("[note-window] failed to save before closing", error);
+        },
+      );
+    };
+
+    void getCurrentWindow().onCloseRequested(save).then(keep);
+    void saveNoteWindowOnAppExit(save).then(keep);
+
+    return () => {
+      unmounted = true;
+      for (const fn of unlisteners) fn();
+    };
+  });
+}
+
+// A deleted note has nothing left to show or save.
+export function useCloseStandaloneNoteWindowWhenDeleted(sessionId: string) {
+  const exists = useSession(sessionId) !== null;
+  const existedRef = useRef(false);
+
+  useEffect(() => {
+    if (exists) {
+      existedRef.current = true;
+    } else if (existedRef.current) {
+      void getCurrentWindow().destroy();
+    }
+  }, [exists]);
 }

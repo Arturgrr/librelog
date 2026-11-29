@@ -32,6 +32,7 @@ function renderMeetingSettings({
         meetingDisclosureAutoPost={meetingDisclosureAutoPost}
         captureMeetingChat={captureMeetingChat}
         captureSharedScreens={captureSharedScreens}
+        liveChapters={setting(false)}
       />,
     ),
     meetingDisclosureAutoPost,

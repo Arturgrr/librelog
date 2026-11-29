@@ -27,7 +27,7 @@ import {
 } from "./system";
 
 import { openScreenRecordingSettings } from "~/annotate/system";
-import { useDictationStatus } from "~/dictation/state";
+import { shortcutsReleased, useDictationStatus } from "~/dictation/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSettingsReady } from "~/settings/queries";
 import { useConfigValue, useConfigValues } from "~/shared/config";
@@ -156,9 +156,7 @@ function ActiveCapture() {
   const settings = useCaptureSettings();
   const labels = useCaptureLabels();
   const map = useCaptureShortcutMap();
-  const capturingShortcut = useDictationStatus(
-    (state) => state.capturingShortcut,
-  );
+  const released = useDictationStatus(shortcutsReleased);
   const [ready, setReady] = useState(false);
   const current = useRef({ settings, labels });
   current.current = { settings, labels };
@@ -253,7 +251,7 @@ function ActiveCapture() {
     return () => void show(false);
   });
 
-  if (!ready || capturingShortcut) return null;
+  if (!ready || released) return null;
   const key = Object.values(map).join("|");
   return <CaptureShortcuts key={key} shortcuts={map} />;
 }

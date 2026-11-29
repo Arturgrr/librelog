@@ -71,6 +71,19 @@ async discardRecording(filePath: string) : Promise<Result<null, string>> {
 }
 },
 /**
+ * A copy of a stopped dictation with its long pauses cut, for a batch
+ * transcription to send instead; `None` when it has none. Discarded like a
+ * recording.
+ */
+async skipLongPauses(filePath: string) : Promise<Result<string | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|skip_long_pauses", { filePath }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Keeps the dictation microphone open between dictations, so each one
  * includes a moment from before its shortcut, or closes it. A change waits
  * for a dictation reading the open microphone to end. Without a chosen
@@ -142,15 +155,25 @@ async insertText(text: string) : Promise<Result<null, string>> {
  * Inserts a dictation where the focus is when its turn comes, fitted to the text before the
  * caret or over the selection a voice edit read; returns what was typed. `exclusions` keeps
  * the field of an excluded app unread. `send` presses Return once the whole dictation is in,
- * while the field it went into still has focus.
+ * while the field it went into still has focus. `return_to`, from `dictation_return_target`
+ * as the dictation started, brings that app back first when another one came to the front,
+ * and fails without inserting when it can't.
  */
-async insertDictation(text: string, mode: InsertMode, exclusions: ContextExclusions | null, send: SendAfterInsert | null) : Promise<Result<string, string>> {
+async insertDictation(text: string, mode: InsertMode, exclusions: ContextExclusions | null, send: SendAfterInsert | null, returnTo: ReturnTarget | null) : Promise<Result<string, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|insert_dictation", { text, mode, exclusions, send }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|insert_dictation", { text, mode, exclusions, send, returnTo }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The app in front now, read as a dictation starts and as its recording ends, so its
+ * insertion returns to the app it started in only when another came forward meanwhile;
+ * `None` when it can't be told.
+ */
+async dictationReturnTarget() : Promise<ReturnTarget | null> {
+    return await TAURI_INVOKE("plugin:dictation|dictation_return_target");
 },
 /**
  * The focused field as a dictation starts: its text around the caret, the selection a voice
@@ -243,6 +266,13 @@ async joinDictationTranscript(committed: string, next: string) : Promise<string>
     return await TAURI_INVOKE("plugin:dictation|join_dictation_transcript", { committed, next });
 },
 /**
+ * A dictation's transcript without the subtitle credits models invent at its end and, unless
+ * the speech detector heard someone (`speech`), without a lone thanks.
+ */
+async dropDictationGhostText(text: string, speech: Speech) : Promise<string> {
+    return await TAURI_INVOKE("plugin:dictation|drop_dictation_ghost_text", { text, speech });
+},
+/**
  * Whether the dictation needs a model call (cleanup or voice edit) and what it says. A `done`
  * plan already holds what to type.
  */
@@ -299,12 +329,39 @@ async suggestDictationTerms(request: SuggestRequest) : Promise<string[]> {
  */
 async keptDictationText(start: FieldText, now: FieldText) : Promise<string | null> {
     return await TAURI_INVOKE("plugin:dictation|kept_dictation_text", { start, now });
+},
+/**
+ * The keyboard layouts this computer has, and the one in use.
+ */
+async keyboardLayouts() : Promise<Result<KeyboardLayouts, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|keyboard_layouts") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Starts (or starts over) or stops reporting the layout in use as `KeyboardLayoutEvent`s.
+ */
+async watchKeyboardLayout(on: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|watch_keyboard_layout", { on }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
 /** user-defined events **/
 
 
+export const events = __makeEvents__<{
+keyboardLayoutEvent: KeyboardLayoutEvent
+}>({
+keyboardLayoutEvent: "plugin:dictation:keyboard-layout-event"
+})
 
 /** user-defined constants **/
 
@@ -349,7 +406,13 @@ export type Config = { behavior: AudioBehavior;
 /**
  * Keeps the computer from idle sleep while the session lasts.
  */
-preventSleep: boolean }
+preventSleep: boolean; 
+/**
+ * Leaves other audio alone while the default output is headphones,
+ * which the microphone cannot hear. Read once as the session begins;
+ * an output that can't be classified counts as speakers.
+ */
+speakersOnly?: boolean }
 export type ContextAccess = { type: "allowed" } | { type: "denied"; reason: DenyReason }
 /**
  * What the person keeps out of dictation context.
@@ -434,6 +497,23 @@ fingerprint: string | null;
  * What cleanup may use of the window.
  */
 context: ContextSnapshot | null }
+export type DictationStyle = 
+/**
+ * The words exactly as heard and corrected.
+ */
+"literal" | 
+/**
+ * Full sentences: capitals, a final full stop, and informal contractions written out.
+ */
+"polished" | 
+/**
+ * As people text: lowercase sentence starts and no final full stop on a short message.
+ */
+"casual" | 
+/**
+ * Concise lines, and a list when several items are said.
+ */
+"notes"
 export type FieldRequest = { operationId: string; 
 /**
  * The person's opt-in to window context for cleanup.
@@ -468,11 +548,21 @@ export type HudEvent =
 /**
  * The text arrived; the HUD clears and folds away.
  */
-{ type: "completed" } | { type: "failed" } | { type: "cancelled" } | 
+{ type: "completed" } | 
+/**
+ * The text went to the clipboard rather than into a field: done, with `label` shown beside
+ * the HUD for a moment.
+ */
+{ type: "copied"; label: string } | { type: "failed" } | { type: "cancelled" } | 
 /**
  * The live preview's words so far, shown beside the HUD while recording.
  */
-{ type: "preview"; stable: string; tentative: string }
+{ type: "preview"; stable: string; tentative: string } | 
+/**
+ * A notice in the live text's place while recording, for a few
+ * seconds: a long dictation's first cancel asking for a second.
+ */
+{ type: "notice"; text: string }
 /**
  * Where the dictation HUD shows, from the dictation settings.
  */
@@ -507,6 +597,25 @@ export type InsertMode =
  * did then.
  */
 { type: "replaceSelection"; fingerprint: string }
+/**
+ * One keyboard layout the user can switch to.
+ */
+export type KeyboardLayout = { 
+/**
+ * Stable across restarts: `com.apple.keylayout.Brazilian-ABNT2`,
+ * `04160416`, `br(abnt2)`.
+ */
+id: string; name: string }
+/**
+ * The layout in use, once when watching starts and then on every change.
+ */
+export type KeyboardLayoutEvent = { id: string }
+export type KeyboardLayoutSupport = "supported" | 
+/**
+ * A Wayland desktop other than KDE Plasma: no protocol names the layout.
+ */
+"wayland" | "unavailable"
+export type KeyboardLayouts = { support: KeyboardLayoutSupport; layouts: KeyboardLayout[]; current: string | null }
 /**
  * Where the meter reads its level from.
  */
@@ -576,7 +685,7 @@ export type ModelReply = { type: "text"; text: string } |
 /**
  * What the reply is checked against; passed back unchanged with the reply.
  */
-export type PendingRefinement = { kind: RefineKind; raw: string; selection: string | null; before: string | null; instructed: boolean; replacements: Replacement[] }
+export type PendingRefinement = { kind: RefineKind; raw: string; selection: string | null; before: string | null; instructed: boolean; replacements: Replacement[]; style: StyleRules | null; vocabulary?: VocabularyEntry[] }
 export type PlayerControl = { player: string; control: MediaControl }
 export type PreviewConfig = { provider: string; baseUrl: string; apiKey: string; params: ListenParams }
 export type RankRequest = { nowMs: number; dictionary: string[]; replacements: Replacement[]; 
@@ -594,7 +703,11 @@ export type RecordedAudio = { filePath: string; durationMs: number; transcript: 
  * The microphone failed or stopped before the recording was stopped;
  * this is what it captured until then.
  */
-interrupted: boolean }
+interrupted: boolean; 
+/**
+ * Whether it is worth transcribing.
+ */
+speech: Speech }
 /**
  * What a dictation asks of the computer's other audio, and of sleep, while
  * it records.
@@ -618,7 +731,7 @@ export type RecordingUpdate = { type: "transcript"; text: string; partial: strin
  * again, so a stop sound played now is heard.
  */
 { type: "ended" }
-export type RefineKind = "cleanup" | "edit"
+export type RefineKind = "cleanup" | "edit" | "rewrite"
 export type RefineOutcome = 
 /**
  * Type `text`, the cleaned dictation with replacements applied.
@@ -636,6 +749,19 @@ export type RefineOutcome =
  * Type nothing; the selection stays as it was.
  */
 { type: "editFailed"; reason: RefineReason } | 
+/**
+ * Type `text`, the dictation rewritten as its spoken instruction asked.
+ */
+{ type: "rewritten"; text: string } | 
+/**
+ * Type `text`, what was said before the rewrite's phrase (the whole dictation when nothing
+ * was), since the rewrite could not be made.
+ */
+{ type: "rewriteFailed"; text: string; reason: RefineReason } | 
+/**
+ * The dictation was only the rewrite's phrase: there is nothing to rewrite, so type nothing.
+ */
+{ type: "nothingToRewrite" } | 
 /**
  * The operation was cancelled; type nothing.
  */
@@ -686,7 +812,12 @@ policy: TextPolicy | null;
 /**
  * Whether the selected model connection is usable now.
  */
-modelReady: boolean; terms: string[]; replacements: Replacement[]; instructions: string | null; 
+modelReady: boolean; terms: string[]; replacements: Replacement[]; 
+/**
+ * Dictionary terms with their misheard spellings, which become the term in what is typed
+ * and are named in the prompt.
+ */
+vocabulary?: VocabularyEntry[]; instructions: string | null; 
 /**
  * The text before the caret in a Librelog field (chat).
  */
@@ -703,13 +834,32 @@ spoken: SpokenRules | null;
 /**
  * How long cleanup waits for the model before typing the words as said; `None` keeps
  * [`CLEANUP_DEADLINE_MS`]. An edit waits at least [`EDIT_DEADLINE_MS`], since it has no raw
- * words to fall back to.
+ * words to fall back to. A rewrite by voice waits as long as cleanup.
  */
-deadlineMs: number | null }
+deadlineMs: number | null; 
+/**
+ * Rewrite by voice, while the person has it on: a dictation that edits nothing and says its
+ * phrase is rewritten as the words after the phrase ask, in place of cleanup.
+ */
+voicePrompt: VoicePrompt | null; 
+/**
+ * How a dictation that edits nothing is written once its replacements, cleanup or rewrite
+ * are done; `None` leaves it as it is.
+ */
+style: StyleRules | null }
 /**
  * A phrase said in dictation, and what is typed in its place.
  */
 export type Replacement = { from: string; to: string }
+/**
+ * An app in front, as a dictation starts or as its recording ends.
+ */
+export type ReturnTarget = { pid: number; 
+/**
+ * Its window, where one can be brought back: a window handle on Windows, an X11 window id,
+ * or KWin's id for the window.
+ */
+window: string | null }
 /**
  * Pressing Return once a dictation is in, so a chat or a coding agent sends it.
  */
@@ -719,6 +869,23 @@ export type SendAfterInsert = {
  * case-insensitively; empty sends in every app.
  */
 apps: string[] }
+/**
+ * What a recording holds, decided before it is transcribed.
+ */
+export type Speech = 
+/**
+ * Nothing worth transcribing: it never got loud enough, or the speech
+ * detector heard nobody speak.
+ */
+"none" | 
+/**
+ * The speech detector heard someone speak.
+ */
+"detected" | 
+/**
+ * Past the level gate, but the speech detector could not run.
+ */
+"unconfirmed"
 /**
  * Which spoken commands apply to a dictation, and the languages it is dictated in.
  */
@@ -740,6 +907,14 @@ formatting: boolean;
  * "at sign", "arroba", "underscore" and the like become symbols joined to their words.
  */
 symbols: boolean }
+/**
+ * The style to write a dictation in, and the languages it is dictated in.
+ */
+export type StyleRules = { style: DictationStyle; 
+/**
+ * The dictation's languages as BCP 47 tags ("pt-BR", "en").
+ */
+languages: string[] }
 export type SuggestRequest = { 
 /**
  * What the dictation typed.
@@ -757,7 +932,6 @@ dictionary: string[];
  * Names seen in this dictation's context, used only to spell a suggestion as it was seen.
  */
 seen: string[] }
-export type TAURI_CHANNEL<TSend> = null
 /**
  * The application that has focus: its display name, and its bundle
  * identifier (macOS), executable (Windows, Linux) when known.
@@ -784,6 +958,20 @@ cleanup: boolean;
  * Treat a dictation over selected text as an instruction to edit it.
  */
 voiceEdit: boolean }
+/**
+ * A Dictionary term and the spellings a transcript may show instead of it.
+ */
+export type VocabularyEntry = { term: string; soundsLike?: string[] }
+/**
+ * Rewrite by voice, turned on: the person's own phrase, or `None` for the phrases of the
+ * languages they dictate in.
+ */
+export type VoicePrompt = { phrase: string | null; 
+/**
+ * The dictation's languages as BCP 47 tags; English and Portuguese have default phrases,
+ * and any other language uses the English one.
+ */
+languages: string[] }
 /**
  * What the native side knows about the window and field a dictation is typed into. Every
  * privacy fact is `None` when it couldn't be told, and an unknown fact denies the read.

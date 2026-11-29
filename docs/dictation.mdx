@@ -32,9 +32,34 @@ The indicator shows while you dictate, on the display with the pointer. Choose w
 
 If the indicator can't be shown, the dictation still goes ahead without it.
 
-You hear a short sound when dictation starts and another when it stops and sends your audio to transcription. Cancelling is silent, and no sound plays while Librelog records a meeting. To dictate silently, turn off **Dictation sounds** in **Settings → Dictation**.
+You hear a short sound when dictation starts and another when it stops and sends your audio to transcription. No sound plays while Librelog records a meeting. To dictate silently, turn off **Dictation sounds** in **Settings → Dictation**.
 
-Dictation stops after five minutes. Press Escape to cancel; on Wayland, use Control + Alt + period.
+### Dictation sounds
+
+With **Dictation sounds** on, **Settings → Dictation** also offers:
+
+- **Sound volume**, from 0 to 100% of each sound's own level. At 0% no sound plays.
+- **Sound set**, the sounds you hear. Choosing a set plays a short dictation with it; the play button next to each set previews it without choosing it.
+
+| Set | Start and stop | Inserted | Failed | Cancelled |
+| --- | --- | --- | --- | --- |
+| **Librelog** (default) | Yes | No | No | No |
+| **Classic keys** | Yes | No | No | Yes |
+| **Kalimba**, **Click**, **Soft tone**, **Wood**, **Warm synth** | Yes | Yes | Yes | Yes |
+
+The **Librelog** set plays the sounds Librelog has always played, so nothing else sounds unless you choose another set. The other sets come from [Hex](https://github.com/anomalyco/hex) and are as loud as Librelog's own at the same volume.
+
+- The inserted sound plays only when the text lands at least two seconds after the stop sound, as after a slow transcription or cleanup; a dictation inserted right away already ended with the stop sound.
+- The failed sound plays when a dictation can't start, hears no speech, or can't be transcribed or inserted.
+- The cancelled sound plays when you cancel the dictation you're recording, once any audio it quieted is back, and when you cancel dictations still being transcribed.
+
+Librelog opens your sound output only while a sound plays and releases it right after, so it never keeps your computer awake between dictations.
+
+Dictation stops after five minutes. Press Escape to cancel; on Wayland, use Control + Alt + period. Once a dictation has recorded for 10 seconds, the first press keeps recording and the indicator shows **Press again to discard this dictation**; press it again within 3 seconds to discard the recording. A later press asks again, so one stray key press never throws a long dictation away. Shorter dictations cancel on the first press, and **Cancel dictation** in Settings always cancels at once.
+
+## Pause shortcuts
+
+To let a game or another app use the same keys for a while, choose **Pause Shortcuts** in the menu bar or notification area icon's menu. Every Librelog shortcut stops working and its keys reach other apps: dictation, **Paste last dictation**, the dictation preset shortcut, Annotate and Capture, including Fn, double-tap and Wayland portal shortcuts. Pausing cancels a dictation you are recording, but dictations already waiting to be transcribed still finish and are inserted. The menu then reads **Resume Shortcuts**; choose it, or **Resume shortcuts** in **Settings → Dictation**, to turn them back on. The pause is not saved: Librelog always starts with its shortcuts on. The menu's own items, such as **Paste last dictation** and the Capture items, keep working while paused.
 
 Dictation also works while Librelog records a meeting, for example to type into the call's chat. The meeting keeps recording, and what you dictate is part of its microphone audio and transcript. With a self-hosted transcription server, the dictation skips the live preview and is transcribed when you finish, so it doesn't take the meeting's connection. With an on-device model, a dictation may wait a moment while the meeting's audio is being transcribed.
 
@@ -46,9 +71,49 @@ You don't have to wait for a dictation to appear before starting the next one. U
 - A dictation that is ready waits while you record the next one, so its text never arrives while you hold the shortcut. It is inserted as soon as that recording ends. It also waits while you record a new shortcut in **Settings → Dictation**.
 - Escape cancels only the dictation you are recording. Dictations already waiting still finish. **Cancel dictation** in **Settings → Dictation** cancels all of them.
 
+## Rewrite by voice
+
+Turn on **Rewrite by voice** in **Settings → Dictation** to change one dictation as you say it. Dictate your text, say "rewrite this", then say how to change it: "We ship Friday. Rewrite this, make it formal." Your AI model applies the instruction to the words before the phrase and types the result, in place of **Clean up with AI** for that dictation. It is off by default, because while it is on a dictation with the phrase goes to your AI model even when cleanup is off.
+
+- In Portuguese the phrase is "reescreva isto", and "reescreva isso", "reescreve isto" and "reescreve isso" work too. The phrases follow the languages you dictate in: with English and Portuguese, both work; with a language that has no phrase of its own, "rewrite this" does. Under the switch you can set your own phrase of at least two words and six letters, which replaces these.
+- The phrase matches as whole words, in any case and with any punctuation around it: "Re-write this:" counts, "overwrite this" does not. When you say it more than once, the last one splits the dictation.
+- With nothing after the phrase, or only "thanks" or "please" ("obrigado", "por favor"), the text before it is rewritten to be clear and concise. With nothing before it, the model writes what you ask for ("Rewrite this: an email to Ana about Friday"). With only the phrase, nothing is typed.
+- It uses the cleanup model and **Wait for cleanup** time when you chose them, and your instructions as background that your spoken instruction overrides. If no AI model is available, the model fails or returns nothing, or the time runs out, the words before the phrase are typed and a notice says why. When there were none, the whole dictation is typed as you said it.
+- It never applies while you edit selected text by voice: then the whole dictation is the instruction.
+
+## Writing style
+
+**Writing style** in **Settings → Dictation** writes each dictation without an AI model, after your replacements and any cleanup or rewrite, and before the text is fitted where the cursor is. Edits of selected text by voice are not styled.
+
+- **Literal**, the default, keeps your words exactly as they come.
+- **Polished** capitalizes each sentence and ends each line with a period. In English it writes "gonna", "wanna", "gotta", "kinda" and "lemme" out and the pronoun "I" in capitals; in Portuguese it writes "pra", "pro", "tô", "tava", "cê" and similar forms out ("vou pro escritório" becomes "Vou para o escritório"). Words in quotes and capitalized names stay as said, and "tá" changes only before another word, so "Tá, entendi" stays.
+- **Casual** starts sentences in lowercase, except acronyms and names like "iPhone", and drops the final period of a short message. In English "I" becomes "i", and an opening "yeah," or "ok," loses its comma; in Portuguese, an opening "oi," "sim," or "então," does.
+- **Notes** writes concise lines: several sentences become a list, a short "List: eggs, milk and bread" becomes a list under its colon, an opening "so" or "and then" ("então", "e depois", "aí") goes, and the final period is dropped. Line breaks you dictate with **Spoken formatting** are kept as lines.
+
+Polished, Casual and Notes also drop hesitations, with the same words as **Remove hesitations**. The English and Portuguese rules apply only when you dictate in just one of these languages (your main language and spoken languages, or the dictation preset's language). With both, or another language, only the rules that hold in every language run: capitals, periods, spacing and lists.
+
+## When nothing was said
+
+If you start a dictation and say nothing, it ends quietly: the indicator goes away, nothing is typed, and no error shows. Before anything is transcribed, Librelog checks how loud the recording is and runs the on-device speech detector it also uses for on-device transcription. A recording that is too quiet, or holds only noise such as a key click, a fan or the room, never reaches your transcription model or provider, because models tend to invent text such as "Thank you." for silence. The same happens when a dictation's transcript comes back empty.
+
+Such a dictation still appears in **Settings → Dictation history**. If Librelog took a very quiet voice for silence, and **Keep dictation audio** is on, choose **Transcribe again** there, and speak closer to the microphone next time.
+
+Pauses longer than about three seconds are shortened to under three seconds before a dictation is sent to be transcribed, so there is less to send and no long silence for the model to fill. The recording in your history keeps every pause, and meeting recordings are never shortened.
+
+## Text you didn't say
+
+Speech models trained on subtitled video sometimes add a closing line to the end of a dictation. Librelog removes these from the end of the text, whichever model or provider transcribed it:
+
+- Subtitle credits, such as "Legendas pela comunidade Amara.org", "Subtitles by the Amara.org community" and "Subtítulos realizados por la comunidad de Amara.org", and their French, German, Turkish and Russian counterparts.
+- A thanks for watching or a request to subscribe: "Obrigado por assistir", "Inscreva-se no canal", "Thanks for watching", "Gracias por ver el video" and similar.
+
+These are removed only at the very end: the same words elsewhere in a dictation are kept. If you really end a dictation with one of them, add it yourself. A dictation that is only "Thank you.", "Obrigado." or "Gracias." is dropped too, unless the speech detector heard you speak.
+
 ## Where the text goes
 
 Text goes to whatever has keyboard focus when it is inserted, so you can move to another field or app while Librelog transcribes. Insertions happen one at a time: dictations and **Paste last dictation** never interrupt each other.
+
+Each dictation is fitted to the text before the cursor: it gets a space after a word or a sentence, and its first word is capitalized at the start of a sentence and lowercased in the middle of one. Librelog reads that text through accessibility on macOS, AT-SPI on Linux, and UI Automation on Windows, and never in password fields, password managers, browsers, or apps you excluded from context. Where it can't read the text, or the app takes longer than a moment to answer, the dictation goes in as transcribed.
 
 On macOS:
 
@@ -59,6 +124,18 @@ On macOS:
 The paste works with any keyboard layout, including Dvorak, Dvorak – QWERTY ⌘, AZERTY and Cyrillic layouts. Librelog waits up to two seconds for you to release the shortcut keys before it inserts text.
 
 Dictation does not insert into password fields. On macOS it is also unavailable while the focused app has Secure Keyboard Entry on, which Terminal and iTerm2 offer in their app menus.
+
+### Return to the app you started in
+
+If another app comes to the front while you are still speaking, such as a window that pops up or a dialog that opens, Librelog switches back to the app you started dictating in before inserting the text, and waits up to half a second for it to come back. If it can't bring that app back, the text goes where the focus is, as it would with this setting off. Moving to another app once you have finished speaking, while Librelog transcribes, still sends the text there. Turn this off under **Return to the app you started in** in **Settings → Dictation** to always insert wherever the focus is.
+
+- On macOS, the app comes back with its own focused field, which is where the text goes.
+- On Windows, Librelog asks Windows to bring the window back. Windows may refuse an app in the background, and a minimized window stays where it is; the text then goes where the focus is.
+- On Linux, KDE Plasma brings the window back on Wayland and X11, and other X11 desktops do through the window manager. GNOME on Wayland and other Wayland desktops let no app switch windows, so there the text always goes where the focus is.
+
+### Copy only
+
+Set **Output** to **Copy only** in **Settings → Dictation** to put each dictation on the clipboard instead of inserting it, then paste it where you want it with ⌘V or Control + V. The indicator says **Copied** when it is there. Dictation then works without a focused text field, and it replaces what was on the clipboard.
 
 ## If insertion fails
 
@@ -81,6 +158,20 @@ To copy an earlier one, open **Copy recent dictation** in the menu bar or notifi
 
 Turn on **Keep last dictation on the clipboard** to leave each dictation's text on the clipboard after it is inserted, or after the insertion fails, so you can paste it anywhere with ⌘V or Control + V. It replaces what was on the clipboard.
 
+## Dictation presets
+
+A preset pairs a spoken language with a speech model. Add presets under **Dictation presets** in **Settings → Dictation**, then switch between them with the **Switch preset shortcut** or from the menu bar or notification area icon's menu. A switch you ask for during a dictation waits until it, and every dictation waiting to be transcribed, is done; during a meeting, until the meeting ends. A preset's speech model is also the one meetings use.
+
+### Switch with keyboard layout
+
+With two presets or more, turn on **Switch with keyboard layout** and link each keyboard layout to a preset, for example **Portuguese (Brazil)** to Portuguese and **U.S.** to English. When you change the layout, dictation switches to its preset, with the same wait during a dictation or a meeting. It is off by default, and a layout set to **Do not switch** leaves the preset as it is.
+
+- Cycling through several layouts switches only to the one you stop on, a third of a second later.
+- The layout in use when Librelog starts switches nothing; turning the setting on, or changing the preset linked to the layout in use, switches right away.
+- Picking a preset with the shortcut or the menu cancels a switch still waiting.
+- On Windows the layout is the one of the window you type in; focusing a Librelog window is not a change.
+- On Linux it works on X11 sessions and on KDE Plasma under Wayland. Other Wayland desktops, such as GNOME, do not tell apps which layout is in use, so Settings says it is unavailable there.
+
 ## While dictating
 
 Choose what happens to other audio while you record a dictation in **Settings → Dictation → While dictating**:
@@ -92,6 +183,14 @@ Choose what happens to other audio while you record a dictation in **Settings �
 
 Librelog makes the change as recording starts, right after the start sound, and undoes it when recording ends; **Mute** and **Lower audio** act on the default output device. The stop sound plays once your audio is back. Dictations that follow each other closely keep it quiet in between, so the next one's start sound may be quiet or silent. If Librelog quits unexpectedly while your sound is muted or lowered, it restores it the next time it starts, unless you changed it meanwhile. Nothing changes while Librelog records a meeting, so you never silence a call.
 
+Turn on **Only when using speakers** to leave other audio alone while you listen on headphones, since the microphone can't hear them. It is off by default. Librelog checks the default output once as each dictation starts:
+
+- On macOS, Bluetooth devices and the built-in headphone jack count as headphones. USB, Thunderbolt, AirPlay, HDMI and display outputs count as speakers, because a USB headset can't be told from a USB interface driving speakers.
+- On Linux, a sink whose active port or form factor names headphones or a headset, and a Bluetooth sink that doesn't say it is a speaker, count as headphones, read through `pactl`, or `wpctl` where `pactl` is missing. With only `wpctl`, a headphone jack counts as speakers.
+- On Windows, an output that Windows reports as headphones, a headset or a handset counts as headphones.
+
+An output Librelog can't identify counts as speakers, so the change still applies. The computer is kept awake either way.
+
 What **Pause media** reaches depends on the platform:
 
 - On macOS it pauses Music, Spotify and VLC, but only those you allow Librelog to control. Choosing **Pause media**, or clicking **Allow…** under **Media player access**, asks macOS for each of them that is running, so open a player first. A dictation never asks: it leaves a player you haven't allowed playing. To change your answer, open **System Settings → Privacy & Security → Automation**. **Also pause the browser** pauses a browser tab that is playing sound, and needs System Audio Recording permission. Librelog from the App Store cannot pause other apps, so it offers only **Mute** and **Lower audio**.
@@ -101,6 +200,17 @@ What **Pause media** reaches depends on the platform:
 While you record a dictation, your computer does not go to sleep from inactivity.
 
 Dictation is a desktop interaction. The CLI and MCP interfaces do not start dictation or insert text into other apps.
+
+## Dictionary
+
+Under **Settings → Dictionary**, add the names, acronyms and product terms you want spelled right. Each term has two columns:
+
+- **Spell as**: the term as it should be written, such as `Arturgrr`. Transcription hears these terms, and cleanup and summaries spell them exactly.
+- **Misheard as (optional)**: spellings transcription tends to write instead, separated by commas, such as `arthur gr, artur`. Leave it empty for most terms.
+
+After a dictation is transcribed, each misheard spelling said as whole words, in any case, is written as its term, in the same pass as your **Replacements**, with cleanup on or off. A spelling inside one of your terms leaves the term alone, so `next` listed for `Next.js` never turns `Next.js` into `Next.js.js`. Cleanup and meeting summaries are told the misheard spellings too. Transcription itself never hears them, so it isn't taught the mistake. Note search, which Chat and note mentions use, also finds a term's misheard spellings, so searching `Arturgrr` finds a transcript that says "arthur gr"; a meeting's transcript keeps the words as transcribed.
+
+The Dictionary holds up to 500 terms. A term or spelling can be up to 64 characters, and a term can have up to 16 misheard spellings. A spelling shorter than two letters or digits is ignored, and so is one that is the term itself. A spelling that is also an ordinary word is replaced wherever you say it, so keep spellings distinctive.
 
 ## Linux
 

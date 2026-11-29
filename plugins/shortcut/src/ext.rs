@@ -28,6 +28,15 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Shortcut<'a, R, M> {
     pub fn unregister(&self) -> Result<(), Error> {
         self.manager.state::<Handler>().unregister()
     }
+
+    /// Whether every Librelog shortcut is paused from the tray.
+    pub fn paused(&self) -> bool {
+        crate::pause::paused(self.manager.app_handle())
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        crate::pause::set_paused(self.manager.app_handle(), paused);
+    }
 }
 
 pub trait ShortcutPluginExt<R: tauri::Runtime> {

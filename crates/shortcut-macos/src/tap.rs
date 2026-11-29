@@ -192,7 +192,9 @@ extern "C" fn tap_callback(
         if CGEventSourceKeyState(1, 0x36) {
             modifiers.insert(Modifier::RightCommand);
         }
-        let mut key_event = KeyEvent::new(key, modifiers);
+        let repeat = event_type == KCG_EVENT_KEY_DOWN
+            && CGEventGetIntegerValueField(event, KCG_KEYBOARD_EVENT_AUTOREPEAT) != 0;
+        let mut key_event = KeyEvent::new(key, modifiers).with_repeat(repeat);
         let mut modifier_release = false;
         if event_type == KCG_EVENT_FLAGS_CHANGED {
             let down = match device_flag(keycode) {
@@ -260,6 +262,7 @@ const KCG_EVENT_OTHER_MOUSE_DOWN: u32 = 25;
 const KCG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
 const KCG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
 
+const KCG_KEYBOARD_EVENT_AUTOREPEAT: u32 = 8;
 const KCG_KEYBOARD_EVENT_KEYCODE: u32 = 9;
 
 const KCG_HID_EVENT_TAP: u32 = 0;

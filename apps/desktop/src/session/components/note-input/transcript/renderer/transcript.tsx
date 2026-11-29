@@ -331,6 +331,7 @@ const SegmentsList = memo(
       searchEnabled: transcriptSearch.query.length > 0,
       currentMs,
       offsetMs,
+      sessionId,
     });
     useRegisterTranscriptSegments(transcriptId, sessionId, offsetMs, segments);
 

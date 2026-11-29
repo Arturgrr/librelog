@@ -97,6 +97,15 @@ pub struct SearchRequest {
     pub limit: usize,
     #[serde(default)]
     pub options: SearchOptions,
+    /// Other spellings a query term also finds, such as a Dictionary term's misheard ones.
+    #[serde(default)]
+    pub aliases: Vec<SearchAlias>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
+pub struct SearchAlias {
+    pub term: String,
+    pub alternatives: Vec<String>,
 }
 
 pub const SCHEMA_VERSION: u32 = 2;

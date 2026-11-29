@@ -1,4 +1,10 @@
-import type { ContextExclusions, Replacement } from "@anlg/plugin-dictation";
+import { useMemo } from "react";
+
+import type {
+  ContextExclusions,
+  Replacement,
+  VocabularyEntry,
+} from "@anlg/plugin-dictation";
 
 import {
   useStoredSettingValues,
@@ -9,6 +15,10 @@ import {
   type SettingKey,
   type SettingValue,
 } from "~/settings/schema";
+import {
+  parseDictionaryEntries,
+  parseDictionaryTermsJson,
+} from "~/stt/keywords";
 
 type JsonParsedKeys =
   | "dictation_shortcuts"
@@ -38,6 +48,29 @@ const JSON_PARSED_KEYS = new Set<SettingKey>([
   "included_platforms",
   "dictation_send_after_paste_apps",
 ]);
+
+export function useDictionaryEntries(): VocabularyEntry[] {
+  const stored = useStoredSettingValues();
+  return useMemo(() => resolveDictionaryEntries(stored), [stored]);
+}
+
+/** The Dictionary's terms, each with the spellings it is misheard as. */
+export function resolveDictionaryEntries(
+  stored: StoredSettingValues,
+): VocabularyEntry[] {
+  const raw = (
+    key:
+      | "personalization_dictionary_terms"
+      | "personalization_dictionary_sounds_like",
+  ) =>
+    stored.hasValues.has(key)
+      ? stored.values[key]
+      : SETTING_DEFINITIONS[key].default;
+  return parseDictionaryEntries(
+    raw("personalization_dictionary_terms"),
+    raw("personalization_dictionary_sounds_like"),
+  );
+}
 
 export function useConfigValue<K extends SettingKey>(
   key: K,
@@ -101,6 +134,9 @@ export function resolveConfigValue<K extends SettingKey>(
   }
   if (key === "dictation_context_exclusions") {
     return parseContextExclusions(value) as ConfigValueType<K>;
+  }
+  if (key === "personalization_dictionary_terms") {
+    return parseDictionaryTermsJson(value) as ConfigValueType<K>;
   }
   if (JSON_PARSED_KEYS.has(key)) {
     return parseStringArray(

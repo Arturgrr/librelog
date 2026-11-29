@@ -14,29 +14,10 @@ static PLAYING_SOUNDS: LazyLock<Mutex<std::collections::HashMap<AppSounds, Sound
 
 #[derive(Debug, serde::Serialize, serde::Deserialize, specta::Type, Clone, PartialEq, Eq, Hash)]
 pub enum AppSounds {
-    StartRecording,
-    StopRecording,
     BGM,
 }
 
 const BGM_VOLUME: f32 = 0.2;
-
-fn initial_volume(sound: &AppSounds) -> f32 {
-    match sound {
-        AppSounds::BGM => BGM_VOLUME,
-        AppSounds::StartRecording | AppSounds::StopRecording => 1.0,
-    }
-}
-
-// The recording cues open with silence (about 90 ms and 60 ms); skipping it
-// lets a cue sound as soon as it is asked for.
-fn lead_in(sound: &AppSounds) -> std::time::Duration {
-    match sound {
-        AppSounds::StartRecording => std::time::Duration::from_millis(90),
-        AppSounds::StopRecording => std::time::Duration::from_millis(60),
-        AppSounds::BGM => std::time::Duration::ZERO,
-    }
-}
 
 /// Plays `bytes` on the default output. The second channel hears once the
 /// sound is playing, and closes if it never will.
@@ -108,8 +89,7 @@ impl AppSounds {
         self.stop();
 
         let bytes = self.get_sound_bytes();
-        let looping = matches!(self, AppSounds::BGM);
-        let (control_tx, started) = to_speaker(bytes, looping, initial_volume(self), lead_in(self));
+        let (control_tx, started) = to_speaker(bytes, true, BGM_VOLUME, std::time::Duration::ZERO);
 
         {
             let mut sounds = PLAYING_SOUNDS.lock().unwrap();
@@ -134,8 +114,6 @@ impl AppSounds {
 
     fn get_sound_bytes(&self) -> &'static [u8] {
         match self {
-            AppSounds::StartRecording => include_bytes!("../sounds/start_recording.ogg"),
-            AppSounds::StopRecording => include_bytes!("../sounds/stop_recording.ogg"),
             AppSounds::BGM => include_bytes!("../sounds/bgm.mp3"),
         }
     }

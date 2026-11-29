@@ -13,16 +13,17 @@ use objc2_app_kit::NSWorkspace;
 use objc2_core_audio::{
     AudioObjectGetPropertyData, AudioObjectGetPropertyDataSize, AudioObjectID,
     AudioObjectIsPropertySettable, AudioObjectPropertyAddress, AudioObjectSetPropertyData,
-    kAudioDevicePropertyDeviceUID, kAudioDevicePropertyMute,
-    kAudioDevicePropertyStreamConfiguration, kAudioDevicePropertyVolumeScalar,
-    kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyTranslateUIDToDevice,
-    kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal,
-    kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject,
+    kAudioDevicePropertyDataSource, kAudioDevicePropertyDeviceUID, kAudioDevicePropertyMute,
+    kAudioDevicePropertyStreamConfiguration, kAudioDevicePropertyTransportType,
+    kAudioDevicePropertyVolumeScalar, kAudioHardwarePropertyDefaultOutputDevice,
+    kAudioHardwarePropertyTranslateUIDToDevice, kAudioObjectPropertyElementMain,
+    kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeOutput, kAudioObjectSystemObject,
 };
 use objc2_core_audio_types::{AudioBuffer, AudioBufferList};
 use objc2_core_foundation::{CFRetained, CFString};
 
 use crate::automation::{self, Automation};
+use crate::route::{self, OutputRoute};
 use crate::{MediaControl, PlayerControl, mute, ramp, records};
 
 #[cfg(feature = "macos-private-api")]
@@ -182,6 +183,32 @@ fn default_output() -> Option<AudioObjectID> {
 /// audio server or the computer.
 fn device_uid(device: AudioObjectID) -> Option<String> {
     read_string(device, kAudioDevicePropertyDeviceUID)
+}
+
+/// The default output's route, from its transport type, the data source
+/// selected on it (the headphone jack or the speakers) and its UID.
+pub(crate) fn default_output_route() -> OutputRoute {
+    let Some(device) = default_output() else {
+        return OutputRoute::Unknown;
+    };
+    let Some(transport) = read::<u32>(
+        device,
+        address(
+            kAudioDevicePropertyTransportType,
+            kAudioObjectPropertyScopeGlobal,
+            kAudioObjectPropertyElementMain,
+        ),
+    ) else {
+        return OutputRoute::Unknown;
+    };
+    let data_source = read::<u32>(
+        device,
+        output_address(
+            kAudioDevicePropertyDataSource,
+            kAudioObjectPropertyElementMain,
+        ),
+    );
+    route::classify_core_audio(transport, data_source, device_uid(device).as_deref())
 }
 
 fn device_with_uid(uid: &str) -> Option<AudioObjectID> {

@@ -19,7 +19,7 @@ const MEETING_CONTEXT_TOOL_GUIDANCE = `
 Context and local meeting tool guidance:
 - Use list_meetings for recent meetings, title or ID lookup, pagination, and exact recurring-series filtering. Never guess a meeting ID.
 - Use search_meetings for open-ended questions about topics, people, decisions, or date ranges across meeting content. Use search_meeting_content when the user needs exact wording from notes or transcripts.
-- After resolving an ID, use get_meeting for the canonical note, summaries, participants, and action items. Use get_meeting_transcript separately for bounded transcript pages, following pagination.next_offset only when more context is needed.
+- After resolving an ID, use get_meeting for the canonical note, summaries, participants, action items, and chapters. Use get_meeting_transcript separately for bounded transcript pages, following pagination.next_offset only when more context is needed.
 - Use get_recurring_meeting_history for meetings in the same recurring series. Use find_related_meetings only for broader relationships such as shared participants or nearby dates.
 - When the user refers to the current meeting, prefer the attached meeting context. Do not fetch it again unless the task needs newer structured data.
 - When folder context is attached, prefer the notes listed in that folder and follow any folder instructions. Search and content tools stay scoped to that folder. Use read_folder_material for syllabus or other folder files listed in that context. PDF text is extracted when available.

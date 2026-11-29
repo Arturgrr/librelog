@@ -1,5 +1,6 @@
 import type { LanguageModel, TextStreamPart } from "ai";
 
+import type { VocabularyEntry } from "@anlg/plugin-dictation";
 import type {
   EnhanceSystem,
   EnhanceUser,
@@ -45,9 +46,9 @@ export interface TaskArgsMapTransformed {
     EnhanceUser & {
       imageContext: EnhanceImageContext[];
       lengthPolicy: SummaryLengthPolicy | null;
-      dictionaryTerms: string[];
+      dictionaryTerms: VocabularyEntry[];
     };
-  title: TitleSystem & TitleUser & { dictionaryTerms: string[] };
+  title: TitleSystem & TitleUser & { dictionaryTerms: VocabularyEntry[] };
 }
 
 export type TaskId<T extends TaskType = TaskType> = `${string}-${T}`;

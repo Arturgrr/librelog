@@ -307,6 +307,30 @@
           "markdownDescription": "Denies the play command without any pre-configured scope."
         },
         {
+          "description": "Enables the play_cue command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-play-cue",
+          "markdownDescription": "Enables the play_cue command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the play_cue command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-play-cue",
+          "markdownDescription": "Denies the play_cue command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-set",
+          "markdownDescription": "Enables the preview_set command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_set command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-set",
+          "markdownDescription": "Denies the preview_set command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_volume command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-volume",
@@ -331,10 +355,10 @@
           "markdownDescription": "Denies the stop command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-play`\n- `allow-stop`\n- `allow-set-volume`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-play`\n- `allow-stop`\n- `allow-set-volume`\n- `allow-play-cue`\n- `allow-preview-set`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-play`\n- `allow-stop`\n- `allow-set-volume`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-play`\n- `allow-stop`\n- `allow-set-volume`\n- `allow-play-cue`\n- `allow-preview-set`"
         }
       ]
     }

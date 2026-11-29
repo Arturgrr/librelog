@@ -415,6 +415,30 @@
           "markdownDescription": "Denies the set_annotate_recording command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_shortcuts_paused command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-shortcuts-paused",
+          "markdownDescription": "Enables the set_shortcuts_paused command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_shortcuts_paused command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-shortcuts-paused",
+          "markdownDescription": "Denies the set_shortcuts_paused command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the shortcuts_paused command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-shortcuts-paused",
+          "markdownDescription": "Enables the shortcuts_paused command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the shortcuts_paused command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-shortcuts-paused",
+          "markdownDescription": "Denies the shortcuts_paused command without any pre-configured scope."
+        },
+        {
           "description": "Enables the unregister_hotkey command without any pre-configured scope.",
           "type": "string",
           "const": "allow-unregister-hotkey",
@@ -487,10 +511,10 @@
           "markdownDescription": "Denies the validate_paste_last command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-configure`\n- `allow-validate`\n- `allow-set-active`\n- `allow-configure-paste-last`\n- `allow-validate-paste-last`\n- `allow-configure-annotate`\n- `allow-validate-annotate`\n- `allow-set-annotate-recording`\n- `allow-configure-capture`\n- `allow-validate-capture`\n- `allow-configure-dictation-preset`\n- `allow-validate-dictation-preset`\n- `allow-desktop-shortcuts`\n- `allow-ask-desktop-again`\n- `allow-register-hotkey`\n- `allow-unregister-hotkey`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-configure`\n- `allow-validate`\n- `allow-set-active`\n- `allow-configure-paste-last`\n- `allow-validate-paste-last`\n- `allow-configure-annotate`\n- `allow-validate-annotate`\n- `allow-set-annotate-recording`\n- `allow-configure-capture`\n- `allow-validate-capture`\n- `allow-configure-dictation-preset`\n- `allow-validate-dictation-preset`\n- `allow-desktop-shortcuts`\n- `allow-ask-desktop-again`\n- `allow-shortcuts-paused`\n- `allow-set-shortcuts-paused`\n- `allow-register-hotkey`\n- `allow-unregister-hotkey`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-configure`\n- `allow-validate`\n- `allow-set-active`\n- `allow-configure-paste-last`\n- `allow-validate-paste-last`\n- `allow-configure-annotate`\n- `allow-validate-annotate`\n- `allow-set-annotate-recording`\n- `allow-configure-capture`\n- `allow-validate-capture`\n- `allow-configure-dictation-preset`\n- `allow-validate-dictation-preset`\n- `allow-desktop-shortcuts`\n- `allow-ask-desktop-again`\n- `allow-register-hotkey`\n- `allow-unregister-hotkey`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-configure`\n- `allow-validate`\n- `allow-set-active`\n- `allow-configure-paste-last`\n- `allow-validate-paste-last`\n- `allow-configure-annotate`\n- `allow-validate-annotate`\n- `allow-set-annotate-recording`\n- `allow-configure-capture`\n- `allow-validate-capture`\n- `allow-configure-dictation-preset`\n- `allow-validate-dictation-preset`\n- `allow-desktop-shortcuts`\n- `allow-ask-desktop-again`\n- `allow-shortcuts-paused`\n- `allow-set-shortcuts-paused`\n- `allow-register-hotkey`\n- `allow-unregister-hotkey`"
         }
       ]
     }

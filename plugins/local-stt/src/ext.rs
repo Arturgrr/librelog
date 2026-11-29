@@ -209,6 +209,37 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
         }
     }
 
+    /// The speech model files in the Hugging Face hub cache.
+    pub async fn find_cached_models(&self) -> Result<Vec<crate::FoundSttModel>, crate::Error> {
+        Self::ensure_custom_model_supported()?;
+        let hub = crate::found_models::hub_dir(|name| std::env::var_os(name), dirs::home_dir());
+        tokio::task::spawn_blocking(move || {
+            hub.map(|hub| crate::found_models::scan(&hub))
+                .unwrap_or_default()
+        })
+        .await
+        .map_err(|error| crate::Error::InvalidModelPath(error.to_string()))
+    }
+
+    /// Makes a found file the catalog `model`, once it matches its SHA-256.
+    pub async fn use_cached_model(
+        &self,
+        path: &str,
+        model: anlg_gguf_model::GgufModel,
+    ) -> Result<(), crate::Error> {
+        let local = LocalModel::Gguf(model);
+        Self::ensure_stt_model(&local)?;
+        let destination = self
+            .model_file(&local)
+            .ok_or(crate::Error::UnsupportedModelType)?;
+        let source = PathBuf::from(path);
+        tokio::task::spawn_blocking(move || {
+            crate::found_models::import(&source, model, &destination)
+        })
+        .await
+        .map_err(|error| crate::Error::InvalidModelPath(error.to_string()))?
+    }
+
     pub fn inspect_custom_model_path(
         &self,
         path: &str,

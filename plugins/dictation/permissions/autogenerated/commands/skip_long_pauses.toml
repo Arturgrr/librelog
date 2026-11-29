@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-skip-long-pauses"
+description = "Enables the skip_long_pauses command without any pre-configured scope."
+commands.allow = ["skip_long_pauses"]
+
+[[permission]]
+identifier = "deny-skip-long-pauses"
+description = "Denies the skip_long_pauses command without any pre-configured scope."
+commands.deny = ["skip_long_pauses"]

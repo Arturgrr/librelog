@@ -58,6 +58,33 @@ pub async fn forget_stt_gpu_failures<R: tauri::Runtime>(
     Ok(())
 }
 
+/// Speech model files already in the Hugging Face hub cache.
+#[tauri::command]
+#[specta::specta]
+pub async fn find_cached_models<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<crate::FoundSttModel>, String> {
+    app.local_stt()
+        .find_cached_models()
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Makes a found file the catalog `model`, without downloading it, once its
+/// SHA-256 matches.
+#[tauri::command]
+#[specta::specta]
+pub async fn use_cached_model<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    path: String,
+    model: anlg_gguf_model::GgufModel,
+) -> Result<(), String> {
+    app.local_stt()
+        .use_cached_model(&path, model)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn inspect_custom_model_path<R: tauri::Runtime>(

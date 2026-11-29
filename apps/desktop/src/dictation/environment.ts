@@ -45,31 +45,33 @@ export function recordingEnvironmentConfig({
   behavior,
   duckVolume,
   pauseBrowser,
+  speakersOnly = false,
   available,
 }: {
   behavior: string;
   duckVolume: number;
   pauseBrowser: boolean;
+  speakersOnly?: boolean;
   available?: readonly DictationAudioBehavior[];
 }): RecordingEnvironment["config"] {
-  const preventSleep = true;
+  const base = { preventSleep: true, speakersOnly };
   switch (normalizeDictationAudioBehavior(behavior, available)) {
     case "mute":
-      return { behavior: { type: "mute" }, preventSleep };
+      return { ...base, behavior: { type: "mute" } };
     case "duck":
       return {
+        ...base,
         behavior: {
           type: "duck",
           volume: normalizeDuckVolume(duckVolume) / 100,
         },
-        preventSleep,
       };
     case "pause":
       return {
+        ...base,
         behavior: { type: "pauseMedia", browsers: pauseBrowser },
-        preventSleep,
       };
     case "nothing":
-      return { behavior: { type: "nothing" }, preventSleep };
+      return { ...base, behavior: { type: "nothing" } };
   }
 }

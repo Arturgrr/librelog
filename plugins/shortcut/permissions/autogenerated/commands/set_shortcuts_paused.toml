@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-shortcuts-paused"
+description = "Enables the set_shortcuts_paused command without any pre-configured scope."
+commands.allow = ["set_shortcuts_paused"]
+
+[[permission]]
+identifier = "deny-set-shortcuts-paused"
+description = "Denies the set_shortcuts_paused command without any pre-configured scope."
+commands.deny = ["set_shortcuts_paused"]

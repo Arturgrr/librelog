@@ -3,9 +3,11 @@ import { useForm } from "@tanstack/react-form";
 import { platform } from "@tauri-apps/plugin-os";
 
 import { Button } from "@anlg/ui/components/ui/button";
+import { Input } from "@anlg/ui/components/ui/input";
 import { Textarea } from "@anlg/ui/components/ui/textarea";
 
 import { useLanguageModel } from "~/ai/hooks/useLLMConnection";
+import { voicePromptPhraseProblem } from "~/dictation/refine";
 import { DictationCleanupSettings } from "~/settings/dictation-cleanup";
 import { useSetSettingValue } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
@@ -20,6 +22,8 @@ export function DictationAiSettings() {
   const setCleanup = useSetSettingValue("dictation_cleanup");
   const voiceEdit = useConfigValue("dictation_voice_edit");
   const setVoiceEdit = useSetSettingValue("dictation_voice_edit");
+  const voicePrompt = useConfigValue("dictation_voice_prompt");
+  const setVoicePrompt = useSetSettingValue("dictation_voice_prompt");
   const context = useConfigValue("dictation_context");
   const setContext = useSetSettingValue("dictation_context");
   const learning = useConfigValue("dictation_learning");
@@ -42,6 +46,21 @@ export function DictationAiSettings() {
         onChange={setCleanup}
       />
       {cleanup && <DictationCleanupSettings />}
+      <SettingSwitchRow
+        title={<Trans>Rewrite by voice</Trans>}
+        description={
+          <Trans>
+            End a dictation with "rewrite this" ("reescreva isto" in Portuguese)
+            and say how to change it, such as "we ship Friday, rewrite this,
+            make it formal". Your AI model rewrites only that dictation, in
+            place of cleanup. If it is slow or fails, the words before the
+            phrase are typed.
+          </Trans>
+        }
+        checked={voicePrompt}
+        onChange={setVoicePrompt}
+      />
+      {voicePrompt && <VoicePromptPhrase />}
       <SettingSwitchRow
         title={<Trans>Edit selected text by voice</Trans>}
         description={
@@ -88,7 +107,7 @@ export function DictationAiSettings() {
         onChange={setLearning}
       />
       <ContextExclusions />
-      {(cleanup || voiceEdit) && !model && (
+      {(cleanup || voiceEdit || voicePrompt) && !model && (
         <div className="flex flex-col items-start gap-2" role="status">
           <p className="text-muted-foreground text-xs">
             <Trans>
@@ -107,6 +126,68 @@ export function DictationAiSettings() {
         </div>
       )}
     </div>
+  );
+}
+
+function VoicePromptPhrase() {
+  const { t } = useLingui();
+  const stored = useConfigValue("dictation_voice_prompt_phrase");
+  const setStored = useSetSettingValue("dictation_voice_prompt_phrase");
+  const form = useForm({
+    defaultValues: { phrase: stored },
+    onSubmit: ({ value }) => {
+      const next = value.phrase.trim();
+      if (next !== stored) setStored(next);
+    },
+  });
+  const save = () => void form.handleSubmit();
+
+  return (
+    <form
+      className="border-border flex flex-col gap-2 border-l-2 pl-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        save();
+      }}
+    >
+      <form.Field
+        name="phrase"
+        validators={{
+          onChange: ({ value }) => voicePromptPhraseProblem(value) ?? undefined,
+        }}
+      >
+        {(field) => (
+          <label className="flex flex-col gap-2 text-sm">
+            <span>
+              <Trans>Your rewrite phrase</Trans>
+            </span>
+            <span className="text-muted-foreground text-xs">
+              <Trans>
+                Leave it empty to use "rewrite this" and, in Portuguese,
+                "reescreva isto" or "reescreve isso". Your own phrase replaces
+                them.
+              </Trans>
+            </span>
+            <Input
+              value={field.state.value}
+              placeholder={t`rewrite this`}
+              aria-invalid={field.state.meta.errors.length > 0}
+              onChange={(event) => field.handleChange(event.target.value)}
+              onBlur={() => {
+                field.handleBlur();
+                if (field.state.meta.errors.length === 0) save();
+              }}
+            />
+            {field.state.meta.errors.length > 0 && (
+              <span role="alert" className="text-destructive text-xs">
+                {field.state.meta.errors.join(" ")}
+              </span>
+            )}
+          </label>
+        )}
+      </form.Field>
+    </form>
   );
 }
 

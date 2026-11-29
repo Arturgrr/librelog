@@ -3,7 +3,6 @@
 //! and whisper.cpp `.bin` files, on Metal, Vulkan or the CPU.
 
 mod backends;
-mod credits;
 pub mod gpu_health;
 mod placement;
 mod session;

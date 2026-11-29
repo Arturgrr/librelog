@@ -15,6 +15,8 @@ const COMMANDS: &[&str] = &[
     "validate_dictation_preset",
     "desktop_shortcuts",
     "ask_desktop_again",
+    "shortcuts_paused",
+    "set_shortcuts_paused",
 ];
 
 fn main() {

@@ -382,6 +382,17 @@ const PASSWORD_MANAGERS: &[&str] = &[
     "com.roboform.roboform",
     "com.keeper.keeperpasswordmanager",
     "com.strongbox.mac",
+    // Windows names an app by its executable.
+    "1password.exe",
+    "bitwarden.exe",
+    "dashlane.exe",
+    "enpass.exe",
+    "keepass.exe",
+    "keepassxc.exe",
+    "keeperpasswordmanager.exe",
+    "nordpass.exe",
+    "proton pass.exe",
+    "roboform.exe",
 ];
 
 const OTHER_PLATFORM_BROWSERS: &[&str] = &[

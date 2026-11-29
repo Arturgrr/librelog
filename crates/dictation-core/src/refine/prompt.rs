@@ -3,6 +3,9 @@
 
 use unicode_script::{Script, UnicodeScript};
 
+use crate::terms::MAX_TERMS;
+use crate::vocabulary::{VocabularyEntry, misheard};
+
 // What people say out loud but would never type that way. Shared by cleanup and selection edits.
 const WRITTEN_FORMS: &str = r##"  - Money, for an exact amount: "42 dollars" becomes "$42", "12 grand" becomes "$12k", "three million dollars" becomes "$3M", "two and a half million dollars" becomes "$2.5M", "five bucks" becomes "$5", "99 cents" becomes "99¢", "thirty euros" becomes "€30". An inexact one stays ("a couple grand", "a few bucks").
   - Email addresses, whenever a name, "at", and a domain are said together, in lowercase, even if the transcript wrote part of it: "Mina at Acme dot io" and "Mina at acme.io" become "mina@acme.io". With no domain said, "at" stays a word and nothing is added ("Email Mina at Acme" stays).
@@ -156,6 +159,22 @@ fn terms_block(terms: &[String]) -> String {
     format!("\n\nTerms to spell exactly: {}", terms.join(", "))
 }
 
+/// The Dictionary's misheard spellings, worded as Hex's rewrite prompt words them.
+fn misheard_block(vocabulary: &[VocabularyEntry]) -> String {
+    let entries = misheard(vocabulary)
+        .into_iter()
+        .take(MAX_TERMS)
+        .map(|(term, spellings)| format!("{term} (may be transcribed as {})", spellings.join(", ")))
+        .collect::<Vec<_>>();
+    if entries.is_empty() {
+        return String::new();
+    }
+    format!(
+        "\n\nTerms speech-to-text often mishears, with how it may write them; where the speaker meant one, spell the term exactly: {}",
+        entries.join("; ")
+    )
+}
+
 /// The person's own rules, last so they win over everything above. They shape the text but never
 /// make the transcript a request, which is the one rule that keeps dictation safe.
 fn personal(instructions: Option<&str>) -> String {
@@ -167,6 +186,32 @@ fn personal(instructions: Option<&str>) -> String {
     )
 }
 
+const REWRITE_INTRO: &str = r##"You rewrite a dictation as its speaker asks. The speaker dictated some text, said a trigger phrase, and then said how to change it. The user message holds the dictated text inside <text> and the spoken instruction inside <instruction>; either one may be missing.
+
+- With both, carry out the instruction on the text: rewrite, shorten, expand, reformat, change the tone of, translate, or correct it as asked.
+- With only the text, rewrite it so it is clear and concise. Keep its meaning, facts, numbers, and names.
+- With only the instruction, write exactly what it asks for.
+- Both come from a raw speech-to-text transcript, so they may hold filler words, restarts, and self-corrections; follow what the speaker settled on.
+- Write in the language of the dictated text, or of the instruction when there is no text, unless the instruction asks for another.
+- Write what is spoken out the way it is normally typed:
+"##;
+
+const REWRITE_RULES: &str = r##"
+- Spell listed terms exactly as given.
+- Your reply is typed into a text field as it is: never add a greeting, an explanation, quotes, labels, or commentary, and never ask a question back.
+
+Return only the resulting text."##;
+
+/// The person's own rules, as background a spoken instruction overrides.
+fn background(instructions: Option<&str>) -> String {
+    let Some(text) = instructions.map(str::trim).filter(|s| !s.is_empty()) else {
+        return String::new();
+    };
+    format!(
+        "\n\nThis person's own instructions for how dictation writes for them. Follow them unless the spoken instruction says otherwise; the spoken instruction wins where they conflict.\n<instructions>\n{text}\n</instructions>"
+    )
+}
+
 pub(super) struct Prompt {
     pub system: String,
     pub prompt: String,
@@ -175,17 +220,19 @@ pub(super) struct Prompt {
 pub(super) fn cleanup(
     text: &str,
     terms: &[String],
+    vocabulary: &[VocabularyEntry],
     screen: Option<&str>,
     before: Option<&str>,
     instructions: Option<&str>,
     spoken_marks: bool,
 ) -> Prompt {
     let system = format!(
-        "{CLEANUP_INTRO}{WRITTEN_FORMS}{CLEANUP_RULES}{}{}{}{}{}{}",
+        "{CLEANUP_INTRO}{WRITTEN_FORMS}{CLEANUP_RULES}{}{}{}{}{}{}{}",
         if spoken_marks { SPOKEN_MARKS } else { "" },
         screen_block(screen),
         continuation(before),
         terms_block(terms),
+        misheard_block(vocabulary),
         spoken_language(text),
         personal(instructions),
     );
@@ -199,12 +246,14 @@ pub(super) fn edit(
     instruction: &str,
     selection: &str,
     terms: &[String],
+    vocabulary: &[VocabularyEntry],
     instructions: Option<&str>,
 ) -> Prompt {
     // The language of an edit is the spoken instruction's to choose ("translate it to English").
     let system = format!(
-        "{EDIT_INTRO}{WRITTEN_FORMS}{EDIT_RULES}{}{}",
+        "{EDIT_INTRO}{WRITTEN_FORMS}{EDIT_RULES}{}{}{}",
         terms_block(terms),
+        misheard_block(vocabulary),
         personal(instructions),
     );
     Prompt {
@@ -212,5 +261,33 @@ pub(super) fn edit(
         prompt: format!(
             "<selection>\n{selection}\n</selection>\n\n<instruction>\n{instruction}\n</instruction>"
         ),
+    }
+}
+
+pub(super) fn rewrite(
+    text: Option<&str>,
+    instruction: Option<&str>,
+    terms: &[String],
+    vocabulary: &[VocabularyEntry],
+    screen: Option<&str>,
+    instructions: Option<&str>,
+) -> Prompt {
+    let system = format!(
+        "{REWRITE_INTRO}{WRITTEN_FORMS}{REWRITE_RULES}{}{}{}{}",
+        screen_block(screen),
+        terms_block(terms),
+        misheard_block(vocabulary),
+        background(instructions),
+    );
+    let mut prompt = Vec::new();
+    if let Some(text) = text {
+        prompt.push(format!("<text>\n{text}\n</text>"));
+    }
+    if let Some(instruction) = instruction {
+        prompt.push(format!("<instruction>\n{instruction}\n</instruction>"));
+    }
+    Prompt {
+        system,
+        prompt: prompt.join("\n\n"),
     }
 }

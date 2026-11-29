@@ -5,6 +5,7 @@ const COMMANDS: &[&str] = &[
     "stop_recording",
     "cancel_recording",
     "discard_recording",
+    "skip_long_pauses",
     "set_warm_microphone",
     "dictation_microphone",
     "start_input_level",
@@ -12,6 +13,7 @@ const COMMANDS: &[&str] = &[
     "check_insertion",
     "insert_text",
     "insert_dictation",
+    "dictation_return_target",
     "read_dictation_field",
     "frontmost_app",
     "keep_history_audio",
@@ -22,6 +24,7 @@ const COMMANDS: &[&str] = &[
     "apply_dictation_replacements",
     "fit_dictation_text",
     "join_dictation_transcript",
+    "drop_dictation_ghost_text",
     "prepare_dictation_refinement",
     "resolve_dictation_refinement",
     "decide_dictation_context",
@@ -31,6 +34,8 @@ const COMMANDS: &[&str] = &[
     "record_dictation_terms",
     "suggest_dictation_terms",
     "kept_dictation_text",
+    "keyboard_layouts",
+    "watch_keyboard_layout",
 ];
 
 fn main() {

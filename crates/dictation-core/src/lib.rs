@@ -1,19 +1,25 @@
 //! Deterministic text rules for dictation, shared by the Tauri plugin and native consumers:
-//! phrase replacements, fitting text at the caret, cleanup and voice-edit prompts with the
+//! phrase replacements and misheard Dictionary spellings, fitting text at the caret, cleanup and voice-edit prompts with the
 //! checks a model reply must pass, privacy decisions and bounds for window context, term
 //! ranking with decayed use counts, and reviewable dictionary suggestions from the person's own
-//! edits, and spoken commands (hesitations, line breaks, quotes, symbols) applied without a
-//! model. Pure: no I/O, clock, randomness or network. Behavior ported from Char (see
-//! PROVENANCE.md) and, for spoken commands, Hex (see THIRD_PARTY_NOTICES.md).
+//! edits, spoken commands (hesitations, line breaks, quotes, symbols) and dictation styles
+//! applied without a model, rewriting a dictation by a spoken instruction, and the text speech
+//! models invent (subtitle credits, a lone thanks). Pure: no I/O, clock, randomness or network.
+//! Behavior ported from Char (see PROVENANCE.md) and, for spoken commands, styles, rewriting by
+//! voice and subtitle credits, Hex (see THIRD_PARTY_NOTICES.md).
 
 mod caret;
 pub mod context;
 pub mod corrections;
+pub mod credits;
 mod refine;
 mod replace;
 mod spoken;
+mod style;
 pub mod terms;
 mod text;
+pub mod vocabulary;
+mod voice_prompt;
 mod weights;
 
 pub use caret::{CaretFit, fit_to_caret};
@@ -25,6 +31,9 @@ pub use refine::{
 };
 pub use replace::{Replacement, apply_replacements};
 pub use spoken::{SpokenRules, apply_spoken_rules};
+pub use style::{DictationStyle, StyleRules};
+pub use vocabulary::{VocabularyEntry, apply_dictionary};
+pub use voice_prompt::VoicePrompt;
 pub use weights::{RankRequest, RecordRequest, TermEvent, rank_terms, record_terms};
 
 use text::is_unspaced_writing;

@@ -176,7 +176,8 @@ pub fn ordinary_words() -> Option<&'static OrdinaryWords> {
     WORDS.as_ref()
 }
 
-/// Where nothing can be read: Windows, whose dictation types at the caret as said.
+/// Where nothing can be read for context, learning or voice edits: Windows reads only what
+/// fitting needs.
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub struct Unreadable;
 

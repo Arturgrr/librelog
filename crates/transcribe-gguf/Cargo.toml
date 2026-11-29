@@ -15,6 +15,7 @@ metal = ["transcribe-cpp/metal"]
 vulkan = ["transcribe-cpp/vulkan"]
 
 [dependencies]
+anlg-dictation-core = { workspace = true }
 anlg-gguf-model = { workspace = true }
 
 serde = { workspace = true, features = ["derive"] }

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     baseUrl: string;
   } | null,
   platform: "macos",
+  vocabulary: [] as { term: string; soundsLike: string[] }[],
   settings: {
     dictation_enabled: true,
     dictation_shortcuts: ["Control+Alt+Space"],
@@ -40,11 +41,12 @@ const mocks = vi.hoisted(() => ({
   checkPermission: vi.fn(),
   getCaptureState: vi.fn(),
   runBatch: vi.fn(),
-  play: vi.fn(),
+  play: vi.fn(async () => true),
   recordDictation: vi.fn(),
   holdLocalModel: vi.fn(),
   releaseModel: vi.fn(),
   keepOnClipboard: vi.fn(),
+  copyDictation: vi.fn(),
   stopTranscription: vi.fn(),
   unlisten: vi.fn(),
   listener: null as ((event: { payload: { type: string } }) => void) | null,
@@ -67,6 +69,7 @@ vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => mocks.platform }));
 vi.mock("~/settings/queries", () => ({ useSettingsReady: () => true }));
 vi.mock("~/shared/config", () => ({
   useConfigValue: (key: string) => mocks.settings[key],
+  useDictionaryEntries: () => mocks.vocabulary,
 }));
 vi.mock("~/stt/contexts", () => ({
   useListener: (select: (state: unknown) => unknown) =>
@@ -90,7 +93,10 @@ vi.mock("@anlg/plugin-shortcut", () => ({
 vi.mock("./history/store", () => ({
   recordDictation: mocks.recordDictation,
 }));
-vi.mock("./clipboard", () => ({ keepOnClipboard: mocks.keepOnClipboard }));
+vi.mock("./clipboard", () => ({
+  keepOnClipboard: mocks.keepOnClipboard,
+  copyDictation: mocks.copyDictation,
+}));
 vi.mock("./learning", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./learning")>()),
   recordUsedTerms: mocks.recordUsedTerms,
@@ -105,6 +111,8 @@ vi.mock("@anlg/plugin-dictation", () => ({
     stopRecording: mocks.stopRecording,
     cancelRecording: mocks.cancelRecording,
     discardRecording: mocks.discardRecording,
+    skipLongPauses: async () => ({ status: "ok", data: null }),
+    dropDictationGhostText: async (text: string) => text,
     insertText: mocks.insertText,
     // What a fitted insertion typed, as heard; `insertText` decides how it went.
     insertDictation: async (
@@ -128,7 +136,7 @@ vi.mock("@anlg/plugin-permissions", () => ({
 vi.mock("@anlg/plugin-transcription", () => ({
   commands: { getCaptureState: mocks.getCaptureState },
 }));
-vi.mock("@anlg/plugin-sfx", () => ({ commands: { play: mocks.play } }));
+vi.mock("@anlg/plugin-sfx", () => ({ commands: { playCue: mocks.play } }));
 vi.mock("@anlg/ui/components/ui/toast", () => ({
   toast: { error: vi.fn(), warning: vi.fn() },
 }));
@@ -200,11 +208,17 @@ describe("dictation access and lifecycle", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    useDictationStatus.setState({ capturingShortcut: false });
+    useDictationStatus.setState({
+      capturingShortcut: false,
+      shortcutsPaused: false,
+    });
     mocks.platform = "macos";
+    mocks.vocabulary = [];
     mocks.connection = null;
     mocks.settings.dictation_live_preview = false;
     mocks.settings.dictation_sounds = true;
+    mocks.settings.dictation_sound_set = "librelog";
+    mocks.settings.dictation_sound_volume = 100;
     mocks.settings.dictation_enabled = true;
     mocks.settings.dictation_shortcuts = ["Control+Alt+Space"];
     mocks.settings.microphone_device = "";
@@ -240,6 +254,8 @@ describe("dictation access and lifecycle", () => {
     mocks.rankDictationTerms.mockResolvedValue([]);
     mocks.recordUsedTerms.mockResolvedValue(undefined);
     mocks.keepOnClipboard.mockResolvedValue(undefined);
+    mocks.copyDictation.mockResolvedValue(undefined);
+    mocks.settings.dictation_output_mode = "paste";
     mocks.model = null;
     mocks.cleanupModel = null;
     mocks.settings.dictation_voice_edit = false;
@@ -484,7 +500,7 @@ describe("dictation access and lifecycle", () => {
     );
 
     mocks.hud.mockClear();
-    mocks.runBatch.mockImplementation(async () => USED);
+    mocks.runBatch.mockRejectedValueOnce(new Error("Network unavailable"));
     await act(async () => {
       mocks.listener?.({ payload: { type: "pressed" } });
     });
@@ -526,8 +542,8 @@ describe("dictation access and lifecycle", () => {
     };
     await dictate(1);
     expect(mocks.play.mock.calls).toEqual([
-      ["StartRecording"],
-      ["StopRecording"],
+      ["librelog", "start", 1],
+      ["librelog", "stop", 1],
     ]);
 
     mocks.play.mockClear();
@@ -535,6 +551,47 @@ describe("dictation access and lifecycle", () => {
     view.rerender(<DictationLifecycle />);
     await dictate(2);
     expect(mocks.play).not.toHaveBeenCalled();
+  });
+
+  it("plays the chosen set's cancel and error sounds at the chosen volume when a dictation ends that way, but no error sound when nothing was heard", async () => {
+    mocks.settings.dictation_sound_set = "wood";
+    mocks.settings.dictation_sound_volume = 40;
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "pressed" } });
+    });
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "cancelled" } });
+    });
+    await waitFor(() =>
+      expect(mocks.play).toHaveBeenLastCalledWith("wood", "cancel", 0.4),
+    );
+
+    mocks.runBatch.mockImplementationOnce(hears(""));
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "pressed" } });
+    });
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "released" } });
+    });
+    await waitFor(() => expect(mocks.recordDictation).toHaveBeenCalledTimes(1));
+    expect(mocks.play).toHaveBeenLastCalledWith("wood", "stop", 0.4);
+    expect(mocks.insertText).not.toHaveBeenCalled();
+
+    mocks.insertText.mockResolvedValueOnce({
+      status: "error",
+      error: "Focus changed",
+    });
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "pressed" } });
+    });
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "released" } });
+    });
+    await waitFor(() =>
+      expect(mocks.play).toHaveBeenLastCalledWith("wood", "error", 0.4),
+    );
   });
 
   it("still dictates when the HUD cannot show, since the indicator is only a cue", async () => {
@@ -886,6 +943,49 @@ describe("dictation access and lifecycle", () => {
     ]);
   });
 
+  /** A long dictation's first cancel press asks for a second; it must not discard. */
+  it("keeps recording and shows the notice when a cancel asks for a second press", async () => {
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await shortcut("pressed");
+    await waitFor(() =>
+      expect(useDictationStatus.getState().phase).toBe("recording"),
+    );
+    await shortcut("cancelAsked");
+    await waitFor(() =>
+      expect(mocks.hud).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: "notice" }),
+      ),
+    );
+    expect(mocks.cancelRecording).not.toHaveBeenCalled();
+    expect(useDictationStatus.getState().phase).toBe("recording");
+    await shortcut("cancelled");
+    await waitFor(() => expect(mocks.cancelRecording).toHaveBeenCalledOnce());
+  });
+
+  it("releases the shortcuts while paused, cancelling only the capture in progress", async () => {
+    const finishFirst = holdFirstTranscription();
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await shortcut("pressed");
+    await shortcut("released");
+    await shortcut("pressed");
+    await waitFor(() =>
+      expect(useDictationStatus.getState().phase).toBe("recording"),
+    );
+    act(() => useDictationStatus.setState({ shortcutsPaused: true }));
+    await waitFor(() => expect(mocks.configure).toHaveBeenLastCalledWith([]));
+    expect(mocks.cancelRecording).toHaveBeenCalledOnce();
+    await finishFirst();
+    await waitFor(() =>
+      expect(mocks.insertText).toHaveBeenCalledWith("First."),
+    );
+    act(() => useDictationStatus.setState({ shortcutsPaused: false }));
+    await waitFor(() =>
+      expect(mocks.configure).toHaveBeenLastCalledWith(["Control+Alt+Space"]),
+    );
+  });
+
   it("still inserts and records a dictation waiting to be transcribed when the shortcuts change", async () => {
     const finishFirst = holdFirstTranscription();
     const view = render(<DictationLifecycle />);
@@ -1004,8 +1104,9 @@ describe("dictation access and lifecycle", () => {
     );
   });
 
-  it("sends the ranked dictionary to batch transcription and weighs the terms once inserted", async () => {
+  it("sends the ranked dictionary to batch transcription, misheard spellings only to refinement, and weighs the terms once inserted", async () => {
     mocks.settings.personalization_dictionary_terms = ["Librelog"];
+    mocks.vocabulary = [{ term: "Librelog", soundsLike: ["libre log"] }];
     mocks.settings.personalization_dictionary_replacements = [
       { from: "work mail", to: "me@example.com" },
     ];
@@ -1027,6 +1128,11 @@ describe("dictation access and lifecycle", () => {
     expect(mocks.runBatch).toHaveBeenCalledWith(
       "/tmp/dictation.wav",
       expect.objectContaining({ keywords: ["Librelog", "me@example.com"] }),
+    );
+    expect(mocks.prepareDictationRefinement).toHaveBeenCalledWith(
+      expect.objectContaining({
+        vocabulary: [{ term: "Librelog", soundsLike: ["libre log"] }],
+      }),
     );
     await waitFor(() =>
       expect(mocks.recordUsedTerms).toHaveBeenCalledWith("Hello"),
@@ -1398,6 +1504,31 @@ describe("dictation access and lifecycle", () => {
     );
   });
 
+  it("copy only leaves the dictation on the clipboard, needs no field and says it was copied", async () => {
+    mocks.settings.dictation_output_mode = "copy";
+    mocks.checkInsertion.mockResolvedValue({
+      status: "error",
+      error: "Focus an editable text field before dictating.",
+    });
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await shortcut("pressed");
+    await shortcut("released");
+    await waitFor(() =>
+      expect(mocks.copyDictation).toHaveBeenCalledWith("Hello"),
+    );
+    await waitFor(() =>
+      expect(mocks.hud).toHaveBeenLastCalledWith({
+        type: "copied",
+        label: expect.any(String),
+      }),
+    );
+    expect(mocks.insertText).not.toHaveBeenCalled();
+    expect(mocks.recordDictation).toHaveBeenCalledWith(
+      expect.objectContaining({ finalText: "Hello", inserted: true }),
+    );
+  });
+
   it("quiets other audio after the start cue and plays the stop cue once it is back, but never while a meeting records", async () => {
     mocks.settings.dictation_audio_behavior = "mute";
     const view = render(<DictationLifecycle />);
@@ -1407,6 +1538,7 @@ describe("dictation access and lifecycle", () => {
     expect(environment.config).toEqual({
       behavior: { type: "mute" },
       preventSleep: true,
+      speakersOnly: false,
     });
     expect(environment.delayMs).toBeGreaterThan(0);
     mocks.stopRecording.mockResolvedValueOnce({
@@ -1415,12 +1547,12 @@ describe("dictation access and lifecycle", () => {
     });
     await shortcut("released");
     await waitFor(() => expect(mocks.insertText).toHaveBeenCalled());
-    expect(mocks.play.mock.calls).toEqual([["StartRecording"]]);
+    expect(mocks.play.mock.calls).toEqual([["librelog", "start", 1]]);
     await act(async () => endCapture());
     await waitFor(() =>
       expect(mocks.play.mock.calls).toEqual([
-        ["StartRecording"],
-        ["StopRecording"],
+        ["librelog", "start", 1],
+        ["librelog", "stop", 1],
       ]),
     );
 

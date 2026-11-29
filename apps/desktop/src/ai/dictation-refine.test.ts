@@ -53,6 +53,7 @@ vi.mock("@anlg/plugin-dictation", () => ({
           before: null,
           instructed: false,
           replacements: [],
+          style: null,
         },
       };
     },
@@ -128,6 +129,8 @@ function request(text: string, selection: string | null = null): RefineRequest {
     context: null,
     spoken: null,
     deadlineMs: null,
+    voicePrompt: null,
+    style: null,
   };
 }
 
