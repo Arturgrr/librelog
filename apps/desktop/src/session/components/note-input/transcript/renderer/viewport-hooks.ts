@@ -72,6 +72,8 @@ export async function preserveScrollPosition<T>(
   }
 }
 
+const RESUME_FOLLOW_DISTANCE_PX = 8;
+
 export function useScrollDetection(
   containerRef: RefObject<HTMLDivElement | null>,
   active = true,
@@ -129,6 +131,14 @@ export function useScrollDetection(
 
       if (scrolledDown) {
         setScrollTarget("top");
+      }
+
+      // Scrolling back down to the end resumes following, like the button.
+      const distanceToBottom =
+        element.scrollHeight - element.scrollTop - element.clientHeight;
+      if (scrolledDown && distanceToBottom <= RESUME_FOLLOW_DISTANCE_PX) {
+        userScrolledAwayRef.current = false;
+        setScrollTarget(null);
       }
 
       if (isNearBottom && !userScrolledAwayRef.current) {

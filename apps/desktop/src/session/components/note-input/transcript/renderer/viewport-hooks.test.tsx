@@ -102,6 +102,38 @@ describe("useScrollDetection", () => {
     expect(result.current.autoScrollEnabled).toBe(false);
     expect(result.current.scrollTarget).toBe("bottom");
   });
+
+  it("resumes following the live transcript when you scroll back to the end", () => {
+    const element = document.createElement("div");
+    setScrollMetrics(element, {
+      clientHeight: 100,
+      scrollHeight: 1000,
+      scrollTop: 900,
+    });
+    const containerRef = createRef<HTMLDivElement>();
+    containerRef.current = element;
+
+    const { result } = renderHook(() => useScrollDetection(containerRef, true));
+
+    act(() => {
+      element.scrollTop = 500;
+      element.dispatchEvent(new Event("scroll"));
+    });
+    act(() => {
+      element.scrollTop = 850;
+      element.dispatchEvent(new Event("scroll"));
+    });
+
+    expect(result.current.autoScrollEnabled).toBe(false);
+
+    act(() => {
+      element.scrollTop = 900;
+      element.dispatchEvent(new Event("scroll"));
+    });
+
+    expect(result.current.autoScrollEnabled).toBe(true);
+    expect(result.current.scrollTarget).toBeNull();
+  });
 });
 
 describe("preserveScrollPosition", () => {
