@@ -292,17 +292,28 @@ export function purgeExpiredDictations(now = Date.now()): Promise<void> {
   });
 }
 
-export function deleteDictation(id: string): Promise<void> {
+/** Deletes the entries and their kept audio in one transaction. */
+export function deleteDictations(ids: string[]): Promise<void> {
   return enqueueDatabaseWrite(WRITES, async () => {
-    const [row] = await liveQueryClient.execute<{ audio_path: string | null }>(
-      "SELECT audio_path FROM dictation_history WHERE id = ?",
-      [id],
+    if (ids.length === 0) return;
+    const placeholders = ids.map(() => "?").join(", ");
+    const rows = await liveQueryClient.execute<{ audio_path: string | null }>(
+      `SELECT audio_path FROM dictation_history WHERE id IN (${placeholders})`,
+      ids,
     );
-    if (row?.audio_path && AUDIO_FILE_NAME.test(row.audio_path)) {
-      unwrap(await dictation.deleteHistoryAudio([row.audio_path]));
+    const audio = rows.flatMap((row) =>
+      row.audio_path && AUDIO_FILE_NAME.test(row.audio_path)
+        ? [row.audio_path]
+        : [],
+    );
+    if (audio.length > 0) {
+      unwrap(await dictation.deleteHistoryAudio(audio));
     }
     await executeTransaction([
-      { sql: "DELETE FROM dictation_history WHERE id = ?", params: [id] },
+      {
+        sql: `DELETE FROM dictation_history WHERE id IN (${placeholders})`,
+        params: ids,
+      },
     ]);
   });
 }

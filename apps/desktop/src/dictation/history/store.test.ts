@@ -44,6 +44,7 @@ vi.mock("@anlg/plugin-dictation", () => ({
 }));
 
 import {
+  deleteDictations,
   latestDictation,
   purgeExpiredDictations,
   recentDictations,
@@ -228,6 +229,18 @@ describe("dictation history store", () => {
       ["kept", "kept.wav"],
       ["refused", null],
     ]);
+  });
+
+  it("deletes the selected dictations together with their kept audio", async () => {
+    mocks.settings = { dictation_history_keep_audio: true };
+    for (const id of ["a", "b", "c"]) await recordDictation(dictation(id));
+    mocks.settings = {};
+    await recordDictation(dictation("text-only"));
+
+    await deleteDictations(["a", "c", "text-only"]);
+
+    expect(rows().map((row) => row.id)).toEqual(["b"]);
+    expect(mocks.deleteHistoryAudio).toHaveBeenCalledWith(["a.wav", "c.wav"]);
   });
 
   it("purges expired dictations and their audio, but expires nothing while history is off", async () => {

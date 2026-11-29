@@ -1,9 +1,11 @@
-import { Trans, useLingui } from "@lingui/react/macro";
-import { useMutation } from "@tanstack/react-query";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useId, useState } from "react";
 import { useDebounceValue } from "usehooks-ts";
 
+import { commands as dictation } from "@anlg/plugin-dictation";
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
@@ -16,6 +18,7 @@ import {
   X,
 } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
+import { Checkbox } from "@anlg/ui/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -31,8 +34,13 @@ import {
   useRetranscriptionModels,
 } from "./queries";
 import {
+  EMPTY_SELECTION,
+  joinedDictationText,
+  selectDictation,
+} from "./selection";
+import {
   clearDictations,
-  deleteDictation,
+  deleteDictations,
   type DictationEntry,
   DICTATION_HISTORY_RETENTIONS,
   type DictationHistoryRetention,
@@ -166,16 +174,41 @@ function History({ retention }: { retention: DictationHistoryRetention }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [selection, setSelection] = useState(EMPTY_SELECTION);
+  const [deleting, setDeleting] = useState<DictationEntry[] | null>(null);
   const { entries, hasMore, isLoading } = useDictationHistory(query, limit);
   const clear = useMutation({
     mutationFn: clearDictations,
-    onSuccess: () => setConfirmingClear(false),
+    onSuccess: () => {
+      setConfirmingClear(false);
+      setSelection(EMPTY_SELECTION);
+    },
   });
+  const remove = useMutation({
+    mutationFn: (ids: string[]) => deleteDictations(ids),
+    onSuccess: (_, ids) => {
+      setDeleting(null);
+      setSelection((current) => ({
+        ids: current.ids.filter((id) => !ids.includes(id)),
+        anchor:
+          current.anchor && ids.includes(current.anchor)
+            ? null
+            : current.anchor,
+      }));
+    },
+  });
+  const copy = useMutation({ mutationFn: (text: string) => writeText(text) });
   const searching = query.trim() !== "";
   const formatDate = new Intl.DateTimeFormat(i18n.locale, {
     dateStyle: "medium",
     timeStyle: "short",
   });
+  const selected = entries.filter((entry) => selection.ids.includes(entry.id));
+  const selectedText = joinedDictationText(selected);
+  const askToDelete = (targets: DictationEntry[]) => {
+    remove.reset();
+    setDeleting(targets);
+  };
 
   return (
     <section className="flex flex-col gap-3" aria-label={t`Dictations`}>
@@ -185,6 +218,7 @@ function History({ retention }: { retention: DictationHistoryRetention }) {
           onChange={(value) => {
             setSearch(value);
             setLimit(PAGE_SIZE);
+            setSelection(EMPTY_SELECTION);
           }}
         />
         <Button
@@ -199,6 +233,56 @@ function History({ retention }: { retention: DictationHistoryRetention }) {
           <Trans>Clear all</Trans>
         </Button>
       </div>
+      {selected.length > 0 && (
+        <div
+          role="toolbar"
+          aria-label={t`Selected dictations`}
+          className="bg-muted/40 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2"
+        >
+          <span className="flex-1 text-sm">
+            <Plural
+              value={selected.length}
+              one="# dictation selected"
+              other="# dictations selected"
+            />
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!selectedText || copy.isPending}
+            onClick={() => copy.mutate(selectedText)}
+          >
+            {copy.isSuccess && copy.variables === selectedText ? (
+              <Check className="size-3.5" aria-hidden="true" />
+            ) : (
+              <Copy className="size-3.5" aria-hidden="true" />
+            )}
+            <Trans>Copy</Trans>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => askToDelete(selected)}
+          >
+            <Trash className="size-3.5" aria-hidden="true" />
+            <Trans>Delete</Trans>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setSelection(EMPTY_SELECTION)}
+          >
+            <Trans>Deselect all</Trans>
+          </Button>
+          {copy.isError && (
+            <p role="alert" className="text-destructive w-full text-xs">
+              <Trans>
+                Could not copy the dictations. Select the text to copy it.
+              </Trans>
+            </p>
+          )}
+        </div>
+      )}
       {entries.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {entries.map((entry) => (
@@ -210,6 +294,18 @@ function History({ retention }: { retention: DictationHistoryRetention }) {
               onToggle={() =>
                 setExpanded(expanded === entry.id ? null : entry.id)
               }
+              selected={selection.ids.includes(entry.id)}
+              onSelect={(range) =>
+                setSelection((current) =>
+                  selectDictation(
+                    current,
+                    entry.id,
+                    { range },
+                    entries.map((item) => item.id),
+                  ),
+                )
+              }
+              onDelete={() => askToDelete([entry])}
             />
           ))}
         </ul>
@@ -254,6 +350,41 @@ function History({ retention }: { retention: DictationHistoryRetention }) {
         confirmLabel={<Trans>Clear all</Trans>}
         isPending={clear.isPending}
         onConfirm={() => clear.mutate()}
+      />
+      <DestructiveConfirmationDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        title={
+          <Plural
+            value={deleting?.length ?? 0}
+            one="Delete this dictation?"
+            other="Delete # dictations?"
+          />
+        }
+        description={
+          remove.isError ? (
+            <Trans>Could not delete the dictation. Please try again.</Trans>
+          ) : deleting?.some((entry) => entry.audioPath) ? (
+            <Plural
+              value={deleting.length}
+              one="The dictation and its kept audio are deleted from this computer. This cannot be undone."
+              other="The # dictations and their kept audio are deleted from this computer. This cannot be undone."
+            />
+          ) : (
+            <Plural
+              value={deleting?.length ?? 0}
+              one="The dictation is deleted from this computer. This cannot be undone."
+              other="The # dictations are deleted from this computer. This cannot be undone."
+            />
+          )
+        }
+        confirmLabel={<Trans>Delete</Trans>}
+        isPending={remove.isPending}
+        onConfirm={() =>
+          deleting && remove.mutate(deleting.map((entry) => entry.id))
+        }
       />
     </section>
   );
@@ -304,28 +435,53 @@ function HistoryItem({
   formatDate,
   expanded,
   onToggle,
+  selected,
+  onSelect,
+  onDelete,
 }: {
   entry: DictationEntry;
   formatDate: Intl.DateTimeFormat;
   expanded: boolean;
   onToggle: () => void;
+  selected: boolean;
+  onSelect: (range: boolean) => void;
+  onDelete: () => void;
 }) {
   const { t } = useLingui();
   const detailsId = useId();
   const copy = useMutation({ mutationFn: (text: string) => writeText(text) });
-  const remove = useMutation({ mutationFn: () => deleteDictation(entry.id) });
   const text = entry.finalText || entry.rawText;
   const failed = isFailedDictation(entry);
 
   return (
-    <li className="border-border rounded-lg border">
+    <li
+      className={cn([
+        "rounded-lg border",
+        selected ? "border-ring bg-muted/30" : "border-border",
+      ])}
+    >
       <div className="flex items-start gap-1 p-3">
+        <Checkbox
+          className="mt-0.5 mr-2"
+          checked={selected}
+          aria-label={t`Select dictation`}
+          onClick={(event) => {
+            event.preventDefault();
+            onSelect(event.shiftKey);
+          }}
+        />
         <button
           type="button"
           className="flex min-w-0 flex-1 flex-col gap-1 text-left"
           aria-expanded={expanded}
           aria-controls={detailsId}
-          onClick={onToggle}
+          onClick={(event) => {
+            if (event.shiftKey || event.metaKey || event.ctrlKey) {
+              onSelect(event.shiftKey);
+            } else {
+              onToggle();
+            }
+          }}
         >
           <span className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
             <time dateTime={entry.createdAt}>
@@ -386,21 +542,16 @@ function HistoryItem({
           variant="ghost"
           size="icon"
           aria-label={t`Delete dictation`}
-          disabled={remove.isPending}
-          onClick={() => remove.mutate()}
+          onClick={onDelete}
         >
           <Trash className="size-3.5" aria-hidden="true" />
         </Button>
       </div>
-      {(copy.isError || remove.isError) && (
+      {copy.isError && (
         <p role="alert" className="text-destructive px-3 pb-3 text-xs">
-          {copy.isError ? (
-            <Trans>
-              Could not copy the dictation. Select the text to copy it.
-            </Trans>
-          ) : (
-            <Trans>Could not delete the dictation. Please try again.</Trans>
-          )}
+          <Trans>
+            Could not copy the dictation. Select the text to copy it.
+          </Trans>
         </p>
       )}
       {expanded && (
@@ -428,6 +579,7 @@ function HistoryItem({
               </div>
             </dl>
           )}
+          {entry.audioPath && <KeptAudio fileName={entry.audioPath} />}
           {entry.audioPath && <TranscribeAgain entry={entry} />}
           {entry.versions.length > 0 && (
             <Versions entry={entry} formatDate={formatDate} />
@@ -435,6 +587,39 @@ function HistoryItem({
         </div>
       )}
     </li>
+  );
+}
+
+function KeptAudio({ fileName }: { fileName: string }) {
+  const { t } = useLingui();
+  const source = useQuery({
+    queryKey: ["dictation-history-audio", fileName],
+    queryFn: async () => {
+      const path = await dictation.historyAudioPath(fileName);
+      if (path.status === "error") throw new Error(path.error);
+      return convertFileSrc(path.data);
+    },
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  const [unplayable, setUnplayable] = useState(false);
+
+  if (source.isError || unplayable) {
+    return (
+      <p className="text-muted-foreground text-xs">
+        <Trans>The audio of this dictation is no longer available.</Trans>
+      </p>
+    );
+  }
+  if (!source.data) return null;
+  return (
+    <audio
+      controls
+      preload="metadata"
+      src={source.data}
+      aria-label={t`Dictation audio`}
+      className="h-8 w-full max-w-md"
+      onError={() => setUnplayable(true)}
+    />
   );
 }
 
