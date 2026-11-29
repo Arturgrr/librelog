@@ -118,4 +118,6 @@ Insights is a desktop view. The CLI and local MCP server do not expose it; use t
 3. Select PDF, text, Markdown, or Org format.
 4. Include any combination of the memo, summary, and transcript.
 
+To publish a recording with captions or review it in a video player, choose **SRT** or **WebVTT** instead. These subtitle files hold only the transcript: one cue per speaker turn, timed from the start of the recording, with turns longer than 7 seconds or two lines split at sentence ends. Turn off **Speaker names** to leave the names out of the cues. The CLI writes the same files with `librelog meetings export ID --format srt` or `--format vtt`.
+
 Librelog writes the export to your default export folder and reveals it when ready. Change the destination under **Settings → General**.

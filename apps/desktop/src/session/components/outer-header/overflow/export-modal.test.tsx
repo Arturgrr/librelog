@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   isAppStoreBuild: vi.fn(),
   enhancedNote: undefined as { content: string } | undefined,
+  transcript: [] as unknown[],
 }));
 
 vi.mock("@tauri-apps/api/path", () => ({
@@ -60,7 +61,10 @@ vi.mock("~/session/queries", () => ({
   useSessionParticipants: () => [],
 }));
 vi.mock("~/session/components/note-input/transcript/export-data", () => ({
-  useTranscriptExportSegments: () => ({ data: [], isLoading: false }),
+  useTranscriptExportSegments: () => ({
+    data: mocks.transcript,
+    isLoading: false,
+  }),
 }));
 vi.mock("~/stt/queries", () => ({ useSessionTranscriptMetadata: () => [] }));
 
@@ -92,6 +96,7 @@ describe("ExportModal", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.enhancedNote = undefined;
+    mocks.transcript = [];
     mocks.settings.mockResolvedValue({ values: {} });
     mocks.storedValues = {};
     mocks.settingsValues = {};
@@ -126,6 +131,37 @@ describe("ExportModal", () => {
     expect(mocks.revealItemInDir).toHaveBeenCalledWith(writer.mock.calls[0][0]);
     expect(mocks.downloadDir).not.toHaveBeenCalled();
     expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it("writes the transcript as subtitles, which need a transcript", async () => {
+    renderModal();
+    fireEvent.click(screen.getByRole("radio", { name: "SRT" }));
+    expect(
+      screen.getByRole("button", { name: "Export" }).hasAttribute("disabled"),
+    ).toBe(true);
+
+    mocks.transcript = [
+      {
+        speaker: "Ana",
+        text: "Hello.",
+        start_ms: 0,
+        end_ms: 900,
+        words: [{ text: "Hello.", start_ms: 0, end_ms: 900 }],
+      },
+    ];
+    cleanup();
+    renderModal();
+    fireEvent.click(screen.getByRole("radio", { name: "SRT" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() =>
+      expect(mocks.writeTextFile).toHaveBeenCalledWith(
+        expect.stringMatching(/\.srt$/),
+        "1\n00:00:00,000 --> 00:00:00,900\nAna: Hello.\n\n",
+      ),
+    );
+    expect(mocks.persistSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ export_format: "srt" }),
+    );
   });
 
   it.each([undefined, ""])(

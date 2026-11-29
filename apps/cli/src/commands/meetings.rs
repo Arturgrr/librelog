@@ -2,7 +2,7 @@ use crate::cli::{DocumentKind, ExportFormat, MeetingCommand};
 use crate::{Error, Result, output};
 use anlg_agent_access::{
     Document, Folder, GetMeetingInput, GetMeetingTranscriptInput, GetRecurringMeetingHistoryInput,
-    ListFoldersInput, ListMeetingsInput, MeetingListItem,
+    ListFoldersInput, ListMeetingsInput, MeetingListItem, SubtitleFormat, render_subtitles,
 };
 use anlg_db_core::Db;
 
@@ -196,18 +196,25 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
                 return output::write_or_emit(&content, path.as_deref(), force);
             }
             let meeting = anlg_agent_access::get_meeting_export(pool, id).await?;
+            let subtitles = |format| render_subtitles(&meeting, format, true);
             let content = match (format, json) {
                 (ExportFormat::Markdown, false) => meeting.to_markdown(),
                 (ExportFormat::Json, false) => output::raw_json(&meeting)?,
-                (ExportFormat::Markdown, true) => output::json(
-                    "meetings.export",
-                    &serde_json::json!({
-                        "format": "markdown",
-                        "content": meeting.to_markdown(),
-                    }),
-                    None,
-                )?,
+                (ExportFormat::Srt, false) => subtitles(SubtitleFormat::Srt),
+                (ExportFormat::Vtt, false) => subtitles(SubtitleFormat::Vtt),
                 (ExportFormat::Json, true) => output::json("meetings.export", &meeting, None)?,
+                (format, true) => {
+                    let (name, content) = match format {
+                        ExportFormat::Srt => ("srt", subtitles(SubtitleFormat::Srt)),
+                        ExportFormat::Vtt => ("vtt", subtitles(SubtitleFormat::Vtt)),
+                        _ => ("markdown", meeting.to_markdown()),
+                    };
+                    output::json(
+                        "meetings.export",
+                        &serde_json::json!({ "format": name, "content": content }),
+                        None,
+                    )?
+                }
             };
             output::write_or_emit(&content, path.as_deref(), force)
         }

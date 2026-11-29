@@ -33,9 +33,9 @@ Every command reads and writes Librelog's database on this computer. There is no
 | `meetings note ID` | `--kind note\|summary\|all` | The selected note documents. Defaults to `note`. |
 | `meetings transcript ID` | `--limit 1..500`, `--offset NUMBER` | A bounded transcript word page. Defaults to 200 words from offset 0. |
 | `meetings history ID` | `--limit 1..200`, `--offset NUMBER` | A page of meetings from the same recurring series. Defaults to 20 from offset 0. |
-| `meetings export ID` | `--format markdown\|json`, `-o, --output FILE`, `--force` | A complete meeting export, including transcripts. Defaults to Markdown on stdout. Existing files require `--force`. |
+| `meetings export ID` | `--format markdown\|json\|srt\|vtt`, `-o, --output FILE`, `--force` | A complete meeting export, including transcripts, or the transcript alone as SRT or WebVTT subtitles. Defaults to Markdown on stdout. Existing files require `--force`. |
 
-Markdown exports include speaker-labeled transcript paragraphs when word-level speaker information is available. Exports without that information retain the flat transcript text. JSON exports can include a `speakers` field with the names used for rendering. Meetings recorded with [live chapters](/meetings#live-chapters) include a `## Chapters` list of start times, names and one-line summaries after the memo, and JSON exports carry them as `meeting.chapters`.
+Markdown exports include speaker-labeled transcript paragraphs when word-level speaker information is available. Exports without that information retain the flat transcript text. JSON exports can include a `speakers` field with the names used for rendering. SRT and WebVTT exports write one cue per speaker turn, timed from the start of the meeting's first recording and led by the speaker's name; a turn longer than 7 seconds or two lines of 42 characters is split at sentence ends. With `--json`, Markdown, SRT and WebVTT exports return `{ format, content }`. Meetings recorded with [live chapters](/meetings#live-chapters) include a `## Chapters` list of start times, names and one-line summaries after the memo, and JSON exports carry them as `meeting.chapters`.
 
 ## Proposal commands
 

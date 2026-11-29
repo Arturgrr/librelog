@@ -38,11 +38,12 @@ Export is intended for an explicit user request to save or transfer a complete m
 ```bash
 librelog meetings export MEETING_ID --format markdown --output meeting.md
 librelog meetings export MEETING_ID --format json --output meeting.json
+librelog meetings export MEETING_ID --format srt --output meeting.srt
 ```
 
 Export refuses to replace an existing file. Pass `--force` only after the user explicitly approves overwriting that exact path.
 
-Markdown exports label transcript paragraphs with speaker names when word-level speaker information is available. Exports without that information retain flat text. JSON exports can include optional `speakers` and `speaker_context` fields.
+Markdown exports label transcript paragraphs with speaker names when word-level speaker information is available. Exports without that information retain flat text. JSON exports can include optional `speakers` and `speaker_context` fields. `--format srt` and `--format vtt` write only the transcript as subtitles, one cue per speaker turn, with long turns split at sentence ends.
 
 Global database overrides:
 

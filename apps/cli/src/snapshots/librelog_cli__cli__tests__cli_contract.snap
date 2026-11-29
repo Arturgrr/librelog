@@ -476,7 +476,7 @@ expression: canonicalize_json(contract)
           "synopsis": "librelog meetings history [--limit] [--offset] [-h] <id>"
         },
         {
-          "about": "Export a meeting to Markdown or JSON",
+          "about": "Export a meeting to Markdown or JSON, or its transcript as SRT or WebVTT subtitles",
           "arguments": [
             {
               "name": "ID",
@@ -491,7 +491,9 @@ expression: canonicalize_json(contract)
               "is_flag": false,
               "possible_values": [
                 "markdown",
-                "json"
+                "json",
+                "srt",
+                "vtt"
               ],
               "required": false,
               "value_name": "FORMAT"

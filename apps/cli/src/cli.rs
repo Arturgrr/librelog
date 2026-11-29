@@ -219,7 +219,7 @@ pub enum MeetingCommand {
         #[arg(long, default_value_t = 0, help = "Number of meetings to skip")]
         offset: u32,
     },
-    /// Export a meeting to Markdown or JSON
+    /// Export a meeting to Markdown or JSON, or its transcript as SRT or WebVTT subtitles
     Export {
         id: String,
         #[arg(long, value_enum, default_value_t = ExportFormat::Markdown)]
@@ -244,6 +244,8 @@ pub enum ExportFormat {
     #[default]
     Markdown,
     Json,
+    Srt,
+    Vtt,
 }
 
 #[cfg(test)]
@@ -302,7 +304,7 @@ mod tests {
             "export",
             "meeting-1",
             "--format",
-            "json",
+            "vtt",
         ])
         .command
         else {
@@ -311,7 +313,7 @@ mod tests {
         assert!(matches!(
             command,
             MeetingCommand::Export {
-                format: ExportFormat::Json,
+                format: ExportFormat::Vtt,
                 ..
             }
         ));
