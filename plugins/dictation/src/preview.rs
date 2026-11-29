@@ -15,6 +15,9 @@ pub struct PreviewConfig {
     /// The stop phrase that ends this hands-free dictation; `None` while it is off.
     #[serde(default)]
     pub stop_phrase: Option<anlg_dictation_core::StopPhrase>,
+    /// Faster live text: shorter audio packets, so words show sooner.
+    #[serde(default)]
+    pub faster: bool,
 }
 
 #[derive(Clone, serde::Serialize, specta::Type)]
@@ -438,6 +441,7 @@ mod tests {
                 api_key: "test".into(),
                 params: ListenParams::default(),
                 stop_phrase: None,
+                faster: false,
             },
             Channel::new(|_| Ok(())),
         );
@@ -501,6 +505,7 @@ mod tests {
                     phrase: None,
                     languages: vec!["en".into()],
                 }),
+                faster: false,
             },
             updates,
         );

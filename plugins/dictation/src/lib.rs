@@ -12,6 +12,7 @@ mod kwin;
 mod level;
 mod microphone;
 mod modes;
+mod pieces;
 mod preview;
 mod recorder;
 mod return_to_app;

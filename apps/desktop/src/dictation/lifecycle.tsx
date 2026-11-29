@@ -80,7 +80,7 @@ import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import { useListener } from "~/stt/contexts";
 import { holdLocalModelUntilReleased } from "~/stt/local-model-hold";
-import { useRunBatch } from "~/stt/useRunBatch";
+import { getBatchProvider, useRunBatch } from "~/stt/useRunBatch";
 import { useSTTConnection } from "~/stt/useSTTConnection";
 export { useDictationStatus } from "./state";
 
@@ -316,6 +316,7 @@ function ActiveDictation() {
   const microphone = useConfigValue("microphone_device");
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
   const livePreview = useConfigValue("dictation_live_preview");
+  const fasterLiveText = useConfigValue("dictation_faster_live_text");
   const dictionary = useConfigValue("personalization_dictionary_terms");
   const replacements = useConfigValue(
     "personalization_dictionary_replacements",
@@ -366,6 +367,7 @@ function ActiveDictation() {
     microphone,
     avoidBluetooth,
     livePreview,
+    fasterLiveText,
     languages,
     preset,
     dictionary,
@@ -401,6 +403,7 @@ function ActiveDictation() {
     microphone,
     avoidBluetooth,
     livePreview,
+    fasterLiveText,
     languages,
     preset,
     dictionary,
@@ -631,6 +634,7 @@ function ActiveDictation() {
           microphone,
           avoidBluetooth,
           livePreview,
+          fasterLiveText,
           conn,
           languages,
           audio,
@@ -670,7 +674,7 @@ function ActiveDictation() {
         // second one would cut off the meeting's transcript, or contend with
         // an earlier dictation still finishing or transcribing there. This
         // dictation is then transcribed when its turn comes.
-        const preview =
+        const listen =
           conn &&
           !speech &&
           !(
@@ -678,9 +682,7 @@ function ActiveDictation() {
             (status.pending > 0 || (await meeting))
           )
             ? {
-                provider: conn.provider,
                 baseUrl: conn.baseUrl,
-                apiKey: conn.apiKey,
                 params: {
                   model: conn.model,
                   channels: 1,
@@ -692,7 +694,24 @@ function ActiveDictation() {
                   max_speakers: null,
                   custom_query: null,
                 },
+              }
+            : null;
+        // An on-device model without live text transcribes a long dictation
+        // a piece at a time while it records, so the stop waits for less.
+        const pieces =
+          conn &&
+          listen &&
+          getBatchProvider(conn.provider, conn.model) === "whispercpp"
+            ? listen
+            : null;
+        const preview =
+          conn && listen && !pieces
+            ? {
+                ...listen,
+                provider: conn.provider,
+                apiKey: conn.apiKey,
                 stopPhrase,
+                faster: fasterLiveText,
               }
             : null;
         // Muting or pausing would silence the call a meeting records.
@@ -734,7 +753,7 @@ function ActiveDictation() {
           returning,
           cancelled: false,
           preview: conn &&
-            preview && {
+            (preview || pieces) && {
               provider: conn.provider,
               model: conn.model,
               language: (languages || []).join(",") || null,
@@ -804,6 +823,7 @@ function ActiveDictation() {
                   ? null
                   : { startMs: cueStarts, endMs: cueStarts + START_CUE_MS },
               ),
+              pieces,
             ),
           );
         } catch (error) {

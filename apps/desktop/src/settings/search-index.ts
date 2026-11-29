@@ -117,6 +117,11 @@ export const SETTINGS_INDEX = {
     title: msg`Live transcript preview`,
     keywords: msg`live words streaming preview`,
   },
+  "faster-live-text": {
+    tab: "dictation",
+    title: msg`Faster live text`,
+    keywords: msg`live words latency delay preview speed`,
+  },
   "dictation-sounds": {
     tab: "dictation",
     title: msg`Dictation sounds`,

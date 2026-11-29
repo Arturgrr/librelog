@@ -269,6 +269,7 @@ pub(crate) async fn start_system_recording<R: tauri::Runtime>(
     pressed_at_ms: Option<f64>,
     avoid_bluetooth_microphone: Option<bool>,
     start_cue: Option<CueSpan>,
+    pieces: Option<crate::pieces::PiecesConfig>,
 ) -> Result<(), String> {
     let audio = app
         .state::<Arc<dyn anlg_audio::AudioProvider>>()
@@ -287,6 +288,7 @@ pub(crate) async fn start_system_recording<R: tauri::Runtime>(
             owner,
             Feedback {
                 preview,
+                pieces,
                 updates: Some(updates),
                 meter: Some(meter),
                 environment,

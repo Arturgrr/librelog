@@ -15,6 +15,10 @@ Keep Librelog running, focus a text field in another app, and use a dictation sh
 
 Each shortcut starts and stops dictation the way its mode says. Text is inserted when transcription finishes. **Live transcript preview** shows words beside the dictation indicator when the selected provider supports a live connection.
 
+**Faster live text** sends your voice to the live connection in 50 ms pieces instead of 100 ms ones, so the preview, and the stop phrase that listens to the same words, show what you said sooner. It is off by default and needs a provider with a live connection.
+
+With an on-device model from **Local models** or **BYO-model**, which transcribes after you finish, a long dictation is transcribed while you speak: each time you pause after at least 10 seconds of speech, the part before the pause is transcribed in the background, and when you finish only the last part is left. The parts are cut in the middle of a pause, so no word is split between them. Dictations shorter than that, dictations while a meeting records or an earlier dictation is still being transcribed, and dictations that read terms from your screen are transcribed whole when you finish, as before; so is one whose part fails to transcribe. Canceling a dictation stops transcribing its parts.
+
 ### Shortcut modes
 
 Choose a mode beside each shortcut; **How modes work** shows each one as an animation (still when your system reduces motion). The modes work the same on macOS, Windows and Linux.

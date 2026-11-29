@@ -38,9 +38,9 @@ async startRecording(microphoneDevice: string | null, owner: string, avoidBlueto
  * Without a chosen microphone, a Bluetooth default gives way to a wired one
  * unless `avoid_bluetooth_microphone` is false.
  */
-async startSystemRecording(microphoneDevice: string | null, owner: string, preview: PreviewConfig | null, updates: TAURI_CHANNEL<RecordingUpdate>, environment: RecordingEnvironment | null, pressedAtMs: number | null, avoidBluetoothMicrophone: boolean | null, startCue: CueSpan | null) : Promise<Result<null, string>> {
+async startSystemRecording(microphoneDevice: string | null, owner: string, preview: PreviewConfig | null, updates: TAURI_CHANNEL<RecordingUpdate>, environment: RecordingEnvironment | null, pressedAtMs: number | null, avoidBluetoothMicrophone: boolean | null, startCue: CueSpan | null, pieces: PiecesConfig | null) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|start_system_recording", { microphoneDevice, owner, preview, updates, environment, pressedAtMs, avoidBluetoothMicrophone, startCue }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|start_system_recording", { microphoneDevice, owner, preview, updates, environment, pressedAtMs, avoidBluetoothMicrophone, startCue, pieces }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -770,12 +770,21 @@ clipboardPhrase: ClipboardPhrase | null }
  * What the reply is checked against; passed back unchanged with the reply.
  */
 export type PendingRefinement = { kind: RefineKind; raw: string; selection: string | null; before: string | null; instructed: boolean; replacements: Replacement[]; style: StyleRules | null; vocabulary?: VocabularyEntry[] }
+/**
+ * Where the pieces of a dictation are transcribed: the on-device server's
+ * `/v1/listen`, as the whole recording would be.
+ */
+export type PiecesConfig = { baseUrl: string; params: ListenParams }
 export type PlayerControl = { player: string; control: MediaControl }
 export type PreviewConfig = { provider: string; baseUrl: string; apiKey: string; params: ListenParams; 
 /**
  * The stop phrase that ends this hands-free dictation; `None` while it is off.
  */
-stopPhrase?: StopPhrase | null }
+stopPhrase?: StopPhrase | null; 
+/**
+ * Faster live text: shorter audio packets, so words show sooner.
+ */
+faster?: boolean }
 export type RankRequest = { nowMs: number; dictionary: string[]; replacements: Replacement[]; 
 /**
  * Distinctive terms from this dictation's context snapshot, most relevant first.

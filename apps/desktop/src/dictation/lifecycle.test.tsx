@@ -82,7 +82,10 @@ vi.mock("~/stt/contexts", () => ({
   useListener: (select: (state: unknown) => unknown) =>
     select({ live: mocks.meeting, stopTranscription: mocks.stopTranscription }),
 }));
-vi.mock("~/stt/useRunBatch", () => ({ useRunBatch: () => mocks.runBatch }));
+vi.mock("~/stt/useRunBatch", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/stt/useRunBatch")>()),
+  useRunBatch: () => mocks.runBatch,
+}));
 vi.mock("~/stt/local-model-hold", () => ({
   holdLocalModelUntilReleased: mocks.holdLocalModel,
 }));
@@ -438,6 +441,7 @@ describe("dictation access and lifecycle", () => {
       expect.any(Number),
       true,
       expect.anything(),
+      null,
     );
     // The open microphone leaves the start cue, which follows the press,
     // out of the pre-roll.
@@ -740,6 +744,36 @@ describe("dictation access and lifecycle", () => {
     expect(mocks.discardRecording).toHaveBeenCalledWith("/tmp/dictation.wav");
   });
 
+  it("transcribes a long dictation to an on-device model in pieces while it records, and uses their text", async () => {
+    mocks.connection = {
+      provider: "gguf",
+      model: "gguf-parakeet-tdt-0.6b-v3",
+      apiKey: "",
+      baseUrl: "http://127.0.0.1:1234/v1",
+    };
+    mocks.stopRecording.mockResolvedValue({
+      status: "ok",
+      data: { filePath: "/tmp/dictation.wav", transcript: "Pieces joined." },
+    });
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "pressed" } });
+    });
+    const call = mocks.startSystemRecording.mock.calls[0]!;
+    expect(call[2]).toBeNull();
+    expect(call[8]).toEqual(
+      expect.objectContaining({ baseUrl: "http://127.0.0.1:1234/v1" }),
+    );
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "released" } });
+    });
+    await waitFor(() =>
+      expect(mocks.insertText).toHaveBeenCalledWith("Pieces joined."),
+    );
+    expect(mocks.runBatch).not.toHaveBeenCalled();
+  });
+
   it("transcribes the whole recording with the names on screen instead of the live transcript, which never heard them", async () => {
     mocks.settings.dictation_screen_vocabulary = true;
     mocks.connection = {
@@ -878,6 +912,7 @@ describe("dictation access and lifecycle", () => {
         expect.any(Number),
         true,
         expect.anything(),
+        null,
       );
     },
   );

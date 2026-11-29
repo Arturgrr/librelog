@@ -26,6 +26,11 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "live_preview"],
     default: false as boolean,
   },
+  dictation_faster_live_text: {
+    type: "boolean",
+    path: ["dictation", "faster_live_text"],
+    default: false as boolean,
+  },
   dictation_enabled: {
     type: "boolean",
     path: ["dictation", "enabled"],

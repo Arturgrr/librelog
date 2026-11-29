@@ -25,7 +25,7 @@ anlg-audio-chunking = { workspace = true }
 anlg-audio-device = { workspace = true }
 anlg-dictation-core = { workspace = true }
 anlg-recording-environment = { workspace = true }
-owhisper-client = { workspace = true }
+owhisper-client = { workspace = true, features = ["local"] }
 owhisper-interface = { workspace = true }
 url = { workspace = true }
 

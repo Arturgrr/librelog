@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::Error;
 use crate::environment::{Quiet, RecordingEnvironment};
 use crate::level::{LevelMonitor, LevelSource, LevelUpdate};
+use crate::pieces::{Pieces, PiecesConfig};
 use crate::preview::{Preview, PreviewConfig, RecordingUpdate};
 use crate::speech::{Levels, Speech};
 use crate::tail::{MAX_RELEASE_TAIL, RELEASE_TAIL, ReleaseTail, TAIL_DELIVERY_GRACE, Voice};
@@ -23,6 +24,8 @@ pub(crate) const SAMPLE_RATE: u32 = 16_000;
 const CHUNK_SIZE: usize = 320;
 /// The live preview streams 100 ms packets, as it always has.
 const PREVIEW_CHUNK_SIZE: usize = 1_600;
+/// Faster live text: 50 ms packets, the shortest every live provider takes.
+const FAST_PREVIEW_CHUNK_SIZE: usize = 800;
 /// Only a safety net for a capture nobody stops: the WAV streams to disk at
 /// 64 KB/s (about 460 MB in two hours) and nothing grows in memory, and long
 /// clips are transcribed in chunks.
@@ -54,6 +57,9 @@ pub struct RecordedAudio {
 #[derive(Default)]
 pub struct Feedback {
     pub preview: Option<PreviewConfig>,
+    /// Transcribes a long recording a piece at a time while it records, for
+    /// a model without live text.
+    pub pieces: Option<PiecesConfig>,
     pub updates: Option<Channel<RecordingUpdate>>,
     pub meter: Option<Meter>,
     pub environment: Option<RecordingEnvironment>,
@@ -291,6 +297,7 @@ impl Recorder {
         owner: String,
         Feedback {
             preview,
+            pieces,
             updates,
             meter,
             environment,
@@ -356,9 +363,14 @@ impl Recorder {
         let task_reading = reading.clone();
         let task = tauri::async_runtime::spawn(async move {
             let interrupted = updates.clone();
+            let packet = match &preview {
+                Some(config) if config.faster => FAST_PREVIEW_CHUNK_SIZE,
+                _ => PREVIEW_CHUNK_SIZE,
+            };
             let preview = preview
                 .zip(updates)
                 .map(|(config, updates)| Preview::start(config, updates));
+            let pieces = pieces.filter(|_| preview.is_none()).map(Pieces::start);
             let result = record_to_file(
                 stream,
                 Stop {
@@ -368,7 +380,11 @@ impl Recorder {
                     interrupted,
                 },
                 &task_path,
-                preview,
+                Live {
+                    preview,
+                    packet,
+                    pieces,
+                },
                 meter,
                 task_finalize,
                 quiet,
@@ -548,7 +564,17 @@ struct Output {
     levels: Levels,
     meter: Option<Meter>,
     preview: Option<Preview>,
+    packet: usize,
     pending: Vec<f32>,
+    pieces: Option<Pieces>,
+}
+
+/// What transcribes a recording while it records.
+struct Live {
+    preview: Option<Preview>,
+    /// The preview's packet size, in samples.
+    packet: usize,
+    pieces: Option<Pieces>,
 }
 
 impl Output {
@@ -565,17 +591,20 @@ impl Output {
         if let Some(meter) = &self.meter {
             meter(rms);
         }
+        if let Some(pieces) = &mut self.pieces {
+            pieces.push(samples);
+        }
         if self.preview.is_some() {
             self.pending.extend_from_slice(samples);
-            if self.pending.len() >= PREVIEW_CHUNK_SIZE {
+            while self.pending.len() >= self.packet {
                 if self
                     .preview
                     .as_ref()
-                    .is_some_and(|preview| !preview.send(&self.pending))
+                    .is_some_and(|preview| !preview.send(&self.pending[..self.packet]))
                 {
                     self.preview = None;
                 }
-                self.pending.clear();
+                self.pending.drain(..self.packet);
             }
         }
         Ok(())
@@ -586,7 +615,11 @@ async fn record_to_file(
     mut stream: Samples,
     stop: Stop,
     path: &Path,
-    preview: Option<Preview>,
+    Live {
+        preview,
+        packet,
+        pieces,
+    }: Live,
     meter: Option<Meter>,
     finalize: Arc<AtomicBool>,
     quiet: Quiet,
@@ -606,7 +639,9 @@ async fn record_to_file(
         levels: Levels::default(),
         meter,
         preview,
-        pending: Vec::with_capacity(PREVIEW_CHUNK_SIZE),
+        packet,
+        pending: Vec::with_capacity(packet),
+        pieces,
     };
     let deadline = tokio::time::sleep(MAX_RECORDING);
     tokio::pin!(deadline);
@@ -702,6 +737,7 @@ async fn record_to_file(
         levels,
         mut preview,
         pending,
+        pieces,
         ..
     } = output;
     if !pending.is_empty()
@@ -736,10 +772,17 @@ async fn record_to_file(
 
     // An interrupted recording is finished as if stopped now, unless it is
     // cancelled first.
-    let transcript = match preview {
-        Some(preview) if interrupted || finalize.load(Ordering::SeqCst) => {
+    let finished = interrupted || finalize.load(Ordering::SeqCst);
+    let transcript = match (preview, pieces) {
+        (Some(preview), _) if finished => {
             tokio::select! {
                 transcript = preview.finish() => transcript,
+                _ = stop.cancel.cancelled() => None,
+            }
+        }
+        (None, Some(pieces)) if finished && speech != Speech::None => {
+            tokio::select! {
+                transcript = pieces.finish() => transcript,
                 _ = stop.cancel.cancelled() => None,
             }
         }
@@ -1010,6 +1053,7 @@ mod tests {
                         api_key: String::new(),
                         params: Default::default(),
                         stop_phrase: None,
+                        faster: false,
                     }),
                     updates: Some(updates),
                     ..Feedback::default()
@@ -1101,6 +1145,7 @@ mod tests {
                         api_key: "test".into(),
                         params: Default::default(),
                         stop_phrase: None,
+                        faster: false,
                     }),
                     updates: Some(Channel::new(move |body| {
                         if let tauri::ipc::InvokeResponseBody::Json(json) = body
@@ -1410,6 +1455,47 @@ mod tests {
             Err(Error::AlreadyRecording)
         ));
 
+        recorder.cancel("test").await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn faster_live_text_streams_50_ms_packets() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(socket).await.unwrap();
+            loop {
+                if let Message::Binary(bytes) = ws.next().await.unwrap().unwrap() {
+                    break bytes.len();
+                }
+            }
+        });
+        let recorder = Recorder::new();
+        recorder
+            .start_with_feedback(
+                Arc::new(TestAudio::default()),
+                None,
+                "test".into(),
+                Feedback {
+                    preview: Some(PreviewConfig {
+                        provider: "deepgram".into(),
+                        base_url: format!("http://{address}"),
+                        api_key: "test".into(),
+                        params: Default::default(),
+                        stop_phrase: None,
+                        faster: true,
+                    }),
+                    updates: Some(Channel::new(|_| Ok(()))),
+                    ..Feedback::default()
+                },
+            )
+            .unwrap();
+        let bytes = tokio::time::timeout(Duration::from_secs(3), server)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(bytes, FAST_PREVIEW_CHUNK_SIZE * 2);
         recorder.cancel("test").await.unwrap();
     }
 }
