@@ -158,8 +158,10 @@ export const commands = {
 /** user-defined events **/
 
 export const events = __makeEvents__<{
+  addToDictionaryEvent: AddToDictionaryEvent;
   copyRecentDictationEvent: CopyRecentDictationEvent;
 }>({
+  addToDictionaryEvent: "plugin:anlg-tray:add-to-dictionary-event",
   copyRecentDictationEvent: "plugin:anlg-tray:copy-recent-dictation-event",
 });
 
@@ -167,6 +169,11 @@ export const events = __makeEvents__<{
 
 /** user-defined types **/
 
+/**
+ * "Add to Dictionary…" was chosen: the frontend reads the selected text, if
+ * any, and opens the Dictionary with it in a new term's field.
+ */
+export type AddToDictionaryEvent = Record<string, never>;
 /**
  * A recent dictation was chosen in the tray menu: copy its text.
  */
@@ -195,6 +202,7 @@ export type TrayLabels = {
    */
   captureArea?: string;
   recordScreen?: string;
+  addToDictionary?: string;
   pauseShortcuts?: string;
   resumeShortcuts?: string;
   /**

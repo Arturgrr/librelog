@@ -14,6 +14,8 @@ pub struct TrayLabels {
     pub capture_area: String,
     #[serde(default = "english_record_screen")]
     pub record_screen: String,
+    #[serde(default = "english_add_to_dictionary")]
+    pub add_to_dictionary: String,
     #[serde(default = "english_pause_shortcuts")]
     pub pause_shortcuts: String,
     #[serde(default = "english_resume_shortcuts")]
@@ -82,6 +84,10 @@ fn english_record_screen() -> String {
     "Record Screen".into()
 }
 
+fn english_add_to_dictionary() -> String {
+    "Add to Dictionary…".into()
+}
+
 fn english_pause_shortcuts() -> String {
     "Pause Shortcuts".into()
 }
@@ -102,6 +108,7 @@ impl Default for TrayLabels {
             paste_last_dictation: "Paste last dictation".into(),
             capture_area: english_capture_area(),
             record_screen: english_record_screen(),
+            add_to_dictionary: english_add_to_dictionary(),
             pause_shortcuts: english_pause_shortcuts(),
             resume_shortcuts: english_resume_shortcuts(),
             recording_tooltip: english_recording_tooltip(),

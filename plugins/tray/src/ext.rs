@@ -27,8 +27,8 @@ use crate::menu_items::{
     ViewZoomIn, ViewZoomOut,
 };
 use crate::menu_items::{
-    MenuItemHandler, TrayCaptureArea, TrayCheckUpdate, TrayHide, TrayOpen, TrayPauseShortcuts,
-    TrayQuitCompletely, TrayRecordScreen, TraySettings, TrayStart, TrayVersion,
+    MenuItemHandler, TrayAddToDictionary, TrayCaptureArea, TrayCheckUpdate, TrayHide, TrayOpen,
+    TrayPauseShortcuts, TrayQuitCompletely, TrayRecordScreen, TraySettings, TrayStart, TrayVersion,
 };
 
 const TRAY_ID: &str = "anlg-tray";
@@ -479,6 +479,7 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         if let Some(presets) = crate::menu_items::tray_dictation_presets::build(app)? {
             menu.append(&presets)?;
         }
+        menu.append(&TrayAddToDictionary::build(app)?)?;
         menu.append(&TrayPauseShortcuts::build(app)?)?;
         menu.append(&TraySettings::build(app)?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
