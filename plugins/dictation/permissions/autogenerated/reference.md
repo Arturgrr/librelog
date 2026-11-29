@@ -34,6 +34,8 @@ Default permissions for the plugin
 - `allow-drop-dictation-ghost-text`
 - `allow-prepare-dictation-refinement`
 - `allow-resolve-dictation-refinement`
+- `allow-dictation-output-wants-clipboard`
+- `allow-finish-dictation-output`
 - `allow-decide-dictation-context`
 - `allow-may-read-dictation-for-fitting`
 - `allow-extract-dictation-terms`
@@ -212,6 +214,32 @@ Denies the dictation_microphone command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-dictation-output-wants-clipboard`
+
+</td>
+<td>
+
+Enables the dictation_output_wants_clipboard command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-dictation-output-wants-clipboard`
+
+</td>
+<td>
+
+Denies the dictation_output_wants_clipboard command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-dictation-return-target`
 
 </td>
@@ -309,6 +337,32 @@ Enables the extract_dictation_terms command without any pre-configured scope.
 <td>
 
 Denies the extract_dictation_terms command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-finish-dictation-output`
+
+</td>
+<td>
+
+Enables the finish_dictation_output command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-finish-dictation-output`
+
+</td>
+<td>
+
+Denies the finish_dictation_output command without any pre-configured scope.
 
 </td>
 </tr>

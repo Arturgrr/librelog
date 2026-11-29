@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-dictation-output-wants-clipboard"
+description = "Enables the dictation_output_wants_clipboard command without any pre-configured scope."
+commands.allow = ["dictation_output_wants_clipboard"]
+
+[[permission]]
+identifier = "deny-dictation-output-wants-clipboard"
+description = "Denies the dictation_output_wants_clipboard command without any pre-configured scope."
+commands.deny = ["dictation_output_wants_clipboard"]

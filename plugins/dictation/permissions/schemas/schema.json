@@ -367,6 +367,18 @@
           "markdownDescription": "Denies the dictation_microphone command without any pre-configured scope."
         },
         {
+          "description": "Enables the dictation_output_wants_clipboard command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dictation-output-wants-clipboard",
+          "markdownDescription": "Enables the dictation_output_wants_clipboard command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dictation_output_wants_clipboard command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dictation-output-wants-clipboard",
+          "markdownDescription": "Denies the dictation_output_wants_clipboard command without any pre-configured scope."
+        },
+        {
           "description": "Enables the dictation_return_target command without any pre-configured scope.",
           "type": "string",
           "const": "allow-dictation-return-target",
@@ -413,6 +425,18 @@
           "type": "string",
           "const": "deny-extract-dictation-terms",
           "markdownDescription": "Denies the extract_dictation_terms command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the finish_dictation_output command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-finish-dictation-output",
+          "markdownDescription": "Enables the finish_dictation_output command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the finish_dictation_output command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-finish-dictation-output",
+          "markdownDescription": "Denies the finish_dictation_output command without any pre-configured scope."
         },
         {
           "description": "Enables the fit_dictation_text command without any pre-configured scope.",

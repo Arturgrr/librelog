@@ -37,33 +37,50 @@ impl VoicePrompt {
     /// else the defaults of the dictated languages, so an invalid saved value never turns
     /// matching off.
     fn phrases(&self) -> Vec<&str> {
-        if let Some(phrase) = self
-            .phrase
-            .as_deref()
-            .map(str::trim)
-            .filter(|phrase| is_valid_phrase(phrase))
-        {
-            return vec![phrase];
-        }
-        let mut phrases: Vec<&str> = Vec::new();
-        for tag in &self.languages {
-            let base = tag.trim().split(['-', '_']).next().unwrap_or_default();
-            let table = match base.to_ascii_lowercase().as_str() {
-                "en" => ENGLISH_PHRASES,
-                "pt" => PORTUGUESE_PHRASES,
-                _ => continue,
-            };
-            for phrase in table {
-                if !phrases.contains(phrase) {
-                    phrases.push(phrase);
-                }
+        phrases_for(
+            self.phrase.as_deref(),
+            &self.languages,
+            ENGLISH_PHRASES,
+            PORTUGUESE_PHRASES,
+        )
+    }
+}
+
+/// The person's own phrase while it is a valid phrase, else the default phrases of the dictated
+/// `languages` (BCP 47 tags), English for a language without its own, so an invalid saved value
+/// never turns matching off.
+pub(crate) fn phrases_for<'a>(
+    own: Option<&'a str>,
+    languages: &[String],
+    english: &'a [&'a str],
+    portuguese: &'a [&'a str],
+) -> Vec<&'a str> {
+    if let Some(phrase) = own.map(str::trim).filter(|phrase| is_valid_phrase(phrase)) {
+        return vec![phrase];
+    }
+    let mut phrases: Vec<&str> = Vec::new();
+    for tag in languages {
+        let base = tag.trim().split(['-', '_']).next().unwrap_or_default();
+        let table = match base.to_ascii_lowercase().as_str() {
+            "en" => english,
+            "pt" => portuguese,
+            _ => continue,
+        };
+        for phrase in table {
+            if !phrases.contains(phrase) {
+                phrases.push(phrase);
             }
         }
-        if phrases.is_empty() {
-            phrases.extend(ENGLISH_PHRASES);
-        }
-        phrases
     }
+    if phrases.is_empty() {
+        phrases.extend(english);
+    }
+    phrases
+}
+
+/// The lowercased keys of `phrase`'s words, as a transcript's words are compared with them.
+pub(crate) fn phrase_keys(phrase: &str) -> Vec<String> {
+    words(phrase).into_iter().map(|word| word.key).collect()
 }
 
 /// What a dictation carrying the phrase asks for.
@@ -103,7 +120,7 @@ pub(crate) fn instruction(transcript: &str, voice: &VoicePrompt) -> Option<Instr
     let transcript_words = words(transcript);
     let mut found: Option<(usize, usize)> = None;
     for phrase in voice.phrases() {
-        let phrase_words: Vec<String> = words(phrase).into_iter().map(|word| word.key).collect();
+        let phrase_words = phrase_keys(phrase);
         if phrase_words.is_empty() || transcript_words.len() < phrase_words.len() {
             continue;
         }
@@ -157,17 +174,17 @@ fn is_valid_phrase(phrase: &str) -> bool {
 }
 
 /// A word of a transcript or phrase and where its bytes sit in the original.
-struct Word {
+pub(crate) struct Word {
     /// Letters and digits, lowercased, with apostrophes and hyphens dropped.
-    key: String,
-    start: usize,
-    end: usize,
+    pub(crate) key: String,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
 }
 
 /// The words of `text` at their byte offsets. Letters, digits, apostrophes, and hyphens make a
 /// word; everything else separates words. Apostrophes and hyphens stay in the span but leave
 /// the key, so "don't" and "dont" compare equal while "this's" stays different from "this".
-fn words(text: &str) -> Vec<Word> {
+pub(crate) fn words(text: &str) -> Vec<Word> {
     let mut words = Vec::new();
     let mut current: Option<Word> = None;
     for (index, character) in text.char_indices() {
@@ -203,7 +220,7 @@ fn is_word_joiner(character: char) -> bool {
 
 /// What sits between a word and the phrase: whitespace and the marks that join a phrase to the
 /// words around it.
-fn is_joining(character: char) -> bool {
+pub(crate) fn is_joining(character: char) -> bool {
     character.is_whitespace() || matches!(character, ',' | ';' | ':' | '–' | '—')
 }
 

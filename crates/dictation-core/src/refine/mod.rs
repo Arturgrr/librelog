@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::context::{ContextSnapshot, MAX_BEFORE_LENGTH};
 use crate::replace::Replacement;
 use crate::spoken::{SpokenRules, apply_spoken_rules};
+use crate::stop_phrase::StopPhrase;
 use crate::style::{DictationStyle, StyleRules, apply_style};
 use crate::terms::{MAX_TERMS, rank_sources};
 use crate::text::{char_len, tail_chars};
@@ -78,6 +79,10 @@ pub struct RefineRequest {
     /// How a dictation that edits nothing is written once its replacements, cleanup or rewrite
     /// are done; `None` leaves it as it is.
     pub style: Option<StyleRules>,
+    /// The stop phrase that ended this hands-free dictation, which leaves its end before
+    /// anything else reads it; `None` when the dictation ended another way.
+    #[serde(default)]
+    pub stop_phrase: Option<StopPhrase>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -247,9 +252,13 @@ fn plan(request: RefineRequest) -> RefinePlan {
     let selection = request.selection.as_deref().filter(|s| !s.is_empty());
     // An instruction to edit a selection is the model's to read as said.
     let spoken = request.spoken.as_ref().filter(|_| selection.is_none());
-    let ruled = match spoken {
-        Some(rules) => apply_spoken_rules(request.text.trim(), rules),
+    let said = match &request.stop_phrase {
+        Some(phrase) => phrase.strip(request.text.trim()),
         None => request.text.clone(),
+    };
+    let ruled = match spoken {
+        Some(rules) => apply_spoken_rules(said.trim(), rules),
+        None => said,
     };
     let raw = ruled.trim();
     if raw.is_empty() {

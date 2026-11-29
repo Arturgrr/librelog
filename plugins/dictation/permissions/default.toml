@@ -31,6 +31,8 @@ permissions = [
   "allow-drop-dictation-ghost-text",
   "allow-prepare-dictation-refinement",
   "allow-resolve-dictation-refinement",
+  "allow-dictation-output-wants-clipboard",
+  "allow-finish-dictation-output",
   "allow-decide-dictation-context",
   "allow-may-read-dictation-for-fitting",
   "allow-extract-dictation-terms",
