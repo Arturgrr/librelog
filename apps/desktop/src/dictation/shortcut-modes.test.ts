@@ -15,6 +15,6 @@ describe("dictation shortcut modes", () => {
       dictationShortcutEntries(shortcuts, ["doubleTap", "bogus"], false).map(
         (entry) => entry.mode,
       ),
-    ).toEqual(["doubleTap", "hold", "hold"]);
+    ).toEqual(["doubleTap", "holdOrDoubleTap", "holdOrDoubleTap"]);
   });
 });

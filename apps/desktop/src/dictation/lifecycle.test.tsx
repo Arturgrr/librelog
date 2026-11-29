@@ -191,8 +191,8 @@ describe("dictation access and lifecycle", () => {
     await waitFor(() =>
       expect(mocks.configure).toHaveBeenLastCalledWith(
         [
-          { shortcut: "Control+Alt+Space", mode: "hold" },
-          { shortcut: "Fn", mode: "hold" },
+          { shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" },
+          { shortcut: "Fn", mode: "holdOrDoubleTap" },
         ],
         "Escape",
       ),
@@ -216,7 +216,7 @@ describe("dictation access and lifecycle", () => {
     act(() => useDictationStatus.setState({ capturingShortcut: false }));
     await waitFor(() =>
       expect(mocks.configure).toHaveBeenLastCalledWith(
-        [{ shortcut: "Control+Alt+Space", mode: "hold" }],
+        [{ shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" }],
         "Escape",
       ),
     );
@@ -392,8 +392,8 @@ describe("dictation access and lifecycle", () => {
       );
       expect(mocks.configure).toHaveBeenCalledWith(
         [
-          { shortcut: "Control+Alt+Space", mode: "hold" },
-          { shortcut: "Control+Alt+KeyR", mode: "hold" },
+          { shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" },
+          { shortcut: "Control+Alt+KeyR", mode: "holdOrDoubleTap" },
         ],
         "Escape",
       );
@@ -417,7 +417,7 @@ describe("dictation access and lifecycle", () => {
     render(<DictationLifecycle />);
     await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
     expect(mocks.configure).toHaveBeenCalledWith(
-      [{ shortcut: "Control+Alt+Space", mode: "hold" }],
+      [{ shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" }],
       "Escape",
     );
     await act(async () => {
@@ -976,7 +976,7 @@ describe("dictation access and lifecycle", () => {
     await shortcut("pressed");
     await shortcut("released");
     await waitFor(() =>
-      expect(mocks.setActive).toHaveBeenLastCalledWith(false),
+      expect(mocks.setActive).toHaveBeenLastCalledWith(false, true),
     );
     expect(useDictationStatus.getState()).toMatchObject({
       phase: "transcribing",
@@ -991,7 +991,9 @@ describe("dictation access and lifecycle", () => {
         pending: 1,
       }),
     );
-    await waitFor(() => expect(mocks.setActive).toHaveBeenLastCalledWith(true));
+    await waitFor(() =>
+      expect(mocks.setActive).toHaveBeenLastCalledWith(true, true),
+    );
     await shortcut("released");
     await finishFirst();
     await waitFor(() =>
@@ -1081,7 +1083,7 @@ describe("dictation access and lifecycle", () => {
     act(() => useDictationStatus.setState({ shortcutsPaused: false }));
     await waitFor(() =>
       expect(mocks.configure).toHaveBeenLastCalledWith(
-        [{ shortcut: "Control+Alt+Space", mode: "hold" }],
+        [{ shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" }],
         "Escape",
       ),
     );
@@ -1099,8 +1101,8 @@ describe("dictation access and lifecycle", () => {
     await waitFor(() =>
       expect(mocks.configure).toHaveBeenLastCalledWith(
         [
-          { shortcut: "Control+Alt+Space", mode: "hold" },
-          { shortcut: "Fn", mode: "hold" },
+          { shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" },
+          { shortcut: "Fn", mode: "holdOrDoubleTap" },
         ],
         "Escape",
       ),
@@ -1295,6 +1297,76 @@ describe("dictation access and lifecycle", () => {
       mocks.settings.dictation_shortcut_modes = [];
     }
   });
+  it("ends a hold-or-double-tap dictation on its stop phrase when the double tap locked it while it was still starting", async () => {
+    Object.assign(mocks.settings, {
+      dictation_shortcut_modes: ["holdOrDoubleTap"],
+      dictation_stop_phrase: true,
+      dictation_stop_phrase_text: "",
+      ai_language: "en",
+    });
+    mocks.connection = {
+      provider: "deepgram",
+      model: "nova-3",
+      apiKey: "key",
+      baseUrl: "https://api.deepgram.com",
+    };
+    let insertable!: () => void;
+    mocks.checkInsertion.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          insertable = () => resolve({ status: "ok", data: null });
+        }),
+    );
+    try {
+      render(<DictationLifecycle />);
+      await waitFor(() =>
+        expect(useDictationStatus.getState().ready).toBe(true),
+      );
+      await shortcut("pressed");
+      await shortcut("released");
+      await shortcut("pressed");
+      await shortcut("handsFree");
+      await act(async () => insertable());
+      await waitFor(() =>
+        expect(useDictationStatus.getState().phase).toBe("recording"),
+      );
+      await act(async () => {
+        mocks.startSystemRecording.mock.lastCall?.[3].onmessage({
+          type: "stopPhrase",
+        });
+      });
+      await waitFor(() => expect(mocks.stopRecording).toHaveBeenCalled());
+    } finally {
+      for (const key of [
+        "dictation_stop_phrase",
+        "dictation_stop_phrase_text",
+        "ai_language",
+      ])
+        delete mocks.settings[key];
+      mocks.settings.dictation_shortcut_modes = [];
+    }
+  });
+
+  /** One Tap press didn't stop it, and the cancel shortcut wasn't taken for it. */
+  it("tells the shortcuts a dictation the CLI started is no shortcut's", async () => {
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await act(async () => {
+      useDictationStatus.getState().control?.run("start");
+    });
+    await waitFor(() =>
+      expect(mocks.setActive).toHaveBeenLastCalledWith(true, false),
+    );
+    await shortcut("released");
+    await waitFor(() =>
+      expect(mocks.setActive).toHaveBeenLastCalledWith(false, false),
+    );
+    await shortcut("pressed");
+    await waitFor(() =>
+      expect(mocks.setActive).toHaveBeenLastCalledWith(true, true),
+    );
+  });
+
   it("dictates in the active preset's language instead of the spoken languages", async () => {
     mocks.settings.dictation_live_preview = true;
     mocks.settings.spoken_languages = ["en"];

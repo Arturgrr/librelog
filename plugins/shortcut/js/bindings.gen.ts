@@ -35,9 +35,9 @@ export const commands = {
   /**
    * Registers every shortcut in `shortcuts`; any of them starts and stops
    * dictation, as its mode says. An empty list unregisters them all. If one
-   * cannot be registered, none stay registered. `cancel` cancels a dictation
-   * recording hands-free, and is taken from other apps only then; none is
-   * Escape. The Wayland portal binds its own cancel shortcut for good.
+   * cannot be registered, none stay registered. `cancel` cancels the
+   * dictation recording, and is taken from other apps only while one does;
+   * none is Escape. The Wayland portal binds its own cancel shortcut for good.
    */
   async configure(
     shortcuts: DictationShortcut[],
@@ -105,11 +105,22 @@ export const commands = {
       else return { status: "error", error: e as any };
     }
   },
-  async setActive(active: boolean): Promise<Result<null, string>> {
+  /**
+   * A capture began (`active`) or ended. `by_shortcut` is false for one
+   * that no dictation shortcut started, such as the CLI's: any shortcut's
+   * press then stops it. The cancel shortcut is taken while it records.
+   */
+  async setActive(
+    active: boolean,
+    byShortcut: boolean,
+  ): Promise<Result<null, string>> {
     try {
       return {
         status: "ok",
-        data: await TAURI_INVOKE("plugin:shortcut|set_active", { active }),
+        data: await TAURI_INVOKE("plugin:shortcut|set_active", {
+          active,
+          byShortcut,
+        }),
       };
     } catch (e) {
       if (e instanceof Error) throw e;

@@ -35,13 +35,10 @@ const TAKEN: &str =
 #[derive(Default)]
 pub struct GlobalState {
     registration: tokio::sync::Mutex<Registration>,
-    /// A capture records hands-free, so the cancel shortcut cancels it.
+    /// A capture records, so the cancel shortcut cancels it.
     active: Arc<AtomicBool>,
     /// The cancel shortcut's key; none for Escape.
     cancel_code: Arc<std::sync::Mutex<Option<Code>>>,
-    /// Syncs the cancel shortcut from a shortcut's handler; set by
-    /// [`configure`].
-    rearm: std::sync::Mutex<Option<Rearm>>,
     /// Escape turns Annotate's ink off while this is set.
     annotate_escape: Arc<AtomicBool>,
 }
@@ -151,7 +148,7 @@ struct Keys {
     /// The keys held for dictation's cancel and Annotate's ink's Escape:
     /// one handler serves both, so a key either still wants stays.
     escape: Vec<Shortcut>,
-    /// Dictation records hands-free and takes its cancel shortcut.
+    /// Dictation records and takes its cancel shortcut.
     cancel_wanted: bool,
     /// The cancel shortcut Settings chose; none for Escape.
     cancel: Option<Shortcut>,
@@ -774,9 +771,9 @@ type GlobalShortcut = tauri_plugin_global_shortcut::GlobalShortcut<tauri::Wry>;
 
 /// Registers every shortcut in `shortcuts`; any of them starts and stops
 /// dictation, as its mode says. An empty list unregisters them all. If one
-/// cannot be registered, none stay registered. `cancel` cancels a dictation
-/// recording hands-free, and is taken from other apps only then; none is
-/// Escape. The Wayland portal binds its own cancel shortcut for good.
+/// cannot be registered, none stay registered. `cancel` cancels the
+/// dictation recording, and is taken from other apps only while one does;
+/// none is Escape. The Wayland portal binds its own cancel shortcut for good.
 #[tauri::command]
 #[specta::specta]
 pub async fn configure(
@@ -800,11 +797,6 @@ pub async fn configure(
     let registration = &mut *guard;
     state.active.store(false, Ordering::SeqCst);
     app.state::<press::Presses>().configure(modes);
-    state
-        .rearm
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get_or_insert_with(|| rearm(app.clone()));
     unregister(&app, &state, registration)?;
     *state.cancel_code.lock().unwrap_or_else(|e| e.into_inner()) = cancel.map(|key| key.key);
     if let Some(global) = global(&app, &state) {
@@ -910,9 +902,16 @@ pub async fn configure_paste_last(
     }
 }
 
+/// A capture began (`active`) or ended. `by_shortcut` is false for one
+/// that no dictation shortcut started, such as the CLI's: any shortcut's
+/// press then stops it. The cancel shortcut is taken while it records.
 #[tauri::command]
 #[specta::specta]
-pub async fn set_active(app: tauri::AppHandle, active: bool) -> Result<(), String> {
+pub async fn set_active(
+    app: tauri::AppHandle,
+    active: bool,
+    by_shortcut: bool,
+) -> Result<(), String> {
     let state = app.state::<GlobalState>();
     let mut registration = state.registration.lock().await;
     #[cfg(target_os = "macos")]
@@ -921,15 +920,15 @@ pub async fn set_active(app: tauri::AppHandle, active: bool) -> Result<(), Strin
         .set_active(active);
     let presses = app.state::<press::Presses>();
     if active {
-        presses.activate();
+        presses.activate(by_shortcut);
     } else {
         presses.deactivate();
     }
     sync_cancel(&app, &state, &mut registration)
 }
 
-/// Takes the cancel shortcut while a capture records hands-free, and lets
-/// it go otherwise, so it reaches other apps.
+/// Takes the cancel shortcut while a capture records, and lets it go
+/// otherwise, so it reaches other apps.
 fn sync_cancel(
     app: &tauri::AppHandle,
     state: &GlobalState,
@@ -948,38 +947,6 @@ fn sync_cancel(
         registration.keys.add_cancel(&global)
     } else {
         registration.keys.remove_cancel(&global)
-    }
-}
-
-type Rearm = Arc<dyn Fn() + Send + Sync>;
-
-fn rearm(app: tauri::AppHandle) -> Rearm {
-    Arc::new(move || {
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            let state = app.state::<GlobalState>();
-            let mut registration = state.registration.lock().await;
-            if let Err(error) = sync_cancel(&app, &state, &mut registration) {
-                tracing::warn!(%error, "the dictation cancel shortcut could not follow the capture");
-            }
-        });
-    })
-}
-
-/// A capture turned hands-free, or stopped being: the cancel shortcut
-/// follows. The flag the cancel handlers read changes at once.
-pub(crate) fn cancel_armed_changed<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
-    let state = app.state::<GlobalState>();
-    state
-        .active
-        .store(app.state::<press::Presses>().armed(), Ordering::SeqCst);
-    let rearm = state
-        .rearm
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone();
-    if let Some(rearm) = rearm {
-        rearm();
     }
 }
 
@@ -1610,7 +1577,7 @@ fn effective_mode(shortcut: &str, mode: ShortcutMode) -> ShortcutMode {
 }
 
 /// The cancel shortcut: Escape or a function key alone, or any key with
-/// modifiers. It is taken only while a dictation records hands-free.
+/// modifiers. It is taken only while a dictation records.
 fn cancel_key(shortcut: &str) -> Result<Shortcut, String> {
     let key: Shortcut = shortcut
         .parse()

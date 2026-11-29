@@ -426,8 +426,13 @@ function ActiveDictation() {
       /** Records until the next press, so its stop phrase may end it. */
       handsFree: boolean;
     } | null = null;
-    // The mode of the shortcut whose press starts the next capture.
+    // The mode of the shortcut whose press starts the next capture, and
+    // whether a shortcut started it at all: the CLI starts one too.
     let pressedMode: ShortcutMode = "tap";
+    let byShortcut = true;
+    // A double tap locked the shortcut's dictation, which may still be
+    // starting: it records hands-free once it does.
+    let lockedHandsFree = false;
     let hudShown = false;
     // When the last stop sound played; null while one is still to play.
     let stoppedAt: number | null = null;
@@ -677,7 +682,7 @@ function ActiveDictation() {
               language: (languages || []).join(",") || null,
             },
           screenTerms,
-          handsFree: isHandsFree(startMode),
+          handsFree: isHandsFree(startMode) || lockedHandsFree,
         };
         live = capture;
         try {
@@ -1021,10 +1026,16 @@ function ActiveDictation() {
         }
         // Escape is only taken from other apps while a capture is in progress.
         if (next.capturing === previous.capturing) return;
+        const shortcut = byShortcut;
         presentation = presentation
           .then(async () => {
             try {
-              unwrap(await shortcuts.setActive(next.capturing && !disposed));
+              unwrap(
+                await shortcuts.setActive(
+                  next.capturing && !disposed,
+                  shortcut,
+                ),
+              );
             } catch (error) {
               onError(error);
             }
@@ -1043,6 +1054,8 @@ function ActiveDictation() {
           if (capturing) return false;
           // Started from the CLI, it records until a stop, as Tap does.
           pressedMode = "tap";
+          byShortcut = false;
+          lockedHandsFree = false;
           controller.press({ request: print });
           return true;
         case "stop":
@@ -1071,9 +1084,12 @@ function ActiveDictation() {
       onShortcut: ({ type, raw, mode }) => {
         if (type === "pressed") {
           pressedMode = mode;
+          byShortcut = true;
+          lockedHandsFree = false;
           controller.press({ raw });
         } else if (type === "released") controller.release();
         else if (type === "handsFree") {
+          lockedHandsFree = true;
           if (live) live.handsFree = true;
         } else if (type === "cancelAsked")
           hud({
