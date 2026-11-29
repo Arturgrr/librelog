@@ -242,6 +242,18 @@ async historyAudioPath(fileName: string) : Promise<Result<string, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Puts the kept recording `file_name` on the clipboard as a file, for pasting
+ * into a chat, a mail or a file manager.
+ */
+async copyHistoryAudio(fileName: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|copy_history_audio", { fileName }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async deleteHistoryAudio(fileNames: string[]) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|delete_history_audio", { fileNames }) };
@@ -594,7 +606,7 @@ export type HudEvent =
  * A recording starts: the HUD appears where `position` says and follows
  * the microphone. Builds that send no position mean the top.
  */
-{ type: "started"; position?: HudPosition } | 
+{ type: "started"; position?: HudPosition; followPointer?: boolean; bottomGap?: number | null } | 
 /**
  * The recording ended and its text is on the way.
  */

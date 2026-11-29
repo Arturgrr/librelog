@@ -247,6 +247,8 @@ describe("dictation access and lifecycle", () => {
     mocks.settings.microphone_device = "";
     mocks.settings.dictation_audio_behavior = "nothing";
     mocks.settings.dictation_hud_position = "top";
+    mocks.settings.dictation_hud_follow_pointer = false;
+    mocks.settings.dictation_hud_bottom_gap = 24;
     mocks.settings.dictation_presets = "[]";
     mocks.settings.dictation_learning = false;
     mocks.settings.dictation_warm_microphone = false;
@@ -677,6 +679,7 @@ describe("dictation access and lifecycle", () => {
 
   it("starts the HUD where the settings put it, read at each press", async () => {
     mocks.settings.dictation_hud_position = "bottom";
+    mocks.settings.dictation_hud_bottom_gap = 120;
     const view = render(<DictationLifecycle />);
     await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
     await act(async () => {
@@ -685,6 +688,8 @@ describe("dictation access and lifecycle", () => {
     expect(mocks.hud).toHaveBeenCalledWith({
       type: "started",
       position: "bottom",
+      followPointer: false,
+      bottomGap: 120,
     });
     await act(async () => {
       mocks.listener?.({ payload: { type: "cancelled" } });
@@ -693,6 +698,7 @@ describe("dictation access and lifecycle", () => {
     mocks.hud.mockClear();
     mocks.platform = "windows";
     mocks.settings.dictation_hud_position = "notch";
+    mocks.settings.dictation_hud_follow_pointer = true;
     view.rerender(<DictationLifecycle />);
     await act(async () => {
       mocks.listener?.({ payload: { type: "pressed" } });
@@ -700,6 +706,8 @@ describe("dictation access and lifecycle", () => {
     expect(mocks.hud).toHaveBeenCalledWith({
       type: "started",
       position: "top",
+      followPointer: true,
+      bottomGap: 120,
     });
   });
 

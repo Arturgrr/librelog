@@ -254,6 +254,18 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "hud_position"],
     default: "top" as string,
   },
+  // Off by default: the HUD stays at its position's edge.
+  dictation_hud_follow_pointer: {
+    type: "boolean",
+    path: ["dictation", "hud_follow_pointer"],
+    default: false as boolean,
+  },
+  // Points between the HUD and the Dock or taskbar at the bottom position.
+  dictation_hud_bottom_gap: {
+    type: "number",
+    path: ["dictation", "hud_bottom_gap"],
+    default: 24 as number,
+  },
   dictation_history_retention: {
     type: "string",
     path: ["dictation", "history_retention"],

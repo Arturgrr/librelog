@@ -124,6 +124,7 @@ final class DictationHud: NSObject {
   private var earsView: HudEarsView?
   private var liveText: HudLiveTextView?
   private var position = HudPosition.top
+  private var placing = HudPlacing()
   private var placed: HudPlaced?
   private var displayLink: CADisplayLink?
   private var lastTarget: CFTimeInterval?
@@ -152,8 +153,9 @@ final class DictationHud: NSObject {
   /// starts: there is nothing to show, so nothing can fail.
   func handle(_ event: HudEvent) -> Bool {
     let now = CACurrentMediaTime()
-    if case .started(let position) = event {
+    if case .started(let position, let placing) = event {
       self.position = position
+      self.placing = placing
       if position == .hidden {
         hide()
         return true
@@ -162,10 +164,10 @@ final class DictationHud: NSObject {
       return true
     }
     switch event {
-    case .started(let position):
+    case .started(let position, let placing):
       // The notch indicator draws without the scope's shader.
       let renderer = HudRenderer.shared
-      if renderer == nil && Self.pointerPlacement(position)?.look.notch == nil {
+      if renderer == nil && Self.pointerPlacement(position, placing)?.look.notch == nil {
         NSLog("Dictation HUD: the scope's shader is unavailable")
         return false
       }
@@ -264,6 +266,9 @@ final class DictationHud: NSObject {
     let dt = link.targetTimestamp - (lastTarget ?? link.timestamp)
     lastTarget = link.targetTimestamp
     model.step(now: CACurrentMediaTime(), dt: dt, reduceMotion: reduceMotion)
+    if placing.followPointer, let panel {
+      place(panel)
+    }
     if placed?.look.notch == nil {
       render()
     }
@@ -328,8 +333,11 @@ final class DictationHud: NSObject {
       centerX: HudLayout.panelWidth / 2, y: placed.liveTextY, scale: panel.backingScaleFactor)
   }
 
-  /// Where the HUD goes on the screen with the pointer, else the main one.
-  private static func pointerPlacement(_ position: HudPosition) -> HudPlaced? {
+  /// Where the HUD goes on the screen with the pointer, else the main one:
+  /// beside the pointer when `placing` follows it, the notch included.
+  private static func pointerPlacement(_ position: HudPosition, _ placing: HudPlacing)
+    -> HudPlaced?
+  {
     let mouse = NSEvent.mouseLocation
     guard
       let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) })
@@ -338,8 +346,14 @@ final class DictationHud: NSObject {
     let metrics = HudScreen(
       frame: screen.frame, visibleFrame: screen.visibleFrame, safeTop: screen.safeAreaInsets.top,
       auxLeft: width(screen.auxiliaryTopLeftArea), auxRight: width(screen.auxiliaryTopRightArea))
+    let plate = CGFloat(HudTuning.height)
+    if placing.followPointer {
+      return HudPlacement.nearPointer(
+        mouse, on: metrics, panel: HudLayout.panelSize, plateHeight: plate)
+    }
     return HudPlacement.place(
-      position, on: metrics, panel: HudLayout.panelSize, plateHeight: CGFloat(HudTuning.height))
+      position, on: metrics, panel: HudLayout.panelSize, plateHeight: plate,
+      bottomGap: placing.bottomGap)
   }
 
   /// A rect's width, 0 when there is none.
@@ -349,9 +363,10 @@ final class DictationHud: NSObject {
 
   /// On the screen with the pointer; while shown, it follows the pointer to
   /// another screen, becoming the notch indicator or the scope as that
-  /// screen has a notch or not.
+  /// screen has a notch or not. Beside the pointer, `tick` places it on
+  /// every frame.
   private func place(_ panel: NSPanel) {
-    guard let next = Self.pointerPlacement(position) else { return }
+    guard let next = Self.pointerPlacement(position, placing) else { return }
     if panel.frame.origin != next.origin {
       panel.setFrameOrigin(next.origin)
     }

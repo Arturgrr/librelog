@@ -10,6 +10,14 @@ pub enum HudEvent {
     Started {
         #[serde(default)]
         position: HudPosition,
+        /// Beside the pointer instead of at `position`'s edge; Hidden still
+        /// hides it.
+        #[serde(default, rename = "followPointer")]
+        follow_pointer: bool,
+        /// Points between the HUD and the Dock, taskbar or screen edge at
+        /// the bottom; none keeps the usual gap.
+        #[serde(default, rename = "bottomGap")]
+        bottom_gap: Option<u16>,
     },
     /// The recording ended and its text is on the way.
     Processing,
@@ -91,14 +99,21 @@ mod tests {
         assert_eq!(
             event,
             HudEvent::Started {
-                position: HudPosition::Top
+                position: HudPosition::Top,
+                follow_pointer: false,
+                bottom_gap: None,
             }
         );
         let bottom = HudEvent::Started {
             position: HudPosition::Bottom,
+            follow_pointer: true,
+            bottom_gap: Some(80),
         };
         let json = serde_json::to_string(&bottom).unwrap();
-        assert_eq!(json, r#"{"type":"started","position":"bottom"}"#);
+        assert_eq!(
+            json,
+            r#"{"type":"started","position":"bottom","followPointer":true,"bottomGap":80}"#
+        );
         assert_eq!(serde_json::from_str::<HudEvent>(&json).unwrap(), bottom);
     }
 }

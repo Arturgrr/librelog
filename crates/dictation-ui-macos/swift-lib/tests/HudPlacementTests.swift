@@ -62,6 +62,31 @@ final class HudPlacementTests: XCTestCase {
     XCTAssertLessThanOrEqual(placed.liveTextY + HudPlacement.liveTextHeight, panel.height)
   }
 
+  func testBottomKeepsTheChosenGapAboveTheDockUpTo400Points() {
+    let placed = HudPlacement.place(
+      .bottom, on: notched, panel: panel, plateHeight: plate, bottomGap: 120)
+    XCTAssertEqual(plateMiddle(placed).y, 70 + 120 + 13)
+    let tall = HudPlacement.place(
+      .bottom, on: notched, panel: panel, plateHeight: plate, bottomGap: 4000)
+    XCTAssertEqual(plateMiddle(tall).y, 70 + 400 + 13)
+  }
+
+  func testBesideThePointerThePlateHangsBelowItAndFlipsAboveNearTheDock() {
+    let below = HudPlacement.nearPointer(
+      CGPoint(x: 700, y: 600), on: notched, panel: panel, plateHeight: plate)
+    XCTAssertEqual(plateMiddle(below), CGPoint(x: 700, y: 600 - 28 - 13))
+    XCTAssertEqual(below.look, .scope(bottom: false))
+    let above = HudPlacement.nearPointer(
+      CGPoint(x: 700, y: 90), on: notched, panel: panel, plateHeight: plate)
+    XCTAssertEqual(plateMiddle(above), CGPoint(x: 700, y: 90 + 12 + 13))
+    XCTAssertEqual(above.look, .scope(bottom: true))
+    // At a screen's corner the panel stays inside its visible frame.
+    let corner = HudPlacement.nearPointer(
+      CGPoint(x: -2555, y: 1439), on: flat, panel: panel, plateHeight: plate)
+    XCTAssertEqual(corner.origin.x, -2560)
+    XCTAssertEqual(plateMiddle(corner).y, 1439 - 28 - 13)
+  }
+
   func testTheNotchGrowsEarsAndAFlatScreenFallsBackToTop() {
     let placed = HudPlacement.place(.notch, on: notched, panel: panel, plateHeight: plate)
     let notch = HudNotch(midX: 756, width: 185, height: 32)

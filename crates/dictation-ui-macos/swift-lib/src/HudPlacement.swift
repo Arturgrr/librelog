@@ -16,6 +16,15 @@ enum HudPosition: String {
   case notch
 }
 
+/// How the dictation settings adjust the HUD's position.
+struct HudPlacing: Equatable {
+  /// Beside the pointer instead of at the position's edge; Hidden still
+  /// hides it.
+  var followPointer = false
+  /// The plate's gap above the Dock or the screen's bottom edge at Bottom.
+  var bottomGap = HudPlacement.bottomOffset
+}
+
 /// One screen as `NSScreen` describes it, in AppKit coordinates (y up).
 struct HudScreen: Equatable {
   var frame: CGRect
@@ -66,8 +75,16 @@ enum HudPlacement {
   /// The plate's gap under the menu bar: as close as it sits and still reads
   /// as its own thing.
   static let topOffset: CGFloat = 6
-  /// The plate's gap above the Dock or the screen's bottom edge.
+  /// The plate's gap above the Dock or the screen's bottom edge, unless the
+  /// settings choose another (Hex's Labs › HUD height).
   static let bottomOffset: CGFloat = 24
+  static let bottomGapMax: CGFloat = 400
+  /// Beside the pointer, the gap from its hotspot down to the plate's top,
+  /// clear of the arrow drawn below and right of it.
+  static let pointerBelow: CGFloat = 28
+  /// The gap from the plate's bottom up to the hotspot where the plate flips
+  /// above the pointer near the screen's bottom.
+  static let pointerAbove: CGFloat = 12
   /// How far the notch indicator widens the notch on each side: room for one
   /// glyph beside the camera.
   static let earWidth: CGFloat = 34
@@ -89,7 +106,8 @@ enum HudPlacement {
   /// the notch, or is Top on a screen without one; Hidden never gets here
   /// and reads as Top.
   static func place(
-    _ position: HudPosition, on screen: HudScreen, panel: CGSize, plateHeight: CGFloat
+    _ position: HudPosition, on screen: HudScreen, panel: CGSize, plateHeight: CGFloat,
+    bottomGap: CGFloat = bottomOffset
   ) -> HudPlaced {
     if position == .notch, let notch = notch(of: screen) {
       return HudPlaced(
@@ -102,21 +120,55 @@ enum HudPlacement {
     let half = plateHeight / 2
     let plateMiddle: CGFloat
     if bottom {
-      plateMiddle = screen.visibleFrame.minY + bottomOffset + half
+      let gap = min(max(bottomGap, 0), bottomGapMax)
+      // Never above the screen's middle, whatever the gap.
+      plateMiddle = min(screen.visibleFrame.minY + gap + half, screen.visibleFrame.midY)
     } else {
       // Under the notch where a full-screen space hides the menu bar and
       // `visibleFrame` reaches the top of a notched screen.
       let plateTop = min(screen.visibleFrame.maxY, screen.frame.maxY - screen.safeTop) - topOffset
       plateMiddle = plateTop - half
     }
-    // The live text faces the screen's middle: under the plate at the top,
-    // over it at the bottom.
+    return scope(
+      at: CGPoint(x: screen.frame.midX, y: plateMiddle), bottom: bottom, panel: panel,
+      plateHeight: plateHeight)
+  }
+
+  /// The plate centred under `pointer` (screen coordinates, y up),
+  /// `pointerBelow` down, or `pointerAbove` above it where the visible frame
+  /// has no room below; always inside the visible frame, clear of the menu
+  /// bar and the Dock. Ported from Hex's `near_pointer`.
+  static func nearPointer(
+    _ pointer: CGPoint, on screen: HudScreen, panel: CGSize, plateHeight: CGFloat
+  ) -> HudPlaced {
+    let visible = screen.visibleFrame
+    let half = plateHeight / 2
+    func clamp(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+      min(max(value, low), max(high, low))
+    }
+    // The scope's plate is its widest; the panel keeps the live text on
+    // screen too.
+    let x = clamp(pointer.x, visible.minX + panel.width / 2, visible.maxX - panel.width / 2)
+    let below = pointer.y - pointerBelow - half
+    let flipped = below - half < visible.minY
+    let middle = flipped ? pointer.y + pointerAbove + half : below
+    let top = min(visible.maxY, screen.frame.maxY - screen.safeTop)
+    let y = clamp(middle, visible.minY + half, top - half)
+    return scope(at: CGPoint(x: x, y: y), bottom: flipped, panel: panel, plateHeight: plateHeight)
+  }
+
+  /// The scope with its plate's middle at `plate`; the live text faces the
+  /// screen's middle: under the plate at the top, over it at the bottom.
+  private static func scope(
+    at plate: CGPoint, bottom: Bool, panel: CGSize, plateHeight: CGFloat
+  ) -> HudPlaced {
+    let half = plateHeight / 2
     let liveTextY =
       bottom
       ? panel.height / 2 + half + liveTextGap
       : panel.height / 2 - half - liveTextGap - liveTextHeight
     return HudPlaced(
-      origin: CGPoint(x: screen.frame.midX - panel.width / 2, y: plateMiddle - panel.height / 2),
+      origin: CGPoint(x: plate.x - panel.width / 2, y: plate.y - panel.height / 2),
       look: .scope(bottom: bottom),
       overMenuBar: false,
       liveTextY: liveTextY)

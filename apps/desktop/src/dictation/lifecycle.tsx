@@ -31,6 +31,7 @@ import {
 import { recordDictation } from "./history/store";
 import {
   hudPositionBesideAnnotate,
+  normalizeHudBottomGap,
   normalizeHudPosition,
 } from "./hud-position";
 import {
@@ -354,6 +355,8 @@ function ActiveDictation() {
   const soundSet = useConfigValue("dictation_sound_set");
   const soundVolume = useConfigValue("dictation_sound_volume");
   const hudPosition = useConfigValue("dictation_hud_position");
+  const hudFollowPointer = useConfigValue("dictation_hud_follow_pointer");
+  const hudBottomGap = useConfigValue("dictation_hud_bottom_gap");
   const outputMode = useConfigValue("dictation_output_mode");
   const returnToApp = useConfigValue("dictation_return_to_app");
   const audio = {
@@ -395,6 +398,8 @@ function ActiveDictation() {
     soundSet,
     soundVolume,
     hudPosition,
+    hudFollowPointer,
+    hudBottomGap,
     audio,
     meetingActive,
     conn,
@@ -432,6 +437,8 @@ function ActiveDictation() {
     soundSet,
     soundVolume,
     hudPosition,
+    hudFollowPointer,
+    hudBottomGap,
     audio,
     meetingActive,
     conn,
@@ -654,6 +661,8 @@ function ActiveDictation() {
           languages,
           audio,
           hudPosition,
+          hudFollowPointer,
+          hudBottomGap,
         } = current.current;
         useDictationStatus.setState({ error: null });
         const meeting = meetingRecording().catch(() => true);
@@ -758,6 +767,8 @@ function ActiveDictation() {
             normalizeHudPosition(hudPosition, platform()),
             useAnnotateStatus.getState().phase !== "idle",
           ),
+          followPointer: hudFollowPointer,
+          bottomGap: normalizeHudBottomGap(hudBottomGap),
         });
         if (shown.status === "ok") hudShown = true;
         else console.error("Dictation indicator could not show:", shown.error);

@@ -132,6 +132,16 @@ export const SETTINGS_INDEX = {
     title: msg`Dictation indicator`,
     keywords: msg`indicator overlay hud notch`,
   },
+  "indicator-follows-pointer": {
+    tab: "dictation",
+    title: msg`Indicator follows the pointer`,
+    keywords: msg`indicator hud mouse cursor pointer monitor display`,
+  },
+  "indicator-height": {
+    tab: "dictation",
+    title: msg`Indicator height`,
+    keywords: msg`indicator hud dock taskbar bottom gap offset`,
+  },
   "while-dictating": {
     tab: "dictation",
     title: msg`While dictating`,
