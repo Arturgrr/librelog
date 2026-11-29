@@ -85,7 +85,9 @@ impl RealtimeSttAdapter for SonioxAdapter {
             sample_rate: params.sample_rate,
             language_hints_strict: language_hints.len() == 1,
             language_hints,
-            enable_endpoint_detection: true,
+            // Endpoint detection finalizes at every short pause, which split sentences
+            // mid-thought; tokens still finalize on their own and `finalize` flushes the tail.
+            enable_endpoint_detection: false,
             enable_speaker_diarization: !single_speaker,
             context,
         };
@@ -403,6 +405,16 @@ mod tests {
         let json = extract_initial_message_json(&adapter, &params);
 
         assert_eq!(json["enable_speaker_diarization"].as_bool(), Some(true));
+    }
+
+    #[test]
+    fn initial_message_keeps_pauses_from_cutting_sentences() {
+        let json = extract_initial_message_json(
+            &SonioxAdapter,
+            &owhisper_interface::ListenParams::default(),
+        );
+
+        assert_eq!(json["enable_endpoint_detection"].as_bool(), Some(false));
     }
 
     #[test]
