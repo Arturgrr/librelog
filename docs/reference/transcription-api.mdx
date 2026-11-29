@@ -21,6 +21,8 @@ The local transcription API lets other apps and scripts on your computer send an
 | Largest upload (MB) | `100` | Bigger uploads get `413`. |
 | Web pages allowed to call the API | empty | Origins, one per line, that may call the API from a browser. Empty refuses every request that carries an `Origin` header. |
 
+Changes to the upload limit and the allowed web pages apply at once, without restarting the server; a new port restarts it. Requests already in progress finish either way.
+
 **Regenerate** replaces the token at once: requests with the old one get `401`. The token is kept in your system's secure storage (Keychain, Credential Manager or Secret Service).
 
 ## Authentication
@@ -183,7 +185,7 @@ The `librelog dictation` commands use these endpoints, with the same token. Each
 
 ## Limits and queue
 
-The API transcribes one file at a time. Up to four more requests wait their turn; beyond that you get `429` with `Retry-After: 5`. A request also waits while you are dictating, so your own dictation always goes first. A transcription that runs longer than 30 minutes is stopped with `504`. Closing the connection cancels the request.
+The API transcribes one file at a time. Up to four more requests wait their turn; beyond that you get `429` with `Retry-After: 5`. A request also waits while you are dictating, so your own dictation always goes first. An upload that hasn't fully arrived after 5 minutes gets `408`. A transcription that runs longer than 30 minutes is stopped with `504`. Closing the connection cancels the request; the next one starts once Librelog has stopped it. Requests to the other endpoints may send at most 64 KiB.
 
 ## Errors
 
@@ -199,6 +201,7 @@ Errors use OpenAI's shape:
 | 401 | `invalid_api_key` | No token, or not the current one. |
 | 403 | `invalid_host`, `origin_not_allowed` | See [Authentication](#authentication). |
 | 404 | `not_found` | No such endpoint. |
+| 408 | `upload_timeout` | The upload took longer than 5 minutes to arrive. |
 | 413 | `file_too_large` | The upload is bigger than **Largest upload**. |
 | 415 | `unsupported_audio` | The file is not audio Librelog can read. |
 | 429 | `queue_full` | Too many requests are waiting. |

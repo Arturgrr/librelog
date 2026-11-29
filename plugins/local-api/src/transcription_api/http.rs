@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Multipart, Request, State};
@@ -12,7 +13,7 @@ use axum::{Json, Router};
 use serde_json::json;
 use tokio::sync::Semaphore;
 
-use super::bridge::Backend;
+use super::bridge::{Backend, Hold};
 use super::format::{self, Transcript};
 use super::request::{self, Upload};
 use super::{
@@ -30,7 +31,15 @@ pub(crate) const SETTINGS_CHANGED_PATH: &str = "/v1/settings/changed";
 const MAX_CHANGED_SETTINGS: usize = 32;
 
 /// The multipart envelope around the file may add this much to the upload.
-const FORM_OVERHEAD_BYTES: usize = 64 * 1024;
+pub(crate) const FORM_OVERHEAD_BYTES: usize = 64 * 1024;
+/// The most any request but an upload may send.
+const MAX_BODY_BYTES: usize = 64 * 1024;
+/// An upload still arriving after this is refused, so a slow sender can't
+/// keep its place in the queue.
+#[cfg(not(test))]
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+#[cfg(test)]
+const UPLOAD_TIMEOUT: Duration = Duration::from_millis(500);
 /// Requests that may wait while one transcribes; more get 429.
 const MAX_WAITING: usize = 4;
 
@@ -151,7 +160,7 @@ impl IntoResponse for ApiError {
 /// API never runs the model twice at once beside dictation and meetings.
 pub(crate) struct Queue {
     admitted: AtomicUsize,
-    running: Semaphore,
+    running: Arc<Semaphore>,
 }
 
 pub(crate) struct Ticket {
@@ -168,7 +177,7 @@ impl Queue {
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
             admitted: AtomicUsize::new(0),
-            running: Semaphore::new(1),
+            running: Arc::new(Semaphore::new(1)),
         })
     }
 
@@ -188,23 +197,41 @@ impl Queue {
     }
 }
 
+/// The settings a running server follows as they change.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Policy {
+    pub max_upload_bytes: usize,
+    pub allowed_origins: Vec<String>,
+}
+
 #[derive(Clone)]
 pub(crate) struct ApiState {
     pub backend: Arc<dyn Backend>,
     pub token: Arc<RwLock<String>>,
     pub port: u16,
-    pub max_upload_bytes: usize,
-    pub allowed_origins: Arc<Vec<String>>,
+    pub policy: Arc<RwLock<Policy>>,
     pub queue: Arc<Queue>,
-    pub upload_dir: PathBuf,
+    /// Kept by every job until the app lets go of its file.
+    pub uploads: Arc<tempfile::TempDir>,
+}
+
+impl ApiState {
+    fn policy(&self) -> Policy {
+        self.policy
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
 }
 
 pub(crate) fn router(state: ApiState) -> Router {
-    let body_limit = state.max_upload_bytes + FORM_OVERHEAD_BYTES;
     Router::new()
         .route(HEALTH_PATH, get(health))
         .route(MODELS_PATH, get(models))
-        .route(TRANSCRIPTIONS_PATH, post(transcribe))
+        .route(
+            TRANSCRIPTIONS_PATH,
+            post(transcribe).layer(DefaultBodyLimit::disable()),
+        )
         .route(DICTATION_STATUS_PATH, get(dictation_status))
         .route(
             "/v1/dictation/start",
@@ -238,13 +265,14 @@ pub(crate) fn router(state: ApiState) -> Router {
                 "There is no such endpoint.",
             )
         })
-        .layer(DefaultBodyLimit::max(body_limit))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(axum::middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state)
 }
 
 fn origin_allowed(state: &ApiState, origin: &str) -> bool {
     state
+        .policy()
         .allowed_origins
         .iter()
         .any(|allowed| allowed.trim_end_matches('/').eq_ignore_ascii_case(origin))
@@ -381,11 +409,12 @@ async fn transcribe(
     headers: HeaderMap,
     form: Result<Multipart, axum::extract::multipart::MultipartRejection>,
 ) -> Result<Response, ApiError> {
+    let max_upload_bytes = state.policy().max_upload_bytes;
     let declared = headers
         .get(header::CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<usize>().ok());
-    if declared.is_some_and(|length| length > state.max_upload_bytes + FORM_OVERHEAD_BYTES) {
+    if declared.is_some_and(|length| length > max_upload_bytes + FORM_OVERHEAD_BYTES) {
         return Err(ApiError::too_large());
     }
     let form = form
@@ -404,31 +433,38 @@ async fn transcribe(
             "Librelog is already transcribing other requests. Try again shortly.",
         ));
     };
-    let Upload { file, params } = request::read_upload(form, &state.upload_dir).await?;
-    if file
-        .metadata()
-        .is_ok_and(|metadata| metadata.len() as usize > state.max_upload_bytes)
-    {
-        return Err(ApiError::too_large());
-    }
+    let Upload { file, params } = tokio::time::timeout(
+        UPLOAD_TIMEOUT,
+        request::read_upload(form, state.uploads.path(), max_upload_bytes),
+    )
+    .await
+    .map_err(|_| {
+        ApiError::new(
+            StatusCode::REQUEST_TIMEOUT,
+            "upload_timeout",
+            "The upload took too long to arrive.",
+        )
+    })??;
     let audio_ms = audio_duration_ms(file.to_path_buf()).await?;
 
-    let _running = state
-        .queue
-        .running
-        .acquire()
+    let running = Arc::clone(&state.queue.running)
+        .acquire_owned()
         .await
         .map_err(|_| ApiError::internal("the queue closed"))?;
+    let file_path = file.to_string_lossy().into_owned();
+    let hold: Hold = Box::new((ticket, running, file, Arc::clone(&state.uploads)));
     let outcome = state
         .backend
-        .transcribe(TranscriptionApiJob {
-            id: uuid::Uuid::new_v4().to_string(),
-            file_path: file.to_string_lossy().into_owned(),
-            language: params.language.clone(),
-            processing: params.processing,
-        })
+        .transcribe(
+            TranscriptionApiJob {
+                id: uuid::Uuid::new_v4().to_string(),
+                file_path,
+                language: params.language.clone(),
+                processing: params.processing,
+            },
+            hold,
+        )
         .await;
-    drop(ticket);
     match outcome {
         TranscriptionApiJobOutcome::Done {
             text,
@@ -617,9 +653,14 @@ mod tests {
     }
 
     impl Backend for Arc<FakeBackend> {
-        fn transcribe(&self, job: TranscriptionApiJob) -> BoxFuture<TranscriptionApiJobOutcome> {
+        fn transcribe(
+            &self,
+            job: TranscriptionApiJob,
+            hold: Hold,
+        ) -> BoxFuture<TranscriptionApiJobOutcome> {
             let fake = Arc::clone(self);
             Box::pin(async move {
+                let _hold = hold;
                 assert!(std::path::Path::new(&job.file_path).exists());
                 let processing = job.processing;
                 fake.jobs.lock().unwrap().push(job);
@@ -685,7 +726,6 @@ mod tests {
     struct Server {
         url: String,
         fake: Arc<FakeBackend>,
-        _dir: tempfile::TempDir,
     }
 
     async fn serve(delay: Duration, max_upload_bytes: usize) -> Server {
@@ -699,23 +739,23 @@ mod tests {
                 ready: true,
             }),
         });
-        let dir = tempfile::tempdir().unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let app = router(ApiState {
             backend: Arc::new(Arc::clone(&fake)),
             token: Arc::new(RwLock::new(TOKEN.into())),
             port,
-            max_upload_bytes,
-            allowed_origins: Arc::new(vec!["https://allowed.example".into()]),
+            policy: Arc::new(RwLock::new(Policy {
+                max_upload_bytes,
+                allowed_origins: vec!["https://allowed.example".into()],
+            })),
             queue: Queue::new(),
-            upload_dir: dir.path().to_path_buf(),
+            uploads: Arc::new(tempfile::tempdir().unwrap()),
         });
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         Server {
             url: format!("http://127.0.0.1:{port}"),
             fake,
-            _dir: dir,
         }
     }
 
@@ -960,6 +1000,46 @@ mod tests {
         }
         statuses.sort();
         assert_eq!(statuses, [200, 200, 200, 200, 200, 429]);
+    }
+
+    #[tokio::test]
+    async fn a_stalled_upload_times_out_and_other_endpoints_refuse_large_bodies() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let server = serve(Duration::ZERO, 1024 * 1024).await;
+        let address = server.url.trim_start_matches("http://");
+        let mut stalled = tokio::net::TcpStream::connect(address).await.unwrap();
+        let head = form(&wav(), &[]);
+        stalled
+            .write_all(
+                format!(
+                    "POST {TRANSCRIPTIONS_PATH} HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {TOKEN}\r\nContent-Type: multipart/form-data; boundary={BOUNDARY}\r\nContent-Length: {}\r\n\r\n",
+                    head.len()
+                )
+                .as_bytes(),
+            )
+            .await
+            .unwrap();
+        stalled.write_all(&head[..head.len() / 2]).await.unwrap();
+        let mut response = vec![0; 64];
+        let read = tokio::time::timeout(UPLOAD_TIMEOUT * 4, stalled.read(&mut response))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            response[..read].starts_with(b"HTTP/1.1 408"),
+            "{}",
+            String::from_utf8_lossy(&response[..read])
+        );
+
+        let large = reqwest::Client::new()
+            .post(format!("{}/v1/dictation/start", server.url))
+            .bearer_auth(TOKEN)
+            .body(vec![b' '; MAX_BODY_BYTES + 1])
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(large.status(), 413);
     }
 
     #[tokio::test]

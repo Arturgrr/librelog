@@ -1,11 +1,14 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
+use std::time::Duration;
 
 use serde_json::json;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::oneshot;
 
 use super::bridge::Bridge;
-use super::http::{self, ApiState, Queue};
+use super::http::{self, ApiState, Policy, Queue};
 use super::{API_VERSION, TranscriptionApiConfig, TranscriptionApiStatus};
 
 /// Where a running server tells the CLI and other local tools its address and
@@ -16,19 +19,49 @@ pub(crate) const DISCOVERY_FILENAME: &str = "transcription-api.json";
 const MIN_UPLOAD_MB: u32 = 1;
 const MAX_UPLOAD_MB: u32 = 1024;
 
+/// How long a restart waits for the port the stopped server held.
+const REBIND_WAIT: Duration = Duration::from_secs(2);
+const REBIND_RETRY: Duration = Duration::from_millis(50);
+
 struct Running {
-    config: TranscriptionApiConfig,
+    port: u16,
     url: String,
     shutdown: tokio::sync::watch::Sender<()>,
+    /// Closes once the server has let go of its port.
+    released: oneshot::Receiver<()>,
     discovery: Option<PathBuf>,
-    _uploads: tempfile::TempDir,
+}
+
+/// The server's listener, which says when it is dropped: axum stops
+/// listening a moment after it is told to shut down, not at once.
+struct Listener {
+    inner: TcpListener,
+    _released: oneshot::Sender<()>,
+}
+
+impl axum::serve::Listener for Listener {
+    type Io = TcpStream;
+    type Addr = SocketAddr;
+
+    fn accept(&mut self) -> impl Future<Output = (Self::Io, Self::Addr)> + Send {
+        axum::serve::Listener::accept(&mut self.inner)
+    }
+
+    fn local_addr(&self) -> std::io::Result<Self::Addr> {
+        self.inner.local_addr()
+    }
 }
 
 /// The server's lifecycle. The desktop app starts it with its settings while
 /// "Local transcription API" is on and stops it when it is turned off.
+/// The token, the upload limit and the allowed origins apply to a running
+/// server at once; only a new port restarts it. Every server it runs shares
+/// one queue, so a restart never runs two jobs at once.
 pub(crate) struct TranscriptionApi {
     pub(crate) bridge: Bridge,
     token: Arc<RwLock<String>>,
+    policy: Arc<RwLock<Policy>>,
+    queue: Arc<Queue>,
     running: tokio::sync::Mutex<Option<Running>>,
     error: std::sync::Mutex<Option<String>>,
 }
@@ -38,6 +71,8 @@ impl TranscriptionApi {
         Self {
             bridge,
             token: Arc::default(),
+            policy: Arc::default(),
+            queue: Queue::new(),
             running: tokio::sync::Mutex::new(None),
             error: std::sync::Mutex::new(None),
         }
@@ -53,9 +88,23 @@ impl TranscriptionApi {
             .token
             .write()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = token;
+        *self
+            .policy
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Policy {
+            max_upload_bytes: config.max_upload_mb.clamp(MIN_UPLOAD_MB, MAX_UPLOAD_MB) as usize
+                * 1024
+                * 1024,
+            allowed_origins: config
+                .allowed_origins
+                .iter()
+                .map(|origin| origin.trim().to_string())
+                .filter(|origin| !origin.is_empty())
+                .collect(),
+        };
         let mut running = self.running.lock().await;
         if let Some(current) = running.as_ref()
-            && current.config == config
+            && current.port == config.port
         {
             if let Some(path) = &current.discovery {
                 self.write_discovery(path, &current.url);
@@ -63,9 +112,9 @@ impl TranscriptionApi {
             return self.status_of(running.as_ref());
         }
         if let Some(previous) = running.take() {
-            stop(previous);
+            stop(previous).await;
         }
-        match self.bind(config, discovery_dir).await {
+        match self.bind(config.port, discovery_dir).await {
             Ok(started) => {
                 *running = Some(started);
                 self.set_error(None);
@@ -80,13 +129,12 @@ impl TranscriptionApi {
 
     async fn bind(
         &self,
-        config: TranscriptionApiConfig,
+        configured_port: u16,
         discovery_dir: Option<PathBuf>,
     ) -> Result<Running, String> {
-        let listener =
-            tokio::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, config.port)))
-                .await
-                .map_err(|error| format!("Could not listen on port {}: {error}", config.port))?;
+        let listener = listen(configured_port)
+            .await
+            .map_err(|error| format!("Could not listen on port {configured_port}: {error}"))?;
         let port = listener
             .local_addr()
             .map_err(|error| error.to_string())?
@@ -99,21 +147,16 @@ impl TranscriptionApi {
             backend: Arc::new(self.bridge.clone()),
             token: Arc::clone(&self.token),
             port,
-            max_upload_bytes: config.max_upload_mb.clamp(MIN_UPLOAD_MB, MAX_UPLOAD_MB) as usize
-                * 1024
-                * 1024,
-            allowed_origins: Arc::new(
-                config
-                    .allowed_origins
-                    .iter()
-                    .map(|origin| origin.trim().to_string())
-                    .filter(|origin| !origin.is_empty())
-                    .collect(),
-            ),
-            queue: Queue::new(),
-            upload_dir: uploads.path().to_path_buf(),
+            policy: Arc::clone(&self.policy),
+            queue: Arc::clone(&self.queue),
+            uploads: Arc::new(uploads),
         });
         let (shutdown, mut stopped) = tokio::sync::watch::channel(());
+        let (released_sender, released) = oneshot::channel();
+        let listener = Listener {
+            inner: listener,
+            _released: released_sender,
+        };
         tokio::spawn(async move {
             let served = axum::serve(listener, router)
                 .with_graceful_shutdown(async move {
@@ -131,17 +174,18 @@ impl TranscriptionApi {
         }
         tracing::info!(port, "transcription_api_started");
         Ok(Running {
-            config,
+            port: configured_port,
             url,
             shutdown,
+            released,
             discovery,
-            _uploads: uploads,
         })
     }
 
     pub(crate) async fn stop(&self) {
-        if let Some(running) = self.running.lock().await.take() {
-            stop(running);
+        let running = self.running.lock().await.take();
+        if let Some(running) = running {
+            stop(running).await;
         }
         self.set_error(None);
     }
@@ -152,7 +196,7 @@ impl TranscriptionApi {
         if let Ok(mut running) = self.running.try_lock()
             && let Some(running) = running.take()
         {
-            stop(running);
+            signal_stop(running);
         }
     }
 
@@ -212,12 +256,38 @@ impl TranscriptionApi {
     }
 }
 
-fn stop(running: Running) {
+/// Listens on `port`, waiting up to [`REBIND_WAIT`] while the system still
+/// holds it for a server that just stopped.
+async fn listen(port: u16) -> std::io::Result<TcpListener> {
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let deadline = tokio::time::Instant::now() + REBIND_WAIT;
+    loop {
+        match TcpListener::bind(address).await {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::AddrInUse
+                    && tokio::time::Instant::now() < deadline =>
+            {
+                tokio::time::sleep(REBIND_RETRY).await;
+            }
+            listened => return listened,
+        }
+    }
+}
+
+/// Stops accepting connections; requests already in progress finish.
+fn signal_stop(running: Running) -> oneshot::Receiver<()> {
     let _ = running.shutdown.send(());
     if let Some(path) = running.discovery {
         remove_own_discovery(&path);
     }
     tracing::info!("transcription_api_stopped");
+    running.released
+}
+
+/// Stops the server and waits until its port is free again.
+async fn stop(running: Running) {
+    let released = signal_stop(running);
+    let _ = tokio::time::timeout(REBIND_WAIT, released).await;
 }
 
 /// Removes the discovery file only when this process wrote it: another
@@ -314,5 +384,42 @@ mod tests {
         api.stop().await;
         assert!(!path.exists());
         assert!(!api.status().await.running);
+    }
+
+    #[tokio::test]
+    async fn the_server_restarts_on_its_port_and_follows_new_origins_without_one() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let api = TranscriptionApi::new(Bridge::new(|_| {}));
+        for _ in 0..20 {
+            let started = api.start(config(port), "llt_token".into(), None).await;
+            assert!(started.running, "{started:?}");
+            api.stop().await;
+        }
+
+        let url = api
+            .start(config(port), "llt_token".into(), None)
+            .await
+            .url
+            .unwrap();
+        let from = |origin: &'static str| {
+            reqwest::Client::new()
+                .get(format!("{url}/v1/health"))
+                .bearer_auth("llt_token")
+                .header("origin", origin)
+                .send()
+        };
+        assert_eq!(from("https://app.example").await.unwrap().status(), 403);
+        let changed = TranscriptionApiConfig {
+            allowed_origins: vec![" https://app.example ".into()],
+            ..config(port)
+        };
+        let status = api.start(changed, "llt_token".into(), None).await;
+        assert_eq!(status.url.as_deref(), Some(url.as_str()));
+        assert_eq!(from("https://app.example").await.unwrap().status(), 200);
+        api.stop().await;
     }
 }

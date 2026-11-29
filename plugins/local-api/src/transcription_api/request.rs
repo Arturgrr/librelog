@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use tokio::io::AsyncWriteExt;
 
 use super::TranscriptionApiProcessing;
-use super::http::ApiError;
+use super::http::{ApiError, FORM_OVERHEAD_BYTES};
 
 /// A text field longer than this is refused, so a form can't fill memory.
 const MAX_TEXT_FIELD_BYTES: usize = 4 * 1024;
@@ -37,9 +37,24 @@ pub(crate) struct Upload {
 
 /// Reads the multipart form: the `file` part goes to a temporary file in
 /// `dir` as it arrives, and the text fields are checked once the form ends.
-pub(crate) async fn read_upload(mut form: Multipart, dir: &Path) -> Result<Upload, ApiError> {
+/// A file over `max_file_bytes`, or a form much larger, is refused as soon as
+/// it is.
+pub(crate) async fn read_upload(
+    mut form: Multipart,
+    dir: &Path,
+    max_file_bytes: usize,
+) -> Result<Upload, ApiError> {
     let mut file = None;
     let mut fields = Vec::new();
+    let mut form_bytes = 0usize;
+    let mut count = |bytes: usize| {
+        form_bytes += bytes;
+        if form_bytes > max_file_bytes + FORM_OVERHEAD_BYTES {
+            Err(ApiError::too_large())
+        } else {
+            Ok(())
+        }
+    };
     while let Some(mut field) = form.next_field().await.map_err(multipart_error)? {
         let name = field.name().unwrap_or_default().to_string();
         if name == "file" {
@@ -65,6 +80,10 @@ pub(crate) async fn read_upload(mut form: Multipart, dir: &Path) -> Result<Uploa
             let mut written = 0usize;
             while let Some(chunk) = field.chunk().await.map_err(multipart_error)? {
                 written += chunk.len();
+                count(chunk.len())?;
+                if written > max_file_bytes {
+                    return Err(ApiError::too_large());
+                }
                 writer.write_all(&chunk).await.map_err(store_error)?;
             }
             if written == 0 {
@@ -76,6 +95,7 @@ pub(crate) async fn read_upload(mut form: Multipart, dir: &Path) -> Result<Uploa
         }
         let mut value = Vec::new();
         while let Some(chunk) = field.chunk().await.map_err(multipart_error)? {
+            count(chunk.len())?;
             if value.len() + chunk.len() > MAX_TEXT_FIELD_BYTES {
                 return Err(ApiError::invalid(
                     format!("The {name} field is too long."),
