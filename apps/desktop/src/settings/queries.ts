@@ -52,6 +52,7 @@ const EMPTY_STORED_SETTINGS: StoredSettingValues = {
 };
 const JSON_ARRAY_KEYS = new Set<SettingKey>([
   "dictation_shortcuts",
+  "dictation_shortcut_modes",
   "spoken_languages",
   "personalization_dictionary_terms",
   "personalization_dictionary_sounds_like",

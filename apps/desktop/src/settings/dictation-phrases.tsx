@@ -23,6 +23,7 @@ import { useCaptureShortcuts } from "~/capture/system";
 import { MAX_SIGNATURE_LENGTH } from "~/dictation/output";
 import { useDictationPresetShortcut } from "~/dictation/presets";
 import { voicePromptPhraseProblem } from "~/dictation/refine";
+import { useTakenDictationShortcuts } from "~/dictation/shortcut-modes";
 import { typedTextAvailable, useTypedTextStatus } from "~/dictation/typed-text";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue, useSetSettingValue } from "~/settings/queries";
@@ -204,7 +205,7 @@ export function DictationTypedTextSettings() {
   const hintId = useId();
   const available = typedTextAvailable();
   const shortcut = useConfigValue("dictation_typed_text_shortcut");
-  const dictation = useConfigValue("dictation_shortcuts");
+  const dictation = useTakenDictationShortcuts();
   const pasteLastEnabled = useConfigValue("dictation_paste_last_enabled");
   const pasteLast = useConfigValue("dictation_paste_last_shortcut");
   const annotate = useAnnotateShortcuts();

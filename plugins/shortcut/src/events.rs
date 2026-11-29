@@ -56,16 +56,47 @@ macro_rules! common_event_derives {
     };
 }
 
+/// How a dictation shortcut's presses start and stop a dictation, the same
+/// on every platform. From Hex's `src/rune_ui/shortcut_mode.rs` (MIT,
+/// © 2026 Christopher Langton).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ShortcutMode {
+    /// Hold to talk; a quick double tap keeps it recording until the next
+    /// press.
+    HoldOrDoubleTap,
+    Hold,
+    /// Press to start and press again to finish.
+    #[default]
+    Tap,
+    /// Two quick taps start, and the next press finishes.
+    DoubleTap,
+}
+
+/// One dictation shortcut as Settings stores it, and how it triggers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct DictationShortcut {
+    pub shortcut: String,
+    pub mode: ShortcutMode,
+}
+
 common_event_derives! {
     #[serde(tag = "type", rename_all = "camelCase")]
     pub enum ShortcutEvent {
-        Pressed,
+        /// A dictation starts; `source` is the position of the shortcut that
+        /// started it in the configured list.
+        Pressed {
+            source: u32,
+        },
         Released,
         Cancelled,
         Discarded,
         /// A long dictation's cancel shortcut was pressed once: it keeps
         /// recording until a second press within a few seconds discards it.
         CancelAsked,
+        /// A held dictation was locked by a double tap: it records
+        /// hands-free from now on.
+        HandsFree,
     }
 }
 

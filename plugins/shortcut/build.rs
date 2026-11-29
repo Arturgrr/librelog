@@ -3,6 +3,7 @@ const COMMANDS: &[&str] = &[
     "unregister_hotkey",
     "configure",
     "validate",
+    "validate_cancel",
     "set_active",
     "configure_paste_last",
     "validate_paste_last",

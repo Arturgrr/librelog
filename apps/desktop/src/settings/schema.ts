@@ -57,6 +57,8 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "avoid_bluetooth_microphone"],
     default: true as boolean,
   },
+  // Before shortcut modes, whether every shortcut toggled. Still the mode of
+  // a shortcut with none stored, and kept to the first one's for older builds.
   dictation_hands_free: {
     type: "boolean",
     path: ["dictation", "hands_free"],
@@ -73,6 +75,26 @@ export const SETTING_DEFINITIONS = {
   dictation_stop_phrase_text: {
     type: "string",
     path: ["dictation", "stop_phrase_text"],
+    default: "" as string,
+  },
+  // JSON `ShortcutMode[]`, one per `dictation_shortcuts` entry by position.
+  dictation_shortcut_modes: {
+    type: "string",
+    path: ["dictation", "shortcut_modes"],
+    default: "[]" as string,
+  },
+  // Cancels a dictation recording hands-free; taken from other apps only
+  // while one does.
+  dictation_cancel_shortcut: {
+    type: "string",
+    path: ["dictation", "cancel_shortcut"],
+    default: "Escape" as string,
+  },
+  // Dictates and types the transcript as heard; empty leaves it unbound. It
+  // triggers as the first dictation shortcut does.
+  dictation_raw_shortcut: {
+    type: "string",
+    path: ["dictation", "raw_shortcut"],
     default: "" as string,
   },
   dictation_sounds: {

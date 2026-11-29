@@ -14,6 +14,10 @@ import { useTranscriptionSetup } from "./model-status";
 import { DictationPermissions } from "./permissions";
 import { OnboardingButton } from "./shared";
 
+import {
+  isHandsFree,
+  useDictationShortcutEntries,
+} from "~/dictation/shortcut-modes";
 import { useDictationStatus } from "~/dictation/state";
 import { DownloadProgressBar } from "~/settings/ai/stt/model-rows";
 import { formatDownloadProgress } from "~/settings/ai/stt/shared";
@@ -74,9 +78,11 @@ export function DictationStep({
 
 function ShortcutExplanation() {
   const shortcuts = useConfigValue("dictation_shortcuts");
-  const handsFree = useConfigValue("dictation_hands_free");
+  const mode = useDictationShortcutEntries()[0]?.mode ?? "tap";
+  const handsFree = isHandsFree(mode);
   const doubleTap =
-    shortcuts.length > 0 && shortcuts.every(isDoubleTapShortcut);
+    mode === "doubleTap" ||
+    (shortcuts.length > 0 && shortcuts.every(isDoubleTapShortcut));
   const os = platform();
 
   return (

@@ -9,10 +9,9 @@ const said = (text: string) => ({
   language: "ko,en",
 });
 
-function setup(handsFree = false) {
+function setup() {
   let recordings = 0;
   const dependencies = {
-    handsFree,
     start: vi.fn().mockResolvedValue("capture"),
     stop: vi.fn(async () => ({
       filePath: `/tmp/dictation-${++recordings}.wav`,
@@ -51,8 +50,7 @@ const settle = async (state: ReturnType<typeof setup>, phase = "idle") => {
 const dictate = async (state: ReturnType<typeof setup>) => {
   state.controller.press();
   await vi.waitFor(() => expect(status(state)?.phase).toBe("recording"));
-  if (state.handsFree) state.controller.press();
-  else state.controller.release();
+  state.controller.release();
 };
 
 describe("system dictation", () => {
@@ -69,15 +67,39 @@ describe("system dictation", () => {
     expect(state.discard).toHaveBeenCalledWith("/tmp/dictation-1.wav");
   });
 
-  it("toggles hands-free recording and ignores key release", async () => {
-    const state = setup(true);
+  // A double tap's second press, landing while the first tap's microphone
+  // opened, was dropped, and the dictation it was to lock ended at once.
+  it("keeps recording when pressed again before the microphone opened", async () => {
+    const state = setup();
+    const opened = gate<string>();
+    state.start.mockReturnValueOnce(opened.promise);
     state.controller.press();
     state.controller.release();
+    state.controller.press();
+    opened.open("capture");
     await settle(state, "recording");
     expect(state.stop).not.toHaveBeenCalled();
-    state.controller.press();
+    state.controller.release();
     await settle(state);
     expect(state.insert).toHaveBeenCalledOnce();
+  });
+
+  it("types a dictation without processing exactly as heard, and says so to history", async () => {
+    const state = setup();
+    const refine = vi.fn();
+    const controller = new DictationController({ ...state, refine });
+    controller.press({ raw: true });
+    await settle(state, "recording");
+    controller.release();
+    await settle(state);
+    expect(refine).not.toHaveBeenCalled();
+    expect(state.insert.mock.calls.map(([text]) => text)).toEqual([
+      "안녕하세요, world.",
+    ]);
+    expect(state.onJobFinished.mock.lastCall?.[0]).toMatchObject({
+      raw: true,
+      finalText: "안녕하세요, world.",
+    });
   });
 
   it("cancels a pending microphone start without transcribing", async () => {
@@ -204,6 +226,7 @@ describe("system dictation", () => {
       cancelled: false,
       audioPath: "/tmp/dictation-1.wav",
       error: null,
+      raw: false,
     });
     expect(state.discard).not.toHaveBeenCalled();
     finished.open({ claimedAudio: false });
@@ -241,65 +264,58 @@ describe("system dictation", () => {
     expect(state.onError).toHaveBeenCalledOnce();
   });
 
-  it("keeps a hands-free dictation recording past the old five-minute cap", async () => {
+  it("keeps a dictation recording past the old five-minute cap", async () => {
     vi.useFakeTimers();
-    const state = setup(true);
+    const state = setup();
     state.controller.press();
     await settle(state, "recording");
     await vi.advanceTimersByTimeAsync(30 * 60_000);
     expect(state.stop).not.toHaveBeenCalled();
-    state.controller.press();
+    state.controller.release();
     await settle(state);
     expect(state.stop).toHaveBeenCalledOnce();
     expect(state.insert).toHaveBeenCalledOnce();
   });
 
-  it.each([
-    ["hold", false],
-    ["hands-free", true],
-  ])(
-    "in %s mode, starts a new dictation while the last one transcribes and inserts both in the order they were made",
-    async (_mode, handsFree) => {
-      const state = setup(handsFree);
-      const first = gate<ReturnType<typeof said>>();
-      state.transcribe
-        .mockReturnValueOnce(first.promise)
-        .mockResolvedValueOnce(said("Second."));
-      state.start
-        .mockResolvedValueOnce("first-capture")
-        .mockResolvedValueOnce("second-capture");
-      await dictate(state);
-      await vi.waitFor(() => expect(state.transcribe).toHaveBeenCalled());
-      state.controller.press();
-      await settle(state, "recording");
-      expect(status(state)).toEqual({
-        phase: "recording",
-        capturing: true,
-        pending: 1,
-      });
-      first.open(said("First."));
-      await new Promise((resolve) => setTimeout(resolve));
-      // The earlier text waits for the capture in progress to end.
-      expect(state.insert).not.toHaveBeenCalled();
-      if (handsFree) state.controller.press();
-      else state.controller.release();
-      await settle(state);
-      expect(state.insert.mock.calls.map(([text]) => text)).toEqual([
-        "First.",
-        "Second.",
-      ]);
-      expect(
-        state.onJobFinished.mock.calls.map(([job]) => [
-          job.context,
-          job.finalText,
-        ]),
-      ).toEqual([
-        ["first-capture", "First."],
-        ["second-capture", "Second."],
-      ]);
-      expect(state.onError).not.toHaveBeenCalled();
-    },
-  );
+  it("starts a new dictation while the last one transcribes and inserts both in the order they were made", async () => {
+    const state = setup();
+    const first = gate<ReturnType<typeof said>>();
+    state.transcribe
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(said("Second."));
+    state.start
+      .mockResolvedValueOnce("first-capture")
+      .mockResolvedValueOnce("second-capture");
+    await dictate(state);
+    await vi.waitFor(() => expect(state.transcribe).toHaveBeenCalled());
+    state.controller.press();
+    await settle(state, "recording");
+    expect(status(state)).toEqual({
+      phase: "recording",
+      capturing: true,
+      pending: 1,
+    });
+    first.open(said("First."));
+    await new Promise((resolve) => setTimeout(resolve));
+    // The earlier text waits for the capture in progress to end.
+    expect(state.insert).not.toHaveBeenCalled();
+    state.controller.release();
+    await settle(state);
+    expect(state.insert.mock.calls.map(([text]) => text)).toEqual([
+      "First.",
+      "Second.",
+    ]);
+    expect(
+      state.onJobFinished.mock.calls.map(([job]) => [
+        job.context,
+        job.finalText,
+      ]),
+    ).toEqual([
+      ["first-capture", "First."],
+      ["second-capture", "Second."],
+    ]);
+    expect(state.onError).not.toHaveBeenCalled();
+  });
 
   it("escape cancels only the capture in progress, never a dictation already accepted", async () => {
     const state = setup();

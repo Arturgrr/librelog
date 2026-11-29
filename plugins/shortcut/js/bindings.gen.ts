@@ -34,14 +34,22 @@ export const commands = {
   },
   /**
    * Registers every shortcut in `shortcuts`; any of them starts and stops
-   * dictation. An empty list unregisters them all. If one cannot be
-   * registered, none stay registered.
+   * dictation, as its mode says. An empty list unregisters them all. If one
+   * cannot be registered, none stay registered. `cancel` cancels a dictation
+   * recording hands-free, and is taken from other apps only then; none is
+   * Escape. The Wayland portal binds its own cancel shortcut for good.
    */
-  async configure(shortcuts: string[]): Promise<Result<null, string>> {
+  async configure(
+    shortcuts: DictationShortcut[],
+    cancel: string | null,
+  ): Promise<Result<null, string>> {
     try {
       return {
         status: "ok",
-        data: await TAURI_INVOKE("plugin:shortcut|configure", { shortcuts }),
+        data: await TAURI_INVOKE("plugin:shortcut|configure", {
+          shortcuts,
+          cancel,
+        }),
       };
     } catch (e) {
       if (e instanceof Error) throw e;
@@ -70,6 +78,26 @@ export const commands = {
           annotate,
           capture,
           preset,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
+   * Checks a cancel shortcut, which none of the `dictation` shortcuts may be.
+   */
+  async validateCancel(
+    shortcut: string,
+    dictation: string[],
+  ): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:shortcut|validate_cancel", {
+          shortcut,
+          dictation,
         }),
       };
     } catch (e) {
@@ -470,6 +498,10 @@ export type DesktopShortcutsState =
  * chosen in the tray menu.
  */
 export type DictationPresetEvent = { preset: number | null };
+/**
+ * One dictation shortcut as Settings stores it, and how it triggers.
+ */
+export type DictationShortcut = { shortcut: string; mode: ShortcutMode };
 export type HotKey = { key: number | null; modifiers: Modifier[] };
 export type Modifier =
   | "command"
@@ -493,7 +525,11 @@ export type PasteLastAnnotationEvent = Record<string, never>;
  */
 export type PasteLastEvent = Record<string, never>;
 export type ShortcutEvent =
-  | { type: "pressed" }
+  /**
+   * A dictation starts; `source` is the position of the shortcut that
+   * started it in the configured list.
+   */
+  | { type: "pressed"; source: number }
   | { type: "released" }
   | { type: "cancelled" }
   | { type: "discarded" }
@@ -501,7 +537,32 @@ export type ShortcutEvent =
    * A long dictation's cancel shortcut was pressed once: it keeps
    * recording until a second press within a few seconds discards it.
    */
-  | { type: "cancelAsked" };
+  | { type: "cancelAsked" }
+  /**
+   * A held dictation was locked by a double tap: it records
+   * hands-free from now on.
+   */
+  | { type: "handsFree" };
+/**
+ * How a dictation shortcut's presses start and stop a dictation, the same
+ * on every platform. From Hex's `src/rune_ui/shortcut_mode.rs` (MIT,
+ * © 2026 Christopher Langton).
+ */
+export type ShortcutMode =
+  /**
+   * Hold to talk; a quick double tap keeps it recording until the next
+   * press.
+   */
+  | "holdOrDoubleTap"
+  | "hold"
+  /**
+   * Press to start and press again to finish.
+   */
+  | "tap"
+  /**
+   * Two quick taps start, and the next press finishes.
+   */
+  | "doubleTap";
 /**
  * Every Librelog shortcut was paused from the tray, or resumed.
  */

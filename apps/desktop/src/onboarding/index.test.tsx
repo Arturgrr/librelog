@@ -100,6 +100,7 @@ beforeEach(() => {
     dictation_enabled: false,
     dictation_shortcuts: ["Control+Alt+Space"],
     dictation_hands_free: true,
+    dictation_shortcut_modes: [],
   };
 });
 

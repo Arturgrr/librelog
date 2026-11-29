@@ -3,6 +3,7 @@ description = "Default permissions for the plugin"
 permissions = [
   "allow-configure",
   "allow-validate",
+  "allow-validate-cancel",
   "allow-set-active",
   "allow-configure-paste-last",
   "allow-validate-paste-last",

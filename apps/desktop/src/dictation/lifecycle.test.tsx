@@ -15,6 +15,9 @@ const mocks = vi.hoisted(() => ({
     dictation_enabled: true,
     dictation_shortcuts: ["Control+Alt+Space"],
     dictation_hands_free: false,
+    dictation_shortcut_modes: [],
+    dictation_cancel_shortcut: "Escape",
+    dictation_raw_shortcut: "",
     microphone_device: "",
     dictation_avoid_bluetooth_microphone: true,
   } as Record<string, unknown>,
@@ -51,7 +54,9 @@ const mocks = vi.hoisted(() => ({
   copyDictation: vi.fn(),
   stopTranscription: vi.fn(),
   unlisten: vi.fn(),
-  listener: null as ((event: { payload: { type: string } }) => void) | null,
+  listener: null as
+    | ((event: { payload: { type: string; source?: number } }) => void)
+    | null,
 }));
 vi.mock("@tauri-apps/api/core", () => ({
   Channel: class {
@@ -184,10 +189,13 @@ describe("dictation access and lifecycle", () => {
     mocks.settings.dictation_shortcuts = ["Control+Alt+Space", "Fn"];
     rerender(<DictationLifecycle />);
     await waitFor(() =>
-      expect(mocks.configure).toHaveBeenLastCalledWith([
-        "Control+Alt+Space",
-        "Fn",
-      ]),
+      expect(mocks.configure).toHaveBeenLastCalledWith(
+        [
+          { shortcut: "Control+Alt+Space", mode: "hold" },
+          { shortcut: "Fn", mode: "hold" },
+        ],
+        "Escape",
+      ),
     );
     expect(useDictationStatus.getState().lastTranscript).toBe(
       "Recover this text",
@@ -201,11 +209,16 @@ describe("dictation access and lifecycle", () => {
     render(<DictationLifecycle />);
     await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
     act(() => useDictationStatus.setState({ capturingShortcut: true }));
-    await waitFor(() => expect(mocks.configure).toHaveBeenLastCalledWith([]));
+    await waitFor(() =>
+      expect(mocks.configure).toHaveBeenLastCalledWith([], null),
+    );
     expect(useDictationStatus.getState().ready).toBe(false);
     act(() => useDictationStatus.setState({ capturingShortcut: false }));
     await waitFor(() =>
-      expect(mocks.configure).toHaveBeenLastCalledWith(["Control+Alt+Space"]),
+      expect(mocks.configure).toHaveBeenLastCalledWith(
+        [{ shortcut: "Control+Alt+Space", mode: "hold" }],
+        "Escape",
+      ),
     );
     expect(mocks.startSystemRecording).not.toHaveBeenCalled();
   });
@@ -370,10 +383,43 @@ describe("dictation access and lifecycle", () => {
     },
   );
 
+  it("registers Dictate without processing after the dictation shortcuts and saves what it starts as raw", async () => {
+    mocks.settings.dictation_raw_shortcut = "Control+Alt+KeyR";
+    try {
+      render(<DictationLifecycle />);
+      await waitFor(() =>
+        expect(useDictationStatus.getState().ready).toBe(true),
+      );
+      expect(mocks.configure).toHaveBeenCalledWith(
+        [
+          { shortcut: "Control+Alt+Space", mode: "hold" },
+          { shortcut: "Control+Alt+KeyR", mode: "hold" },
+        ],
+        "Escape",
+      );
+      await act(async () => {
+        mocks.listener?.({ payload: { type: "pressed", source: 1 } });
+      });
+      await act(async () => {
+        mocks.listener?.({ payload: { type: "released" } });
+      });
+      await waitFor(() =>
+        expect(mocks.recordDictation).toHaveBeenCalledWith(
+          expect.objectContaining({ raw: true, finalText: "Hello" }),
+        ),
+      );
+    } finally {
+      mocks.settings.dictation_raw_shortcut = "";
+    }
+  });
+
   it("registers without an account or plan and inserts into the captured field", async () => {
     render(<DictationLifecycle />);
     await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
-    expect(mocks.configure).toHaveBeenCalledWith(["Control+Alt+Space"]);
+    expect(mocks.configure).toHaveBeenCalledWith(
+      [{ shortcut: "Control+Alt+Space", mode: "hold" }],
+      "Escape",
+    );
     await act(async () => {
       mocks.listener?.({ payload: { type: "pressed" } });
     });
@@ -744,7 +790,9 @@ describe("dictation access and lifecycle", () => {
     );
     mocks.settings.dictation_enabled = false;
     view.rerender(<DictationLifecycle />);
-    await waitFor(() => expect(mocks.configure).toHaveBeenLastCalledWith([]));
+    await waitFor(() =>
+      expect(mocks.configure).toHaveBeenLastCalledWith([], null),
+    );
     expect(mocks.cancelRecording).toHaveBeenCalledWith(
       expect.stringMatching(/^system-dictation-/u),
     );
@@ -899,7 +947,7 @@ describe("dictation access and lifecycle", () => {
   });
   const shortcut = async (type: string) => {
     await act(async () => {
-      mocks.listener?.({ payload: { type } });
+      mocks.listener?.({ payload: { type, source: 0 } });
     });
   };
   const holdFirstTranscription = () => {
@@ -1022,7 +1070,9 @@ describe("dictation access and lifecycle", () => {
       expect(useDictationStatus.getState().phase).toBe("recording"),
     );
     act(() => useDictationStatus.setState({ shortcutsPaused: true }));
-    await waitFor(() => expect(mocks.configure).toHaveBeenLastCalledWith([]));
+    await waitFor(() =>
+      expect(mocks.configure).toHaveBeenLastCalledWith([], null),
+    );
     expect(mocks.cancelRecording).toHaveBeenCalledOnce();
     await finishFirst();
     await waitFor(() =>
@@ -1030,7 +1080,10 @@ describe("dictation access and lifecycle", () => {
     );
     act(() => useDictationStatus.setState({ shortcutsPaused: false }));
     await waitFor(() =>
-      expect(mocks.configure).toHaveBeenLastCalledWith(["Control+Alt+Space"]),
+      expect(mocks.configure).toHaveBeenLastCalledWith(
+        [{ shortcut: "Control+Alt+Space", mode: "hold" }],
+        "Escape",
+      ),
     );
   });
 
@@ -1044,10 +1097,13 @@ describe("dictation access and lifecycle", () => {
     mocks.settings.dictation_shortcuts = ["Control+Alt+Space", "Fn"];
     view.rerender(<DictationLifecycle />);
     await waitFor(() =>
-      expect(mocks.configure).toHaveBeenLastCalledWith([
-        "Control+Alt+Space",
-        "Fn",
-      ]),
+      expect(mocks.configure).toHaveBeenLastCalledWith(
+        [
+          { shortcut: "Control+Alt+Space", mode: "hold" },
+          { shortcut: "Fn", mode: "hold" },
+        ],
+        "Escape",
+      ),
     );
     await finishFirst();
     await waitFor(() =>
@@ -1067,7 +1123,9 @@ describe("dictation access and lifecycle", () => {
     await waitFor(() => expect(mocks.runBatch).toHaveBeenCalled());
     act(() => useDictationStatus.setState({ capturingShortcut: true }));
     await finishFirst();
-    await waitFor(() => expect(mocks.configure).toHaveBeenLastCalledWith([]));
+    await waitFor(() =>
+      expect(mocks.configure).toHaveBeenLastCalledWith([], null),
+    );
     expect(mocks.insertText).not.toHaveBeenCalled();
     act(() => useDictationStatus.setState({ capturingShortcut: false }));
     await waitFor(() =>
@@ -1192,6 +1250,49 @@ describe("dictation access and lifecycle", () => {
       ])
         delete mocks.settings[key];
       mocks.settings.dictation_hands_free = false;
+    }
+  });
+  it("ends a hold-or-double-tap dictation on its stop phrase only once a double tap locked it", async () => {
+    Object.assign(mocks.settings, {
+      dictation_shortcut_modes: ["holdOrDoubleTap"],
+      dictation_stop_phrase: true,
+      dictation_stop_phrase_text: "",
+      ai_language: "en",
+    });
+    mocks.connection = {
+      provider: "deepgram",
+      model: "nova-3",
+      apiKey: "key",
+      baseUrl: "https://api.deepgram.com",
+    };
+    const heard = () =>
+      act(async () => {
+        mocks.startSystemRecording.mock.lastCall?.[3].onmessage({
+          type: "stopPhrase",
+        });
+      });
+    try {
+      render(<DictationLifecycle />);
+      await waitFor(() =>
+        expect(useDictationStatus.getState().ready).toBe(true),
+      );
+      await shortcut("pressed");
+      await waitFor(() =>
+        expect(useDictationStatus.getState().phase).toBe("recording"),
+      );
+      await heard();
+      expect(mocks.stopRecording).not.toHaveBeenCalled();
+      await shortcut("handsFree");
+      await heard();
+      await waitFor(() => expect(mocks.stopRecording).toHaveBeenCalled());
+    } finally {
+      for (const key of [
+        "dictation_stop_phrase",
+        "dictation_stop_phrase_text",
+        "ai_language",
+      ])
+        delete mocks.settings[key];
+      mocks.settings.dictation_shortcut_modes = [];
     }
   });
   it("dictates in the active preset's language instead of the spoken languages", async () => {

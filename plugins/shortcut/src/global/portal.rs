@@ -16,8 +16,7 @@ use super::bindings::{Binding, Does, RELEASE_WAIT, ReleaseGate, stale};
 
 use crate::{
     AnnotateShortcutEvent, CaptureShortcutEvent, DictationPresetEvent, PasteLastAnnotationEvent,
-    PasteLastEvent, ShortcutEvent, TypedTextEvent, annotate,
-    press::{self, TapLock},
+    PasteLastEvent, TypedTextEvent, annotate, press,
 };
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -161,7 +160,6 @@ pub async fn bind(
         does,
         gates: Default::default(),
         down: Default::default(),
-        locks: Default::default(),
     };
 
     let task = tauri::async_runtime::spawn({
@@ -278,8 +276,6 @@ struct Handler {
     gates: Arc<Mutex<HashMap<String, ReleaseGate>>>,
     /// Shortcuts activated and not yet deactivated.
     down: Mutex<HashSet<String>>,
-    /// Each dictation shortcut's double-tap lock.
-    locks: Mutex<HashMap<String, TapLock>>,
 }
 
 impl Handler {
@@ -299,7 +295,6 @@ impl Handler {
         let action = match does {
             Does::Cancel => {
                 if pressed {
-                    self.locks.lock().unwrap_or_else(|e| e.into_inner()).clear();
                     let state = app.state::<super::GlobalState>();
                     if state.active.load(Ordering::SeqCst) {
                         press::cancel_pressed(app);
@@ -314,28 +309,12 @@ impl Handler {
         };
         match action {
             Action::Dictate(source) => {
-                let passes = {
-                    let mut locks = self.locks.lock().unwrap_or_else(|e| e.into_inner());
-                    let lock = locks.entry(id.to_owned()).or_default();
-                    if pressed {
-                        lock.press();
-                        true
-                    } else {
-                        lock.release(std::time::Instant::now())
-                    }
-                };
-                if !passes {
-                    // Locked: the dictation goes on, and the next press and
-                    // release of a dictation shortcut end it.
-                    press::forget(app, source);
-                    return;
-                }
-                let event = if pressed {
-                    ShortcutEvent::Pressed
+                let input = if pressed {
+                    press::Input::Press
                 } else {
-                    ShortcutEvent::Released
+                    press::Input::Release
                 };
-                press::emit(app, source, event);
+                press::input(app, source, input);
             }
             Action::Annotate if pressed => annotate::pressed(app),
             Action::Annotate => annotate::released(app),
@@ -362,8 +341,6 @@ impl Handler {
     /// The session is going: what is still down is let go, as the desktop
     /// will not say so any more.
     fn release_all(&self, app: &tauri::AppHandle) {
-        // Nothing still down may lock a dictation now.
-        self.locks.lock().unwrap_or_else(|e| e.into_inner()).clear();
         let down: Vec<String> = self
             .down
             .lock()

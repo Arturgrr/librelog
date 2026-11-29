@@ -33,6 +33,7 @@ import {
 } from "~/annotate/system";
 import { useCaptureShortcuts } from "~/capture/system";
 import { useDictationPresetShortcut } from "~/dictation/presets";
+import { useTakenDictationShortcuts } from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { setSettingValue, useSetSettingValue } from "~/settings/queries";
@@ -232,7 +233,7 @@ function AnnotateShortcutSettings() {
   const shortcut = useConfigValue("annotate_shortcut");
   const paste = useConfigValue("annotate_paste_shortcut");
   const pen = useConfigValue("annotate_pen_shortcut");
-  const dictation = useConfigValue("dictation_shortcuts");
+  const dictation = useTakenDictationShortcuts();
   const pasteLastDictation = useConfigValue("dictation_paste_last_shortcut");
   const captureShortcuts = useCaptureShortcuts();
   const presetShortcut = useDictationPresetShortcut();

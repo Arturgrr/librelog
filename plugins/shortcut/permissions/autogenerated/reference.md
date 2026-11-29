@@ -6,6 +6,7 @@ Default permissions for the plugin
 
 - `allow-configure`
 - `allow-validate`
+- `allow-validate-cancel`
 - `allow-set-active`
 - `allow-configure-paste-last`
 - `allow-validate-paste-last`
@@ -446,6 +447,32 @@ Enables the validate_annotate command without any pre-configured scope.
 <td>
 
 Denies the validate_annotate command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-validate-cancel`
+
+</td>
+<td>
+
+Enables the validate_cancel command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-validate-cancel`
+
+</td>
+<td>
+
+Denies the validate_cancel command without any pre-configured scope.
 
 </td>
 </tr>

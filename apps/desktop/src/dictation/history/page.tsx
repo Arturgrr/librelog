@@ -333,6 +333,7 @@ function HistoryItem({
             </time>
             <span>{entry.targetAppName ?? t`Unknown app`}</span>
             {entry.model && <span>{displayModelLabel(entry.model)}</span>}
+            {entry.raw && <Trans>Without processing</Trans>}
             {!entry.inserted && (
               <span className="text-destructive inline-flex items-center gap-1">
                 <Warning className="size-3" aria-hidden="true" />

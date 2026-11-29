@@ -22,10 +22,16 @@ import {
 } from "./dictation-phrases";
 import { DictationPresetSettings } from "./dictation-presets";
 import { DictationSendSettings } from "./dictation-send";
-import { DictationShortcuts, isDoubleTapShortcut } from "./dictation-shortcut";
+import { DictationShortcuts } from "./dictation-shortcut";
+import {
+  DictationCancelShortcut,
+  DictationRawShortcut,
+} from "./dictation-shortcut-extra";
+import { ShortcutModeExplainer } from "./dictation-shortcut-modes";
 import { DictationSoundSettings } from "./dictation-sounds";
 import { DictationSpokenSettings } from "./dictation-spoken";
 
+import { useDictationShortcutEntries } from "~/dictation/shortcut-modes";
 import { useDictationStatus } from "~/dictation/state";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { useSetSettingValue } from "~/settings/queries";
@@ -37,14 +43,12 @@ export function SettingsDictation() {
   const { t } = useLingui();
   const enabled = useConfigValue("dictation_enabled");
   const shortcuts = useConfigValue("dictation_shortcuts");
-  const doubleTaps = shortcuts.filter(isDoubleTapShortcut).length;
-  const handsFree = useConfigValue("dictation_hands_free");
+  const entries = useDictationShortcutEntries();
   const livePreview = useConfigValue("dictation_live_preview");
   const setLivePreview = useSetSettingValue("dictation_live_preview");
   const warmMicrophone = useConfigValue("dictation_warm_microphone");
   const setWarmMicrophone = useSetSettingValue("dictation_warm_microphone");
   const setEnabled = useSetSettingValue("dictation_enabled");
-  const setHandsFree = useSetSettingValue("dictation_hands_free");
   const status = useDictationStatus(
     useShallow((state) => ({
       phase: state.phase,
@@ -82,7 +86,12 @@ export function SettingsDictation() {
           checked={enabled}
           onChange={setEnabled}
         />
-        <DictationShortcuts shortcuts={shortcuts} />
+        <DictationShortcuts entries={entries} />
+        <div className="-mt-4 flex justify-end">
+          <ShortcutModeExplainer />
+        </div>
+        <DictationRawShortcut entries={entries} />
+        <DictationCancelShortcut entries={entries} />
         <DesktopShortcutsNote shortcuts={shortcuts} failure />
         <DictationMicrophoneSettings />
         <SettingSwitchRow
@@ -110,48 +119,9 @@ export function SettingsDictation() {
           checked={livePreview}
           onChange={setLivePreview}
         />
-        <SettingSwitchRow
-          title={<Trans>Hands-free dictation</Trans>}
-          description={
-            doubleTaps > 0 && doubleTaps === shortcuts.length ? (
-              handsFree ? (
-                <Trans>
-                  Press a shortcut key twice to start, then press it once to
-                  finish.
-                </Trans>
-              ) : (
-                <Trans>
-                  Press a shortcut key twice and keep holding it while speaking,
-                  then release it to finish.
-                </Trans>
-              )
-            ) : doubleTaps > 0 ? (
-              handsFree ? (
-                <Trans>
-                  Press a shortcut to start, then press it again to finish.
-                  Double-tap shortcuts start with two quick presses.
-                </Trans>
-              ) : (
-                <Trans>
-                  Hold a shortcut while speaking, then release it to finish.
-                  Double-tap shortcuts start with two quick presses; keep
-                  holding the second one.
-                </Trans>
-              )
-            ) : handsFree ? (
-              <Trans>
-                Press a shortcut to start, then press it again to finish.
-              </Trans>
-            ) : (
-              <Trans>
-                Hold a shortcut while speaking, then release it to finish.
-              </Trans>
-            )
-          }
-          checked={handsFree}
-          onChange={setHandsFree}
-        />
-        {handsFree && <DictationStopPhraseSettings />}
+        {entries.some((entry) => entry.mode !== "hold") && (
+          <DictationStopPhraseSettings />
+        )}
         <DictationSoundSettings />
         <DictationIndicatorSetting />
         <DictationAudioSettings />
@@ -199,15 +169,17 @@ export function SettingsDictation() {
             <Trans>
               On Wayland, your desktop asks you to approve each new shortcut and
               may let you choose other keys; Librelog shows the keys it uses.
-              Use Control + Alt + period to cancel. On X11, press Escape to
-              cancel. Where a field doesn't take text through accessibility,
-              Librelog pastes it through the clipboard; on Wayland your desktop
-              asks once to allow Librelog to control the keyboard for that.
+              Use Control + Alt + period to cancel a hands-free dictation. On
+              X11, press the cancel shortcut. Where a field doesn't take text
+              through accessibility, Librelog pastes it through the clipboard;
+              on Wayland your desktop asks once to allow Librelog to control the
+              keyboard for that.
             </Trans>
           ) : (
             <Trans>
-              Press Escape to cancel the dictation you're recording; earlier
-              ones still finish. Dictation stops after five minutes.
+              The cancel shortcut cancels only the dictation you're recording
+              hands-free; earlier ones still finish. Let go of a held shortcut
+              to finish, or use the indicator to cancel.
             </Trans>
           )}
         </p>

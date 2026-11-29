@@ -90,15 +90,19 @@ function rows() {
 describe("dictation history store", () => {
   beforeEach(() => {
     mocks.db = new DatabaseSync(":memory:");
-    mocks.db.exec(
-      readFileSync(
-        resolve(
-          process.cwd(),
-          "../../crates/db-app/migrations/20261111120000_dictation_history.sql",
+    for (const migration of [
+      "20261111120000_dictation_history",
+      "20261129120000_dictation_history_kind",
+    ])
+      mocks.db.exec(
+        readFileSync(
+          resolve(
+            process.cwd(),
+            `../../crates/db-app/migrations/${migration}.sql`,
+          ),
+          "utf8",
         ),
-        "utf8",
-      ),
-    );
+      );
     mocks.settings = {};
     mocks.keepHistoryAudio.mockImplementation(async (id: string) => ({
       status: "ok",

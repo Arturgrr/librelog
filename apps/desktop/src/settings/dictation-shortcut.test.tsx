@@ -44,7 +44,9 @@ function setup(shortcuts = ["Control+Alt+Space"]) {
         new QueryClient({ defaultOptions: { mutations: { retry: false } } })
       }
     >
-      <DictationShortcuts shortcuts={shortcuts} />
+      <DictationShortcuts
+        entries={shortcuts.map((shortcut) => ({ shortcut, mode: "hold" }))}
+      />
     </QueryClientProvider>,
   );
 }
@@ -63,10 +65,14 @@ function press(init: KeyboardEventInit) {
 
 const enter = () => press({ key: "Enter", code: "Enter" });
 
+// Builds before shortcut modes keep reading the first shortcut and the
+// Hands-free switch.
 function saved(shortcuts: string[]) {
   return {
     dictation_shortcuts: JSON.stringify(shortcuts),
     dictation_shortcut: shortcuts[0],
+    dictation_shortcut_modes: JSON.stringify(shortcuts.map(() => "hold")),
+    dictation_hands_free: false,
   };
 }
 

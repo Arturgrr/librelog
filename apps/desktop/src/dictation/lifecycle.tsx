@@ -12,7 +12,12 @@ import {
 } from "@anlg/plugin-dictation";
 import { commands as permissions } from "@anlg/plugin-permissions";
 import { type DictationCue, commands as sfx } from "@anlg/plugin-sfx";
-import { commands as shortcuts, events } from "@anlg/plugin-shortcut";
+import {
+  commands as shortcuts,
+  events,
+  type DictationShortcut,
+  type ShortcutMode,
+} from "@anlg/plugin-shortcut";
 import { commands as transcription } from "@anlg/plugin-transcription";
 import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
@@ -51,6 +56,7 @@ import {
 } from "./refine";
 import { returnTarget } from "./return-to-app";
 import { sendAfterInsert } from "./send";
+import { isHandsFree, useDictationShortcutEntries } from "./shortcut-modes";
 import { donePlays, normalizeSoundSet, soundLevel } from "./sounds";
 import { shortcutsReleased, useDictationStatus } from "./state";
 
@@ -178,7 +184,12 @@ function OpenMicrophone({
 
 /** What the registered shortcuts drive; it outlives their registration. */
 type Dictation = {
-  onShortcut: (type: string) => void;
+  /** `raw` for a dictation the Dictate without processing shortcut started. */
+  onShortcut: (event: {
+    type: string;
+    raw: boolean;
+    mode: ShortcutMode;
+  }) => void;
   /** Cancels the capture in progress; resolves once it let go of the recorder and Escape. */
   stopCapture: () => Promise<void>;
   onError: (error: unknown) => void;
@@ -222,12 +233,19 @@ function isLocalServer(baseUrl: string) {
   );
 }
 
-// Dictations already accepted outlive a change of shortcuts or hands-free, a
+// Dictations already accepted outlive a change of shortcuts or their modes, a
 // retry and a shortcut being recorded: only turning dictation off, or Cancel,
 // drops them.
 function ActiveDictation() {
-  const configured = useConfigValue("dictation_shortcuts");
-  const handsFree = useConfigValue("dictation_hands_free");
+  const entries = useDictationShortcutEntries();
+  const rawShortcut = useConfigValue("dictation_raw_shortcut");
+  const cancelShortcut = useConfigValue("dictation_cancel_shortcut");
+  // Dictate without processing triggers as the first shortcut does.
+  const configured: DictationShortcut[] =
+    rawShortcut && entries[0]
+      ? [...entries, { shortcut: rawShortcut, mode: entries[0].mode }]
+      : entries;
+  const rawSource = configured.length > entries.length ? entries.length : null;
   const released = useDictationStatus(shortcutsReleased);
   const retry = useDictationStatus((state) => state.retry);
   const [session, setSession] = useState<Dictation | null>(null);
@@ -312,7 +330,6 @@ function ActiveDictation() {
     audio,
     meetingActive,
     conn,
-    handsFree,
     outputMode,
     returnToApp,
     outputRules,
@@ -348,7 +365,6 @@ function ActiveDictation() {
     audio,
     meetingActive,
     conn,
-    handsFree,
     outputMode,
     returnToApp,
     outputRules,
@@ -401,7 +417,11 @@ function ActiveDictation() {
         language: string | null;
       } | null;
       screenTerms: Promise<string[]>;
+      /** Records until the next press, so its stop phrase may end it. */
+      handsFree: boolean;
     } | null = null;
+    // The mode of the shortcut whose press starts the next capture.
+    let pressedMode: ShortcutMode = "tap";
     let hudShown = false;
     // When the last stop sound played; null while one is still to play.
     let stoppedAt: number | null = null;
@@ -465,10 +485,6 @@ function ActiveDictation() {
       return capture.status === "error" || capture.data !== "inactive";
     };
     const controller = new DictationController({
-      // Read at each press: the controller outlives a change of the setting.
-      get handsFree() {
-        return current.current.handsFree;
-      },
       start: async (signal) => {
         // The press, which the open microphone's pre-roll counts back from.
         const pressedAtMs = Date.now();
@@ -484,11 +500,12 @@ function ActiveDictation() {
               .catch(() => null)
           : Promise.resolve(null);
         const copyOnly = current.current.outputMode === "copy";
-        // Only a hands-free dictation ends by voice; one that its stop phrase
-        // ended has the phrase left off its text.
-        const stopPhrase = current.current.handsFree
-          ? current.current.stopPhrase
-          : null;
+        // Only a hands-free dictation ends by voice: Tap and Double tap from
+        // the start, Hold or double-tap once its double tap locks it. One that
+        // its stop phrase ended has the phrase left off its text.
+        const startMode = pressedMode;
+        const stopPhrase =
+          startMode === "hold" ? null : current.current.stopPhrase;
         const ending: { phrase: StopPhrase | null } = { phrase: null };
         const output = current.current.outputRules;
         // The app in front now and as the recording ends.
@@ -653,6 +670,7 @@ function ActiveDictation() {
               language: (languages || []).join(",") || null,
             },
           screenTerms,
+          handsFree: isHandsFree(startMode),
         };
         live = capture;
         try {
@@ -674,13 +692,18 @@ function ActiveDictation() {
                 // as if the shortcut had been released.
                 if (update.type === "interrupted") {
                   if (!disposed && !signal.aborted && live === capture)
-                    controller.release(true);
+                    controller.release();
                   return;
                 }
                 if (update.type === "stopPhrase") {
-                  if (!disposed && !signal.aborted && live === capture) {
+                  if (
+                    !disposed &&
+                    !signal.aborted &&
+                    live === capture &&
+                    capture.handsFree
+                  ) {
                     ending.phrase = stopPhrase;
-                    controller.release(true);
+                    controller.release();
                   }
                   return;
                 }
@@ -923,6 +946,7 @@ function ActiveDictation() {
             finalText: failedEdits.has(job.context) ? "" : job.finalText,
             inserted: job.inserted,
             audioPath: job.audioPath,
+            raw: job.raw,
           });
           return { claimedAudio: audioKept };
         } catch (error) {
@@ -997,10 +1021,14 @@ function ActiveDictation() {
     };
     useDictationStatus.setState({ cancel });
     setSession({
-      onShortcut: (type) => {
-        if (type === "pressed") controller.press();
-        else if (type === "released") controller.release();
-        else if (type === "cancelAsked")
+      onShortcut: ({ type, raw, mode }) => {
+        if (type === "pressed") {
+          pressedMode = mode;
+          controller.press({ raw });
+        } else if (type === "released") controller.release();
+        else if (type === "handsFree") {
+          if (live) live.handsFree = true;
+        } else if (type === "cancelAsked")
           hud({
             type: "notice",
             text: t`Press again to discard this dictation`,
@@ -1038,21 +1066,27 @@ function ActiveDictation() {
   if (!session || released) return null;
   return (
     <ShortcutRegistration
-      key={`${JSON.stringify(configured)}:${handsFree}:${retry}`}
+      key={`${JSON.stringify(configured)}:${cancelShortcut}:${retry}`}
       shortcuts={configured}
+      rawSource={rawSource}
+      cancel={cancelShortcut}
       dictation={session}
     />
   );
 }
 
-// Registered again whenever the shortcuts, hands-free or a retry change, and
-// released while a shortcut is recorded. The next registration waits until
-// this one's capture has let go of the recorder.
+// Registered again whenever the shortcuts, their modes, the cancel shortcut
+// or a retry change, and released while a shortcut is recorded. The next
+// registration waits until this one's capture has let go of the recorder.
 function ShortcutRegistration({
   shortcuts: configured,
+  rawSource,
+  cancel,
   dictation: { onShortcut, stopCapture, onError },
 }: {
-  shortcuts: string[];
+  shortcuts: DictationShortcut[];
+  rawSource: number | null;
+  cancel: string;
   dictation: Dictation;
 }) {
   useMountEffect(() => {
@@ -1070,13 +1104,19 @@ function ShortcutRegistration({
             useDictationStatus.getState().capturingShortcut
           )
             return;
-          onShortcut(payload.type);
+          const source =
+            payload.type === "pressed" ? configured[payload.source] : null;
+          onShortcut({
+            type: payload.type,
+            raw: payload.type === "pressed" && payload.source === rawSource,
+            mode: source?.mode ?? "tap",
+          });
         });
         if (disposed) {
           unlisten();
           return;
         }
-        unwrap(await shortcuts.configure(configured));
+        unwrap(await shortcuts.configure(configured, cancel || null));
         armed = !disposed;
         if (!disposed)
           useDictationStatus.setState({ ready: true, error: null });
@@ -1093,7 +1133,7 @@ function ShortcutRegistration({
         .then(async () => {
           unlisten?.();
           await stopped;
-          unwrap(await shortcuts.configure([]));
+          unwrap(await shortcuts.configure([], null));
         })
         .catch(() => {});
     };

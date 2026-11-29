@@ -1,0 +1,228 @@
+import { Trans, useLingui } from "@lingui/react/macro";
+import { useMutation } from "@tanstack/react-query";
+import { platform } from "@tauri-apps/plugin-os";
+import { useId } from "react";
+
+import {
+  commands as shortcutCommands,
+  type DictationShortcut,
+} from "@anlg/plugin-shortcut";
+import { Button } from "@anlg/ui/components/ui/button";
+
+import {
+  ShortcutCapture,
+  ShortcutCaptureHint,
+  ShortcutKeys,
+  shortcutIdentity,
+  shortcutKeys,
+  useShortcutRecorder,
+} from "./dictation-shortcut";
+
+import { useAnnotateShortcuts } from "~/annotate/system";
+import { useCaptureShortcuts } from "~/capture/system";
+import { useDictationPresetShortcut } from "~/dictation/presets";
+import { isHandsFree } from "~/dictation/shortcut-modes";
+import { localizeExternalMessage } from "~/i18n/external-messages";
+import { setSettingValue } from "~/settings/queries";
+import { useConfigValue } from "~/shared/config";
+
+/** A setting holding one optional shortcut, recorded in place. */
+function ShortcutSettingRow({
+  title,
+  description,
+  value,
+  emptyLabel,
+  captureLabel,
+  validate,
+  save,
+  reset,
+}: {
+  title: React.ReactNode;
+  description: React.ReactNode;
+  value: string;
+  emptyLabel: React.ReactNode;
+  captureLabel: string;
+  validate: (value: string) => Promise<string | null>;
+  save: (value: string) => Promise<void>;
+  reset: { label: React.ReactNode; value: string } | null;
+}) {
+  const hintId = useId();
+  const recorder = useShortcutRecorder<true>({
+    validate,
+    persist: save,
+  });
+  const clear = useMutation({ mutationFn: (next: string) => save(next) });
+  const busy = recorder.saving || clear.isPending;
+  const error = recorder.error ?? clear.error;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <h3 className="mb-1 text-sm font-medium">{title}</h3>
+          <p className="text-muted-foreground text-xs">{description}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {recorder.editing ? (
+            <ShortcutCapture
+              label={captureLabel}
+              doubleTap={false}
+              describedBy={hintId}
+              busy={recorder.saving}
+              onInput={recorder.input}
+              onConfirm={(next) => recorder.save(next, true)}
+              onCancel={recorder.finish}
+            />
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                clear.reset();
+                recorder.start(true);
+              }}
+            >
+              {value ? <ShortcutKeys keys={shortcutKeys(value)} /> : emptyLabel}
+            </Button>
+          )}
+          {reset && value !== reset.value && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => clear.mutate(reset.value)}
+            >
+              {reset.label}
+            </Button>
+          )}
+        </div>
+      </div>
+      {recorder.editing && (
+        <ShortcutCaptureHint id={hintId} doubleTap={false} />
+      )}
+      {error && (
+        <p role="alert" className="text-destructive text-sm">
+          {error.message}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The key that cancels a dictation recording hands-free. It is taken from
+ * other apps only while one records, so a stray press of it elsewhere, or
+ * while holding a shortcut, does nothing to a dictation.
+ */
+export function DictationCancelShortcut({
+  entries,
+}: {
+  entries: DictationShortcut[];
+}) {
+  const { t } = useLingui();
+  const cancel = useConfigValue("dictation_cancel_shortcut");
+  // Hold never records hands-free; Hold or double-tap does once locked.
+  if (entries.every((entry) => entry.mode === "hold")) return null;
+  return (
+    <ShortcutSettingRow
+      title={<Trans>Cancel shortcut</Trans>}
+      description={
+        platform() === "linux" ? (
+          <Trans>
+            Cancels a dictation recording hands-free, and only then. On Wayland,
+            use Control + Alt + period instead.
+          </Trans>
+        ) : (
+          <Trans>
+            Cancels a dictation recording hands-free, and only then. A dictation
+            longer than 10 seconds asks for a second press.
+          </Trans>
+        )
+      }
+      value={cancel || "Escape"}
+      emptyLabel={<Trans>Escape</Trans>}
+      captureLabel={t`New cancel shortcut`}
+      validate={async (value) => {
+        const result = await shortcutCommands.validateCancel(
+          value,
+          entries.map((entry) => entry.shortcut),
+        );
+        return result.status === "error"
+          ? localizeExternalMessage(result.error)
+          : null;
+      }}
+      save={(value) => setSettingValue("dictation_cancel_shortcut", value)}
+      reset={{ label: <Trans>Use Escape</Trans>, value: "Escape" }}
+    />
+  );
+}
+
+/**
+ * An optional shortcut that dictates as the others do and types exactly what
+ * was heard, as Hex's Dictate without processing.
+ */
+export function DictationRawShortcut({
+  entries,
+}: {
+  entries: DictationShortcut[];
+}) {
+  const { t } = useLingui();
+  const raw = useConfigValue("dictation_raw_shortcut");
+  const typedText = useConfigValue("dictation_typed_text_shortcut");
+  const pasteLastEnabled = useConfigValue("dictation_paste_last_enabled");
+  const pasteLast = useConfigValue("dictation_paste_last_shortcut");
+  const annotate = useAnnotateShortcuts();
+  const capture = useCaptureShortcuts();
+  const preset = useDictationPresetShortcut();
+  const first = entries[0]?.mode ?? "tap";
+  return (
+    <ShortcutSettingRow
+      title={<Trans>Dictate without processing</Trans>}
+      description={
+        isHandsFree(first) ? (
+          <Trans>
+            Types exactly what was heard, skipping replacements, Dictionary
+            spellings, styles, AI cleanup and rewrites, and spoken commands. It
+            starts and stops as your first shortcut does.
+          </Trans>
+        ) : (
+          <Trans>
+            Types exactly what was heard, skipping replacements, Dictionary
+            spellings, styles, AI cleanup and rewrites, and spoken commands.
+            Hold it as you hold your first shortcut.
+          </Trans>
+        )
+      }
+      value={raw}
+      emptyLabel={<Trans>Add shortcut</Trans>}
+      captureLabel={t`New shortcut to dictate without processing`}
+      validate={async (value) => {
+        if (
+          entries.some(
+            (entry) =>
+              shortcutIdentity(entry.shortcut) === shortcutIdentity(value),
+          )
+        )
+          return t`This shortcut is already in your list.`;
+        if (
+          typedText &&
+          shortcutIdentity(typedText) === shortcutIdentity(value)
+        )
+          return t`This shortcut already cleans up typed text. Choose another one.`;
+        const result = await shortcutCommands.validate(
+          value,
+          pasteLastEnabled ? pasteLast : null,
+          annotate,
+          capture,
+          preset,
+        );
+        return result.status === "error"
+          ? localizeExternalMessage(result.error)
+          : null;
+      }}
+      save={(value) => setSettingValue("dictation_raw_shortcut", value)}
+      reset={raw ? { label: <Trans>Remove</Trans>, value: "" } : null}
+    />
+  );
+}

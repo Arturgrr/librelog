@@ -43,6 +43,7 @@ beforeEach(() => {
     dictation_enabled: true,
     dictation_shortcuts: ["DoubleTap+AltLeft"],
     dictation_hands_free: true,
+    dictation_shortcut_modes: [],
   };
   useDictationStatus.setState({
     phase: "idle",

@@ -22,6 +22,7 @@ import {
 
 type JsonParsedKeys =
   | "dictation_shortcuts"
+  | "dictation_shortcut_modes"
   | "spoken_languages"
   | "personalization_dictionary_terms"
   | "ignored_platforms"
@@ -42,6 +43,7 @@ type ConfigValueType<K extends SettingKey> = K extends JsonParsedKeys
 
 const JSON_PARSED_KEYS = new Set<SettingKey>([
   "dictation_shortcuts",
+  "dictation_shortcut_modes",
   "spoken_languages",
   "personalization_dictionary_terms",
   "ignored_platforms",

@@ -3,7 +3,10 @@ import { useMutation } from "@tanstack/react-query";
 import { platform } from "@tauri-apps/plugin-os";
 import { useId, useRef, useState } from "react";
 
-import { commands as shortcutCommands } from "@anlg/plugin-shortcut";
+import {
+  commands as shortcutCommands,
+  type DictationShortcut,
+} from "@anlg/plugin-shortcut";
 import { Plus, X } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
@@ -17,13 +20,16 @@ import { waitForDictationCleanup } from "~/dictation/lifecycle";
 import { waitForPasteLastCleanup } from "~/dictation/paste-last";
 import { waitForDictationPresetCleanup } from "~/dictation/preset-switch";
 import { useDictationPresetShortcut } from "~/dictation/presets";
+import {
+  MAX_DICTATION_SHORTCUTS,
+  persistDictationShortcuts,
+} from "~/dictation/shortcut-modes";
 import { useDictationStatus } from "~/dictation/state";
 import { waitForTypedTextCleanup } from "~/dictation/typed-text";
 import { localizeExternalMessage } from "~/i18n/external-messages";
-import { setSettingValues } from "~/settings/queries";
+import { ShortcutModeSelect } from "~/settings/dictation-shortcut-modes";
 import { useConfigValue } from "~/shared/config";
 
-const MAX_SHORTCUTS = 4;
 const DOUBLE_TAP_PREFIX = "DoubleTap+";
 const DOUBLE_TAP_CODES = [
   "AltLeft",
@@ -56,7 +62,7 @@ export function shortcutKeys(shortcut: string) {
 
 // Shortcuts that differ only in the order or spelling of their modifiers are
 // the same shortcut.
-function shortcutIdentity(shortcut: string) {
+export function shortcutIdentity(shortcut: string) {
   if (isDoubleTapShortcut(shortcut)) return shortcut;
   const parts = shortcut.toLowerCase().split("+");
   const key = parts.pop();
@@ -73,13 +79,6 @@ function heldModifiers(event: KeyboardEvent) {
     event.shiftKey && "Shift",
     event.metaKey && "Super",
   ].filter((modifier): modifier is string => Boolean(modifier));
-}
-
-function persist(shortcuts: string[]) {
-  return setSettingValues({
-    dictation_shortcuts: JSON.stringify(shortcuts),
-    dictation_shortcut: shortcuts[0],
-  });
 }
 
 export function useKeyLabel() {
@@ -252,7 +251,14 @@ function PausedShortcuts() {
   );
 }
 
-export function DictationShortcuts({ shortcuts }: { shortcuts: string[] }) {
+export function DictationShortcuts({
+  entries,
+}: {
+  entries: DictationShortcut[];
+}) {
+  const shortcuts = entries.map((entry) => entry.shortcut);
+  const rawShortcut = useConfigValue("dictation_raw_shortcut");
+  const typedText = useConfigValue("dictation_typed_text_shortcut");
   const { t } = useLingui();
   const mac = platform() === "macos";
   const label = useKeyLabel();
@@ -274,6 +280,11 @@ export function DictationShortcuts({ shortcuts }: { shortcuts: string[] }) {
         )
       )
         return t`This shortcut is already in your list.`;
+      if (rawShortcut && shortcutIdentity(rawShortcut) === identity)
+        return t`This shortcut already dictates without processing.`;
+      // It gives its key up to a dictation shortcut, so it is refused here.
+      if (typedText && shortcutIdentity(typedText) === identity)
+        return t`This shortcut already cleans up typed text. Choose another one.`;
       const result = await shortcutCommands.validate(
         value,
         pasteLastEnabled ? pasteLast : null,
@@ -286,18 +297,38 @@ export function DictationShortcuts({ shortcuts }: { shortcuts: string[] }) {
         : null;
     },
     persist: (value, index) => {
-      const next = shortcuts.slice();
-      next[index] = value;
-      return persist(next);
+      const next = entries.slice();
+      // A new shortcut starts with the first one's mode.
+      next[index] = {
+        shortcut: value,
+        mode: entries[index]?.mode ?? entries[0]?.mode ?? "tap",
+      };
+      return persistDictationShortcuts(next);
     },
   });
   const remove = useMutation({
     mutationFn: (index: number) =>
-      persist(shortcuts.filter((_, position) => position !== index)),
+      persistDictationShortcuts(
+        entries.filter((_, position) => position !== index),
+      ),
   });
-  const busy = recorder.saving || remove.isPending;
-  const full = shortcuts.length >= MAX_SHORTCUTS;
-  const error = recorder.error ?? remove.error;
+  const setMode = useMutation({
+    mutationFn: ({
+      index,
+      mode,
+    }: {
+      index: number;
+      mode: DictationShortcut["mode"];
+    }) =>
+      persistDictationShortcuts(
+        entries.map((entry, position) =>
+          position === index ? { ...entry, mode } : entry,
+        ),
+      ),
+  });
+  const busy = recorder.saving || remove.isPending || setMode.isPending;
+  const full = shortcuts.length >= MAX_DICTATION_SHORTCUTS;
+  const error = recorder.error ?? remove.error ?? setMode.error;
   const editing = recorder.editing;
 
   function start(index: number) {
@@ -328,8 +359,9 @@ export function DictationShortcuts({ shortcuts }: { shortcuts: string[] }) {
           </h3>
           <p className="text-muted-foreground text-xs">
             <Trans>
-              Any of these shortcuts starts dictation. Click one to change it.
-              You can add up to {MAX_SHORTCUTS}.
+              Any of these shortcuts starts dictation, each the way its mode
+              says. Click one to change it. You can add up to{" "}
+              {MAX_DICTATION_SHORTCUTS}.
             </Trans>
           </p>
         </div>
@@ -337,7 +369,7 @@ export function DictationShortcuts({ shortcuts }: { shortcuts: string[] }) {
           aria-labelledby={titleId}
           className="flex shrink-0 flex-col items-end gap-1.5"
         >
-          {shortcuts.map((shortcut, index) => {
+          {entries.map(({ shortcut, mode }, index) => {
             const keys = describe(shortcut);
             return (
               <li
@@ -357,6 +389,12 @@ export function DictationShortcuts({ shortcuts }: { shortcuts: string[] }) {
                     <ShortcutKeys keys={shortcutKeys(shortcut)} />
                   </Button>
                 )}
+                <ShortcutModeSelect
+                  label={t`Mode for ${keys}`}
+                  value={mode}
+                  disabled={busy}
+                  onChange={(next) => setMode.mutate({ index, mode: next })}
+                />
                 <Button
                   type="button"
                   variant="ghost"

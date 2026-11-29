@@ -20,6 +20,7 @@ import { useAnnotateShortcuts } from "~/annotate/system";
 import { useCaptureShortcuts } from "~/capture/system";
 import { usePasteLastStatus } from "~/dictation/paste-last";
 import { useDictationPresetShortcut } from "~/dictation/presets";
+import { useTakenDictationShortcuts } from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue, useSetSettingValue } from "~/settings/queries";
 import { SettingRow, SettingSwitchRow } from "~/settings/setting-row";
@@ -33,7 +34,7 @@ export function DictationPasteLastSettings() {
   const enabled = useConfigValue("dictation_paste_last_enabled");
   const setEnabled = useSetSettingValue("dictation_paste_last_enabled");
   const shortcut = useConfigValue("dictation_paste_last_shortcut");
-  const dictationShortcuts = useConfigValue("dictation_shortcuts");
+  const dictationShortcuts = useTakenDictationShortcuts();
   const annotateShortcuts = useAnnotateShortcuts();
   const captureShortcuts = useCaptureShortcuts();
   const presetShortcut = useDictationPresetShortcut();

@@ -42,6 +42,8 @@ export type DictationEntry = {
   audioPath: string | null;
   transcribedAt: string | null;
   versions: DictationVersion[];
+  /** Dictated without processing: typed as heard. */
+  raw: boolean;
 };
 
 export type DictationRow = {
@@ -59,11 +61,12 @@ export type DictationRow = {
   audio_path: string | null;
   transcribed_at: string | null;
   versions_json: string;
+  kind: string | null;
 };
 
 export const DICTATION_COLUMNS = `id, created_at, duration_ms, target_app_name,
   target_app_id, provider, model, language, raw_text, final_text, inserted,
-  audio_path, transcribed_at, versions_json`;
+  audio_path, transcribed_at, versions_json, kind`;
 
 // Every history write, and the reads that must see them, run in this order.
 const WRITES = "dictation-history";
@@ -142,6 +145,7 @@ export function recordDictation(entry: {
   finalText: string;
   inserted: boolean;
   audioPath: string | null;
+  raw?: boolean;
 }): Promise<{ audioKept: boolean }> {
   return enqueueDatabaseWrite(WRITES, async () => {
     const failed = !entry.rawText.trim() && !entry.finalText.trim();
@@ -153,8 +157,8 @@ export function recordDictation(entry: {
       {
         sql: `INSERT INTO dictation_history (
           id, created_at, duration_ms, target_app_name, target_app_id,
-          provider, model, language, raw_text, final_text, inserted
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          provider, model, language, raw_text, final_text, inserted, kind
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         params: [
           entry.id,
           isoOrNow(entry.createdAt),
@@ -169,6 +173,7 @@ export function recordDictation(entry: {
           failed ? "" : entry.rawText,
           failed ? "" : entry.finalText,
           entry.inserted ? 1 : 0,
+          entry.raw ? "raw" : "dictation",
         ],
       },
     ]);
@@ -479,6 +484,7 @@ export function mapDictationRow(row: DictationRow): DictationEntry {
     audioPath: row.audio_path,
     transcribedAt: row.transcribed_at,
     versions: parseVersions(row.versions_json),
+    raw: row.kind === "raw",
   };
 }
 

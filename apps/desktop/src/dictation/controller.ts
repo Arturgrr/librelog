@@ -40,6 +40,8 @@ type Capture<Context> = {
   /** What `start` resolved, once the microphone is open. */
   opened: { context: Context } | null;
   released: boolean;
+  /** Typed as heard, without any of `refine`'s processing. */
+  raw: boolean;
   operation: Promise<void>;
   ended: Promise<void>;
   end: () => void;
@@ -51,6 +53,7 @@ type Job<Context> = {
   context: Context;
   abort: AbortController;
   recording: Promise<Recording>;
+  raw: boolean;
 };
 
 /**
@@ -111,6 +114,7 @@ export class DictationController<Context> {
         cancelled: boolean;
         audioPath: string | null;
         error: string | null;
+        raw: boolean;
       }) => Promise<{ claimedAudio: boolean }>;
       onStatus: (
         status: {
@@ -129,13 +133,17 @@ export class DictationController<Context> {
        * `signal` aborts; null when it may be inserted now.
        */
       insertionPaused?: (signal: AbortSignal) => Promise<void> | null;
-      handsFree: boolean;
     },
   ) {}
 
-  press() {
+  /**
+   * Starts a capture; the shortcut's mode has already decided this press
+   * starts one. A capture released while its microphone was still opening
+   * goes on instead, as a quick double tap asks.
+   */
+  press({ raw = false }: { raw?: boolean } = {}) {
     if (this.capture) {
-      if (this.dependencies.handsFree) this.stopCapture(this.capture);
+      if (!this.capture.opened) this.capture.released = false;
       return;
     }
     if (this.jobs.length >= MAX_PENDING_JOBS) {
@@ -155,6 +163,7 @@ export class DictationController<Context> {
       createdAt: new Date().toISOString(),
       opened: null,
       released: false,
+      raw,
       operation: Promise.resolve(),
       ended,
       end,
@@ -164,10 +173,8 @@ export class DictationController<Context> {
     capture.operation = this.start(capture);
   }
 
-  release(force = false) {
-    if (this.capture && (force || !this.dependencies.handsFree)) {
-      this.stopCapture(this.capture);
-    }
+  release() {
+    if (this.capture) this.stopCapture(this.capture);
   }
 
   /** Cancels the capture in progress; accepted jobs carry on. */
@@ -261,6 +268,7 @@ export class DictationController<Context> {
       context,
       abort: new AbortController(),
       recording,
+      raw: capture.raw,
     };
     this.jobs.push(job);
     this.endCapture(capture);
@@ -293,9 +301,10 @@ export class DictationController<Context> {
       }
       if (!transcript?.text) throw new NothingHeard();
       step = "refine";
-      const refined = this.dependencies.refine
-        ? await this.dependencies.refine(transcript.text, job.context, signal)
-        : { text: transcript.text, edit: false };
+      const refined =
+        this.dependencies.refine && !job.raw
+          ? await this.dependencies.refine(transcript.text, job.context, signal)
+          : { text: transcript.text, edit: false };
       finalText = refined.text;
       signal.throwIfAborted();
       // Pasting while a capture is held would type through its shortcut keys
@@ -352,6 +361,7 @@ export class DictationController<Context> {
         cancelled: signal.aborted,
         audioPath,
         error,
+        raw: job.raw,
       }));
     } catch (caught) {
       this.dependencies.onError(caught);
