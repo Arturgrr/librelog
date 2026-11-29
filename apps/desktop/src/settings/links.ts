@@ -20,6 +20,7 @@ export const SETTINGS_LINK_PAGES: Record<string, TabInput> = {
   insights: settings("insights"),
   appearance: settings("appearance"),
   notifications: settings("notifications"),
+  "release-notes": settings("release-notes"),
   transcription: settings("transcription"),
   dictation: settings("dictation"),
   "dictation-history": settings("dictation-history"),

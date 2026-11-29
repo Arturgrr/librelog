@@ -82,7 +82,7 @@ function ExternalLink({
   );
 }
 
-function ChangelogBody({
+export function ChangelogBody({
   content,
   loading,
 }: {

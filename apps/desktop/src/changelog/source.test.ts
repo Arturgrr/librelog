@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { orphanChangelogTranslations, parseFrontmatter } from "@anlg/changelog";
 
-import { bundledChangelogs, loadBundledChangelog } from "./source";
+import {
+  bundledChangelogs,
+  loadBundledChangelog,
+  releaseNoteVersions,
+} from "./source";
 
 describe("bundled changelog", () => {
   it("reads release notes from the bundled changelog package", async () => {
@@ -17,6 +21,16 @@ describe("bundled changelog", () => {
     );
     expect((await loadBundledChangelog("0.1.0-beta.1", "pt"))?.locale).toBe(
       "en",
+    );
+  });
+
+  it("lists released versions newest first, with 0.10 above 0.9", () => {
+    expect(releaseNoteVersions).not.toContain("AGENTS");
+    const index = (version: string) => releaseNoteVersions.indexOf(version);
+    expect(index("0.10.0-beta.1")).toBeLessThan(index("0.9.0-beta.1"));
+    expect(index("0.10.1-beta.1")).toBeLessThan(index("0.10.0-beta.1"));
+    expect(releaseNoteVersions[releaseNoteVersions.length - 1]).toBe(
+      "0.1.0-beta.1",
     );
   });
 
