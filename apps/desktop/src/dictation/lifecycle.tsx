@@ -8,6 +8,7 @@ import {
   type HudEvent,
   type RecordingUpdate,
   type ReturnTarget,
+  type StopPhrase,
 } from "@anlg/plugin-dictation";
 import { commands as permissions } from "@anlg/plugin-permissions";
 import { type DictationCue, commands as sfx } from "@anlg/plugin-sfx";
@@ -36,6 +37,7 @@ import {
   useDictationModes,
   withMode,
 } from "./modes";
+import { finishDictationOutput, useOutputRules, useStopPhrase } from "./output";
 import { switchModelForDictation } from "./preset-switch";
 import { useActiveDictationPreset } from "./presets";
 import {
@@ -262,6 +264,8 @@ function ActiveDictation() {
       ? []
       : spokenLanguages;
   const spoken = useSpokenRules(preset?.language);
+  const outputRules = useOutputRules(spoken.languages);
+  const stopPhrase = useStopPhrase(spoken.languages);
   const sounds = useConfigValue("dictation_sounds");
   const soundSet = useConfigValue("dictation_sound_set");
   const soundVolume = useConfigValue("dictation_sound_volume");
@@ -311,6 +315,8 @@ function ActiveDictation() {
     handsFree,
     outputMode,
     returnToApp,
+    outputRules,
+    stopPhrase,
   });
   current.current = {
     runBatch,
@@ -345,6 +351,8 @@ function ActiveDictation() {
     handsFree,
     outputMode,
     returnToApp,
+    outputRules,
+    stopPhrase,
   };
 
   useMountEffect(() => {
@@ -476,6 +484,13 @@ function ActiveDictation() {
               .catch(() => null)
           : Promise.resolve(null);
         const copyOnly = current.current.outputMode === "copy";
+        // Only a hands-free dictation ends by voice; one that its stop phrase
+        // ended has the phrase left off its text.
+        const stopPhrase = current.current.handsFree
+          ? current.current.stopPhrase
+          : null;
+        const ending: { phrase: StopPhrase | null } = { phrase: null };
+        const output = current.current.outputRules;
         // The app in front now and as the recording ends.
         const returning: Returning | null =
           current.current.returnToApp && !copyOnly
@@ -593,6 +608,7 @@ function ActiveDictation() {
                   max_speakers: null,
                   custom_query: null,
                 },
+                stopPhrase,
               }
             : null;
         // Muting or pausing would silence the call a meeting records.
@@ -661,6 +677,13 @@ function ActiveDictation() {
                     controller.release(true);
                   return;
                 }
+                if (update.type === "stopPhrase") {
+                  if (!disposed && !signal.aborted && live === capture) {
+                    ending.phrase = stopPhrase;
+                    controller.release(true);
+                  }
+                  return;
+                }
                 if (
                   disposed ||
                   !livePreview ||
@@ -705,6 +728,8 @@ function ActiveDictation() {
           returning,
           speech,
           screenTerms,
+          ending,
+          output,
         };
       },
       stop: async () => {
@@ -812,9 +837,20 @@ function ActiveDictation() {
               edit: current.current.model,
             },
             signal,
+            stopPhrase: context.ending.phrase,
           });
           if (refined.notice && !disposed) toast.warning(refined.notice);
-          return refined;
+          if (refined.edit) return refined;
+          return {
+            ...refined,
+            text: await finishDictationOutput(
+              refined.text,
+              context.output,
+            ).catch((error: unknown) => {
+              console.error("[dictation] signature and clipboard", error);
+              return refined.text;
+            }),
+          };
         } catch (error) {
           if (error instanceof VoiceEditFailed) failedEdits.add(context);
           throw error;

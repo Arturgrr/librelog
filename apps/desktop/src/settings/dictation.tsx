@@ -15,6 +15,11 @@ import { DictationMicrophoneSettings } from "./dictation-microphone";
 import { DictationModeSettings } from "./dictation-modes";
 import { DictationOutputSettings } from "./dictation-output";
 import { DictationPasteLastSettings } from "./dictation-paste-last";
+import {
+  DictationOutputExtrasSettings,
+  DictationStopPhraseSettings,
+  DictationTypedTextSettings,
+} from "./dictation-phrases";
 import { DictationPresetSettings } from "./dictation-presets";
 import { DictationSendSettings } from "./dictation-send";
 import { DictationShortcuts, isDoubleTapShortcut } from "./dictation-shortcut";
@@ -146,11 +151,14 @@ export function SettingsDictation() {
           checked={handsFree}
           onChange={setHandsFree}
         />
+        {handsFree && <DictationStopPhraseSettings />}
         <DictationSoundSettings />
         <DictationIndicatorSetting />
         <DictationAudioSettings />
         <DictationOutputSettings />
+        <DictationOutputExtrasSettings />
         <DictationPasteLastSettings />
+        <DictationTypedTextSettings />
         <DictationPresetSettings />
         <DictationSendSettings />
         <DictationSpokenSettings />

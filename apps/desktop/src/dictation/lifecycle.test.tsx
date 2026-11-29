@@ -34,6 +34,8 @@ const mocks = vi.hoisted(() => ({
   readDictationField: vi.fn(),
   prepareDictationRefinement: vi.fn(),
   resolveDictationRefinement: vi.fn(),
+  dictationOutputWantsClipboard: vi.fn(),
+  finishDictationOutput: vi.fn(),
   model: null as unknown,
   cleanupModel: null as unknown,
   rankDictationTerms: vi.fn(),
@@ -127,6 +129,8 @@ vi.mock("@anlg/plugin-dictation", () => ({
     readDictationField: mocks.readDictationField,
     prepareDictationRefinement: mocks.prepareDictationRefinement,
     resolveDictationRefinement: mocks.resolveDictationRefinement,
+    dictationOutputWantsClipboard: mocks.dictationOutputWantsClipboard,
+    finishDictationOutput: mocks.finishDictationOutput,
     rankDictationTerms: mocks.rankDictationTerms,
   },
 }));
@@ -1108,6 +1112,87 @@ describe("dictation access and lifecycle", () => {
     expect(mocks.startSystemRecording.mock.calls[0]![2]).toEqual(
       expect.objectContaining({ baseUrl: "http://127.0.0.1:1234", apiKey: "" }),
     );
+  });
+  it("ends a hands-free dictation on its stop phrase and refines it without the phrase, then signs it", async () => {
+    Object.assign(mocks.settings, {
+      dictation_hands_free: true,
+      dictation_stop_phrase: true,
+      dictation_stop_phrase_text: "",
+      dictation_signature: true,
+      dictation_signature_text: "Sent by voice",
+      ai_language: "en",
+    });
+    mocks.connection = {
+      provider: "deepgram",
+      model: "nova-3",
+      apiKey: "key",
+      baseUrl: "https://api.deepgram.com",
+    };
+    mocks.stopRecording.mockImplementation(async () => {
+      endCapture();
+      return {
+        status: "ok",
+        data: {
+          filePath: "/tmp/dictation.wav",
+          durationMs: 1_000,
+          transcript: "We ship Friday. Stop dictation.",
+        },
+      };
+    });
+    mocks.prepareDictationRefinement.mockResolvedValue({
+      type: "done",
+      outcome: { type: "raw", text: "We ship Friday.", reason: "cleanupOff" },
+    });
+    mocks.dictationOutputWantsClipboard.mockResolvedValue(false);
+    mocks.finishDictationOutput.mockImplementation(
+      async (text: string, rules: { signature: string }) =>
+        `${text}\n${rules.signature}`,
+    );
+    try {
+      render(<DictationLifecycle />);
+      await waitFor(() =>
+        expect(useDictationStatus.getState().ready).toBe(true),
+      );
+      await shortcut("pressed");
+      await waitFor(() =>
+        expect(useDictationStatus.getState().phase).toBe("recording"),
+      );
+      const stopPhrase = { phrase: null, languages: ["en"] };
+      expect(mocks.startSystemRecording.mock.lastCall?.[2]).toEqual(
+        expect.objectContaining({ stopPhrase }),
+      );
+      await act(async () => {
+        mocks.startSystemRecording.mock.lastCall?.[3].onmessage({
+          type: "stopPhrase",
+        });
+      });
+      await waitFor(() =>
+        expect(mocks.insertText).toHaveBeenCalledWith(
+          "We ship Friday.\nSent by voice",
+        ),
+      );
+      expect(mocks.prepareDictationRefinement).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: "We ship Friday. Stop dictation.",
+          stopPhrase,
+        }),
+      );
+      expect(mocks.finishDictationOutput).toHaveBeenCalledWith(
+        "We ship Friday.",
+        { signature: "Sent by voice", clipboardPhrase: null },
+        null,
+      );
+    } finally {
+      for (const key of [
+        "dictation_stop_phrase",
+        "dictation_stop_phrase_text",
+        "dictation_signature",
+        "dictation_signature_text",
+        "ai_language",
+      ])
+        delete mocks.settings[key];
+      mocks.settings.dictation_hands_free = false;
+    }
   });
   it("dictates in the active preset's language instead of the spoken languages", async () => {
     mocks.settings.dictation_live_preview = true;

@@ -6,8 +6,10 @@ import type {
   DictationStyle,
   RefineOutcome,
   RefineReason,
+  RefineRequest,
   Replacement,
   SpokenRules,
+  StopPhrase,
   VocabularyEntry,
 } from "@anlg/plugin-dictation";
 
@@ -172,6 +174,8 @@ type RefineArgs = {
   field: DictationField | null;
   models: DictationModels;
   signal: AbortSignal;
+  /** The stop phrase that ended this dictation, which leaves its end. */
+  stopPhrase?: StopPhrase | null;
 };
 
 /**
@@ -187,6 +191,7 @@ export function refineOutcome({
   field,
   models,
   signal,
+  stopPhrase = null,
   onModelError,
 }: RefineArgs & {
   onModelError?: (error: unknown) => void;
@@ -225,8 +230,69 @@ export function refineOutcome({
           }
         : null,
       style: { style: options.style, languages: options.spoken.languages },
+      stopPhrase,
     },
   });
+}
+
+/**
+ * The request that cleans up text already typed, `selection`, as a dictation
+ * would be: the person's cleanup model, instructions, deadline, Dictionary and
+ * style, asked for by the shortcut whether or not dictations are cleaned up.
+ * Typed words are not spoken, so spoken commands and the rewrite phrase never
+ * apply.
+ */
+export function typedTextRequest({
+  operationId,
+  selection,
+  terms,
+  options,
+  field,
+  modelReady,
+}: {
+  operationId: string;
+  selection: string;
+  terms: string[];
+  options: RefineOptions;
+  field: DictationField | null;
+  modelReady: boolean;
+}): RefineRequest {
+  return {
+    operationId,
+    nowMs: Date.now(),
+    text: selection.trim(),
+    selection: null,
+    policy: { cleanup: true, voiceEdit: false },
+    modelReady,
+    terms,
+    replacements: options.replacements,
+    vocabulary: options.vocabulary,
+    instructions: options.instructions.trim() || null,
+    before: null,
+    context: options.context ? (field?.context ?? null) : null,
+    spoken: null,
+    deadlineMs: options.deadlineMs,
+    voicePrompt: null,
+    style: { style: options.style, languages: options.spoken.languages },
+    stopPhrase: null,
+  };
+}
+
+/**
+ * What replaces `selection` once its cleanup settled, keeping the selection's
+ * own leading and trailing whitespace; null when nothing would change.
+ */
+export function typedTextReplacement(
+  selection: string,
+  outcome: RefineOutcome,
+): string | null {
+  if (outcome.type !== "cleaned" && outcome.type !== "raw") return null;
+  const text = outcome.text.trim();
+  if (!text) return null;
+  const lead = /^\s*/u.exec(selection)?.[0] ?? "";
+  const trail = /\s*$/u.exec(selection)?.[0] ?? "";
+  const replaced = `${lead}${text}${trail}`;
+  return replaced === selection ? null : replaced;
 }
 
 /**

@@ -18,6 +18,7 @@ import { waitForPasteLastCleanup } from "~/dictation/paste-last";
 import { waitForDictationPresetCleanup } from "~/dictation/preset-switch";
 import { useDictationPresetShortcut } from "~/dictation/presets";
 import { useDictationStatus } from "~/dictation/state";
+import { waitForTypedTextCleanup } from "~/dictation/typed-text";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValues } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
@@ -450,6 +451,7 @@ export function ShortcutCapture({
         waitForDictationCleanup(),
         waitForPasteLastCleanup(),
         waitForDictationPresetCleanup(),
+        waitForTypedTextCleanup(),
         waitForAnnotateCleanup(),
         waitForCaptureCleanup(),
       ]),

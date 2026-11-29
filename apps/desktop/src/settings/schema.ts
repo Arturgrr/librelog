@@ -62,6 +62,19 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "hands_free"],
     default: true as boolean,
   },
+  // Saying the stop phrase ("stop dictation", "parar ditado") at the end of a
+  // hands-free dictation finishes it; needs a live transcript.
+  dictation_stop_phrase: {
+    type: "boolean",
+    path: ["dictation", "stop_phrase"],
+    default: false as boolean,
+  },
+  // Empty uses the phrases of the languages dictated in.
+  dictation_stop_phrase_text: {
+    type: "string",
+    path: ["dictation", "stop_phrase_text"],
+    default: "" as string,
+  },
   dictation_sounds: {
     type: "boolean",
     path: ["dictation", "sounds"],
@@ -131,6 +144,37 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "output_mode"],
     default: "paste" as string,
+  },
+  // One line appended at the end of each dictation, not of voice edits.
+  dictation_signature: {
+    type: "boolean",
+    path: ["dictation", "signature"],
+    default: false as boolean,
+  },
+  dictation_signature_text: {
+    type: "string",
+    path: ["dictation", "signature_text"],
+    default: "" as string,
+  },
+  // A spoken phrase ("paste clipboard", "colar área de transferência") becomes
+  // the clipboard's text where it was said.
+  dictation_clipboard_phrase: {
+    type: "boolean",
+    path: ["dictation", "clipboard_phrase"],
+    default: false as boolean,
+  },
+  // Empty uses the phrases of the languages dictated in.
+  dictation_clipboard_phrase_text: {
+    type: "string",
+    path: ["dictation", "clipboard_phrase_text"],
+    default: "" as string,
+  },
+  // Cleans up the text selected in the focused app as a dictation would be;
+  // no default, so it is off until a shortcut is chosen.
+  dictation_typed_text_shortcut: {
+    type: "string",
+    path: ["dictation", "typed_text_shortcut"],
+    default: "" as string,
   },
   // Brings the app a dictation started in back to the front before inserting
   // when another app came forward meanwhile; it changes nothing otherwise.
