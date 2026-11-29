@@ -73,6 +73,15 @@ You don't have to wait for a dictation to appear before starting the next one. U
 - A dictation that is ready waits while you record the next one, so its text never arrives while you hold the shortcut. It is inserted as soon as that recording ends. It also waits while you record a new shortcut in **Settings → Dictation**.
 - Escape cancels only the dictation you are recording. Dictations already waiting still finish. **Cancel dictation** in **Settings → Dictation** cancels all of them.
 
+### Stop by voice
+
+With **Hands-free dictation** on, turn on **Stop by voice** to finish a dictation by saying "stop dictation" ("parar ditado" or "pare o ditado" in Portuguese) instead of pressing the shortcut again. The phrase is not typed: "We ship Friday. Stop dictation." types "We ship Friday.". It is off by default.
+
+- It listens to the live words, so it needs a transcription provider and model that send words while you speak, the same ones **Live transcript preview** uses (the preview itself can stay off). With a model that only transcribes after you finish, or a self-hosted server busy with a meeting or an earlier dictation, press the shortcut to finish.
+- The phrase must be the last words you say, matched as whole words in any case: "stop dictation please" or "stops dictation" do not finish the dictation. A word the model is still guessing must be heard twice in a row before it counts.
+- The phrases follow the languages you dictate in. Under the switch you can set your own phrase of at least two words and six letters, which replaces them.
+- It works only for hands-free dictations; holding the shortcut ends when you release it.
+
 ## Rewrite by voice
 
 Turn on **Rewrite by voice** in **Settings → Dictation** to change one dictation as you say it. Dictate your text, say "rewrite this", then say how to change it: "We ship Friday. Rewrite this, make it formal." Your AI model applies the instruction to the words before the phrase and types the result, in place of **Clean up with AI** for that dictation. It is off by default, because while it is on a dictation with the phrase goes to your AI model even when cleanup is off.
@@ -138,6 +147,23 @@ If another app comes to the front while you are still speaking, such as a window
 ### Copy only
 
 Set **Output** to **Copy only** in **Settings → Dictation** to put each dictation on the clipboard instead of inserting it, then paste it where you want it with ⌘V or Control + V. The indicator says **Copied** when it is there. Dictation then works without a focused text field, and it replaces what was on the clipboard.
+
+### Signature and clipboard phrase
+
+- Turn on **Add a signature** to add one line at the end of each dictation, such as "— sent by voice". It goes on its own line after any cleanup, rewrite and style, is kept in your history and pasted again by **Paste last dictation**, and also goes with **Copy only**. Edits of selected text by voice don't get it, and a dictation that already ends with it on its own line isn't signed twice. Up to 200 characters on one line.
+- Turn on **Paste the clipboard by voice** and say "paste clipboard" ("colar área de transferência" in Portuguese) in a dictation to put the text you copied there: "Fix the error paste clipboard, please" types "Fix the error index out of range, please". It is replaced after cleanup and rewrites, so your AI model never changes the copied text. The clipboard is read only when you say the phrase, before the dictation itself goes through it; with nothing on the clipboard, the phrase is typed as you said it. You can set your own phrase, which replaces the default ones. Edits of selected text by voice don't use it.
+
+Both are off by default.
+
+## Clean up typed text
+
+Set a **Clean up typed text shortcut** in **Settings → Dictation** to clean up text you typed yourself. Select the text in any app and press the shortcut: Librelog reads the selection, cleans it up as it would a dictation, with your cleanup model, instructions, **Wait for cleanup** time, Dictionary and **Writing style**, and replaces the selection with the result. The dictation indicator shows it working. There is no shortcut until you choose one.
+
+- It cleans up even when **Clean up with AI** is off for dictations, since you asked for it. Without an AI model, or when the model fails or is too slow, only your Dictionary and style are applied, and a notice says so.
+- Spoken commands and the rewrite phrase never apply: typed words are not spoken.
+- The selection is replaced only while it is still the same text; if you changed it or moved to another field meanwhile, nothing is replaced. With **Copy only**, the result goes to the clipboard instead.
+- It needs selected text in a field Librelog may read: not password fields, private windows, or the apps and websites dictation never reads. It is unavailable while a dictation is recording or being transcribed.
+- It works on macOS and Linux. Windows can't read the selection in another app yet.
 
 ## If insertion fails
 
