@@ -187,6 +187,8 @@ On macOS:
 - Web pages, browsers, Electron apps such as VS Code, Cursor, Slack, Discord, Notion and Obsidian, and terminals such as Terminal, iTerm2, Ghostty and Warp receive the text as a paste. So does any other app whose field doesn't take text directly. Librelog restores your previous clipboard shortly after the app reads it, and marks the dictation so clipboard managers that follow the nspasteboard.org convention skip it.
 - Chromium browsers at version 155 or 156, such as Chrome, Edge and Brave, receive the text as typed keystrokes, because those versions can drop a paste.
 
+On Windows, the text is typed into the focused field. Terminals receive it as a paste instead: Librelog puts the text on the clipboard, presses the terminal's paste keys, and puts your previous text back on the clipboard half a second later, unless you copied something else meanwhile. Windows Terminal, WezTerm, Alacritty, Warp, Hyper, Tabby and Rio paste with Control + Shift + V, the classic console (Command Prompt, PowerShell and WSL in their own window) with Control + V, and mintty (Git Bash, MSYS2 and Cygwin) with Shift + Insert. The terminal in VS Code and other editors takes the text as typed, like the rest of the editor.
+
 The paste works with any keyboard layout, including Dvorak, Dvorak – QWERTY ⌘, AZERTY and Cyrillic layouts. Librelog waits up to two seconds for you to release the shortcut keys before it inserts text.
 
 Dictation does not insert into password fields. On macOS it is also unavailable while the focused app has Secure Keyboard Entry on, which Terminal and iTerm2 offer in their app menus.
@@ -229,7 +231,7 @@ If nothing editable had focus, or the app could not insert the text, you still h
 - Find it in **Settings → Dictation history**, where it is marked **Not inserted**, unless history is off.
 - With **Keep last dictation on the clipboard** on, it is already on your clipboard.
 
-On Windows, the focused field must be editable when the text is inserted, and password fields are excluded. Clear a selected text range before dictating, or use the copy action to replace it yourself. On Linux, a dictation Librelog could not paste stays on your clipboard: see [Linux](#linux).
+On Windows, the focused field must be editable when the text is inserted, or the window a terminal, and password fields are excluded. Clear a selected text range before dictating, or use the copy action to replace it yourself. On Linux, a dictation Librelog could not paste stays on your clipboard: see [Linux](#linux).
 
 ## Paste last dictation
 

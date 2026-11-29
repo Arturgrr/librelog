@@ -19,6 +19,8 @@ mod linux;
 pub use linux::{
     copy_file, focused_field, set_data_dir, x11_activate, x11_active_window, x11_session,
 };
+#[cfg(any(test, target_os = "windows"))]
+mod terminal;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
