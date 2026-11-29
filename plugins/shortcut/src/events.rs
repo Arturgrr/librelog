@@ -130,9 +130,13 @@ common_event_derives! {
 }
 
 common_event_derives! {
-    /// Paste the last dictation again: its shortcut was pressed, or its tray
-    /// item chosen.
-    pub struct PasteLastEvent {}
+    /// Paste the last dictation again: its shortcut was tapped, or its tray
+    /// item chosen. With `pick`, its shortcut was held, or "Paste a
+    /// Dictation…" chosen: choose which dictation to paste first.
+    pub struct PasteLastEvent {
+        #[serde(default)]
+        pub pick: bool,
+    }
 }
 
 common_event_derives! {

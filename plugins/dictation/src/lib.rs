@@ -61,6 +61,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::keep_history_audio::<tauri::Wry>,
             commands::history_audio_path::<tauri::Wry>,
             commands::copy_history_audio::<tauri::Wry>,
+            commands::insert_text_into,
             commands::delete_history_audio::<tauri::Wry>,
             commands::prune_history_audio::<tauri::Wry>,
             commands::request_media_control,

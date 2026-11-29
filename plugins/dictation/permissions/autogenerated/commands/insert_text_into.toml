@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-insert-text-into"
+description = "Enables the insert_text_into command without any pre-configured scope."
+commands.allow = ["insert_text_into"]
+
+[[permission]]
+identifier = "deny-insert-text-into"
+description = "Denies the insert_text_into command without any pre-configured scope."
+commands.deny = ["insert_text_into"]

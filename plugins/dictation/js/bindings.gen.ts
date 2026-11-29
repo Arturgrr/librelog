@@ -254,6 +254,18 @@ async copyHistoryAudio(fileName: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Inserts `text` as [`insert_text`] does, into the app `return_to` names: it comes back to the
+ * front first when another app, such as Librelog's dictation picker, took it.
+ */
+async insertTextInto(text: string, returnTo: ReturnTarget) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|insert_text_into", { text, returnTo }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async deleteHistoryAudio(fileNames: string[]) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|delete_history_audio", { fileNames }) };

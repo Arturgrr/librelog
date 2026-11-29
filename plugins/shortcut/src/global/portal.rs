@@ -363,7 +363,7 @@ impl Handler {
     fn paste_once_released(&self, app: &tauri::AppHandle, id: &str, pressed: bool, action: Action) {
         let emit = move |app: &tauri::AppHandle| {
             let _ = if matches!(action, Action::PasteLast) {
-                PasteLastEvent {}.emit(app)
+                PasteLastEvent { pick: false }.emit(app)
             } else {
                 PasteLastAnnotationEvent {}.emit(app)
             };

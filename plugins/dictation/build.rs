@@ -22,6 +22,7 @@ const COMMANDS: &[&str] = &[
     "keep_history_audio",
     "history_audio_path",
     "copy_history_audio",
+    "insert_text_into",
     "delete_history_audio",
     "prune_history_audio",
     "request_media_control",

@@ -18,6 +18,7 @@ export function NativeLabelsSync() {
       openApp: t`Open ${app}`,
       startMeeting: t`Start a new meeting`,
       pasteLastDictation: t`Paste last dictation`,
+      pasteADictation: t`Paste a Dictation…`,
       captureArea: t`Capture Area`,
       recordScreen: t`Record Screen`,
       addToDictionary: t`Add to Dictionary…`,

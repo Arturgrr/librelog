@@ -197,6 +197,7 @@ export type TrayLabels = {
   openApp: string;
   startMeeting: string;
   pasteLastDictation: string;
+  pasteADictation?: string;
   /**
    * Sent by frontends that know Capture; English otherwise.
    */

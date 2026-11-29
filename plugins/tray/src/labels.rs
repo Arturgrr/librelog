@@ -9,6 +9,8 @@ pub struct TrayLabels {
     pub open_app: String,
     pub start_meeting: String,
     pub paste_last_dictation: String,
+    #[serde(default = "english_paste_a_dictation")]
+    pub paste_a_dictation: String,
     /// Sent by frontends that know Capture; English otherwise.
     #[serde(default = "english_capture_area")]
     pub capture_area: String,
@@ -88,6 +90,10 @@ fn english_add_to_dictionary() -> String {
     "Add to Dictionary…".into()
 }
 
+fn english_paste_a_dictation() -> String {
+    "Paste a Dictation…".into()
+}
+
 fn english_pause_shortcuts() -> String {
     "Pause Shortcuts".into()
 }
@@ -106,6 +112,7 @@ impl Default for TrayLabels {
             open_app: "Open {app}".into(),
             start_meeting: "Start a new meeting".into(),
             paste_last_dictation: "Paste last dictation".into(),
+            paste_a_dictation: english_paste_a_dictation(),
             capture_area: english_capture_area(),
             record_screen: english_record_screen(),
             add_to_dictionary: english_add_to_dictionary(),

@@ -10,6 +10,7 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { latestDictation } from "./history/store";
 import { waitForDictationCleanup } from "./lifecycle";
+import { isPickerOpen, pickAndPaste } from "./picker";
 import { shortcutsReleased, useDictationStatus } from "./state";
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
@@ -56,8 +57,10 @@ function describe(error: unknown) {
   );
 }
 
+// The pastes a held key's repeats ask for while the picker is open are
+// dropped: the picker pastes what it is given.
 async function pasteLast() {
-  if (pasting) return;
+  if (pasting || isPickerOpen()) return;
   if (isDictating()) {
     toast.error(t`Finish dictating before pasting your last dictation.`);
     return;
@@ -82,6 +85,23 @@ async function pasteLast() {
     toast.error(describe(error));
   } finally {
     pasting = false;
+  }
+}
+
+async function pickDictation() {
+  if (pasting || isPickerOpen()) return;
+  if (isDictating()) {
+    toast.error(t`Finish dictating before pasting a dictation.`);
+    return;
+  }
+  if (useDictationStatus.getState().capturingShortcut) {
+    toast.error(t`Finish recording the shortcut before pasting a dictation.`);
+    return;
+  }
+  try {
+    await pickAndPaste();
+  } catch (error) {
+    toast.error(describe(error));
   }
 }
 
@@ -117,7 +137,9 @@ function PasteLastRequests() {
     let unlisten: (() => void) | undefined;
     const tray = platform() === "macos";
     void events.pasteLastEvent
-      .listen(() => void pasteLast())
+      .listen(
+        ({ payload }) => void (payload.pick ? pickDictation() : pasteLast()),
+      )
       .then((stop) => {
         if (disposed) stop();
         else unlisten = stop;

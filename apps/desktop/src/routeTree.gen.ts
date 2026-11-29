@@ -14,6 +14,7 @@ import { Route as AppIndexRouteImport } from './routes/app/index'
 import { Route as AppOnboardingRouteImport } from './routes/app/onboarding'
 import { Route as AppLiveCaptionRouteImport } from './routes/app/live-caption'
 import { Route as AppFloatingBarRouteImport } from './routes/app/floating-bar'
+import { Route as AppDictationPickerRouteImport } from './routes/app/dictation-picker'
 import { Route as AppComposerRouteImport } from './routes/app/composer'
 import { Route as AppCaptureCardsRouteImport } from './routes/app/capture-cards'
 import { Route as AppCaptureAreaRouteImport } from './routes/app/capture-area'
@@ -45,6 +46,11 @@ const AppLiveCaptionRoute = AppLiveCaptionRouteImport.update({
 const AppFloatingBarRoute = AppFloatingBarRouteImport.update({
   id: '/floating-bar',
   path: '/floating-bar',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppDictationPickerRoute = AppDictationPickerRouteImport.update({
+  id: '/dictation-picker',
+  path: '/dictation-picker',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppComposerRoute = AppComposerRouteImport.update({
@@ -88,6 +94,7 @@ export interface FileRoutesByFullPath {
   '/app/capture-area': typeof AppCaptureAreaRoute
   '/app/capture-cards': typeof AppCaptureCardsRoute
   '/app/composer': typeof AppComposerRoute
+  '/app/dictation-picker': typeof AppDictationPickerRoute
   '/app/floating-bar': typeof AppFloatingBarRoute
   '/app/live-caption': typeof AppLiveCaptionRoute
   '/app/onboarding': typeof AppOnboardingRoute
@@ -101,6 +108,7 @@ export interface FileRoutesByTo {
   '/app/capture-area': typeof AppCaptureAreaRoute
   '/app/capture-cards': typeof AppCaptureCardsRoute
   '/app/composer': typeof AppComposerRoute
+  '/app/dictation-picker': typeof AppDictationPickerRoute
   '/app/floating-bar': typeof AppFloatingBarRoute
   '/app/live-caption': typeof AppLiveCaptionRoute
   '/app/onboarding': typeof AppOnboardingRoute
@@ -115,6 +123,7 @@ export interface FileRoutesById {
   '/app/capture-area': typeof AppCaptureAreaRoute
   '/app/capture-cards': typeof AppCaptureCardsRoute
   '/app/composer': typeof AppComposerRoute
+  '/app/dictation-picker': typeof AppDictationPickerRoute
   '/app/floating-bar': typeof AppFloatingBarRoute
   '/app/live-caption': typeof AppLiveCaptionRoute
   '/app/onboarding': typeof AppOnboardingRoute
@@ -131,6 +140,7 @@ export interface FileRouteTypes {
     | '/app/capture-area'
     | '/app/capture-cards'
     | '/app/composer'
+    | '/app/dictation-picker'
     | '/app/floating-bar'
     | '/app/live-caption'
     | '/app/onboarding'
@@ -144,6 +154,7 @@ export interface FileRouteTypes {
     | '/app/capture-area'
     | '/app/capture-cards'
     | '/app/composer'
+    | '/app/dictation-picker'
     | '/app/floating-bar'
     | '/app/live-caption'
     | '/app/onboarding'
@@ -157,6 +168,7 @@ export interface FileRouteTypes {
     | '/app/capture-area'
     | '/app/capture-cards'
     | '/app/composer'
+    | '/app/dictation-picker'
     | '/app/floating-bar'
     | '/app/live-caption'
     | '/app/onboarding'
@@ -206,6 +218,13 @@ declare module '@tanstack/react-router' {
       path: '/floating-bar'
       fullPath: '/app/floating-bar'
       preLoaderRoute: typeof AppFloatingBarRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/dictation-picker': {
+      id: '/app/dictation-picker'
+      path: '/dictation-picker'
+      fullPath: '/app/dictation-picker'
+      preLoaderRoute: typeof AppDictationPickerRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/app/composer': {
@@ -276,6 +295,7 @@ interface AppRouteRouteChildren {
   AppCaptureAreaRoute: typeof AppCaptureAreaRoute
   AppCaptureCardsRoute: typeof AppCaptureCardsRoute
   AppComposerRoute: typeof AppComposerRoute
+  AppDictationPickerRoute: typeof AppDictationPickerRoute
   AppFloatingBarRoute: typeof AppFloatingBarRoute
   AppLiveCaptionRoute: typeof AppLiveCaptionRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
@@ -289,6 +309,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppCaptureAreaRoute: AppCaptureAreaRoute,
   AppCaptureCardsRoute: AppCaptureCardsRoute,
   AppComposerRoute: AppComposerRoute,
+  AppDictationPickerRoute: AppDictationPickerRoute,
   AppFloatingBarRoute: AppFloatingBarRoute,
   AppLiveCaptionRoute: AppLiveCaptionRoute,
   AppOnboardingRoute: AppOnboardingRoute,

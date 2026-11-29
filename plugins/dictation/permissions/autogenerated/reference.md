@@ -27,6 +27,7 @@ Default permissions for the plugin
 - `allow-keep-history-audio`
 - `allow-history-audio-path`
 - `allow-copy-history-audio`
+- `allow-insert-text-into`
 - `allow-delete-history-audio`
 - `allow-prune-history-audio`
 - `allow-request-media-control`
@@ -548,6 +549,32 @@ Enables the insert_text command without any pre-configured scope.
 <td>
 
 Denies the insert_text command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-insert-text-into`
+
+</td>
+<td>
+
+Enables the insert_text_into command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-insert-text-into`
+
+</td>
+<td>
+
+Denies the insert_text_into command without any pre-configured scope.
 
 </td>
 </tr>

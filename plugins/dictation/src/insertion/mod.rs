@@ -58,6 +58,17 @@ pub async fn insert(text: String) -> Result<(), String> {
     insert_in(&LANE, &Native, text).await
 }
 
+/// Inserts `text` into `return_to`'s app, brought back to the front first if another took it.
+pub async fn insert_into(text: String, return_to: ReturnTarget) -> Result<(), String> {
+    let turn = Turn {
+        send: None,
+        return_to: Some(&return_to),
+    };
+    prepared_insert_in(&LANE, &Native, turn, std::future::ready(Ok(text)))
+        .await
+        .map(drop)
+}
+
 /// How long after a dictation lands Return waits, so an app that reads a paste a moment later
 /// (Electron, browsers) does not see Return first and send an empty message.
 const SEND_SETTLE: Duration = Duration::from_millis(150);

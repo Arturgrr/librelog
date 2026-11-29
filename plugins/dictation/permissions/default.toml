@@ -24,6 +24,7 @@ permissions = [
   "allow-keep-history-audio",
   "allow-history-audio-path",
   "allow-copy-history-audio",
+  "allow-insert-text-into",
   "allow-delete-history-audio",
   "allow-prune-history-audio",
   "allow-request-media-control",

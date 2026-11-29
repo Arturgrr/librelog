@@ -23,8 +23,8 @@ use crate::{
 
 #[cfg(target_os = "macos")]
 use crate::menu_items::{
-    AppInfo, AppNew, HelpReportBug, HelpSuggestFeature, TrayPasteLast, TrayQuit, ViewActualSize,
-    ViewZoomIn, ViewZoomOut,
+    AppInfo, AppNew, HelpReportBug, HelpSuggestFeature, TrayPasteLast, TrayPastePicker, TrayQuit,
+    ViewActualSize, ViewZoomIn, ViewZoomOut,
 };
 use crate::menu_items::{
     MenuItemHandler, TrayAddToDictionary, TrayCaptureArea, TrayCheckUpdate, TrayHide, TrayOpen,
@@ -468,6 +468,7 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         #[cfg(target_os = "macos")]
         if PASTE_LAST_VISIBLE.load(Ordering::SeqCst) {
             menu.append(&TrayPasteLast::build(app)?)?;
+            menu.append(&TrayPastePicker::build(app)?)?;
         }
         if let Some(recent) = crate::menu_items::tray_recent_dictations::build(app)? {
             menu.append(&recent)?;

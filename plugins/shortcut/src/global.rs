@@ -9,8 +9,8 @@ use tauri_specta::Event;
 
 use crate::{
     AnnotateShortcutEvent, CaptureAction, CaptureShortcutEvent, CaptureShortcuts,
-    DictationPresetEvent, DictationShortcut, PasteLastAnnotationEvent, PasteLastEvent,
-    ShortcutMode, ShortcutPluginExt, TypedTextEvent, annotate,
+    DictationPresetEvent, DictationShortcut, PasteLastAnnotationEvent, ShortcutMode,
+    ShortcutPluginExt, TypedTextEvent, annotate,
     chord::{self, Chord},
     press,
 };
@@ -740,9 +740,7 @@ impl Backend for Global<'_> {
                 }
             }),
             Action::PasteLast => self.shortcuts.on_shortcut(key, |app, _, event| {
-                if event.state == ShortcutState::Pressed {
-                    let _ = PasteLastEvent {}.emit(app);
-                }
+                crate::paste_hold::edge(app, event.state == ShortcutState::Pressed);
             }),
             Action::Capture(action) => self.shortcuts.on_shortcut(key, move |app, _, event| {
                 if event.state == ShortcutState::Pressed {

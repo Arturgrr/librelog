@@ -47,6 +47,18 @@ pub(crate) async fn insert_text(text: String) -> Result<(), String> {
     crate::insertion::insert(text).await
 }
 
+/// Inserts `text` as [`insert_text`] does, into the app `return_to` names: it comes back to the
+/// front first when another app, such as Librelog's dictation picker, took it.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn insert_text_into(
+    text: String,
+    return_to: crate::return_to_app::ReturnTarget,
+) -> Result<(), String> {
+    insertable(&text)?;
+    crate::insertion::insert_into(text, return_to).await
+}
+
 /// Inserts a dictation where the focus is when its turn comes, fitted to the text before the
 /// caret or over the selection a voice edit read; returns what was typed. `exclusions` keeps
 /// the field of an excluded app unread. `send` presses Return once the whole dictation is in,
