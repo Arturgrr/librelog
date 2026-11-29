@@ -43,7 +43,13 @@ export type GeneralState = {
     captureGenerationBySession: Record<string, number>;
     intervalId?: LiveIntervalId;
     sessionId: string | null;
+    /** Whether the microphone is left out of the recording, for either reason. */
     muted: boolean;
+    /**
+     * Who left it out: you, until you unmute, and the call app, following its
+     * own mute.
+     */
+    mutedBy: { you: boolean; callApp: boolean };
     captureHealth: {
       mic: boolean | null;
       speaker: boolean | null;
@@ -83,6 +89,7 @@ const initialLiveState: LiveState = {
   captureGenerationBySession: {},
   sessionId: null,
   muted: false,
+  mutedBy: { you: false, callApp: false },
   captureHealth: { mic: null, speaker: null, unavailable: false },
   lastError: null,
   lastErrorSessionId: null,
@@ -274,6 +281,7 @@ export const markLiveInactive = (
   live.finalStallAudibleSeconds = 0;
   live.transcriptionStalled = false;
   live.muted = initialLiveState.muted;
+  live.mutedBy = initialLiveState.mutedBy;
   live.triggerAppIds = null;
 };
 
@@ -297,6 +305,7 @@ export const markLiveStartFailed = (
   live.seconds = 0;
   live.sessionId = null;
   live.muted = initialLiveState.muted;
+  live.mutedBy = initialLiveState.mutedBy;
   live.lastError = audioError ?? error;
   live.lastErrorSessionId = sessionId;
   live.lastErrorIsAudioRelated = audioError !== null;

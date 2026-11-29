@@ -295,6 +295,28 @@ describe("General Listener Slice", () => {
     });
   });
 
+  describe("Microphone mute", () => {
+    test("the call app unmuting never brings back a microphone you muted", async () => {
+      const { commands } = await import("@anlg/plugin-transcription");
+      const sent = () => vi.mocked(commands.setMicMuted).mock.lastCall?.[0];
+
+      store.getState().setCallAppMuted(true);
+      store.getState().setMicMutedByYou(true);
+      store.getState().setCallAppMuted(false);
+      expect(store.getState().live.muted).toBe(true);
+      expect(sent()).toBe(true);
+
+      store.getState().setCallAppMuted(true);
+      store.getState().setMicMutedByYou(false);
+      expect(store.getState().live.muted).toBe(true);
+      expect(sent()).toBe(true);
+
+      store.getState().setCallAppMuted(false);
+      expect(store.getState().live.muted).toBe(false);
+      expect(sent()).toBe(false);
+    });
+  });
+
   describe("Session Mode Helpers", () => {
     test("getSessionMode defaults to inactive", () => {
       const state = store.getState();

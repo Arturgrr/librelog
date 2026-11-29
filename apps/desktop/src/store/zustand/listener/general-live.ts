@@ -1000,6 +1000,9 @@ function applyCaptureSnapshot<T extends LiveStore>(
       }
       if (snapshot.micMuted != null) {
         live.muted = snapshot.micMuted;
+        // Who muted it is not kept natively: as yours, it stays out until
+        // you unmute it.
+        live.mutedBy = { you: snapshot.micMuted, callApp: false };
       }
     });
     notifyCaptureWarning(get, targetSessionId);
