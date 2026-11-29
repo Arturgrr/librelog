@@ -212,6 +212,11 @@ export const SETTINGS_INDEX = {
     title: msg`Keep dictation audio`,
     keywords: msg`recording audio wav history`,
   },
+  "always-record-apps": {
+    tab: "meetings",
+    title: msg`Always record calls from`,
+    keywords: msg`automatic recording start zoom meet teams slack`,
+  },
   "stop-when-meeting-ends": {
     tab: "meetings",
     title: msg`Stop when meeting ends`,

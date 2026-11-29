@@ -25,7 +25,9 @@ const {
   clearNotificationsMock,
   showNotificationMock,
   useConfigValueMock,
+  startedByHand,
 } = vi.hoisted(() => ({
+  startedByHand: { value: false },
   listMicUsingApplicationsMock: vi.fn(),
   inspectMeetingAccessibilityMock: vi.fn(),
   listenMock: vi.fn(),
@@ -57,6 +59,14 @@ vi.mock("~/shared/config", () => ({
   useConfigValue: useConfigValueMock,
 }));
 
+vi.mock("./window-control", () => ({
+  isMainWebviewWindow: () => true,
+}));
+
+vi.mock("./detected-recordings", () => ({
+  wasRecordingStartedFromDetection: () => !startedByHand.value,
+}));
+
 function setStoreActive(
   store: ReturnType<typeof createListenerStore>,
   sessionId = "session-1",
@@ -79,6 +89,7 @@ async function renderProvider(store: ReturnType<typeof createListenerStore>) {
 describe("ListenerProvider detect events", () => {
   beforeEach(() => {
     cancelAutoStopEndedNotification("session-1");
+    startedByHand.value = false;
     listenMock.mockReset();
     clearNotificationsMock.mockReset();
     showNotificationMock.mockReset();
@@ -190,6 +201,34 @@ describe("ListenerProvider detect events", () => {
 
     expect(listMicUsingApplicationsMock).toHaveBeenCalledTimes(1);
     expect(stopSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test("asks before stopping a recording started by hand when its call ends", async () => {
+    startedByHand.value = true;
+    const store = createListenerStore();
+    const stopSpy = vi.fn();
+
+    store.setState({ stop: stopSpy });
+    store.getState().setTriggerAppIds(["us.zoom.xos"]);
+    setStoreActive(store);
+    const handler = await renderProvider(store);
+
+    vi.useFakeTimers();
+    handler({
+      payload: {
+        type: "micStopped",
+        apps: [{ id: "us.zoom.xos", name: "Zoom" }],
+      },
+    });
+    await vi.advanceTimersByTimeAsync(AUTO_STOP_CONFIRM_DELAY_MS);
+
+    expect(stopSpy).not.toHaveBeenCalled();
+    expect(showNotificationMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: expect.stringMatching(/^auto-stop-ended:session-1:/),
+      }),
+    );
+    startedByHand.value = false;
   });
 
   test("does not stop when a trigger app resumes during the auto-stop grace period", async () => {

@@ -8,7 +8,7 @@ import {
   type NoteTypeSelection,
   setSessionNoteType,
 } from "~/note-types/queries";
-import { createSessionReportingFolder } from "~/session/queries";
+import { createSession, createSessionReportingFolder } from "~/session/queries";
 import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
 import { listenerStore } from "~/store/zustand/listener/instance";
 import { useTabs } from "~/store/zustand/tabs";
@@ -16,6 +16,7 @@ import {
   AUTO_START_TIMEOUT_MS,
   onAutoStartSettled,
 } from "~/stt/auto-start-events";
+import { markRecordingStartedFromDetection } from "~/stt/detected-recordings";
 
 export type NewNoteRequest = {
   record: boolean;
@@ -205,6 +206,31 @@ async function recordNewMeetingInBackground() {
     requestNewNote({ record: true, behavior: "new" });
     await windowsCommands.windowShow({ type: "main" });
   }
+}
+
+// A call in an app set to always record starts like a menu bar start: the
+// window may be hidden, and failures bring the note forward.
+export async function recordDetectedMeetingInBackground(
+  triggerAppIds: string[],
+): Promise<string | null> {
+  const { status, loading } = listenerStore.getState().live;
+  const starting = useTabs
+    .getState()
+    .tabs.some(
+      (tab) => tab.type === "sessions" && Boolean(tab.state.autoStart),
+    );
+  if (status !== "inactive" || loading || starting) {
+    return null;
+  }
+
+  const sessionId = await createSession();
+  markRecordingStartedFromDetection(sessionId);
+  if (triggerAppIds.length > 0) {
+    listenerStore.getState().setTriggerAppIds(triggerAppIds);
+  }
+  openSessionAndListen(sessionId);
+  watchTrayRecording(sessionId);
+  return sessionId;
 }
 
 // Fires just after SessionAutoStart gives up on a connection that never

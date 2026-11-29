@@ -29,6 +29,7 @@ import {
   getTranscriptionLanguages,
   spokenLanguageHints,
 } from "~/stt/capabilities";
+import { markRecordingStartedFromDetection } from "~/stt/detected-recordings";
 import { buildRenderTranscriptRequestFromRows } from "~/stt/render-transcript";
 import { parseSpeakerContext } from "~/stt/speaker-context";
 
@@ -138,6 +139,7 @@ async function createNotificationSession(
   triggerAppIds: string[] | null,
 ): Promise<string> {
   const sessionId = await createSession();
+  markRecordingStartedFromDetection(sessionId);
 
   if (triggerAppIds && triggerAppIds.length > 0) {
     listenerStore.getState().setTriggerAppIds(triggerAppIds);
@@ -674,6 +676,9 @@ function useNotificationEvents() {
 
           void sessionPromise
             .then((sessionId) => {
+              if (payload.source?.type === "mic_detected") {
+                markRecordingStartedFromDetection(sessionId);
+              }
               openNewRef.current({
                 type: "sessions",
                 id: sessionId,

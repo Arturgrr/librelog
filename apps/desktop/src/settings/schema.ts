@@ -576,6 +576,13 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "auto_stop_meetings"],
     default: true as boolean,
   },
+  // JSON string[] of AUTO_RECORD_APPS keys whose calls start recording
+  // without the meeting prompt.
+  auto_record_meeting_apps: {
+    type: "string",
+    path: ["general", "auto_record_meeting_apps"],
+    default: "[]" as string,
+  },
   // Replaces `floating_bar_enabled`, which defaulted to on and was saved by the
   // whole settings form whether or not anyone chose it. The new key starts
   // every install with the bar off; older builds keep reading the old key.
