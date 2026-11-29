@@ -10,7 +10,9 @@ use tauri_specta::Event;
 use crate::{
     AnnotateShortcutEvent, CaptureAction, CaptureShortcutEvent, CaptureShortcuts,
     DictationPresetEvent, DictationShortcut, PasteLastAnnotationEvent, PasteLastEvent,
-    ShortcutMode, ShortcutPluginExt, TypedTextEvent, annotate, press,
+    ShortcutMode, ShortcutPluginExt, TypedTextEvent, annotate,
+    chord::{self, Chord},
+    press,
 };
 
 pub fn uses_portal() -> bool {
@@ -759,6 +761,12 @@ fn global<'a>(app: &'a tauri::AppHandle, state: &'a GlobalState) -> Option<Globa
 struct Plan {
     #[cfg(target_os = "macos")]
     native: Vec<(usize, anlg_shortcut_macos::Trigger)>,
+    /// Modifier-only, sided and mouse shortcuts, held by the native
+    /// backends ([`crate::chord`]).
+    chords: Vec<(usize, Chord)>,
+    /// The Caps Lock shortcut's position (macOS).
+    #[cfg(target_os = "macos")]
+    caps_lock: Option<usize>,
     accelerators: Vec<(usize, Shortcut)>,
 }
 
@@ -819,9 +827,20 @@ pub async fn configure(
 
     let result = (|| {
         #[cfg(target_os = "macos")]
-        if !plan.native.is_empty() {
+        if !plan.native.is_empty() || !plan.chords.is_empty() || plan.caps_lock.is_some() {
             app.shortcut()
-                .register_triggers(plan.native, state.active.clone())
+                .register_triggers(
+                    plan.native,
+                    plan.chords,
+                    plan.caps_lock,
+                    state.active.clone(),
+                )
+                .map_err(|e| e.to_string())?;
+        }
+        #[cfg(not(target_os = "macos"))]
+        if !plan.chords.is_empty() {
+            app.shortcut()
+                .register_chords(plan.chords)
                 .map_err(|e| e.to_string())?;
         }
         if plan.accelerators.is_empty() {
@@ -896,6 +915,8 @@ pub async fn configure_paste_last(
 pub async fn set_active(app: tauri::AppHandle, active: bool) -> Result<(), String> {
     let state = app.state::<GlobalState>();
     let mut registration = state.registration.lock().await;
+    #[cfg(target_os = "macos")]
+    app.state::<crate::handler::Handler>().set_recording(active);
     app.state::<crate::cancel_confirm::CancelConfirm>()
         .set_active(active);
     let presses = app.state::<press::Presses>();
@@ -1422,8 +1443,36 @@ fn paste_last_key(shortcut: &str, global_available: bool) -> Result<Shortcut, St
 /// `DoubleTap+<KeyboardEvent.code>`: two quick taps of one modifier key.
 const DOUBLE_TAP_PREFIX: &str = "DoubleTap+";
 
+/// Caps Lock alone, which dictates on macOS ([`anlg_shortcut_macos::CapsLock`]).
+const CAPS_LOCK: &str = "CapsLock";
+
+const NOT_ON_WAYLAND: &str = "Wayland shortcuts need a key with modifiers. Modifiers alone, left or right modifiers and mouse buttons aren't available there.";
+const FN_ONLY_ON_MACOS: &str = "Fn shortcuts are only available on macOS.";
+const CAPS_LOCK_ONLY_ON_MACOS: &str = "Caps Lock dictation is only available on macOS.";
+const WINDOWS_BUTTONS: &str =
+    "Windows shortcuts can use the middle and side mouse buttons (3 to 5).";
+
+/// Shortcuts the native backends hold instead of an accelerator; none of
+/// them can paste the last dictation or serve another family.
 fn is_native(shortcut: &str) -> bool {
-    matches!(shortcut, "Fn" | "RightCommand") || shortcut.starts_with(DOUBLE_TAP_PREFIX)
+    matches!(shortcut, "Fn" | "RightCommand" | CAPS_LOCK)
+        || shortcut.starts_with(DOUBLE_TAP_PREFIX)
+        || chord::parse(shortcut).is_some()
+}
+
+/// Whether this desktop can hold `chord`: each native backend reads raw
+/// keys and buttons, which Wayland's portal never gives.
+fn chord_supported(chord: &Chord) -> Result<(), String> {
+    if uses_portal() {
+        return Err(NOT_ON_WAYLAND.into());
+    }
+    if chord.function && !cfg!(target_os = "macos") {
+        return Err(FN_ONLY_ON_MACOS.into());
+    }
+    if cfg!(target_os = "windows") && chord.button.is_some_and(|button| button > 5) {
+        return Err(WINDOWS_BUTTONS.into());
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
@@ -1463,6 +1512,16 @@ fn double_tap_key(shortcut: &str) -> Option<anlg_shortcut_macos::ModifierKey> {
 }
 
 fn validate_shortcut(shortcut: &str, global_available: bool) -> Result<(), String> {
+    if shortcut == CAPS_LOCK {
+        return if cfg!(target_os = "macos") {
+            Ok(())
+        } else {
+            Err(CAPS_LOCK_ONLY_ON_MACOS.into())
+        };
+    }
+    if let Some(chord) = chord::parse(shortcut) {
+        return chord_supported(&chord?);
+    }
     if shortcut.starts_with(DOUBLE_TAP_PREFIX) {
         if !cfg!(target_os = "macos") {
             return Err("Double-tap shortcuts are only available on macOS.".into());
@@ -1492,6 +1551,17 @@ fn plan(shortcuts: &[String], global_available: bool) -> Result<Plan, String> {
     let mut plan = Plan::default();
     for (source, shortcut) in shortcuts.iter().enumerate() {
         validate_shortcut(shortcut, global_available)?;
+        if let Some(Ok(chord)) = chord::parse(shortcut) {
+            if !plan.chords.iter().any(|(_, known)| *known == chord) {
+                plan.chords.push((source, chord));
+            }
+            continue;
+        }
+        #[cfg(target_os = "macos")]
+        if shortcut == CAPS_LOCK {
+            plan.caps_lock.get_or_insert(source);
+            continue;
+        }
         #[cfg(target_os = "macos")]
         if let Some(trigger) = native_trigger(shortcut) {
             if !plan.native.iter().any(|(_, known)| *known == trigger) {
@@ -1521,8 +1591,15 @@ fn parse_shortcut(shortcut: &str) -> Result<Shortcut, String> {
 }
 
 /// A double-tap shortcut is two taps already: holding its second press is
-/// Hold, and recording until the next press is Tap.
+/// Hold, and recording until the next press is Tap. Caps Lock reports
+/// presses only, so it can't be held.
 fn effective_mode(shortcut: &str, mode: ShortcutMode) -> ShortcutMode {
+    if shortcut == CAPS_LOCK {
+        return match mode {
+            ShortcutMode::DoubleTap => ShortcutMode::DoubleTap,
+            _ => ShortcutMode::Tap,
+        };
+    }
     if !shortcut.starts_with(DOUBLE_TAP_PREFIX) {
         return mode;
     }
@@ -1581,6 +1658,12 @@ mod validation_tests {
             cfg!(target_os = "macos")
         );
         assert!(validate_shortcut("DoubleTap+KeyA", true).is_err());
+        assert_eq!(validate_shortcut("AltRight", false).is_ok(), !uses_portal());
+        assert_eq!(validate_shortcut("Mouse1", true), Err(chord::CLICKS.into()));
+        assert_eq!(
+            validate_shortcut("CapsLock", true).is_ok(),
+            cfg!(target_os = "macos")
+        );
     }
 
     #[test]
@@ -1596,7 +1679,16 @@ mod validation_tests {
             Err(TAKEN_BY_PASTE_LAST.into())
         );
         assert!(validate_dictation("Shift+Alt+KeyV", None, &[], &[], true).is_ok());
-        for modifier_only in ["Fn", "RightCommand", "DoubleTap+AltLeft", "KeyV"] {
+        for modifier_only in [
+            "Fn",
+            "RightCommand",
+            "DoubleTap+AltLeft",
+            "KeyV",
+            "AltLeft+AltRight",
+            "Control+Alt",
+            "Shift+Mouse4",
+            "CapsLock",
+        ] {
             assert_eq!(
                 validate_paste_last_shortcut(modifier_only, &[], &[], &[], true),
                 Err(NEEDS_MODIFIER.into())
@@ -1645,6 +1737,19 @@ mod validation_tests {
         .accelerators;
         assert_eq!(sources(&accelerators), [0, 2]);
         assert!(plan(&list(&["Control+Alt+KeyD", "KeyD"]), true).is_err());
+
+        if !uses_portal() {
+            let plan = plan(
+                &list(&["AltRight", "Control+Alt+KeyD", "Alt+Mouse4", "AltRight"]),
+                true,
+            )
+            .unwrap();
+            assert_eq!(
+                plan.chords.iter().map(|(s, _)| *s).collect::<Vec<_>>(),
+                [0, 2]
+            );
+            assert_eq!(sources(&plan.accelerators), [1]);
+        }
 
         #[cfg(target_os = "macos")]
         {

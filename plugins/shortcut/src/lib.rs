@@ -1,11 +1,14 @@
 mod annotate;
 mod cancel_confirm;
+mod chord;
 mod commands;
 mod error;
 mod events;
 mod ext;
 mod global;
 mod handler;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod native;
 mod pause;
 mod press;
 
@@ -77,6 +80,13 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             #[cfg(target_os = "linux")]
             app.manage(std::sync::Arc::new(global::desktop::Binder::default()));
             Ok(())
+        })
+        .on_event(|app, event| {
+            // Unhooks the native shortcuts, and gives Caps Lock and its
+            // light back to the system.
+            if let tauri::RunEvent::Exit = event {
+                let _ = app.state::<Handler>().unregister();
+            }
         })
         .build()
 }

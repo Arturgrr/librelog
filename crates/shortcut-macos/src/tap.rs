@@ -22,7 +22,22 @@ pub enum TapError {
 #[derive(Debug, Clone, Copy)]
 pub enum TapEvent {
     Key(KeyEvent),
-    MouseClick,
+    /// A mouse button, numbered from 1 (left); 3 is the middle one. Only
+    /// the middle and side buttons report their release.
+    Mouse {
+        button: u8,
+        down: bool,
+    },
+    /// Caps Lock changed the AlphaShift lock state to `on`.
+    CapsLock {
+        on: bool,
+    },
+}
+
+impl TapEvent {
+    pub fn is_click(&self) -> bool {
+        matches!(self, Self::Mouse { down: true, .. })
+    }
 }
 
 type UserCallback = Arc<dyn Fn(TapEvent) -> bool + Send + Sync>;
@@ -112,7 +127,8 @@ fn run_tap_thread(
             | (1 << KCG_EVENT_FLAGS_CHANGED)
             | (1 << KCG_EVENT_LEFT_MOUSE_DOWN)
             | (1 << KCG_EVENT_RIGHT_MOUSE_DOWN)
-            | (1 << KCG_EVENT_OTHER_MOUSE_DOWN);
+            | (1 << KCG_EVENT_OTHER_MOUSE_DOWN)
+            | (1 << KCG_EVENT_OTHER_MOUSE_UP);
 
         let tap = CGEventTapCreate(
             KCG_HID_EVENT_TAP,
@@ -165,9 +181,27 @@ extern "C" fn tap_callback(
             }
             return event;
         }
-        KCG_EVENT_LEFT_MOUSE_DOWN | KCG_EVENT_RIGHT_MOUSE_DOWN | KCG_EVENT_OTHER_MOUSE_DOWN => {
-            (ctx.callback)(TapEvent::MouseClick);
+        KCG_EVENT_LEFT_MOUSE_DOWN | KCG_EVENT_RIGHT_MOUSE_DOWN => {
+            let button = if event_type == KCG_EVENT_LEFT_MOUSE_DOWN {
+                1
+            } else {
+                2
+            };
+            (ctx.callback)(TapEvent::Mouse { button, down: true });
             return event;
+        }
+        KCG_EVENT_OTHER_MOUSE_DOWN | KCG_EVENT_OTHER_MOUSE_UP => {
+            let number =
+                unsafe { CGEventGetIntegerValueField(event, KCG_MOUSE_EVENT_BUTTON_NUMBER) };
+            let Ok(button) = u8::try_from(number + 1) else {
+                return event;
+            };
+            let down = event_type == KCG_EVENT_OTHER_MOUSE_DOWN;
+            return if (ctx.callback)(TapEvent::Mouse { button, down }) {
+                ptr::null_mut()
+            } else {
+                event
+            };
         }
         KCG_EVENT_KEY_DOWN | KCG_EVENT_KEY_UP | KCG_EVENT_FLAGS_CHANGED => {}
         _ => return event,
@@ -195,6 +229,15 @@ extern "C" fn tap_callback(
         let repeat = event_type == KCG_EVENT_KEY_DOWN
             && CGEventGetIntegerValueField(event, KCG_KEYBOARD_EVENT_AUTOREPEAT) != 0;
         let mut key_event = KeyEvent::new(key, modifiers).with_repeat(repeat);
+        if event_type == KCG_EVENT_KEY_UP {
+            key_event = key_event.with_released(keycode);
+        }
+        let mut caps_consumed = false;
+        if event_type == KCG_EVENT_FLAGS_CHANGED && keycode == KVK_CAPS_LOCK {
+            caps_consumed = (ctx.callback)(TapEvent::CapsLock {
+                on: flags & FLAG_ALPHA_SHIFT != 0,
+            });
+        }
         let mut modifier_release = false;
         if event_type == KCG_EVENT_FLAGS_CHANGED {
             let down = match device_flag(keycode) {
@@ -209,7 +252,7 @@ extern "C" fn tap_callback(
             });
         }
         let consumed = (ctx.callback)(TapEvent::Key(key_event));
-        if consumed && event_type != KCG_EVENT_KEY_UP && !modifier_release {
+        if caps_consumed || (consumed && event_type != KCG_EVENT_KEY_UP && !modifier_release) {
             return ptr::null_mut();
         }
     }
@@ -259,9 +302,11 @@ const KCG_EVENT_KEY_DOWN: u32 = 10;
 const KCG_EVENT_KEY_UP: u32 = 11;
 const KCG_EVENT_FLAGS_CHANGED: u32 = 12;
 const KCG_EVENT_OTHER_MOUSE_DOWN: u32 = 25;
+const KCG_EVENT_OTHER_MOUSE_UP: u32 = 26;
 const KCG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
 const KCG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
 
+const KCG_MOUSE_EVENT_BUTTON_NUMBER: u32 = 3;
 const KCG_KEYBOARD_EVENT_AUTOREPEAT: u32 = 8;
 const KCG_KEYBOARD_EVENT_KEYCODE: u32 = 9;
 
@@ -269,6 +314,9 @@ const KCG_HID_EVENT_TAP: u32 = 0;
 const KCG_HEAD_INSERT_EVENT_TAP: u32 = 0;
 const KCG_EVENT_TAP_OPTION_DEFAULT: u32 = 0;
 
+const KVK_CAPS_LOCK: u16 = 0x39;
+
+const FLAG_ALPHA_SHIFT: u64 = 1 << 16;
 const FLAG_SHIFT: u64 = 1 << 17;
 const FLAG_CONTROL: u64 = 1 << 18;
 const FLAG_ALTERNATE: u64 = 1 << 19;
