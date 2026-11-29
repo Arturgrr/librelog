@@ -10,7 +10,7 @@ use tauri_specta::Event;
 use crate::{
     AnnotateShortcutEvent, CaptureAction, CaptureShortcutEvent, CaptureShortcuts,
     DictationPresetEvent, PasteLastAnnotationEvent, PasteLastEvent, ShortcutEvent,
-    ShortcutPluginExt, annotate, press,
+    ShortcutPluginExt, TypedTextEvent, annotate, press,
 };
 
 pub fn uses_portal() -> bool {
@@ -155,6 +155,8 @@ struct Keys {
     annotate_recording: bool,
     /// Switches the dictation preset; gives way to every other family's.
     preset: Option<Shortcut>,
+    /// Transforms the selected text; gives way as the preset one does.
+    typed_text: Option<Shortcut>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,6 +174,8 @@ enum Action {
     Capture(CaptureAction),
     /// Switches dictation to its next preset.
     SwitchPreset,
+    /// Transforms the text selected in the focused app.
+    TransformTypedText,
 }
 
 trait Backend {
@@ -250,13 +254,18 @@ impl Keys {
         Ok(())
     }
 
-    /// The preset shortcut never keeps a key another Librelog shortcut asks
-    /// for, as Capture's.
+    /// The preset and typed-text shortcuts never keep a key another Librelog
+    /// shortcut asks for, as Capture's.
     fn yield_preset(&mut self, backend: &impl Backend, key: Shortcut) -> Result<(), String> {
         if self.preset == Some(key) {
             backend.unregister(key)?;
             self.preset = None;
             tracing::warn!("the dictation preset shortcut gave way to another Librelog shortcut");
+        }
+        if self.typed_text == Some(key) {
+            backend.unregister(key)?;
+            self.typed_text = None;
+            tracing::warn!("the typed-text shortcut gave way to another Librelog shortcut");
         }
         Ok(())
     }
@@ -537,6 +546,9 @@ impl Keys {
         if self.capture.iter().any(|(_, held)| *held == key) {
             return Err(TAKEN_BY_CAPTURE.into());
         }
+        if self.typed_text == Some(key) {
+            return Err(TAKEN.into());
+        }
         let previous = self.preset;
         if let Some(current) = previous {
             backend.unregister(current)?;
@@ -554,6 +566,58 @@ impl Keys {
             ));
         }
         self.preset = Some(key);
+        Ok(())
+    }
+
+    /// Replaces the typed-text shortcut; `None` only removes it. Like the
+    /// preset one, it may not be any other Librelog shortcut, gives its key up
+    /// to one registered later, and keeps the current key when refused.
+    fn set_typed_text(
+        &mut self,
+        backend: &impl Backend,
+        key: Option<Shortcut>,
+    ) -> Result<(), String> {
+        let Some(key) = key else {
+            if let Some(current) = self.typed_text.take() {
+                backend.unregister(current)?;
+            }
+            return Ok(());
+        };
+        if self.typed_text == Some(key) {
+            return Ok(());
+        }
+        if self.dictation.contains(&key) {
+            return Err(TAKEN_BY_DICTATION.into());
+        }
+        if self.paste_last == Some(key) {
+            return Err(TAKEN_BY_PASTE_LAST.into());
+        }
+        if [self.annotate, self.annotate_paste, self.annotate_pen].contains(&Some(key)) {
+            return Err(TAKEN_BY_ANNOTATE.into());
+        }
+        if self.capture.iter().any(|(_, held)| *held == key) {
+            return Err(TAKEN_BY_CAPTURE.into());
+        }
+        if self.preset == Some(key) {
+            return Err(TAKEN_BY_PRESET.into());
+        }
+        let previous = self.typed_text.take();
+        if let Some(current) = previous {
+            backend.unregister(current)?;
+        }
+        if let Err(error) = backend.register(key, Action::TransformTypedText) {
+            if let Some(previous) = previous
+                && backend
+                    .register(previous, Action::TransformTypedText)
+                    .is_ok()
+            {
+                self.typed_text = Some(previous);
+            }
+            return Err(format!(
+                "Could not register the transform typed text shortcut. It may be used by another app: {error}"
+            ));
+        }
+        self.typed_text = Some(key);
         Ok(())
     }
 }
@@ -630,6 +694,11 @@ impl Backend for Global<'_> {
             Action::SwitchPreset => self.shortcuts.on_shortcut(key, |app, _, event| {
                 if event.state == ShortcutState::Pressed {
                     let _ = DictationPresetEvent { preset: None }.emit(app);
+                }
+            }),
+            Action::TransformTypedText => self.shortcuts.on_shortcut(key, |app, _, event| {
+                if event.state == ShortcutState::Released {
+                    let _ = TypedTextEvent {}.emit(app);
                 }
             }),
         };
@@ -1037,6 +1106,60 @@ pub async fn configure_dictation_preset(
         None if key.is_some() => Err(UNAVAILABLE.into()),
         None => Ok(()),
     }
+}
+
+/// Registers the shortcut that transforms the text selected in the focused
+/// app, replacing the previous one; `None` unregisters it. It needs a key
+/// with modifiers, and gives way to every other Librelog shortcut. Fires once
+/// the key is released, so the selection is read and replaced without its
+/// modifiers held.
+#[tauri::command]
+#[specta::specta]
+pub async fn configure_typed_text(
+    app: tauri::AppHandle,
+    shortcut: Option<String>,
+) -> Result<(), String> {
+    let global_available = app.try_state::<GlobalShortcut>().is_some();
+    let shortcut = shortcut.filter(|shortcut| !shortcut.trim().is_empty());
+    let key = shortcut
+        .as_deref()
+        .map(|shortcut| paste_last_key(shortcut, global_available))
+        .transpose()?;
+    let state = app.state::<GlobalState>();
+    let mut guard = state.registration.lock().await;
+    let registration = &mut *guard;
+    #[cfg(target_os = "linux")]
+    if uses_portal() {
+        if let (Some(key), Some(shortcut)) = (key, shortcut.as_deref()) {
+            label(&app, key, shortcut);
+        }
+        let result = registration
+            .keys
+            .set_typed_text(&registration.portal.held, key);
+        wanted_changed(&app);
+        return result;
+    }
+    match global(&app, &state) {
+        Some(global) => registration.keys.set_typed_text(&global, key),
+        None if key.is_some() => Err(UNAVAILABLE.into()),
+        None => Ok(()),
+    }
+}
+
+/// Checks a typed-text shortcut: a key with modifiers that none of `taken`
+/// (the other Librelog shortcuts) uses.
+#[tauri::command]
+#[specta::specta]
+pub fn validate_typed_text(
+    app: tauri::AppHandle,
+    shortcut: String,
+    taken: Vec<String>,
+) -> Result<(), String> {
+    validate_annotate_shortcut(
+        &shortcut,
+        &taken,
+        app.try_state::<GlobalShortcut>().is_some(),
+    )
 }
 
 /// Checks a dictation preset shortcut: a key with modifiers that none of
@@ -1735,5 +1858,34 @@ mod registration_tests {
             Ok(())
         );
         assert_eq!(not_the_preset("Alt+Shift+KeyK", Some("")), Ok(()));
+    }
+
+    #[test]
+    fn the_typed_text_shortcut_never_takes_another_shortcut_and_gives_its_key_up() {
+        let key = |shortcut: &str| parse_shortcut(shortcut).unwrap();
+        let os = Os::default();
+        let mut keys = Keys::default();
+        keys.add_dictation(&os, vec![(0, key("Control+Alt+Space"))])
+            .unwrap();
+        keys.set_preset(&os, Some(key("Alt+Shift+KeyL"))).unwrap();
+        for (taken, error) in [
+            ("Alt+Control+Space", TAKEN_BY_DICTATION),
+            ("Shift+Alt+KeyL", TAKEN_BY_PRESET),
+        ] {
+            assert_eq!(
+                keys.set_typed_text(&os, Some(key(taken))),
+                Err(error.into())
+            );
+        }
+        keys.set_typed_text(&os, Some(key("Alt+Shift+KeyT")))
+            .unwrap();
+        assert_eq!(
+            keys.set_preset(&os, Some(key("Alt+Shift+KeyT"))),
+            Err(TAKEN.into())
+        );
+        keys.set_paste_last(&os, Some(key("Shift+Alt+KeyT")))
+            .unwrap();
+        assert_eq!(keys.typed_text, None);
+        assert_eq!(keys.paste_last, Some(key("Alt+Shift+KeyT")));
     }
 }

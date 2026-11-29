@@ -105,6 +105,12 @@ common_event_derives! {
 }
 
 common_event_derives! {
+    /// Transform the text selected in the focused app as a dictation's text
+    /// would be: its shortcut was pressed.
+    pub struct TypedTextEvent {}
+}
+
+common_event_derives! {
     /// Switch dictation to another preset: the next one when its shortcut
     /// was pressed (`preset` is none), or the one at `preset` when it was
     /// chosen in the tray menu.

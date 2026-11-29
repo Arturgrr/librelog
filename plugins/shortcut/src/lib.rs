@@ -37,6 +37,8 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             global::validate_capture,
             global::configure_dictation_preset,
             global::validate_dictation_preset,
+            global::configure_typed_text,
+            global::validate_typed_text,
             global::status::desktop_shortcuts,
             global::status::ask_desktop_again,
             pause::shortcuts_paused,
@@ -49,6 +51,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             PasteLastAnnotationEvent,
             CaptureShortcutEvent,
             DictationPresetEvent,
+            TypedTextEvent,
             DesktopShortcutsEvent,
             ShortcutsPausedEvent
         ])

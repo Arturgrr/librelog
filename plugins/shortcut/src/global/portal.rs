@@ -16,7 +16,7 @@ use super::bindings::{Binding, Does, RELEASE_WAIT, ReleaseGate, stale};
 
 use crate::{
     AnnotateShortcutEvent, CaptureShortcutEvent, DictationPresetEvent, PasteLastAnnotationEvent,
-    PasteLastEvent, ShortcutEvent, annotate,
+    PasteLastEvent, ShortcutEvent, TypedTextEvent, annotate,
     press::{self, TapLock},
 };
 
@@ -348,7 +348,14 @@ impl Handler {
             Action::SwitchPreset if pressed => {
                 let _ = DictationPresetEvent { preset: None }.emit(app);
             }
-            Action::Capture(_) | Action::SwitchPreset | Action::Cancel | Action::AnnotatePen => {}
+            Action::TransformTypedText if !pressed => {
+                let _ = TypedTextEvent {}.emit(app);
+            }
+            Action::Capture(_)
+            | Action::SwitchPreset
+            | Action::TransformTypedText
+            | Action::Cancel
+            | Action::AnnotatePen => {}
         }
     }
 

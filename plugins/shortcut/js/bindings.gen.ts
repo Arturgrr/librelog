@@ -291,6 +291,49 @@ export const commands = {
     }
   },
   /**
+   * Registers the shortcut that transforms the text selected in the focused
+   * app, replacing the previous one; `None` unregisters it. It needs a key
+   * with modifiers, and gives way to every other Librelog shortcut. Fires once
+   * the key is released, so the selection is read and replaced without its
+   * modifiers held.
+   */
+  async configureTypedText(
+    shortcut: string | null,
+  ): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:shortcut|configure_typed_text", {
+          shortcut,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
+   * Checks a typed-text shortcut: a key with modifiers that none of `taken`
+   * (the other Librelog shortcuts) uses.
+   */
+  async validateTypedText(
+    shortcut: string,
+    taken: string[],
+  ): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:shortcut|validate_typed_text", {
+          shortcut,
+          taken,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
    * What the desktop did with the shortcuts on Wayland. `unused` elsewhere,
    * and while no shortcut is set.
    */
@@ -323,6 +366,7 @@ export const events = __makeEvents__<{
   pasteLastEvent: PasteLastEvent;
   shortcutEvent: ShortcutEvent;
   shortcutsPausedEvent: ShortcutsPausedEvent;
+  typedTextEvent: TypedTextEvent;
 }>({
   annotateShortcutEvent: "plugin:shortcut:annotate-shortcut-event",
   captureShortcutEvent: "plugin:shortcut:capture-shortcut-event",
@@ -332,6 +376,7 @@ export const events = __makeEvents__<{
   pasteLastEvent: "plugin:shortcut:paste-last-event",
   shortcutEvent: "plugin:shortcut:shortcut-event",
   shortcutsPausedEvent: "plugin:shortcut:shortcuts-paused-event",
+  typedTextEvent: "plugin:shortcut:typed-text-event",
 });
 
 /** user-defined constants **/
@@ -461,6 +506,11 @@ export type ShortcutEvent =
  * Every Librelog shortcut was paused from the tray, or resumed.
  */
 export type ShortcutsPausedEvent = { paused: boolean };
+/**
+ * Transform the text selected in the focused app as a dictation's text
+ * would be: its shortcut was pressed.
+ */
+export type TypedTextEvent = Record<string, never>;
 
 /** tauri-specta globals **/
 

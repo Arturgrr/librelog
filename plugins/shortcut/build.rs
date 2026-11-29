@@ -13,6 +13,8 @@ const COMMANDS: &[&str] = &[
     "validate_capture",
     "configure_dictation_preset",
     "validate_dictation_preset",
+    "configure_typed_text",
+    "validate_typed_text",
     "desktop_shortcuts",
     "ask_desktop_again",
     "shortcuts_paused",

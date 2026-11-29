@@ -13,6 +13,8 @@ permissions = [
   "allow-validate-capture",
   "allow-configure-dictation-preset",
   "allow-validate-dictation-preset",
+  "allow-configure-typed-text",
+  "allow-validate-typed-text",
   "allow-desktop-shortcuts",
   "allow-ask-desktop-again",
   "allow-shortcuts-paused",
