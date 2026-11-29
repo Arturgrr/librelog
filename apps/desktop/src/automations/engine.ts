@@ -360,7 +360,11 @@ async function executeConfiguredMarkdownExport(
       !others.some(
         (file) => file.path.toLowerCase() === previous.path.toLowerCase(),
       )
-        ? { path: previous.path, sha256: previous.sha256 }
+        ? {
+            path: previous.path,
+            sha256: previous.sha256,
+            notes_sha256: previous.notes_sha256 ?? null,
+          }
         : null;
     const file = await exportMarkdownFile(
       sessionId,

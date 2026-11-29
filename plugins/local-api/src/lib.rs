@@ -271,6 +271,7 @@ mod test {
                 include_action_items: bits & 8 != 0,
                 filename: format!("selection-{bits}"),
                 include_id_suffix: false,
+                separate_notes_file: false,
             };
             let result =
                 commands::write_markdown_export_with_options(&directory, &export, Some(&options));
@@ -477,6 +478,49 @@ mod test {
             assert_eq!(old.exists(), edited);
             assert!(new.exists());
         }
+    }
+
+    #[tokio::test]
+    async fn separate_notes_file_keeps_notes_beside_the_transcript() {
+        let pool = seeded_pool().await;
+        let mut export = anlg_agent_access::get_meeting_export(&pool, "meeting-1".to_string())
+            .await
+            .unwrap();
+        let options = MarkdownExportOptions {
+            filename: "{title}".to_string(),
+            include_id_suffix: false,
+            separate_notes_file: true,
+            ..Default::default()
+        };
+        let directory = tempfile::tempdir().unwrap();
+        export.meeting.title = "Planning call".to_string();
+        let transcript =
+            commands::write_markdown_export_with_options(directory.path(), &export, Some(&options))
+                .unwrap();
+        let notes = directory.path().join("Planning call.notes.md");
+
+        let transcript_markdown = std::fs::read_to_string(&transcript).unwrap();
+        let notes_markdown = std::fs::read_to_string(&notes).unwrap();
+        assert!(transcript_markdown.contains("hello world"));
+        assert!(!transcript_markdown.contains("Launch decision"));
+        assert!(notes_markdown.contains("Launch decision"));
+        assert!(!notes_markdown.contains("hello world"));
+        assert!(notes_markdown.contains("[Transcript](Planning%20call.md)"));
+
+        // A rename moves the pair, leaving no stale notes behind.
+        let mut previous = commands::markdown_export_file(&transcript).unwrap();
+        previous.notes_sha256 = Some(commands::markdown_export_file(&notes).unwrap().sha256);
+        export.meeting.title = "Launch".to_string();
+        let renamed =
+            commands::write_markdown_export_with_options(directory.path(), &export, Some(&options))
+                .unwrap();
+        commands::remove_replaced_export(
+            &previous,
+            &commands::markdown_export_file(&renamed).unwrap(),
+        );
+        assert!(!transcript.exists());
+        assert!(!notes.exists());
+        assert!(directory.path().join("Launch.notes.md").exists());
     }
 
     #[tokio::test]
