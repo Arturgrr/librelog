@@ -33,6 +33,16 @@ impl SystemClipboard<'_> {
     }
 }
 
+/// Puts `path` on the clipboard as a file, served for as long as Librelog
+/// runs or another app takes the clipboard.
+pub fn copy_file(path: &Path) -> Result<(), String> {
+    SystemClipboard::open()?
+        .clipboard()
+        .set()
+        .file_list(&[path])
+        .map_err(|e| e.to_string())
+}
+
 impl Clipboard for SystemClipboard<'_> {
     fn snapshot(&mut self) -> Snapshot {
         let clipboard = self.clipboard();

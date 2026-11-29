@@ -16,7 +16,9 @@ pub mod field;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::{focused_field, set_data_dir, x11_activate, x11_active_window, x11_session};
+pub use linux::{
+    copy_file, focused_field, set_data_dir, x11_activate, x11_active_window, x11_session,
+};
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]

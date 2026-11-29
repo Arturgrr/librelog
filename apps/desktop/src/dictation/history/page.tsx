@@ -51,6 +51,11 @@ import {
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { displayModelLabel } from "~/settings/ai/stt/shared";
+import {
+  CORE_TRANSCRIPTION_LANGUAGE_CODES,
+  getBaseLanguageDisplayName,
+} from "~/settings/general/language";
+import { SearchableSelect } from "~/settings/general/searchable-select";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { useSetSettingValue } from "~/settings/queries";
 import {
@@ -59,8 +64,9 @@ import {
   SettingSwitchRow,
 } from "~/settings/setting-row";
 import { DictationStatsStrip } from "~/settings/stats/dictation-section";
-import { useConfigValue } from "~/shared/config";
+import { useConfigValue, useConfigValues } from "~/shared/config";
 import { DestructiveConfirmationDialog } from "~/shared/ui/destructive-confirmation-dialog";
+import { getTranscriptionLanguages } from "~/stt/capabilities";
 
 const PAGE_SIZE = 50;
 
@@ -584,6 +590,7 @@ function HistoryItem({
             </dl>
           )}
           {entry.audioPath && <KeptAudio fileName={entry.audioPath} />}
+          {entry.audioPath && <CopyAudio fileName={entry.audioPath} />}
           {entry.audioPath && <TranscribeAgain entry={entry} />}
           {entry.versions.length > 0 && (
             <Versions entry={entry} formatDate={formatDate} />
@@ -624,6 +631,44 @@ function KeptAudio({ fileName }: { fileName: string }) {
       className="h-8 w-full max-w-md"
       onError={() => setUnplayable(true)}
     />
+  );
+}
+
+/** Puts the kept recording on the clipboard as a file, to paste into another app. */
+function CopyAudio({ fileName }: { fileName: string }) {
+  const copy = useMutation({
+    mutationFn: async () => {
+      const copied = await dictation.copyHistoryAudio(fileName);
+      if (copied.status === "error") throw new Error(copied.error);
+    },
+  });
+
+  return (
+    <div className="flex flex-col gap-1">
+      <Button
+        variant="outline"
+        size="sm"
+        className="self-start"
+        disabled={copy.isPending}
+        onClick={() => copy.mutate()}
+      >
+        {copy.isSuccess ? (
+          <Check className="size-3.5" aria-hidden="true" />
+        ) : (
+          <Copy className="size-3.5" aria-hidden="true" />
+        )}
+        {copy.isSuccess ? (
+          <Trans>Audio copied</Trans>
+        ) : (
+          <Trans>Copy audio</Trans>
+        )}
+      </Button>
+      {copy.isError && (
+        <p role="alert" className="text-destructive text-xs">
+          <Trans>Could not copy the audio of this dictation.</Trans>
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -676,9 +721,28 @@ function RetryFailed({
 }
 
 function TranscribeAgain({ entry }: { entry: DictationEntry }) {
-  const { t } = useLingui();
-  const { models, isLoading } = useRetranscriptionModels();
+  const { t, i18n } = useLingui();
+  const [language, setLanguage] = useState("");
+  const { models, isLoading } = useRetranscriptionModels(language || undefined);
   const retranscribe = useRetranscribe();
+  const { ai_language, spoken_languages } = useConfigValues([
+    "ai_language",
+    "spoken_languages",
+  ] as const);
+  const languages = [
+    ...new Set([
+      ...getTranscriptionLanguages(ai_language, spoken_languages),
+      ...CORE_TRANSCRIPTION_LANGUAGE_CODES,
+    ]),
+  ];
+  const languageLabelId = useId();
+  const languageOptions = [
+    { value: "", label: t`Your languages` },
+    ...languages.map((code) => ({
+      value: code,
+      label: getBaseLanguageDisplayName(code, i18n.locale),
+    })),
+  ];
   const [selected, setSelected] = useState<string | null>(null);
   const key = (model: { provider: string; model: string }) =>
     `${model.provider}:${model.model}`;
@@ -711,12 +775,28 @@ function TranscribeAgain({ entry }: { entry: DictationEntry }) {
             ))}
           </SelectContent>
         </Select>
+        <SearchableSelect
+          value={language}
+          onChange={setLanguage}
+          options={languageOptions}
+          className="h-7 w-44 max-w-full"
+          searchPlaceholder={t`Search languages`}
+          aria-labelledby={languageLabelId}
+        />
+        <span id={languageLabelId} className="sr-only">
+          <Trans>Language to transcribe in</Trans>
+        </span>
         <Button
           variant="outline"
           size="sm"
           disabled={!choice || retranscribe.isPending}
           onClick={() =>
-            choice && retranscribe.mutate({ entry, model: choice })
+            choice &&
+            retranscribe.mutate({
+              entry,
+              model: choice,
+              language: language || undefined,
+            })
           }
         >
           {retranscribe.isPending ? (
@@ -733,10 +813,17 @@ function TranscribeAgain({ entry }: { entry: DictationEntry }) {
         </p>
       ) : !isLoading && models.length === 0 ? (
         <p className="text-muted-foreground text-xs">
-          <Trans>
-            No installed or selected transcription model supports your
-            languages. Choose one in Settings, Transcription.
-          </Trans>
+          {language ? (
+            <Trans>
+              No installed or selected transcription model supports this
+              language.
+            </Trans>
+          ) : (
+            <Trans>
+              No installed or selected transcription model supports your
+              languages. Choose one in Settings, Transcription.
+            </Trans>
+          )}
         </p>
       ) : null}
     </div>

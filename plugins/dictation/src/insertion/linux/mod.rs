@@ -19,7 +19,7 @@ mod system;
 
 pub use accessible::focused_field;
 pub use remote::set_data_dir;
-pub use system::{x11_activate, x11_active_window, x11_session};
+pub use system::{copy_file, x11_activate, x11_active_window, x11_session};
 
 use route::{Chord, KeyPath, Target};
 

@@ -70,6 +70,10 @@ The indicator shows while you dictate, on the display with the pointer. Choose w
 - **Hidden** shows nothing, not even the live transcript. The start and stop sounds, if **Dictation sounds** is on, are then the only cue.
 - **Notch** (macOS) widens the notch of a MacBook with a notch, like the Dynamic Island: an orange microphone and level bars while you speak, a spinner while your audio is transcribed, then a green check mark, or a red exclamation mark if the dictation failed. On a display without a notch, such as an external display, the indicator shows at the top instead, and it switches as you move the pointer between displays.
 
+Turn on **Indicator follows the pointer** to show the indicator just below the mouse pointer instead, on whichever display it is, with the live transcript under it. It moves with the pointer while it shows, and goes above the pointer near the bottom of the screen. It never covers the menu bar, the Dock or the taskbar, and it takes the place of Top, Bottom and Notch; Hidden still hides it.
+
+At **Bottom**, **Indicator height** sets how far above the Dock, the taskbar or the bottom of the screen the indicator sits, from 0 to 400 points (24 by default).
+
 When a dictation fails, the indicator turns red and says why beside it for 3 seconds, in a few words: **Couldn't start recording**, **Couldn't transcribe**, **Couldn't edit the selection**, **Nothing to rewrite**, **Couldn't process the text** or **Couldn't type the text**. It never shows your provider's error message; the full message is in the notice in the app and in **Settings → Dictation**.
 
 If the indicator can't be shown, the dictation still goes ahead without it.
@@ -378,7 +382,9 @@ On Wayland, Librelog runs its windows through XWayland, so the dictation indicat
 
 Choose how long dictations are kept: 1 day, 7 days (the default), 30 days or forever. Older dictations and their audio are deleted when Librelog starts, when you change this, and every hour. **Off** stops saving new dictations; dictations already saved stay until you delete them or choose **Clear all**.
 
-Turn on **Keep dictation audio** to also save each dictation's recording, so you can choose **Transcribe again** with the selected transcription model or an on-device model installed on this computer. The text it replaces is kept as one of up to five earlier versions, and **Restore** switches back to it. Audio is deleted with its dictation. Turning the switch off stops saving audio; audio already saved stays until its dictation is deleted or expires. Expand a dictation with kept audio to play it right there.
+Turn on **Keep dictation audio** to also save each dictation's recording, so you can choose **Transcribe again** with the selected transcription model or an on-device model installed on this computer. The text it replaces is kept as one of up to five earlier versions, and **Restore** switches back to it. Audio is deleted with its dictation. Turning the switch off stops saving audio; audio already saved stays until its dictation is deleted or expires. Expand a dictation with kept audio to play it right there, or choose **Copy audio** to put its recording on the clipboard as a WAV file, to paste into a chat, an email or a folder. On Linux, apps that paste files from a `text/uri-list`, such as browsers, chat apps and Dolphin, take it; GNOME Files may not.
+
+**Transcribe again** uses your languages unless you pick another one beside it for that run, for a dictation you made in the wrong language: the models offered are those that take the language you pick, and the dictation is then marked with it.
 
 Tick a dictation's checkbox to select it; Shift-click another checkbox to select every dictation between them, and Command-click (Control-click on Windows and Linux) a dictation to add or remove it. With dictations selected, **Copy** puts their text on the clipboard, oldest first with a blank line between each, and **Delete** removes them. Deleting one or several dictations asks first, and says when their kept audio is deleted too.
 

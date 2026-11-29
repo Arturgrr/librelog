@@ -26,6 +26,7 @@ Default permissions for the plugin
 - `allow-running-apps`
 - `allow-keep-history-audio`
 - `allow-history-audio-path`
+- `allow-copy-history-audio`
 - `allow-delete-history-audio`
 - `allow-prune-history-audio`
 - `allow-request-media-control`
@@ -131,6 +132,32 @@ Enables the check_insertion command without any pre-configured scope.
 <td>
 
 Denies the check_insertion command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-copy-history-audio`
+
+</td>
+<td>
+
+Enables the copy_history_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-copy-history-audio`
+
+</td>
+<td>
+
+Denies the copy_history_audio command without any pre-configured scope.
 
 </td>
 </tr>

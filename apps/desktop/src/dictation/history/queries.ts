@@ -85,15 +85,17 @@ const LOCAL_PROVIDERS: Partial<Record<SttModelType, string>> = {
 /**
  * The models a kept recording can be transcribed with: the selected one,
  * and the on-device models installed here, when they take the languages
- * dictation transcribes.
+ * dictation transcribes, or `language` when one is chosen for this run.
  */
-export function useRetranscriptionModels() {
+export function useRetranscriptionModels(language?: string) {
   const { conn } = useSTTConnection();
   const { ai_language, spoken_languages } = useConfigValues([
     "ai_language",
     "spoken_languages",
   ] as const);
-  const languages = getTranscriptionLanguages(ai_language, spoken_languages);
+  const languages = language
+    ? [language]
+    : getTranscriptionLanguages(ai_language, spoken_languages);
   const currentPlatform = platform();
   const currentArch = arch();
   const onDevice = Object.values(LOCAL_PROVIDERS).some((provider) =>
@@ -202,7 +204,10 @@ async function startLocalServerFor({
   return started.data;
 }
 
-/** Transcribes an entry's kept audio again with `model`, through the batch path dictation uses. */
+/**
+ * Transcribes an entry's kept audio again with `model`, through the batch
+ * path dictation uses, in `language` when one is chosen for this run.
+ */
 export function useRetranscribe() {
   const sessionId = useRef(`dictation-history-${crypto.randomUUID()}`).current;
   const runBatch = useRunBatch(sessionId);
@@ -212,9 +217,11 @@ export function useRetranscribe() {
     mutationFn: async ({
       entry,
       model,
+      language,
     }: {
       entry: DictationEntry;
       model: RetranscriptionModel;
+      language?: string;
     }) => {
       if (!entry.audioPath) throw new Error(t`This dictation has no audio.`);
       const path = await dictation.historyAudioPath(entry.audioPath);
@@ -231,6 +238,7 @@ export function useRetranscribe() {
         deferAudioFinalization: true,
         notifyOnCompletion: false,
         numSpeakers: 1,
+        languages: language ? [language] : undefined,
         keywords: await rankStoredDictationKeywords("speech"),
         handlePersist: (words) => {
           text = wordsToText(words);
@@ -246,7 +254,7 @@ export function useRetranscribe() {
         text,
         provider: used.provider,
         model: used.model,
-        language: entry.language,
+        language: language ?? entry.language,
       });
       return text;
     },

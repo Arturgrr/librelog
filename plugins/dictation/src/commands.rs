@@ -443,6 +443,34 @@ pub(crate) async fn history_audio_path<R: tauri::Runtime>(
         .map_err(|error| error.to_string())
 }
 
+/// Puts the kept recording `file_name` on the clipboard as a file, for pasting
+/// into a chat, a mail or a file manager.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn copy_history_audio<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    file_name: String,
+) -> Result<(), String> {
+    let directory = crate::history::directory(&app).map_err(|error| error.to_string())?;
+    let path =
+        crate::history::resolve(&directory, &file_name).map_err(|error| error.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || copy_file(&path))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+#[cfg(target_os = "linux")]
+fn copy_file(path: &std::path::Path) -> Result<(), String> {
+    crate::insertion::copy_file(path)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn copy_file(path: &std::path::Path) -> Result<(), String> {
+    arboard::Clipboard::new()
+        .and_then(|mut clipboard| clipboard.set().file_list(&[path]))
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn delete_history_audio<R: tauri::Runtime>(

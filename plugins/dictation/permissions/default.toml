@@ -23,6 +23,7 @@ permissions = [
   "allow-running-apps",
   "allow-keep-history-audio",
   "allow-history-audio-path",
+  "allow-copy-history-audio",
   "allow-delete-history-audio",
   "allow-prune-history-audio",
   "allow-request-media-control",

@@ -21,6 +21,7 @@ const COMMANDS: &[&str] = &[
     "running_apps",
     "keep_history_audio",
     "history_audio_path",
+    "copy_history_audio",
     "delete_history_audio",
     "prune_history_audio",
     "request_media_control",
