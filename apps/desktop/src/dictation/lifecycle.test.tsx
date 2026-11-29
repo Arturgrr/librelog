@@ -120,6 +120,8 @@ vi.mock("@anlg/plugin-dictation", () => ({
     discardRecording: mocks.discardRecording,
     skipLongPauses: async () => ({ status: "ok", data: null }),
     dropDictationGhostText: async (text: string) => text,
+    stripDictationStopPhrase: async (text: string) =>
+      text.replace(/\s*stop dictation\.?$/iu, ""),
     insertText: mocks.insertText,
     // What a fitted insertion typed, as heard; `insertText` decides how it went.
     insertDictation: async (
@@ -1343,6 +1345,63 @@ describe("dictation access and lifecycle", () => {
         "ai_language",
       ])
         delete mocks.settings[key];
+      mocks.settings.dictation_shortcut_modes = [];
+    }
+  });
+
+  it("ends a dictation without processing on its stop phrase without typing the phrase", async () => {
+    Object.assign(mocks.settings, {
+      dictation_raw_shortcut: "Control+Alt+KeyR",
+      dictation_shortcut_modes: ["tap"],
+      dictation_stop_phrase: true,
+      dictation_stop_phrase_text: "",
+      ai_language: "en",
+    });
+    mocks.connection = {
+      provider: "deepgram",
+      model: "nova-3",
+      apiKey: "key",
+      baseUrl: "https://api.deepgram.com",
+    };
+    mocks.stopRecording.mockImplementation(async () => {
+      endCapture();
+      return {
+        status: "ok",
+        data: {
+          filePath: "/tmp/dictation.wav",
+          durationMs: 1_000,
+          transcript: "We ship Friday. Stop dictation.",
+        },
+      };
+    });
+    try {
+      render(<DictationLifecycle />);
+      await waitFor(() =>
+        expect(useDictationStatus.getState().ready).toBe(true),
+      );
+      await act(async () => {
+        mocks.listener?.({ payload: { type: "pressed", source: 1 } });
+      });
+      await waitFor(() =>
+        expect(useDictationStatus.getState().phase).toBe("recording"),
+      );
+      await act(async () => {
+        mocks.startSystemRecording.mock.lastCall?.[3].onmessage({
+          type: "stopPhrase",
+        });
+      });
+      await waitFor(() =>
+        expect(mocks.insertText).toHaveBeenCalledWith("We ship Friday."),
+      );
+      expect(mocks.prepareDictationRefinement).not.toHaveBeenCalled();
+    } finally {
+      for (const key of [
+        "dictation_stop_phrase",
+        "dictation_stop_phrase_text",
+        "ai_language",
+      ])
+        delete mocks.settings[key];
+      mocks.settings.dictation_raw_shortcut = "";
       mocks.settings.dictation_shortcut_modes = [];
     }
   });

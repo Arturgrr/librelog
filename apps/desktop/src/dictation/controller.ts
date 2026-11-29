@@ -96,6 +96,12 @@ export class DictationController<Context, Request = never> {
         context: Context,
         signal: AbortSignal,
       ) => Promise<{ text: string; edit: boolean }>;
+      /**
+       * What a raw job types instead of `refine`'s text: the transcript as
+       * heard, without the stop phrase that ended it. Without it, the
+       * transcript as it is.
+       */
+      asHeard?: (text: string, context: Context) => Promise<string>;
       /** Resolves what was typed, when that differs from `text`. */
       insert: (
         text: string,
@@ -296,6 +302,13 @@ export class DictationController<Context, Request = never> {
     this.queue = this.queue.then(() => this.process(job));
   }
 
+  private async asHeard(text: string, job: Job<Context>) {
+    if (!job.raw || !this.dependencies.asHeard) return text;
+    const heard = (await this.dependencies.asHeard(text, job.context)).trim();
+    if (!heard) throw new NothingHeard();
+    return heard;
+  }
+
   private async process(job: Job<Context>) {
     const { signal } = job.abort;
     let audioPath: string | null = null;
@@ -325,7 +338,7 @@ export class DictationController<Context, Request = never> {
       const refined =
         this.dependencies.refine && !job.raw
           ? await this.dependencies.refine(transcript.text, job.context, signal)
-          : { text: transcript.text, edit: false };
+          : { text: await this.asHeard(transcript.text, job), edit: false };
       finalText = refined.text;
       signal.throwIfAborted();
       // Pasting while a capture is held would type through its shortcut keys

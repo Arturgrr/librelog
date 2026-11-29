@@ -892,6 +892,10 @@ function ActiveDictation() {
           throw error;
         }
       },
+      asHeard: async (text, context) =>
+        context.ending.phrase
+          ? dictation.stripDictationStopPhrase(text, context.ending.phrase)
+          : text,
       insert: async (text, { context, edit }) => {
         lastCopied = context.copyOnly;
         if (context.print) return text;

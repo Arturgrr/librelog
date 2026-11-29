@@ -32,6 +32,7 @@ Default permissions for the plugin
 - `allow-fit-dictation-text`
 - `allow-join-dictation-transcript`
 - `allow-drop-dictation-ghost-text`
+- `allow-strip-dictation-stop-phrase`
 - `allow-prepare-dictation-refinement`
 - `allow-resolve-dictation-refinement`
 - `allow-dictation-output-wants-clipboard`
@@ -1065,6 +1066,32 @@ Enables the stop_recording command without any pre-configured scope.
 <td>
 
 Denies the stop_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-strip-dictation-stop-phrase`
+
+</td>
+<td>
+
+Enables the strip_dictation_stop_phrase command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-strip-dictation-stop-phrase`
+
+</td>
+<td>
+
+Denies the strip_dictation_stop_phrase command without any pre-configured scope.
 
 </td>
 </tr>

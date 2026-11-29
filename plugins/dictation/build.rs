@@ -27,6 +27,7 @@ const COMMANDS: &[&str] = &[
     "fit_dictation_text",
     "join_dictation_transcript",
     "drop_dictation_ghost_text",
+    "strip_dictation_stop_phrase",
     "prepare_dictation_refinement",
     "resolve_dictation_refinement",
     "dictation_output_wants_clipboard",

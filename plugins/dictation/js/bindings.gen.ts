@@ -287,6 +287,13 @@ async dropDictationGhostText(text: string, speech: Speech) : Promise<string> {
     return await TAURI_INVOKE("plugin:dictation|drop_dictation_ghost_text", { text, speech });
 },
 /**
+ * `text` without the stop phrase that ended its dictation: a raw dictation, which skips
+ * refinement, still never types it.
+ */
+async stripDictationStopPhrase(text: string, phrase: StopPhrase) : Promise<string> {
+    return await TAURI_INVOKE("plugin:dictation|strip_dictation_stop_phrase", { text, phrase });
+},
+/**
  * Whether the dictation needs a model call (cleanup or voice edit) and what it says. A `done`
  * plan already holds what to type.
  */

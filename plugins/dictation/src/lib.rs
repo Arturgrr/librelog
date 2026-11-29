@@ -65,6 +65,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::fit_dictation_text,
             commands::join_dictation_transcript,
             commands::drop_dictation_ghost_text,
+            commands::strip_dictation_stop_phrase,
             commands::prepare_dictation_refinement,
             commands::resolve_dictation_refinement,
             commands::dictation_output_wants_clipboard,

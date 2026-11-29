@@ -482,6 +482,17 @@ pub(crate) async fn drop_dictation_ghost_text(
     anlg_dictation_core::credits::drop_ghost_text(&text, speech == crate::speech::Speech::Detected)
 }
 
+/// `text` without the stop phrase that ended its dictation: a raw dictation, which skips
+/// refinement, still never types it.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn strip_dictation_stop_phrase(
+    text: String,
+    phrase: anlg_dictation_core::StopPhrase,
+) -> String {
+    phrase.strip(text.trim())
+}
+
 /// Whether the dictation needs a model call (cleanup or voice edit) and what it says. A `done`
 /// plan already holds what to type.
 #[tauri::command]
