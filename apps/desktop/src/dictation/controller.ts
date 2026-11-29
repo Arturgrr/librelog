@@ -67,6 +67,7 @@ export class DictationController<Context> {
       transcribe: (
         recording: Recording,
         signal: AbortSignal,
+        context: Context,
       ) => Promise<Transcript>;
       /**
        * What to type for a transcript, and whether it rewrites the selection
@@ -273,7 +274,7 @@ export class DictationController<Context> {
       if (recorded.speech !== "none") {
         const made =
           recorded.transcript ??
-          (await this.dependencies.transcribe(recorded, signal));
+          (await this.dependencies.transcribe(recorded, signal, job.context));
         transcript = { ...made, text: made.text.trim() };
         signal.throwIfAborted();
       }

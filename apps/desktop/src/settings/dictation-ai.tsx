@@ -26,6 +26,8 @@ export function DictationAiSettings() {
   const setVoicePrompt = useSetSettingValue("dictation_voice_prompt");
   const context = useConfigValue("dictation_context");
   const setContext = useSetSettingValue("dictation_context");
+  const screenVocabulary = useConfigValue("dictation_screen_vocabulary");
+  const setScreenVocabulary = useSetSettingValue("dictation_screen_vocabulary");
   const learning = useConfigValue("dictation_learning");
   const setLearning = useSetSettingValue("dictation_learning");
   const model = useLanguageModel();
@@ -93,6 +95,21 @@ export function DictationAiSettings() {
         }
         checked={context}
         onChange={setContext}
+      />
+      <SettingSwitchRow
+        title={<Trans>Hear the names on screen</Trans>}
+        description={
+          <Trans>
+            Reads the window you dictate into, under the same rules as above,
+            and gives up to 24 of its names and technical terms to your
+            transcription model as vocabulary for that dictation only. With a
+            cloud provider they are sent along with your audio. Nothing read is
+            kept. Dictations with names on screen are transcribed from the whole
+            recording when you finish, which can take a moment longer.
+          </Trans>
+        }
+        checked={screenVocabulary}
+        onChange={setScreenVocabulary}
       />
       <SettingSwitchRow
         title={<Trans>Learn from your corrections</Trans>}

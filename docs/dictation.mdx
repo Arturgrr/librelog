@@ -172,6 +172,31 @@ With two presets or more, turn on **Switch with keyboard layout** and link each 
 - On Windows the layout is the one of the window you type in; focusing a Librelog window is not a change.
 - On Linux it works on X11 sessions and on KDE Plasma under Wayland. Other Wayland desktops, such as GNOME, do not tell apps which layout is in use, so Settings says it is unavailable there.
 
+## Modes for apps and websites
+
+A mode changes how dictation is processed in the apps and websites it lists, such as casual messages in Slack, formal email in Gmail and no cleanup in your terminal. Add modes under **Modes for apps and websites** in **Settings → Dictation**. Each mode has:
+
+- **Apps**: app names, bundle IDs on macOS, or executables on Windows and Linux, one per line. **Add an open or recent app** lists the apps with a window open now and the ones you dictated into lately.
+- **Websites**: domains, one per line. A domain covers its subdomains, so `google.com` also covers `docs.google.com`. You can paste a whole address.
+- **Clean up with AI**, **Cleanup instructions**, **Writing style** and **Rewrite by voice**. Anything left as **As in your settings**, and empty instructions, keep what you chose for dictation.
+- **Language and speech model**: one of your [dictation presets](#dictation-presets), or the ones in use.
+
+When you start a dictation, Librelog picks the mode: a website a mode lists wins over an app, a more specific domain (`mail.google.com`) wins over a shorter one (`google.com`), and among equals the first mode in the list wins. With no mode for the app or website, or no modes at all, your own settings apply as before.
+
+To tell the website, Librelog reads the address of the page in front, only while a mode lists a website: through accessibility (`AXURL`) on macOS, UI Automation on Windows and AT-SPI on Linux. The address is read on your computer, used only to pick the mode, and never kept, logged or sent. It is never read from Tor Browser, Mullvad Browser or a window whose title says it is private; on macOS a private window in Safari or Chrome can't be told by accessibility, so a website mode can still apply there. A browser that doesn't expose its address, or doesn't answer within 300 ms, gets the mode of the app instead.
+
+### A speech model for each mode
+
+A mode with a language and speech model switches to that preset when you start dictating in its app or website, before recording starts, so that dictation is transcribed with it. A local model that isn't loaded loads while you speak, and the transcription waits for it. When you then dictate where no mode sets a model, Librelog switches back to the model you had before the mode switched it. If you choose another model yourself in the meantime, Librelog keeps yours.
+
+The switch happens only between dictations: while an earlier dictation is still being transcribed, or a meeting records, the new one uses the model in use. Because the model is chosen when you start, nothing watches which app is in front between dictations. Like any preset, the model is also the one meetings use.
+
+## Hear the names on screen
+
+Turn on **Hear the names on screen** in **Settings → Dictation** to have speech-to-text hear the names and technical terms in the window you dictate into, such as `PostHog`, `Qwen3` or a colleague's name. It is off by default. As each dictation starts, Librelog reads the window once, with the same limits and rules as **Use what's on screen**: never a password field, a password manager, a private window, an app or website you excluded, or a browser whose window can't be told to be private. It keeps up to 24 terms, the ones that look like names: inner capitals, letters with digits, handles, and capitalized words that aren't ordinary words, but not ids, hashes, times or measurements. They join your Dictionary as vocabulary for that one dictation, after your own terms, and are never kept.
+
+Local Whisper and Qwen3-ASR models read them as a prompt, and cloud providers that take keywords receive them with your audio. Because a live connection only hears the terms it opened with, a dictation with names on screen is transcribed from the whole recording when you finish, which can take a moment longer. Reading the window works on macOS and Linux; on Windows nothing is read, so the setting has no effect there. AI cleanup sees the window's text only with **Use what's on screen**.
+
 ## While dictating
 
 Choose what happens to other audio while you record a dictation in **Settings → Dictation → While dictating**:

@@ -30,6 +30,13 @@ import {
   recordUsedTerms,
   watchCorrection,
 } from "./learning";
+import {
+  MAX_SCREEN_TERMS,
+  modeRules,
+  useDictationModes,
+  withMode,
+} from "./modes";
+import { switchModelForDictation } from "./preset-switch";
 import { useActiveDictationPreset } from "./presets";
 import {
   refineTranscript,
@@ -69,6 +76,10 @@ type Returning = {
 // waits for it, so the cue is heard, unless the last dictation left other
 // audio quiet: it then stays quiet throughout.
 const START_CUE_MS = 350;
+
+// How long a dictation waits for the speech model its mode switched to: a
+// large on-device model can take this long to load the first time.
+const MODEL_SWITCH_MS = 90_000;
 
 export function waitForDictationCleanup() {
   return lifecycle;
@@ -232,6 +243,9 @@ function ActiveDictation() {
   const voiceEdit = useConfigValue("dictation_voice_edit");
   const context = useConfigValue("dictation_context");
   const exclusions = useConfigValue("dictation_context_exclusions");
+  const screenVocabulary = useConfigValue("dictation_screen_vocabulary");
+  const modes = useDictationModes();
+  const modeRestore = useConfigValue("dictation_mode_restore");
   const model = useLanguageModel();
   const cleanupModel = useDictationCleanupModel();
   const preferences = useCleanupPreferences();
@@ -273,6 +287,9 @@ function ActiveDictation() {
     spoken,
     context,
     exclusions,
+    screenVocabulary,
+    modes,
+    modeRestore,
     model,
     cleanupModel,
     preferences,
@@ -304,6 +321,9 @@ function ActiveDictation() {
     spoken,
     context,
     exclusions,
+    screenVocabulary,
+    modes,
+    modeRestore,
     model,
     cleanupModel,
     preferences,
@@ -325,13 +345,33 @@ function ActiveDictation() {
     // The last dictation's wait to see how it was corrected; a newer one,
     // which may land in the same field, replaces it.
     let correction = new AbortController();
-    const keywords = () => {
+    const keywords = (screen?: string[]) => {
       const { dictionary, replacements, learning, weights } = current.current;
       return rankDictationKeywords({
         dictionary: dictionary || [],
         replacements: replacements || [],
         weights: (learning && weights) || null,
+        screen,
       });
+    };
+    // A model a mode switched to at the press transcribes its dictation once
+    // the selection has reached the connection and the model has loaded.
+    const connectedTo = async (
+      speech: { provider: string; model: string },
+      signal: AbortSignal,
+    ) => {
+      const deadline = Date.now() + MODEL_SWITCH_MS;
+      for (;;) {
+        const { conn } = current.current;
+        if (conn?.provider === speech.provider && conn.model === speech.model)
+          return;
+        signal.throwIfAborted();
+        if (Date.now() > deadline)
+          throw new Error(
+            t`The speech model for this app could not be loaded. Choose it in Settings > Transcription to see why.`,
+          );
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
     };
     let presentation: Promise<void> = Promise.resolve();
     let status = { phase: "idle", capturing: false, pending: 0 };
@@ -345,6 +385,7 @@ function ActiveDictation() {
         model: string;
         language: string | null;
       } | null;
+      screenTerms: Promise<string[]>;
     } | null = null;
     let hudShown = false;
     // When the last stop sound played; null while one is still to play.
@@ -418,6 +459,15 @@ function ActiveDictation() {
         const pressedAtMs = Date.now();
         // First, while the app being dictated into is still in front.
         const app = frontmostApp().catch(() => null);
+        const { modes, modeRestore } = current.current;
+        const rules = modeRules(modes);
+        // The mode the app or website in front chooses; none keeps yours.
+        const mode = rules.length
+          ? dictation
+              .readDictationMode(rules)
+              .then((id) => modes.find((mode) => mode.id === id) ?? null)
+              .catch(() => null)
+          : Promise.resolve(null);
         const copyOnly = current.current.outputMode === "copy";
         // The app in front now and as the recording ends.
         const returning: Returning | null =
@@ -430,27 +480,33 @@ function ActiveDictation() {
           voiceEdit,
           spoken,
           context,
+          screenVocabulary,
           exclusions,
           preferences,
         } = current.current;
-        const options: RefineOptions = {
-          cleanup,
-          voiceEdit,
-          context,
-          replacements: current.current.replacements || [],
-          vocabulary: current.current.vocabulary,
-          spoken,
-          ...preferences,
-        };
+        const options: Promise<RefineOptions> = mode.then((mode) =>
+          withMode(
+            {
+              cleanup,
+              voiceEdit,
+              context,
+              replacements: current.current.replacements || [],
+              vocabulary: current.current.vocabulary,
+              spoken,
+              ...preferences,
+            },
+            mode,
+          ),
+        );
         const operationId = crypto.randomUUID();
         // What the field held before dictating, read natively only for the
         // options that need it and only where its privacy allows.
         const read =
-          learning || voiceEdit || context
+          learning || voiceEdit || context || screenVocabulary
             ? dictation
                 .readDictationField({
                   operationId,
-                  context,
+                  context: context || screenVocabulary,
                   selection: voiceEdit,
                   exclusions,
                 })
@@ -459,6 +515,12 @@ function ActiveDictation() {
         const field = learning
           ? read.then((read) => read?.text ?? null)
           : Promise.resolve(null);
+        // Heard by speech-to-text for this dictation only, never kept.
+        const screenTerms = screenVocabulary
+          ? read.then(
+              (read) => read?.context?.terms.slice(0, MAX_SCREEN_TERMS) ?? [],
+            )
+          : Promise.resolve([]);
         const {
           microphone,
           avoidBluetooth,
@@ -484,12 +546,27 @@ function ActiveDictation() {
         const started = cue("start");
         // Copied text needs no field to go into.
         if (!copyOnly) unwrap(await dictation.checkInsertion());
+        // Chosen now, before anything records, so this dictation is the
+        // first one the mode's model transcribes. The connection still names
+        // the model in use until the switch reaches it, so it previews
+        // nothing.
+        const speech =
+          modes.some((mode) => mode.presetId) || modeRestore
+            ? await mode
+                .then(switchModelForDictation)
+                .catch((error: unknown) => {
+                  console.error("[dictation] mode model", error);
+                  return null;
+                })
+            : null;
+        signal.throwIfAborted();
         // A self-hosted server may take one live connection at a time: a
         // second one would cut off the meeting's transcript, or contend with
         // an earlier dictation still finishing or transcribing there. This
         // dictation is then transcribed when its turn comes.
         const preview =
           conn &&
+          !speech &&
           !(
             isLocalServer(conn.baseUrl) &&
             (status.pending > 0 || (await meeting))
@@ -541,7 +618,7 @@ function ActiveDictation() {
         // Loads while it records, so the stop transcribes at once. Taken once
         // nothing but the microphone can still fail the start.
         releaseModel();
-        releaseModel = holdLocalModelUntilReleased(conn);
+        releaseModel = holdLocalModelUntilReleased(speech ?? conn);
         const capture = {
           stopped: false,
           returning,
@@ -552,6 +629,7 @@ function ActiveDictation() {
               model: conn.model,
               language: (languages || []).join(",") || null,
             },
+          screenTerms,
         };
         live = capture;
         try {
@@ -618,6 +696,8 @@ function ActiveDictation() {
           exclusions,
           copyOnly,
           returning,
+          speech,
+          screenTerms,
         };
       },
       stop: async () => {
@@ -635,12 +715,17 @@ function ActiveDictation() {
           toast.warning(
             t`The microphone stopped. Transcribing what was recorded.`,
           );
+        // A live connection hears only the terms it opened with, before the
+        // window was read, so the window's names need the whole recording.
+        const onScreen = capture
+          ? (await capture.screenTerms).length > 0
+          : false;
         return {
           filePath: recorded.filePath,
           durationMs: recorded.durationMs,
           speech: recorded.speech,
           transcript:
-            recorded.transcript != null && capture?.preview
+            recorded.transcript != null && capture?.preview && !onScreen
               ? {
                   text: await dictation.dropDictationGhostText(
                     recorded.transcript,
@@ -658,7 +743,12 @@ function ActiveDictation() {
         live = null;
         unwrap(await dictation.cancelRecording(id));
       },
-      transcribe: async ({ filePath, speech = "unconfirmed" }, signal) => {
+      transcribe: async (
+        { filePath, speech = "unconfirmed" },
+        signal,
+        context,
+      ) => {
+        if (context.speech) await connectedTo(context.speech, signal);
         let text = "";
         // Shorter to send, and no long silence for the model to fill in.
         const shortened = await dictation
@@ -674,7 +764,7 @@ function ActiveDictation() {
             deferAudioFinalization: true,
             notifyOnCompletion: false,
             numSpeakers: 1,
-            keywords: await keywords(),
+            keywords: await keywords(await context.screenTerms),
             languages: current.current.preset
               ? [current.current.preset.language]
               : undefined,
@@ -708,7 +798,7 @@ function ActiveDictation() {
             operationId: context.operationId,
             text,
             terms: await keywords(),
-            options: context.options,
+            options: await context.options,
             field: await context.read,
             models: {
               cleanup: current.current.cleanupModel,

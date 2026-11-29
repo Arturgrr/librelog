@@ -37,23 +37,26 @@ export const readDictationField: ReadField = async () => {
 
 /**
  * The terms speech-to-text should hear for one dictation, highest first:
- * the Dictionary, replacement targets and, with learning on, their weights.
+ * the Dictionary, replacement targets and, with learning on, their weights,
+ * then `screen`, the names this dictation's window showed.
  */
 export async function rankDictationKeywords({
   dictionary,
   replacements,
   weights,
+  screen = [],
 }: {
   dictionary: string[];
   replacements: Replacement[];
   weights: string | null;
+  screen?: string[];
 }): Promise<string[]> {
   try {
     return await dictation.rankDictationTerms({
       nowMs: Date.now(),
       dictionary,
       replacements,
-      contextTerms: [],
+      contextTerms: screen,
       weights,
       limit: null,
     });

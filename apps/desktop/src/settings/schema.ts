@@ -259,6 +259,29 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "context"],
     default: false as boolean,
   },
+  // Names and terms from the window being dictated into, read under the same
+  // rules as `dictation_context`, as speech-to-text vocabulary for that
+  // dictation only.
+  dictation_screen_vocabulary: {
+    type: "boolean",
+    path: ["dictation", "screen_vocabulary"],
+    default: false as boolean,
+  },
+  // JSON `DictationMode[]` (see `~/dictation/modes`): processing chosen by
+  // the app or website in focus. Empty keeps every dictation on the settings
+  // above.
+  dictation_modes: {
+    type: "string",
+    path: ["dictation", "modes"],
+    default: "[]" as string,
+  },
+  // JSON `ModeRestore`: the speech model to go back to once a dictation is
+  // in an app without a mode, after a mode switched it.
+  dictation_mode_restore: {
+    type: "string",
+    path: ["dictation", "mode_restore"],
+    default: "" as string,
+  },
   // JSON `{ apps: string[], websites: string[] }` kept out of context; see
   // `useConfigValue`, which reads an unreadable value as null.
   dictation_context_exclusions: {

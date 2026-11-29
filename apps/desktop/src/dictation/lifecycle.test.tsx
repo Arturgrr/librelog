@@ -685,6 +685,47 @@ describe("dictation access and lifecycle", () => {
     expect(mocks.discardRecording).toHaveBeenCalledWith("/tmp/dictation.wav");
   });
 
+  it("transcribes the whole recording with the names on screen instead of the live transcript, which never heard them", async () => {
+    mocks.settings.dictation_screen_vocabulary = true;
+    mocks.connection = {
+      provider: "wisprflow",
+      model: "flow",
+      apiKey: "test",
+      baseUrl: "https://platform-api.wisprflow.ai",
+    };
+    mocks.readDictationField.mockResolvedValue({
+      text: null,
+      selection: null,
+      fingerprint: null,
+      context: {
+        operationId: "op",
+        capturedAtMs: 0,
+        before: null,
+        screen: "PostHog",
+        terms: ["PostHog", "Qwen3"],
+      },
+    });
+    mocks.rankDictationTerms.mockImplementation(
+      async ({ contextTerms }: { contextTerms: string[] }) => contextTerms,
+    );
+    mocks.stopRecording.mockResolvedValue({
+      status: "ok",
+      data: { filePath: "/tmp/dictation.wav", transcript: "Post hog live." },
+    });
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await shortcut("pressed");
+    expect(mocks.readDictationField).toHaveBeenCalledWith(
+      expect.objectContaining({ context: true }),
+    );
+    await shortcut("released");
+    await waitFor(() => expect(mocks.insertText).toHaveBeenCalledWith("Hello"));
+    expect(mocks.runBatch).toHaveBeenCalledWith(
+      "/tmp/dictation.wav",
+      expect.objectContaining({ keywords: ["PostHog", "Qwen3"] }),
+    );
+  });
+
   it("aborts and removes shortcuts when dictation is disabled during recording", async () => {
     const view = render(<DictationLifecycle />);
     await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
