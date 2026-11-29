@@ -185,6 +185,7 @@ export function NotificationSettingsView() {
       <form.Field name="notification_disabled">
         {(field) => (
           <SettingSwitchRow
+            id="disable-notifications"
             title={<Trans>Disable all notifications</Trans>}
             description={
               <Trans>
@@ -209,6 +210,7 @@ export function NotificationSettingsView() {
             <form.Field name="notification_summary_complete">
               {(field) => (
                 <SettingSwitchRow
+                  id="summary-notification"
                   title={<Trans>Summary complete</Trans>}
                   description={<Trans>Show when a summary is ready.</Trans>}
                   checked={field.state.value}
@@ -239,6 +241,7 @@ export function NotificationSettingsView() {
               {(field) => (
                 <div className="flex flex-col gap-4">
                   <SettingSwitchRow
+                    id="completion-sound"
                     title={<Trans>Completion sound</Trans>}
                     description={
                       <Trans>
@@ -345,6 +348,7 @@ export function NotificationSettingsView() {
                 {(field) => (
                   <div className="flex flex-col gap-4">
                     <SettingSwitchRow
+                      id="microphone-detection"
                       title={<Trans>Microphone detection</Trans>}
                       description={
                         <Trans>Detect meetings from microphone activity.</Trans>
@@ -583,6 +587,7 @@ export function NotificationSettingsView() {
                     <form.Field name="respect_dnd">
                       {(field) => (
                         <SettingSwitchRow
+                          id="do-not-disturb"
                           title={<Trans>Respect Do-Not-Disturb mode</Trans>}
                           description={
                             <Trans>

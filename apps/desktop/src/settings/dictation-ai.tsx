@@ -36,6 +36,7 @@ export function DictationAiSettings() {
   return (
     <div className="flex flex-col gap-6">
       <SettingSwitchRow
+        id="clean-up-with-ai"
         title={<Trans>Clean up with AI</Trans>}
         description={
           <Trans>
@@ -49,6 +50,7 @@ export function DictationAiSettings() {
       />
       {cleanup && <DictationCleanupSettings />}
       <SettingSwitchRow
+        id="rewrite-by-voice"
         title={<Trans>Rewrite by voice</Trans>}
         description={
           <Trans>
@@ -64,6 +66,7 @@ export function DictationAiSettings() {
       />
       {voicePrompt && <VoicePromptPhrase />}
       <SettingSwitchRow
+        id="edit-selection-by-voice"
         title={<Trans>Edit selected text by voice</Trans>}
         description={
           platform() === "windows" ? (
@@ -84,6 +87,7 @@ export function DictationAiSettings() {
         onChange={setVoiceEdit}
       />
       <SettingSwitchRow
+        id="use-screen"
         title={<Trans>Use what's on screen</Trans>}
         description={
           <Trans>
@@ -112,6 +116,7 @@ export function DictationAiSettings() {
         onChange={setScreenVocabulary}
       />
       <SettingSwitchRow
+        id="learn-from-corrections"
         title={<Trans>Learn from your corrections</Trans>}
         description={
           <Trans>

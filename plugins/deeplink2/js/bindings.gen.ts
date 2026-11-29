@@ -21,6 +21,17 @@ async stopCallbackServer() : Promise<Result<null, string>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The settings link that opened or reached the app, once.
+ */
+async takePendingSettingsLink() : Promise<Result<SettingsSearch | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:deeplink2|take_pending_settings_link") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -40,8 +51,13 @@ deepLinkEvent: "plugin:deeplink2:deep-link-event"
 /** user-defined types **/
 
 export type AuthCallbackSearch = { code?: string | null; state?: string | null }
-export type DeepLink = { to: "/auth/callback"; search: AuthCallbackSearch }
+export type DeepLink = { to: "/auth/callback"; search: AuthCallbackSearch } | { to: "/settings"; search: SettingsSearch }
 export type DeepLinkEvent = DeepLink
+/**
+ * `librelog://settings/<page>[#<setting>]`. Names are checked when the app
+ * opens the page, so an unknown one still opens Settings.
+ */
+export type SettingsSearch = { page: string; setting: string | null }
 
 /** tauri-specta globals **/
 

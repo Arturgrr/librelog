@@ -298,6 +298,7 @@ function PresetShortcutSetting() {
   return (
     <div className="flex flex-col gap-3">
       <SettingRow
+        id="switch-preset-shortcut"
         title={<Trans>Switch preset shortcut</Trans>}
         description={
           <Trans>
@@ -415,6 +416,7 @@ function KeyboardLayoutSetting({ presets }: { presets: DictationPreset[] }) {
   return (
     <div className="flex flex-col gap-3">
       <SettingSwitchRow
+        id="switch-with-keyboard-layout"
         title={<Trans>Switch with keyboard layout</Trans>}
         description={
           <Trans>

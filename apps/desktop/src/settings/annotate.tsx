@@ -109,6 +109,7 @@ export function SettingsAnnotate() {
           </Trans>
         </p>
         <SettingSwitchRow
+          id="enable-annotate"
           title={<Trans>Enable Annotate</Trans>}
           description={
             <Trans>

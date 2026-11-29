@@ -1,0 +1,302 @@
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+
+import type { SettingsTab } from "~/store/zustand/tabs";
+
+/**
+ * Every setting the settings search finds, by the id its row passes to
+ * `SettingRow`. One registry instead of entries beside each row: search
+ * runs before any page renders, and a row's `id` prop is typed against
+ * these keys, so a row cannot name a missing entry. Titles repeat the row's
+ * English title exactly, so Lingui keeps one translation for both;
+ * `keywords` adds other words people search for.
+ */
+export const SETTINGS_INDEX = {
+  "start-at-login": {
+    tab: "app",
+    title: msg`Start Librelog at login`,
+    keywords: msg`launch startup open automatically`,
+  },
+  "auto-update": {
+    tab: "app",
+    title: msg`Automatically install updates`,
+    keywords: msg`update version upgrade`,
+  },
+  "show-in-dock": {
+    tab: "app",
+    title: msg`Show app in Dock`,
+    keywords: msg`dock icon hide`,
+  },
+  "show-tray-icon": {
+    tab: "app",
+    title: msg`Show tray icon`,
+    keywords: msg`menu bar tray icon`,
+  },
+  "main-language": {
+    tab: "app",
+    title: msg`Main language`,
+    keywords: msg`language locale transcription`,
+  },
+  "summary-language": {
+    tab: "app",
+    title: msg`Use main language for summaries`,
+    keywords: msg`language summary`,
+  },
+  timezone: {
+    tab: "app",
+    title: msg`Timezone`,
+    keywords: msg`time zone clock`,
+  },
+  "week-start": {
+    tab: "app",
+    title: msg`Week starts on`,
+    keywords: msg`calendar monday sunday`,
+  },
+  "interface-size": {
+    tab: "appearance",
+    title: msg`Interface size`,
+    keywords: msg`zoom scale text size bigger smaller`,
+  },
+  "time-format": {
+    tab: "appearance",
+    title: msg`Use 24-hour time`,
+    keywords: msg`clock time format`,
+  },
+  "disable-notifications": {
+    tab: "notifications",
+    title: msg`Disable all notifications`,
+    keywords: msg`notifications mute silence`,
+  },
+  "summary-notification": {
+    tab: "notifications",
+    title: msg`Summary complete`,
+    keywords: msg`notification summary ready`,
+  },
+  "completion-sound": {
+    tab: "notifications",
+    title: msg`Completion sound`,
+    keywords: msg`sound chime notification`,
+  },
+  "microphone-detection": {
+    tab: "notifications",
+    title: msg`Microphone detection`,
+    keywords: msg`detect meeting microphone automatic`,
+  },
+  "do-not-disturb": {
+    tab: "notifications",
+    title: msg`Respect Do-Not-Disturb mode`,
+    keywords: msg`focus do not disturb quiet`,
+  },
+  "enable-dictation": {
+    tab: "dictation",
+    title: msg`Enable dictation`,
+    keywords: msg`dictation voice typing speech`,
+  },
+  "keep-microphone-ready": {
+    tab: "dictation",
+    title: msg`Keep microphone ready`,
+    keywords: msg`microphone warm open latency`,
+  },
+  "avoid-bluetooth-microphone": {
+    tab: "dictation",
+    title: msg`Avoid Bluetooth headset microphone`,
+    keywords: msg`bluetooth headset airpods microphone`,
+  },
+  "live-preview": {
+    tab: "dictation",
+    title: msg`Live transcript preview`,
+    keywords: msg`live words streaming preview`,
+  },
+  "dictation-sounds": {
+    tab: "dictation",
+    title: msg`Dictation sounds`,
+    keywords: msg`sounds beep cue volume`,
+  },
+  "dictation-indicator": {
+    tab: "dictation",
+    title: msg`Dictation indicator`,
+    keywords: msg`indicator overlay hud notch`,
+  },
+  "while-dictating": {
+    tab: "dictation",
+    title: msg`While dictating`,
+    keywords: msg`pause mute lower music media`,
+  },
+  "dictation-output": {
+    tab: "dictation",
+    title: msg`Output`,
+    keywords: msg`paste type insert clipboard copy`,
+  },
+  "return-to-app": {
+    tab: "dictation",
+    title: msg`Return to the app you started in`,
+    keywords: msg`focus switch app paste`,
+  },
+  "paste-last-shortcut": {
+    tab: "dictation",
+    title: msg`Paste last dictation shortcut`,
+    keywords: msg`paste again repeat shortcut`,
+  },
+  "keep-last-on-clipboard": {
+    tab: "dictation",
+    title: msg`Keep last dictation on the clipboard`,
+    keywords: msg`clipboard copy`,
+  },
+  "switch-preset-shortcut": {
+    tab: "dictation",
+    title: msg`Switch preset shortcut`,
+    keywords: msg`preset model language switch`,
+  },
+  "switch-with-keyboard-layout": {
+    tab: "dictation",
+    title: msg`Switch with keyboard layout`,
+    keywords: msg`keyboard layout input source language`,
+  },
+  "send-after-pasting": {
+    tab: "dictation",
+    title: msg`Send after pasting`,
+    keywords: msg`enter return submit send`,
+  },
+  "remove-hesitations": {
+    tab: "dictation",
+    title: msg`Remove hesitations`,
+    keywords: msg`filler um uh words`,
+  },
+  "spoken-formatting": {
+    tab: "dictation",
+    title: msg`Spoken formatting`,
+    keywords: msg`new line paragraph commands`,
+  },
+  "spoken-symbols": {
+    tab: "dictation",
+    title: msg`Spoken symbols`,
+    keywords: msg`punctuation symbols comma period`,
+  },
+  "writing-style": {
+    tab: "dictation",
+    title: msg`Writing style`,
+    keywords: msg`style tone casual formal`,
+  },
+  "clean-up-with-ai": {
+    tab: "dictation",
+    title: msg`Clean up with AI`,
+    keywords: msg`cleanup grammar AI rewrite`,
+  },
+  "rewrite-by-voice": {
+    tab: "dictation",
+    title: msg`Rewrite by voice`,
+    keywords: msg`voice command rewrite AI`,
+  },
+  "edit-selection-by-voice": {
+    tab: "dictation",
+    title: msg`Edit selected text by voice`,
+    keywords: msg`selection edit voice AI`,
+  },
+  "use-screen": {
+    tab: "dictation",
+    title: msg`Use what's on screen`,
+    keywords: msg`screen context window names`,
+  },
+  "learn-from-corrections": {
+    tab: "dictation",
+    title: msg`Learn from your corrections`,
+    keywords: msg`corrections dictionary learn`,
+  },
+  "dictation-retention": {
+    tab: "dictation-history",
+    title: msg`Keep dictations for`,
+    keywords: msg`history retention delete days`,
+  },
+  "keep-audio": {
+    tab: "dictation-history",
+    title: msg`Keep dictation audio`,
+    keywords: msg`recording audio wav history`,
+  },
+  "stop-when-meeting-ends": {
+    tab: "meetings",
+    title: msg`Stop when meeting ends`,
+    keywords: msg`stop recording call ends automatic`,
+  },
+  "capture-shared-screens": {
+    tab: "meetings",
+    title: msg`Capture shared screens in Memos`,
+    keywords: msg`screen share screenshot slides`,
+  },
+  "live-chapters": {
+    tab: "meetings",
+    title: msg`Live chapters`,
+    keywords: msg`chapters topics sections`,
+  },
+  "floating-bar": {
+    tab: "meetings",
+    title: msg`Show floating bar`,
+    keywords: msg`floating bar widget controls`,
+  },
+  "separate-speakers": {
+    tab: "meetings",
+    title: msg`Separate speakers after meetings`,
+    keywords: msg`diarization speakers who said`,
+  },
+  "remember-speakers": {
+    tab: "meetings",
+    title: msg`Remember speakers`,
+    keywords: msg`voice print speakers names`,
+  },
+  "audio-retention": {
+    tab: "meetings",
+    title: msg`Audio file retention`,
+    keywords: msg`recordings delete storage keep`,
+  },
+  "enable-annotate": {
+    tab: "annotate",
+    title: msg`Enable Annotate`,
+    keywords: msg`annotate screen ink draw`,
+  },
+  "enable-screenshots": {
+    tab: "capture",
+    title: msg`Enable screenshots and recordings`,
+    keywords: msg`screenshot screen recording capture`,
+  },
+  "lock-app": {
+    tab: "privacy",
+    title: msg`Lock app`,
+    keywords: msg`password lock touch id privacy`,
+  },
+} satisfies Record<
+  string,
+  { tab: SettingsTab; title: MessageDescriptor; keywords: MessageDescriptor }
+>;
+
+export type SettingId = keyof typeof SETTINGS_INDEX;
+
+const fold = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
+/**
+ * The settings whose title or keywords hold every word of
+ * `query`, in any case and with or without accents, best matches first:
+ * those whose title holds the query. `translate` gives each message in the
+ * app's language, and `pageLabel` is undefined for a page this build hides.
+ */
+export function searchSettings(
+  query: string,
+  translate: (message: MessageDescriptor) => string,
+  pageLabel: (tab: SettingsTab) => string | undefined,
+) {
+  const words = fold(query).split(/\s+/u).filter(Boolean);
+  if (words.length === 0) return [];
+  return Object.entries(SETTINGS_INDEX)
+    .flatMap(([id, entry]) => {
+      const page = pageLabel(entry.tab);
+      if (page === undefined) return [];
+      const title = translate(entry.title);
+      const haystack = fold(`${title} ${translate(entry.keywords)}`);
+      if (!words.every((word) => haystack.includes(word))) return [];
+      const rank = fold(title).includes(words.join(" ")) ? 0 : 1;
+      return [{ id: id as SettingId, tab: entry.tab, title, page, rank }];
+    })
+    .sort((a, b) => a.rank - b.rank);
+}

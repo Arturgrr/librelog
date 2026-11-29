@@ -90,6 +90,7 @@ export function DictationMicrophoneSettings() {
       )}
       {swaps ? (
         <SettingSwitchRow
+          id="avoid-bluetooth-microphone"
           title={<Trans>Avoid Bluetooth headset microphone</Trans>}
           description={
             <Trans>

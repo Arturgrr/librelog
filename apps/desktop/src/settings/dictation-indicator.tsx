@@ -31,6 +31,7 @@ export function DictationIndicatorSetting() {
 
   return (
     <SettingRow
+      id="dictation-indicator"
       title={<Trans>Dictation indicator</Trans>}
       description={
         position === "notch" ? (

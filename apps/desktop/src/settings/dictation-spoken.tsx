@@ -43,6 +43,7 @@ export function DictationSpokenSettings() {
         </p>
       </div>
       <SettingSwitchRow
+        id="remove-hesitations"
         title={<Trans>Remove hesitations</Trans>}
         description={
           <Trans>
@@ -54,6 +55,7 @@ export function DictationSpokenSettings() {
         onChange={setFillers}
       />
       <SettingSwitchRow
+        id="spoken-formatting"
         title={<Trans>Spoken formatting</Trans>}
         description={
           <Trans>
@@ -67,6 +69,7 @@ export function DictationSpokenSettings() {
         onChange={setFormatting}
       />
       <SettingSwitchRow
+        id="spoken-symbols"
         title={<Trans>Spoken symbols</Trans>}
         description={
           <Trans>
@@ -96,6 +99,7 @@ function DictationStyleSetting() {
 
   return (
     <SettingRow
+      id="writing-style"
       title={<Trans>Writing style</Trans>}
       description={
         <Trans>

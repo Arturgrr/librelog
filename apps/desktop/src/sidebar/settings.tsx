@@ -7,10 +7,12 @@ import { cn } from "@anlg/utils";
 import { CustomSidebarHeader } from "./custom-sidebar-header";
 import { useSettingsNavGroups } from "./settings-nav-groups";
 
+import { revealSetting } from "~/settings/links";
+import { searchSettings } from "~/settings/search-index";
 import { type SettingsTab, useTabs } from "~/store/zustand/tabs";
 
 export function SettingsNav() {
-  const { t } = useLingui();
+  const { i18n, t } = useLingui();
   const groups = useSettingsNavGroups();
   const [search, setSearch] = useState("");
   const currentTab = useTabs((state) => state.currentTab);
@@ -52,6 +54,18 @@ export function SettingsNav() {
         )
         .filter((group) => group.items.length > 0)
     : groups;
+  const pageLabels = new Map(
+    groups.flatMap((group) =>
+      group.items.flatMap((item) =>
+        "destination" in item ? [] : [[item.id, item.label] as const],
+      ),
+    ),
+  );
+  const settingResults = searchSettings(
+    search,
+    (message) => i18n._(message),
+    (tab) => pageLabels.get(tab),
+  );
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
@@ -94,7 +108,7 @@ export function SettingsNav() {
       </div>
       <div className="scrollbar-hide flex-1 overflow-y-auto">
         <div className="flex flex-col gap-5 pb-6">
-          {visibleGroups.length === 0 ? (
+          {visibleGroups.length === 0 && settingResults.length === 0 ? (
             <div className="text-muted-foreground px-3 py-8 text-center">
               <MagnifyingGlass
                 size={32}
@@ -103,6 +117,34 @@ export function SettingsNav() {
               <p className="text-sm">
                 <Trans>No results found.</Trans>
               </p>
+            </div>
+          ) : null}
+          {settingResults.length > 0 ? (
+            <div className="flex flex-col gap-0.5">
+              <span className="text-faint text-small font-ui-medium px-1.5 pt-1 pb-1.5">
+                <Trans>Settings</Trans>
+              </span>
+              {settingResults.map((result) => (
+                <button
+                  key={result.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(result.tab);
+                    revealSetting(result.id);
+                  }}
+                  className={cn([
+                    "text-ui flex w-full flex-col rounded-sm px-1.5 py-1 text-left",
+                    "text-muted-foreground hover:bg-hover active:bg-pressed hover:text-foreground",
+                  ])}
+                >
+                  <span className="text-foreground truncate">
+                    {result.title}
+                  </span>
+                  <span className="text-faint text-small truncate">
+                    {result.page}
+                  </span>
+                </button>
+              ))}
             </div>
           ) : null}
           {visibleGroups.map((group) => (

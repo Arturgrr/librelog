@@ -64,6 +64,7 @@ export function DictationPasteLastSettings() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
         <SettingRow
+          id="paste-last-shortcut"
           title={<Trans>Paste last dictation shortcut</Trans>}
           description={
             mac ? (
@@ -122,6 +123,7 @@ export function DictationPasteLastSettings() {
         )}
       </div>
       <SettingSwitchRow
+        id="keep-last-on-clipboard"
         title={<Trans>Keep last dictation on the clipboard</Trans>}
         description={
           mac ? (

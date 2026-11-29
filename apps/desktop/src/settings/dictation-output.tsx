@@ -31,6 +31,7 @@ export function DictationOutputSettings() {
   return (
     <div className="flex flex-col gap-6">
       <SettingRow
+        id="dictation-output"
         title={<Trans>Output</Trans>}
         description={
           mode === "copy" ? (
@@ -62,6 +63,7 @@ export function DictationOutputSettings() {
       </SettingRow>
       {mode === "paste" && (
         <SettingSwitchRow
+          id="return-to-app"
           title={<Trans>Return to the app you started in</Trans>}
           description={
             <Trans>

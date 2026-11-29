@@ -150,7 +150,7 @@ fn ui_content(deep_link: &DeepLink) -> (bool, &'static str, &'static str) {
                 "Returning to Librelog to finish connecting.",
             )
         }
-        DeepLink::AuthCallback(_) => default_ui_content(),
+        DeepLink::AuthCallback(_) | DeepLink::Settings(_) => default_ui_content(),
     }
 }
 

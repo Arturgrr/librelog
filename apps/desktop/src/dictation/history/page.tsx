@@ -95,6 +95,7 @@ export function SettingsDictationHistory() {
         </p>
         <RetentionRow value={retention} onChange={setRetention} />
         <SettingSwitchRow
+          id="keep-audio"
           title={<Trans>Keep dictation audio</Trans>}
           description={
             <Trans>
@@ -132,6 +133,7 @@ function RetentionRow({
 
   return (
     <SettingRow
+      id="dictation-retention"
       title={<Trans>Keep dictations for</Trans>}
       description={
         value === "off" ? (

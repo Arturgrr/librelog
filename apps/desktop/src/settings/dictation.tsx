@@ -76,6 +76,7 @@ export function SettingsDictation() {
           </Trans>
         </p>
         <SettingSwitchRow
+          id="enable-dictation"
           title={<Trans>Enable dictation</Trans>}
           description={
             <Trans>
@@ -95,6 +96,7 @@ export function SettingsDictation() {
         <DesktopShortcutsNote shortcuts={shortcuts} failure />
         <DictationMicrophoneSettings />
         <SettingSwitchRow
+          id="keep-microphone-ready"
           title={<Trans>Keep microphone ready</Trans>}
           description={
             <Trans>
@@ -108,6 +110,7 @@ export function SettingsDictation() {
           onChange={setWarmMicrophone}
         />
         <SettingSwitchRow
+          id="live-preview"
           title={<Trans>Live transcript preview</Trans>}
           description={
             <Trans>

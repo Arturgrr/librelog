@@ -86,6 +86,7 @@ function CapturePage() {
       <SettingsPageTitle title={<Trans>Screenshots</Trans>} />
       <div className="flex flex-col gap-6">
         <SettingSwitchRow
+          id="enable-screenshots"
           title={<Trans>Enable screenshots and recordings</Trans>}
           description={
             system.replaced ? (

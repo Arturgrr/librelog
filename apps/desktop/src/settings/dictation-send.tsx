@@ -33,6 +33,7 @@ export function DictationSendSettings() {
   return (
     <div className="flex flex-col gap-3">
       <SettingRow
+        id="send-after-pasting"
         title={<Trans>Send after pasting</Trans>}
         description={
           <Trans>

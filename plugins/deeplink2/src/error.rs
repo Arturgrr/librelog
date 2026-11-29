@@ -6,6 +6,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     #[error("unknown deep link path: {0}")]
     UnknownPath(String),
+    #[error("deep link of {0} bytes is too long")]
+    TooLong(usize),
     #[error("url parse error: {0}")]
     UrlParse(#[from] url::ParseError),
     #[error("query decode error: {0}")]

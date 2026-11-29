@@ -1,0 +1,65 @@
+---
+title: "Deep links reference"
+description: "Links that open Librelog on a settings page, for documentation, support and scripts."
+---
+
+A `librelog://settings/<page>` link opens Librelog on that settings page, starting the app if it is not running and bringing its window forward. Add `#<setting>` to scroll to one setting and highlight it briefly:
+
+```text
+librelog://settings/dictation
+librelog://settings/dictation-history#keep-audio
+```
+
+Links only open pages. They never change a setting. Librelog registers the `librelog` scheme when it is installed on macOS, Windows and Linux, and on Windows and Linux again each time it starts, so an AppImage handles links once it has run.
+
+Open a link from a browser, a document, or a terminal:
+
+```bash
+open "librelog://settings/appearance#interface-size"      # macOS
+xdg-open "librelog://settings/appearance#interface-size"  # Linux
+start "" "librelog://settings/appearance#interface-size"  # Windows
+```
+
+## Pages
+
+| Page | Opens |
+| --- | --- |
+| `app` or `general` | **Settings → General** |
+| `insights` | **Settings → Insights** |
+| `appearance` | **Settings → Appearance** |
+| `notifications` | **Settings → Notifications** |
+| `transcription` | **Settings → Transcription** |
+| `dictation` | **Settings → Dictation** |
+| `dictation-history` | **Settings → Dictation history** |
+| `annotate` | **Settings → Annotate** (macOS and Linux) |
+| `screenshots` | **Settings → Screenshots** |
+| `intelligence` | **Settings → Intelligence** |
+| `dictionary` | **Settings → Dictionary** |
+| `meetings` | **Settings → Meetings** |
+| `folders`, `contacts`, `templates`, `automations` | That workspace view |
+| `note-types` | **Settings → Note types** |
+| `privacy` | **Settings → Privacy** |
+| `permissions` | **Settings → Permissions** |
+| `developers` | **Settings → Developers** |
+
+An unknown page opens **Settings → General**. Page and setting names use lowercase letters, digits and dashes; Librelog ignores links longer than 2,048 characters.
+
+## Settings
+
+A setting's name is the one the settings search finds it by. Settings that do not apply to your computer, such as **Show app in Dock** outside macOS, are not shown, so their links open the page without highlighting anything.
+
+| Page | Settings |
+| --- | --- |
+| `app` | `start-at-login`, `auto-update`, `show-in-dock`, `show-tray-icon`, `main-language`, `summary-language`, `timezone`, `week-start` |
+| `appearance` | `interface-size`, `time-format` |
+| `notifications` | `disable-notifications`, `summary-notification`, `completion-sound`, `microphone-detection`, `do-not-disturb` |
+| `dictation` | `enable-dictation`, `keep-microphone-ready`, `avoid-bluetooth-microphone`, `live-preview`, `dictation-sounds`, `dictation-indicator`, `while-dictating`, `dictation-output`, `return-to-app`, `paste-last-shortcut`, `keep-last-on-clipboard`, `switch-preset-shortcut`, `switch-with-keyboard-layout`, `send-after-pasting`, `remove-hesitations`, `spoken-formatting`, `spoken-symbols`, `writing-style`, `clean-up-with-ai`, `rewrite-by-voice`, `edit-selection-by-voice`, `use-screen`, `learn-from-corrections` |
+| `dictation-history` | `dictation-retention`, `keep-audio` |
+| `meetings` | `stop-when-meeting-ends`, `capture-shared-screens`, `live-chapters`, `floating-bar`, `separate-speakers`, `remember-speakers`, `audio-retention` |
+| `annotate` | `enable-annotate` |
+| `screenshots` | `enable-screenshots` |
+| `privacy` | `lock-app` |
+
+## Search settings
+
+The search box above the settings list finds pages by name and individual settings by their title and related words, in the app's language. Choose a setting to open its page on it.

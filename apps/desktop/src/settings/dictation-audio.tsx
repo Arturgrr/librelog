@@ -88,6 +88,7 @@ export function DictationAudioSettings() {
   return (
     <div className="flex flex-col gap-4">
       <SettingRow
+        id="while-dictating"
         title={<Trans>While dictating</Trans>}
         description={
           behavior === "mute" ? (
