@@ -635,7 +635,11 @@ const createSessionEventHandlers = <T extends LiveStore>(
       }
 
       setLiveState(set, (live) => {
+        // Our own mute echoed back changes nothing; a mute from elsewhere
+        // counts as yours, as when the native snapshot restores it.
+        if (live.muted === payload.value) return;
         live.muted = payload.value;
+        live.mutedBy = { you: payload.value, callApp: false };
       });
     }
   },
