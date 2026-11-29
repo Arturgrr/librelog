@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useRef } from "react";
 
 import {
@@ -186,6 +187,9 @@ function FloatingMeetingWindowSync({
     let routeState: FloatingRouteState | null = null;
     let hasRouteState = false;
     let cancelled = false;
+    // The bar repeats what the main window already shows, so it steps aside
+    // while that window is in front.
+    let mainWindowFocused = false;
     const windowSynchronizer = createFloatingMeetingWindowSynchronizer();
     let unsubscribeMeetingData: (() => Promise<void>) | null = null;
     const unlisteners: Array<() => void> = [];
@@ -213,7 +217,7 @@ function FloatingMeetingWindowSync({
           ? routeState.transcriptBubbles
           : undefined;
       updateRouteState(
-        enabledRef.current
+        enabledRef.current && !mainWindowFocused
           ? getCurrentFloatingRouteState(
               state,
               settingsRef.current,
@@ -273,6 +277,27 @@ function FloatingMeetingWindowSync({
 
         unlisteners.push(unlisten);
       });
+
+    const mainWindow = getCurrentWindow();
+    const applyMainWindowFocus = (focused: boolean) => {
+      if (cancelled || focused === mainWindowFocused) return;
+      mainWindowFocused = focused;
+      refreshCurrentRouteState();
+    };
+    mainWindow
+      .onFocusChanged(({ payload }) => applyMainWindowFocus(payload))
+      .then((unlisten) => {
+        if (cancelled) {
+          unlisten();
+          return;
+        }
+
+        unlisteners.push(unlisten);
+      });
+    void mainWindow
+      .isFocused()
+      .then(applyMainWindowFocus)
+      .catch(() => {});
 
     resolveSpeakerLabels();
     refreshCurrentRouteState();

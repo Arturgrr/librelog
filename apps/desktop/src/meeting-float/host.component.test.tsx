@@ -43,6 +43,18 @@ const mocks = vi.hoisted(() => ({
     stop: vi.fn(),
   },
   subscribeListener: vi.fn(() => vi.fn()),
+  mainWindowFocused: false,
+  focusChanged: null as null | ((event: { payload: boolean }) => void),
+}));
+
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({
+    isFocused: async () => mocks.mainWindowFocused,
+    onFocusChanged: async (callback: (event: { payload: boolean }) => void) => {
+      mocks.focusChanged = callback;
+      return vi.fn();
+    },
+  }),
 }));
 
 vi.mock("@tauri-apps/plugin-os", () => ({
@@ -113,6 +125,8 @@ describe("FloatingMeetingWindowHost", () => {
     mocks.meetingStop = null;
     mocks.settingsChange = null;
     mocks.enabled = true;
+    mocks.mainWindowFocused = false;
+    mocks.focusChanged = null;
     mocks.listenerState.live.status = "active";
     mocks.settings.current = {
       floating_bar_opacity: 0.78,
@@ -190,6 +204,27 @@ describe("FloatingMeetingWindowHost", () => {
     view.rerender(<FloatingMeetingWindowHost />);
     await waitFor(() => {
       expect(mocks.floatingBarShow).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("hides the floating bar while the main window is in front and shows it again after", async () => {
+    mocks.mainWindowFocused = true;
+    render(<FloatingMeetingWindowHost />);
+    await waitFor(() => {
+      expect(mocks.floatingBarHide).toHaveBeenCalled();
+      expect(mocks.focusChanged).not.toBeNull();
+    });
+    expect(mocks.floatingBarShow).not.toHaveBeenCalled();
+
+    mocks.focusChanged?.({ payload: false });
+    await waitFor(() => {
+      expect(mocks.floatingBarShow).toHaveBeenCalledOnce();
+    });
+
+    mocks.floatingBarHide.mockClear();
+    mocks.focusChanged?.({ payload: true });
+    await waitFor(() => {
+      expect(mocks.floatingBarHide).toHaveBeenCalled();
     });
   });
 });
