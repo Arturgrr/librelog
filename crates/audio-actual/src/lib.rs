@@ -4,6 +4,8 @@ mod mic;
 mod norm;
 mod rt_ring;
 mod speaker;
+#[cfg(target_os = "macos")]
+mod voice_processing;
 
 pub use mic::*;
 pub use norm::*;
@@ -116,6 +118,16 @@ impl AudioInput {
         chunk_size: usize,
     ) -> Result<CaptureStream, Error> {
         capture::open_mic_capture(device, sample_rate, chunk_size)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn open_voice_processing_mic_capture(
+        &self,
+        device: Option<String>,
+        sample_rate: u32,
+        chunk_size: usize,
+    ) -> Result<CaptureStream, Error> {
+        capture::open_voice_processing_capture(device, sample_rate, chunk_size)
     }
 
     pub fn from_mic(device_name: Option<String>) -> Result<Self, Error> {

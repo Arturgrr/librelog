@@ -5,6 +5,7 @@ use std::task::{Context, Poll};
 use futures_util::{Stream, StreamExt};
 
 pub mod level;
+pub mod silence;
 
 #[derive(thiserror::Error, Debug, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -166,6 +167,20 @@ pub trait AudioProvider: Send + Sync {
         sample_rate: u32,
         chunk_size: usize,
     ) -> Result<CaptureStream, Error>;
+
+    /// The microphone through the system's voice processing, which on macOS
+    /// lets Mic Mode offer Voice Isolation. Fails where there is none, so the
+    /// caller falls back to [`Self::open_mic_capture`].
+    fn open_voice_processing_mic_capture(
+        &self,
+        _device: Option<String>,
+        _sample_rate: u32,
+        _chunk_size: usize,
+    ) -> Result<CaptureStream, Error> {
+        Err(Error::MicStreamInitializationFailed(
+            "voice processing is not available".into(),
+        ))
+    }
 
     fn default_device_name(&self) -> String;
     fn list_mic_devices(&self) -> Vec<String>;
