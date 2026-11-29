@@ -316,6 +316,38 @@ After a dictation is transcribed, each misheard spelling said as whole words, in
 
 The Dictionary holds up to 500 terms. A term or spelling can be up to 64 characters, and a term can have up to 16 misheard spellings. A spelling shorter than two letters or digits is ignored, and so is one that is the term itself. A spelling that is also an ordinary word is replaced wherever you say it, so keep spellings distinctive.
 
+Below the list, Librelog says how many of your terms the selected speech model reads in one dictation, or that it reads none:
+
+- Local Whisper and Qwen3-ASR models read the terms that fit their prompt, most important first. The count is an estimate, since only the loaded model can count its tokens.
+- Cloud providers that take keywords read up to their limit: 50 for Deepgram Nova-3 and Flux, 99 for Nova-2, and up to 100 for the others, after the phrases your replacements listen for.
+- Parakeet, Cohere Transcribe, GigaAM, Nemotron, Apple Speech and providers without keywords read none. Misheard spellings, replacements and cleanup still use your terms.
+
+**Strength** sets how strongly speech-to-text leans on your terms, for dictation and meetings:
+
+- **Off**: speech-to-text doesn't hear your terms. Misheard spellings, replacements, cleanup and summaries still use them.
+- **Light**: Deepgram Nova-2 weighs each keyword at half its usual boost, Gladia and Gradium use a lower intensity, and local Whisper and Qwen3-ASR models list only the terms that fit half their prompt.
+- **Normal** (default): each model's own weight, as before.
+- **Strong**: Deepgram Nova-2 doubles the boost, Gladia and Gradium use a higher intensity, and local Whisper and Qwen3-ASR models repeat your three most important terms at the end of their prompt, nearest the audio, when there is room.
+
+Other providers take keywords at a single weight, so only **Off** changes what they hear. A stronger weight catches more of your terms, but may write one where you said a similar word.
+
+### Import and export
+
+**Import…** and **Export…** under the Dictionary and under **Replacements** read and write CSV files. The Dictionary uses the columns of Microsoft Teams' custom dictionary: `Term (required)`, `Sounds like` (the misheard spellings, separated by commas), and two more columns Librelog leaves empty and ignores. Replacements use two columns, `When I say` and `Write`. A header row is optional, and blank rows are skipped.
+
+After you pick a file, Librelog shows what it would add before saving anything: the new entries, how many listed terms gain spellings (or replacements change their text) and how many rows don't fit the limits. A term already in your Dictionary keeps its spelling and gains the file's new misheard spellings. Choose **Import** to save, or **Cancel**. Files can be up to 1 MB of UTF-8 text; a file that ends inside a quoted field is refused.
+
+### Add a term from the menu
+
+Choose **Add to Dictionary…** in the menu bar or notification area icon's menu to open **Settings → Dictionary** with the term field ready. On macOS, text selected in the app in front, one line of up to 64 characters, is filled in for you; on Windows and Linux, clicking the icon takes the focus from that app, so the field starts empty.
+
+### Fix a result from Try it
+
+With **Clean up with AI** on, **Try it** in **Settings → Dictation** shows what dictation would type for a sentence you type or paste. Two buttons under the result fix it on the spot:
+
+- **Vocabulary** adds a term to your Dictionary. Select a word in the result first to have it filled in, then correct its spelling and, optionally, add how it was misheard.
+- **Fix** adds a replacement: **When I say** starts as the sentence you typed and **Write** as the result; change **Write** to what dictation should type, shorten **When I say** to the phrase that matters, and choose **Add**. Sentences longer than 100 characters can't be a replacement.
+
 ## Linux
 
 ### Shortcuts on Wayland

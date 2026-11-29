@@ -222,6 +222,11 @@ export const SETTINGS_INDEX = {
     title: msg`Learn from your corrections`,
     keywords: msg`corrections dictionary learn`,
   },
+  "dictionary-strength": {
+    tab: "dictionary",
+    title: msg`Strength`,
+    keywords: msg`vocabulary boost weight terms keywords`,
+  },
   "dictation-retention": {
     tab: "dictation-history",
     title: msg`Keep dictations for`,

@@ -213,7 +213,7 @@ function TranscriptionApiJobs() {
             deferAudioFinalization: true,
             notifyOnCompletion: false,
             numSpeakers: 1,
-            keywords: await rankStoredDictationKeywords(),
+            keywords: await rankStoredDictationKeywords("speech"),
             handlePersist: (persisted) => {
               words = persisted.slice().sort((a, b) => a.start_ms - b.start_ms);
             },
@@ -239,7 +239,7 @@ function TranscriptionApiJobs() {
           return refineOutcome({
             operationId: crypto.randomUUID(),
             text,
-            terms: await rankStoredDictationKeywords(),
+            terms: await rankStoredDictationKeywords("text"),
             options: {
               cleanup,
               voiceEdit: false,

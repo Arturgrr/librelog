@@ -20,6 +20,7 @@ export function NativeLabelsSync() {
       pasteLastDictation: t`Paste last dictation`,
       captureArea: t`Capture Area`,
       recordScreen: t`Record Screen`,
+      addToDictionary: t`Add to Dictionary…`,
       pauseShortcuts: t`Pause Shortcuts`,
       resumeShortcuts: t`Resume Shortcuts`,
       recordingTooltip: t`Recording ${time}`,

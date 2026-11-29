@@ -35,6 +35,7 @@ import {
   spokenLanguageHints,
   requiresRetainedBatchAudio,
 } from "~/stt/capabilities";
+import { dictionaryKeywordBoost, heardDictionaryTerms } from "~/stt/keywords";
 import {
   getSessionParticipantHumanIds,
   useSessionParticipantHumanIds,
@@ -71,7 +72,13 @@ export function useStartListeningState(
   const aiLanguage = useConfigValue("ai_language");
   const spokenLanguages = useConfigValue("spoken_languages");
   const languageAuto = useConfigValue("spoken_language_auto") === true;
-  const dictionaryTerms = useConfigValue("personalization_dictionary_terms");
+  const dictionaryStrength = useConfigValue(
+    "personalization_dictionary_strength",
+  );
+  const dictionaryTerms = heardDictionaryTerms(
+    useConfigValue("personalization_dictionary_terms"),
+    dictionaryStrength,
+  );
   const microphoneDevice = useConfigValue("microphone_device");
   const retainAudio =
     normalizeAudioRetention(useConfigValue("audio_retention")) !== "none" ||
@@ -183,6 +190,7 @@ export function useStartListeningState(
           base_url: conn?.baseUrl ?? "",
           api_key: conn?.apiKey ?? "",
           keywords,
+          keyword_boost: dictionaryKeywordBoost(dictionaryStrength),
           mic_device: microphoneDevice || null,
           transcription_mode: liveTranscriptionConfig.transcriptionMode,
           participant_human_ids: remoteParticipantHumanIds,
@@ -298,6 +306,7 @@ export function useStartListeningState(
     conn,
     createCaptureLifecycle,
     dictionaryTerms,
+    dictionaryStrength,
     getLiveStartError,
     getSessionMode,
     microphoneDevice,

@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MockLanguageModelV3 } from "ai/test";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -8,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   model: null as unknown,
   prepare: vi.fn(),
   resolve: vi.fn(),
+  saved: vi.fn(),
 }));
 vi.mock("@anlg/plugin-dictation", () => ({
   commands: {
@@ -24,7 +31,8 @@ vi.mock("~/shared/config", () => ({
   useDictionaryEntries: () => [],
 }));
 vi.mock("~/settings/queries", () => ({
-  useSetSettingValue: () => vi.fn(),
+  useSetSettingValue: (key: string) => (value: unknown) =>
+    mocks.saved(key, value),
   useSetSettingValues: () => vi.fn(),
 }));
 vi.mock("~/dictation/learning", () => ({
@@ -152,4 +160,30 @@ it("says when the model ran out of time and shows the words as they would be typ
     ),
   ).toBeTruthy();
   expect(screen.getByText("um send it", { selector: "output" })).toBeTruthy();
+});
+
+it("records a fix for a wrong result as a replacement of what was typed", async () => {
+  mocks.model = replying("call jon");
+  await tryIt("call john");
+  await screen.findByText("call jon", { selector: "output" });
+  fireEvent.click(screen.getByRole("button", { name: "Fix" }));
+  expect(
+    (screen.getByRole("textbox", { name: "When I say" }) as HTMLInputElement)
+      .value,
+  ).toBe("call john");
+  fireEvent.change(screen.getByRole("textbox", { name: "Write" }), {
+    target: { value: "call John" },
+  });
+  const add = screen.getByRole("button", { name: "Add" }) as HTMLButtonElement;
+  await waitFor(() => expect(add.disabled).toBe(false));
+  fireEvent.click(add);
+  await waitFor(() =>
+    expect(mocks.saved).toHaveBeenCalledWith(
+      "personalization_dictionary_replacements",
+      JSON.stringify([
+        { from: "wed", to: "Wed" },
+        { from: "call john", to: "call John" },
+      ]),
+    ),
+  );
 });

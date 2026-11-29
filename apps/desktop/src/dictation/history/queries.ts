@@ -231,7 +231,7 @@ export function useRetranscribe() {
         deferAudioFinalization: true,
         notifyOnCompletion: false,
         numSpeakers: 1,
-        keywords: await rankStoredDictationKeywords(),
+        keywords: await rankStoredDictationKeywords("speech"),
         handlePersist: (words) => {
           text = wordsToText(words);
         },

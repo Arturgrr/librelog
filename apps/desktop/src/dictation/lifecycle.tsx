@@ -79,6 +79,7 @@ import { useSettingsReady } from "~/settings/queries";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import { useListener } from "~/stt/contexts";
+import { dictionaryKeywordBoost, heardDictionaryTerms } from "~/stt/keywords";
 import { holdLocalModelUntilReleased } from "~/stt/local-model-hold";
 import { getBatchProvider, useRunBatch } from "~/stt/useRunBatch";
 import { useSTTConnection } from "~/stt/useSTTConnection";
@@ -318,6 +319,9 @@ function ActiveDictation() {
   const livePreview = useConfigValue("dictation_live_preview");
   const fasterLiveText = useConfigValue("dictation_faster_live_text");
   const dictionary = useConfigValue("personalization_dictionary_terms");
+  const dictionaryStrength = useConfigValue(
+    "personalization_dictionary_strength",
+  );
   const replacements = useConfigValue(
     "personalization_dictionary_replacements",
   );
@@ -371,6 +375,7 @@ function ActiveDictation() {
     languages,
     preset,
     dictionary,
+    dictionaryStrength,
     replacements,
     vocabulary,
     learning,
@@ -407,6 +412,7 @@ function ActiveDictation() {
     languages,
     preset,
     dictionary,
+    dictionaryStrength,
     replacements,
     vocabulary,
     learning,
@@ -440,10 +446,19 @@ function ActiveDictation() {
     // The last dictation's wait to see how it was corrected; a newer one,
     // which may land in the same field, replaces it.
     let correction = new AbortController();
-    const keywords = (screen?: string[]) => {
-      const { dictionary, replacements, learning, weights } = current.current;
+    // Speech-to-text hears the Dictionary at its strength; text rules read it all.
+    const keywords = (screen?: string[], heard = false) => {
+      const {
+        dictionary,
+        dictionaryStrength,
+        replacements,
+        learning,
+        weights,
+      } = current.current;
       return rankDictationKeywords({
-        dictionary: dictionary || [],
+        dictionary: heard
+          ? heardDictionaryTerms(dictionary || [], dictionaryStrength)
+          : dictionary || [],
         replacements: replacements || [],
         weights: (learning && weights) || null,
         screen,
@@ -688,7 +703,10 @@ function ActiveDictation() {
                   channels: 1,
                   sample_rate: 16000,
                   languages: languages || [],
-                  keywords: await keywords(),
+                  keywords: await keywords(undefined, true),
+                  keyword_boost: dictionaryKeywordBoost(
+                    current.current.dictionaryStrength,
+                  ),
                   num_speakers: 1,
                   min_speakers: null,
                   max_speakers: null,
@@ -910,7 +928,7 @@ function ActiveDictation() {
             deferAudioFinalization: true,
             notifyOnCompletion: false,
             numSpeakers: 1,
-            keywords: await keywords(await context.screenTerms),
+            keywords: await keywords(await context.screenTerms, true),
             languages: current.current.preset
               ? [current.current.preset.language]
               : undefined,

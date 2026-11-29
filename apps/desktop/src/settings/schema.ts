@@ -844,6 +844,13 @@ export const SETTING_DEFINITIONS = {
     path: ["personalization", "dictionary_replacements"],
     default: "[]" as string,
   },
+  // How strongly speech-to-text leans on Dictionary terms: "off", "light",
+  // "normal" (each model's own weight, as before) or "strong".
+  personalization_dictionary_strength: {
+    type: "string",
+    path: ["personalization", "dictionary_strength"],
+    default: "normal" as string,
+  },
   custom_summary_instructions: {
     type: "string",
     path: ["personalization", "custom_summary_instructions"],

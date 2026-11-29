@@ -14,10 +14,15 @@ import {
 import { Button } from "@anlg/ui/components/ui/button";
 import { Input } from "@anlg/ui/components/ui/input";
 
-// The bounds dictation applies replacements within (dictation-core `replace.rs`).
-const MAX_REPLACEMENTS = 100;
-const MAX_FROM_LENGTH = 100;
-const MAX_TO_LENGTH = 2_000;
+import {
+  MAX_FROM_LENGTH,
+  MAX_REPLACEMENTS,
+  MAX_TO_LENGTH,
+  mergeReplacements,
+  parseReplacementsCsv,
+  renderReplacementsCsv,
+} from "./csv";
+import { CsvFileActions } from "./files";
 
 type Problem = "duplicate" | "fromTooLong" | "toTooLong" | "full";
 
@@ -140,6 +145,22 @@ export function DictionaryReplacements({
           ))}
         </div>
       )}
+      <CsvFileActions
+        noun="replacement"
+        fileName="librelog-replacements.csv"
+        count={replacements.length}
+        render={() => renderReplacementsCsv(replacements)}
+        preview={(text) => {
+          const merged = mergeReplacements(
+            replacements,
+            parseReplacementsCsv(text),
+          );
+          return {
+            summary: merged.summary,
+            apply: () => save(merged.replacements),
+          };
+        }}
+      />
     </section>
   );
 }
@@ -314,7 +335,7 @@ function EditReplacement({
   );
 }
 
-function ProblemMessage({ problem }: { problem: Problem | null }) {
+export function ProblemMessage({ problem }: { problem: Problem | null }) {
   if (!problem) return null;
   return (
     <p role="alert" className="text-destructive text-xs">
@@ -332,7 +353,7 @@ function ProblemMessage({ problem }: { problem: Problem | null }) {
 }
 
 /** Why `value` can't replace the one said as `editing` (null when adding), if it can't. */
-function problem(
+export function problem(
   replacements: Replacement[],
   value: Replacement,
   editing: string | null,
