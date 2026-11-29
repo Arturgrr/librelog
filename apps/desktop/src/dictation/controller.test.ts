@@ -359,22 +359,33 @@ describe("system dictation", () => {
     expect(state.discard).toHaveBeenCalledTimes(2);
   });
 
-  it("refuses a sixth pending dictation before opening the microphone, leaving the others intact", async () => {
+  /** A CLI waiting for the sixth one's text waited for good. */
+  it("refuses a sixth pending dictation before opening the microphone, leaving the others intact and telling what asked for it", async () => {
     const state = setup();
+    const onCaptureDropped = vi.fn();
+    const controller = new DictationController<string, string>({
+      ...state,
+      onCaptureDropped,
+    });
     const backlog = gate<void>();
     state.transcribe.mockImplementation(async () => {
       await backlog.promise;
       return said("Queued.");
     });
-    for (let count = 0; count < 5; count++) await dictate(state);
+    for (let count = 0; count < 5; count++) {
+      controller.press();
+      await settle(state, "recording");
+      controller.release();
+    }
     expect(status(state)?.pending).toBe(5);
-    state.controller.press();
+    controller.press({ request: "print" });
     expect(state.start).toHaveBeenCalledTimes(5);
     expect(state.onError).toHaveBeenCalledWith(
       expect.objectContaining({
         message: expect.stringMatching(/try again/iu),
       }),
     );
+    expect(onCaptureDropped).toHaveBeenCalledWith("print");
     backlog.open();
     await settle(state);
     expect(state.insert).toHaveBeenCalledTimes(5);

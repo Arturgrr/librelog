@@ -171,6 +171,8 @@ export class DictationController<Context, Request = never> {
           t`Too many dictations are waiting to be transcribed. Try again when one finishes.`,
         ),
       );
+      // What asked for it, such as the CLI, would otherwise wait for good.
+      this.dependencies.onCaptureDropped?.(request);
       return;
     }
     let end!: () => void;
