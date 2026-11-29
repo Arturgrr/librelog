@@ -272,3 +272,7 @@ Choose how long dictations are kept: 1 day, 7 days (the default), 30 days or for
 Turn on **Keep dictation audio** to also save each dictation's recording, so you can choose **Transcribe again** with the selected transcription model or an on-device model installed on this computer. The text it replaces is kept as one of up to five earlier versions, and **Restore** switches back to it. Audio is deleted with its dictation. Turning the switch off stops saving audio; audio already saved stays until its dictation is deleted or expires.
 
 **Settings → Insights** has a **Dictation** section with statistics drawn from this history: the number of dictations, words, words per minute, consecutive days with a dictation, and your most-used apps. Words per minute divides the words of dictations with a recorded length by their total recording time, including pauses while you hold the shortcut. Because nothing is kept beyond the history, the statistics shrink as dictations expire, are deleted or cleared: with 7-day retention, the streak cannot go past a week.
+
+## Dictation for other apps
+
+The [local transcription API](/reference/transcription-api) lets other apps on your computer transcribe audio files with your on-device model, and optionally apply your dictation rules or AI cleanup to the text with `librelog_processing`. Its requests are not saved to Dictation history, and they wait while you dictate. Turn it on in **Settings → Developers → Local transcription API**.
