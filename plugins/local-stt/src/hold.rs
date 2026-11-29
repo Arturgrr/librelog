@@ -61,6 +61,12 @@ impl Holds {
         Some(self.update(held))
     }
 
+    /// Whether a recording holds `held` now, so it must not be deleted.
+    pub fn is_held(&mut self, held: Held, now: Instant) -> bool {
+        self.prune(now);
+        self.leases.values().any(|(other, _)| *other == held)
+    }
+
     fn update(&mut self, held: Held) -> HoldUpdate {
         self.generation += 1;
         HoldUpdate {
@@ -129,7 +135,12 @@ mod tests {
             (Held::Internal, Some(now + MAX_HOLD))
         );
         assert_eq!(holds.remove(&dictation, now), None);
+        assert!(holds.is_held(Held::Internal, now));
         assert_eq!(holds.remove(&annotation, now).unwrap().until, None);
+        assert!(!holds.is_held(Held::Internal, now));
+
+        holds.add(Held::Internal, minute, now);
+        assert!(!holds.is_held(Held::Internal, now + minute));
     }
 
     #[test]

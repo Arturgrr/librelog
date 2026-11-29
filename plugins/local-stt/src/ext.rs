@@ -602,6 +602,25 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
     pub async fn delete_model(&self, model: &LocalModel) -> Result<(), crate::Error> {
         Self::ensure_stt_model(model)?;
 
+        #[cfg(feature = "gguf")]
+        let loaded = internal_health()
+            .await
+            .is_some_and(|info| info.model.as_ref() == Some(model));
+        #[cfg(not(feature = "gguf"))]
+        let loaded = false;
+        let held = match model {
+            LocalModel::Soniqo(model) => Some(crate::hold::Held::Soniqo(*model)),
+            _ if loaded => Some(crate::hold::Held::Internal),
+            _ => None,
+        };
+        if let Some(held) = held {
+            let state = self.manager.state::<crate::SharedState>();
+            let mut guard = state.lock().await;
+            if guard.holds.is_held(held, std::time::Instant::now()) {
+                return Err(crate::Error::ModelInUse);
+            }
+        }
+
         if let LocalModel::Soniqo(model) = model {
             self.download_pollers()
                 .await
@@ -627,10 +646,7 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
         // A loaded model file is memory-mapped, and Windows can't delete it
         // while it is.
         #[cfg(feature = "gguf")]
-        if internal_health()
-            .await
-            .is_some_and(|info| info.model.as_ref() == Some(model))
-        {
+        if loaded {
             self.stop_server(Some(ServerType::Internal)).await?;
         }
 

@@ -23,7 +23,10 @@ const mocks = vi.hoisted(() => ({
   setSettingValues: vi.fn(),
   cancelDownload: vi.fn(),
   dismissDownload: vi.fn(),
+  downloaded: false,
 }));
+
+vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
 
 vi.mock("~/settings/providers", async () => {
   const { useMutation } = await import("@tanstack/react-query");
@@ -133,7 +136,7 @@ vi.mock("@anlg/plugin-local-stt", () => ({
         },
       ],
     }),
-    isModelDownloaded: async () => ({ status: "ok", data: false }),
+    isModelDownloaded: async () => ({ status: "ok", data: mocks.downloaded }),
     downloadModel: async () => ({ status: "ok", data: null }),
     cancelDownload: mocks.cancelDownload,
   },
@@ -159,6 +162,7 @@ vi.mock("~/stt/capabilities", async (importOriginal) => {
 
 import { SttModelPicker } from "./index";
 
+import { useDictationStatus } from "~/dictation/state";
 import { TranscriptionStep } from "~/onboarding/model-setup";
 import { usePendingSttSelection } from "~/store/zustand/pending-stt-selection";
 
@@ -172,6 +176,8 @@ beforeEach(() => {
   mocks.providers = {};
   mocks.availability = {};
   mocks.activeDownloads = [];
+  mocks.downloaded = false;
+  useDictationStatus.setState({ capturing: false, pending: 0 });
   mocks.setAiProvider.mockResolvedValue(undefined);
   mocks.cancelDownload.mockResolvedValue({ status: "ok", data: false });
   mocks.dismissDownload.mockImplementation((model: string) => {
@@ -324,5 +330,29 @@ describe("Transcription settings", () => {
       ).toBeTruthy(),
     );
     expect(usePendingSttSelection.getState().selection).toBeNull();
+  });
+
+  test("the selected local model can't be deleted while a dictation uses it", async () => {
+    mocks.downloaded = true;
+    mocks.config.current_stt_provider = "soniqo";
+    mocks.config.current_stt_model = "soniqo-parakeet-batch";
+    useDictationStatus.setState({ capturing: true });
+    renderPage();
+
+    fireEvent.click(
+      await within(providerList()).findByRole("button", { name: /Soniqo/ }),
+    );
+    const selected = await screen.findByRole("button", {
+      name: "Delete Parakeet Batch",
+    });
+    expect(selected.hasAttribute("disabled")).toBe(true);
+    expect(
+      screen
+        .getByRole("button", { name: "Delete Parakeet Streaming" })
+        .hasAttribute("disabled"),
+    ).toBe(false);
+
+    act(() => useDictationStatus.setState({ capturing: false }));
+    expect(selected.hasAttribute("disabled")).toBe(false);
   });
 });
