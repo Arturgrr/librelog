@@ -208,7 +208,7 @@ impl LocalApi {
         audio: Vec<u8>,
         fields: &[(&str, String)],
     ) -> Result<String> {
-        let boundary = format!("librelog-cli-{}", std::process::id());
+        let boundary = format!("librelog-cli-{}", uuid::Uuid::new_v4().simple());
         let body = multipart(&boundary, file_name, audio, fields);
         let request = self
             .client
