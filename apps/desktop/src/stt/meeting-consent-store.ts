@@ -1,6 +1,20 @@
 import type { DisclosureAttempt, ParticipantConsent } from "./meeting-consent";
 
-import { executeTransaction } from "~/db";
+import { executeTransaction, liveQueryClient } from "~/db";
+
+// Restarting the app or resuming a stopped recording must not post the notice
+// into the same meeting's chat again.
+export async function hasSentDisclosure(sessionId: string): Promise<boolean> {
+  const rows = await liveQueryClient.execute<{ found: number }>(
+    `
+      SELECT 1 AS found FROM session_disclosure_attempts
+      WHERE session_id = ? AND delivery = 'sent'
+      LIMIT 1
+    `,
+    [sessionId],
+  );
+  return rows.length > 0;
+}
 
 export async function persistDisclosureAttempt(
   attempt: DisclosureAttempt,

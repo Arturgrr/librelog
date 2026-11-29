@@ -76,6 +76,7 @@ const {
   deleteProcessedAudioForRetentionMock,
   listMicUsingApplicationsMock,
   sendMeetingChatMessageMock,
+  hasSentDisclosureMock,
   audioPathMock,
   audioSourceMetadataMock,
   toastWarningMock,
@@ -139,6 +140,7 @@ const {
   deleteProcessedAudioForRetentionMock: vi.fn(),
   listMicUsingApplicationsMock: vi.fn(),
   sendMeetingChatMessageMock: vi.fn(),
+  hasSentDisclosureMock: vi.fn(async (_sessionId: string) => false),
   audioPathMock: vi.fn(),
   audioSourceMetadataMock: vi.fn(),
   toastWarningMock: vi.fn(),
@@ -215,6 +217,7 @@ vi.mock("@anlg/plugin-detect", () => ({
 }));
 
 vi.mock("./meeting-consent-store", () => ({
+  hasSentDisclosure: hasSentDisclosureMock,
   persistDisclosureAttempt: vi.fn(async () => {}),
   persistParticipantConsent: vi.fn(async () => {}),
 }));
@@ -3944,6 +3947,31 @@ describe("useStartListening", () => {
 
     expect(sendMeetingChatMessageMock).not.toHaveBeenCalled();
     expect(toastWarningMock).not.toHaveBeenCalled();
+  });
+
+  test("does not post the disclosure again in a meeting that already got it", async () => {
+    useConfigValueMock.mockImplementation((key: string) =>
+      key === "ai_language"
+        ? "en"
+        : key === "consent_auto_send_chat"
+          ? true
+          : [],
+    );
+    hasSentDisclosureMock.mockResolvedValueOnce(true);
+    const sessionId = nextDisclosureSessionId();
+    const { result } = renderHook(() => useStartListening(sessionId));
+
+    await act(async () => {
+      await result.current();
+    });
+    await waitFor(() => {
+      expect(hasSentDisclosureMock).toHaveBeenCalledWith(sessionId);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(sendMeetingChatMessageMock).not.toHaveBeenCalled();
   });
 
   test("does not overlap disclosure sends after a quick stop and restart", async () => {
