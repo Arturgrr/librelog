@@ -635,7 +635,11 @@ const createSessionEventHandlers = <T extends LiveStore>(
       }
 
       setLiveState(set, (live) => {
+        // Our own mute echoed back changes nothing; a mute from elsewhere
+        // counts as yours, as when the native snapshot restores it.
+        if (live.muted === payload.value) return;
         live.muted = payload.value;
+        live.mutedBy = { you: payload.value, callApp: false };
       });
     }
   },
@@ -1000,6 +1004,9 @@ function applyCaptureSnapshot<T extends LiveStore>(
       }
       if (snapshot.micMuted != null) {
         live.muted = snapshot.micMuted;
+        // Who muted it is not kept natively: as yours, it stays out until
+        // you unmute it.
+        live.mutedBy = { you: snapshot.micMuted, callApp: false };
       }
     });
     notifyCaptureWarning(get, targetSessionId);

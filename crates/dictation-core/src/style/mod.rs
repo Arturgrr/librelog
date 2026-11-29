@@ -56,8 +56,11 @@ pub(crate) fn apply_style(text: &str, rules: &StyleRules) -> String {
     if trimmed.is_empty() {
         return String::new();
     }
+    // "auto" leaves the language to the speech model: whatever else is listed,
+    // it could be any of them, or another.
+    let detected = rules.languages.iter().any(|tag| tag == "auto");
     let language = match known_languages(&rules.languages)[..] {
-        [language] => Some(language),
+        [language] if !detected => Some(language),
         _ => None,
     };
     let words = collapse_horizontal_spaces(&remove_fillers(trimmed, &rules.languages));

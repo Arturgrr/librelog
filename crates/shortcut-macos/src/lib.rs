@@ -1,3 +1,4 @@
+pub mod caps_lock;
 pub mod decision;
 pub mod double_tap;
 pub mod hotkey;
@@ -7,6 +8,7 @@ pub mod processor;
 pub mod tap;
 pub mod trigger;
 
+pub use caps_lock::{CapsLock, CapsLockGate};
 pub use decision::*;
 pub use double_tap::{DoubleTapDetector, DoubleTapOutput, ModifierKey};
 pub use hotkey::*;

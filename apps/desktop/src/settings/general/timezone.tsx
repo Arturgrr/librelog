@@ -57,6 +57,7 @@ export function TimezoneSelector() {
 
   return (
     <SettingRow
+      id="timezone"
       title={<Trans>Timezone</Trans>}
       description={<Trans>Show the timeline in your preferred timezone.</Trans>}
     >

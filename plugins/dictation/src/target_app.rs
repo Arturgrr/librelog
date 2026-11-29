@@ -89,23 +89,82 @@ pub async fn frontmost() -> Option<TargetApp> {
     None
 }
 
+/// The apps with windows open now, for choosing the apps a dictation mode applies to. Librelog
+/// itself is left out.
+pub async fn running() -> Vec<TargetApp> {
+    let mut apps = running_apps().await;
+    let own = own_id().map(str::to_lowercase);
+    apps.retain(|app| own.is_none() || app.id.as_deref().map(str::to_lowercase) != own);
+    apps.sort_by_key(|app| app.name.to_lowercase());
+    apps.dedup_by(|a, b| a.name.eq_ignore_ascii_case(&b.name) && a.id == b.id);
+    apps
+}
+
+#[cfg(target_os = "macos")]
+async fn running_apps() -> Vec<TargetApp> {
+    tauri::async_runtime::spawn_blocking(|| {
+        objc2::rc::autoreleasepool(|_| {
+            objc2_app_kit::NSWorkspace::sharedWorkspace()
+                .runningApplications()
+                .iter()
+                .filter(|app| {
+                    app.activationPolicy() == objc2_app_kit::NSApplicationActivationPolicy::Regular
+                })
+                .filter_map(|app| {
+                    let id = app.bundleIdentifier().map(|id| id.to_string());
+                    let name = app.localizedName().map(|name| name.to_string())?;
+                    Some(TargetApp { name, id })
+                })
+                .collect()
+        })
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[cfg(target_os = "windows")]
+async fn running_apps() -> Vec<TargetApp> {
+    tauri::async_runtime::spawn_blocking(windows::running)
+        .await
+        .unwrap_or_default()
+}
+
+#[cfg(target_os = "linux")]
+async fn running_apps() -> Vec<TargetApp> {
+    tokio::time::timeout(std::time::Duration::from_secs(2), linux::running())
+        .await
+        .unwrap_or_default()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+async fn running_apps() -> Vec<TargetApp> {
+    Vec::new()
+}
+
 #[cfg(target_os = "windows")]
 mod windows {
     use windows::Win32::{
-        Foundation::CloseHandle,
+        Foundation::{CloseHandle, HWND, LPARAM},
         Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW},
         System::Threading::{
             OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
             QueryFullProcessImageNameW,
         },
-        UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
+        UI::WindowsAndMessaging::{
+            EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId,
+            IsWindowVisible,
+        },
     };
-    use windows::core::{HSTRING, PWSTR};
+    use windows::core::{BOOL, HSTRING, PWSTR};
 
     use super::TargetApp;
 
     pub fn frontmost() -> Option<TargetApp> {
-        let path = foreground_executable()?;
+        app_of(unsafe { GetForegroundWindow() })
+    }
+
+    fn app_of(window: HWND) -> Option<TargetApp> {
+        let path = window_executable(window)?;
         let executable = std::path::Path::new(&path);
         let id = executable.file_name()?.to_string_lossy().into_owned();
         let name = file_description(&path)
@@ -113,9 +172,28 @@ mod windows {
         Some(TargetApp { name, id: Some(id) })
     }
 
-    fn foreground_executable() -> Option<String> {
+    /// The apps of the visible, titled top-level windows: the ones the taskbar shows.
+    pub fn running() -> Vec<TargetApp> {
+        unsafe extern "system" fn collect(window: HWND, windows: LPARAM) -> BOOL {
+            unsafe {
+                if IsWindowVisible(window).as_bool() && GetWindowTextLengthW(window) > 0 {
+                    (*(windows.0 as *mut Vec<HWND>)).push(window);
+                }
+            }
+            true.into()
+        }
+        let mut windows: Vec<HWND> = Vec::new();
         unsafe {
-            let window = GetForegroundWindow();
+            let _ = EnumWindows(
+                Some(collect),
+                LPARAM(&mut windows as *mut Vec<HWND> as isize),
+            );
+        }
+        windows.into_iter().filter_map(app_of).collect()
+    }
+
+    fn window_executable(window: HWND) -> Option<String> {
+        unsafe {
             if window.is_invalid() {
                 return None;
             }
@@ -251,6 +329,54 @@ mod linux {
             }
         }
         None
+    }
+
+    /// The apps AT-SPI knows, named as they name themselves, that have a window.
+    pub async fn running() -> Vec<TargetApp> {
+        let Ok(connection) = AccessibilityConnection::new().await else {
+            return Vec::new();
+        };
+        let bus = connection.connection();
+        let Ok(root) = async {
+            AccessibleProxy::builder(bus)
+                .destination("org.a11y.atspi.Registry")?
+                .path("/org/a11y/atspi/accessible/root")?
+                .build()
+                .await
+        }
+        .await
+        else {
+            return Vec::new();
+        };
+        let mut apps = Vec::new();
+        for application in root.get_children().await.unwrap_or_default() {
+            let Ok(proxy) = application.clone().into_accessible_proxy(bus).await else {
+                continue;
+            };
+            if proxy.child_count().await.unwrap_or(0) == 0 {
+                continue;
+            }
+            let Some(name) = proxy.name().await.ok().filter(|name| !name.is_empty()) else {
+                continue;
+            };
+            let owner = application.name.to_string();
+            let process = bus
+                .call_method(
+                    Some("org.freedesktop.DBus"),
+                    "/org/freedesktop/DBus",
+                    Some("org.freedesktop.DBus"),
+                    "GetConnectionUnixProcessID",
+                    &owner.as_str(),
+                )
+                .await
+                .ok()
+                .and_then(|reply| reply.body().deserialize::<u32>().ok());
+            apps.push(TargetApp {
+                name,
+                id: process.and_then(executable),
+            });
+        }
+        apps
     }
 
     fn executable(process: u32) -> Option<String> {

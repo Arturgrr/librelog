@@ -12,6 +12,9 @@ pub struct PreviewConfig {
     pub base_url: String,
     pub api_key: String,
     pub params: ListenParams,
+    /// The stop phrase that ends this hands-free dictation; `None` while it is off.
+    #[serde(default)]
+    pub stop_phrase: Option<anlg_dictation_core::StopPhrase>,
 }
 
 #[derive(Clone, serde::Serialize, specta::Type)]
@@ -28,6 +31,9 @@ pub enum RecordingUpdate {
     /// The microphone is closed and any audio the capture quieted is audible
     /// again, so a stop sound played now is heard.
     Ended,
+    /// The live words ended with the stop phrase: stop the recording as if its
+    /// shortcut were pressed again. Sent once.
+    StopPhrase,
 }
 
 pub struct Preview {
@@ -149,6 +155,8 @@ async fn listen<A: RealtimeSttAdapter>(
 ) -> Result<String, ()> {
     config.params.channels = 1;
     config.params.sample_rate = 16_000;
+    let stop_phrase = config.stop_phrase.take();
+    let mut detector = anlg_dictation_core::StopPhraseDetector::default();
     let mut transcript = PreviewTranscript {
         append_turns: config.provider == "cartesia",
         ..Default::default()
@@ -186,7 +194,18 @@ async fn listen<A: RealtimeSttAdapter>(
                 let response = response.ok_or(())?.map_err(|_| ())?;
                 if matches!(response, StreamResponse::ErrorResponse { .. }) { return Err(()); }
                 let finished = matches!(response, StreamResponse::TranscriptResponse { from_finalize: true, .. });
-                if let Some(update) = transcript.update(response) { updates.send(update).map_err(|_| ())?; }
+                if let Some(update) = transcript.update(response) {
+                    let stopped = match (&update, &stop_phrase) {
+                        (RecordingUpdate::Transcript { text, partial }, Some(phrase)) => {
+                            detector.observe(text, partial, phrase)
+                        }
+                        _ => false,
+                    };
+                    updates.send(update).map_err(|_| ())?;
+                    if stopped {
+                        updates.send(RecordingUpdate::StopPhrase).map_err(|_| ())?;
+                    }
+                }
                 if finalizing && finished {
                     if transcript.partial.as_ref().is_some_and(|(_, text)| !text.is_empty()) { return Err(()); }
                     return Ok(transcript.segments.iter().map(|segment| segment.1.as_str()).collect::<Vec<_>>().join(" "));
@@ -418,6 +437,7 @@ mod tests {
                 base_url: format!("http://{address}"),
                 api_key: "test".into(),
                 params: ListenParams::default(),
+                stop_phrase: None,
             },
             Channel::new(|_| Ok(())),
         );
@@ -436,7 +456,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn streams_live_words_and_closes_the_connection_on_cancel() {
+    async fn streams_live_words_stops_on_the_stop_phrase_and_closes_the_connection_on_cancel() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
@@ -444,7 +464,10 @@ mod tests {
             let mut ws = tokio_tungstenite::accept_async(socket).await.unwrap();
             let audio = ws.next().await.unwrap().unwrap();
             assert!(matches!(audio, Message::Binary(ref bytes) if bytes.len() == 6));
-            for event in [response(0.0, "hello", false), response(0.0, "Hello!", true)] {
+            for event in [
+                response(0.0, "hello", false),
+                response(0.0, "Hello, stop dictation.", true),
+            ] {
                 ws.send(Message::Text(serde_json::to_string(&event).unwrap().into()))
                     .await
                     .unwrap();
@@ -474,13 +497,17 @@ mod tests {
                 base_url: format!("http://{address}"),
                 api_key: "test".into(),
                 params: ListenParams::default(),
+                stop_phrase: Some(anlg_dictation_core::StopPhrase {
+                    phrase: None,
+                    languages: vec!["en".into()],
+                }),
             },
             updates,
         );
         assert!(preview.send(&[0.0, 0.5, 1.0]));
         tokio::time::timeout(Duration::from_secs(3), async {
             loop {
-                if values.lock().unwrap().len() >= 2 {
+                if values.lock().unwrap().len() >= 3 {
                     break;
                 }
                 tokio::time::sleep(Duration::from_millis(10)).await;
@@ -489,12 +516,13 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(values.lock().unwrap()[0]["partial"], "hello");
-        assert_eq!(values.lock().unwrap()[1]["text"], "Hello!");
+        assert_eq!(values.lock().unwrap()[1]["text"], "Hello, stop dictation.");
+        assert_eq!(values.lock().unwrap()[2]["type"], "stopPhrase");
         drop(preview);
         tokio::time::timeout(Duration::from_secs(3), server)
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(values.lock().unwrap().len(), 2);
+        assert_eq!(values.lock().unwrap().len(), 3);
     }
 }

@@ -63,3 +63,31 @@ async fn dictation_history_writes_never_reach_search_or_sync_queues() {
     .unwrap();
     assert_eq!((search, sync), (0, 0));
 }
+
+#[tokio::test]
+async fn dictation_kind_migration_keeps_earlier_dictations_processed_and_older_builds_open_it() {
+    let db = Db::connect_memory_plain().await.unwrap();
+    let older = anlg_db_migrate::DbSchema {
+        steps: migration_steps_before("20261129120000_dictation_history_kind"),
+    };
+    anlg_db_migrate::migrate(&db, older).await.unwrap();
+    sqlx::query("INSERT INTO dictation_history (id, final_text) VALUES ('dictation-1', 'Hello.')")
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+    anlg_db_migrate::migrate(&db, schema()).await.unwrap();
+    sqlx::query(
+        "INSERT INTO dictation_history (id, raw_text, kind) VALUES ('dictation-2', 'hello', 'raw')",
+    )
+    .execute(db.pool())
+    .await
+    .unwrap();
+    let kinds: Vec<String> = sqlx::query_scalar("SELECT kind FROM dictation_history ORDER BY id")
+        .fetch_all(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(kinds, ["dictation", "raw"]);
+
+    anlg_db_migrate::migrate(&db, older).await.unwrap();
+}

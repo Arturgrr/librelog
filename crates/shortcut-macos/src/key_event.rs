@@ -17,6 +17,8 @@ pub struct KeyEvent {
     pub modifier_change: Option<ModifierChange>,
     /// A key held down long enough to repeat sends this again.
     pub repeat: bool,
+    /// The key (by its `kVK_*` code) a key-up released.
+    pub released: Option<u16>,
 }
 
 impl KeyEvent {
@@ -26,6 +28,7 @@ impl KeyEvent {
             modifiers,
             modifier_change: None,
             repeat: false,
+            released: None,
         }
     }
 
@@ -40,6 +43,11 @@ impl KeyEvent {
 
     pub const fn with_repeat(mut self, repeat: bool) -> Self {
         self.repeat = repeat;
+        self
+    }
+
+    pub const fn with_released(mut self, key: u16) -> Self {
+        self.released = Some(key);
         self
     }
 

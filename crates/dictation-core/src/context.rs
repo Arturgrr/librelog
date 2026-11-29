@@ -178,6 +178,37 @@ fn local_read_denial(
     None
 }
 
+/// Whether the page a browser shows may be read to choose a dictation mode: only in a window
+/// known not to be private. Accessibility can't tell a private window from another, so a
+/// browser's window is known only by its title, and only for the browsers whose every private
+/// window says so there ([`PRIVATE_TITLED_BROWSERS`]); in any other browser, such as Safari and
+/// Chrome on macOS, the page is never read.
+pub fn may_read_page(facts: &WindowFacts) -> bool {
+    let Some(bundle_id) = facts
+        .bundle_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_lowercase)
+    else {
+        return false;
+    };
+    let known = match facts.private_window {
+        Some(private) => !private,
+        None => {
+            PRIVATE_TITLED_BROWSERS.contains(&bundle_id.trim_end_matches(".desktop"))
+                && facts
+                    .title
+                    .as_deref()
+                    .is_some_and(|title| !title.trim().is_empty())
+        }
+    };
+    is_browser(&bundle_id)
+        && !PRIVATE_BROWSERS.contains(&bundle_id.as_str())
+        && known
+        && !facts.title.as_deref().is_some_and(title_looks_private)
+}
+
 /// What a dictation read from its window, for its own operation only. Bounded at collection
 /// and again when used; never written to recovery files or telemetry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -292,7 +323,9 @@ impl ContextSnapshot {
     }
 }
 
-fn normalize_host(raw: &str) -> Option<String> {
+/// The host of a domain or address as typed or read: lowercase, without scheme, path, port,
+/// credentials or a leading `www.`.
+pub fn normalize_host(raw: &str) -> Option<String> {
     let host = raw.trim().to_lowercase();
     let host = host
         .split_once("://")
@@ -416,6 +449,26 @@ const OTHER_PLATFORM_BROWSERS: &[&str] = &[
 ];
 
 const PRIVATE_BROWSERS: &[&str] = &["org.torproject.torbrowser", "net.mullvad.mullvadbrowser"];
+
+/// Browsers whose private windows always say so in their title, by the id each platform
+/// reports: Firefox everywhere ("Private Browsing"), and Chrome, Chromium and Edge on Windows
+/// and Linux ("Incognito", "InPrivate"). On macOS, Chromium browsers and Safari leave their
+/// title as the page's.
+const PRIVATE_TITLED_BROWSERS: &[&str] = &[
+    "org.mozilla.firefox",
+    "org.mozilla.firefoxdeveloperedition",
+    "org.mozilla.nightly",
+    "firefox.exe",
+    "chrome.exe",
+    "msedge.exe",
+    "chromium.exe",
+    "firefox",
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+    "microsoft-edge",
+];
 
 const BROWSERS: &[&str] = &[
     "com.apple.safari",
@@ -593,6 +646,36 @@ mod tests {
             bundle_id: Some("firefox.exe".into()),
             ..chrome.clone()
         };
+        // A mode may be chosen by the page, but never by one in a private window or browser.
+        let titled = |id: &str, title: &str| WindowFacts {
+            private_window: None,
+            ..app(id, title)
+        };
+        assert!(may_read_page(&chrome) && may_read_page(&firefox));
+        assert!(may_read_page(&titled(
+            "chrome.exe",
+            "Inbox - Google Chrome"
+        )));
+        assert!(may_read_page(&titled("org.mozilla.firefox", "Inbox")));
+        // Safari's and Chrome's private windows on macOS look like any other, so their pages
+        // were read from private windows.
+        for id in ["com.apple.Safari", "com.google.Chrome", "brave.exe"] {
+            assert!(!may_read_page(&titled(id, "Inbox")), "{id}");
+        }
+        assert!(!may_read_page(&WindowFacts {
+            title: None,
+            ..titled("firefox", "")
+        }));
+        assert!(!may_read_page(&titled(
+            "chrome.exe",
+            "Inbox - Google Chrome (Incognito)"
+        )));
+        assert!(!may_read_page(&app("com.apple.notes", "Inbox")));
+        assert!(!may_read_page(&app(
+            "org.mozilla.firefox",
+            "Inbox — Mozilla Firefox Private Browsing"
+        )));
+        assert!(!may_read_page(&app("org.torproject.torbrowser", "News")));
         assert_eq!(
             decide_context(true, &firefox, Some(&banks)),
             denied(DenyReason::UnverifiedBrowserHost)

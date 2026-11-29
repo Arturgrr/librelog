@@ -190,7 +190,7 @@ pub fn target(
                 app: app.pid,
             },
         },
-        Focus::Other { app } => Target::Paste {
+        Focus::Other { app, .. } => Target::Paste {
             terminal: terminal(&app),
             app: app.pid,
         },
@@ -304,6 +304,7 @@ mod tests {
             (
                 Focus::Other {
                     app: app("Terminal", "/usr/libexec/gnome-terminal-server"),
+                    object: None,
                 },
                 true,
             ),
@@ -311,12 +312,14 @@ mod tests {
             (
                 Focus::Other {
                     app: app("terminator", "/usr/bin/python3.13"),
+                    object: None,
                 },
                 true,
             ),
             (
                 Focus::Other {
                     app: app("Files", "/usr/bin/nautilus"),
+                    object: None,
                 },
                 false,
             ),
@@ -411,6 +414,7 @@ mod tests {
         let routed = target(
             Focus::Other {
                 app: app("Files", "/usr/bin/nautilus"),
+                object: None,
             },
             || unreachable!(),
             1,

@@ -54,7 +54,10 @@ export type GeneralActions = {
   ) => Promise<"attached" | "inactive" | "error">;
   beginCaptureRecoveryFinalization: (sessionId: string) => boolean;
   finishCaptureRecoveryFinalization: (sessionId: string) => void;
-  setMuted: (value: boolean) => void;
+  /** Leaves the microphone out of the recording until you unmute it. */
+  setMicMutedByYou: (value: boolean) => void;
+  /** Follows the call app's own mute, as read through Accessibility. */
+  setCallAppMuted: (value: boolean) => void;
   setBatchTranscriptionPending: (sessionId: string, pending: boolean) => void;
   setTriggerAppIds: (appIds: string[] | null) => void;
   updateCaptureConfig: (update: CaptureConfigUpdate) => Promise<void>;
@@ -163,13 +166,11 @@ export const createGeneralSlice = <
       }
     });
   },
-  setMuted: (value) => {
-    set((state) =>
-      mutate(state, (draft) => {
-        draft.live.muted = value;
-        void listenerCommands.setMicMuted(value);
-      }),
-    );
+  setMicMutedByYou: (value) => {
+    setMicMute(set, { you: value });
+  },
+  setCallAppMuted: (value) => {
+    setMicMute(set, { callApp: value });
   },
   setBatchTranscriptionPending: (sessionId, pending) => {
     setLiveState(set, (live) => {
@@ -292,3 +293,22 @@ export const createGeneralSlice = <
     return "inactive";
   },
 });
+
+/**
+ * The microphone stays out while you or the call app muted it: the call app
+ * unmuting never brings back a microphone you muted.
+ */
+function setMicMute<T extends GeneralState>(
+  set: StoreApi<T>["setState"],
+  by: Partial<GeneralState["live"]["mutedBy"]>,
+) {
+  set((state) =>
+    mutate(state, (draft) => {
+      const mutedBy = { ...draft.live.mutedBy, ...by };
+      const muted = mutedBy.you || mutedBy.callApp;
+      draft.live.mutedBy = mutedBy;
+      draft.live.muted = muted;
+      void listenerCommands.setMicMuted(muted);
+    }),
+  );
+}

@@ -16,21 +16,26 @@ mod macos {
         time::Duration,
     };
 
+    use std::time::Instant;
+
     use anlg_shortcut_macos as sm;
     use tauri::{AppHandle, Runtime};
 
     use super::{Error, HotKey, Options};
+    use crate::chord::{Chord, Chords, Hand, Key, Modifier as ChordModifier};
     use crate::events::Modifier;
-    use crate::events::ShortcutEvent;
+    use crate::press::Input;
 
     pub struct Handler {
         listener: Mutex<Option<sm::Listener>>,
+        caps_lock: Mutex<Option<Arc<sm::CapsLock>>>,
     }
 
     impl Handler {
         pub fn new() -> Self {
             Self {
                 listener: Mutex::new(None),
+                caps_lock: Mutex::new(None),
             }
         }
 
@@ -49,38 +54,52 @@ mod macos {
                         options: convert_options(options),
                     },
                 )],
+                Vec::new(),
+                None,
                 Arc::new(AtomicBool::new(false)),
             )
         }
 
-        /// Replaces the native shortcuts with `triggers`, all watched by one
-        /// event tap. Each is paired with its position in the configured list.
+        /// Replaces the native shortcuts with `triggers`, `chords` and Caps
+        /// Lock, all watched by one event tap. Each is paired with its
+        /// position in the configured list. Their starts and stops are its
+        /// presses and releases, which its mode then reads as every
+        /// platform's do ([`crate::press`]).
         pub fn register_triggers<R: Runtime>(
             &self,
             app: AppHandle<R>,
             triggers: Vec<(usize, sm::Trigger)>,
+            chords: Vec<(usize, Chord)>,
+            caps_lock: Option<usize>,
             active: Arc<AtomicBool>,
         ) -> Result<(), Error> {
             let mut listener = self.listener.lock().unwrap_or_else(|e| e.into_inner());
             listener.take();
-            if triggers.is_empty() {
+            let mut caps = self.caps_lock.lock().unwrap_or_else(|e| e.into_inner());
+            caps.take();
+            if triggers.is_empty() && chords.is_empty() && caps_lock.is_none() {
                 return Ok(());
             }
+            let caps_lock = caps_lock.map(|source| (source, Arc::new(sm::CapsLock::start())));
+            *caps = caps_lock.as_ref().map(|(_, caps)| caps.clone());
             let (sources, triggers): (Vec<_>, Vec<_>) = triggers.into_iter().unzip();
             let asker = app.clone();
+            let raw_app = app.clone();
+            let mut chords = Chords::new(chords);
             *listener = Some(
                 sm::Listener::start(
                     &triggers,
                     active,
-                    move || crate::cancel_confirm::pressed(&asker),
+                    move || crate::global::tap_cancels(&asker),
+                    move |event| raw(&raw_app, &mut chords, caps_lock.as_ref(), event),
                     move |index, out| {
-                        let event = match out {
-                            sm::Output::StartRecording => ShortcutEvent::Pressed,
-                            sm::Output::StopRecording => ShortcutEvent::Released,
-                            sm::Output::Cancel => ShortcutEvent::Cancelled,
-                            sm::Output::Discard => ShortcutEvent::Discarded,
+                        let input = match out {
+                            sm::Output::StartRecording => Input::Press,
+                            sm::Output::StopRecording => Input::Release,
+                            sm::Output::Discard => Input::Discard,
+                            sm::Output::Cancel => return crate::press::cancel(&app),
                         };
-                        crate::press::emit(&app, sources[index], event);
+                        crate::press::input(&app, sources[index], input);
                     },
                 )
                 .map_err(|e| Error::TapStart(e.to_string()))?,
@@ -93,8 +112,86 @@ mod macos {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .take();
+            self.caps_lock
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
             Ok(())
         }
+
+        /// A dictation records or stopped: Caps Lock's light follows while
+        /// Caps Lock is a shortcut.
+        pub fn set_recording(&self, recording: bool) {
+            if let Some(caps) = &*self.caps_lock.lock().unwrap_or_else(|e| e.into_inner()) {
+                caps.set_light(recording);
+            }
+        }
+    }
+
+    /// One event tap event for the chords and Caps Lock: whether it is kept
+    /// from the focused app. Modifier changes always reach it.
+    fn raw<R: Runtime>(
+        app: &AppHandle<R>,
+        chords: &mut Chords,
+        caps_lock: Option<&(usize, Arc<sm::CapsLock>)>,
+        event: sm::TapEvent,
+    ) -> bool {
+        let now = Instant::now();
+        let input = |source, input| crate::press::input(app, source, input);
+        match event {
+            sm::TapEvent::CapsLock { on } => {
+                let Some((source, caps)) = caps_lock else {
+                    return false;
+                };
+                if caps.edge(on) {
+                    input(*source, Input::Press);
+                    input(*source, Input::Release);
+                }
+                true
+            }
+            sm::TapEvent::Mouse { button, down } => {
+                chords.event(Key::Button(button), down, now, input).consume
+            }
+            sm::TapEvent::Key(key) => {
+                if let Some(change) = key.modifier_change {
+                    let (code, down) = match change {
+                        sm::ModifierChange::Down(code) => (code, true),
+                        sm::ModifierChange::Up(code) => (code, false),
+                    };
+                    if let Some(key) = modifier_key(code) {
+                        chords.event(key, down, now, input);
+                    }
+                    false
+                } else if let Some(code) = key.key {
+                    chords
+                        .event(Key::Other(code.into()), true, now, input)
+                        .consume
+                } else if let Some(code) = key.released {
+                    chords.event(Key::Other(code.into()), false, now, input);
+                    false
+                } else {
+                    false
+                }
+            }
+        }
+    }
+
+    /// The modifier a `kVK_*` code names; Caps Lock reports its own event.
+    fn modifier_key(code: u16) -> Option<Key> {
+        use ChordModifier::*;
+        use Hand::{Left, Right};
+        Some(match code {
+            0x3B => Key::Modifier(Control, Left),
+            0x3E => Key::Modifier(Control, Right),
+            0x3A => Key::Modifier(Alt, Left),
+            0x3D => Key::Modifier(Alt, Right),
+            0x38 => Key::Modifier(Shift, Left),
+            0x3C => Key::Modifier(Shift, Right),
+            0x37 => Key::Modifier(Meta, Left),
+            0x36 => Key::Modifier(Meta, Right),
+            sm::KVK_FUNCTION => Key::Function,
+            _ => return None,
+        })
     }
 
     fn convert_hotkey(hotkey: &HotKey) -> sm::HotKey {
@@ -123,15 +220,50 @@ mod macos {
 
 #[cfg(not(target_os = "macos"))]
 mod stub {
+    use std::sync::Mutex;
+
     use tauri::{AppHandle, Runtime};
 
     use super::{Error, HotKey, Options};
 
-    pub struct Handler;
+    /// Holds the native chord backend (Windows' low-level hooks, X11's raw
+    /// input) while a chord is a dictation shortcut.
+    pub struct Handler {
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        chords: Mutex<Option<crate::native::Hooks>>,
+        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+        chords: Mutex<Option<()>>,
+    }
 
     impl Handler {
         pub fn new() -> Self {
-            Self
+            Self {
+                chords: Mutex::new(None),
+            }
+        }
+
+        /// Replaces the chords the native backend holds; each is paired
+        /// with its position in the configured list.
+        pub fn register_chords<R: Runtime>(
+            &self,
+            app: AppHandle<R>,
+            chords: Vec<(usize, crate::chord::Chord)>,
+        ) -> Result<(), Error> {
+            let mut held = self.chords.lock().unwrap_or_else(|e| e.into_inner());
+            held.take();
+            if chords.is_empty() {
+                return Ok(());
+            }
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            {
+                *held = Some(crate::native::Hooks::start(app, chords).map_err(Error::Native)?);
+                Ok(())
+            }
+            #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+            {
+                let _ = app;
+                Err(Error::Unsupported)
+            }
         }
 
         pub fn register<R: Runtime>(
@@ -144,6 +276,7 @@ mod stub {
         }
 
         pub fn unregister(&self) -> Result<(), Error> {
+            self.chords.lock().unwrap_or_else(|e| e.into_inner()).take();
             Ok(())
         }
     }

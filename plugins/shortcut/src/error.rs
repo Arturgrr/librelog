@@ -6,6 +6,9 @@ pub enum Error {
     TapStart(String),
     #[error("not supported on this platform")]
     Unsupported,
+    /// The native shortcut backend could not start; said as is.
+    #[error("{0}")]
+    Native(String),
 }
 
 impl Serialize for Error {

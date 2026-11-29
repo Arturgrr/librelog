@@ -457,6 +457,10 @@ pub const APP_MIGRATION_STEPS: &[anlg_db_migrate::MigrationStep] = &[
         id: "20261128120000_session_chapters",
         sql: include_str!("../migrations/20261128120000_session_chapters.sql"),
     },
+    anlg_db_migrate::MigrationStep {
+        id: "20261129120000_dictation_history_kind",
+        sql: include_str!("../migrations/20261129120000_dictation_history_kind.sql"),
+    },
 ];
 
 pub fn schema() -> anlg_db_migrate::DbSchema {

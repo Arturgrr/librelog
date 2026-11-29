@@ -13,7 +13,29 @@ use crate::{MeetingExport, Transcript};
 /// example in trimmed cloud snapshots) keep their flat text, interleaved with
 /// the rendered segments by start time.
 pub fn render_transcripts_markdown(export: &MeetingExport) -> String {
-    let mut flat = Vec::new();
+    transcript_turns(export)
+        .into_iter()
+        .map(|turn| match turn.speaker {
+            Some(speaker) => format!("{speaker}: {}", turn.text),
+            None => turn.text,
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// A speaker turn with times in Unix milliseconds. A transcript without
+/// word-level data is one turn with no speaker and no words.
+pub(crate) struct Turn {
+    pub speaker: Option<String>,
+    pub text: String,
+    pub start_ms: i64,
+    pub end_ms: i64,
+    pub words: Vec<(String, i64, i64)>,
+}
+
+/// The meeting's turns in start order.
+pub(crate) fn transcript_turns(export: &MeetingExport) -> Vec<Turn> {
+    let mut turns = Vec::new();
     let mut renderable = Vec::new();
     for transcript in &export.transcripts {
         match normalize_transcript(transcript) {
@@ -21,13 +43,21 @@ pub fn render_transcripts_markdown(export: &MeetingExport) -> String {
             None => {
                 let text = transcript.text.trim();
                 if !text.is_empty() {
-                    flat.push((transcript.started_at_ms, text.to_string()));
+                    turns.push(Turn {
+                        speaker: None,
+                        text: text.to_string(),
+                        start_ms: transcript.started_at_ms,
+                        end_ms: transcript
+                            .ended_at_ms
+                            .unwrap_or(transcript.started_at_ms)
+                            .max(transcript.started_at_ms),
+                        words: Vec::new(),
+                    });
                 }
             }
         }
     }
 
-    let mut paragraphs = flat;
     if !renderable.is_empty() {
         let base_started_at = renderable
             .iter()
@@ -35,24 +65,31 @@ pub fn render_transcripts_markdown(export: &MeetingExport) -> String {
             .min()
             .unwrap_or(0);
         let request = build_render_request(export, renderable);
-        paragraphs.extend(
+        turns.extend(
             render_transcript_segments(request)
                 .into_iter()
-                .map(|segment| {
-                    (
-                        base_started_at + segment.start_ms,
-                        format!("{}: {}", segment.speaker_label, segment.text),
-                    )
+                .map(|segment| Turn {
+                    speaker: Some(segment.speaker_label),
+                    text: segment.text,
+                    start_ms: base_started_at + segment.start_ms,
+                    end_ms: base_started_at + segment.end_ms,
+                    words: segment
+                        .words
+                        .into_iter()
+                        .map(|word| {
+                            (
+                                word.text,
+                                base_started_at + word.start_ms,
+                                base_started_at + word.end_ms,
+                            )
+                        })
+                        .collect(),
                 }),
         );
     }
 
-    paragraphs.sort_by_key(|(started_at, _)| *started_at);
-    paragraphs
-        .into_iter()
-        .map(|(_, text)| text)
-        .collect::<Vec<_>>()
-        .join("\n\n")
+    turns.sort_by_key(|turn| turn.start_ms);
+    turns
 }
 
 pub(crate) fn render_flat_transcripts(transcripts: &[Transcript]) -> String {
@@ -310,6 +347,33 @@ mod tests {
         interval["shared_microphone"] = json!(false);
         interval["mic_isolated"] = json!(true);
         assert_eq!(render_transcripts_markdown(&export), "You: Hello Bob");
+    }
+
+    #[test]
+    fn subtitles_time_cues_from_the_first_transcript() {
+        use crate::subtitles::{SubtitleFormat, render_subtitles};
+
+        let mut rendered = transcript(
+            vec![word("w1", "Hello", 0, 0), word("w2", "there.", 500, 0)],
+            Vec::new(),
+        );
+        rendered.started_at_ms = 61_000;
+        let mut flat = transcript(vec![json!({"text": "Notes <b>"})], Vec::new());
+        flat.started_at_ms = 60_000;
+        flat.ended_at_ms = Some(60_800);
+        let export = export(vec![rendered, flat], Vec::new());
+
+        assert_eq!(
+            render_subtitles(&export, SubtitleFormat::Srt, true),
+            "1\n00:00:00,000 --> 00:00:00,800\nNotes <b>\n\n\
+             2\n00:00:01,000 --> 00:00:02,000\nSpeaker 1: Hello there.\n\n"
+        );
+        assert_eq!(
+            render_subtitles(&export, SubtitleFormat::Vtt, true),
+            "WEBVTT\n\n00:00:00.000 --> 00:00:00.800\nNotes &lt;b&gt;\n\n\
+             00:00:01.000 --> 00:00:02.000\n<v Speaker 1>Hello there.\n\n"
+        );
+        assert!(render_subtitles(&export, SubtitleFormat::Srt, false).contains("\nHello there.\n"));
     }
 
     #[test]

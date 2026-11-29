@@ -30,6 +30,7 @@ import {
   isSupportedLanguagesBatch,
   isSupportedLanguagesLive,
   isRealtimeLocalModel,
+  spokenLanguageHints,
   isSupportedLocalSttModel,
 } from "./capabilities";
 
@@ -578,5 +579,30 @@ describe("getTranscriptionLanguages", () => {
       "en-US",
       "ko",
     ]);
+  });
+});
+
+describe("spokenLanguageHints", () => {
+  test("detecting the spoken language leaves out the hints only for models that detect it", () => {
+    const languages = ["pt-BR", "en"];
+    for (const [provider, model, expected] of [
+      ["gguf", "gguf-whisper-large-v3-turbo", []],
+      ["soniqo", "soniqo-qwen3-small", []],
+      ["openai", "gpt-4o-transcribe", []],
+      ["gguf", "gguf-ivrit-whisper-large-v3-turbo", languages],
+      ["apple_speech", "apple-speech", languages],
+      ["deepgram", "nova-3", languages],
+    ] as const) {
+      expect(
+        spokenLanguageHints(languages, { auto: true, provider, model }),
+      ).toEqual(expected);
+    }
+    expect(
+      spokenLanguageHints(languages, {
+        auto: false,
+        provider: "gguf",
+        model: "gguf-whisper-large-v3-turbo",
+      }),
+    ).toEqual(languages);
   });
 });

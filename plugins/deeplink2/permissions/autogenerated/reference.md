@@ -6,6 +6,7 @@ Default permissions for the plugin
 
 - `allow-start-callback-server`
 - `allow-stop-callback-server`
+- `allow-take-pending-settings-link`
 
 ## Permission Table
 
@@ -64,6 +65,32 @@ Enables the stop_callback_server command without any pre-configured scope.
 <td>
 
 Denies the stop_callback_server command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`deeplink2:allow-take-pending-settings-link`
+
+</td>
+<td>
+
+Enables the take_pending_settings_link command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`deeplink2:deny-take-pending-settings-link`
+
+</td>
+<td>
+
+Denies the take_pending_settings_link command without any pre-configured scope.
 
 </td>
 </tr>

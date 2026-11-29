@@ -34,6 +34,10 @@ import {
   parseDictationPresets,
   presetLabel,
 } from "~/dictation/presets";
+import {
+  useGivingWayShortcuts,
+  useTakenDictationShortcuts,
+} from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { providerDisplayName } from "~/settings/ai/shared/provider-labels";
 import { useSttCatalog } from "~/settings/ai/stt/catalog";
@@ -261,11 +265,12 @@ function PresetShortcutSetting() {
   const label = useKeyLabel();
   const hintId = useId();
   const shortcut = useConfigValue("dictation_preset_shortcut");
-  const dictation = useConfigValue("dictation_shortcuts");
+  const dictation = useTakenDictationShortcuts();
   const pasteLastEnabled = useConfigValue("dictation_paste_last_enabled");
   const pasteLast = useConfigValue("dictation_paste_last_shortcut");
   const annotate = useAnnotateShortcuts();
   const capture = useCaptureShortcuts();
+  const givingWay = useGivingWayShortcuts();
   const registrationError = useDictationPresetStatus((state) => state.error);
   const recorder = useShortcutRecorder<"preset">({
     validate: async (value) => {
@@ -274,6 +279,7 @@ function PresetShortcutSetting() {
         ...(pasteLastEnabled ? [pasteLast] : []),
         ...annotate,
         ...capture,
+        ...givingWay,
       ];
       const result = await shortcutCommands.validateDictationPreset(
         value,
@@ -297,6 +303,7 @@ function PresetShortcutSetting() {
   return (
     <div className="flex flex-col gap-3">
       <SettingRow
+        id="switch-preset-shortcut"
         title={<Trans>Switch preset shortcut</Trans>}
         description={
           <Trans>
@@ -414,6 +421,7 @@ function KeyboardLayoutSetting({ presets }: { presets: DictationPreset[] }) {
   return (
     <div className="flex flex-col gap-3">
       <SettingSwitchRow
+        id="switch-with-keyboard-layout"
         title={<Trans>Switch with keyboard layout</Trans>}
         description={
           <Trans>

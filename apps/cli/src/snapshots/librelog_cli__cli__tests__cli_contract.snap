@@ -476,7 +476,7 @@ expression: canonicalize_json(contract)
           "synopsis": "librelog meetings history [--limit] [--offset] [-h] <id>"
         },
         {
-          "about": "Export a meeting to Markdown or JSON",
+          "about": "Export a meeting to Markdown or JSON, or its transcript as SRT or WebVTT subtitles",
           "arguments": [
             {
               "name": "ID",
@@ -491,7 +491,9 @@ expression: canonicalize_json(contract)
               "is_flag": false,
               "possible_values": [
                 "markdown",
-                "json"
+                "json",
+                "srt",
+                "vtt"
               ],
               "required": false,
               "value_name": "FORMAT"
@@ -673,6 +675,353 @@ expression: canonicalize_json(contract)
         }
       ],
       "synopsis": "librelog mcp [-h]"
+    },
+    {
+      "about": "Control dictation in the running app and read its history",
+      "name": "librelog dictation",
+      "options": [
+        {
+          "flags": "-h, --help",
+          "help": "Print help",
+          "is_flag": false,
+          "required": false
+        }
+      ],
+      "subcommands": [
+        {
+          "about": "Start dictating, as pressing the dictation shortcut does",
+          "name": "librelog dictation start",
+          "options": [
+            {
+              "flags": "--print",
+              "help": "Wait for the dictation to end and print its text instead of typing it",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog dictation start [--print] [-h]"
+        },
+        {
+          "about": "Stop recording and type the text, as releasing the shortcut does",
+          "name": "librelog dictation stop",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog dictation stop [-h]"
+        },
+        {
+          "about": "Start dictating, or stop if a dictation is recording",
+          "name": "librelog dictation toggle",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog dictation toggle [-h]"
+        },
+        {
+          "about": "Discard the dictation being recorded",
+          "name": "librelog dictation cancel",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog dictation cancel [-h]"
+        },
+        {
+          "about": "Show whether dictation is on, recording or transcribing",
+          "name": "librelog dictation status",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog dictation status [-h]"
+        },
+        {
+          "about": "List recent dictations, newest first",
+          "name": "librelog dictation history",
+          "options": [
+            {
+              "flags": "-q, --query",
+              "help": "Case-insensitive text to look for",
+              "is_flag": false,
+              "required": false,
+              "value_name": "QUERY"
+            },
+            {
+              "flags": "--app",
+              "help": "Only dictations into apps whose name contains this",
+              "is_flag": false,
+              "required": false,
+              "value_name": "APP"
+            },
+            {
+              "default": "20",
+              "flags": "--limit",
+              "help": "Maximum results (1-200)",
+              "is_flag": false,
+              "required": false,
+              "value_name": "LIMIT"
+            },
+            {
+              "default": "0",
+              "flags": "--offset",
+              "help": "Number of results to skip",
+              "is_flag": false,
+              "required": false,
+              "value_name": "OFFSET"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog dictation history [-q] [--app] [--limit] [--offset] [-h]"
+        }
+      ],
+      "synopsis": "librelog dictation [-h] <command>"
+    },
+    {
+      "about": "Edit the Dictionary terms, misheard spellings and replacements dictation uses",
+      "name": "librelog vocabulary",
+      "options": [
+        {
+          "flags": "-h, --help",
+          "help": "Print help",
+          "is_flag": false,
+          "required": false
+        }
+      ],
+      "subcommands": [
+        {
+          "about": "List Dictionary terms with their misheard spellings, and replacements",
+          "name": "librelog vocabulary list",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog vocabulary list [-h]"
+        },
+        {
+          "about": "Add a Dictionary term, or misheard spellings to one",
+          "arguments": [
+            {
+              "name": "TERM",
+              "required": true
+            }
+          ],
+          "name": "librelog vocabulary add",
+          "options": [
+            {
+              "flags": "--sounds-like",
+              "is_flag": false,
+              "required": false,
+              "value_name": "SPELLING"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog vocabulary add [--sounds-like] [-h] <term>"
+        },
+        {
+          "about": "Remove a Dictionary term, or only some of its misheard spellings",
+          "arguments": [
+            {
+              "name": "TERM",
+              "required": true
+            }
+          ],
+          "name": "librelog vocabulary remove",
+          "options": [
+            {
+              "flags": "--sounds-like",
+              "is_flag": false,
+              "required": false,
+              "value_name": "SPELLING"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog vocabulary remove [--sounds-like] [-h] <term>"
+        },
+        {
+          "about": "Phrases said in dictation and what is typed instead",
+          "name": "librelog vocabulary replacements",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "subcommands": [
+            {
+              "about": "List replacements",
+              "name": "librelog vocabulary replacements list",
+              "options": [
+                {
+                  "flags": "-h, --help",
+                  "help": "Print help",
+                  "is_flag": false,
+                  "required": false
+                }
+              ],
+              "synopsis": "librelog vocabulary replacements list [-h]"
+            },
+            {
+              "about": "Add a replacement, or change what an existing one types",
+              "arguments": [
+                {
+                  "name": "FROM",
+                  "required": true
+                },
+                {
+                  "name": "TO",
+                  "required": true
+                }
+              ],
+              "name": "librelog vocabulary replacements add",
+              "options": [
+                {
+                  "flags": "-h, --help",
+                  "help": "Print help",
+                  "is_flag": false,
+                  "required": false
+                }
+              ],
+              "synopsis": "librelog vocabulary replacements add [-h] <from> <to>"
+            },
+            {
+              "about": "Remove a replacement",
+              "arguments": [
+                {
+                  "name": "FROM",
+                  "required": true
+                }
+              ],
+              "name": "librelog vocabulary replacements remove",
+              "options": [
+                {
+                  "flags": "-h, --help",
+                  "help": "Print help",
+                  "is_flag": false,
+                  "required": false
+                }
+              ],
+              "synopsis": "librelog vocabulary replacements remove [-h] <from>"
+            }
+          ],
+          "synopsis": "librelog vocabulary replacements [-h] <command>"
+        }
+      ],
+      "synopsis": "librelog vocabulary [-h] <command>"
+    },
+    {
+      "about": "Transcribe an audio file with the running app's on-device model",
+      "arguments": [
+        {
+          "name": "FILE",
+          "required": true
+        }
+      ],
+      "name": "librelog transcribe",
+      "options": [
+        {
+          "flags": "--language",
+          "help": "Language code such as en or pt-BR",
+          "is_flag": false,
+          "required": false,
+          "value_name": "LANGUAGE"
+        },
+        {
+          "flags": "--format",
+          "help": "Output format (default text)",
+          "is_flag": false,
+          "possible_values": [
+            "text",
+            "json",
+            "srt",
+            "vtt",
+            "verbose_json"
+          ],
+          "required": false,
+          "value_name": "FORMAT"
+        },
+        {
+          "flags": "--words",
+          "help": "Include word timestamps (verbose_json)",
+          "is_flag": true,
+          "required": false
+        },
+        {
+          "default": "none",
+          "flags": "--processing",
+          "is_flag": false,
+          "possible_values": [
+            "none",
+            "rules",
+            "cleanup"
+          ],
+          "required": false,
+          "value_name": "PROCESSING"
+        },
+        {
+          "flags": "-o, --out",
+          "is_flag": false,
+          "required": false,
+          "value_name": "FILE"
+        },
+        {
+          "flags": "--force",
+          "help": "Replace an existing output file",
+          "is_flag": true,
+          "required": false
+        },
+        {
+          "flags": "-h, --help",
+          "help": "Print help (see a summary with '-h')",
+          "is_flag": false,
+          "required": false
+        }
+      ],
+      "synopsis": "librelog transcribe [--language] [--format] [--words] [--processing] [-o] [--force] [-h] <file>"
     }
   ],
   "synopsis": "librelog [--base] [--db-path] [--json] [-h] [-V] <command>"

@@ -9,7 +9,8 @@ enum HudEvent: Decodable, Equatable {
   case completed
   /// The text went to the clipboard rather than into a field.
   case copied(label: String)
-  case failed
+  /// The dictation failed; a reason shows beside the HUD for a few seconds.
+  case failed(reason: String?)
   case cancelled
   case preview(stable: String, tentative: String)
   /// Shown in the live text's place for a few seconds while recording.
@@ -19,6 +20,7 @@ enum HudEvent: Decodable, Equatable {
     case type
     case position
     case label
+    case reason
     case stable
     case tentative
     case text
@@ -33,7 +35,9 @@ enum HudEvent: Decodable, Equatable {
     case "processing": self = .processing
     case "completed": self = .completed
     case "copied": self = .copied(label: try container.decode(String.self, forKey: .label))
-    case "failed": self = .failed
+    case "failed":
+      let reason = try? container.decodeIfPresent(String.self, forKey: .reason)
+      self = .failed(reason: reason.flatMap { $0.isEmpty ? nil : $0 })
     case "cancelled": self = .cancelled
     case "preview":
       self = .preview(
@@ -74,6 +78,8 @@ final class HudModel {
   /// Long enough to read the notice that the text was only copied.
   private static let copiedVisible: Double = 1.2
   private static let failedVisible: Double = 0.6
+  /// Long enough to read why a dictation failed.
+  private static let failureReasonVisible: Double = 3
   /// The ears open and fold with the scope's bounce.
   private static let earsSpring = HudSpringSpec(
     duration: HudTuning.transition, bounce: HudTuning.bounce)
@@ -85,7 +91,8 @@ final class HudModel {
   private var completionPending = false
   private var stage = HudStage.recording
   private var loudness = HudModel.silent
-  private var copied: String?
+  /// The copied notice or the failure's reason, beside the HUD while shown.
+  private var label: String?
   private var stageSince: Double = 0
   private var earsOpen = HudSpring(at: 0)
   private var earsFade = HudSpring(at: 0)
@@ -104,15 +111,16 @@ final class HudModel {
   /// text shows.
   var recording: Bool { phase == .recording }
 
-  /// What shows in place of the live text once a dictation was only copied.
-  var notice: String? { shown ? copied : nil }
+  /// What shows in place of the live text once a dictation was only copied,
+  /// or why it failed.
+  var notice: String? { shown ? label : nil }
 
   func handle(_ event: HudEvent, now: Double, reduceMotion: Bool) {
     let wasActive = active
     active = true
     switch event {
     case .preview: break
-    default: copied = nil
+    default: label = nil
     }
     switch event {
     case .started:
@@ -140,7 +148,7 @@ final class HudModel {
       completionPending = false
     case .completed, .copied:
       if case .copied(let label) = event {
-        copied = label
+        self.label = label
         shown = true
       }
       if phase != .transcribing {
@@ -148,7 +156,11 @@ final class HudModel {
         workingSince = now
       }
       completionPending = true
-    case .failed:
+    case .failed(let reason):
+      if let reason {
+        label = reason
+        shown = true
+      }
       phase = .failed
       phaseStarted = now
       completionPending = false
@@ -178,10 +190,10 @@ final class HudModel {
     let shownFor: Double? =
       switch phase {
       case .completed:
-        copied != nil
+        label != nil
           ? Self.copiedVisible : ears ? Self.earsCompletedVisible : Self.completedVisible
       case .cancelled: 0
-      case .failed: Self.failedVisible
+      case .failed: label != nil ? Self.failureReasonVisible : Self.failedVisible
       case .hidden, .recording, .transcribing: nil
       }
     let finished = shownFor.map { elapsed >= $0 } ?? false

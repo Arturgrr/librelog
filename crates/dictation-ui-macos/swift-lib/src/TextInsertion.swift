@@ -453,6 +453,39 @@ private enum FieldReader {
     return String(parts.joined(separator: "\n").suffix(max))
   }
 
+  /// The http(s) address of the page the focused browser window shows, from the first web
+  /// area's `AXURL`, searched breadth first within a small node and time budget; a web area's
+  /// content is never entered. "" if none. Adapted from Hex at 96d8ed31
+  /// (`src/dictation/browser_page.rs`), MIT, Copyright (c) 2026 Christopher Langton.
+  static func browserURL() -> String {
+    guard AXIsProcessTrusted(), let focus = Focus.current() else { return "" }
+    let application = AXUIElementCreateApplication(focus.pid)
+    AXUIElementSetMessagingTimeout(application, 0.25)
+    guard
+      let window = application.element(kAXFocusedWindowAttribute)
+        ?? application.element(kAXMainWindowAttribute)
+    else { return "" }
+    let deadline = Date().addingTimeInterval(0.15)
+    var queue: [(AXUIElement, Int)] = [(window, 0)]
+    var read = 0
+    while !queue.isEmpty, read < 400, Date() < deadline {
+      let (node, depth) = queue.removeFirst()
+      read += 1
+      AXUIElementSetMessagingTimeout(node, 0.1)
+      if node.string(kAXRoleAttribute) == "AXWebArea" {
+        if let url = node.value("AXURL") as? URL, url.scheme == "https" || url.scheme == "http" {
+          return url.absoluteString
+        }
+        continue
+      }
+      guard depth < 40, let children = node.value(kAXChildrenAttribute) as? [AXUIElement] else {
+        continue
+      }
+      queue.append(contentsOf: children.map { ($0, depth + 1) })
+    }
+    return ""
+  }
+
   private static func json(_ object: [String: Any]) -> String {
     guard let data = try? JSONSerialization.data(withJSONObject: object) else { return "" }
     return String(decoding: data, as: UTF8.self)
@@ -497,6 +530,11 @@ public func dictationFieldRead(window: Int, deep: Bool) -> SRString {
 @_cdecl("_dictation_window_text")
 public func dictationWindowText(max: Int) -> SRString {
   SRString(onMain { FieldReader.windowText(max: max) })
+}
+
+@_cdecl("_dictation_browser_url")
+public func dictationBrowserURL() -> SRString {
+  SRString(onMain { FieldReader.browserURL() })
 }
 
 /// Waits up to `timeout` seconds for the app to read what the last insertion pasted, so the next

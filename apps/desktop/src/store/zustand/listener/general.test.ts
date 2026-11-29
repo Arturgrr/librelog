@@ -295,6 +295,28 @@ describe("General Listener Slice", () => {
     });
   });
 
+  describe("Microphone mute", () => {
+    test("the call app unmuting never brings back a microphone you muted", async () => {
+      const { commands } = await import("@anlg/plugin-transcription");
+      const sent = () => vi.mocked(commands.setMicMuted).mock.lastCall?.[0];
+
+      store.getState().setCallAppMuted(true);
+      store.getState().setMicMutedByYou(true);
+      store.getState().setCallAppMuted(false);
+      expect(store.getState().live.muted).toBe(true);
+      expect(sent()).toBe(true);
+
+      store.getState().setCallAppMuted(true);
+      store.getState().setMicMutedByYou(false);
+      expect(store.getState().live.muted).toBe(true);
+      expect(sent()).toBe(true);
+
+      store.getState().setCallAppMuted(false);
+      expect(store.getState().live.muted).toBe(false);
+      expect(sent()).toBe(false);
+    });
+  });
+
   describe("Session Mode Helpers", () => {
     test("getSessionMode defaults to inactive", () => {
       const state = store.getState();
@@ -1560,6 +1582,44 @@ describe("General Listener Slice", () => {
       } finally {
         clearInterval(store.getState().live.intervalId);
         dismiss.mockRestore();
+      }
+    });
+
+    test("a native mute change keeps who muted the microphone in step with whether it is muted", async () => {
+      getCaptureSnapshotMock.mockResolvedValueOnce({
+        status: "ok",
+        data: {
+          activeSessionId: "session-a",
+          finalizingSessionIds: [],
+          liveTranscriptionActive: true,
+          requestedLiveTranscription: true,
+          state: "active",
+        },
+      });
+      await store.getState().attachLiveSession("session-a");
+      const dataHandler = listenCaptureDataMock.mock.calls[0][0];
+      const native = (value: boolean) =>
+        dataHandler({
+          payload: { session_id: "session-a", type: "mic_muted", value },
+        });
+      const mute = () => {
+        const { muted, mutedBy } = store.getState().live;
+        return { muted, mutedBy };
+      };
+
+      try {
+        native(true);
+        expect(mute()).toEqual({
+          muted: true,
+          mutedBy: { you: true, callApp: false },
+        });
+        native(false);
+        expect(mute()).toEqual({
+          muted: false,
+          mutedBy: { you: false, callApp: false },
+        });
+      } finally {
+        clearInterval(store.getState().live.intervalId);
       }
     });
 

@@ -44,6 +44,7 @@ vi.mock("@anlg/plugin-dictation", () => ({
 }));
 
 import {
+  deleteDictations,
   latestDictation,
   purgeExpiredDictations,
   recentDictations,
@@ -90,15 +91,19 @@ function rows() {
 describe("dictation history store", () => {
   beforeEach(() => {
     mocks.db = new DatabaseSync(":memory:");
-    mocks.db.exec(
-      readFileSync(
-        resolve(
-          process.cwd(),
-          "../../crates/db-app/migrations/20261111120000_dictation_history.sql",
+    for (const migration of [
+      "20261111120000_dictation_history",
+      "20261129120000_dictation_history_kind",
+    ])
+      mocks.db.exec(
+        readFileSync(
+          resolve(
+            process.cwd(),
+            `../../crates/db-app/migrations/${migration}.sql`,
+          ),
+          "utf8",
         ),
-        "utf8",
-      ),
-    );
+      );
     mocks.settings = {};
     mocks.keepHistoryAudio.mockImplementation(async (id: string) => ({
       status: "ok",
@@ -224,6 +229,24 @@ describe("dictation history store", () => {
       ["kept", "kept.wav"],
       ["refused", null],
     ]);
+  });
+
+  it("deletes the selected dictations, then their kept audio, even when the audio can't be deleted", async () => {
+    mocks.settings = { dictation_history_keep_audio: true };
+    for (const id of ["a", "b", "c"]) await recordDictation(dictation(id));
+    mocks.settings = {};
+    await recordDictation(dictation("text-only"));
+    mocks.deleteHistoryAudio.mockResolvedValueOnce({
+      status: "error",
+      error: "permission denied",
+    });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await deleteDictations(["a", "c", "text-only"]);
+
+    expect(rows().map((row) => row.id)).toEqual(["b"]);
+    expect(mocks.deleteHistoryAudio).toHaveBeenCalledWith(["a.wav", "c.wav"]);
+    quiet.mockRestore();
   });
 
   it("purges expired dictations and their audio, but expires nothing while history is off", async () => {

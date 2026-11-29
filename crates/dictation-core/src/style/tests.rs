@@ -162,7 +162,8 @@ fn polished_writes_out_only_unambiguous_informal_forms() {
 }
 
 /// "um" is Portuguese for "a" and "i" is Italian for "the": with several languages, or one
-/// without rules, only the rules for every language run.
+/// without rules, only the rules for every language run. So with "auto": the model may have heard
+/// a language other than the ones listed with it.
 #[test]
 fn unknown_or_mixed_languages_get_only_the_rules_for_every_language() {
     assert_eq!(
@@ -173,7 +174,13 @@ fn unknown_or_mixed_languages_get_only_the_rules_for_every_language() {
         format("um let's go", DictationStyle::Polished, &["en"]),
         "Let's go."
     );
-    for languages in [&[][..], &["auto"], &["it-IT"], &["en", "pt-BR"]] {
+    for languages in [
+        &[][..],
+        &["auto"],
+        &["auto", "en"],
+        &["it-IT"],
+        &["en", "pt-BR"],
+    ] {
         assert_eq!(
             format(
                 "i think it's gonna work",

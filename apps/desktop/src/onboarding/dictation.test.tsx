@@ -43,6 +43,7 @@ beforeEach(() => {
     dictation_enabled: true,
     dictation_shortcuts: ["DoubleTap+AltLeft"],
     dictation_hands_free: true,
+    dictation_shortcut_modes: [],
   };
   useDictationStatus.setState({
     phase: "idle",
@@ -65,7 +66,7 @@ test("the practice step explains the dictation shortcut the person has configure
 
   const keys = screen.getAllByText(/./, { selector: "kbd" });
   expect(keys.map((key) => key.textContent)).toEqual([
-    "Left ⌥",
+    "L⌥",
     "×2",
     "Fn / Globe",
   ]);

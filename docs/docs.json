@@ -66,6 +66,8 @@
           "reference/cli",
           "reference/mcp",
           "reference/webhooks",
+          "reference/transcription-api",
+          "reference/deep-links",
           "reference/errors"
         ]
       },

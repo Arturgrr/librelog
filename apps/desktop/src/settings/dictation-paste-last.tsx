@@ -20,6 +20,10 @@ import { useAnnotateShortcuts } from "~/annotate/system";
 import { useCaptureShortcuts } from "~/capture/system";
 import { usePasteLastStatus } from "~/dictation/paste-last";
 import { useDictationPresetShortcut } from "~/dictation/presets";
+import {
+  useGivingWayShortcuts,
+  useTakenDictationShortcuts,
+} from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue, useSetSettingValue } from "~/settings/queries";
 import { SettingRow, SettingSwitchRow } from "~/settings/setting-row";
@@ -33,10 +37,11 @@ export function DictationPasteLastSettings() {
   const enabled = useConfigValue("dictation_paste_last_enabled");
   const setEnabled = useSetSettingValue("dictation_paste_last_enabled");
   const shortcut = useConfigValue("dictation_paste_last_shortcut");
-  const dictationShortcuts = useConfigValue("dictation_shortcuts");
+  const dictationShortcuts = useTakenDictationShortcuts();
   const annotateShortcuts = useAnnotateShortcuts();
   const captureShortcuts = useCaptureShortcuts();
   const presetShortcut = useDictationPresetShortcut();
+  const givingWay = useGivingWayShortcuts();
   const keep = useConfigValue("dictation_keep_on_clipboard");
   const setKeep = useSetSettingValue("dictation_keep_on_clipboard");
   const registrationError = usePasteLastStatus((state) => state.error);
@@ -48,6 +53,7 @@ export function DictationPasteLastSettings() {
         annotateShortcuts,
         captureShortcuts,
         presetShortcut,
+        givingWay,
       );
       return result.status === "error"
         ? localizeExternalMessage(result.error)
@@ -63,6 +69,7 @@ export function DictationPasteLastSettings() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
         <SettingRow
+          id="paste-last-shortcut"
           title={<Trans>Paste last dictation shortcut</Trans>}
           description={
             mac ? (
@@ -121,6 +128,7 @@ export function DictationPasteLastSettings() {
         )}
       </div>
       <SettingSwitchRow
+        id="keep-last-on-clipboard"
         title={<Trans>Keep last dictation on the clipboard</Trans>}
         description={
           mac ? (

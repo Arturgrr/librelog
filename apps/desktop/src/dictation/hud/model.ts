@@ -23,6 +23,8 @@ const COMPLETED_VISIBLE = 0.1;
 /** Long enough to read the notice that the text was only copied. */
 const COPIED_VISIBLE = 1.2;
 const FAILED_VISIBLE = 0.6;
+/** Long enough to read why a dictation failed. */
+const FAILURE_REASON_VISIBLE = 3;
 
 type Phase =
   | "hidden"
@@ -40,7 +42,8 @@ export class HudModel {
   private completionPending = false;
   private stage: Stage = "recording";
   private loudness = SILENT;
-  private copied: string | null = null;
+  /** The copied notice or the failure's reason, beside the HUD while shown. */
+  private label: string | null = null;
   private visible = false;
   /** Since an event, until a step finds everything settled out of sight. */
   active = false;
@@ -50,14 +53,17 @@ export class HudModel {
     return this.phase === "recording";
   }
 
-  /** What shows in place of the live text once a dictation was only copied. */
+  /**
+   * What shows in place of the live text once a dictation was only copied,
+   * or why it failed.
+   */
   get notice() {
-    return this.visible ? this.copied : null;
+    return this.visible ? this.label : null;
   }
 
   handle(event: HudEvent, now: number, reduceMotion: boolean) {
     this.active = true;
-    if (event.type !== "preview") this.copied = null;
+    if (event.type !== "preview") this.label = null;
     switch (event.type) {
       case "started":
         this.phase = "recording";
@@ -76,7 +82,7 @@ export class HudModel {
       case "copied":
       case "completed":
         if (event.type === "copied") {
-          this.copied = event.label;
+          this.label = event.label;
           this.visible = true;
         }
         if (this.phase !== "transcribing") {
@@ -87,6 +93,10 @@ export class HudModel {
         break;
       case "failed":
       case "cancelled":
+        if (event.type === "failed" && event.reason) {
+          this.label = event.reason;
+          this.visible = true;
+        }
         this.phase = event.type;
         this.phaseStarted = now;
         this.completionPending = false;
@@ -117,13 +127,15 @@ export class HudModel {
     }
     const shownFor =
       this.phase === "completed"
-        ? this.copied
+        ? this.label
           ? COPIED_VISIBLE
           : COMPLETED_VISIBLE
         : this.phase === "cancelled"
           ? 0
           : this.phase === "failed"
-            ? FAILED_VISIBLE
+            ? this.label
+              ? FAILURE_REASON_VISIBLE
+              : FAILED_VISIBLE
             : null;
     const finished = shownFor !== null && now - this.phaseStarted >= shownFor;
     const visible = this.phase !== "hidden" && !finished;

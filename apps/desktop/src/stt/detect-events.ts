@@ -46,7 +46,7 @@ type PendingAutoStop = {
 
 export const useHandleDetectEvents = (store: ListenerStore) => {
   const stop = useStore(store, (state) => state.stop);
-  const setMuted = useStore(store, (state) => state.setMuted);
+  const setCallAppMuted = useStore(store, (state) => state.setCallAppMuted);
   const autoStopMeetings = useConfigValue("auto_stop_meetings");
   const notificationsDisabled = useConfigValue("notification_disabled");
   const notificationDetect = useConfigValue("notification_detect");
@@ -488,7 +488,7 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
             stop();
           }
         } else if (payload.type === "micMuted") {
-          setMuted(payload.value);
+          setCallAppMuted(payload.value);
         }
       })
       .then((fn) => {

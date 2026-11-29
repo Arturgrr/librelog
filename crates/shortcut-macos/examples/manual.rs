@@ -19,7 +19,8 @@ fn main() {
         let mut p = p.lock().unwrap();
         let out = match event {
             TapEvent::Key(k) => p.process_key(k),
-            TapEvent::MouseClick => p.process_mouse_click(),
+            event if event.is_click() => p.process_mouse_click(),
+            _ => None,
         };
         if let Some(o) = out {
             let label = match o {

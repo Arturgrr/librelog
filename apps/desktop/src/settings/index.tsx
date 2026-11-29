@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 import { cn } from "@anlg/utils";
 
 import {
@@ -18,6 +20,7 @@ import { SettingsDevelopers } from "~/settings/developers";
 import { SettingsDictation } from "~/settings/dictation";
 import { SettingsDictionary } from "~/settings/dictionary";
 import { SettingsHydrationBoundary } from "~/settings/hydration-boundary";
+import { revealSetting, useSettingTarget } from "~/settings/links";
 import { SettingsNoteTypes } from "~/settings/note-types";
 import { SettingsPrivacy } from "~/settings/privacy";
 import { SettingsInsights } from "~/settings/stats";
@@ -46,6 +49,38 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
       : requestedTab === "audio"
         ? "meetings"
         : (tab.state.tab ?? "app");
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const target = useSettingTarget((state) => state.target);
+
+  useEffect(() => {
+    const container = scrollRef.current;
+    if (!target || !container) return;
+    let highlighted: Element | null = null;
+    let clearHighlight: ReturnType<typeof setTimeout> | undefined;
+    // A page's rows can appear after its settings load, so look for a while.
+    const started = Date.now();
+    const find = setInterval(() => {
+      const row = container.querySelector(
+        `[data-setting-id="${CSS.escape(target)}"]`,
+      );
+      if (!row && Date.now() - started < 3_000) return;
+      clearInterval(find);
+      revealSetting(null);
+      if (!row) return;
+      row.scrollIntoView({ block: "center", behavior: "smooth" });
+      row.setAttribute("data-setting-highlighted", "");
+      highlighted = row;
+      clearHighlight = setTimeout(
+        () => row.removeAttribute("data-setting-highlighted"),
+        2_000,
+      );
+    }, 100);
+    return () => {
+      clearInterval(find);
+      clearTimeout(clearHighlight);
+      highlighted?.removeAttribute("data-setting-highlighted");
+    };
+  }, [target, activeTab]);
 
   const renderContent = () => {
     switch (activeTab) {
@@ -96,6 +131,7 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
     >
       <div className="relative min-h-0 w-full min-w-0 flex-1 overflow-hidden">
         <div
+          ref={scrollRef}
           className={cn([
             "scroll-fade-y scrollbar-hide h-full min-h-0 w-full min-w-0 overflow-x-hidden overflow-y-auto px-6 pt-6 pb-10",
           ])}

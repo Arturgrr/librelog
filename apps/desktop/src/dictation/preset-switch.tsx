@@ -16,6 +16,11 @@ import {
   parseKeyboardLayoutPresets,
 } from "./keyboard-layout";
 import { waitForDictationCleanup } from "./lifecycle";
+import {
+  type DictationMode,
+  modelSwitchAtStart,
+  parseModeRestore,
+} from "./modes";
 import { waitForPasteLastCleanup } from "./paste-last";
 import {
   activePresetIndex,
@@ -153,6 +158,67 @@ export function switchToDictationPreset(id: string) {
     const index = presets.findIndex((preset) => preset.id === id);
     return index === -1 || index === from ? null : index;
   });
+}
+
+/**
+ * Switches to the speech model a dictation starting now in `mode` records
+ * with (see `modelSwitchAtStart`), unless an earlier dictation is still being
+ * transcribed or a meeting records: they keep theirs, and this dictation
+ * uses the model in use. Resolves the model it switched to, or null.
+ */
+export function switchModelForDictation(
+  mode: DictationMode | null,
+): Promise<{ provider: string; model: string } | null> {
+  const switched = switching.then(async () => {
+    const values = resolveConfigValues(
+      [
+        "dictation_presets",
+        "dictation_preset_active",
+        "dictation_mode_restore",
+        "current_stt_provider",
+        "current_stt_model",
+      ] as const,
+      await getStoredSettingValues(),
+    );
+    const presets = parseDictationPresets(values.dictation_presets);
+    const stored = parseModeRestore(values.dictation_mode_restore);
+    const decision = modelSwitchAtStart({
+      mode,
+      presets,
+      selection: {
+        provider: values.current_stt_provider ?? "",
+        model: values.current_stt_model ?? "",
+        presetId: values.dictation_preset_active,
+      },
+      restore: stored,
+    });
+    const restore = decision.restore ? JSON.stringify(decision.restore) : "";
+    if (decision.type === "keep") {
+      if (restore !== (stored ? JSON.stringify(stored) : ""))
+        await setSettingValues({ dictation_mode_restore: restore });
+      return null;
+    }
+    if (useDictationStatus.getState().pending > 0 || meetingRecording())
+      return null;
+    const { to } = decision;
+    deferred = null;
+    cancelKeyboardSwitch();
+    await setSettingValues({
+      current_stt_provider: to.provider,
+      current_stt_model: to.model,
+      dictation_preset_active: to.presetId,
+      dictation_mode_restore: restore,
+    });
+    const preset = presets.find((preset) => preset.id === to.presetId);
+    if (preset && preset.provider === to.provider && preset.model === to.model)
+      toast(presetLabel(preset));
+    return { provider: to.provider, model: to.model };
+  });
+  switching = switched.then(
+    () => {},
+    () => {},
+  );
+  return switched;
 }
 
 export function DictationPresetLifecycle() {

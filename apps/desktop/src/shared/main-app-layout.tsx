@@ -1,6 +1,7 @@
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
+import { events as deeplink2Events } from "@anlg/plugin-deeplink2";
 import { events as windowsEvents } from "@anlg/plugin-windows";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
@@ -12,6 +13,7 @@ import {
   takeTrayMeetingStart,
 } from "./useNewNote";
 
+import { takeSettingsLink } from "~/settings/links";
 import { openFoldersFromNavigation } from "~/shared/folders-navigation";
 import { leaveAllOverlayTabs } from "~/shared/leave-overlay-tab";
 import { useZoomShortcuts } from "~/shared/zoom";
@@ -137,8 +139,25 @@ const useNavigationEvents = () => {
         }
       });
 
+    let unlistenDeepLink: (() => void) | undefined;
+    if (isMainWindow()) {
+      void deeplink2Events.deepLinkEvent
+        .listen(({ payload }) => {
+          if (payload.to === "/settings") void takeSettingsLink();
+        })
+        .then((fn) => {
+          if (cancelled) {
+            fn();
+          } else {
+            unlistenDeepLink = fn;
+            void takeSettingsLink();
+          }
+        });
+    }
+
     return () => {
       cancelled = true;
+      unlistenDeepLink?.();
       if ((window as any).__ANARLOG_NAVIGATE__ === navigateFromNative) {
         delete (window as any).__ANARLOG_NAVIGATE__;
       }

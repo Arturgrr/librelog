@@ -67,6 +67,8 @@ vi.mock("~/stt/contexts", () => ({
       getSessionMode: (sessionId: string) =>
         mocks.sessionModes[sessionId] ?? "inactive",
       stop: mocks.stopListening,
+      live: { muted: false, mutedBy: { you: false, callApp: false } },
+      setMicMutedByYou: vi.fn(),
     }),
   ),
 }));

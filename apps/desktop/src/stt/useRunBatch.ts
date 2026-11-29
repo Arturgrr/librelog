@@ -42,6 +42,7 @@ import {
   isLocalSttProviderAvailable,
   isOnDeviceSttModel,
   isSupportedLanguagesBatch,
+  spokenLanguageHints,
 } from "~/stt/capabilities";
 import type { TranscriptRecord } from "~/stt/queries";
 import type { SpeakerHintWithId, WordWithId } from "~/stt/types";
@@ -423,6 +424,7 @@ export const useRunBatch = (sessionId: string) => {
   const { conn } = useSTTConnection();
   const aiLanguage = useConfigValue("ai_language");
   const spokenLanguages = useConfigValue("spoken_languages");
+  const languageAuto = useConfigValue("spoken_language_auto") === true;
   const dictionaryTerms = useConfigValue("personalization_dictionary_terms");
   const audioRetention = normalizeAudioRetention(
     useConfigValue("audio_retention"),
@@ -621,6 +623,13 @@ export const useRunBatch = (sessionId: string) => {
       const diarizeWords = options?.diarizeWords
         ? toDiarizeWords(options.diarizeWords, options.promotion)
         : [];
+      const hintedLanguages =
+        options?.languages ??
+        spokenLanguageHints(languages, {
+          auto: languageAuto,
+          provider: target.provider,
+          model: target.model,
+        });
       const params: TranscriptionParams = {
         session_id: jobId,
         provider: target.provider,
@@ -629,7 +638,7 @@ export const useRunBatch = (sessionId: string) => {
         base_url: target.baseUrl,
         api_key: target.apiKey,
         keywords,
-        languages,
+        languages: hintedLanguages,
         num_speakers: options?.numSpeakers ?? inferredNumSpeakers,
         min_speakers: options?.minSpeakers,
         max_speakers: options?.maxSpeakers,
@@ -690,7 +699,7 @@ export const useRunBatch = (sessionId: string) => {
       } = {
         provider: target.provider,
         model: target.model,
-        languages,
+        languages: hintedLanguages,
       };
       if (options?.recovery) {
         options.signal?.throwIfAborted();
@@ -793,6 +802,7 @@ export const useRunBatch = (sessionId: string) => {
     [
       conn,
       aiLanguage,
+      languageAuto,
       audioRetention,
       dictionaryTerms,
       rememberSpeakers,

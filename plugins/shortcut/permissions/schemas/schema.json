@@ -367,6 +367,18 @@
           "markdownDescription": "Denies the configure_paste_last command without any pre-configured scope."
         },
         {
+          "description": "Enables the configure_typed_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-configure-typed-text",
+          "markdownDescription": "Enables the configure_typed_text command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the configure_typed_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-configure-typed-text",
+          "markdownDescription": "Denies the configure_typed_text command without any pre-configured scope."
+        },
+        {
           "description": "Enables the desktop_shortcuts command without any pre-configured scope.",
           "type": "string",
           "const": "allow-desktop-shortcuts",
@@ -475,6 +487,18 @@
           "markdownDescription": "Denies the validate_annotate command without any pre-configured scope."
         },
         {
+          "description": "Enables the validate_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-validate-cancel",
+          "markdownDescription": "Enables the validate_cancel command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the validate_cancel command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-validate-cancel",
+          "markdownDescription": "Denies the validate_cancel command without any pre-configured scope."
+        },
+        {
           "description": "Enables the validate_capture command without any pre-configured scope.",
           "type": "string",
           "const": "allow-validate-capture",
@@ -511,10 +535,22 @@
           "markdownDescription": "Denies the validate_paste_last command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-configure`\n- `allow-validate`\n- `allow-set-active`\n- `allow-configure-paste-last`\n- `allow-validate-paste-last`\n- `allow-configure-annotate`\n- `allow-validate-annotate`\n- `allow-set-annotate-recording`\n- `allow-configure-capture`\n- `allow-validate-capture`\n- `allow-configure-dictation-preset`\n- `allow-validate-dictation-preset`\n- `allow-desktop-shortcuts`\n- `allow-ask-desktop-again`\n- `allow-shortcuts-paused`\n- `allow-set-shortcuts-paused`\n- `allow-register-hotkey`\n- `allow-unregister-hotkey`",
+          "description": "Enables the validate_typed_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-validate-typed-text",
+          "markdownDescription": "Enables the validate_typed_text command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the validate_typed_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-validate-typed-text",
+          "markdownDescription": "Denies the validate_typed_text command without any pre-configured scope."
+        },
+        {
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-configure`\n- `allow-validate`\n- `allow-validate-cancel`\n- `allow-set-active`\n- `allow-configure-paste-last`\n- `allow-validate-paste-last`\n- `allow-configure-annotate`\n- `allow-validate-annotate`\n- `allow-set-annotate-recording`\n- `allow-configure-capture`\n- `allow-validate-capture`\n- `allow-configure-dictation-preset`\n- `allow-validate-dictation-preset`\n- `allow-configure-typed-text`\n- `allow-validate-typed-text`\n- `allow-desktop-shortcuts`\n- `allow-ask-desktop-again`\n- `allow-shortcuts-paused`\n- `allow-set-shortcuts-paused`\n- `allow-register-hotkey`\n- `allow-unregister-hotkey`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-configure`\n- `allow-validate`\n- `allow-set-active`\n- `allow-configure-paste-last`\n- `allow-validate-paste-last`\n- `allow-configure-annotate`\n- `allow-validate-annotate`\n- `allow-set-annotate-recording`\n- `allow-configure-capture`\n- `allow-validate-capture`\n- `allow-configure-dictation-preset`\n- `allow-validate-dictation-preset`\n- `allow-desktop-shortcuts`\n- `allow-ask-desktop-again`\n- `allow-shortcuts-paused`\n- `allow-set-shortcuts-paused`\n- `allow-register-hotkey`\n- `allow-unregister-hotkey`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-configure`\n- `allow-validate`\n- `allow-validate-cancel`\n- `allow-set-active`\n- `allow-configure-paste-last`\n- `allow-validate-paste-last`\n- `allow-configure-annotate`\n- `allow-validate-annotate`\n- `allow-set-annotate-recording`\n- `allow-configure-capture`\n- `allow-validate-capture`\n- `allow-configure-dictation-preset`\n- `allow-validate-dictation-preset`\n- `allow-configure-typed-text`\n- `allow-validate-typed-text`\n- `allow-desktop-shortcuts`\n- `allow-ask-desktop-again`\n- `allow-shortcuts-paused`\n- `allow-set-shortcuts-paused`\n- `allow-register-hotkey`\n- `allow-unregister-hotkey`"
         }
       ]
     }

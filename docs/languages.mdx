@@ -23,6 +23,12 @@ Under **Additional spoken languages**, add other languages people may use in the
 
 The selected Transcription provider and model must support those languages. If a language is missing or performs poorly, try another model under **Settings → Transcription**.
 
+## Detect the spoken language
+
+With a model that recognizes the language from the audio, **Detect the spoken language** appears under **Additional spoken languages**. Turn it on to send no language to the model, so you can speak, dictate or switch to any language it knows. It is off by default. These models detect the language: the local Whisper large-v3-turbo, Parakeet TDT 0.6B v3, Parakeet Ultra, Qwen3-ASR 0.6B and Nemotron 3.5 ASR models, Soniqo's Parakeet batch and Qwen3 models, and the OpenAI, Groq, ElevenLabs and Gladia providers. With any other model the switch has no effect, and Settings says so; your main and spoken languages are used as before. A dictation preset always uses its own language.
+
+Your main and spoken languages still choose the spoken commands, such as "new line", and the **Rewrite by voice** phrases. Dictation styles use only the rules that hold in every language, since the spoken language isn't known in advance.
+
 ## Languages you can choose
 
 Settings offers these languages for the main language and additional spoken languages:

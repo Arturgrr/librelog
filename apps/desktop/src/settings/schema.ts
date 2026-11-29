@@ -57,10 +57,45 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "avoid_bluetooth_microphone"],
     default: true as boolean,
   },
+  // Before shortcut modes, whether every shortcut toggled. Still the mode of
+  // a shortcut with none stored, and kept to the first one's for older builds.
   dictation_hands_free: {
     type: "boolean",
     path: ["dictation", "hands_free"],
     default: true as boolean,
+  },
+  // Saying the stop phrase ("stop dictation", "parar ditado") at the end of a
+  // hands-free dictation finishes it; needs a live transcript.
+  dictation_stop_phrase: {
+    type: "boolean",
+    path: ["dictation", "stop_phrase"],
+    default: false as boolean,
+  },
+  // Empty uses the phrases of the languages dictated in.
+  dictation_stop_phrase_text: {
+    type: "string",
+    path: ["dictation", "stop_phrase_text"],
+    default: "" as string,
+  },
+  // JSON `ShortcutMode[]`, one per `dictation_shortcuts` entry by position.
+  dictation_shortcut_modes: {
+    type: "string",
+    path: ["dictation", "shortcut_modes"],
+    default: "[]" as string,
+  },
+  // Cancels a dictation recording hands-free; taken from other apps only
+  // while one does.
+  dictation_cancel_shortcut: {
+    type: "string",
+    path: ["dictation", "cancel_shortcut"],
+    default: "Escape" as string,
+  },
+  // Dictates and types the transcript as heard; empty leaves it unbound. It
+  // triggers as the first dictation shortcut does.
+  dictation_raw_shortcut: {
+    type: "string",
+    path: ["dictation", "raw_shortcut"],
+    default: "" as string,
   },
   dictation_sounds: {
     type: "boolean",
@@ -131,6 +166,37 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "output_mode"],
     default: "paste" as string,
+  },
+  // One line appended at the end of each dictation, not of voice edits.
+  dictation_signature: {
+    type: "boolean",
+    path: ["dictation", "signature"],
+    default: false as boolean,
+  },
+  dictation_signature_text: {
+    type: "string",
+    path: ["dictation", "signature_text"],
+    default: "" as string,
+  },
+  // A spoken phrase ("paste clipboard", "colar área de transferência") becomes
+  // the clipboard's text where it was said.
+  dictation_clipboard_phrase: {
+    type: "boolean",
+    path: ["dictation", "clipboard_phrase"],
+    default: false as boolean,
+  },
+  // Empty uses the phrases of the languages dictated in.
+  dictation_clipboard_phrase_text: {
+    type: "string",
+    path: ["dictation", "clipboard_phrase_text"],
+    default: "" as string,
+  },
+  // Cleans up the text selected in the focused app as a dictation would be;
+  // no default, so it is off until a shortcut is chosen.
+  dictation_typed_text_shortcut: {
+    type: "string",
+    path: ["dictation", "typed_text_shortcut"],
+    default: "" as string,
   },
   // Brings the app a dictation started in back to the front before inserting
   // when another app came forward meanwhile; it changes nothing otherwise.
@@ -258,6 +324,29 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["dictation", "context"],
     default: false as boolean,
+  },
+  // Names and terms from the window being dictated into, read under the same
+  // rules as `dictation_context`, as speech-to-text vocabulary for that
+  // dictation only.
+  dictation_screen_vocabulary: {
+    type: "boolean",
+    path: ["dictation", "screen_vocabulary"],
+    default: false as boolean,
+  },
+  // JSON `DictationMode[]` (see `~/dictation/modes`): processing chosen by
+  // the app or website in focus. Empty keeps every dictation on the settings
+  // above.
+  dictation_modes: {
+    type: "string",
+    path: ["dictation", "modes"],
+    default: "[]" as string,
+  },
+  // JSON `ModeRestore`: the speech model to go back to once a dictation is
+  // in an app without a mode, after a mode switched it.
+  dictation_mode_restore: {
+    type: "string",
+    path: ["dictation", "mode_restore"],
+    default: "" as string,
   },
   // JSON `{ apps: string[], websites: string[] }` kept out of context; see
   // `useConfigValue`, which reads an unreadable value as null.
@@ -677,6 +766,13 @@ export const SETTING_DEFINITIONS = {
     path: ["language", "spoken_languages"],
     default: "[]" as string,
   },
+  // Leaves the spoken language to the speech model, for models that detect
+  // it; the others keep the main and spoken languages.
+  spoken_language_auto: {
+    type: "boolean",
+    path: ["language", "spoken_language_auto"],
+    default: false as boolean,
+  },
   summary_use_main_language: {
     type: "boolean",
     path: ["language", "summary_use_main_language"],
@@ -810,6 +906,28 @@ export const SETTING_DEFINITIONS = {
   automation_markdown_export_files: {
     type: "string",
     path: ["automations", "markdown_export_files"],
+    default: "" as string,
+  },
+  // Off by default: other apps reach the on-device model only once turned on.
+  local_transcription_api_enabled: {
+    type: "boolean",
+    path: ["local_api", "transcription_enabled"],
+    default: false as boolean,
+  },
+  local_transcription_api_port: {
+    type: "number",
+    path: ["local_api", "transcription_port"],
+    default: 47_810 as number,
+  },
+  local_transcription_api_max_upload_mb: {
+    type: "number",
+    path: ["local_api", "transcription_max_upload_mb"],
+    default: 100 as number,
+  },
+  // One origin per line; empty refuses every request from a web page.
+  local_transcription_api_allowed_origins: {
+    type: "string",
+    path: ["local_api", "transcription_allowed_origins"],
     default: "" as string,
   },
 } as const;

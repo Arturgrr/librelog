@@ -55,6 +55,7 @@ export function AudioSettingsView({
         onChange={audioRetention.onChange}
       />
       <SettingSwitchRow
+        id="separate-speakers"
         title={<Trans>Separate speakers after meetings</Trans>}
         description={
           <Trans>
@@ -67,6 +68,7 @@ export function AudioSettingsView({
         onChange={refineSpeakers.onChange}
       />
       <SettingSwitchRow
+        id="remember-speakers"
         title={<Trans>Remember speakers</Trans>}
         description={
           <Trans>
@@ -168,6 +170,7 @@ function AudioRetentionRow({
 
   return (
     <SettingRow
+      id="audio-retention"
       title={<Trans>Audio file retention</Trans>}
       description={
         <Trans>Choose how long recordings stay on this device.</Trans>

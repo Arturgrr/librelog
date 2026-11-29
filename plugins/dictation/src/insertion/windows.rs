@@ -313,12 +313,71 @@ fn field_facts(
     })
 }
 
-fn foreground_title() -> Option<String> {
+pub(crate) fn foreground_title() -> Option<String> {
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
     let mut buffer = [0_u16; 512];
     let length = unsafe { GetWindowTextW(GetForegroundWindow(), &mut buffer) };
     let title = String::from_utf16_lossy(&buffer[..usize::try_from(length).ok()?]);
     Some(title).filter(|title| !title.trim().is_empty())
+}
+
+/// A UI Automation read of a browser's page left blocked by a hung provider: no second one starts
+/// while it waits, so blocked threads never pile up one per dictation.
+static PAGE_READ_IN_FLIGHT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// The address of the page the browser in front shows: the first Document element's value, which
+/// Chromium browsers and Firefox set to the page's address in every language. Adapted from Hex
+/// at 96d8ed31 (`src/windows/context.rs`), MIT, Copyright (c) 2026 Christopher Langton.
+pub(crate) async fn foreground_page_url() -> Option<String> {
+    use std::sync::atomic::Ordering;
+    if PAGE_READ_IN_FLIGHT.swap(true, Ordering::AcqRel) {
+        return None;
+    }
+    bounded(|| {
+        let url = page_url();
+        PAGE_READ_IN_FLIGHT.store(false, Ordering::Release);
+        url
+    })
+    .await
+}
+
+fn page_url() -> Option<String> {
+    use windows::Win32::System::Variant::{VARIANT, VARIANT_0, VARIANT_0_0, VARIANT_0_0_0, VT_I4};
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+    unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok() }.ok()?;
+    let _com = Com;
+    let automation: IUIAutomation =
+        unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }.ok()?;
+    let window = unsafe { GetForegroundWindow() };
+    if window.is_invalid() {
+        return None;
+    }
+    let root = unsafe { automation.ElementFromHandle(window) }.ok()?;
+    // VT_I4 owns nothing, so the ManuallyDrop payload never needs dropping.
+    let document = VARIANT {
+        Anonymous: VARIANT_0 {
+            Anonymous: std::mem::ManuallyDrop::new(VARIANT_0_0 {
+                vt: VT_I4,
+                wReserved1: 0,
+                wReserved2: 0,
+                wReserved3: 0,
+                Anonymous: VARIANT_0_0_0 {
+                    lVal: UIA_DocumentControlTypeId.0,
+                },
+            }),
+        },
+    };
+    let condition =
+        unsafe { automation.CreatePropertyCondition(UIA_ControlTypePropertyId, &document) }.ok()?;
+    // Searched in order and stopped at the first, so a page's own content is never walked.
+    let element = unsafe { root.FindFirst(TreeScope_Descendants, &condition) }.ok()?;
+    let pattern =
+        unsafe { element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) }
+            .ok()?;
+    let value = unsafe { pattern.CurrentValue() }.ok()?.to_string();
+    (value.starts_with("https://") || value.starts_with("http://")).then_some(value)
 }
 
 /// The text before the caret, or before the selection a dictation replaces, the last

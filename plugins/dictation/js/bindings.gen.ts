@@ -195,6 +195,20 @@ async frontmostApp() : Promise<Result<TargetApp | null, string>> {
 }
 },
 /**
+ * The id of the dictation mode the app or website in focus selects, or `None` for the Global
+ * settings. A browser's page is read only for a mode that lists websites, never in a private
+ * window, and its address never leaves the plugin.
+ */
+async readDictationMode(rules: ModeRule[]) : Promise<string | null> {
+    return await TAURI_INVOKE("plugin:dictation|read_dictation_mode", { rules });
+},
+/**
+ * The apps with windows open now, for choosing the apps a dictation mode applies to.
+ */
+async runningApps() : Promise<TargetApp[]> {
+    return await TAURI_INVOKE("plugin:dictation|running_apps");
+},
+/**
  * Moves a finished recording into the dictation history and returns its
  * file name there; the temporary recording is gone afterwards.
  */
@@ -273,6 +287,13 @@ async dropDictationGhostText(text: string, speech: Speech) : Promise<string> {
     return await TAURI_INVOKE("plugin:dictation|drop_dictation_ghost_text", { text, speech });
 },
 /**
+ * `text` without the stop phrase that ended its dictation: a raw dictation, which skips
+ * refinement, still never types it.
+ */
+async stripDictationStopPhrase(text: string, phrase: StopPhrase) : Promise<string> {
+    return await TAURI_INVOKE("plugin:dictation|strip_dictation_stop_phrase", { text, phrase });
+},
+/**
  * Whether the dictation needs a model call (cleanup or voice edit) and what it says. A `done`
  * plan already holds what to type.
  */
@@ -284,6 +305,20 @@ async prepareDictationRefinement(request: RefineRequest) : Promise<RefinePlan> {
  */
 async resolveDictationRefinement(pending: PendingRefinement, reply: ModelReply) : Promise<RefineOutcome> {
     return await TAURI_INVOKE("plugin:dictation|resolve_dictation_refinement", { pending, reply });
+},
+/**
+ * Whether finishing a dictation's `text` with `rules` reads the clipboard: only when it says
+ * the clipboard phrase, so the clipboard is otherwise never read.
+ */
+async dictationOutputWantsClipboard(text: string, rules: OutputRules) : Promise<boolean> {
+    return await TAURI_INVOKE("plugin:dictation|dictation_output_wants_clipboard", { text, rules });
+},
+/**
+ * A dictation's `text` with its clipboard phrase replaced by `clipboard` and its signature
+ * appended, as the person turned each on. Never used for a voice edit.
+ */
+async finishDictationOutput(text: string, rules: OutputRules, clipboard: string | null) : Promise<string> {
+    return await TAURI_INVOKE("plugin:dictation|finish_dictation_output", { text, rules, clipboard });
 },
 /**
  * Whether a dictation may read this window's title and text for context. `exclusions` is
@@ -402,6 +437,11 @@ text: string;
  * over the one period directly before the caret, so "now." becomes "now, if…".
  */
 join: boolean }
+/**
+ * The clipboard phrase, turned on: the person's own phrase, or `None` for the phrases of the
+ * languages they dictate in.
+ */
+export type ClipboardPhrase = { phrase: string | null; languages: string[] }
 export type Config = { behavior: AudioBehavior; 
 /**
  * Keeps the computer from idle sleep while the session lasts.
@@ -553,7 +593,13 @@ export type HudEvent =
  * The text went to the clipboard rather than into a field: done, with `label` shown beside
  * the HUD for a moment.
  */
-{ type: "copied"; label: string } | { type: "failed" } | { type: "cancelled" } | 
+{ type: "copied"; label: string } | 
+/**
+ * The dictation failed, with `reason` shown beside the HUD for a few
+ * seconds when there is one: a short, localized line, never a
+ * provider's error text.
+ */
+{ type: "failed"; reason?: string | null } | { type: "cancelled" } | 
 /**
  * The live preview's words so far, shown beside the HUD while recording.
  */
@@ -666,6 +712,18 @@ export type MicrophoneChoice = {
  */
 device: string | null; passedOver: string | null }
 /**
+ * What a mode is chosen by.
+ */
+export type ModeRule = { id: string; 
+/**
+ * App names, bundle ids or executables, matched case-insensitively.
+ */
+apps: string[]; 
+/**
+ * Website domains; a subdomain of a listed domain matches too.
+ */
+websites: string[] }
+/**
  * The one model call to make, and the deadline after which it no longer counts.
  */
 export type ModelCall = { system: string; prompt: string; deadlineMs: number }
@@ -683,11 +741,27 @@ export type ModelReply = { type: "text"; text: string } |
  */
 { type: "failed" }
 /**
+ * What a finished dictation gets before it is typed, as the person turned each on.
+ */
+export type OutputRules = { 
+/**
+ * One line appended at the end of each dictation; `None` or empty appends nothing.
+ */
+signature: string | null; 
+/**
+ * The phrase that becomes the clipboard's text; `None` while it is off.
+ */
+clipboardPhrase: ClipboardPhrase | null }
+/**
  * What the reply is checked against; passed back unchanged with the reply.
  */
 export type PendingRefinement = { kind: RefineKind; raw: string; selection: string | null; before: string | null; instructed: boolean; replacements: Replacement[]; style: StyleRules | null; vocabulary?: VocabularyEntry[] }
 export type PlayerControl = { player: string; control: MediaControl }
-export type PreviewConfig = { provider: string; baseUrl: string; apiKey: string; params: ListenParams }
+export type PreviewConfig = { provider: string; baseUrl: string; apiKey: string; params: ListenParams; 
+/**
+ * The stop phrase that ends this hands-free dictation; `None` while it is off.
+ */
+stopPhrase?: StopPhrase | null }
 export type RankRequest = { nowMs: number; dictionary: string[]; replacements: Replacement[]; 
 /**
  * Distinctive terms from this dictation's context snapshot, most relevant first.
@@ -730,7 +804,12 @@ export type RecordingUpdate = { type: "transcript"; text: string; partial: strin
  * The microphone is closed and any audio the capture quieted is audible
  * again, so a stop sound played now is heard.
  */
-{ type: "ended" }
+{ type: "ended" } | 
+/**
+ * The live words ended with the stop phrase: stop the recording as if its
+ * shortcut were pressed again. Sent once.
+ */
+{ type: "stopPhrase" }
 export type RefineKind = "cleanup" | "edit" | "rewrite"
 export type RefineOutcome = 
 /**
@@ -846,7 +925,12 @@ voicePrompt: VoicePrompt | null;
  * How a dictation that edits nothing is written once its replacements, cleanup or rewrite
  * are done; `None` leaves it as it is.
  */
-style: StyleRules | null }
+style: StyleRules | null; 
+/**
+ * The stop phrase that ended this hands-free dictation, which leaves its end before
+ * anything else reads it; `None` when the dictation ended another way.
+ */
+stopPhrase?: StopPhrase | null }
 /**
  * A phrase said in dictation, and what is typed in its place.
  */
@@ -907,6 +991,15 @@ formatting: boolean;
  * "at sign", "arroba", "underscore" and the like become symbols joined to their words.
  */
 symbols: boolean }
+/**
+ * Stop phrase, turned on: the person's own phrase, or `None` for the phrases of the languages
+ * they dictate in.
+ */
+export type StopPhrase = { phrase: string | null; 
+/**
+ * The dictation's languages as BCP 47 tags.
+ */
+languages: string[] }
 /**
  * The style to write a dictation in, and the languages it is dictated in.
  */

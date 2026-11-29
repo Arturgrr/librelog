@@ -21,6 +21,7 @@ import {
 import { cn } from "@anlg/utils";
 
 import { formatDate, formatDuration } from "./export-utils";
+import { renderSubtitles } from "./subtitles";
 
 import { useTranscriptExportSegments } from "~/session/components/note-input/transcript/export-data";
 import {
@@ -37,12 +38,15 @@ import { isAppStoreBuild } from "~/shared/app-store";
 import type { EditorView } from "~/store/zustand/tabs/schema";
 import { useSessionTranscriptMetadata } from "~/stt/queries";
 
-type FileFormat = "pdf" | "txt" | "md" | "org";
+const FILE_FORMATS = ["pdf", "txt", "md", "org", "srt", "vtt"] as const;
+
+type FileFormat = (typeof FILE_FORMATS)[number];
+
+const isSubtitleFormat = (format: FileFormat): format is "srt" | "vtt" =>
+  format === "srt" || format === "vtt";
 
 function parseExportFormat(value: string | undefined): FileFormat {
-  return value === "pdf" || value === "txt" || value === "md" || value === "org"
-    ? value
-    : "pdf";
+  return FILE_FORMATS.find((format) => format === value) ?? "pdf";
 }
 
 function markdownToText(content: string): string {
@@ -133,6 +137,7 @@ function ExportModalContent({
   const [includeTranscript, setIncludeTranscript] = useState(
     initialConfig.includeTranscript,
   );
+  const [includeSpeakers, setIncludeSpeakers] = useState(true);
 
   const session = useSession(sessionId);
   const sessionTitle = session?.title;
@@ -404,7 +409,12 @@ function ExportModalContent({
       memoMd,
       transcript:
         includeTranscript && transcriptItems.length > 0
-          ? { items: transcriptItems }
+          ? {
+              items: transcriptItems.map(({ speaker, text }) => ({
+                speaker,
+                text,
+              })),
+            }
           : null,
       metadata,
     };
@@ -438,7 +448,17 @@ function ExportModalContent({
         : defaultPath;
       if (!path) return null;
 
-      if (submitted.format === "pdf") {
+      if (isSubtitleFormat(submitted.format)) {
+        const result = await fs2Commands.writeTextFile(
+          path,
+          renderSubtitles(transcriptItems, submitted.format, {
+            speakers: includeSpeakers,
+          }),
+        );
+        if (result.status === "error") {
+          throw new Error(result.error);
+        }
+      } else if (submitted.format === "pdf") {
         const exportContent = buildPdfContent(submitted);
         const result = await exportCommands.export(path, exportContent);
         if (result.status === "error") {
@@ -473,9 +493,12 @@ function ExportModalContent({
     onError: console.error,
   });
 
-  const hasAnyContentSelected =
-    includeMemo || includeSummary || includeTranscript;
-  const isTranscriptPending = includeTranscript && isTranscriptLoading;
+  const subtitles = isSubtitleFormat(format);
+  const hasAnyContentSelected = subtitles
+    ? transcriptItems.length > 0
+    : includeMemo || includeSummary || includeTranscript;
+  const isTranscriptPending =
+    (subtitles || includeTranscript) && isTranscriptLoading;
   if (!open) {
     return null;
   }
@@ -509,8 +532,8 @@ function ExportModalContent({
               <span className="text-sm font-medium">
                 <Trans>File format</Trans>
               </span>
-              <div className="flex justify-center gap-4">
-                {(["pdf", "txt", "md", "org"] as const).map((f) => (
+              <div className="flex flex-wrap justify-center gap-x-4 gap-y-2">
+                {FILE_FORMATS.map((f) => (
                   <label
                     key={f}
                     className="flex cursor-pointer items-center gap-1.5 text-sm"
@@ -526,49 +549,75 @@ function ExportModalContent({
                       ? "Markdown"
                       : f === "org"
                         ? "Org"
-                        : f.toUpperCase()}
+                        : f === "vtt"
+                          ? "WebVTT"
+                          : f.toUpperCase()}
                   </label>
                 ))}
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium">
-                <Trans>Include</Trans>
-              </span>
-              <div className="flex justify-center gap-4">
-                {(
-                  [
-                    ["memo", <Trans>Memo</Trans>, includeMemo, setIncludeMemo],
-                    [
-                      "summary",
-                      <Trans>Summary</Trans>,
-                      includeSummary,
-                      setIncludeSummary,
-                    ],
-                    [
-                      "transcript",
-                      <Trans>Transcript</Trans>,
-                      includeTranscript,
-                      setIncludeTranscript,
-                    ],
-                  ] as const
-                ).map(([id, label, checked, setter]) => (
-                  <label
-                    key={id}
-                    className="flex cursor-pointer items-center gap-1.5 text-sm"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={(e) => setter(e.target.checked)}
-                      className="accent-primary"
-                    />
-                    {label}
-                  </label>
-                ))}
+            {subtitles ? (
+              <div className="flex flex-col gap-2">
+                <label className="flex cursor-pointer items-center justify-center gap-1.5 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={includeSpeakers}
+                    onChange={(e) => setIncludeSpeakers(e.target.checked)}
+                    className="accent-primary"
+                  />
+                  <Trans>Speaker names</Trans>
+                </label>
+                {!isTranscriptLoading && transcriptItems.length === 0 && (
+                  <p className="text-muted-foreground text-xs">
+                    <Trans>This note has no transcript to export.</Trans>
+                  </p>
+                )}
               </div>
-            </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-medium">
+                  <Trans>Include</Trans>
+                </span>
+                <div className="flex justify-center gap-4">
+                  {(
+                    [
+                      [
+                        "memo",
+                        <Trans>Memo</Trans>,
+                        includeMemo,
+                        setIncludeMemo,
+                      ],
+                      [
+                        "summary",
+                        <Trans>Summary</Trans>,
+                        includeSummary,
+                        setIncludeSummary,
+                      ],
+                      [
+                        "transcript",
+                        <Trans>Transcript</Trans>,
+                        includeTranscript,
+                        setIncludeTranscript,
+                      ],
+                    ] as const
+                  ).map(([id, label, checked, setter]) => (
+                    <label
+                      key={id}
+                      className="flex cursor-pointer items-center gap-1.5 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => setter(e.target.checked)}
+                        className="accent-primary"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {error && (

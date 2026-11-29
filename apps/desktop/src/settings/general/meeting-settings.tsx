@@ -34,6 +34,7 @@ export function MeetingSettingsView({
     <div className="flex flex-col gap-4">
       {supportsMicDetection && (
         <SettingSwitchRow
+          id="stop-when-meeting-ends"
           title={<Trans>Stop when meeting ends</Trans>}
           description={<Trans>Stop listening when your call ends.</Trans>}
           checked={autoStopMeetings.value}
@@ -67,6 +68,7 @@ export function MeetingSettingsView({
       )}
       {supportsScreenCapture && (
         <SettingSwitchRow
+          id="capture-shared-screens"
           title={<Trans>Capture shared screens in Memos</Trans>}
           description={
             <Trans>
@@ -79,6 +81,7 @@ export function MeetingSettingsView({
         />
       )}
       <SettingSwitchRow
+        id="live-chapters"
         title={<Trans>Live chapters</Trans>}
         description={
           <Trans>
@@ -91,6 +94,7 @@ export function MeetingSettingsView({
         onChange={liveChapters.onChange}
       />
       <SettingSwitchRow
+        id="floating-bar"
         title={<Trans>Show floating bar</Trans>}
         description={
           <Trans>Control listening without reopening Librelog.</Trans>

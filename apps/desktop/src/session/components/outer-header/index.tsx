@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { useCallback } from "react";
 
-import { Square } from "@anlg/ui/components/icons";
+import { Microphone, MicrophoneSlash, Square } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import { cn } from "@anlg/utils";
 
@@ -185,7 +185,10 @@ function HeaderMeetingAction({
         };
   const disabled = sessionMode === "finalizing";
   return (
-    <div className="relative mr-1 ml-1 flex min-w-0 shrink-0 items-center">
+    <div className="relative mr-1 ml-1 flex min-w-0 shrink-0 items-center gap-1">
+      {sessionMode === "active" && isMainWebviewWindow() ? (
+        <MicrophoneMuteToggle />
+      ) : null}
       <Button
         type="button"
         size="sm"
@@ -204,5 +207,51 @@ function HeaderMeetingAction({
         <span className="truncate">{action.label}</span>
       </Button>
     </div>
+  );
+}
+
+/**
+ * Leaves your microphone out of the recording until you unmute it, while the
+ * call audio keeps recording. A mute in the call app also leaves it out, but
+ * only for as long as it lasts there.
+ */
+function MicrophoneMuteToggle() {
+  const { t } = useLingui();
+  const { muted, mutedByYou, setMicMutedByYou } = useListener((state) => ({
+    muted: state.live.muted,
+    mutedByYou: state.live.mutedBy.you,
+    setMicMutedByYou: state.setMicMutedByYou,
+  }));
+  const label = mutedByYou
+    ? t`Unmute your microphone`
+    : muted
+      ? t`Keep your microphone muted`
+      : t`Mute your microphone`;
+  const title = mutedByYou
+    ? t`Your microphone is left out of the recording until you unmute it`
+    : muted
+      ? t`Muted in your call app. Mute here to keep it muted after you unmute there`
+      : t`Leave your microphone out of the recording. The call audio keeps recording`;
+  return (
+    <Button
+      type="button"
+      size="icon"
+      variant="ghost"
+      data-tauri-drag-region="false"
+      aria-label={label}
+      aria-pressed={mutedByYou}
+      title={title}
+      onClick={() => setMicMutedByYou(!mutedByYou)}
+      className={cn([
+        "size-7 shrink-0",
+        muted && "text-destructive hover:text-destructive",
+      ])}
+    >
+      {muted ? (
+        <MicrophoneSlash className="size-4" />
+      ) : (
+        <Microphone className="size-4" />
+      )}
+    </Button>
   );
 }

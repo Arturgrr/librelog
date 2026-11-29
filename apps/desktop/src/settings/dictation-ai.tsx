@@ -26,6 +26,8 @@ export function DictationAiSettings() {
   const setVoicePrompt = useSetSettingValue("dictation_voice_prompt");
   const context = useConfigValue("dictation_context");
   const setContext = useSetSettingValue("dictation_context");
+  const screenVocabulary = useConfigValue("dictation_screen_vocabulary");
+  const setScreenVocabulary = useSetSettingValue("dictation_screen_vocabulary");
   const learning = useConfigValue("dictation_learning");
   const setLearning = useSetSettingValue("dictation_learning");
   const model = useLanguageModel();
@@ -34,6 +36,7 @@ export function DictationAiSettings() {
   return (
     <div className="flex flex-col gap-6">
       <SettingSwitchRow
+        id="clean-up-with-ai"
         title={<Trans>Clean up with AI</Trans>}
         description={
           <Trans>
@@ -47,6 +50,7 @@ export function DictationAiSettings() {
       />
       {cleanup && <DictationCleanupSettings />}
       <SettingSwitchRow
+        id="rewrite-by-voice"
         title={<Trans>Rewrite by voice</Trans>}
         description={
           <Trans>
@@ -62,6 +66,7 @@ export function DictationAiSettings() {
       />
       {voicePrompt && <VoicePromptPhrase />}
       <SettingSwitchRow
+        id="edit-selection-by-voice"
         title={<Trans>Edit selected text by voice</Trans>}
         description={
           platform() === "windows" ? (
@@ -82,6 +87,7 @@ export function DictationAiSettings() {
         onChange={setVoiceEdit}
       />
       <SettingSwitchRow
+        id="use-screen"
         title={<Trans>Use what's on screen</Trans>}
         description={
           <Trans>
@@ -95,6 +101,22 @@ export function DictationAiSettings() {
         onChange={setContext}
       />
       <SettingSwitchRow
+        title={<Trans>Hear the names on screen</Trans>}
+        description={
+          <Trans>
+            Reads the window you dictate into, under the same rules as above,
+            and gives up to 24 of its names and technical terms to your
+            transcription model as vocabulary for that dictation only. With a
+            cloud provider they are sent along with your audio. Nothing read is
+            kept. Dictations with names on screen are transcribed from the whole
+            recording when you finish, which can take a moment longer.
+          </Trans>
+        }
+        checked={screenVocabulary}
+        onChange={setScreenVocabulary}
+      />
+      <SettingSwitchRow
+        id="learn-from-corrections"
         title={<Trans>Learn from your corrections</Trans>}
         description={
           <Trans>

@@ -2,6 +2,19 @@ import { create } from "zustand";
 
 import type { DictationPhase } from "./controller";
 
+/** How a dictation started to print its text ended. */
+export type PrintResult =
+  | { type: "printed"; text: string; rawText: string }
+  | { type: "failed"; code: string; message: string };
+
+/**
+ * A dictation started from the CLI whose text goes back to it instead of
+ * being typed or copied. `settle` is called once, however it ends.
+ */
+export type DictationPrint = { settle: (result: PrintResult) => void };
+
+export type DictationCommand = "start" | "stop" | "toggle" | "cancel";
+
 export const useDictationStatus = create<{
   capturingShortcut: boolean;
   /** Every Librelog shortcut is paused from the tray until resumed. */
@@ -18,6 +31,15 @@ export const useDictationStatus = create<{
   retry: number;
   /** Cancels the capture in progress and every pending dictation. */
   cancel: (() => void) | null;
+  /**
+   * What the CLI drives, as the shortcut would; `run` returns whether the
+   * command changed anything. Null while dictation is off.
+   */
+  control: {
+    run: (command: DictationCommand, print?: DictationPrint) => boolean;
+    /** Cancels `print`'s capture if it is still recording. */
+    abandon: (print: DictationPrint) => void;
+  } | null;
 }>(() => ({
   capturingShortcut: false,
   shortcutsPaused: false,
@@ -29,6 +51,7 @@ export const useDictationStatus = create<{
   ready: false,
   retry: 0,
   cancel: null,
+  control: null,
 }));
 
 /**

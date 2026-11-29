@@ -71,7 +71,7 @@ final class HudModelTests: XCTestCase {
       model.ears = notch
       model.handle(.started(position: notch ? .notch : .top), now: 0, reduceMotion: false)
       run(model, from: 0, to: 1)
-      model.handle(.failed, now: 1, reduceMotion: false)
+      model.handle(.failed(reason: nil), now: 1, reduceMotion: false)
       run(model, from: 1, to: 1.55)
       XCTAssertTrue(model.shown)
       XCTAssertEqual(model.earsPose.stage, .failed)
@@ -88,6 +88,25 @@ final class HudModelTests: XCTestCase {
       run(model, from: 5.02, to: 8)
       XCTAssertFalse(model.active)
     }
+  }
+
+  /// A failure only showed its mark, and the reason was left to a toast in
+  /// the app: the HUD now holds it beside the mark long enough to read.
+  func testAFailuresReasonShowsBesideTheHudForThreeSeconds() throws {
+    XCTAssertEqual(try decode(#"{"type":"failed"}"#), .failed(reason: nil))
+    XCTAssertEqual(try decode(#"{"type":"failed","reason":null}"#), .failed(reason: nil))
+    let failed = try decode(#"{"type":"failed","reason":"Couldn't transcribe"}"#)
+    let model = HudModel()
+    model.handle(.started(position: .top), now: 0, reduceMotion: false)
+    run(model, from: 0, to: 1)
+    model.handle(failed, now: 1, reduceMotion: false)
+    run(model, from: 1, to: 3.9)
+    XCTAssertEqual(model.notice, "Couldn't transcribe")
+    XCTAssertEqual(model.earsPose.stage, .failed)
+    run(model, from: 3.9, to: 4.1)
+    XCTAssertNil(model.notice)
+    run(model, from: 4.1, to: 7)
+    XCTAssertFalse(model.active)
   }
 
   /// Hex's notch indicator never showed its check mark with Reduce Motion,

@@ -42,6 +42,7 @@ export function AppSettingsView({
           {!appStoreBuild && (
             <>
               <SettingSwitchRow
+                id="start-at-login"
                 title={<Trans>Start Librelog at login</Trans>}
                 description={
                   <Trans>Have Librelog ready when you sign in.</Trans>
@@ -50,6 +51,7 @@ export function AppSettingsView({
                 onChange={autostart.onChange}
               />
               <SettingSwitchRow
+                id="auto-update"
                 title={<Trans>Automatically install updates</Trans>}
                 description={
                   <Trans>
@@ -64,6 +66,7 @@ export function AppSettingsView({
           )}
           {isMacos && (
             <SettingSwitchRow
+              id="show-in-dock"
               title={<Trans>Show app in Dock</Trans>}
               description={
                 <Trans>
@@ -76,6 +79,7 @@ export function AppSettingsView({
             />
           )}
           <SettingSwitchRow
+            id="show-tray-icon"
             title={<Trans>Show tray icon</Trans>}
             description={
               isMacos ? (

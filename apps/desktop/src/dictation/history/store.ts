@@ -42,6 +42,8 @@ export type DictationEntry = {
   audioPath: string | null;
   transcribedAt: string | null;
   versions: DictationVersion[];
+  /** Dictated without processing: typed as heard. */
+  raw: boolean;
 };
 
 export type DictationRow = {
@@ -59,11 +61,12 @@ export type DictationRow = {
   audio_path: string | null;
   transcribed_at: string | null;
   versions_json: string;
+  kind: string | null;
 };
 
 export const DICTATION_COLUMNS = `id, created_at, duration_ms, target_app_name,
   target_app_id, provider, model, language, raw_text, final_text, inserted,
-  audio_path, transcribed_at, versions_json`;
+  audio_path, transcribed_at, versions_json, kind`;
 
 // Every history write, and the reads that must see them, run in this order.
 const WRITES = "dictation-history";
@@ -142,6 +145,7 @@ export function recordDictation(entry: {
   finalText: string;
   inserted: boolean;
   audioPath: string | null;
+  raw?: boolean;
 }): Promise<{ audioKept: boolean }> {
   return enqueueDatabaseWrite(WRITES, async () => {
     const failed = !entry.rawText.trim() && !entry.finalText.trim();
@@ -153,8 +157,8 @@ export function recordDictation(entry: {
       {
         sql: `INSERT INTO dictation_history (
           id, created_at, duration_ms, target_app_name, target_app_id,
-          provider, model, language, raw_text, final_text, inserted
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          provider, model, language, raw_text, final_text, inserted, kind
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         params: [
           entry.id,
           isoOrNow(entry.createdAt),
@@ -169,6 +173,7 @@ export function recordDictation(entry: {
           failed ? "" : entry.rawText,
           failed ? "" : entry.finalText,
           entry.inserted ? 1 : 0,
+          entry.raw ? "raw" : "dictation",
         ],
       },
     ]);
@@ -287,27 +292,49 @@ export function purgeExpiredDictations(now = Date.now()): Promise<void> {
   });
 }
 
-export function deleteDictation(id: string): Promise<void> {
+/**
+ * Deletes the entries, then their kept audio. Audio that can't be deleted
+ * now is left for the next purge, which removes audio no entry refers to,
+ * so an entry never outlives its audio.
+ */
+export function deleteDictations(ids: string[]): Promise<void> {
   return enqueueDatabaseWrite(WRITES, async () => {
-    const [row] = await liveQueryClient.execute<{ audio_path: string | null }>(
-      "SELECT audio_path FROM dictation_history WHERE id = ?",
-      [id],
+    if (ids.length === 0) return;
+    const placeholders = ids.map(() => "?").join(", ");
+    const rows = await liveQueryClient.execute<{ audio_path: string | null }>(
+      `SELECT audio_path FROM dictation_history WHERE id IN (${placeholders})`,
+      ids,
     );
-    if (row?.audio_path && AUDIO_FILE_NAME.test(row.audio_path)) {
-      unwrap(await dictation.deleteHistoryAudio([row.audio_path]));
-    }
+    const audio = rows.flatMap((row) =>
+      row.audio_path && AUDIO_FILE_NAME.test(row.audio_path)
+        ? [row.audio_path]
+        : [],
+    );
     await executeTransaction([
-      { sql: "DELETE FROM dictation_history WHERE id = ?", params: [id] },
+      {
+        sql: `DELETE FROM dictation_history WHERE id IN (${placeholders})`,
+        params: ids,
+      },
     ]);
+    if (audio.length === 0) return;
+    try {
+      unwrap(await dictation.deleteHistoryAudio(audio));
+    } catch (error) {
+      console.error("[dictation-history] audio was not deleted", error);
+    }
   });
 }
 
 export function clearDictations(): Promise<void> {
   return enqueueDatabaseWrite(WRITES, async () => {
-    unwrap(await dictation.pruneHistoryAudio([]));
     await executeTransaction([
       { sql: "DELETE FROM dictation_history", params: [] },
     ]);
+    try {
+      unwrap(await dictation.pruneHistoryAudio([]));
+    } catch (error) {
+      console.error("[dictation-history] audio was not deleted", error);
+    }
   });
 }
 
@@ -479,6 +506,7 @@ export function mapDictationRow(row: DictationRow): DictationEntry {
     audioPath: row.audio_path,
     transcribedAt: row.transcribed_at,
     versions: parseVersions(row.versions_json),
+    raw: row.kind === "raw",
   };
 }
 

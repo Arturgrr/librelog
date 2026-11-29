@@ -34,14 +34,22 @@ export const commands = {
   },
   /**
    * Registers every shortcut in `shortcuts`; any of them starts and stops
-   * dictation. An empty list unregisters them all. If one cannot be
-   * registered, none stay registered.
+   * dictation, as its mode says. An empty list unregisters them all. If one
+   * cannot be registered, none stay registered. `cancel` cancels the
+   * dictation recording, and is taken from other apps only while one does;
+   * none is Escape. The Wayland portal binds its own cancel shortcut for good.
    */
-  async configure(shortcuts: string[]): Promise<Result<null, string>> {
+  async configure(
+    shortcuts: DictationShortcut[],
+    cancel: string | null,
+  ): Promise<Result<null, string>> {
     try {
       return {
         status: "ok",
-        data: await TAURI_INVOKE("plugin:shortcut|configure", { shortcuts }),
+        data: await TAURI_INVOKE("plugin:shortcut|configure", {
+          shortcuts,
+          cancel,
+        }),
       };
     } catch (e) {
       if (e instanceof Error) throw e;
@@ -77,11 +85,46 @@ export const commands = {
       else return { status: "error", error: e as any };
     }
   },
-  async setActive(active: boolean): Promise<Result<null, string>> {
+  /**
+   * Checks a cancel shortcut, which none of the `dictation` shortcuts (Dictate
+   * without processing included) may be, nor any of the `others`, the rest of
+   * Librelog's: taken only while dictating, it would fail to register then.
+   */
+  async validateCancel(
+    shortcut: string,
+    dictation: string[],
+    others: string[],
+  ): Promise<Result<null, string>> {
     try {
       return {
         status: "ok",
-        data: await TAURI_INVOKE("plugin:shortcut|set_active", { active }),
+        data: await TAURI_INVOKE("plugin:shortcut|validate_cancel", {
+          shortcut,
+          dictation,
+          others,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
+   * A capture began (`active`) or ended. `by_shortcut` is false for one
+   * that no dictation shortcut started, such as the CLI's: any shortcut's
+   * press then stops it. The cancel shortcut is taken while it records.
+   */
+  async setActive(
+    active: boolean,
+    byShortcut: boolean,
+  ): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:shortcut|set_active", {
+          active,
+          byShortcut,
+        }),
       };
     } catch (e) {
       if (e instanceof Error) throw e;
@@ -110,8 +153,9 @@ export const commands = {
   },
   /**
    * Checks a paste-last shortcut: a key with modifiers that none of the
-   * `dictation` shortcuts, Annotate's (`annotate`), Capture's (`capture`) or
-   * the dictation preset one (`preset`) uses.
+   * `dictation` shortcuts, Annotate's (`annotate`), Capture's (`capture`), the
+   * dictation preset one (`preset`) or the `others` (the typed-text and
+   * cancel ones) uses.
    */
   async validatePasteLast(
     shortcut: string,
@@ -119,6 +163,7 @@ export const commands = {
     annotate: string[],
     capture: string[],
     preset: string | null,
+    others: string[],
   ): Promise<Result<null, string>> {
     try {
       return {
@@ -129,6 +174,7 @@ export const commands = {
           annotate,
           capture,
           preset,
+          others,
         }),
       };
     } catch (e) {
@@ -291,6 +337,49 @@ export const commands = {
     }
   },
   /**
+   * Registers the shortcut that transforms the text selected in the focused
+   * app, replacing the previous one; `None` unregisters it. It needs a key
+   * with modifiers, and gives way to every other Librelog shortcut. Fires once
+   * the key is released, so the selection is read and replaced without its
+   * modifiers held.
+   */
+  async configureTypedText(
+    shortcut: string | null,
+  ): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:shortcut|configure_typed_text", {
+          shortcut,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
+   * Checks a typed-text shortcut: a key with modifiers that none of `taken`
+   * (the other Librelog shortcuts) uses.
+   */
+  async validateTypedText(
+    shortcut: string,
+    taken: string[],
+  ): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:shortcut|validate_typed_text", {
+          shortcut,
+          taken,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
    * What the desktop did with the shortcuts on Wayland. `unused` elsewhere,
    * and while no shortcut is set.
    */
@@ -323,6 +412,7 @@ export const events = __makeEvents__<{
   pasteLastEvent: PasteLastEvent;
   shortcutEvent: ShortcutEvent;
   shortcutsPausedEvent: ShortcutsPausedEvent;
+  typedTextEvent: TypedTextEvent;
 }>({
   annotateShortcutEvent: "plugin:shortcut:annotate-shortcut-event",
   captureShortcutEvent: "plugin:shortcut:capture-shortcut-event",
@@ -332,6 +422,7 @@ export const events = __makeEvents__<{
   pasteLastEvent: "plugin:shortcut:paste-last-event",
   shortcutEvent: "plugin:shortcut:shortcut-event",
   shortcutsPausedEvent: "plugin:shortcut:shortcuts-paused-event",
+  typedTextEvent: "plugin:shortcut:typed-text-event",
 });
 
 /** user-defined constants **/
@@ -425,6 +516,10 @@ export type DesktopShortcutsState =
  * chosen in the tray menu.
  */
 export type DictationPresetEvent = { preset: number | null };
+/**
+ * One dictation shortcut as Settings stores it, and how it triggers.
+ */
+export type DictationShortcut = { shortcut: string; mode: ShortcutMode };
 export type HotKey = { key: number | null; modifiers: Modifier[] };
 export type Modifier =
   | "command"
@@ -448,7 +543,11 @@ export type PasteLastAnnotationEvent = Record<string, never>;
  */
 export type PasteLastEvent = Record<string, never>;
 export type ShortcutEvent =
-  | { type: "pressed" }
+  /**
+   * A dictation starts; `source` is the position of the shortcut that
+   * started it in the configured list.
+   */
+  | { type: "pressed"; source: number }
   | { type: "released" }
   | { type: "cancelled" }
   | { type: "discarded" }
@@ -456,11 +555,41 @@ export type ShortcutEvent =
    * A long dictation's cancel shortcut was pressed once: it keeps
    * recording until a second press within a few seconds discards it.
    */
-  | { type: "cancelAsked" };
+  | { type: "cancelAsked" }
+  /**
+   * A held dictation was locked by a double tap: it records
+   * hands-free from now on.
+   */
+  | { type: "handsFree" };
+/**
+ * How a dictation shortcut's presses start and stop a dictation, the same
+ * on every platform. From Hex's `src/rune_ui/shortcut_mode.rs` (MIT,
+ * © 2026 Christopher Langton).
+ */
+export type ShortcutMode =
+  /**
+   * Hold to talk; a quick double tap keeps it recording until the next
+   * press.
+   */
+  | "holdOrDoubleTap"
+  | "hold"
+  /**
+   * Press to start and press again to finish.
+   */
+  | "tap"
+  /**
+   * Two quick taps start, and the next press finishes.
+   */
+  | "doubleTap";
 /**
  * Every Librelog shortcut was paused from the tray, or resumed.
  */
 export type ShortcutsPausedEvent = { paused: boolean };
+/**
+ * Transform the text selected in the focused app as a dictation's text
+ * would be: its shortcut was pressed.
+ */
+export type TypedTextEvent = Record<string, never>;
 
 /** tauri-specta globals **/
 

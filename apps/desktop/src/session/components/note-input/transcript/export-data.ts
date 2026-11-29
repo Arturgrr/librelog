@@ -16,6 +16,7 @@ import {
 export type TranscriptExportSegment = TranscriptItem & {
   start_ms: number;
   end_ms: number;
+  words: { text: string; start_ms: number; end_ms: number }[];
 };
 
 export async function buildTranscriptExportSegments(
@@ -28,6 +29,11 @@ export async function buildTranscriptExportSegments(
     start_ms: segment.start_ms,
     end_ms: segment.end_ms,
     speaker: segment.speaker_label,
+    words: segment.words.map(({ text, start_ms, end_ms }) => ({
+      text,
+      start_ms,
+      end_ms,
+    })),
   }));
 }
 

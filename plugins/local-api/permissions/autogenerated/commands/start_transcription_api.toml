@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-start-transcription-api"
+description = "Enables the start_transcription_api command without any pre-configured scope."
+commands.allow = ["start_transcription_api"]
+
+[[permission]]
+identifier = "deny-start-transcription-api"
+description = "Denies the start_transcription_api command without any pre-configured scope."
+commands.deny = ["start_transcription_api"]

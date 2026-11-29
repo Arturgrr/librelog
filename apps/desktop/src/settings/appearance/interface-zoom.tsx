@@ -26,6 +26,7 @@ export function InterfaceZoomSettings() {
 
   return (
     <SettingRow
+      id="interface-size"
       title={<Trans>Interface size</Trans>}
       description={
         <Trans>

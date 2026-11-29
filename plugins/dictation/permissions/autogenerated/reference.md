@@ -21,6 +21,8 @@ Default permissions for the plugin
 - `allow-dictation-return-target`
 - `allow-read-dictation-field`
 - `allow-frontmost-app`
+- `allow-read-dictation-mode`
+- `allow-running-apps`
 - `allow-keep-history-audio`
 - `allow-history-audio-path`
 - `allow-delete-history-audio`
@@ -30,8 +32,11 @@ Default permissions for the plugin
 - `allow-fit-dictation-text`
 - `allow-join-dictation-transcript`
 - `allow-drop-dictation-ghost-text`
+- `allow-strip-dictation-stop-phrase`
 - `allow-prepare-dictation-refinement`
 - `allow-resolve-dictation-refinement`
+- `allow-dictation-output-wants-clipboard`
+- `allow-finish-dictation-output`
 - `allow-decide-dictation-context`
 - `allow-may-read-dictation-for-fitting`
 - `allow-extract-dictation-terms`
@@ -210,6 +215,32 @@ Denies the dictation_microphone command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-dictation-output-wants-clipboard`
+
+</td>
+<td>
+
+Enables the dictation_output_wants_clipboard command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-dictation-output-wants-clipboard`
+
+</td>
+<td>
+
+Denies the dictation_output_wants_clipboard command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-dictation-return-target`
 
 </td>
@@ -307,6 +338,32 @@ Enables the extract_dictation_terms command without any pre-configured scope.
 <td>
 
 Denies the extract_dictation_terms command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-finish-dictation-output`
+
+</td>
+<td>
+
+Enables the finish_dictation_output command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-finish-dictation-output`
+
+</td>
+<td>
+
+Denies the finish_dictation_output command without any pre-configured scope.
 
 </td>
 </tr>
@@ -704,6 +761,32 @@ Denies the read_dictation_field command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-read-dictation-mode`
+
+</td>
+<td>
+
+Enables the read_dictation_mode command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-read-dictation-mode`
+
+</td>
+<td>
+
+Denies the read_dictation_mode command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-record-dictation-terms`
 
 </td>
@@ -775,6 +858,32 @@ Enables the resolve_dictation_refinement command without any pre-configured scop
 <td>
 
 Denies the resolve_dictation_refinement command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-running-apps`
+
+</td>
+<td>
+
+Enables the running_apps command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-running-apps`
+
+</td>
+<td>
+
+Denies the running_apps command without any pre-configured scope.
 
 </td>
 </tr>
@@ -957,6 +1066,32 @@ Enables the stop_recording command without any pre-configured scope.
 <td>
 
 Denies the stop_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-strip-dictation-stop-phrase`
+
+</td>
+<td>
+
+Enables the strip_dictation_stop_phrase command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-strip-dictation-stop-phrase`
+
+</td>
+<td>
+
+Denies the strip_dictation_stop_phrase command without any pre-configured scope.
 
 </td>
 </tr>

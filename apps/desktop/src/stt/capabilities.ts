@@ -566,3 +566,54 @@ export async function isLiveTranscriptionSupported(
 
   return isSupportedLanguagesLive(provider, model, []);
 }
+
+// Models that name the spoken language themselves when given none, as Hex's
+// `supports_language_detection`. Live and batch must both detect: a
+// dictation types its live preview's transcript when it has one.
+const LANGUAGE_DETECTING_MODELS = new Set([
+  "gguf-whisper-large-v3-turbo",
+  "gguf-parakeet-tdt-0.6b-v3",
+  "gguf-parakeet-ultra",
+  "gguf-qwen3-asr-0.6b",
+  "gguf-nemotron-3.5-asr",
+  "soniqo-parakeet-batch",
+  "soniqo-qwen3-small",
+  "soniqo-qwen3-large",
+]);
+const LANGUAGE_DETECTING_PROVIDERS = new Set([
+  "openai",
+  "groq",
+  "elevenlabs",
+  "gladia",
+]);
+
+/** Whether the model can be left to detect the spoken language. */
+export function detectsSpokenLanguage(
+  provider?: string | null,
+  model?: string | null,
+) {
+  if (model && LANGUAGE_DETECTING_MODELS.has(model)) return true;
+  return (
+    !!provider &&
+    LANGUAGE_DETECTING_PROVIDERS.has(provider) &&
+    !isSupportedLocalSttModel(model)
+  );
+}
+
+/**
+ * The languages to hint the model with: none when the person chose to detect
+ * the spoken language and the model can, so it hears any language. A model
+ * that can't keeps the configured languages.
+ */
+export function spokenLanguageHints(
+  languages: readonly string[],
+  target: {
+    auto: boolean;
+    provider?: string | null;
+    model?: string | null;
+  },
+) {
+  return target.auto && detectsSpokenLanguage(target.provider, target.model)
+    ? []
+    : [...languages];
+}

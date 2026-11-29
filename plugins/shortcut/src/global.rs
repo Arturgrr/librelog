@@ -9,8 +9,10 @@ use tauri_specta::Event;
 
 use crate::{
     AnnotateShortcutEvent, CaptureAction, CaptureShortcutEvent, CaptureShortcuts,
-    DictationPresetEvent, PasteLastAnnotationEvent, PasteLastEvent, ShortcutEvent,
-    ShortcutPluginExt, annotate, press,
+    DictationPresetEvent, DictationShortcut, PasteLastAnnotationEvent, PasteLastEvent,
+    ShortcutMode, ShortcutPluginExt, TypedTextEvent, annotate,
+    chord::{self, Chord},
+    press,
 };
 
 pub fn uses_portal() -> bool {
@@ -33,7 +35,10 @@ const TAKEN: &str =
 #[derive(Default)]
 pub struct GlobalState {
     registration: tokio::sync::Mutex<Registration>,
+    /// A capture records, so the cancel shortcut cancels it.
     active: Arc<AtomicBool>,
+    /// The cancel shortcut's key; none for Escape.
+    cancel_code: Arc<std::sync::Mutex<Option<Code>>>,
     /// Escape turns Annotate's ink off while this is set.
     annotate_escape: Arc<AtomicBool>,
 }
@@ -140,11 +145,13 @@ struct Keys {
     /// Capture's shortcuts, each held on its own; they give way to every
     /// other family's.
     capture: Vec<(CaptureAction, Shortcut)>,
-    /// The Escape keys held, for dictation's cancel, Annotate's ink, or
-    /// both: one handler serves both, so a key either still wants stays.
+    /// The keys held for dictation's cancel and Annotate's ink's Escape:
+    /// one handler serves both, so a key either still wants stays.
     escape: Vec<Shortcut>,
-    /// Dictation records and takes Escape to cancel.
+    /// Dictation records and takes its cancel shortcut.
     cancel_wanted: bool,
+    /// The cancel shortcut Settings chose; none for Escape.
+    cancel: Option<Shortcut>,
     /// Annotate's ink is on and takes Escape to turn it off.
     annotate_escape_wanted: bool,
     /// The pen shortcut Settings chose; held only while a recording runs,
@@ -155,6 +162,8 @@ struct Keys {
     annotate_recording: bool,
     /// Switches the dictation preset; gives way to every other family's.
     preset: Option<Shortcut>,
+    /// Transforms the selected text; gives way as the preset one does.
+    typed_text: Option<Shortcut>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,6 +181,8 @@ enum Action {
     Capture(CaptureAction),
     /// Switches dictation to its next preset.
     SwitchPreset,
+    /// Transforms the text selected in the focused app.
+    TransformTypedText,
 }
 
 trait Backend {
@@ -250,19 +261,24 @@ impl Keys {
         Ok(())
     }
 
-    /// The preset shortcut never keeps a key another Librelog shortcut asks
-    /// for, as Capture's.
+    /// The preset and typed-text shortcuts never keep a key another Librelog
+    /// shortcut asks for, as Capture's.
     fn yield_preset(&mut self, backend: &impl Backend, key: Shortcut) -> Result<(), String> {
         if self.preset == Some(key) {
             backend.unregister(key)?;
             self.preset = None;
             tracing::warn!("the dictation preset shortcut gave way to another Librelog shortcut");
         }
+        if self.typed_text == Some(key) {
+            backend.unregister(key)?;
+            self.typed_text = None;
+            tracing::warn!("the typed-text shortcut gave way to another Librelog shortcut");
+        }
         Ok(())
     }
 
-    /// Escape, alone and with each dictation shortcut's modifiers, which may
-    /// still be held.
+    /// The cancel shortcut, alone and with each dictation shortcut's
+    /// modifiers, which may still be held.
     fn add_cancel(&mut self, backend: &impl Backend) -> Result<(), String> {
         self.cancel_wanted = true;
         self.sync_escape(backend)
@@ -273,23 +289,40 @@ impl Keys {
         self.sync_escape(backend)
     }
 
-    /// The Escape keys dictation and Annotate want now: alone, and with the
-    /// modifiers of their shortcuts, which may still be held.
+    /// Replaces the cancel shortcut; none is Escape. Its keys are taken
+    /// again at once if dictation wants them.
+    fn set_cancel(&mut self, backend: &impl Backend, key: Option<Shortcut>) -> Result<(), String> {
+        let wanted = std::mem::take(&mut self.cancel_wanted);
+        self.sync_escape(backend)?;
+        self.cancel = key.filter(|key| *key != Shortcut::new(None, Code::Escape));
+        self.cancel_wanted = wanted;
+        self.sync_escape(backend)
+    }
+
+    /// The keys dictation's cancel and Annotate's Escape want now: alone,
+    /// and with the modifiers of their shortcuts, which may still be held.
     fn wanted_escape(&self) -> Vec<Shortcut> {
-        let mut mods = Vec::new();
+        let mut wanted = Vec::new();
         if self.cancel_wanted {
-            mods.push(None);
-            mods.extend(self.dictation.iter().map(|shortcut| Some(shortcut.mods)));
+            let cancel = self
+                .cancel
+                .unwrap_or_else(|| Shortcut::new(None, Code::Escape));
+            wanted.push(cancel);
+            wanted.extend(
+                self.dictation
+                    .iter()
+                    .map(|shortcut| Shortcut::new(Some(cancel.mods | shortcut.mods), cancel.key)),
+            );
         }
         if self.annotate_escape_wanted {
-            mods.push(None);
-            mods.extend(self.annotate.map(|shortcut| Some(shortcut.mods)));
+            wanted.push(Shortcut::new(None, Code::Escape));
+            wanted.extend(
+                self.annotate
+                    .map(|shortcut| Shortcut::new(Some(shortcut.mods), Code::Escape)),
+            );
         }
         let mut keys: Vec<Shortcut> = Vec::new();
-        for key in mods
-            .into_iter()
-            .map(|mods| Shortcut::new(mods, Code::Escape))
-        {
+        for key in wanted {
             if !keys.contains(&key) {
                 keys.push(key);
             }
@@ -537,6 +570,9 @@ impl Keys {
         if self.capture.iter().any(|(_, held)| *held == key) {
             return Err(TAKEN_BY_CAPTURE.into());
         }
+        if self.typed_text == Some(key) || self.cancel == Some(key) {
+            return Err(TAKEN.into());
+        }
         let previous = self.preset;
         if let Some(current) = previous {
             backend.unregister(current)?;
@@ -556,6 +592,62 @@ impl Keys {
         self.preset = Some(key);
         Ok(())
     }
+
+    /// Replaces the typed-text shortcut; `None` only removes it. Like the
+    /// preset one, it may not be any other Librelog shortcut, gives its key up
+    /// to one registered later, and keeps the current key when refused.
+    fn set_typed_text(
+        &mut self,
+        backend: &impl Backend,
+        key: Option<Shortcut>,
+    ) -> Result<(), String> {
+        let Some(key) = key else {
+            if let Some(current) = self.typed_text.take() {
+                backend.unregister(current)?;
+            }
+            return Ok(());
+        };
+        if self.typed_text == Some(key) {
+            return Ok(());
+        }
+        if self.dictation.contains(&key) {
+            return Err(TAKEN_BY_DICTATION.into());
+        }
+        if self.paste_last == Some(key) {
+            return Err(TAKEN_BY_PASTE_LAST.into());
+        }
+        if [self.annotate, self.annotate_paste, self.annotate_pen].contains(&Some(key)) {
+            return Err(TAKEN_BY_ANNOTATE.into());
+        }
+        if self.capture.iter().any(|(_, held)| *held == key) {
+            return Err(TAKEN_BY_CAPTURE.into());
+        }
+        if self.preset == Some(key) {
+            return Err(TAKEN_BY_PRESET.into());
+        }
+        // Taken only while dictating, it would fail to register then.
+        if self.cancel == Some(key) {
+            return Err(TAKEN.into());
+        }
+        let previous = self.typed_text.take();
+        if let Some(current) = previous {
+            backend.unregister(current)?;
+        }
+        if let Err(error) = backend.register(key, Action::TransformTypedText) {
+            if let Some(previous) = previous
+                && backend
+                    .register(previous, Action::TransformTypedText)
+                    .is_ok()
+            {
+                self.typed_text = Some(previous);
+            }
+            return Err(format!(
+                "Could not register the transform typed text shortcut. It may be used by another app: {error}"
+            ));
+        }
+        self.typed_text = Some(key);
+        Ok(())
+    }
 }
 
 fn release(keys: &mut Vec<Shortcut>, backend: &impl Backend) -> Result<(), String> {
@@ -570,33 +662,40 @@ struct Global<'a> {
     shortcuts: &'a GlobalShortcut,
     active: &'a Arc<AtomicBool>,
     annotate_escape: &'a Arc<AtomicBool>,
+    cancel_code: &'a Arc<std::sync::Mutex<Option<Code>>>,
 }
 
 impl Backend for Global<'_> {
     fn register(&self, key: Shortcut, action: Action) -> Result<(), String> {
         let registered = match action {
             Action::Dictate(source) => self.shortcuts.on_shortcut(key, move |app, _, event| {
-                let event = if event.state == ShortcutState::Pressed {
-                    ShortcutEvent::Pressed
+                let input = if event.state == ShortcutState::Pressed {
+                    press::Input::Press
                 } else {
-                    ShortcutEvent::Released
+                    press::Input::Release
                 };
-                press::emit(app, source, event);
+                press::input(app, source, input);
             }),
             Action::Cancel => {
                 let enabled = self.active.clone();
                 let annotate = self.annotate_escape.clone();
-                self.shortcuts.on_shortcut(key, move |app, _, event| {
-                    if event.state != ShortcutState::Pressed {
-                        return;
-                    }
-                    if enabled.load(Ordering::SeqCst) {
-                        press::cancel_pressed(app);
-                    }
-                    if annotate.load(Ordering::SeqCst) {
-                        let _ = AnnotateShortcutEvent::Escape.emit(app);
-                    }
-                })
+                let cancel = self.cancel_code.clone();
+                self.shortcuts
+                    .on_shortcut(key, move |app, shortcut, event| {
+                        if event.state != ShortcutState::Pressed {
+                            return;
+                        }
+                        let code = cancel
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .unwrap_or(Code::Escape);
+                        if enabled.load(Ordering::SeqCst) && shortcut.key == code {
+                            press::cancel_pressed(app);
+                        }
+                        if annotate.load(Ordering::SeqCst) && shortcut.key == Code::Escape {
+                            let _ = AnnotateShortcutEvent::Escape.emit(app);
+                        }
+                    })
             }
             Action::Annotate => self.shortcuts.on_shortcut(key, |app, _, event| {
                 if event.state == ShortcutState::Pressed {
@@ -632,6 +731,11 @@ impl Backend for Global<'_> {
                     let _ = DictationPresetEvent { preset: None }.emit(app);
                 }
             }),
+            Action::TransformTypedText => self.shortcuts.on_shortcut(key, |app, _, event| {
+                if event.state == ShortcutState::Released {
+                    let _ = TypedTextEvent {}.emit(app);
+                }
+            }),
         };
         registered.map_err(|e| e.to_string())
     }
@@ -648,6 +752,7 @@ fn global<'a>(app: &'a tauri::AppHandle, state: &'a GlobalState) -> Option<Globa
         shortcuts: shortcuts.inner(),
         active: &state.active,
         annotate_escape: &state.annotate_escape,
+        cancel_code: &state.cancel_code,
     })
 }
 
@@ -657,24 +762,50 @@ fn global<'a>(app: &'a tauri::AppHandle, state: &'a GlobalState) -> Option<Globa
 struct Plan {
     #[cfg(target_os = "macos")]
     native: Vec<(usize, anlg_shortcut_macos::Trigger)>,
+    /// Modifier-only, sided and mouse shortcuts, held by the native
+    /// backends ([`crate::chord`]).
+    chords: Vec<(usize, Chord)>,
+    /// The Caps Lock shortcut's position (macOS).
+    #[cfg(target_os = "macos")]
+    caps_lock: Option<usize>,
     accelerators: Vec<(usize, Shortcut)>,
 }
 
 type GlobalShortcut = tauri_plugin_global_shortcut::GlobalShortcut<tauri::Wry>;
 
 /// Registers every shortcut in `shortcuts`; any of them starts and stops
-/// dictation. An empty list unregisters them all. If one cannot be
-/// registered, none stay registered.
+/// dictation, as its mode says. An empty list unregisters them all. If one
+/// cannot be registered, none stay registered. `cancel` cancels the
+/// dictation recording, and is taken from other apps only while one does;
+/// none is Escape. The Wayland portal binds its own cancel shortcut for good.
 #[tauri::command]
 #[specta::specta]
-pub async fn configure(app: tauri::AppHandle, shortcuts: Vec<String>) -> Result<(), String> {
-    let plan = plan(&shortcuts, app.try_state::<GlobalShortcut>().is_some())?;
+pub async fn configure(
+    app: tauri::AppHandle,
+    shortcuts: Vec<DictationShortcut>,
+    cancel: Option<String>,
+) -> Result<(), String> {
+    let global_available = app.try_state::<GlobalShortcut>().is_some();
+    let modes: Vec<ShortcutMode> = shortcuts
+        .iter()
+        .map(|entry| effective_mode(&entry.shortcut, entry.mode))
+        .collect();
+    let shortcuts: Vec<String> = shortcuts.into_iter().map(|entry| entry.shortcut).collect();
+    let plan = plan(&shortcuts, global_available)?;
+    let cancel = cancel
+        .filter(|cancel| !cancel.trim().is_empty() && !uses_portal())
+        .map(|cancel| cancel_key(&cancel))
+        .transpose()?;
     let state = app.state::<GlobalState>();
     let mut guard = state.registration.lock().await;
     let registration = &mut *guard;
     state.active.store(false, Ordering::SeqCst);
-    app.state::<press::Presses>().reset();
+    app.state::<press::Presses>().configure(modes);
     unregister(&app, &state, registration)?;
+    *state.cancel_code.lock().unwrap_or_else(|e| e.into_inner()) = cancel.map(|key| key.key);
+    if let Some(global) = global(&app, &state) {
+        registration.keys.set_cancel(&global, cancel)?;
+    }
 
     #[cfg(target_os = "linux")]
     if uses_portal() {
@@ -692,9 +823,20 @@ pub async fn configure(app: tauri::AppHandle, shortcuts: Vec<String>) -> Result<
 
     let result = (|| {
         #[cfg(target_os = "macos")]
-        if !plan.native.is_empty() {
+        if !plan.native.is_empty() || !plan.chords.is_empty() || plan.caps_lock.is_some() {
             app.shortcut()
-                .register_triggers(plan.native, state.active.clone())
+                .register_triggers(
+                    plan.native,
+                    plan.chords,
+                    plan.caps_lock,
+                    state.active.clone(),
+                )
+                .map_err(|e| e.to_string())?;
+        }
+        #[cfg(not(target_os = "macos"))]
+        if !plan.chords.is_empty() {
+            app.shortcut()
+                .register_chords(plan.chords)
                 .map_err(|e| e.to_string())?;
         }
         if plan.accelerators.is_empty() {
@@ -764,32 +906,66 @@ pub async fn configure_paste_last(
     }
 }
 
+/// A capture began (`active`) or ended. `by_shortcut` is false for one
+/// that no dictation shortcut started, such as the CLI's: any shortcut's
+/// press then stops it. The cancel shortcut is taken while it records.
 #[tauri::command]
 #[specta::specta]
-pub async fn set_active(app: tauri::AppHandle, active: bool) -> Result<(), String> {
+pub async fn set_active(
+    app: tauri::AppHandle,
+    active: bool,
+    by_shortcut: bool,
+) -> Result<(), String> {
     let state = app.state::<GlobalState>();
     let mut registration = state.registration.lock().await;
-    state.active.store(active, Ordering::SeqCst);
+    #[cfg(target_os = "macos")]
+    app.state::<crate::handler::Handler>().set_recording(active);
     app.state::<crate::cancel_confirm::CancelConfirm>()
         .set_active(active);
     let presses = app.state::<press::Presses>();
     if active {
-        presses.activate();
+        presses.activate(by_shortcut);
     } else {
         presses.deactivate();
     }
+    sync_cancel(&app, &state, &mut registration)
+}
+
+/// Takes the cancel shortcut while a capture records, and lets it go
+/// otherwise, so it reaches other apps.
+fn sync_cancel(
+    app: &tauri::AppHandle,
+    state: &GlobalState,
+    registration: &mut Registration,
+) -> Result<(), String> {
+    let armed = app.state::<press::Presses>().armed();
+    state.active.store(armed, Ordering::SeqCst);
     #[cfg(target_os = "linux")]
     if uses_portal() {
         return Ok(());
     }
-    let Some(global) = global(&app, &state) else {
+    let Some(global) = global(app, state) else {
         return Ok(());
     };
-    if active {
+    if armed {
         registration.keys.add_cancel(&global)
     } else {
         registration.keys.remove_cancel(&global)
     }
+}
+
+/// macOS's event tap heard Escape while a shortcut is held: whether it
+/// cancels, as the Escape hot key would.
+#[cfg(target_os = "macos")]
+pub(crate) fn tap_cancels<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
+    let state = app.state::<GlobalState>();
+    state.active.load(Ordering::SeqCst)
+        && state
+            .cancel_code
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_none()
+        && crate::cancel_confirm::pressed(app)
 }
 
 /// Registers Annotate's shortcut, which starts, stops and inks, and its
@@ -1039,6 +1215,60 @@ pub async fn configure_dictation_preset(
     }
 }
 
+/// Registers the shortcut that transforms the text selected in the focused
+/// app, replacing the previous one; `None` unregisters it. It needs a key
+/// with modifiers, and gives way to every other Librelog shortcut. Fires once
+/// the key is released, so the selection is read and replaced without its
+/// modifiers held.
+#[tauri::command]
+#[specta::specta]
+pub async fn configure_typed_text(
+    app: tauri::AppHandle,
+    shortcut: Option<String>,
+) -> Result<(), String> {
+    let global_available = app.try_state::<GlobalShortcut>().is_some();
+    let shortcut = shortcut.filter(|shortcut| !shortcut.trim().is_empty());
+    let key = shortcut
+        .as_deref()
+        .map(|shortcut| paste_last_key(shortcut, global_available))
+        .transpose()?;
+    let state = app.state::<GlobalState>();
+    let mut guard = state.registration.lock().await;
+    let registration = &mut *guard;
+    #[cfg(target_os = "linux")]
+    if uses_portal() {
+        if let (Some(key), Some(shortcut)) = (key, shortcut.as_deref()) {
+            label(&app, key, shortcut);
+        }
+        let result = registration
+            .keys
+            .set_typed_text(&registration.portal.held, key);
+        wanted_changed(&app);
+        return result;
+    }
+    match global(&app, &state) {
+        Some(global) => registration.keys.set_typed_text(&global, key),
+        None if key.is_some() => Err(UNAVAILABLE.into()),
+        None => Ok(()),
+    }
+}
+
+/// Checks a typed-text shortcut: a key with modifiers that none of `taken`
+/// (the other Librelog shortcuts) uses.
+#[tauri::command]
+#[specta::specta]
+pub fn validate_typed_text(
+    app: tauri::AppHandle,
+    shortcut: String,
+    taken: Vec<String>,
+) -> Result<(), String> {
+    validate_annotate_shortcut(
+        &shortcut,
+        &taken,
+        app.try_state::<GlobalShortcut>().is_some(),
+    )
+}
+
 /// Checks a dictation preset shortcut: a key with modifiers that none of
 /// `taken` (the other Librelog shortcuts) uses.
 #[tauri::command]
@@ -1090,8 +1320,9 @@ pub fn validate(
 }
 
 /// Checks a paste-last shortcut: a key with modifiers that none of the
-/// `dictation` shortcuts, Annotate's (`annotate`), Capture's (`capture`) or
-/// the dictation preset one (`preset`) uses.
+/// `dictation` shortcuts, Annotate's (`annotate`), Capture's (`capture`), the
+/// dictation preset one (`preset`) or the `others` (the typed-text and
+/// cancel ones) uses.
 #[tauri::command]
 #[specta::specta]
 pub fn validate_paste_last(
@@ -1101,6 +1332,7 @@ pub fn validate_paste_last(
     annotate: Vec<String>,
     capture: Vec<String>,
     preset: Option<String>,
+    others: Vec<String>,
 ) -> Result<(), String> {
     validate_paste_last_shortcut(
         &shortcut,
@@ -1109,7 +1341,11 @@ pub fn validate_paste_last(
         &capture,
         app.try_state::<GlobalShortcut>().is_some(),
     )?;
-    not_the_preset(&shortcut, preset.as_deref())
+    not_the_preset(&shortcut, preset.as_deref())?;
+    match parse_shortcut(&shortcut) {
+        Ok(key) if uses(&others, key) => Err(TAKEN.into()),
+        _ => Ok(()),
+    }
 }
 
 /// The preset shortcut gives way to the others as they register, so Settings
@@ -1184,8 +1420,36 @@ fn paste_last_key(shortcut: &str, global_available: bool) -> Result<Shortcut, St
 /// `DoubleTap+<KeyboardEvent.code>`: two quick taps of one modifier key.
 const DOUBLE_TAP_PREFIX: &str = "DoubleTap+";
 
+/// Caps Lock alone, which dictates on macOS ([`anlg_shortcut_macos::CapsLock`]).
+const CAPS_LOCK: &str = "CapsLock";
+
+const NOT_ON_WAYLAND: &str = "Wayland shortcuts need a key with modifiers. Modifiers alone, left or right modifiers and mouse buttons aren't available there.";
+const FN_ONLY_ON_MACOS: &str = "Fn shortcuts are only available on macOS.";
+const CAPS_LOCK_ONLY_ON_MACOS: &str = "Caps Lock dictation is only available on macOS.";
+const WINDOWS_BUTTONS: &str =
+    "Windows shortcuts can use the middle and side mouse buttons (3 to 5).";
+
+/// Shortcuts the native backends hold instead of an accelerator; none of
+/// them can paste the last dictation or serve another family.
 fn is_native(shortcut: &str) -> bool {
-    matches!(shortcut, "Fn" | "RightCommand") || shortcut.starts_with(DOUBLE_TAP_PREFIX)
+    matches!(shortcut, "Fn" | "RightCommand" | CAPS_LOCK)
+        || shortcut.starts_with(DOUBLE_TAP_PREFIX)
+        || chord::parse(shortcut).is_some()
+}
+
+/// Whether this desktop can hold `chord`: each native backend reads raw
+/// keys and buttons, which Wayland's portal never gives.
+fn chord_supported(chord: &Chord) -> Result<(), String> {
+    if uses_portal() {
+        return Err(NOT_ON_WAYLAND.into());
+    }
+    if chord.function && !cfg!(target_os = "macos") {
+        return Err(FN_ONLY_ON_MACOS.into());
+    }
+    if cfg!(target_os = "windows") && chord.button.is_some_and(|button| button > 5) {
+        return Err(WINDOWS_BUTTONS.into());
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
@@ -1225,6 +1489,16 @@ fn double_tap_key(shortcut: &str) -> Option<anlg_shortcut_macos::ModifierKey> {
 }
 
 fn validate_shortcut(shortcut: &str, global_available: bool) -> Result<(), String> {
+    if shortcut == CAPS_LOCK {
+        return if cfg!(target_os = "macos") {
+            Ok(())
+        } else {
+            Err(CAPS_LOCK_ONLY_ON_MACOS.into())
+        };
+    }
+    if let Some(chord) = chord::parse(shortcut) {
+        return chord_supported(&chord?);
+    }
     if shortcut.starts_with(DOUBLE_TAP_PREFIX) {
         if !cfg!(target_os = "macos") {
             return Err("Double-tap shortcuts are only available on macOS.".into());
@@ -1254,6 +1528,17 @@ fn plan(shortcuts: &[String], global_available: bool) -> Result<Plan, String> {
     let mut plan = Plan::default();
     for (source, shortcut) in shortcuts.iter().enumerate() {
         validate_shortcut(shortcut, global_available)?;
+        if let Some(Ok(chord)) = chord::parse(shortcut) {
+            if !plan.chords.iter().any(|(_, known)| *known == chord) {
+                plan.chords.push((source, chord));
+            }
+            continue;
+        }
+        #[cfg(target_os = "macos")]
+        if shortcut == CAPS_LOCK {
+            plan.caps_lock.get_or_insert(source);
+            continue;
+        }
         #[cfg(target_os = "macos")]
         if let Some(trigger) = native_trigger(shortcut) {
             if !plan.native.iter().any(|(_, known)| *known == trigger) {
@@ -1282,6 +1567,64 @@ fn parse_shortcut(shortcut: &str) -> Result<Shortcut, String> {
     Ok(key)
 }
 
+/// A double-tap shortcut is two taps already: holding its second press is
+/// Hold, and recording until the next press is Tap. Caps Lock reports
+/// presses only, so it can't be held.
+fn effective_mode(shortcut: &str, mode: ShortcutMode) -> ShortcutMode {
+    if shortcut == CAPS_LOCK {
+        return match mode {
+            ShortcutMode::DoubleTap => ShortcutMode::DoubleTap,
+            _ => ShortcutMode::Tap,
+        };
+    }
+    if !shortcut.starts_with(DOUBLE_TAP_PREFIX) {
+        return mode;
+    }
+    match mode {
+        ShortcutMode::Hold | ShortcutMode::HoldOrDoubleTap => ShortcutMode::Hold,
+        ShortcutMode::Tap | ShortcutMode::DoubleTap => ShortcutMode::Tap,
+    }
+}
+
+/// The cancel shortcut: Escape or a function key alone, or any key with
+/// modifiers. It is taken only while a dictation records.
+fn cancel_key(shortcut: &str) -> Result<Shortcut, String> {
+    let key: Shortcut = shortcut
+        .parse()
+        .map_err(|e| format!("Invalid cancel shortcut: {e}"))?;
+    let name = format!("{:?}", key.key);
+    let function_key = name
+        .strip_prefix('F')
+        .is_some_and(|number| !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()));
+    let alone_allowed = key.key == Code::Escape || function_key;
+    if key.mods.is_empty() && !alone_allowed {
+        return Err(
+            "Choose Escape, a function key, or a key with Control, Alt, Shift, or Command.".into(),
+        );
+    }
+    Ok(key)
+}
+
+/// Checks a cancel shortcut, which none of the `dictation` shortcuts (Dictate
+/// without processing included) may be, nor any of the `others`, the rest of
+/// Librelog's: taken only while dictating, it would fail to register then.
+#[tauri::command]
+#[specta::specta]
+pub fn validate_cancel(
+    shortcut: String,
+    dictation: Vec<String>,
+    others: Vec<String>,
+) -> Result<(), String> {
+    let key = cancel_key(&shortcut)?;
+    if uses(&dictation, key) {
+        return Err(TAKEN_BY_DICTATION.into());
+    }
+    if uses(&others, key) {
+        return Err(TAKEN.into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod validation_tests {
     use super::*;
@@ -1301,6 +1644,12 @@ mod validation_tests {
             cfg!(target_os = "macos")
         );
         assert!(validate_shortcut("DoubleTap+KeyA", true).is_err());
+        assert_eq!(validate_shortcut("AltRight", false).is_ok(), !uses_portal());
+        assert_eq!(validate_shortcut("Mouse1", true), Err(chord::CLICKS.into()));
+        assert_eq!(
+            validate_shortcut("CapsLock", true).is_ok(),
+            cfg!(target_os = "macos")
+        );
     }
 
     #[test]
@@ -1316,12 +1665,51 @@ mod validation_tests {
             Err(TAKEN_BY_PASTE_LAST.into())
         );
         assert!(validate_dictation("Shift+Alt+KeyV", None, &[], &[], true).is_ok());
-        for modifier_only in ["Fn", "RightCommand", "DoubleTap+AltLeft", "KeyV"] {
+        for modifier_only in [
+            "Fn",
+            "RightCommand",
+            "DoubleTap+AltLeft",
+            "KeyV",
+            "AltLeft+AltRight",
+            "Control+Alt",
+            "Shift+Mouse4",
+            "CapsLock",
+        ] {
             assert_eq!(
                 validate_paste_last_shortcut(modifier_only, &[], &[], &[], true),
                 Err(NEEDS_MODIFIER.into())
             );
         }
+    }
+
+    #[test]
+    fn a_cancel_shortcut_is_escape_a_function_key_or_a_chord_and_never_a_dictation_one() {
+        for shortcut in ["Escape", "F8", "Control+Period", "Alt+KeyQ"] {
+            assert_eq!(
+                validate_cancel(shortcut.into(), vec![], vec![]),
+                Ok(()),
+                "{shortcut}"
+            );
+        }
+        assert!(validate_cancel("KeyQ".into(), vec![], vec![]).is_err());
+        assert_eq!(
+            validate_cancel(
+                "Alt+Control+Space".into(),
+                vec!["Control+Alt+Space".into()],
+                vec![]
+            ),
+            Err(TAKEN_BY_DICTATION.into())
+        );
+        // Paste-last, Annotate, Capture, the preset or typed text failed it
+        // at each dictation's start.
+        assert_eq!(
+            validate_cancel(
+                "Shift+Alt+KeyT".into(),
+                vec![],
+                vec!["Alt+Shift+KeyV".into(), "Alt+Shift+KeyT".into()]
+            ),
+            Err(TAKEN.into())
+        );
     }
 
     #[test]
@@ -1349,6 +1737,19 @@ mod validation_tests {
         .accelerators;
         assert_eq!(sources(&accelerators), [0, 2]);
         assert!(plan(&list(&["Control+Alt+KeyD", "KeyD"]), true).is_err());
+
+        if !uses_portal() {
+            let plan = plan(
+                &list(&["AltRight", "Control+Alt+KeyD", "Alt+Mouse4", "AltRight"]),
+                true,
+            )
+            .unwrap();
+            assert_eq!(
+                plan.chords.iter().map(|(s, _)| *s).collect::<Vec<_>>(),
+                [0, 2]
+            );
+            assert_eq!(sources(&plan.accelerators), [1]);
+        }
 
         #[cfg(target_os = "macos")]
         {
@@ -1620,6 +2021,25 @@ mod registration_tests {
             os.0.borrow().clone(),
             HashSet::from([key("Alt+Shift+KeyS")])
         );
+
+        // A cancel shortcut of its own, with the dictation shortcut's
+        // modifiers too, and Escape stays Annotate's alone.
+        keys.add_dictation(&os, vec![(0, key("Control+Alt+Space"))])
+            .unwrap();
+        keys.add_cancel(&os).unwrap();
+        keys.add_annotate_escape(&os).unwrap();
+        keys.set_cancel(&os, Some(cancel_key("F8").unwrap()))
+            .unwrap();
+        for held in ["F8", "Control+Alt+F8", "Escape", "Alt+Shift+Escape"] {
+            assert!(os.0.borrow().contains(&held.parse().unwrap()), "{held}");
+        }
+        assert!(
+            !os.0
+                .borrow()
+                .contains(&"Control+Alt+Escape".parse().unwrap())
+        );
+        keys.remove_cancel(&os).unwrap();
+        assert!(!os.0.borrow().contains(&cancel_key("F8").unwrap()));
     }
 
     #[test]
@@ -1735,5 +2155,42 @@ mod registration_tests {
             Ok(())
         );
         assert_eq!(not_the_preset("Alt+Shift+KeyK", Some("")), Ok(()));
+    }
+
+    #[test]
+    fn the_typed_text_shortcut_never_takes_another_shortcut_and_gives_its_key_up() {
+        let key = |shortcut: &str| parse_shortcut(shortcut).unwrap();
+        let os = Os::default();
+        let mut keys = Keys::default();
+        keys.add_dictation(&os, vec![(0, key("Control+Alt+Space"))])
+            .unwrap();
+        keys.set_preset(&os, Some(key("Alt+Shift+KeyL"))).unwrap();
+        for (taken, error) in [
+            ("Alt+Control+Space", TAKEN_BY_DICTATION),
+            ("Shift+Alt+KeyL", TAKEN_BY_PRESET),
+        ] {
+            assert_eq!(
+                keys.set_typed_text(&os, Some(key(taken))),
+                Err(error.into())
+            );
+        }
+        keys.set_typed_text(&os, Some(key("Alt+Shift+KeyT")))
+            .unwrap();
+        assert_eq!(
+            keys.set_preset(&os, Some(key("Alt+Shift+KeyT"))),
+            Err(TAKEN.into())
+        );
+        keys.set_paste_last(&os, Some(key("Shift+Alt+KeyT")))
+            .unwrap();
+        assert_eq!(keys.typed_text, None);
+        assert_eq!(keys.paste_last, Some(key("Alt+Shift+KeyT")));
+
+        // The cancel shortcut's key, held only while dictating, is taken.
+        keys.set_cancel(&os, Some(cancel_key("Alt+Shift+KeyC").unwrap()))
+            .unwrap();
+        assert_eq!(
+            keys.set_typed_text(&os, Some(key("Shift+Alt+KeyC"))),
+            Err(TAKEN.into())
+        );
     }
 }

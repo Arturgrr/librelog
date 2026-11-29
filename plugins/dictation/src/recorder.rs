@@ -888,6 +888,7 @@ mod tests {
                         base_url: "http://localhost".into(),
                         api_key: String::new(),
                         params: Default::default(),
+                        stop_phrase: None,
                     }),
                     updates: Some(updates),
                     ..Feedback::default()
@@ -978,6 +979,7 @@ mod tests {
                         base_url: format!("http://{address}"),
                         api_key: "test".into(),
                         params: Default::default(),
+                        stop_phrase: None,
                     }),
                     updates: Some(Channel::new(move |body| {
                         if let tauri::ipc::InvokeResponseBody::Json(json) = body

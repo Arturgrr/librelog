@@ -1,0 +1,210 @@
+---
+title: "Local transcription API"
+description: "Transcribe audio from other apps with Librelog's on-device model, through an OpenAI-compatible endpoint on 127.0.0.1."
+---
+
+The local transcription API lets other apps and scripts on your computer send an audio file to Librelog and get the text back. It uses the on-device model selected in **Settings → Transcription**, so the audio never leaves your computer. The endpoint speaks the same form as OpenAI's `POST /v1/audio/transcriptions`, so most OpenAI clients work once you point them at Librelog.
+
+<Note>
+  The API is off by default. It only listens on `127.0.0.1`, needs a token for every request, and works only while the desktop app is running.
+</Note>
+
+## Turn it on
+
+1. Choose an on-device model in **Settings → Transcription**. Cloud providers are not used by the API.
+2. Open **Settings → Developers → Local transcription API** and turn on **Transcribe for other apps**.
+3. Copy the endpoint and the token shown there.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Port | `47810` | The port on `127.0.0.1`. Use 1024 to 65535. |
+| Largest upload (MB) | `100` | Bigger uploads get `413`. |
+| Web pages allowed to call the API | empty | Origins, one per line, that may call the API from a browser. Empty refuses every request that carries an `Origin` header. |
+
+Changes to the upload limit and the allowed web pages apply at once, without restarting the server; a new port restarts it. Requests already in progress finish either way.
+
+**Regenerate** replaces the token at once: requests with the old one get `401`. The token is kept in your system's secure storage (Keychain, Credential Manager or Secret Service).
+
+## Authentication
+
+Send the token as a bearer token with every request:
+
+```bash
+curl http://127.0.0.1:47810/v1/health \
+  -H "Authorization: Bearer $LIBRELOG_TOKEN"
+```
+
+Requests are also refused when:
+
+- The `Host` header is not `127.0.0.1:<port>` or `localhost:<port>` (`403 invalid_host`), which stops web pages from reaching the API through DNS rebinding.
+- An `Origin` header names an origin that is not allowed (`403 origin_not_allowed`).
+
+### Discovery file
+
+While the API runs, Librelog writes `transcription-api.json` next to its database, readable only by your user account, and removes it when the API stops. Local tools such as the `librelog` CLI can read it instead of asking you for the token:
+
+```json
+{
+  "api_version": 1,
+  "url": "http://127.0.0.1:47810",
+  "token": "llt_...",
+  "pid": 12345
+}
+```
+
+The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share/librelog` on Linux and `%APPDATA%\librelog` on Windows. Check that the API answers `GET /v1/health` before relying on the file: a crash can leave it behind.
+
+## Endpoints
+
+| Method and path | Returns |
+| --- | --- |
+| `POST /v1/audio/transcriptions` | The transcription of one audio file. |
+| `GET /v1/models` | The on-device model in use, OpenAI's list format. Empty when none is selected. |
+| `GET /v1/health` | `status`, `api_version`, `app_version`, the `model` (`id`, `provider`, `ready`), whether it is `busy` and how many requests are `queued`. |
+| `GET /v1/dictation/status` | The state of dictation. See [Control dictation](#control-dictation). |
+| `POST /v1/dictation/start`, `/stop`, `/toggle`, `/cancel` | Drive dictation as its shortcut does. |
+| `POST /v1/settings/changed` | Tells the app to read settings another program changed in its database. |
+
+## Transcribe a file
+
+```bash
+curl http://127.0.0.1:47810/v1/audio/transcriptions \
+  -H "Authorization: Bearer $LIBRELOG_TOKEN" \
+  -F file=@meeting.m4a \
+  -F model=librelog \
+  -F response_format=verbose_json \
+  -F "timestamp_granularities[]=word"
+```
+
+With the OpenAI Python library:
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:47810/v1", api_key=token)
+with open("meeting.m4a", "rb") as audio:
+    result = client.audio.transcriptions.create(model="librelog", file=audio)
+print(result.text)
+```
+
+The request is `multipart/form-data` with these fields:
+
+| Field | Required | Values |
+| --- | --- | --- |
+| `file` | Yes | The audio: WAV, MP3, M4A, FLAC, OGG, WebM and the other formats Librelog imports. |
+| `model` | No | Accepted and ignored: the API always uses the on-device model selected in Librelog. |
+| `language` | No | A language code such as `en` or `pt-BR`. Without it, Librelog uses your transcription languages. |
+| `response_format` | No | `json` (default), `text`, `srt`, `vtt` or `verbose_json`. |
+| `timestamp_granularities[]` | No | `segment` (default) and/or `word`. Needs `verbose_json`. Repeat the field for both. |
+| `librelog_processing` | No | `none` (default), `rules` or `cleanup`. See [Processing](#processing). |
+| `prompt`, `temperature` | No | Accepted and ignored. Your Dictionary terms always help recognition. |
+
+`stream=true` is refused: the API answers once the whole file is transcribed.
+
+### Response formats
+
+- `json`: `{"text": "..."}`.
+- `text`: the text alone, as `text/plain`.
+- `srt` and `vtt`: subtitles, one cue per phrase, broken at pauses and sentence ends.
+- `verbose_json`: `task`, `language` (the code used, or empty), `duration` in seconds, `text`, `segments` (`id`, `start`, `end`, `text`, and OpenAI's other segment fields set to zero) and, with `timestamp_granularities[]=word`, `words`:
+
+```json
+{
+  "task": "transcribe",
+  "language": "en",
+  "duration": 3.2,
+  "text": "Hello there.",
+  "words": [
+    { "word": "Hello", "start": 0.1, "end": 0.45 },
+    { "word": "there.", "start": 0.5, "end": 0.9 }
+  ]
+}
+```
+
+Word times come from the model, in seconds from the start of the file. A model that doesn't time words itself spreads them over its phrases, as meeting transcripts do.
+
+### Processing
+
+`librelog_processing` gives you the text the way a dictation would type it, without typing it, copying it or saving it to History:
+
+| Value | Applies |
+| --- | --- |
+| `none` | Nothing: the words as the model heard them. |
+| `rules` | Your dictation rules: spoken commands and symbols, hesitations removed when that is on, your replacements, Dictionary spellings and your dictation style. No AI model is used. |
+| `cleanup` | The rules and AI cleanup, with the dictation cleanup model, instructions and deadline from **Settings → Dictation**. |
+
+With `rules` or `cleanup`, `text` is the processed text, and the JSON formats add a `librelog` object:
+
+```json
+{
+  "text": "Hello, there.",
+  "librelog": {
+    "processing": "cleanup",
+    "raw_text": "hello there",
+    "processing_outcome": "cleaned",
+    "processing_reason": null,
+    "model": "gguf-whisper-large-v3-turbo"
+  }
+}
+```
+
+`processing_outcome` is `cleaned` when the model cleaned up the text, or `raw` when the rules' text was kept, with `processing_reason` saying why (`noModel`, `timedOut`, `failed` and the like). `words`, `segments` and subtitles are always the words as heard, so `srt` and `vtt` refuse `librelog_processing`.
+
+## Control dictation
+
+The `librelog dictation` commands use these endpoints, with the same token. Each answers with `dictation`, the state after the command, and `changed`, false when the command left dictation as it was (a `stop` while nothing records):
+
+```json
+{
+  "changed": true,
+  "dictation": {
+    "enabled": true,
+    "ready": true,
+    "phase": "recording",
+    "capturing": true,
+    "pending": 0,
+    "error": null
+  }
+}
+```
+
+`phase` is `idle`, `starting`, `recording` or `transcribing`; `pending` counts recorded dictations still being transcribed or typed. `start` starts one only while none records, `stop` ends it and types its text, `toggle` does whichever applies, and `cancel` discards the recording.
+
+`POST /v1/dictation/start` with the JSON body `{"print": true}` starts a dictation whose text comes back in the response instead of being typed or copied. The request stays open until the dictation ends, however it is stopped, for up to 30 minutes, and adds `text` (processed as it would have been typed) and `raw_text` (the words as heard). Closing the connection cancels a printing dictation that is still recording.
+
+| Status | `code` | Meaning |
+| --- | --- | --- |
+| 409 | `dictation_off` | Dictation is off in Settings. |
+| 409 | `busy` | A printing start while another dictation records. |
+| 409 | `cancelled` | The printing dictation was cancelled, or ended before it recorded. |
+| 422 | `no_speech` | The printing dictation heard nothing. |
+| 500 | `dictation_failed` | The printing dictation failed to transcribe or process. |
+| 503 | `unavailable` | Dictation didn't answer. |
+
+`POST /v1/settings/changed` with `{"keys": ["personalization_dictionary_terms"]}` makes the app read those settings again from its database, as `librelog vocabulary` does after an edit. It accepts up to 32 setting keys of lowercase letters, digits and `_`, and ignores keys it doesn't know.
+
+## Limits and queue
+
+The API transcribes one file at a time. Up to four more requests wait their turn; beyond that you get `429` with `Retry-After: 5`. A request also waits while you are dictating, so your own dictation always goes first. An upload that hasn't fully arrived after 5 minutes gets `408`. A transcription that runs longer than 30 minutes is stopped with `504`. Closing the connection cancels the request; the next one starts once Librelog has stopped it. Requests to the other endpoints may send at most 64 KiB.
+
+## Errors
+
+Errors use OpenAI's shape:
+
+```json
+{ "error": { "message": "...", "type": "invalid_request_error", "param": "file", "code": "file_too_large" } }
+```
+
+| Status | `code` | Meaning |
+| --- | --- | --- |
+| 400 | `invalid_request` | A missing file or a field with a value the API doesn't accept. `param` names the field. |
+| 401 | `invalid_api_key` | No token, or not the current one. |
+| 403 | `invalid_host`, `origin_not_allowed` | See [Authentication](#authentication). |
+| 404 | `not_found` | No such endpoint. |
+| 408 | `upload_timeout` | The upload took longer than 5 minutes to arrive. |
+| 413 | `file_too_large` | The upload is bigger than **Largest upload**. |
+| 415 | `unsupported_audio` | The file is not audio Librelog can read. |
+| 429 | `queue_full` | Too many requests are waiting. |
+| 500 | `transcription_failed` | The model failed on this file. |
+| 503 | `no_local_model`, `model_unavailable` | No on-device model is selected, or it isn't downloaded or ready. |
+| 504 | `timeout` | The transcription took longer than 30 minutes. |

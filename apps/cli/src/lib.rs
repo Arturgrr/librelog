@@ -5,8 +5,10 @@ mod cli;
 mod commands;
 mod db;
 mod error;
+mod local_api;
 mod mcp;
 mod output;
+mod settings;
 
 pub use cli::Args;
 pub use error::{Error, Result};
@@ -73,9 +75,107 @@ pub async fn run(mut args: Args) -> Result<u8> {
             let annotations = annotations::root_for(&db::resolve_path(&args)?);
             mcp::serve(db, annotations).await?
         }
+        cli::Command::Dictation {
+            command:
+                cli::DictationCommand::History {
+                    query,
+                    app,
+                    limit,
+                    offset,
+                },
+        } => {
+            let db = db::open(&args).await?;
+            let (dictations, pagination) =
+                commands::dictation::history(&db, query, app, limit, offset).await?;
+            output::emit(&if json {
+                output::json("dictation.history", &dictations, Some(&pagination))?
+            } else {
+                commands::dictation::render_history(&dictations)
+            });
+        }
+        cli::Command::Dictation { command } => {
+            let api = local_api::connect(&args)?;
+            commands::dictation::control(&api, command, json).await?
+        }
+        cli::Command::Vocabulary { command } => vocabulary(&args, command, json).await?,
+        cli::Command::Transcribe {
+            file,
+            language,
+            format,
+            words,
+            processing,
+            out,
+            force,
+        } => {
+            let api = local_api::connect(&args)?;
+            commands::transcribe::run(
+                &api,
+                commands::transcribe::Request {
+                    file,
+                    language,
+                    format,
+                    words,
+                    processing,
+                    out,
+                    force,
+                },
+                json,
+            )
+            .await?
+        }
     }
 
     Ok(0)
+}
+
+async fn vocabulary(args: &Args, command: cli::VocabularyCommand, json: bool) -> Result<()> {
+    use commands::vocabulary;
+    let (operation, writes) = vocabulary::operation(&command);
+    let replacements_only = matches!(command, cli::VocabularyCommand::Replacements { .. });
+    let (result, live) = if writes {
+        let db = db::open_write(args).await?;
+        let result = vocabulary::edit(&db, &command).await?;
+        db.pool().close().await;
+        (result, Some(tell_app_settings_changed(args).await))
+    } else {
+        (vocabulary::read(&db::open(args).await?).await?, None)
+    };
+    if json {
+        let mut data = serde_json::to_value(&result)
+            .map_err(|error| Error::operation("serialize output", error.to_string()))?;
+        if let Some(live) = live {
+            data["applied_in_running_app"] = live.into();
+        }
+        output::emit(&output::json(operation, &data, None)?);
+        return Ok(());
+    }
+    let mut text = vocabulary::render(&result, replacements_only);
+    if live == Some(false) {
+        text.push_str(
+            "\n\nSaved. Librelog uses it the next time it reads its settings: restart it, or turn on Settings > Developers > Local transcription API so changes apply at once.",
+        );
+    }
+    output::emit(&text);
+    Ok(())
+}
+
+/// Whether the running app was told to read the vocabulary again.
+async fn tell_app_settings_changed(args: &Args) -> bool {
+    let Ok(api) = local_api::connect(args) else {
+        return false;
+    };
+    let keys = [
+        commands::vocabulary::TERMS,
+        commands::vocabulary::SOUNDS_LIKE,
+        commands::vocabulary::REPLACEMENTS,
+    ];
+    api.post_json(
+        "/v1/settings/changed",
+        Some(serde_json::json!({ "keys": keys })),
+        Some(local_api::QUICK_TIMEOUT),
+    )
+    .await
+    .is_ok()
 }
 
 #[cfg(test)]

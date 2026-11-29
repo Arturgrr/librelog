@@ -4,7 +4,7 @@ pub mod server;
 mod types;
 
 pub use error::{Error, Result};
-pub use types::{AuthCallbackSearch, DeepLink, DeepLinkEvent};
+pub use types::{AuthCallbackSearch, DeepLink, DeepLinkEvent, SettingsSearch};
 
 use std::str::FromStr;
 
@@ -32,11 +32,17 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
         .commands(tauri_specta::collect_commands![
             commands::start_callback_server::<tauri::Wry>,
             commands::stop_callback_server::<tauri::Wry>,
+            commands::take_pending_settings_link::<tauri::Wry>,
         ])
         .events(tauri_specta::collect_events![types::DeepLinkEvent])
         .typ::<types::DeepLink>()
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
+
+/// The newest settings link, kept until the app takes it: one that starts
+/// the app arrives before the window listens for it.
+#[derive(Default)]
+pub struct PendingSettingsLink(pub std::sync::Mutex<Option<types::SettingsSearch>>);
 
 fn process_url<R: Runtime>(app_handle: &AppHandle<R>, url: &url::Url) {
     let url_str = url.as_str();
@@ -46,6 +52,11 @@ fn process_url<R: Runtime>(app_handle: &AppHandle<R>, url: &url::Url) {
     match DeepLink::from_str(url_str) {
         Ok(deep_link) => {
             tracing::info!(path = deep_link.path(), "deeplink_parsed");
+            if let DeepLink::Settings(search) = &deep_link
+                && let Some(pending) = app_handle.try_state::<PendingSettingsLink>()
+            {
+                *pending.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(search.clone());
+            }
             if let Err(error) = DeepLinkEvent(deep_link).emit(app_handle) {
                 tracing::error!(?error, "deeplink_event_emit_failed");
             }
@@ -64,6 +75,7 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .setup(move |app, _api| {
             specta_builder.mount_events(app);
             app.manage(server::CallbackServerState::new());
+            app.manage(PendingSettingsLink::default());
 
             let app_handle = app.clone();
             app.deep_link().on_open_url(move |event| {
@@ -71,6 +83,13 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
                     process_url(&app_handle, &url);
                 }
             });
+            // On Windows and Linux a link that starts the app is read from its
+            // arguments before this plugin listens.
+            if let Ok(Some(urls)) = app.deep_link().get_current() {
+                for url in urls {
+                    process_url(app, &url);
+                }
+            }
 
             Ok(())
         })

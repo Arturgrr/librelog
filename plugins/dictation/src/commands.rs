@@ -368,6 +368,24 @@ pub(crate) async fn frontmost_app() -> Result<Option<crate::target_app::TargetAp
     Ok(crate::target_app::frontmost().await)
 }
 
+/// The id of the dictation mode the app or website in focus selects, or `None` for the Global
+/// settings. A browser's page is read only for a mode that lists websites, never in a private
+/// window, and its address never leaves the plugin.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn read_dictation_mode(
+    rules: Vec<anlg_dictation_core::modes::ModeRule>,
+) -> Option<String> {
+    crate::modes::read_mode(rules).await
+}
+
+/// The apps with windows open now, for choosing the apps a dictation mode applies to.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn running_apps() -> Vec<crate::target_app::TargetApp> {
+    crate::target_app::running().await
+}
+
 /// Moves a finished recording into the dictation history and returns its
 /// file name there; the temporary recording is gone afterwards.
 #[tauri::command]
@@ -464,6 +482,17 @@ pub(crate) async fn drop_dictation_ghost_text(
     anlg_dictation_core::credits::drop_ghost_text(&text, speech == crate::speech::Speech::Detected)
 }
 
+/// `text` without the stop phrase that ended its dictation: a raw dictation, which skips
+/// refinement, still never types it.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn strip_dictation_stop_phrase(
+    text: String,
+    phrase: anlg_dictation_core::StopPhrase,
+) -> String {
+    phrase.strip(text.trim())
+}
+
 /// Whether the dictation needs a model call (cleanup or voice edit) and what it says. A `done`
 /// plan already holds what to type.
 #[tauri::command]
@@ -472,6 +501,29 @@ pub(crate) async fn prepare_dictation_refinement(
     request: anlg_dictation_core::RefineRequest,
 ) -> anlg_dictation_core::RefinePlan {
     anlg_dictation_core::prepare_refinement(request)
+}
+
+/// Whether finishing a dictation's `text` with `rules` reads the clipboard: only when it says
+/// the clipboard phrase, so the clipboard is otherwise never read.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn dictation_output_wants_clipboard(
+    text: String,
+    rules: anlg_dictation_core::OutputRules,
+) -> bool {
+    rules.wants_clipboard(&text)
+}
+
+/// A dictation's `text` with its clipboard phrase replaced by `clipboard` and its signature
+/// appended, as the person turned each on. Never used for a voice edit.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn finish_dictation_output(
+    text: String,
+    rules: anlg_dictation_core::OutputRules,
+    clipboard: Option<String>,
+) -> String {
+    rules.finish(&text, clipboard.as_deref())
 }
 
 /// What to type once the model call from `prepare_dictation_refinement` settled.

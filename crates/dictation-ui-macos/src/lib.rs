@@ -12,6 +12,7 @@ swift!(fn _press_dictation_return() -> SRString);
 swift!(fn _dictation_field_facts() -> SRString);
 swift!(fn _dictation_field_read(window: isize, deep: Bool) -> SRString);
 swift!(fn _dictation_window_text(max: isize) -> SRString);
+swift!(fn _dictation_browser_url() -> SRString);
 
 pub fn capture_target() -> Result<String, String> {
     let value = unsafe { _capture_dictation_target() }.to_string();
@@ -61,6 +62,14 @@ pub fn field_read(window: usize, deep: bool) -> Option<String> {
 pub fn window_text(max_chars: usize) -> Option<String> {
     non_empty(swift_rs::autoreleasepool!({
         unsafe { _dictation_window_text(max_chars as isize) }.to_string()
+    }))
+}
+
+/// The address of the page the focused browser window shows, or `None` when it shows none or
+/// can't be read.
+pub fn browser_url() -> Option<String> {
+    non_empty(swift_rs::autoreleasepool!({
+        unsafe { _dictation_browser_url() }.to_string()
     }))
 }
 

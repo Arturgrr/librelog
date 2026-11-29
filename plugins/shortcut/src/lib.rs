@@ -1,11 +1,14 @@
 mod annotate;
 mod cancel_confirm;
+mod chord;
 mod commands;
 mod error;
 mod events;
 mod ext;
 mod global;
 mod handler;
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+mod native;
 mod pause;
 mod press;
 
@@ -27,6 +30,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::unregister_hotkey::<tauri::Wry>,
             global::configure,
             global::validate,
+            global::validate_cancel,
             global::set_active,
             global::configure_paste_last,
             global::validate_paste_last,
@@ -37,6 +41,8 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             global::validate_capture,
             global::configure_dictation_preset,
             global::validate_dictation_preset,
+            global::configure_typed_text,
+            global::validate_typed_text,
             global::status::desktop_shortcuts,
             global::status::ask_desktop_again,
             pause::shortcuts_paused,
@@ -49,6 +55,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             PasteLastAnnotationEvent,
             CaptureShortcutEvent,
             DictationPresetEvent,
+            TypedTextEvent,
             DesktopShortcutsEvent,
             ShortcutsPausedEvent
         ])
@@ -73,6 +80,13 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             #[cfg(target_os = "linux")]
             app.manage(std::sync::Arc::new(global::desktop::Binder::default()));
             Ok(())
+        })
+        .on_event(|app, event| {
+            // Unhooks the native shortcuts, and gives Caps Lock and its
+            // light back to the system.
+            if let tauri::RunEvent::Exit = event {
+                let _ = app.state::<Handler>().unregister();
+            }
         })
         .build()
 }

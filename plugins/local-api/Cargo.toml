@@ -5,7 +5,7 @@ edition = "2024"
 exclude = ["/js", "/node_modules"]
 license.workspace = true
 links = "tauri-plugin-local-api"
-description = "Outbound meeting webhooks and markdown export"
+description = "Outbound meeting webhooks, markdown export and the local transcription API"
 
 [build-dependencies]
 tauri-plugin = { workspace = true, features = ["build"] }
@@ -16,13 +16,17 @@ specta-typescript = { workspace = true }
 
 [dependencies]
 anlg-agent-access = { workspace = true }
+anlg-audio-utils = { workspace = true }
 anlg-db-app = { workspace = true }
 tauri-plugin-db = { workspace = true }
+tauri-plugin-store2 = { workspace = true }
 
+axum = { workspace = true, features = ["multipart"] }
 bytes = { workspace = true }
 chrono = { workspace = true }
 hmac = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }
+rodio = { workspace = true }
 same-file = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
@@ -32,6 +36,6 @@ sqlx = { workspace = true, features = ["runtime-tokio", "sqlite"] }
 tauri = { workspace = true, features = ["test"] }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "sync", "rt", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "sync", "rt", "time"] }
 tracing = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }

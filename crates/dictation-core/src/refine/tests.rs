@@ -25,6 +25,7 @@ fn request(text: &str) -> RefineRequest {
         deadline_ms: None,
         voice_prompt: None,
         style: None,
+        stop_phrase: None,
     }
 }
 
@@ -793,4 +794,22 @@ fn a_style_keeps_the_spelling_of_replacements_and_dictionary_terms_and_never_end
         typed(DictationStyle::Polished, "see my website, best regards."),
         "See https://johnjeong.com, best regards."
     );
+}
+
+#[test]
+fn a_dictation_its_stop_phrase_ended_types_and_asks_without_the_phrase() {
+    let stopped = |text: &str| RefineRequest {
+        stop_phrase: Some(StopPhrase {
+            phrase: None,
+            languages: vec!["en".into()],
+        }),
+        ..request(text)
+    };
+    let (call, pending) = ask(stopped("We ship Friday. Stop dictation."));
+    assert!(!call.prompt.to_lowercase().contains("stop dictation"));
+    assert_eq!(pending.raw, "We ship Friday.");
+    assert_eq!(done(stopped("Stop dictation.")), RefineOutcome::Empty);
+    // A dictation the phrase didn't end keeps its words.
+    let (_, pending) = ask(request("We ship Friday. Stop dictation."));
+    assert_eq!(pending.raw, "We ship Friday. Stop dictation.");
 }

@@ -85,7 +85,7 @@ impl TriggerSet {
                         && key.key.is_none();
                     output
                 }
-                (Detector::HotKey(processor), TapEvent::MouseClick) => {
+                (Detector::HotKey(processor), event) if event.is_click() => {
                     processor.process_mouse_click()
                 }
                 (Detector::DoubleTap(detector), TapEvent::Key(key)) => detector
@@ -94,10 +94,11 @@ impl TriggerSet {
                         DoubleTapOutput::Pressed => Output::StartRecording,
                         DoubleTapOutput::Released => Output::StopRecording,
                     }),
-                (Detector::DoubleTap(detector), TapEvent::MouseClick) => {
+                (Detector::DoubleTap(detector), event) if event.is_click() => {
                     detector.process_mouse_click();
                     None
                 }
+                (_, TapEvent::Mouse { .. } | TapEvent::CapsLock { .. }) => None,
             };
             if let Some(output) = output {
                 outputs.push((index, output));

@@ -14,6 +14,7 @@ import { PasteLastLifecycle } from "~/dictation/paste-last";
 import { DictationPresetLifecycle } from "~/dictation/preset-switch";
 import { RecentDictationsTray } from "~/dictation/recent-tray";
 import { ShortcutPauseSync } from "~/dictation/shortcut-pause";
+import { TypedTextLifecycle } from "~/dictation/typed-text";
 import { takePendingWelcomeSession } from "~/onboarding/welcome-note";
 import { useSearchEngine } from "~/search/contexts/engine";
 import { initEnhancerService } from "~/services/enhancer";
@@ -25,6 +26,7 @@ import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
 import { RecordingImportWorker } from "~/stt/recording-import";
+import { TranscriptionApiLifecycle } from "~/stt/transcription-api/lifecycle";
 import { MainListenerControlBridge } from "~/stt/window-control";
 
 export function useClassicMainLifecycle() {
@@ -58,6 +60,7 @@ export function ClassicMainServices() {
       <ShortcutPauseSync />
       <DictationLifecycle />
       <PasteLastLifecycle />
+      <TypedTextLifecycle />
       <DictationPresetLifecycle />
       <RecentDictationsTray />
       <DictationHistoryRetention />
@@ -67,6 +70,7 @@ export function ClassicMainServices() {
       <ToolRegistration />
       <EnhancerInit />
       <LiveChaptersLifecycle />
+      <TranscriptionApiLifecycle />
     </>
   );
 }

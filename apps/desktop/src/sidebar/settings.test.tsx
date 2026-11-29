@@ -101,6 +101,8 @@ vi.mock("~/store/zustand/tabs", () => {
 
 import { SettingsNav } from "./settings";
 
+import { useSettingTarget } from "~/settings/links";
+
 describe("SettingsNav", () => {
   afterEach(cleanup);
 
@@ -170,6 +172,18 @@ describe("SettingsNav", () => {
     expect(screen.getByText("Meetings")).toBeTruthy();
     expect(screen.getByText("Templates")).toBeTruthy();
     expect(screen.queryByText("Appearance")).toBeNull();
+  });
+
+  it("finds a setting by its keywords and opens its page on that setting", () => {
+    render(<SettingsNav />);
+
+    fireEvent.change(screen.getByPlaceholderText("Search settings..."), {
+      target: { value: "ZOOM" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Interface size/ }));
+
+    expect(openedSettingsTab()).toEqual({ tab: "appearance" });
+    expect(useSettingTarget.getState().target).toBe("interface-size");
   });
 
   it("shows an empty state when no settings match", () => {

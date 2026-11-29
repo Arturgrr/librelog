@@ -21,7 +21,7 @@ The installed command is `librelog`.
 
 ## Meeting data
 
-Every command reads and writes Librelog's database on this computer. There is no hosted service or account, and the CLI makes no network requests.
+Every command reads and writes Librelog's database on this computer. There is no hosted service or account. The only network requests the CLI makes are the `dictation`, `transcribe` and vocabulary commands' requests to the running desktop app on `127.0.0.1`.
 
 ## Meeting commands
 
@@ -33,9 +33,9 @@ Every command reads and writes Librelog's database on this computer. There is no
 | `meetings note ID` | `--kind note\|summary\|all` | The selected note documents. Defaults to `note`. |
 | `meetings transcript ID` | `--limit 1..500`, `--offset NUMBER` | A bounded transcript word page. Defaults to 200 words from offset 0. |
 | `meetings history ID` | `--limit 1..200`, `--offset NUMBER` | A page of meetings from the same recurring series. Defaults to 20 from offset 0. |
-| `meetings export ID` | `--format markdown\|json`, `-o, --output FILE`, `--force` | A complete meeting export, including transcripts. Defaults to Markdown on stdout. Existing files require `--force`. |
+| `meetings export ID` | `--format markdown\|json\|srt\|vtt`, `-o, --output FILE`, `--force` | A complete meeting export, including transcripts, or the transcript alone as SRT or WebVTT subtitles. Defaults to Markdown on stdout. Existing files require `--force`. |
 
-Markdown exports include speaker-labeled transcript paragraphs when word-level speaker information is available. Exports without that information retain the flat transcript text. JSON exports can include a `speakers` field with the names used for rendering. Meetings recorded with [live chapters](/meetings#live-chapters) include a `## Chapters` list of start times, names and one-line summaries after the memo, and JSON exports carry them as `meeting.chapters`.
+Markdown exports include speaker-labeled transcript paragraphs when word-level speaker information is available. Exports without that information retain the flat transcript text. JSON exports can include a `speakers` field with the names used for rendering. SRT and WebVTT exports write one cue per speaker turn, timed from the start of the meeting's first recording and led by the speaker's name; a turn longer than 7 seconds or two lines of 42 characters is split at sentence ends. With `--json`, Markdown, SRT and WebVTT exports return `{ format, content }`. Meetings recorded with [live chapters](/meetings#live-chapters) include a `## Chapters` list of start times, names and one-line summaries after the memo, and JSON exports carry them as `meeting.chapters`.
 
 ## Proposal commands
 
@@ -47,6 +47,43 @@ These commands insert or inspect staged edits. They do not apply the edit to the
 | `proposals list` | `--meeting ID`, `--status pending\|applied\|declined\|all`, `--limit 1..200`, `--offset NUMBER` | Proposals, newest first. Defaults to pending rows, 20 results. |
 | `proposals show ID` | — | Proposal metadata and a unified diff. |
 | `proposals decline ID` | — | Marks a pending proposal declined. The meeting is unchanged. |
+
+## Dictation and transcription commands
+
+These commands talk to the desktop app while it runs, through its [local transcription API](/reference/transcription-api). Turn it on in **Settings → Developers → Local transcription API**. The CLI reads the address and token from the `transcription-api.json` file the app writes next to `app.db`, so you never pass the token. It refuses the file when other users can read it or when it names a host other than `127.0.0.1` or `localhost`. When the file is missing, or nothing answers at its address because the app quit, the command fails with `local_api_unavailable` and exit status 5.
+
+| Command | Options | Result |
+| --- | --- | --- |
+| `dictation start` | `--print` | Starts a dictation, as pressing the dictation shortcut does. With `--print`, the command waits until the dictation ends (by the shortcut, `dictation stop`, or the app) and prints its text, processed as it would have been typed, instead of typing or copying it. |
+| `dictation stop` | — | Stops the dictation being recorded; its text is typed as usual. |
+| `dictation toggle` | — | Starts a dictation, or stops the one being recorded. |
+| `dictation cancel` | — | Discards the dictation being recorded. Dictations already transcribing finish. |
+| `dictation status` | — | Whether dictation is on (`enabled`), registered (`ready`), its `phase` (`idle`, `starting`, `recording` or `transcribing`), `pending` dictations and the last `error`. |
+| `dictation history` | `-q, --query TEXT`, `--app NAME`, `--limit 1..200`, `--offset NUMBER` | Recent dictations from the database, newest first, within the History retention set in Settings: time, app, text, words as heard, model and language. Works with the app closed. |
+| `transcribe FILE` | `--language CODE`, `--format text\|json\|srt\|vtt\|verbose_json`, `--words`, `--processing none\|rules\|cleanup`, `-o, --out FILE`, `--force` | Sends an audio file to the app's on-device model and prints the transcript. Defaults to plain text. `--words` adds word timestamps and needs `verbose_json`, which it selects when `--format` is not given. `--processing` applies dictation's rules or AI cleanup. `--out` writes a file instead of printing; an existing file needs `--force`. |
+
+An error the app answers with has the JSON error code `api_error`, exit status 1 and the app's own code in `api_code`. Commands that start, stop, toggle or cancel answer with `changed: false` when they leave dictation as it was, such as `dictation stop` while nothing records. They fail with `api_code` `dictation_off` while dictation is off. `dictation start --print` fails with `busy` while another dictation records, `no_speech` when nothing was heard and `cancelled` when the dictation is cancelled. Interrupting the command (Ctrl-C) cancels a printing dictation that is still recording. A printed dictation is kept in History but is not typed, copied or used to learn your corrections.
+
+```bash
+librelog dictation start --print > note.txt
+librelog --json dictation history --query "launch" --limit 5
+librelog transcribe meeting.wav --format srt --out meeting.srt
+```
+
+## Vocabulary commands
+
+The Dictionary terms, their misheard spellings and the replacements dictation uses, as in **Settings → Dictionary**. The commands edit the database directly, so they also work while the app is closed. While its local transcription API is on, the running app picks up the change at once; otherwise it uses the change the next time it reads its settings, such as at its next start.
+
+| Command | Options | Result |
+| --- | --- | --- |
+| `vocabulary list` | — | Dictionary terms, each with its misheard spellings (`sounds_like`), and the replacements. |
+| `vocabulary add TERM` | `--sounds-like SPELLING` (repeatable) | Adds the term, or only the spellings when it is already there. A term or spelling has at most 64 characters; the Dictionary holds 500 terms and each term 16 spellings. |
+| `vocabulary remove TERM` | `--sounds-like SPELLING` (repeatable) | Removes the term with its spellings, or only the given spellings. |
+| `vocabulary replacements list` | — | The replacements: what you say (`from`) and what is typed (`to`). |
+| `vocabulary replacements add FROM TO` | — | Adds a replacement, or changes what an existing one types. At most 100 replacements; `FROM` has at most 100 characters and `TO` 2,000. |
+| `vocabulary replacements remove FROM` | — | Removes a replacement. |
+
+Terms match without regard to case or repeated spaces. An edit that would pass a limit changes nothing. With `--json`, an edit's `data` holds the whole vocabulary and `applied_in_running_app`.
 
 ## JSON response contract
 

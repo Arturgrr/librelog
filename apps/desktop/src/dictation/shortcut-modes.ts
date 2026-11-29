@@ -1,0 +1,86 @@
+import type { DictationShortcut, ShortcutMode } from "@anlg/plugin-shortcut";
+
+import { setSettingValues } from "~/settings/queries";
+import { useConfigValue } from "~/shared/config";
+
+/** Hold or double-tap first, as Hex lists them. */
+export const SHORTCUT_MODES = [
+  "holdOrDoubleTap",
+  "hold",
+  "tap",
+  "doubleTap",
+] as const satisfies readonly ShortcutMode[];
+
+/** The main dictation shortcut and four more. */
+export const MAX_DICTATION_SHORTCUTS = 5;
+
+/** Recording goes on after the key is let go, until the next press. */
+export function isHandsFree(mode: ShortcutMode) {
+  return mode === "tap" || mode === "doubleTap";
+}
+
+function shortcutMode(stored: unknown): ShortcutMode | null {
+  return SHORTCUT_MODES.find((mode) => mode === stored) ?? null;
+}
+
+/**
+ * Each dictation shortcut with its mode. Modes are stored apart from the
+ * shortcuts, by position, so builds that read only the shortcuts keep
+ * reading them; a shortcut without a mode, as every one was before modes,
+ * follows the old Hands-free switch: on is Tap, off is Hold or double-tap,
+ * since a double tap locked a held dictation on macOS and some Linux desktops
+ * then.
+ */
+export function dictationShortcutEntries(
+  shortcuts: string[],
+  modes: string[],
+  handsFree: boolean,
+): DictationShortcut[] {
+  const fallback: ShortcutMode = handsFree ? "tap" : "holdOrDoubleTap";
+  return shortcuts.map((shortcut, index) => ({
+    shortcut,
+    mode: shortcutMode(modes[index]) ?? fallback,
+  }));
+}
+
+export function useDictationShortcutEntries() {
+  return dictationShortcutEntries(
+    useConfigValue("dictation_shortcuts"),
+    useConfigValue("dictation_shortcut_modes"),
+    useConfigValue("dictation_hands_free"),
+  );
+}
+
+/** Every shortcut that dictates, Dictate without processing included. */
+export function useTakenDictationShortcuts() {
+  const shortcuts = useConfigValue("dictation_shortcuts");
+  const raw = useConfigValue("dictation_raw_shortcut");
+  return raw ? [...shortcuts, raw] : shortcuts;
+}
+
+/**
+ * Shortcuts that hold their keys only some of the time: typed text gives its
+ * key up to any shortcut registered later, and cancel is taken only while a
+ * dictation records. Settings keeps the others off their keys.
+ */
+export function useGivingWayShortcuts() {
+  const typedText = useConfigValue("dictation_typed_text_shortcut");
+  const cancel = useConfigValue("dictation_cancel_shortcut");
+  return [typedText, cancel].filter(Boolean);
+}
+
+/**
+ * Saves the shortcuts with their modes. Builds before modes read only the
+ * first shortcut and the Hands-free switch, which is kept to what the first
+ * shortcut's mode is closest to there: on for Tap and Double tap.
+ */
+export function persistDictationShortcuts(entries: DictationShortcut[]) {
+  return setSettingValues({
+    dictation_shortcuts: JSON.stringify(entries.map((entry) => entry.shortcut)),
+    dictation_shortcut: entries[0]?.shortcut,
+    dictation_shortcut_modes: JSON.stringify(
+      entries.map((entry) => entry.mode),
+    ),
+    dictation_hands_free: entries[0] ? isHandsFree(entries[0].mode) : true,
+  });
+}

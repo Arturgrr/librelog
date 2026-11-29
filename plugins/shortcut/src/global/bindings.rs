@@ -74,6 +74,7 @@ const BASES: &[&str] = &[
     "capture-record",
     "capture-gif",
     "switch-dictation-preset",
+    "transform-typed-text",
 ];
 
 /// The ids among `known` (what the desktop keeps for Librelog) that Librelog
@@ -152,6 +153,10 @@ impl Held {
                     "switch-dictation-preset".into(),
                     "Switch the Librelog dictation preset".into(),
                 ),
+                Action::TransformTypedText => (
+                    "transform-typed-text".into(),
+                    "Clean up the selected text with Librelog".into(),
+                ),
                 Action::Cancel | Action::AnnotatePen => continue,
             };
             let trigger = trigger_for(*key, kde)?;
@@ -195,7 +200,8 @@ fn order(action: Action) -> (u8, usize) {
         Action::PasteLastAnnotation => (4, 0),
         Action::Capture(capture) => (5, capture as usize),
         Action::SwitchPreset => (6, 0),
-        Action::AnnotatePen => (7, 0),
+        Action::TransformTypedText => (7, 0),
+        Action::AnnotatePen => (8, 0),
     }
 }
 

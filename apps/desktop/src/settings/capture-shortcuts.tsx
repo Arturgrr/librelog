@@ -27,6 +27,10 @@ import {
 } from "~/capture/system";
 import { useSystemShortcuts } from "~/capture/system-shortcuts";
 import { useDictationPresetShortcut } from "~/dictation/presets";
+import {
+  useGivingWayShortcuts,
+  useTakenDictationShortcuts,
+} from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue } from "~/settings/queries";
 import { SettingRow } from "~/settings/setting-row";
@@ -109,11 +113,12 @@ export function CaptureShortcutRows({
   const hintId = useId();
   const rows = useRows();
   const current = useCaptureShortcutMap();
-  const dictation = useConfigValue("dictation_shortcuts");
+  const dictation = useTakenDictationShortcuts();
   const pasteLastEnabled = useConfigValue("dictation_paste_last_enabled");
   const pasteLast = useConfigValue("dictation_paste_last_shortcut");
   const annotate = useAnnotateShortcuts();
   const presetShortcut = useDictationPresetShortcut();
+  const givingWay = useGivingWayShortcuts();
   const recorder = useShortcutRecorder<CaptureAction>({
     validate: async (value, action) => {
       const siblings = Object.entries(current)
@@ -125,6 +130,7 @@ export function CaptureShortcutRows({
         ...annotate,
         ...siblings,
         ...(presetShortcut ? [presetShortcut] : []),
+        ...givingWay,
       ];
       const result = await shortcutCommands.validateCapture(value, taken);
       return result.status === "error"

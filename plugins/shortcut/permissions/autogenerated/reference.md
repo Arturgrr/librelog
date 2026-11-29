@@ -6,6 +6,7 @@ Default permissions for the plugin
 
 - `allow-configure`
 - `allow-validate`
+- `allow-validate-cancel`
 - `allow-set-active`
 - `allow-configure-paste-last`
 - `allow-validate-paste-last`
@@ -16,6 +17,8 @@ Default permissions for the plugin
 - `allow-validate-capture`
 - `allow-configure-dictation-preset`
 - `allow-validate-dictation-preset`
+- `allow-configure-typed-text`
+- `allow-validate-typed-text`
 - `allow-desktop-shortcuts`
 - `allow-ask-desktop-again`
 - `allow-shortcuts-paused`
@@ -184,6 +187,32 @@ Enables the configure_paste_last command without any pre-configured scope.
 <td>
 
 Denies the configure_paste_last command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-configure-typed-text`
+
+</td>
+<td>
+
+Enables the configure_typed_text command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-configure-typed-text`
+
+</td>
+<td>
+
+Denies the configure_typed_text command without any pre-configured scope.
 
 </td>
 </tr>
@@ -425,6 +454,32 @@ Denies the validate_annotate command without any pre-configured scope.
 <tr>
 <td>
 
+`shortcut:allow-validate-cancel`
+
+</td>
+<td>
+
+Enables the validate_cancel command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-validate-cancel`
+
+</td>
+<td>
+
+Denies the validate_cancel command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `shortcut:allow-validate-capture`
 
 </td>
@@ -496,6 +551,32 @@ Enables the validate_paste_last command without any pre-configured scope.
 <td>
 
 Denies the validate_paste_last command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-validate-typed-text`
+
+</td>
+<td>
+
+Enables the validate_typed_text command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-validate-typed-text`
+
+</td>
+<td>
+
+Denies the validate_typed_text command without any pre-configured scope.
 
 </td>
 </tr>

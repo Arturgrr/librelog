@@ -1,129 +1,366 @@
 use std::sync::Mutex;
-#[cfg(any(target_os = "linux", test))]
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_specta::Event;
 
-use crate::ShortcutEvent;
+use crate::{ShortcutEvent, ShortcutMode};
 
-/// Several shortcuts can start the same dictation. The first one pressed owns
-/// it until that shortcut is released, so pressing another one meanwhile does
-/// nothing. `source` is the shortcut's position in the configured list.
+/// What a dictation shortcut's keys did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Input {
+    Press,
+    Release,
+    /// The press turned out to be part of another shortcut (macOS).
+    Discard,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Turn {
+    Start,
+    Stop,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Phase {
+    #[default]
+    Idle,
+    /// Recording while the key is held.
+    Held,
+    /// Recording until the next press.
+    HandsFree,
+}
+
+/// The second release within this of the first locks a Hold or double-tap
+/// dictation, as on macOS (`anlg_shortcut_macos`'s `DOUBLE_TAP_WINDOW`).
+const LOCK_WINDOW: Duration = Duration::from_millis(300);
+/// A Double tap's taps: each released within this, the second pressed
+/// within this of the first's release (`anlg_shortcut_macos`'s
+/// `TAP_MAX_HOLD` and `DOUBLE_TAP_GAP`).
+const TAP_MAX_HOLD: Duration = Duration::from_millis(400);
+const DOUBLE_TAP_GAP: Duration = Duration::from_millis(400);
+/// A press while the key is down, sooner than this after the last, is the
+/// key repeating (KWin repeats held shortcuts). Later, the desktop lost the
+/// release, and it is a new press.
+const REPEAT_GAP: Duration = Duration::from_secs(1);
+
+/// One dictation shortcut's [`ShortcutMode`] over the presses and releases
+/// any backend reports: tauri-plugin-global-shortcut, the Wayland portal and
+/// macOS's event tap alike. The macOS processor's hold and double-tap lock
+/// (`anlg_shortcut_macos::HotKeyProcessor`), and Hex's Tap and Double tap
+/// (`src/linux/input.rs`, `src/windows/input.rs`; MIT, © 2026 Christopher
+/// Langton). A desktop that never reports releases can only Tap.
+#[derive(Debug, Default)]
+struct Gesture {
+    mode: ShortcutMode,
+    phase: Phase,
+    /// The last press heard while the key is down.
+    down: Option<Instant>,
+    pressed_at: Option<Instant>,
+    /// When the last tap that may begin a double tap was released.
+    last_tap: Option<Instant>,
+    /// The press that started or ended a hands-free dictation: its release
+    /// does nothing.
+    swallow: bool,
+}
+
+impl Gesture {
+    fn new(mode: ShortcutMode) -> Self {
+        Self {
+            mode,
+            ..Self::default()
+        }
+    }
+
+    /// Whether this press is a new one, not the key repeating.
+    fn new_press(&mut self, now: Instant) -> bool {
+        if let Some(last) = self.down.replace(now)
+            && now.saturating_duration_since(last) < REPEAT_GAP
+        {
+            return false;
+        }
+        self.pressed_at = Some(now);
+        // Only the press that started or ended a hands-free dictation keeps
+        // its release from doing anything; an older one's was lost.
+        self.swallow = false;
+        true
+    }
+
+    fn press(&mut self, now: Instant) -> Option<Turn> {
+        if !self.new_press(now) {
+            return None;
+        }
+        if self.phase != Phase::Idle {
+            self.phase = Phase::Idle;
+            self.last_tap = None;
+            self.swallow = true;
+            return Some(Turn::Stop);
+        }
+        match self.mode {
+            ShortcutMode::Hold | ShortcutMode::HoldOrDoubleTap => {
+                self.phase = Phase::Held;
+                Some(Turn::Start)
+            }
+            ShortcutMode::Tap => self.hands_free(),
+            ShortcutMode::DoubleTap => {
+                let second = self
+                    .last_tap
+                    .take()
+                    .is_some_and(|tap| now.saturating_duration_since(tap) <= DOUBLE_TAP_GAP);
+                if second { self.hands_free() } else { None }
+            }
+        }
+    }
+
+    fn hands_free(&mut self) -> Option<Turn> {
+        self.phase = Phase::HandsFree;
+        self.swallow = true;
+        Some(Turn::Start)
+    }
+
+    fn release(&mut self, now: Instant) -> Option<Turn> {
+        self.down.take()?;
+        let pressed_at = self.pressed_at.take();
+        if std::mem::take(&mut self.swallow) {
+            return None;
+        }
+        match (self.mode, self.phase) {
+            (ShortcutMode::Hold, Phase::Held) => {
+                self.phase = Phase::Idle;
+                Some(Turn::Stop)
+            }
+            (ShortcutMode::HoldOrDoubleTap, Phase::Held) => {
+                let locks = self
+                    .last_tap
+                    .take()
+                    .is_some_and(|tap| now.saturating_duration_since(tap) < LOCK_WINDOW);
+                if locks {
+                    self.phase = Phase::HandsFree;
+                    return None;
+                }
+                self.phase = Phase::Idle;
+                self.last_tap = Some(now);
+                Some(Turn::Stop)
+            }
+            (ShortcutMode::DoubleTap, Phase::Idle) => {
+                self.last_tap = pressed_at
+                    .filter(|at| now.saturating_duration_since(*at) <= TAP_MAX_HOLD)
+                    .map(|_| now);
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// Forgets the dictation, but not whether the key is down.
+    fn reset(&mut self) {
+        self.phase = Phase::Idle;
+        self.last_tap = None;
+        self.swallow = self.down.is_some();
+    }
+
+    /// The press belonged to another shortcut: its release never comes
+    /// (macOS's processor and [`crate::chord`] report none), so the key is
+    /// up as far as the dictation knows.
+    fn discard(&mut self) {
+        self.reset();
+        self.down = None;
+        self.pressed_at = None;
+        self.swallow = false;
+    }
+
+    /// A press that only stops a capture no shortcut started: its release
+    /// does nothing. Whether it was a new press.
+    fn stop_press(&mut self, now: Instant) -> bool {
+        if !self.new_press(now) {
+            return false;
+        }
+        self.reset();
+        true
+    }
+}
+
+/// Several shortcuts can start the same dictation. The first one to start
+/// it owns it until it ends, so another one meanwhile does nothing, not even
+/// count toward its own double tap. `source` is the shortcut's position in
+/// the configured list.
 #[derive(Default)]
 pub struct Presses(Mutex<State>);
 
 #[derive(Default)]
 struct State {
+    gestures: Vec<Gesture>,
     /// The shortcut holding the dictation, and which press that was.
     owner: Option<(usize, u64)>,
     presses: u64,
     /// The press that held the shortcut when a capture became active.
     active: Option<u64>,
+    /// A capture records; the cancel shortcut is taken for it.
+    capturing: bool,
+    /// The capture was started by something other than a shortcut, such
+    /// as the CLI: any shortcut's press stops it.
+    unowned: bool,
+    /// A press newer than the one a capture began with, still holding the
+    /// dictation when that capture ended. It either started the next
+    /// capture, which is about to become active, or joined the one that
+    /// ended (a quick double tap while it started) and holds nothing now.
+    orphan: Option<u64>,
+}
+
+impl State {
+    fn gesture(&mut self, source: usize) -> &mut Gesture {
+        if self.gestures.len() <= source {
+            self.gestures.resize_with(source + 1, Gesture::default);
+        }
+        &mut self.gestures[source]
+    }
+
+    fn release_owner(&mut self) {
+        if let Some((source, _)) = self.owner.take() {
+            self.gesture(source).reset();
+        }
+    }
+
+    fn owner_press(&self) -> Option<u64> {
+        self.owner.map(|(_, press)| press)
+    }
+}
+
+/// What one input did: the event for the dictation, and whether a double
+/// tap just locked a held dictation.
+struct Outcome {
+    event: Option<ShortcutEvent>,
+    locked: bool,
 }
 
 impl Presses {
-    fn filter(&self, source: usize, event: ShortcutEvent) -> Option<ShortcutEvent> {
-        let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        let pass = match event {
-            ShortcutEvent::Pressed => state.owner.is_none(),
-            ShortcutEvent::Released | ShortcutEvent::Discarded => {
-                state.owner.is_some_and(|(owner, _)| owner == source)
-            }
-            ShortcutEvent::Cancelled => true,
-            ShortcutEvent::CancelAsked => false,
+    /// Each shortcut's mode, by its position in the configured list.
+    pub fn configure(&self, modes: impl IntoIterator<Item = ShortcutMode>) {
+        let mut state = self.lock();
+        state.gestures = modes.into_iter().map(Gesture::new).collect();
+        state.owner = None;
+        state.orphan = None;
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn input(&self, source: usize, input: Input, now: Instant) -> Outcome {
+        let mut state = self.lock();
+        let nothing = Outcome {
+            event: None,
+            locked: false,
         };
-        if pass {
-            state.owner = if matches!(event, ShortcutEvent::Pressed) {
-                state.presses += 1;
-                Some((source, state.presses))
-            } else {
-                None
+        if state.owner.is_some_and(|(owner, _)| owner != source) {
+            return nothing;
+        }
+        // No capture became active for it: it holds nothing, and this press
+        // starts afresh instead of stopping a dictation that already ended.
+        if input == Input::Press
+            && !state.capturing
+            && state.orphan.is_some()
+            && state.orphan == state.owner_press()
+        {
+            state.orphan = None;
+            state.release_owner();
+        }
+        if input == Input::Press && state.capturing && state.unowned && state.owner.is_none() {
+            if !state.gesture(source).stop_press(now) {
+                return nothing;
+            }
+            state.unowned = false;
+            return Outcome {
+                event: Some(ShortcutEvent::Released),
+                locked: false,
             };
         }
-        pass.then_some(event)
+        let owned = state.owner.is_some();
+        let held = state.gesture(source).phase == Phase::Held;
+        let turn = match input {
+            Input::Press => state.gesture(source).press(now),
+            Input::Release => state.gesture(source).release(now),
+            Input::Discard => {
+                state.gesture(source).discard();
+                owned.then_some(Turn::Stop)
+            }
+        };
+        let locked = owned && held && state.gesture(source).phase == Phase::HandsFree;
+        let event = match turn {
+            Some(Turn::Start) if !owned => {
+                state.presses += 1;
+                state.owner = Some((source, state.presses));
+                Some(ShortcutEvent::Pressed {
+                    source: source as u32,
+                })
+            }
+            Some(Turn::Stop) if owned => {
+                state.owner = None;
+                Some(if input == Input::Discard {
+                    ShortcutEvent::Discarded
+                } else {
+                    ShortcutEvent::Released
+                })
+            }
+            _ => None,
+        };
+        Outcome { event, locked }
     }
 
     pub fn reset(&self) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).owner = None;
+        let mut state = self.lock();
+        state.owner = None;
+        state.orphan = None;
+        state.gestures.iter_mut().for_each(Gesture::reset);
     }
 
-    /// A capture began, held by the current press if any.
-    pub fn activate(&self) {
-        let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        state.active = state.owner.map(|(_, press)| press);
+    /// A capture began, held by the current press if any; `by_shortcut` is
+    /// false for one the CLI started, which any press then stops.
+    pub fn activate(&self, by_shortcut: bool) {
+        let mut state = self.lock();
+        if !by_shortcut && state.orphan.is_some() && state.orphan == state.owner_press() {
+            state.release_owner();
+        }
+        state.orphan = None;
+        state.active = state.owner_press();
+        state.capturing = true;
+        state.unowned = !by_shortcut;
     }
 
     /// A capture ended. Forgets the press that held it, whose release may
     /// never come, but not a newer press: when a shortcut is released and
     /// pressed again before this arrives, that press starts the next capture
-    /// and its release must still stop it.
+    /// and its release must still stop it. If no capture comes of it, its
+    /// next press starts one.
     pub fn deactivate(&self) {
-        let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if state.owner.map(|(_, press)| press) == state.active.take() {
-            state.owner = None;
+        let mut state = self.lock();
+        let active = state.active.take();
+        if state.owner_press() == active {
+            state.release_owner();
+        } else {
+            state.orphan = state.owner_press();
         }
+        state.capturing = false;
+        state.unowned = false;
+    }
+
+    /// Whether the cancel shortcut is taken now: while any capture records.
+    pub fn armed(&self) -> bool {
+        self.lock().capturing
     }
 }
 
-/// The second release within this of the first locks the dictation, as on
-/// macOS (`anlg_shortcut_macos`'s `DOUBLE_TAP_WINDOW`).
-#[cfg(any(target_os = "linux", test))]
-const DOUBLE_TAP_WINDOW: Duration = Duration::from_millis(300);
-
-/// macOS's double-tap lock for a desktop that reports a shortcut's press and
-/// release (the Wayland portal on KDE and GNOME): tap a dictation shortcut,
-/// then press and release it again within [`DOUBLE_TAP_WINDOW`] of the first
-/// release, and that second release is held back, so the dictation goes on
-/// hands-free. The next press and release end it as a hold would. A desktop
-/// that never reports releases never locks.
-#[cfg(any(target_os = "linux", test))]
-#[derive(Default)]
-pub struct TapLock {
-    last_release: Option<Instant>,
-    /// The press after a lock: its release ends the dictation and starts
-    /// no new tap.
-    unlocking: bool,
-    locked: bool,
-}
-
-#[cfg(any(target_os = "linux", test))]
-impl TapLock {
-    pub fn press(&mut self) {
-        self.unlocking = std::mem::take(&mut self.locked);
-    }
-
-    /// Whether this release passes on; false locks the dictation.
-    pub fn release(&mut self, now: Instant) -> bool {
-        if std::mem::take(&mut self.unlocking) {
-            self.last_release = None;
-            return true;
-        }
-        if self
-            .last_release
-            .take()
-            .is_some_and(|at| now.saturating_duration_since(at) < DOUBLE_TAP_WINDOW)
-        {
-            self.locked = true;
-            return false;
-        }
-        self.last_release = Some(now);
-        true
-    }
-}
-
-/// The dictation's owner lets go without a release reaching the dictation,
-/// so the next press of any dictation shortcut is heard.
-#[cfg(target_os = "linux")]
-pub fn forget<R: Runtime>(app: &AppHandle<R>, source: usize) {
-    let _ = app
-        .state::<Presses>()
-        .filter(source, ShortcutEvent::Released);
-}
-
-pub fn emit<R: Runtime>(app: &AppHandle<R>, source: usize, event: ShortcutEvent) {
-    if let Some(event) = app.state::<Presses>().filter(source, event) {
+/// A dictation shortcut's keys did `input`: the dictation hears what its
+/// mode makes of it.
+pub fn input<R: Runtime>(app: &AppHandle<R>, source: usize, input: Input) {
+    let outcome = app.state::<Presses>().input(source, input, Instant::now());
+    if let Some(event) = outcome.event {
         let _ = event.emit(app);
+    }
+    // Sent whether or not the capture is active yet: its stop phrase may
+    // end it from now on.
+    if outcome.locked {
+        let _ = ShortcutEvent::HandsFree.emit(app);
     }
 }
 
@@ -144,66 +381,237 @@ pub fn cancel<R: Runtime>(app: &AppHandle<R>) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_first_shortcut_pressed_owns_the_dictation_until_it_is_released() {
-        let presses = Presses::default();
-        let pass = |source, event| presses.filter(source, event).is_some();
+    const PRESS: Input = Input::Press;
+    const RELEASE: Input = Input::Release;
 
-        assert!(pass(0, ShortcutEvent::Pressed));
-        assert!(!pass(1, ShortcutEvent::Pressed));
-        assert!(!pass(1, ShortcutEvent::Released));
-        assert!(!pass(0, ShortcutEvent::Pressed));
-        assert!(pass(0, ShortcutEvent::Released));
-        assert!(!pass(0, ShortcutEvent::Released));
-
-        assert!(pass(1, ShortcutEvent::Pressed));
-        assert!(!pass(0, ShortcutEvent::Discarded));
-        assert!(pass(0, ShortcutEvent::Cancelled));
-        assert!(pass(0, ShortcutEvent::Pressed));
+    fn events(presses: &Presses, start: Instant, inputs: &[(u64, usize, Input)]) -> Vec<String> {
+        inputs
+            .iter()
+            .filter_map(|&(ms, source, input)| {
+                presses
+                    .input(source, input, start + Duration::from_millis(ms))
+                    .event
+            })
+            .map(|event| match event {
+                ShortcutEvent::Pressed { source } => format!("start {source}"),
+                ShortcutEvent::Released => "stop".into(),
+                ShortcutEvent::Discarded => "discard".into(),
+                _ => "other".into(),
+            })
+            .collect()
     }
 
-    /// The double-tap lock was macOS-only: on KDE a dictation could only be
-    /// held or toggled for good in Settings.
+    fn with(modes: &[ShortcutMode]) -> Presses {
+        let presses = Presses::default();
+        presses.configure(modes.iter().copied());
+        presses
+    }
+
     #[test]
-    fn a_double_tap_holds_back_its_release_and_the_next_tap_ends_the_dictation() {
+    fn the_first_shortcut_to_start_owns_the_dictation_until_it_ends() {
+        let presses = with(&[ShortcutMode::Hold, ShortcutMode::Hold]);
+        let start = Instant::now();
+        assert_eq!(
+            events(
+                &presses,
+                start,
+                &[
+                    (0, 0, PRESS),
+                    (10, 1, PRESS),
+                    (20, 1, RELEASE),
+                    (30, 0, RELEASE),
+                    (40, 1, PRESS),
+                    (50, 0, Input::Discard),
+                    (60, 1, RELEASE),
+                ],
+            ),
+            ["start 0", "stop", "start 1", "stop"]
+        );
+    }
+
+    /// Windows and Linux had only press-and-hold or a toggle for every
+    /// shortcut, and the double-tap lock only on macOS and KDE.
+    #[test]
+    fn each_mode_starts_and_stops_as_it_says_on_every_platform() {
+        let start = Instant::now();
+        let run = |mode, inputs: &[(u64, Input)]| {
+            let inputs: Vec<_> = inputs.iter().map(|&(ms, i)| (ms, 0, i)).collect();
+            events(&with(&[mode]), start, &inputs)
+        };
+        let hold = [(0, PRESS), (900, RELEASE)];
+        assert_eq!(run(ShortcutMode::Hold, &hold), ["start 0", "stop"]);
+        assert_eq!(
+            run(ShortcutMode::HoldOrDoubleTap, &hold),
+            ["start 0", "stop"]
+        );
+        assert_eq!(run(ShortcutMode::Tap, &hold), ["start 0"]);
+        assert!(run(ShortcutMode::DoubleTap, &hold).is_empty());
+
+        // Two quick taps, then one more later.
+        let taps = [
+            (0, PRESS),
+            (100, RELEASE),
+            (250, PRESS),
+            (350, RELEASE),
+            (3_000, PRESS),
+            (3_100, RELEASE),
+        ];
+        assert_eq!(
+            run(ShortcutMode::Hold, &taps),
+            ["start 0", "stop", "start 0", "stop", "start 0", "stop"]
+        );
+        // The second tap's release is held back: hands-free until the next press.
+        assert_eq!(
+            run(ShortcutMode::HoldOrDoubleTap, &taps),
+            ["start 0", "stop", "start 0", "stop"]
+        );
+        assert_eq!(
+            run(ShortcutMode::Tap, &taps),
+            ["start 0", "stop", "start 0"]
+        );
+        assert_eq!(run(ShortcutMode::DoubleTap, &taps), ["start 0", "stop"]);
+
+        // Taps too far apart never lock or start a double tap.
+        let slow = [(0, PRESS), (100, RELEASE), (900, PRESS), (1_000, RELEASE)];
+        assert_eq!(
+            run(ShortcutMode::HoldOrDoubleTap, &slow),
+            ["start 0", "stop", "start 0", "stop"]
+        );
+        assert!(run(ShortcutMode::DoubleTap, &slow).is_empty());
+    }
+
+    #[test]
+    fn a_repeating_held_press_is_one_press_and_a_lost_release_is_not_forever() {
+        let start = Instant::now();
+        let presses = with(&[ShortcutMode::Tap]);
+        assert_eq!(
+            events(
+                &presses,
+                start,
+                &[
+                    (0, 0, PRESS),
+                    (500, 0, PRESS),
+                    (900, 0, PRESS),
+                    (1_300, 0, RELEASE)
+                ],
+            ),
+            ["start 0"]
+        );
+        let presses = with(&[ShortcutMode::Hold]);
+        assert_eq!(
+            events(&presses, start, &[(0, 0, PRESS), (5_000, 0, PRESS)]),
+            ["start 0", "stop"]
+        );
+    }
+
+    /// The stop phrase never ended a held dictation whose double tap locked
+    /// it before its capture became active.
+    #[test]
+    fn a_double_tap_locks_a_held_dictation_before_its_capture_is_active() {
         let start = Instant::now();
         let at = |ms| start + Duration::from_millis(ms);
-        let mut lock = TapLock::default();
+        let presses = with(&[ShortcutMode::HoldOrDoubleTap]);
+        presses.input(0, PRESS, at(0));
+        presses.input(0, RELEASE, at(100));
+        presses.input(0, PRESS, at(200));
+        assert!(presses.input(0, RELEASE, at(300)).locked);
+    }
 
-        // A tap, and a second one ending 250 ms after the first: locked.
-        lock.press();
-        assert!(lock.release(at(100)));
-        lock.press();
-        assert!(!lock.release(at(350)));
-        // The next press and release end it, and start no new tap.
-        lock.press();
-        assert!(lock.release(at(2_000)));
-        lock.press();
-        assert!(lock.release(at(2_200)));
+    /// A CLI dictation took two Tap presses to stop, and the cancel
+    /// shortcut wasn't taken for it.
+    #[test]
+    fn one_press_of_any_shortcut_stops_a_capture_the_cli_started() {
+        let start = Instant::now();
+        let presses = with(&[ShortcutMode::Tap, ShortcutMode::DoubleTap]);
+        presses.activate(false);
+        assert!(presses.armed());
+        assert_eq!(
+            events(&presses, start, &[(0, 0, PRESS), (100, 0, RELEASE)]),
+            ["stop"]
+        );
+        presses.deactivate();
+        presses.activate(false);
+        assert_eq!(events(&presses, start, &[(2_000, 1, PRESS)]), ["stop"]);
+        presses.deactivate();
+        assert_eq!(
+            events(&presses, start, &[(4_000, 0, PRESS), (4_100, 0, RELEASE)]),
+            ["start 0"]
+        );
+    }
 
-        // Releases further apart are two holds.
-        lock.press();
-        assert!(lock.release(at(3_000)));
-        lock.press();
-        assert!(lock.release(at(3_400)));
+    /// macOS never reports the release of a press another shortcut took, so
+    /// the next held dictation never stopped.
+    #[test]
+    fn a_discarded_press_leaves_the_next_one_to_start_and_stop_as_usual() {
+        let start = Instant::now();
+        let presses = with(&[ShortcutMode::Hold]);
+        assert_eq!(
+            events(
+                &presses,
+                start,
+                &[
+                    (0, 0, PRESS),
+                    (50, 0, Input::Discard),
+                    (600, 0, PRESS),
+                    (1_100, 0, RELEASE)
+                ],
+            ),
+            ["start 0", "discard", "start 0", "stop"]
+        );
+    }
+
+    /// A capture a quick double tap held, ended by its stop phrase, the
+    /// microphone or the CLI, took two presses to dictate again.
+    #[test]
+    fn a_double_tap_that_joined_a_capture_ended_elsewhere_holds_nothing_after() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let presses = with(&[ShortcutMode::HoldOrDoubleTap]);
+        presses.input(0, PRESS, at(0));
+        presses.activate(true);
+        presses.input(0, RELEASE, at(100));
+        presses.input(0, PRESS, at(200));
+        presses.input(0, RELEASE, at(300));
+        presses.deactivate();
+        assert_eq!(events(&presses, start, &[(2_000, 0, PRESS)]), ["start 0"]);
+    }
+
+    #[test]
+    fn a_hands_free_capture_ended_elsewhere_lets_the_next_press_start_one() {
+        let start = Instant::now();
+        let presses = with(&[ShortcutMode::Tap]);
+        assert_eq!(
+            events(&presses, start, &[(0, 0, PRESS), (100, 0, RELEASE)]),
+            ["start 0"]
+        );
+        presses.activate(true);
+        // Cancelled from the indicator.
+        presses.deactivate();
+        assert_eq!(events(&presses, start, &[(2_000, 0, PRESS)]), ["start 0"]);
     }
 
     #[test]
     fn a_quick_second_press_still_stops_its_capture_when_the_first_ends_late() {
-        let presses = Presses::default();
-        let pass = |source, event| presses.filter(source, event).is_some();
+        let start = Instant::now();
+        let presses = with(&[ShortcutMode::Hold, ShortcutMode::Hold]);
+        let pass = |ms, source, input| {
+            presses
+                .input(source, input, start + Duration::from_millis(ms))
+                .event
+                .is_some()
+        };
 
-        assert!(pass(0, ShortcutEvent::Pressed));
-        presses.activate();
-        assert!(pass(0, ShortcutEvent::Released));
-        assert!(pass(0, ShortcutEvent::Pressed));
+        assert!(pass(0, 0, PRESS));
+        presses.activate(true);
+        assert!(pass(100, 0, RELEASE));
+        assert!(pass(200, 0, PRESS));
         presses.deactivate();
-        assert!(pass(0, ShortcutEvent::Released));
+        assert!(pass(300, 0, RELEASE));
 
         // A release that never came no longer blocks the next dictation.
-        assert!(pass(0, ShortcutEvent::Pressed));
-        presses.activate();
+        assert!(pass(400, 0, PRESS));
+        presses.activate(true);
         presses.deactivate();
-        assert!(pass(1, ShortcutEvent::Pressed));
+        assert!(pass(500, 1, PRESS));
     }
 }

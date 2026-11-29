@@ -62,12 +62,12 @@ const measure = document.createElement("canvas").getContext("2d")!;
 
 /** One line; the newest words stay in view and the start gives way with "…". */
 function layoutLiveText() {
-  const copied = model.notice;
-  if (copied) {
+  const ending = model.notice;
+  if (ending) {
     plate.replaceChildren(
       Object.assign(document.createElement("span"), {
         className: "stable",
-        textContent: copied,
+        textContent: ending,
       }),
     );
     plate.hidden = false;
