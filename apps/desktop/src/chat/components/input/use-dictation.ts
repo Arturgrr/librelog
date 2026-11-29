@@ -2,7 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { Channel } from "@tauri-apps/api/core";
 import { useCallback, useRef, useState } from "react";
 
-import type { ChatEditorHandle } from "@anlg/editor/chat";
+import type { ChatEditorHandle, ChatEditorSelection } from "@anlg/editor/chat";
 import {
   commands as dictationCommands,
   type RecordingUpdate,
@@ -10,11 +10,15 @@ import {
 import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
-import { useDictationCleanupModel } from "~/ai/hooks/useLLMConnection";
+import {
+  useDictationCleanupModel,
+  useLanguageModel,
+} from "~/ai/hooks/useLLMConnection";
 import {
   refineTranscript,
   useCleanupPreferences,
   useSpokenRules,
+  VoiceEditFailed,
 } from "~/dictation/refine";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import { useTabs } from "~/store/zustand/tabs";
@@ -22,7 +26,10 @@ import { useRunBatch } from "~/stt/useRunBatch";
 
 type DictationPhase = "idle" | "starting" | "recording" | "transcribing";
 const MAX_DICTATION_SECONDS = 5 * 60;
+// Typing while a fit is computed moves the caret, so the text is fitted again to where it is.
+const FIT_ATTEMPTS = 3;
 
+/** Voice input into the chat composer, at the caret or over the selection it started on. */
 export function useDictation({
   editorRef,
   disabled,
@@ -38,12 +45,15 @@ export function useDictation({
   const microphoneDevice = useConfigValue("microphone_device");
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
   const cleanup = useConfigValue("dictation_cleanup");
+  const voiceEdit = useConfigValue("dictation_voice_edit");
+  const context = useConfigValue("dictation_context");
   const spoken = useSpokenRules();
   const replacements = useConfigValue(
     "personalization_dictionary_replacements",
   );
   const vocabulary = useDictionaryEntries();
   const model = useDictationCleanupModel();
+  const editModel = useLanguageModel();
   const preferences = useCleanupPreferences();
   const [phase, setPhaseState] = useState<DictationPhase>("idle");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -55,6 +65,8 @@ export function useDictation({
   const generationRef = useRef(0);
   const startInFlightRef = useRef(false);
   const cancellationRef = useRef<Promise<void> | null>(null);
+  // Where the dictation started: a voice edit rewrites only this exact selection.
+  const startedRef = useRef<ChatEditorSelection | null>(null);
 
   const setPhase = useCallback((nextPhase: DictationPhase) => {
     phaseRef.current = nextPhase;
@@ -122,6 +134,7 @@ export function useDictation({
       }
 
       startedAtRef.current = Date.now();
+      startedRef.current = editorRef.current?.readSelection() ?? null;
       setElapsedSeconds(0);
       setPhase("recording");
       elapsedTimerRef.current = setInterval(() => {
@@ -152,6 +165,7 @@ export function useDictation({
     avoidBluetooth,
     cancelRecording,
     disabled,
+    editorRef,
     microphoneDevice,
     setPhase,
     stopElapsedTimer,
@@ -203,32 +217,49 @@ export function useDictation({
       if (!transcript) {
         throw new Error("No speech was detected in the audio.");
       }
-      // The composer has no selection to edit by voice: spoken commands,
-      // cleanup and saved replacements only.
+      const started = startedRef.current;
+      const selection = voiceEdit ? (started?.selected ?? null) : null;
       const refined = await refineTranscript({
         operationId: transcriptionSessionId,
         text: transcript,
         terms: [],
         options: {
           cleanup,
-          voiceEdit: false,
-          context: false,
+          voiceEdit,
+          context,
           replacements,
           vocabulary,
           spoken,
           ...preferences,
         },
-        field: null,
-        // Nothing is edited by voice here, so only cleanup's model is used.
-        models: { cleanup: model, edit: null },
+        // The selection that was read checks the composer again before an
+        // edit lands, so it needs no native fingerprint.
+        field: selection
+          ? { text: null, selection, fingerprint: "chat", context: null }
+          : null,
+        models: { cleanup: model, edit: editModel },
         signal: new AbortController().signal,
+        // The composer's text reaches the model only with on-screen context allowed.
+        before: context ? started?.before || null : null,
       });
-      if (mountedRef.current && generation === generationRef.current) {
-        editorRef.current?.insertText(refined.text);
-        if (refined.notice) toast.warning(refined.notice);
+      const live = () =>
+        mountedRef.current && generation === generationRef.current;
+      if (refined.edit) {
+        if (live() && !started?.replace(refined.text)) {
+          toast.warning(
+            t`The selected text changed while you spoke, so it was left as it was.`,
+          );
+        }
+      } else if (live()) {
+        await typeAtCaret(editorRef, refined.text.trim(), live);
       }
+      if (live() && refined.notice) toast.warning(refined.notice);
     } catch (error) {
       if (!mountedRef.current || generation !== generationRef.current) {
+        return;
+      }
+      if (error instanceof VoiceEditFailed) {
+        toast.warning(error.message);
         return;
       }
       const message = error instanceof Error ? error.message : String(error);
@@ -243,6 +274,7 @@ export function useDictation({
       }
       console.error("[chat-dictation] failed to transcribe recording", error);
     } finally {
+      startedRef.current = null;
       if (recordedPath) {
         await discardTemporaryRecording(recordedPath);
       }
@@ -253,6 +285,8 @@ export function useDictation({
     }
   }, [
     cleanup,
+    context,
+    editModel,
     editorRef,
     model,
     preferences,
@@ -264,6 +298,7 @@ export function useDictation({
     t,
     transcriptionSessionId,
     vocabulary,
+    voiceEdit,
   ]);
   stopRef.current = stop;
 
@@ -305,6 +340,41 @@ export function useDictation({
     start,
     stop,
   };
+}
+
+/**
+ * Types a plain dictation at the caret as it is now, fitted to the text before
+ * it: capitalized only where a sentence starts, and joined over the period
+ * before the caret when it finishes that sentence.
+ */
+async function typeAtCaret(
+  editorRef: React.RefObject<ChatEditorHandle | null>,
+  text: string,
+  live: () => boolean,
+) {
+  for (let attempt = 0; attempt < FIT_ATTEMPTS; attempt++) {
+    const read = editorRef.current?.readSelection();
+    if (!read || !live()) break;
+    let fit = { text, join: false };
+    try {
+      fit = await dictationCommands.fitDictationText(
+        text,
+        read.before,
+        read.empty,
+      );
+    } catch {
+      // Fitting is a nicety; the transcript itself is still typed.
+    }
+    if (!live()) return;
+    if (
+      read.replace(fit.text, { join: fit.join, separateFollowingWord: true })
+    ) {
+      editorRef.current?.focus();
+      return;
+    }
+  }
+  // The caret kept moving: the words still go in where it is now.
+  if (live()) editorRef.current?.insertText(text);
 }
 
 async function cancelActiveRecording(transcriptionSessionId: string) {

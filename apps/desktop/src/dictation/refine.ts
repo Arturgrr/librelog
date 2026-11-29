@@ -184,6 +184,8 @@ type RefineArgs = {
   signal: AbortSignal;
   /** The stop phrase that ended this dictation, which leaves its end. */
   stopPhrase?: StopPhrase | null;
+  /** The text before the caret in a Librelog field (chat), to read on from. */
+  before?: string | null;
 };
 
 /**
@@ -200,6 +202,7 @@ export function refineOutcome({
   models,
   signal,
   stopPhrase = null,
+  before = null,
   onModelError,
 }: RefineArgs & {
   onModelError?: (error: unknown) => void;
@@ -231,7 +234,7 @@ export function refineOutcome({
       replacements: options.replacements,
       vocabulary: options.vocabulary,
       instructions: options.instructions.trim() || null,
-      before: null,
+      before,
       context: options.context ? (field?.context ?? null) : null,
       spoken: options.spoken,
       deadlineMs: options.deadlineMs,

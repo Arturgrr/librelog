@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   cancelRecording: vi.fn(),
+  config: {} as Record<string, unknown>,
   discardRecording: vi.fn(),
+  fitDictationText: vi.fn(),
+  prepareDictationRefinement: vi.fn(),
   getCaptureState: vi.fn(),
   runBatch: vi.fn(),
   startRecording: vi.fn(),
@@ -24,6 +27,8 @@ vi.mock("@anlg/plugin-dictation", () => ({
   commands: {
     cancelRecording: mocks.cancelRecording,
     discardRecording: mocks.discardRecording,
+    fitDictationText: mocks.fitDictationText,
+    prepareDictationRefinement: mocks.prepareDictationRefinement,
     startRecording: mocks.startRecording,
     stopRecording: mocks.stopRecording,
   },
@@ -44,13 +49,14 @@ vi.mock("@anlg/ui/components/ui/toast", () => ({
 
 vi.mock("~/shared/config", () => ({
   useConfigValue: (key: string) =>
-    key === "microphone_device" ? "Built-in Microphone" : undefined,
+    key === "microphone_device" ? "Built-in Microphone" : mocks.config[key],
   useDictionaryEntries: () => [],
 }));
 
 vi.mock("~/ai/hooks/useLLMConnection", () => ({
   useDictationCleanupModel: () => null,
   useDictationCleanupRunsLocally: () => false,
+  useLanguageModel: () => (mocks.config.dictation_voice_edit ? {} : null),
 }));
 
 vi.mock("~/stt/useRunBatch", () => ({
@@ -72,6 +78,8 @@ describe("useDictation", () => {
     await Promise.resolve();
     vi.useRealTimers();
     vi.clearAllMocks();
+    mocks.config = {};
+    mocks.prepareDictationRefinement.mockRejectedValue(new Error("no rules"));
     useTabs.setState({ chatMode: "FloatingOpen" });
     mocks.getCaptureState.mockResolvedValue({
       status: "ok",
@@ -106,6 +114,7 @@ describe("useDictation", () => {
     const editor = {
       focus: vi.fn(() => true),
       insertText: vi.fn(),
+      readSelection: vi.fn(() => null),
     } as unknown as ChatEditorHandle;
     const editorRef = { current: editor };
     const { result } = renderHook(() => useDictation({ editorRef }));
@@ -143,6 +152,62 @@ describe("useDictation", () => {
     expect(result.current.phase).toBe("idle");
   });
 
+  it("edits the selection dictation started on, and fits plain dictation to the caret", async () => {
+    let composer = "We'll stay in.";
+    const selection = (selected: string | null) => ({
+      before: composer,
+      selected,
+      empty: selected === null,
+      replace: (text: string, options?: { join?: boolean }) => {
+        composer = selected
+          ? composer.replace(selected, text)
+          : options?.join
+            ? `${composer.slice(0, -1)}${text}`
+            : `${composer} ${text}`;
+        return true;
+      },
+    });
+    const editor = {
+      focus: vi.fn(() => true),
+      insertText: vi.fn(),
+      readSelection: vi.fn(() => selection("stay in")),
+    } as unknown as ChatEditorHandle;
+    mocks.config = { dictation_voice_edit: true };
+    mocks.prepareDictationRefinement.mockResolvedValue({
+      type: "done",
+      outcome: { type: "edited", text: "go out" },
+    });
+    const { result } = renderHook(() =>
+      useDictation({ editorRef: { current: editor } }),
+    );
+
+    await act(async () => {
+      await result.current.start();
+    });
+    await act(async () => {
+      await result.current.stop();
+    });
+    expect(composer).toBe("We'll go out.");
+
+    vi.mocked(editor.readSelection).mockImplementation(() => selection(null));
+    mocks.prepareDictationRefinement.mockResolvedValue({
+      type: "done",
+      outcome: { type: "raw", text: "if it snows", reason: "cleanupOff" },
+    });
+    mocks.fitDictationText.mockResolvedValue({
+      text: ", if it snows.",
+      join: true,
+    });
+    await act(async () => {
+      await result.current.start();
+    });
+    await act(async () => {
+      await result.current.stop();
+    });
+    expect(composer).toBe("We'll go out, if it snows.");
+    expect(editor.insertText).not.toHaveBeenCalled();
+  });
+
   it("transcribes what was recorded when the microphone fails mid-recording", async () => {
     mocks.stopRecording.mockResolvedValue({
       status: "ok",
@@ -155,6 +220,7 @@ describe("useDictation", () => {
     const editor = {
       focus: vi.fn(() => true),
       insertText: vi.fn(),
+      readSelection: vi.fn(() => null),
     } as unknown as ChatEditorHandle;
     const { result } = renderHook(() =>
       useDictation({ editorRef: { current: editor } }),
@@ -184,6 +250,7 @@ describe("useDictation", () => {
     const editor = {
       focus: vi.fn(() => true),
       insertText: vi.fn(),
+      readSelection: vi.fn(() => null),
     } as unknown as ChatEditorHandle;
     const { result } = renderHook(() =>
       useDictation({ editorRef: { current: editor } }),
@@ -205,6 +272,7 @@ describe("useDictation", () => {
     const editor = {
       focus: vi.fn(() => true),
       insertText: vi.fn(),
+      readSelection: vi.fn(() => null),
     } as unknown as ChatEditorHandle;
     const editorRef = { current: editor };
     const { result } = renderHook(() => useDictation({ editorRef }));
@@ -322,6 +390,7 @@ describe("useDictation", () => {
     const editor = {
       focus: vi.fn(),
       insertText: vi.fn(),
+      readSelection: vi.fn(() => null),
     } as unknown as ChatEditorHandle;
     const { result } = renderHook(() =>
       useDictation({ editorRef: { current: editor } }),
