@@ -305,6 +305,24 @@ fn is_numberish(word: &str) -> bool {
     UNITS.contains(&suffix)
 }
 
+/// Whether a word's digits look like part of a name (GPT5, Qwen3, ES2015) rather than an id, a
+/// hash or a measurement: mostly digits, all hexadecimal (cafe2), lowercase with as many digits
+/// as letters (abc123), or long and mixing cases with digits (aB3xY9zQ7wE1rT5). Adapted from Hex
+/// at 96d8ed31 (`src/dictation/screen_vocabulary.rs`), MIT, Copyright (c) 2026 Christopher
+/// Langton.
+fn plausible_digits(word: &str) -> bool {
+    let length = word.chars().count();
+    let digits = word.chars().filter(char::is_ascii_digit).count();
+    if word.chars().all(|c| c.is_ascii_hexdigit()) || digits * 3 > length * 2 {
+        return false;
+    }
+    let upper = word.chars().any(char::is_uppercase);
+    if !upper && digits * 2 >= length {
+        return false;
+    }
+    !(length > 12 && upper && word.chars().any(char::is_lowercase))
+}
+
 fn candidate(token: &str, ordinary: Option<&OrdinaryWords>) -> Option<String> {
     let handle = token.starts_with('@');
     let word = token.trim_start_matches('@');
@@ -329,7 +347,7 @@ fn candidate(token: &str, ordinary: Option<&OrdinaryWords>) -> Option<String> {
         return None;
     }
     if word.chars().any(char::is_numeric) {
-        return (!is_numberish(word)).then(|| word.to_owned());
+        return (!is_numberish(word) && plausible_digits(word)).then(|| word.to_owned());
     }
     if has_inner_capital(word) && word != word.to_uppercase() {
         return Some(word.to_owned());
@@ -389,6 +407,16 @@ mod tests {
         assert_eq!(
             distinctive_terms(text, None, false, MAX_TERMS),
             ["PostHog", "GPT5", "mina"]
+        );
+        // Ids, hashes and random tokens on screen are not names to listen for.
+        assert_eq!(
+            distinctive_terms(
+                "Deploy cafe2 abc123 aB3xY9zQ7wE1rT5 x9y9z9 with Qwen3 and ES2015",
+                None,
+                false,
+                MAX_TERMS
+            ),
+            ["Qwen3", "ES2015"]
         );
         // A name on the word list only as a capitalized line is still a name.
         assert_eq!(

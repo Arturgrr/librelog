@@ -16,6 +16,8 @@ const COMMANDS: &[&str] = &[
     "dictation_return_target",
     "read_dictation_field",
     "frontmost_app",
+    "read_dictation_mode",
+    "running_apps",
     "keep_history_audio",
     "history_audio_path",
     "delete_history_audio",

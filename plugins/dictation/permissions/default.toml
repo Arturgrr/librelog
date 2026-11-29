@@ -18,6 +18,8 @@ permissions = [
   "allow-dictation-return-target",
   "allow-read-dictation-field",
   "allow-frontmost-app",
+  "allow-read-dictation-mode",
+  "allow-running-apps",
   "allow-keep-history-audio",
   "allow-history-audio-path",
   "allow-delete-history-audio",

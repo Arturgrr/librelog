@@ -16,14 +16,18 @@ pub mod field;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::{set_data_dir, x11_activate, x11_active_window, x11_session};
+pub use linux::{focused_field, set_data_dir, x11_activate, x11_active_window, x11_session};
 #[cfg(target_os = "windows")]
 mod windows;
+#[cfg(target_os = "windows")]
+pub(crate) use windows::{foreground_page_url, foreground_title};
 
 use std::future::Future;
 use std::time::Duration;
 
 use tokio::sync::Mutex;
+
+use anlg_dictation_core::modes::app_key;
 
 use crate::return_to_app::ReturnTarget;
 
@@ -90,17 +94,6 @@ impl SendAfterInsert {
                 !listed.is_empty() && names.iter().flatten().any(|name| app_key(name) == listed)
             })
     }
-}
-
-/// An app's name as listed or reported: Finder may show `Ghostty.app` and Windows `Code.exe`
-/// for the app that calls itself `Ghostty` or `Code`.
-fn app_key(name: &str) -> String {
-    let name = name.trim().to_lowercase();
-    [".app", ".exe"]
-        .iter()
-        .find_map(|extension| name.strip_suffix(extension))
-        .unwrap_or(&name)
-        .to_owned()
 }
 
 /// How a dictation's text goes into the focused field.
@@ -179,6 +172,11 @@ pub async fn read_field(request: field::FieldRequest) -> field::DictationField {
 
 #[cfg(target_os = "macos")]
 async fn source() -> impl field::FieldSource {
+    MacField
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn mac_field() -> impl field::FieldSource {
     MacField
 }
 

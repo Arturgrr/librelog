@@ -5,6 +5,7 @@ use anlg_dictation_core::context::{WindowFacts, is_browser};
 use atspi::proxy::{
     accessible::{AccessibleProxy, ObjectRefExt},
     application::ApplicationProxy,
+    document::DocumentProxy,
     editable_text::EditableTextProxy,
     text::TextProxy,
 };
@@ -23,9 +24,11 @@ pub enum Focus {
         app: App,
     },
     Password,
-    /// Focused but not editable: a terminal's screen, a button.
+    /// Focused but not editable: a terminal's screen, a button, or a browser's field that
+    /// takes no `EditableText`.
     Other {
         app: App,
+        object: Option<ObjectRef>,
     },
     /// No focused element: the app exposes none, or AT-SPI is off. The app
     /// of the active window, when one says it is active.
@@ -88,7 +91,10 @@ async fn find_focus() -> Result<Focus, String> {
                 return Ok(match field {
                     Field::Password => Focus::Password,
                     Field::Editable => Focus::Editable { object, app },
-                    Field::Other => Focus::Other { app },
+                    Field::Other => Focus::Other {
+                        app,
+                        object: Some(object),
+                    },
                 });
             }
             Node::Branch {
@@ -275,6 +281,95 @@ impl crate::insertion::field::FieldSource for FocusedField {
         };
         with_timeout(window_text(object, max_chars)).await.flatten()
     }
+}
+
+impl crate::modes::FocusSource for FocusedField {
+    async fn facts(&self) -> Option<WindowFacts> {
+        let app = match &self.focus {
+            Focus::Editable { .. } => {
+                return crate::insertion::field::FieldSource::facts(self).await;
+            }
+            Focus::Other { app, .. } | Focus::Unknown { app: Some(app) } => app.clone(),
+            Focus::Password | Focus::Unknown { app: None } => {
+                return crate::modes::app_facts(crate::target_app::frontmost().await?, None);
+            }
+        };
+        let name = app.name.trim().to_owned();
+        let executable = app
+            .executable
+            .as_deref()
+            .and_then(std::path::Path::file_name)
+            .map(|file| file.to_string_lossy().to_lowercase());
+        let browser_name = name.to_lowercase().replace(' ', "-");
+        let bundle_id = if is_browser(&browser_name) {
+            Some(browser_name)
+        } else {
+            executable
+        };
+        let title = match &self.focus {
+            Focus::Other {
+                object: Some(object),
+                ..
+            } => with_timeout(window_title(object)).await.flatten(),
+            _ => None,
+        };
+        Some(WindowFacts {
+            bundle_id,
+            app_name: Some(name).filter(|name| !name.is_empty()),
+            title,
+            ..WindowFacts::default()
+        })
+    }
+
+    async fn page_url(&self) -> Option<String> {
+        let object = match &self.focus {
+            Focus::Editable { object, .. }
+            | Focus::Other {
+                object: Some(object),
+                ..
+            } => object,
+            _ => return None,
+        };
+        with_timeout(page_url(object)).await.flatten()
+    }
+}
+
+/// The address of the web document `object` is in: Firefox names it `DocURL`, Chromium `URI`.
+/// Adapted from Hex at 96d8ed31 (`src/linux/atspi.rs`), MIT, Copyright (c) 2026 Christopher
+/// Langton.
+async fn page_url(object: &ObjectRef) -> Option<String> {
+    let connection = AccessibilityConnection::new().await.ok()?;
+    let bus = connection.connection();
+    let mut node = object.clone();
+    for _ in 0..64 {
+        let proxy = node.as_accessible_proxy(bus).await.ok()?;
+        if proxy.get_role().await.ok() == Some(Role::DocumentWeb) {
+            let attributes = DocumentProxy::builder(bus)
+                .destination(node.name.clone())
+                .ok()?
+                .path(node.path.clone())
+                .ok()?
+                .cache_properties(CacheProperties::No)
+                .build()
+                .await
+                .ok()?
+                .get_attributes()
+                .await
+                .ok()?;
+            return ["DocURL", "URI"]
+                .iter()
+                .filter_map(|key| attributes.get(*key))
+                .map(|url| url.trim())
+                .find(|url| url.starts_with("https://") || url.starts_with("http://"))
+                .map(str::to_owned);
+        }
+        let parent = proxy.parent().await.ok()?;
+        if parent == node {
+            return None;
+        }
+        node = parent;
+    }
+    None
 }
 
 async fn with_timeout<T>(read: impl Future<Output = T>) -> Option<T> {

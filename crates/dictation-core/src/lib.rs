@@ -6,12 +6,13 @@
 //! applied without a model, rewriting a dictation by a spoken instruction, and the text speech
 //! models invent (subtitle credits, a lone thanks). Pure: no I/O, clock, randomness or network.
 //! Behavior ported from Char (see PROVENANCE.md) and, for spoken commands, styles, rewriting by
-//! voice and subtitle credits, Hex (see THIRD_PARTY_NOTICES.md).
+//! voice, subtitle credits and mode selection, Hex (see THIRD_PARTY_NOTICES.md).
 
 mod caret;
 pub mod context;
 pub mod corrections;
 pub mod credits;
+pub mod modes;
 mod refine;
 mod replace;
 mod spoken;

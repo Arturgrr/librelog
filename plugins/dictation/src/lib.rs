@@ -11,6 +11,7 @@ mod keyboard_layout;
 mod kwin;
 mod level;
 mod microphone;
+mod modes;
 mod preview;
 mod recorder;
 mod return_to_app;
@@ -53,6 +54,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::dictation_return_target,
             commands::read_dictation_field,
             commands::frontmost_app,
+            commands::read_dictation_mode,
+            commands::running_apps,
             commands::keep_history_audio::<tauri::Wry>,
             commands::history_audio_path::<tauri::Wry>,
             commands::delete_history_audio::<tauri::Wry>,

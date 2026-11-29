@@ -21,6 +21,8 @@ Default permissions for the plugin
 - `allow-dictation-return-target`
 - `allow-read-dictation-field`
 - `allow-frontmost-app`
+- `allow-read-dictation-mode`
+- `allow-running-apps`
 - `allow-keep-history-audio`
 - `allow-history-audio-path`
 - `allow-delete-history-audio`
@@ -704,6 +706,32 @@ Denies the read_dictation_field command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-read-dictation-mode`
+
+</td>
+<td>
+
+Enables the read_dictation_mode command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-read-dictation-mode`
+
+</td>
+<td>
+
+Denies the read_dictation_mode command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-record-dictation-terms`
 
 </td>
@@ -775,6 +803,32 @@ Enables the resolve_dictation_refinement command without any pre-configured scop
 <td>
 
 Denies the resolve_dictation_refinement command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-running-apps`
+
+</td>
+<td>
+
+Enables the running_apps command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-running-apps`
+
+</td>
+<td>
+
+Denies the running_apps command without any pre-configured scope.
 
 </td>
 </tr>

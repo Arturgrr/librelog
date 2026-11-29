@@ -178,6 +178,24 @@ fn local_read_denial(
     None
 }
 
+/// Whether the page a browser shows may be read to choose a dictation mode: only from a browser
+/// that has normal windows, in a window whose title doesn't say it is private.
+pub fn may_read_page(facts: &WindowFacts) -> bool {
+    let Some(bundle_id) = facts
+        .bundle_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_lowercase)
+    else {
+        return false;
+    };
+    is_browser(&bundle_id)
+        && !PRIVATE_BROWSERS.contains(&bundle_id.as_str())
+        && facts.private_window != Some(true)
+        && !facts.title.as_deref().is_some_and(title_looks_private)
+}
+
 /// What a dictation read from its window, for its own operation only. Bounded at collection
 /// and again when used; never written to recovery files or telemetry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -292,7 +310,9 @@ impl ContextSnapshot {
     }
 }
 
-fn normalize_host(raw: &str) -> Option<String> {
+/// The host of a domain or address as typed or read: lowercase, without scheme, path, port,
+/// credentials or a leading `www.`.
+pub fn normalize_host(raw: &str) -> Option<String> {
     let host = raw.trim().to_lowercase();
     let host = host
         .split_once("://")
@@ -593,6 +613,14 @@ mod tests {
             bundle_id: Some("firefox.exe".into()),
             ..chrome.clone()
         };
+        // A mode may be chosen by the page, but never by one in a private window or browser.
+        assert!(may_read_page(&chrome) && may_read_page(&firefox));
+        assert!(!may_read_page(&app("com.apple.notes", "Inbox")));
+        assert!(!may_read_page(&app(
+            "org.mozilla.firefox",
+            "Inbox — Mozilla Firefox Private Browsing"
+        )));
+        assert!(!may_read_page(&app("org.torproject.torbrowser", "News")));
         assert_eq!(
             decide_context(true, &firefox, Some(&banks)),
             denied(DenyReason::UnverifiedBrowserHost)

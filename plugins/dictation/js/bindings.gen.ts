@@ -195,6 +195,20 @@ async frontmostApp() : Promise<Result<TargetApp | null, string>> {
 }
 },
 /**
+ * The id of the dictation mode the app or website in focus selects, or `None` for the Global
+ * settings. A browser's page is read only for a mode that lists websites, never in a private
+ * window, and its address never leaves the plugin.
+ */
+async readDictationMode(rules: ModeRule[]) : Promise<string | null> {
+    return await TAURI_INVOKE("plugin:dictation|read_dictation_mode", { rules });
+},
+/**
+ * The apps with windows open now, for choosing the apps a dictation mode applies to.
+ */
+async runningApps() : Promise<TargetApp[]> {
+    return await TAURI_INVOKE("plugin:dictation|running_apps");
+},
+/**
  * Moves a finished recording into the dictation history and returns its
  * file name there; the temporary recording is gone afterwards.
  */
@@ -665,6 +679,18 @@ export type MicrophoneChoice = {
  * `None` records from the system default.
  */
 device: string | null; passedOver: string | null }
+/**
+ * What a mode is chosen by.
+ */
+export type ModeRule = { id: string; 
+/**
+ * App names, bundle ids or executables, matched case-insensitively.
+ */
+apps: string[]; 
+/**
+ * Website domains; a subdomain of a listed domain matches too.
+ */
+websites: string[] }
 /**
  * The one model call to make, and the deadline after which it no longer counts.
  */
