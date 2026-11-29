@@ -658,6 +658,23 @@ fn release(keys: &mut Vec<Shortcut>, backend: &impl Backend) -> Result<(), Strin
     Ok(())
 }
 
+/// Who a press of a cancel key is for: `(dictation, annotate)`. A dictation
+/// that records takes its cancel key first, so Escape while dictating over
+/// an annotation cancels the dictation and leaves the ink on, as in Hex;
+/// otherwise Escape turns Annotate's ink off.
+pub(crate) fn escape_reaches(
+    dictating: bool,
+    annotate_escape: bool,
+    key: Code,
+    cancel: Code,
+) -> (bool, bool) {
+    let dictation = dictating && key == cancel;
+    (
+        dictation,
+        annotate_escape && !dictation && key == Code::Escape,
+    )
+}
+
 struct Global<'a> {
     shortcuts: &'a GlobalShortcut,
     active: &'a Arc<AtomicBool>,
@@ -689,10 +706,16 @@ impl Backend for Global<'_> {
                             .lock()
                             .unwrap_or_else(|e| e.into_inner())
                             .unwrap_or(Code::Escape);
-                        if enabled.load(Ordering::SeqCst) && shortcut.key == code {
+                        let (dictation, ink) = escape_reaches(
+                            enabled.load(Ordering::SeqCst),
+                            annotate.load(Ordering::SeqCst),
+                            shortcut.key,
+                            code,
+                        );
+                        if dictation {
                             press::cancel_pressed(app);
                         }
-                        if annotate.load(Ordering::SeqCst) && shortcut.key == Code::Escape {
+                        if ink {
                             let _ = AnnotateShortcutEvent::Escape.emit(app);
                         }
                     })
@@ -1628,6 +1651,26 @@ pub fn validate_cancel(
 #[cfg(test)]
 mod validation_tests {
     use super::*;
+    /// Escape while dictating during an annotation used to cancel the
+    /// dictation and turn the ink off at once.
+    #[test]
+    fn escape_cancels_a_dictation_over_an_annotation_before_its_ink() {
+        let escape =
+            |dictating, annotate, key| escape_reaches(dictating, annotate, key, Code::Escape);
+        assert_eq!(escape(true, true, Code::Escape), (true, false));
+        assert_eq!(escape(false, true, Code::Escape), (false, true));
+        assert_eq!(escape(true, false, Code::Escape), (true, false));
+        // A custom cancel key leaves Escape to the ink.
+        assert_eq!(
+            escape_reaches(true, true, Code::Escape, Code::F13),
+            (false, true)
+        );
+        assert_eq!(
+            escape_reaches(true, true, Code::F13, Code::F13),
+            (true, false)
+        );
+    }
+
     #[test]
     fn rejects_invalid_and_reserved_shortcuts_without_registering() {
         for shortcut in ["", "KeyD", "not-a-shortcut", "Control+Escape"] {

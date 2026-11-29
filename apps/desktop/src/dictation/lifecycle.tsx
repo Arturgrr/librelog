@@ -29,7 +29,10 @@ import {
   recordingEnvironmentConfig,
 } from "./environment";
 import { recordDictation } from "./history/store";
-import { normalizeHudPosition } from "./hud-position";
+import {
+  hudPositionBesideAnnotate,
+  normalizeHudPosition,
+} from "./hud-position";
 import {
   rankDictationKeywords,
   readDictationField,
@@ -70,6 +73,7 @@ import {
   useDictationCleanupModel,
   useLanguageModel,
 } from "~/ai/hooks/useLLMConnection";
+import { useAnnotateStatus } from "~/annotate/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSettingsReady } from "~/settings/queries";
 import { isAppStoreBuild } from "~/shared/app-store";
@@ -662,7 +666,10 @@ function ActiveDictation() {
         // when it can't show, the dictation goes on without it.
         const shown = await sendHud({
           type: "started",
-          position: normalizeHudPosition(hudPosition, platform()),
+          position: hudPositionBesideAnnotate(
+            normalizeHudPosition(hudPosition, platform()),
+            useAnnotateStatus.getState().phase !== "idle",
+          ),
         });
         if (shown.status === "ok") hudShown = true;
         else console.error("Dictation indicator could not show:", shown.error);

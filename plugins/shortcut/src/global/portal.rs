@@ -296,10 +296,16 @@ impl Handler {
             Does::Cancel => {
                 if pressed {
                     let state = app.state::<super::GlobalState>();
-                    if state.active.load(Ordering::SeqCst) {
+                    let (dictation, ink) = super::escape_reaches(
+                        state.active.load(Ordering::SeqCst),
+                        state.annotate_escape.load(Ordering::SeqCst),
+                        tauri_plugin_global_shortcut::Code::Escape,
+                        tauri_plugin_global_shortcut::Code::Escape,
+                    );
+                    if dictation {
                         press::cancel_pressed(app);
                     }
-                    if state.annotate_escape.load(Ordering::SeqCst) {
+                    if ink {
                         let _ = AnnotateShortcutEvent::Escape.emit(app);
                     }
                 }
