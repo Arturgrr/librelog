@@ -197,6 +197,10 @@ export type TrayLabels = {
   recordScreen?: string;
   pauseShortcuts?: string;
   resumeShortcuts?: string;
+  /**
+   * Contains `{time}`, the elapsed recording time.
+   */
+  recordingTooltip?: string;
   settings: string;
   checkForUpdates: string;
   downloadingUpdate: string;
