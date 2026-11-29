@@ -3951,6 +3951,8 @@ dependencies = [
  "frontmatter",
  "fs-format",
  "glob",
+ "hound",
+ "mp3",
  "predicates",
  "rayon",
  "rodio",

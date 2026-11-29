@@ -12,8 +12,10 @@ use sha2::{Digest, Sha256};
 
 mod activity;
 mod peaks;
+mod single_track;
 pub use activity::has_speech;
 pub use peaks::{AudioPeaks, PEAKS_PER_CHANNEL, cached_peaks, compute_peaks};
+pub use single_track::export_single_track;
 
 const AUDIO_FORMATS: [&str; 3] = ["audio.mp3", "audio.wav", "audio.ogg"];
 const AUDIO_ARTIFACTS: [&str; 7] = [

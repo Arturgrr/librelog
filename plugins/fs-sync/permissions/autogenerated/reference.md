@@ -23,6 +23,7 @@ Default permissions for the fs-sync plugin
 - `allow-audio-has-speech`
 - `allow-audio-path`
 - `allow-audio-peaks`
+- `allow-audio-export-single-track`
 - `allow-audio-copy`
 - `allow-session-dir`
 - `allow-load-session-content`
@@ -252,6 +253,32 @@ Enables the audio_exist command without any pre-configured scope.
 <td>
 
 Denies the audio_exist command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:allow-audio-export-single-track`
+
+</td>
+<td>
+
+Enables the audio_export_single_track command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:deny-audio-export-single-track`
+
+</td>
+<td>
+
+Denies the audio_export_single_track command without any pre-configured scope.
 
 </td>
 </tr>

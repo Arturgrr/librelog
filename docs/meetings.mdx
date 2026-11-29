@@ -45,6 +45,10 @@ Each copy uses speaker labels. Librelog remembers where your last copy ended unt
 
 If live transcription from a remote provider stalls during speech, Librelog attempts to reconnect while keeping audio capture running. The warning clears when finalized transcript text resumes.
 
+### When the microphone goes silent
+
+A microphone that stops working is reopened on its own. That includes one that keeps running but delivers only digital silence, as a microphone can after a call app lets go of it: after two seconds of nothing but silence from the moment it opened, Librelog reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. If it stays silent, it is tried again after 4, 8, 16 and 32 seconds, then once a minute, so a headset muted at its own switch isn't reopened over and over. A microphone that has picked up any sound is never taken for silent, however quiet the room.
+
 ### Mute your microphone
 
 Click the microphone button next to **Stop** in the note header to leave your microphone out of the recording, for example while you talk to someone in the room. The call audio keeps recording. Your microphone stays out until you click the button again, and the transcript header shows a muted microphone meanwhile.
@@ -83,6 +87,10 @@ Without the bar, the Librelog icon in the menu bar or system tray animates while
 Click **Stop listening**. Librelog saves the recording according to your retention setting, finishes the transcript, and creates a summary when an Intelligence model is configured.
 
 You can resume a finished meeting from the same top-right control if the conversation continues.
+
+### Export the audio as one track
+
+Librelog keeps your microphone and the call's audio on separate channels of the recording, so transcription can tell you apart from the others. Played in some players, that puts you in one ear and the call in the other. To get a file that sounds right in any player, open the note's **•••** menu and choose **Export Audio as One Track…**, then pick where to save it. Librelog writes an MP3 with both sides mixed together; the note's own recording keeps its two channels.
 
 ## Use an existing recording
 

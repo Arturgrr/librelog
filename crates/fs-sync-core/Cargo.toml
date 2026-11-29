@@ -13,6 +13,7 @@ anlg-audio-norm = { workspace = true }
 anlg-audio-utils = { workspace = true }
 anlg-frontmatter = { workspace = true }
 anlg-fs-format = { workspace = true }
+anlg-mp3 = { workspace = true }
 anlg-tiptap = { workspace = true }
 anlg-vad = { workspace = true, features = ["earshot"] }
 
@@ -36,6 +37,7 @@ uuid = { workspace = true, features = ["v4"] }
 anlg-data = { workspace = true }
 assert_fs = "1"
 criterion = { workspace = true }
+hound = { workspace = true }
 predicates = "3"
 tempfile = { workspace = true }
 

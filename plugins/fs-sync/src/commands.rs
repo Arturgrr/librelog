@@ -459,6 +459,25 @@ pub(crate) async fn audio_path<R: tauri::Runtime>(
     Ok(path)
 }
 
+/// Saves the session's recording to `target_path` as one track, microphone
+/// and system audio mixed, for players that would put each side in one ear.
+/// The session keeps its two channels for transcription.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn audio_export_single_track<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+    target_path: String,
+) -> Result<(), String> {
+    let _guard = app.fs_sync().lock_session_audio(&session_id).await;
+    let session_dir = resolve_session_dir(&app, &session_id)?;
+    spawn_blocking!({
+        let path = crate::audio::path(&session_dir).ok_or("audio_path_not_found")?;
+        crate::audio::export_single_track(&path, &PathBuf::from(target_path))
+            .map_err(|error| error.to_string())
+    })
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn audio_peaks<R: tauri::Runtime>(

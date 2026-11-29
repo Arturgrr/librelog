@@ -1,4 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useMutation } from "@tanstack/react-query";
+import { save } from "@tauri-apps/plugin-dialog";
 import { platform } from "@tauri-apps/plugin-os";
 import { useState } from "react";
 
@@ -13,6 +15,7 @@ import {
   FileArrowDown,
   FileText,
   FolderOpen,
+  MusicNote,
   PictureInPicture,
   UsersThree,
   Waveform,
@@ -167,6 +170,41 @@ export function OverflowButton({
       await openerCommands.openPath(dir.data, null);
     }
   };
+  // The session keeps both channels: transcription tells speakers apart by
+  // them, so the mix is only ever a copy.
+  const exportAudio = useMutation({
+    mutationFn: async () => {
+      if (noteLocked) {
+        const ok = await useAppLock
+          .getState()
+          .authenticate(DEVICE_AUTH_REASON.openApp);
+        if (!ok) return;
+      }
+      const name =
+        (session?.title ?? "").trim().replace(/[<>:"/\\|?*]/g, "_") ||
+        t`Recording`;
+      const target = await save({
+        defaultPath: `${name}.mp3`,
+        filters: [{ name: "MP3", extensions: ["mp3"] }],
+      });
+      if (!target) return;
+      const result = await fsSyncCommands.audioExportSingleTrack(
+        sessionId,
+        target,
+      );
+      if (result.status === "error") throw new Error(result.error);
+    },
+    onError: (error) => {
+      toast.error(t`The audio could not be exported`, {
+        id: `export-audio-failed-${sessionId}`,
+        description: error.message,
+      });
+    },
+  });
+  const handleExportAudio = () => {
+    setOpen(false);
+    exportAudio.mutate();
+  };
   const handleToggleFloatingBar = () => {
     setOpen(false);
     setShowFloatingBar(!showFloatingBar);
@@ -264,6 +302,18 @@ export function OverflowButton({
               >
                 <FolderOpen />
                 <span>{showAudioLabel}</span>
+              </DropdownMenuItem>
+            )}
+            {showAudioInFolder && (
+              <DropdownMenuItem
+                onClick={handleExportAudio}
+                disabled={exportAudio.isPending}
+                className="cursor-pointer"
+              >
+                <MusicNote />
+                <span>
+                  <Trans>Export Audio as One Track…</Trans>
+                </span>
               </DropdownMenuItem>
             )}
             {showAssignSpeakers && (
