@@ -3,6 +3,7 @@ import { useStore } from "zustand";
 import { useShallow } from "zustand/shallow";
 
 import { useHandleDetectEvents } from "./detect-events";
+import { useRecordingTimeLimit } from "./recording-time-limit";
 
 import {
   createListenerStore,
@@ -25,6 +26,7 @@ export const ListenerProvider = ({
   store: ListenerStore;
 }) => {
   useHandleDetectEvents(store);
+  useRecordingTimeLimit(store);
 
   const storeRef = useRef<ListenerStore | null>(null);
   if (!storeRef.current) {
