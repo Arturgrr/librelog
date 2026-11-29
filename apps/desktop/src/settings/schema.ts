@@ -314,6 +314,13 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "style"],
     default: "literal" as string,
   },
+  // Rewrites plain dictation in plain, neutral wording with a model on this
+  // computer, in place of cleanup.
+  dictation_neutral_voice: {
+    type: "boolean",
+    path: ["dictation", "neutral_voice"],
+    default: false as boolean,
+  },
   // A dictation over selected text is an instruction to edit it.
   dictation_voice_edit: {
     type: "boolean",

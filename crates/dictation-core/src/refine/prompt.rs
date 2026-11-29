@@ -242,6 +242,28 @@ pub(super) fn cleanup(
     }
 }
 
+/// A neutral rewrite names the terms to spell and the transcript's language, but not the person's
+/// own instructions, which would bring a personal style back.
+pub(super) fn neutral(
+    text: &str,
+    terms: &[String],
+    vocabulary: &[VocabularyEntry],
+    spoken_marks: bool,
+) -> Prompt {
+    let system = format!(
+        "{}{}{}{}{}",
+        super::neutral::INSTRUCTIONS,
+        if spoken_marks { SPOKEN_MARKS } else { "" },
+        terms_block(terms),
+        misheard_block(vocabulary),
+        spoken_language(text),
+    );
+    Prompt {
+        system,
+        prompt: text.to_owned(),
+    }
+}
+
 pub(super) fn edit(
     instruction: &str,
     selection: &str,

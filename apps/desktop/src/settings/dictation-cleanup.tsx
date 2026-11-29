@@ -51,7 +51,8 @@ export function DictationCleanupSettings() {
   );
 }
 
-function CleanupModel() {
+/** The model cleanup and Neutral voice run on. */
+export function CleanupModel() {
   const { t, i18n } = useLingui();
   const provider = useConfigValue("dictation_cleanup_provider");
   const model = useConfigValue("dictation_cleanup_model");

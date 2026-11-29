@@ -89,6 +89,15 @@ pub(super) fn accept_edit(selection: &str, reply: &str) -> Result<String, Refine
     Ok(format!("{lead}{text}{trail}"))
 }
 
+/// The neutral rewrite, or why the transcript is typed instead: see [`super::neutral`].
+pub(super) fn accept_neutral(raw: &str, reply: &str) -> Result<String, RefineReason> {
+    let reply = without_reasoning(reply).ok_or(RefineReason::Malformed)?;
+    if (has_prompt_markup(&reply) && !has_prompt_markup(raw)) || reply.contains("<result>") {
+        return Err(RefineReason::Malformed);
+    }
+    super::neutral::accept_neutral(raw, &reply)
+}
+
 /// The rewritten text. The speaker asked for a change, so its length is theirs to decide; only an
 /// empty reply or one carrying the prompt's markup is refused.
 pub(super) fn accept_rewrite(reply: &str) -> Result<String, RefineReason> {

@@ -197,6 +197,11 @@ export const SETTINGS_INDEX = {
     title: msg`Clean up with AI`,
     keywords: msg`cleanup grammar AI rewrite`,
   },
+  "neutral-voice": {
+    tab: "dictation",
+    title: msg`Neutral voice`,
+    keywords: msg`neutral plain anonymous style privacy rewrite local`,
+  },
   "rewrite-by-voice": {
     tab: "dictation",
     title: msg`Rewrite by voice`,

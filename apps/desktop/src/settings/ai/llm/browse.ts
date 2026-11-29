@@ -26,8 +26,13 @@ const LOCAL_PROVIDERS: readonly string[] = [
   "unsloth",
 ];
 
+/** Whether the provider's models run on this computer. */
+export function isLocalLlmProvider(providerId: string) {
+  return LOCAL_PROVIDERS.includes(providerId);
+}
+
 export function llmProviderGroup(provider: Provider): LlmProviderGroup {
-  if (LOCAL_PROVIDERS.includes(provider.id)) return "local";
+  if (isLocalLlmProvider(provider.id)) return "local";
   if (
     provider.authKind === "subscription" ||
     isSubscriptionProviderId(provider.id)

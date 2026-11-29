@@ -16,6 +16,7 @@ import type {
 import { NothingHeard } from "./controller";
 
 import { refineDictation } from "~/ai/dictation-refine";
+import { useDictationCleanupRunsLocally } from "~/ai/hooks/useLLMConnection";
 import { useConfigValue } from "~/shared/config";
 import { detectsSpokenLanguage } from "~/stt/capabilities";
 
@@ -75,7 +76,8 @@ export function useSpokenLanguageDetected() {
 
 /**
  * The person's own instructions, how long cleanup and rewrites wait for the
- * model, Rewrite by voice with its phrase, and the dictation style.
+ * model, Rewrite by voice with its phrase, the dictation style, and Neutral
+ * voice, which only a model on this computer runs.
  */
 export function useCleanupPreferences(): {
   instructions: string;
@@ -83,18 +85,22 @@ export function useCleanupPreferences(): {
   voicePrompt: boolean;
   voicePromptPhrase: string;
   style: DictationStyle;
+  neutralVoice: boolean;
 } {
   const instructions = useConfigValue("dictation_cleanup_instructions");
   const seconds = useConfigValue("dictation_cleanup_deadline_seconds");
   const voicePrompt = useConfigValue("dictation_voice_prompt");
   const voicePromptPhrase = useConfigValue("dictation_voice_prompt_phrase");
   const style = useConfigValue("dictation_style");
+  const neutralVoice = useConfigValue("dictation_neutral_voice");
+  const local = useDictationCleanupRunsLocally();
   return {
     instructions: instructions || "",
     deadlineMs: cleanupDeadlineSeconds(seconds) * 1_000,
     voicePrompt,
     voicePromptPhrase: voicePromptPhrase || "",
     style: dictationStyle(style),
+    neutralVoice: neutralVoice === true && local,
   };
 }
 
@@ -155,6 +161,8 @@ export type RefineOptions = {
   /** Empty for the phrases of the dictated languages. */
   voicePromptPhrase: string;
   style: DictationStyle;
+  /** Rewrite in neutral wording in place of cleanup; set only for a local model. */
+  neutralVoice: boolean;
 };
 
 /**
@@ -213,7 +221,11 @@ export function refineOutcome({
       nowMs: Date.now(),
       text,
       selection,
-      policy: { cleanup: options.cleanup, voiceEdit: options.voiceEdit },
+      policy: {
+        cleanup: options.cleanup,
+        voiceEdit: options.voiceEdit,
+        neutral: options.neutralVoice,
+      },
       modelReady: model !== null,
       terms,
       replacements: options.replacements,

@@ -6,6 +6,7 @@
 //! applied last to whatever a dictation that edits nothing types.
 
 mod accept;
+mod neutral;
 mod prompt;
 
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,10 @@ pub struct TextPolicy {
     pub cleanup: bool,
     /// Treat a dictation over selected text as an instruction to edit it.
     pub voice_edit: bool,
+    /// Rewrite plain dictation in plain, neutral wording, in place of cleanup. The caller sets it
+    /// only when the model runs on this computer.
+    #[serde(default)]
+    pub neutral: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -105,6 +110,9 @@ pub enum RefineReason {
     RepeatsBefore,
     /// The reply looped over a phrase.
     Repetition,
+    /// A neutral rewrite changed a number, a negation or a quoted, code or link span, or is
+    /// about something else.
+    Changed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -146,6 +154,7 @@ pub enum RefineKind {
     Cleanup,
     Edit,
     Rewrite,
+    Neutral,
 }
 
 /// What the reply is checked against; passed back unchanged with the reply.
@@ -388,6 +397,38 @@ fn plan(request: RefineRequest) -> RefinePlan {
         };
     }
 
+    if policy.neutral {
+        if !request.model_ready {
+            return done(fallback(RefineReason::NoModel));
+        }
+        if char_len(raw) > MAX_TEXT_LENGTH {
+            return done(fallback(RefineReason::TooLong));
+        }
+        let prompt = prompt::neutral(
+            raw,
+            &terms,
+            &request.vocabulary,
+            spoken.is_some_and(SpokenRules::writes_marks),
+        );
+        return RefinePlan::Ask {
+            call: ModelCall {
+                system: prompt.system,
+                prompt: prompt.prompt,
+                deadline_ms,
+            },
+            pending: PendingRefinement {
+                kind: RefineKind::Neutral,
+                raw: raw.to_owned(),
+                selection: None,
+                before: None,
+                instructed: false,
+                replacements: request.replacements,
+                style: style.cloned(),
+                vocabulary: request.vocabulary,
+            },
+        };
+    }
+
     if !policy.cleanup {
         return done(fallback(RefineReason::CleanupOff));
     }
@@ -441,6 +482,23 @@ fn resolve(pending: PendingRefinement, reply: ModelReply) -> RefineOutcome {
         )
     };
     match pending.kind {
+        RefineKind::Neutral => {
+            let raw = |reason| RefineOutcome::Raw {
+                text: finish(&pending.raw),
+                reason,
+            };
+            match reply {
+                ModelReply::Cancelled => RefineOutcome::Cancelled,
+                ModelReply::TimedOut => raw(RefineReason::TimedOut),
+                ModelReply::Failed => raw(RefineReason::Failed),
+                ModelReply::Text { text } => match accept::accept_neutral(&pending.raw, &text) {
+                    Ok(text) => RefineOutcome::Cleaned {
+                        text: finish(&text),
+                    },
+                    Err(reason) => raw(reason),
+                },
+            }
+        }
         RefineKind::Cleanup => {
             let raw = |reason| RefineOutcome::Raw {
                 text: finish(&pending.raw),

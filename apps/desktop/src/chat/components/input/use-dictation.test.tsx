@@ -50,6 +50,7 @@ vi.mock("~/shared/config", () => ({
 
 vi.mock("~/ai/hooks/useLLMConnection", () => ({
   useDictationCleanupModel: () => null,
+  useDictationCleanupRunsLocally: () => false,
 }));
 
 vi.mock("~/stt/useRunBatch", () => ({

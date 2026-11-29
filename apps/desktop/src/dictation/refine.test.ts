@@ -23,6 +23,7 @@ const options: RefineOptions = {
   voicePrompt: true,
   voicePromptPhrase: "",
   style: "polished",
+  neutralVoice: false,
 };
 
 describe("typed text", () => {

@@ -134,6 +134,15 @@ Turn on **Rewrite by voice** in **Settings → Dictation** to change one dictati
 - It uses the cleanup model and **Wait for cleanup** time when you chose them, and your instructions as background that your spoken instruction overrides. If no AI model is available, the model fails or returns nothing, or the time runs out, the words before the phrase are typed and a notice says why. When there were none, the whole dictation is typed as you said it.
 - It never applies while you edit selected text by voice: then the whole dictation is the instruction.
 
+## Neutral voice
+
+Turn on **Neutral voice** in **Settings → Dictation** to have each dictation rewritten in plain, standard wording with the same meaning, so your word choice, filler, slang and sentence habits don't show in what you type. Those habits can identify who wrote a text; with Neutral voice, the typed text carries none of them. It is off by default.
+
+- It runs only on a model on this computer: a **Cleanup model** (or, without one, your AI model) from Built-in, Apple Intelligence, Ollama, LM Studio or Unsloth. With a cloud model, Neutral voice pauses, Settings says so, and dictation is written as it would be without it. Your dictation is never sent to a cloud model for it.
+- It runs in place of **Clean up with AI**, with cleanup on or off, and waits as long as **Wait for cleanup**. Your cleanup instructions don't apply, since they would bring a personal style back. **Writing style**, your replacements and the Dictionary still apply after it.
+- The rewrite keeps the language you dictated in, and every number, link, file path, code and quoted text as you said them. When it changes a number, drops or adds a "not" or "não", leaves out a quote, a link or code, is much shorter or longer, or is about something else, your words are typed as you said them instead. The same happens when the model is slow or fails.
+- **Rewrite by voice** and edits of selected text by voice still use your AI model as before.
+
 ## Writing style
 
 **Writing style** in **Settings → Dictation** writes each dictation without an AI model, after your replacements and any cleanup or rewrite, and before the text is fitted where the cursor is. Edits of selected text by voice are not styled.

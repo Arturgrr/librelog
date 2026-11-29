@@ -143,6 +143,7 @@ describe("withMode", () => {
       voicePrompt: true,
       voicePromptPhrase: "",
       style: "polished",
+      neutralVoice: false,
     } satisfies RefineOptions;
     const [chat] = parseDictationModes(
       JSON.stringify([

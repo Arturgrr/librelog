@@ -71,6 +71,7 @@ vi.mock("~/stt/useSTTConnection", () => ({
 vi.mock("~/ai/hooks/useLLMConnection", () => ({
   useLanguageModel: () => mocks.model,
   useDictationCleanupModel: () => mocks.cleanupModel ?? mocks.model,
+  useDictationCleanupRunsLocally: () => false,
 }));
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => mocks.platform }));
 vi.mock("~/settings/queries", () => ({ useSettingsReady: () => true }));
@@ -1779,7 +1780,7 @@ describe("dictation access and lifecycle", () => {
       expect(mocks.prepareDictationRefinement).toHaveBeenCalledWith(
         expect.objectContaining({
           text: "É... eu acho. Nova linha. Tchau",
-          policy: { cleanup: false, voiceEdit: false },
+          policy: { cleanup: false, voiceEdit: false, neutral: false },
           spoken: {
             languages: ["en", "pt-BR"],
             fillers: true,

@@ -833,7 +833,7 @@ export type RecordingUpdate = { type: "transcript"; text: string; partial: strin
  * shortcut were pressed again. Sent once.
  */
 { type: "stopPhrase" }
-export type RefineKind = "cleanup" | "edit" | "rewrite"
+export type RefineKind = "cleanup" | "edit" | "rewrite" | "neutral"
 export type RefineOutcome = 
 /**
  * Type `text`, the cleaned dictation with replacements applied.
@@ -897,7 +897,12 @@ export type RefineReason = "cleanupOff" | "voiceEditOff" | "noModel" | "policyUn
 /**
  * The reply looped over a phrase.
  */
-"repetition"
+"repetition" | 
+/**
+ * A neutral rewrite changed a number, a negation or a quoted, code or link span, or is
+ * about something else.
+ */
+"changed"
 export type RefineRequest = { operationId: string; nowMs: number; 
 /**
  * The dictation's one final transcript.
@@ -1073,7 +1078,12 @@ cleanup: boolean;
 /**
  * Treat a dictation over selected text as an instruction to edit it.
  */
-voiceEdit: boolean }
+voiceEdit: boolean; 
+/**
+ * Rewrite plain dictation in plain, neutral wording, in place of cleanup. The caller sets it
+ * only when the model runs on this computer.
+ */
+neutral?: boolean }
 /**
  * A Dictionary term and the spellings a transcript may show instead of it.
  */
