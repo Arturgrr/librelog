@@ -8,7 +8,7 @@ Keep Librelog running, focus a text field in another app, and use a dictation sh
 ## Set up dictation
 
 1. Open **Settings → Dictation** and enable dictation.
-2. Click a shortcut to change it, or click **Add shortcut**. Press the keys you want, then press Enter to save. You can keep up to five shortcuts, and any of them starts dictation, each in its own mode. Then choose a microphone.
+2. Click a shortcut to change it, or click **Add shortcut**. Press the keys you want, hold modifier keys alone and let go, or click a middle or side mouse button, then press Enter to save. You can keep up to five shortcuts, and any of them starts dictation, each in its own mode. Then choose a microphone.
 3. Use **Language & transcription** to choose the language and Transcription provider. Hosted providers receive your audio; a supported local provider keeps transcription on your computer.
 4. Allow microphone access and any permissions requested under **Settings → Permissions**. On macOS, text insertion needs Accessibility permission.
 5. Click the **Try dictation** field in Settings and test the shortcut.
@@ -25,6 +25,19 @@ Choose a mode beside each shortcut; **How modes work** shows each one as an anim
 - **Double tap**: tap the shortcut twice quickly to start, and press it once to finish. A single press does nothing.
 
 The double tap counts when the second tap follows the first within about a third of a second. A shortcut that is itself a double tap of a modifier key, such as **Left ⌥ twice** on macOS, already starts with two taps: in **Hold** or **Hold or double-tap** you keep holding the second tap, and in **Tap** or **Double tap** you press it once to finish. On Wayland, the modes with a hold or a double tap need a desktop that reports when you release a shortcut, as GNOME and KDE Plasma do.
+
+### Modifier keys alone and mouse buttons
+
+A dictation shortcut doesn't need a key with modifiers:
+
+- **Modifiers alone**: hold one or more modifier keys, such as ⌥ or Control and Alt, and let go with no other key pressed. A single modifier keeps its side, such as **R⌥** (right Option) or **Left Ctrl**; choose **Left**, **Either side** or **Right** beside it to change that. When you hold both keys of one modifier, the shortcut is both of them together, such as **L⌥ R⌥**: press them within about 80 milliseconds of each other. Any other modifier you hold with others works from either side.
+- **Mouse buttons**: click the middle or a side mouse button while recording, with or without modifiers held. Left and right clicks can't be shortcuts. Settings records the middle, back and forward buttons. Librelog keeps the clicks of a bound button from other apps; the keys of a modifier-only shortcut still reach them.
+
+A modifier-only shortcut that starts dictating gives way when you press another key or click within about a third of a second, so shortcuts like ⌥⌘V in other apps keep working; later, the dictation goes on. On Windows, releasing Alt or the Windows key after a shortcut of them alone opens no menu. On Linux these shortcuts need X11: on Wayland, the desktop's shortcut portal only takes a key with modifiers, and Settings says so when you record one.
+
+### Caps Lock (macOS)
+
+On macOS, click **Caps Lock** below the shortcuts, or press Caps Lock while recording one. Each press of Caps Lock then starts or finishes a dictation, as **Tap** does (or **Double tap**, if you choose it), and never turns capitals on. While a dictation records, the Caps Lock light is on; it goes off when the dictation ends, when you remove the shortcut and when Librelog quits. Driving the light needs the Input Monitoring permission; without it, dictation still works and the light stays with macOS. A Caps Lock remapped to another key in System Settings doesn't dictate.
 
 When you update from an earlier version, each shortcut gets the mode **Hands-free dictation** meant: **Tap** when it was on, **Hold** when it was off. The shortcut that starts a dictation is the one that finishes it; the others do nothing until it ends.
 

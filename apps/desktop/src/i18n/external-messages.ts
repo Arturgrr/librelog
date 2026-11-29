@@ -79,6 +79,22 @@ export function localizeExternalMessage(message: string): string {
       return t`Choose a shortcut with Control, Alt, Shift, or Command.`;
     case "Double-tap shortcuts are only available on macOS.":
       return t`Double-tap shortcuts are only available on macOS.`;
+    case "Wayland shortcuts need a key with modifiers. Modifiers alone, left or right modifiers and mouse buttons aren't available there.":
+      return t`Wayland shortcuts need a key with modifiers. Modifiers alone, left or right modifiers and mouse buttons aren't available there.`;
+    case "Fn shortcuts are only available on macOS.":
+      return t`Fn shortcuts are only available on macOS.`;
+    case "Caps Lock dictation is only available on macOS.":
+      return t`Caps Lock dictation is only available on macOS.`;
+    case "Windows shortcuts can use the middle and side mouse buttons (3 to 5).":
+      return t`Windows shortcuts can use the middle and side mouse buttons (3 to 5).`;
+    case "Left and right clicks can't be shortcuts. Choose another mouse button.":
+      return t`Left and right clicks can't be shortcuts. Choose another mouse button.`;
+    case "Left or right modifiers work alone or with a mouse button. Choose a key with modifiers of either side.":
+      return t`Left or right modifiers work alone or with a mouse button. Choose a key with modifiers of either side.`;
+    case "This shortcut can't be used. Choose another one.":
+      return t`This shortcut can't be used. Choose another one.`;
+    case "Another app already uses this mouse button.":
+      return t`Another app already uses this mouse button.`;
     case "Escape is reserved for cancelling dictation. Choose another key.":
       return t`Escape is reserved for cancelling dictation. Choose another key.`;
     case "This shortcut already starts dictation. Choose another one.":

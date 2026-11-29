@@ -66,7 +66,7 @@ test("the practice step explains the dictation shortcut the person has configure
 
   const keys = screen.getAllByText(/./, { selector: "kbd" });
   expect(keys.map((key) => key.textContent)).toEqual([
-    "Left ⌥",
+    "L⌥",
     "×2",
     "Fn / Globe",
   ]);

@@ -9,6 +9,13 @@ import {
 } from "@anlg/plugin-shortcut";
 import { Plus, X } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@anlg/ui/components/ui/select";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { cn } from "@anlg/utils";
 
@@ -49,6 +56,23 @@ const MODIFIER_ALIASES: Record<string, string> = {
   command: "super",
   cmd: "super",
 };
+// Each modifier's name for either side, then its left and right keys.
+const MODIFIER_SIDES = [
+  ["Control", "ControlLeft", "ControlRight"],
+  ["Alt", "AltLeft", "AltRight"],
+  ["Shift", "ShiftLeft", "ShiftRight"],
+  ["Super", "MetaLeft", "MetaRight"],
+] as const;
+const MODIFIER_TOKENS = new Set([
+  "fn",
+  ...MODIFIER_SIDES.flat().map((token) => token.toLowerCase()),
+]);
+// The middle, back and forward buttons, by `MouseEvent.button`.
+const MOUSE_BUTTONS: Record<number, string> = {
+  1: "Mouse3",
+  3: "Mouse4",
+  4: "Mouse5",
+};
 
 export function isDoubleTapShortcut(shortcut: string) {
   return shortcut.startsWith(DOUBLE_TAP_PREFIX);
@@ -64,15 +88,38 @@ export function shortcutKeys(shortcut: string) {
 // the same shortcut.
 export function shortcutIdentity(shortcut: string) {
   if (isDoubleTapShortcut(shortcut)) return shortcut;
-  const parts = shortcut.toLowerCase().split("+");
-  const key = parts.pop();
-  const modifiers = new Set(
-    parts.map((part) => MODIFIER_ALIASES[part] ?? part),
-  );
-  return [...[...modifiers].sort(), key].join("+");
+  const parts = shortcut
+    .toLowerCase()
+    .split("+")
+    .map((part) => MODIFIER_ALIASES[part] ?? part);
+  const last = parts[parts.length - 1];
+  const key = last && !MODIFIER_TOKENS.has(last) ? parts.pop() : undefined;
+  return [...[...new Set(parts)].sort(), ...(key ? [key] : [])].join("+");
 }
 
-function heldModifiers(event: KeyboardEvent) {
+// The modifier keys held together and released with nothing else, as a
+// shortcut: one key keeps its side, a modifier held on both sides keeps
+// both, and any other modifier of several is either side, so ⌥⌘ works from
+// either hand.
+export function modifierChord(codes: string[]) {
+  const held = [...new Set(codes)];
+  if (held.length === 1) return held[0];
+  const parts = MODIFIER_SIDES.flatMap(([either, left, right]) => {
+    const sides = [left, right].filter((code) => held.includes(code));
+    if (sides.length === 2) return sides;
+    return sides.length === 1 ? [either] : [];
+  });
+  return [...parts, ...(held.includes("Fn") ? ["Fn"] : [])].join("+");
+}
+
+// A shortcut of one modifier alone, by its sides: the side picker swaps it.
+function lonelyModifier(shortcut: string) {
+  return MODIFIER_SIDES.find((sides) =>
+    (sides as readonly string[]).includes(shortcut),
+  );
+}
+
+function heldModifiers(event: KeyboardEvent | PointerEvent) {
   return [
     event.ctrlKey && "Control",
     event.altKey && "Alt",
@@ -92,21 +139,23 @@ export function useKeyLabel() {
     Meta: mac ? "⌘" : "Super",
     Fn: t`Fn / Globe`,
     RightCommand: t`Right Command`,
+    CapsLock: t`⇪ Caps Lock`,
     DoubleTap: "×2",
-    AltLeft: t`Left ⌥`,
-    AltRight: t`Right ⌥`,
-    MetaLeft: t`Left ⌘`,
-    MetaRight: t`Right ⌘`,
-    ControlLeft: t`Left ⌃`,
-    ControlRight: t`Right ⌃`,
-    ShiftLeft: t`Left ⇧`,
-    ShiftRight: t`Right ⇧`,
     ArrowLeft: "←",
     ArrowRight: "→",
     ArrowUp: "↑",
     ArrowDown: "↓",
   };
-  return (key: string) => labels[key] ?? key.replace(/^(Key|Digit)/, "");
+  for (const [either, left, right] of MODIFIER_SIDES) {
+    const name = labels[either];
+    labels[left] = mac ? `L${name}` : t`Left ${name}`;
+    labels[right] = mac ? `R${name}` : t`Right ${name}`;
+  }
+  return (key: string) => {
+    const button = /^Mouse(\d+)$/.exec(key)?.[1];
+    if (button) return t`Mouse ${button}`;
+    return labels[key] ?? key.replace(/^(Key|Digit)/, "");
+  };
 }
 
 export function ShortcutKeys({ keys }: { keys: string[] }) {
@@ -200,10 +249,35 @@ export function useShortcutRecorder<Slot>({
 export function ShortcutCaptureHint({
   id,
   doubleTap,
+  chords = false,
 }: {
   id: string;
   doubleTap: boolean;
+  chords?: boolean;
 }) {
+  if (chords)
+    return (
+      <p id={id} className="text-muted-foreground text-xs">
+        {doubleTap ? (
+          <Trans>
+            Press the keys you want, hold modifiers alone and let go, press one
+            modifier key twice quickly, or click the middle or a side mouse
+            button, then press Enter to save. Enter can't be part of a shortcut.
+            Press Backspace to clear or Escape to cancel.
+          </Trans>
+        ) : (
+          <Trans>
+            Press the keys you want, hold modifiers alone and let go, or click
+            the middle or a side mouse button, then press Enter to save. Enter
+            can't be part of a shortcut. Press Backspace to clear or Escape to
+            cancel.
+          </Trans>
+        )}{" "}
+        {platform() === "linux" && (
+          <Trans>On Wayland, shortcuts need a key with modifiers.</Trans>
+        )}
+      </p>
+    );
   return (
     <p id={id} className="text-muted-foreground text-xs">
       {doubleTap ? (
@@ -342,6 +416,7 @@ export function DictationShortcuts({
     <ShortcutCapture
       label={t`New dictation shortcut`}
       doubleTap={mac}
+      chords
       describedBy={hintId}
       busy={recorder.saving}
       onInput={recorder.input}
@@ -371,6 +446,7 @@ export function DictationShortcuts({
         >
           {entries.map(({ shortcut, mode }, index) => {
             const keys = describe(shortcut);
+            const sides = lonelyModifier(shortcut);
             return (
               <li
                 key={`${index}:${shortcut}`}
@@ -388,6 +464,15 @@ export function DictationShortcuts({
                   >
                     <ShortcutKeys keys={shortcutKeys(shortcut)} />
                   </Button>
+                )}
+                {sides && editing !== index && (
+                  <ModifierSideSelect
+                    label={t`Side for ${keys}`}
+                    sides={sides}
+                    value={shortcut}
+                    disabled={busy}
+                    onChange={(next) => recorder.save(next, index)}
+                  />
                 )}
                 <ShortcutModeSelect
                   label={t`Mode for ${keys}`}
@@ -414,7 +499,9 @@ export function DictationShortcuts({
           )}
         </ul>
       </div>
-      {editing !== null && <ShortcutCaptureHint id={hintId} doubleTap={mac} />}
+      {editing !== null && (
+        <ShortcutCaptureHint id={hintId} doubleTap={mac} chords />
+      )}
       {error && (
         <p role="alert" className="text-destructive text-sm">
           {error.message}
@@ -437,6 +524,7 @@ export function DictationShortcuts({
             [`${DOUBLE_TAP_PREFIX}AltLeft`, t`Left ⌥ twice`],
             ["Fn", t`Fn / Globe`],
             ["RightCommand", t`Right Command`],
+            ["CapsLock", t`Caps Lock`],
           ].map(([value, presetLabel]) => (
             <Button
               key={value}
@@ -461,11 +549,43 @@ export function DictationShortcuts({
   );
 }
 
+// Which of a lone modifier's keys the shortcut takes.
+function ModifierSideSelect({
+  label,
+  sides: [either, left, right],
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  sides: readonly [string, string, string];
+  value: string;
+  disabled: boolean;
+  onChange: (shortcut: string) => void;
+}) {
+  const { t } = useLingui();
+  return (
+    <Select value={value} disabled={disabled} onValueChange={onChange}>
+      <SelectTrigger aria-label={label} className="h-9 w-28 text-xs">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={left}>{t`Left`}</SelectItem>
+        <SelectItem value={either}>{t`Either side`}</SelectItem>
+        <SelectItem value={right}>{t`Right`}</SelectItem>
+      </SelectContent>
+    </Select>
+  );
+}
+
 // Keys are read on the window while capturing: WebKit does not focus a button
-// when it is clicked, so the button would never receive them.
+// when it is clicked, so the button would never receive them. With `chords`,
+// modifiers released with nothing else and the middle and side mouse buttons
+// are shortcuts too.
 export function ShortcutCapture({
   label,
   doubleTap,
+  chords = false,
   describedBy,
   busy,
   onInput,
@@ -474,6 +594,7 @@ export function ShortcutCapture({
 }: {
   label: string;
   doubleTap: boolean;
+  chords?: boolean;
   describedBy: string;
   busy: boolean;
   onInput: () => void;
@@ -519,6 +640,13 @@ export function ShortcutCapture({
     prepare.mutate();
     ref.current?.focus();
     let lastModifier: { code: string; at: number } | null = null;
+    // The modifier keys down now, the most held together since none was,
+    // and whether only modifiers were pressed meanwhile.
+    const down = new Set<string>();
+    let most: string[] = [];
+    let alone = false;
+    const modifierCode = (event: KeyboardEvent) =>
+      event.key === "Fn" ? "Fn" : event.code;
     const update = (next: Partial<typeof capture>) => {
       latest.current.capture = { ...latest.current.capture, ...next };
       setCapture(latest.current.capture);
@@ -543,6 +671,12 @@ export function ShortcutCapture({
         return update({ pending: null, held: [] });
       }
       if (MODIFIER_KEYS.includes(event.key)) {
+        if (down.size === 0) {
+          alone = true;
+          most = [];
+        }
+        down.add(modifierCode(event));
+        if (down.size > most.length) most = [...down];
         // Where double taps are allowed (macOS dictation), two quick presses of
         // one modifier key on its own record a double-tap shortcut.
         const previous = lastModifier;
@@ -558,6 +692,7 @@ export function ShortcutCapture({
           lastModifier.at - previous.at < 500
         ) {
           lastModifier = null;
+          alone = false;
           return update({
             pending: `${DOUBLE_TAP_PREFIX}${event.code}`,
             held: [],
@@ -566,25 +701,54 @@ export function ShortcutCapture({
         return update({ held: modifiers });
       }
       lastModifier = null;
+      alone = false;
       update({ pending: [...modifiers, event.code].join("+"), held: [] });
     };
     const onKeyUp = (event: KeyboardEvent) => {
       event.preventDefault();
       event.stopPropagation();
+      if (MODIFIER_KEYS.includes(event.key)) {
+        down.delete(modifierCode(event));
+        const { ready, busy } = latest.current;
+        if (chords && alone && down.size === 0 && ready && !busy) {
+          alone = false;
+          return update({ pending: modifierChord(most), held: [] });
+        }
+      }
       if (latest.current.capture.held.length > 0)
         update({ held: heldModifiers(event) });
     };
     const onPointerDown = (event: PointerEvent) => {
+      const button = MOUSE_BUTTONS[event.button];
+      if (chords && button) {
+        event.preventDefault();
+        event.stopPropagation();
+        const { ready, busy, onInput } = latest.current;
+        if (!ready || busy) return;
+        onInput();
+        lastModifier = null;
+        alone = false;
+        return update({
+          pending: [...heldModifiers(event), button].join("+"),
+          held: [],
+        });
+      }
       if (!ref.current?.contains(event.target as Node))
         latest.current.onCancel();
+    };
+    // The back and forward buttons would otherwise go back in Settings.
+    const onPointerUp = (event: PointerEvent) => {
+      if (chords && MOUSE_BUTTONS[event.button]) event.preventDefault();
     };
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keyup", onKeyUp, true);
     window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", onPointerUp, true);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keyup", onKeyUp, true);
       window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", onPointerUp, true);
     };
   });
 

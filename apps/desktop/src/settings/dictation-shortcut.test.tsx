@@ -33,7 +33,7 @@ vi.mock("~/shared/config", () => ({
     })[key],
 }));
 
-import { DictationShortcuts } from "./dictation-shortcut";
+import { DictationShortcuts, modifierChord } from "./dictation-shortcut";
 
 import { useDictationStatus } from "~/dictation/state";
 
@@ -124,6 +124,38 @@ describe("dictation shortcut recorder", () => {
     await waitFor(() =>
       expect(mocks.save).toHaveBeenCalledWith(
         saved(["Control+Alt+Space", "DoubleTap+AltLeft"]),
+      ),
+    );
+  });
+
+  it("records modifiers let go with nothing else as a chord with their sides", async () => {
+    setup();
+    await start("Add shortcut");
+    const left = { key: "Alt", code: "AltLeft", altKey: true };
+    const right = { key: "Alt", code: "AltRight", altKey: true };
+    fireEvent.keyDown(document.body, left);
+    fireEvent.keyDown(document.body, right);
+    fireEvent.keyUp(document.body, { ...left, altKey: true });
+    fireEvent.keyUp(document.body, { ...right, altKey: false });
+    expect(screen.getByRole("textbox").textContent).toBe("L⌥R⌥");
+    enter();
+    await waitFor(() =>
+      expect(mocks.save).toHaveBeenCalledWith(
+        saved(["Control+Alt+Space", "AltLeft+AltRight"]),
+      ),
+    );
+    expect(modifierChord(["ControlLeft", "MetaRight"])).toBe("Control+Super");
+  });
+
+  it("records a side mouse button with its modifiers but never a left click", async () => {
+    setup();
+    await start("Add shortcut");
+    fireEvent.pointerDown(screen.getByRole("textbox"), { button: 0 });
+    fireEvent.pointerDown(document.body, { button: 3, shiftKey: true });
+    enter();
+    await waitFor(() =>
+      expect(mocks.save).toHaveBeenCalledWith(
+        saved(["Control+Alt+Space", "Shift+Mouse4"]),
       ),
     );
   });
