@@ -479,7 +479,7 @@ describe("dictation access and lifecycle", () => {
     }
   });
 
-  it("shows the HUD before the microphone opens and tells it how the dictation ends", async () => {
+  it("shows the HUD before the microphone opens and tells it how the dictation ends, with a failure's reason but never its error text", async () => {
     render(<DictationLifecycle />);
     await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
     await act(async () => {
@@ -508,7 +508,10 @@ describe("dictation access and lifecycle", () => {
       mocks.listener?.({ payload: { type: "released" } });
     });
     await waitFor(() =>
-      expect(mocks.hud).toHaveBeenLastCalledWith({ type: "failed" }),
+      expect(mocks.hud).toHaveBeenLastCalledWith({
+        type: "failed",
+        reason: "Couldn't transcribe",
+      }),
     );
 
     mocks.hud.mockClear();

@@ -32,6 +32,7 @@ import { useTabs } from "~/store/zustand/tabs";
 import {
   getLiveTranscriptionConfig,
   getTranscriptionLanguages,
+  spokenLanguageHints,
   requiresRetainedBatchAudio,
 } from "~/stt/capabilities";
 import {
@@ -69,6 +70,7 @@ export function useStartListeningState(
 
   const aiLanguage = useConfigValue("ai_language");
   const spokenLanguages = useConfigValue("spoken_languages");
+  const languageAuto = useConfigValue("spoken_language_auto") === true;
   const dictionaryTerms = useConfigValue("personalization_dictionary_terms");
   const microphoneDevice = useConfigValue("microphone_device");
   const retainAudio =
@@ -126,7 +128,14 @@ export function useStartListeningState(
         getLiveTranscriptionConfig({
           provider: conn?.provider,
           model: conn?.model,
-          languages: getTranscriptionLanguages(aiLanguage, spokenLanguages),
+          languages: spokenLanguageHints(
+            getTranscriptionLanguages(aiLanguage, spokenLanguages),
+            {
+              auto: languageAuto,
+              provider: conn?.provider,
+              model: conn?.model,
+            },
+          ),
         }),
         getSessionParticipantHumanIds(sessionId).catch((error) => {
           console.error(
@@ -302,6 +311,7 @@ export function useStartListeningState(
     setLeftSidebarExpanded,
     meetingDisclosureAutoSendChat,
     spokenLanguages,
+    languageAuto,
     start,
     stop,
     stopMeetingChatTasks,

@@ -700,6 +700,13 @@ export const SETTING_DEFINITIONS = {
     path: ["language", "spoken_languages"],
     default: "[]" as string,
   },
+  // Leaves the spoken language to the speech model, for models that detect
+  // it; the others keep the main and spoken languages.
+  spoken_language_auto: {
+    type: "boolean",
+    path: ["language", "spoken_language_auto"],
+    default: false as boolean,
+  },
   summary_use_main_language: {
     type: "boolean",
     path: ["language", "summary_use_main_language"],

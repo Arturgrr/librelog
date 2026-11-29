@@ -32,6 +32,7 @@ import {
 import { SettingSwitchRow } from "~/settings/setting-row";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { resolveConfigValue, resolveConfigValues } from "~/shared/config";
+import { detectsSpokenLanguage } from "~/stt/capabilities";
 
 const SETTINGS_FORM_KEYS = [
   "autostart",
@@ -46,6 +47,7 @@ const SETTINGS_FORM_KEYS = [
   "meeting_live_chapters",
   "ai_language",
   "spoken_languages",
+  "spoken_language_auto",
   "summary_use_main_language",
   "current_stt_provider",
 ] as const;
@@ -73,6 +75,7 @@ function useSettingsForm(storedSettings: StoredSettingValues) {
         settingsValue.ai_language,
         settingsValue.spoken_languages,
       ),
+      spoken_language_auto: settingsValue.spoken_language_auto,
     },
     listeners: {
       onChange: ({ formApi }) => {
@@ -108,6 +111,7 @@ function useSettingsForm(storedSettings: StoredSettingValues) {
         ai_language: normalizedValue.ai_language,
         summary_use_main_language: normalizedValue.summary_use_main_language,
         spoken_languages: JSON.stringify(normalizedValue.spoken_languages),
+        spoken_language_auto: normalizedValue.spoken_language_auto,
       });
     },
   });
@@ -174,6 +178,10 @@ function SettingsSectionContent({
   const microphoneDevice = resolveConfigValue(
     "microphone_device",
     storedSettings,
+  );
+  const detectsLanguage = detectsSpokenLanguage(
+    resolveConfigValue("current_stt_provider", storedSettings),
+    resolveConfigValue("current_stt_model", storedSettings),
   );
   const trayIcons = useQuery({
     queryKey: ["tray-icon-shown-by-desktop"],
@@ -290,6 +298,30 @@ function SettingsSectionContent({
                         supportedLanguages={CORE_TRANSCRIPTION_LANGUAGE_CODES}
                       />
                     )}
+                  </form.Field>
+                  <form.Field name="spoken_language_auto">
+                    {(field) =>
+                      (detectsLanguage || field.state.value) && (
+                        <SettingSwitchRow
+                          title={<Trans>Detect the spoken language</Trans>}
+                          description={
+                            detectsLanguage ? (
+                              <Trans>
+                                Your speech model works out which language you
+                                speak, so you can talk in any language it knows.
+                              </Trans>
+                            ) : (
+                              <Trans>
+                                Your speech model can't detect the language, so
+                                it uses the languages above.
+                              </Trans>
+                            )
+                          }
+                          checked={field.state.value}
+                          onChange={field.handleChange}
+                        />
+                      )
+                    }
                   </form.Field>
                 </div>
               </div>

@@ -317,12 +317,12 @@ final class DictationHud: NSObject {
 
   private func layoutLiveText() {
     guard let liveText, let panel else { return }
-    let copied = model.notice
-    guard model.recording || copied != nil, let placed else {
+    let ending = model.notice
+    guard model.recording || ending != nil, let placed else {
       liveText.isHidden = true
       return
     }
-    let shown = copied ?? (notice.isEmpty ? nil : notice)
+    let shown = ending ?? (notice.isEmpty ? nil : notice)
     liveText.show(
       stable: shown ?? stable, tentative: shown == nil ? tentative : "", dark: dark,
       centerX: HudLayout.panelWidth / 2, y: placed.liveTextY, scale: panel.backingScaleFactor)

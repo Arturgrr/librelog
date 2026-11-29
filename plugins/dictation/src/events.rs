@@ -20,7 +20,13 @@ pub enum HudEvent {
     Copied {
         label: String,
     },
-    Failed,
+    /// The dictation failed, with `reason` shown beside the HUD for a few
+    /// seconds when there is one: a short, localized line, never a
+    /// provider's error text.
+    Failed {
+        #[serde(default)]
+        reason: Option<String>,
+    },
     Cancelled,
     /// The live preview's words so far, shown beside the HUD while recording.
     Preview {

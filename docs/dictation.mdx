@@ -30,6 +30,8 @@ The indicator shows while you dictate, on the display with the pointer. Choose w
 - **Hidden** shows nothing, not even the live transcript. The start and stop sounds, if **Dictation sounds** is on, are then the only cue.
 - **Notch** (macOS) widens the notch of a MacBook with a notch, like the Dynamic Island: an orange microphone and level bars while you speak, a spinner while your audio is transcribed, then a green check mark, or a red exclamation mark if the dictation failed. On a display without a notch, such as an external display, the indicator shows at the top instead, and it switches as you move the pointer between displays.
 
+When a dictation fails, the indicator turns red and says why beside it for 3 seconds, in a few words: **Couldn't start recording**, **Couldn't transcribe**, **Couldn't edit the selection**, **Nothing to rewrite**, **Couldn't process the text** or **Couldn't type the text**. It never shows your provider's error message; the full message is in the notice in the app and in **Settings → Dictation**.
+
 If the indicator can't be shown, the dictation still goes ahead without it.
 
 You hear a short sound when dictation starts and another when it stops and sends your audio to transcription. No sound plays while Librelog records a meeting. To dictate silently, turn off **Dictation sounds** in **Settings → Dictation**.
@@ -90,7 +92,7 @@ Turn on **Rewrite by voice** in **Settings → Dictation** to change one dictati
 - **Casual** starts sentences in lowercase, except acronyms and names like "iPhone", and drops the final period of a short message. In English "I" becomes "i", and an opening "yeah," or "ok," loses its comma; in Portuguese, an opening "oi," "sim," or "então," does.
 - **Notes** writes concise lines: several sentences become a list, a short "List: eggs, milk and bread" becomes a list under its colon, an opening "so" or "and then" ("então", "e depois", "aí") goes, and the final period is dropped. Line breaks you dictate with **Spoken formatting** are kept as lines.
 
-Polished, Casual and Notes also drop hesitations, with the same words as **Remove hesitations**. The English and Portuguese rules apply only when you dictate in just one of these languages (your main language and spoken languages, or the dictation preset's language). With both, or another language, only the rules that hold in every language run: capitals, periods, spacing and lists.
+Polished, Casual and Notes also drop hesitations, with the same words as **Remove hesitations**. The English and Portuguese rules apply only when you dictate in just one of these languages (your main language and spoken languages, or the dictation preset's language). With both, another language, or **Detect the spoken language** on, only the rules that hold in every language run: capitals, periods, spacing and lists.
 
 ## When nothing was said
 

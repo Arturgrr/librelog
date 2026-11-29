@@ -139,6 +139,10 @@ describe("system dictation", () => {
     expect(state.onTranscript).toHaveBeenCalledWith("안녕하세요, world.");
     expect(state.onError).toHaveBeenCalledOnce();
     expect(state.discard).toHaveBeenCalledOnce();
+    expect(state.onStatus.mock.lastCall?.slice(1)).toEqual([
+      "failed",
+      { step: "insert", error: new Error("Focus changed") },
+    ]);
   });
 
   it("cleans up failed and silent transcriptions without inserting", async () => {
@@ -154,6 +158,9 @@ describe("system dictation", () => {
       expect(state.insert).not.toHaveBeenCalled();
       expect(state.discard).toHaveBeenCalledOnce();
       expect(state.onError).toHaveBeenCalledTimes(errors);
+      expect(state.onStatus.mock.lastCall?.[2]?.step ?? null).toBe(
+        errors ? "transcribe" : null,
+      );
     }
   });
 

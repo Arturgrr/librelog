@@ -21,6 +21,12 @@ type Recording = {
   speech?: "none" | "detected" | "unconfirmed";
 };
 
+/** The step a failed dictation stopped at, and what it threw. */
+export type DictationFailure = {
+  step: "start" | "transcribe" | "refine" | "insert";
+  error: unknown;
+};
+
 /** Nothing worth typing was heard, so the dictation ends quietly. */
 export class NothingHeard extends Error {
   constructor() {
@@ -57,6 +63,7 @@ export class DictationController<Context> {
   private jobs: Job<Context>[] = [];
   private queue: Promise<void> = Promise.resolve();
   private outcome: "completed" | "failed" | "cancelled" = "failed";
+  private failure: DictationFailure | null = null;
 
   constructor(
     private readonly dependencies: {
@@ -112,6 +119,8 @@ export class DictationController<Context> {
           pending: number;
         },
         outcome: "completed" | "failed" | "cancelled",
+        /** Why the outcome is "failed", when a step failed. */
+        failure: DictationFailure | null,
       ) => void;
       onTranscript: (text: string) => void;
       onError: (error: unknown) => void;
@@ -201,6 +210,7 @@ export class DictationController<Context> {
         pending: this.jobs.length,
       },
       this.outcome,
+      this.outcome === "failed" ? this.failure : null,
     );
   }
 
@@ -225,6 +235,7 @@ export class DictationController<Context> {
       // A rejected start never owns the recorder (chat may already be using it).
       if (!capture.abort.signal.aborted) {
         this.outcome = "failed";
+        this.failure = { step: "start", error };
         this.dependencies.onError(error);
       }
       this.endCapture(capture);
@@ -265,6 +276,8 @@ export class DictationController<Context> {
     let inserted = false;
     let error: string | null = null;
     let silent = false;
+    let step: DictationFailure["step"] = "transcribe";
+    let failure: DictationFailure | null = null;
     try {
       const recorded = await job.recording;
       audioPath = recorded.filePath;
@@ -279,6 +292,7 @@ export class DictationController<Context> {
         signal.throwIfAborted();
       }
       if (!transcript?.text) throw new NothingHeard();
+      step = "refine";
       const refined = this.dependencies.refine
         ? await this.dependencies.refine(transcript.text, job.context, signal)
         : { text: transcript.text, edit: false };
@@ -297,6 +311,7 @@ export class DictationController<Context> {
       }
       signal.throwIfAborted();
       this.dependencies.onTranscript(refined.text);
+      step = "insert";
       finalText =
         (await this.dependencies.insert(refined.text, {
           context: job.context,
@@ -310,6 +325,7 @@ export class DictationController<Context> {
         silent = true;
       } else {
         error = caught instanceof Error ? caught.message : String(caught);
+        failure = { step, error: caught };
         this.dependencies.onError(caught);
       }
     }
@@ -319,6 +335,7 @@ export class DictationController<Context> {
       : signal.aborted || silent
         ? "cancelled"
         : "failed";
+    this.failure = failure;
     let claimedAudio = false;
     try {
       ({ claimedAudio } = await this.dependencies.onJobFinished({

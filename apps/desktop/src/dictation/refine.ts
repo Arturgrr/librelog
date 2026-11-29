@@ -15,9 +15,13 @@ import { NothingHeard } from "./controller";
 
 import { refineDictation } from "~/ai/dictation-refine";
 import { useConfigValue } from "~/shared/config";
+import { detectsSpokenLanguage } from "~/stt/capabilities";
 
 /** The selected text could not be edited by voice; nothing was typed. */
 export class VoiceEditFailed extends Error {}
+
+/** Only the rewrite phrase was said, so there was nothing to rewrite. */
+export class NothingToRewrite extends Error {}
 
 /** Within what dictation-core keeps of the person's instructions. */
 export const MAX_CLEANUP_INSTRUCTIONS = 4_000;
@@ -41,14 +45,30 @@ export const DICTATION_STYLES = [
 export function useSpokenRules(presetLanguage?: string): SpokenRules {
   const main = useConfigValue("ai_language");
   const spoken = useConfigValue("spoken_languages");
+  const detected = useSpokenLanguageDetected();
   return {
+    // "auto" first: the person's languages still choose the spoken commands
+    // and rewrite phrases, but the style can't assume which one was spoken.
     languages: presetLanguage
       ? [presetLanguage]
-      : [main, ...(spoken || [])].filter(Boolean),
+      : [detected && "auto", main, ...(spoken || [])].filter(
+          (language): language is string => !!language,
+        ),
     fillers: useConfigValue("dictation_remove_fillers"),
     formatting: useConfigValue("dictation_spoken_formatting"),
     symbols: useConfigValue("dictation_spoken_symbols"),
   };
+}
+
+/**
+ * Whether dictation leaves the spoken language to the selected speech model:
+ * the person chose to, and the model detects it.
+ */
+export function useSpokenLanguageDetected() {
+  const auto = useConfigValue("spoken_language_auto") === true;
+  const provider = useConfigValue("current_stt_provider");
+  const model = useConfigValue("current_stt_model");
+  return auto && detectsSpokenLanguage(provider, model);
 }
 
 /**
@@ -232,7 +252,7 @@ export async function refineTranscript(
         notice: rewriteFailedNotice(outcome.reason),
       };
     case "nothingToRewrite":
-      throw new Error(
+      throw new NothingToRewrite(
         t`You only said your rewrite phrase, so there was nothing to rewrite and nothing was typed.`,
       );
     case "edited":

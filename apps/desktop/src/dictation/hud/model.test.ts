@@ -77,6 +77,20 @@ describe("dictation HUD", () => {
     expect(model.active).toBe(false);
   });
 
+  it("holds a failure's reason beside the HUD long enough to read, not only its mark", () => {
+    const model = new HudModel();
+    model.handle({ type: "started" }, 0, false);
+    run(model, 0, 0.5);
+    model.handle({ type: "failed", reason: "Couldn't transcribe" }, 0.5, false);
+    run(model, 0.5, 2.9);
+    expect(model.scope.stage).toBe("failed");
+    expect(model.notice).toBe("Couldn't transcribe");
+    run(model, 3.4, 0.2);
+    expect(model.notice).toBeNull();
+    run(model, 3.6, 2);
+    expect(model.active).toBe(false);
+  });
+
   it("turns red on failure and only fades on cancel", () => {
     const model = new HudModel();
     model.handle({ type: "started" }, 0, false);

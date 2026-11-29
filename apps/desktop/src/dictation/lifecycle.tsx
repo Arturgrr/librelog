@@ -17,7 +17,7 @@ import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { copyDictation, keepOnClipboard } from "./clipboard";
-import { DictationController } from "./controller";
+import { DictationController, type DictationFailure } from "./controller";
 import {
   dictationAudioBehaviors,
   recordingEnvironmentConfig,
@@ -39,8 +39,10 @@ import {
 import { switchModelForDictation } from "./preset-switch";
 import { useActiveDictationPreset } from "./presets";
 import {
+  NothingToRewrite,
   refineTranscript,
   useCleanupPreferences,
+  useSpokenLanguageDetected,
   useSpokenRules,
   VoiceEditFailed,
   type RefineOptions,
@@ -253,7 +255,12 @@ function ActiveDictation() {
   const spokenLanguages = useConfigValue("spoken_languages");
   // A preset's language replaces the spoken languages for dictation only.
   const preset = useActiveDictationPreset();
-  const languages = preset ? [preset.language] : spokenLanguages;
+  const detected = useSpokenLanguageDetected();
+  const languages = preset
+    ? [preset.language]
+    : detected
+      ? []
+      : spokenLanguages;
   const spoken = useSpokenRules(preset?.language);
   const sounds = useConfigValue("dictation_sounds");
   const soundSet = useConfigValue("dictation_sound_set");
@@ -908,7 +915,7 @@ function ActiveDictation() {
         });
       },
       onError,
-      onStatus: (next, outcome) => {
+      onStatus: (next, outcome, failure) => {
         const previous = status;
         status = next;
         if (!disposed) useDictationStatus.setState(next);
@@ -928,7 +935,9 @@ function ActiveDictation() {
             hud(
               outcome === "completed" && lastCopied
                 ? { type: "copied", label: t`Copied` }
-                : { type: outcome },
+                : outcome === "failed"
+                  ? { type: "failed", reason: failureReason(failure) }
+                  : { type: outcome },
             );
             hudShown = false;
           }
@@ -1054,4 +1063,27 @@ function ShortcutRegistration({
     };
   });
   return null;
+}
+
+/**
+ * A few words beside the HUD on why a dictation failed. Never the error's own
+ * text: a provider's message can be long, technical or hold what was said.
+ */
+function failureReason(failure: DictationFailure | null) {
+  switch (failure?.step) {
+    case "start":
+      return t`Couldn't start recording`;
+    case "transcribe":
+      return t`Couldn't transcribe`;
+    case "refine":
+      if (failure.error instanceof VoiceEditFailed)
+        return t`Couldn't edit the selection`;
+      if (failure.error instanceof NothingToRewrite)
+        return t`Nothing to rewrite`;
+      return t`Couldn't process the text`;
+    case "insert":
+      return t`Couldn't type the text`;
+    default:
+      return null;
+  }
 }

@@ -567,7 +567,13 @@ export type HudEvent =
  * The text went to the clipboard rather than into a field: done, with `label` shown beside
  * the HUD for a moment.
  */
-{ type: "copied"; label: string } | { type: "failed" } | { type: "cancelled" } | 
+{ type: "copied"; label: string } | 
+/**
+ * The dictation failed, with `reason` shown beside the HUD for a few
+ * seconds when there is one: a short, localized line, never a
+ * provider's error text.
+ */
+{ type: "failed"; reason?: string | null } | { type: "cancelled" } | 
 /**
  * The live preview's words so far, shown beside the HUD while recording.
  */

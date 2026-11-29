@@ -27,6 +27,7 @@ import {
 import {
   getLiveTranscriptionConfig,
   getTranscriptionLanguages,
+  spokenLanguageHints,
 } from "~/stt/capabilities";
 import { buildRenderTranscriptRequestFromRows } from "~/stt/render-transcript";
 import { parseSpeakerContext } from "~/stt/speaker-context";
@@ -317,6 +318,7 @@ function LiveCaptureConfigSync() {
   const settingsValues = useConfigValues([
     "ai_language",
     "spoken_languages",
+    "spoken_language_auto",
     "current_stt_provider",
     "current_stt_model",
   ] as const);
@@ -336,6 +338,7 @@ function LiveCaptureConfigSyncReady({
   settingsValues: {
     ai_language: string;
     spoken_languages: string[];
+    spoken_language_auto: boolean;
     current_stt_provider: string | undefined;
     current_stt_model: string | undefined;
   };
@@ -363,9 +366,16 @@ function LiveCaptureConfigSyncReady({
         return;
       }
 
-      const languages = getLiveConfigLanguages(
-        settingsValues.ai_language,
-        settingsValues.spoken_languages,
+      const languages = spokenLanguageHints(
+        getLiveConfigLanguages(
+          settingsValues.ai_language,
+          settingsValues.spoken_languages,
+        ),
+        {
+          auto: settingsValues.spoken_language_auto,
+          provider: settingsValues.current_stt_provider,
+          model: settingsValues.current_stt_model,
+        },
       );
       const liveConfig = await getLiveTranscriptionConfig({
         provider: settingsValues.current_stt_provider,
