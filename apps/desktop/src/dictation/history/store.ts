@@ -292,7 +292,11 @@ export function purgeExpiredDictations(now = Date.now()): Promise<void> {
   });
 }
 
-/** Deletes the entries and their kept audio in one transaction. */
+/**
+ * Deletes the entries, then their kept audio. Audio that can't be deleted
+ * now is left for the next purge, which removes audio no entry refers to,
+ * so an entry never outlives its audio.
+ */
 export function deleteDictations(ids: string[]): Promise<void> {
   return enqueueDatabaseWrite(WRITES, async () => {
     if (ids.length === 0) return;
@@ -306,24 +310,31 @@ export function deleteDictations(ids: string[]): Promise<void> {
         ? [row.audio_path]
         : [],
     );
-    if (audio.length > 0) {
-      unwrap(await dictation.deleteHistoryAudio(audio));
-    }
     await executeTransaction([
       {
         sql: `DELETE FROM dictation_history WHERE id IN (${placeholders})`,
         params: ids,
       },
     ]);
+    if (audio.length === 0) return;
+    try {
+      unwrap(await dictation.deleteHistoryAudio(audio));
+    } catch (error) {
+      console.error("[dictation-history] audio was not deleted", error);
+    }
   });
 }
 
 export function clearDictations(): Promise<void> {
   return enqueueDatabaseWrite(WRITES, async () => {
-    unwrap(await dictation.pruneHistoryAudio([]));
     await executeTransaction([
       { sql: "DELETE FROM dictation_history", params: [] },
     ]);
+    try {
+      unwrap(await dictation.pruneHistoryAudio([]));
+    } catch (error) {
+      console.error("[dictation-history] audio was not deleted", error);
+    }
   });
 }
 

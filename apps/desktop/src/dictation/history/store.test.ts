@@ -231,16 +231,22 @@ describe("dictation history store", () => {
     ]);
   });
 
-  it("deletes the selected dictations together with their kept audio", async () => {
+  it("deletes the selected dictations, then their kept audio, even when the audio can't be deleted", async () => {
     mocks.settings = { dictation_history_keep_audio: true };
     for (const id of ["a", "b", "c"]) await recordDictation(dictation(id));
     mocks.settings = {};
     await recordDictation(dictation("text-only"));
+    mocks.deleteHistoryAudio.mockResolvedValueOnce({
+      status: "error",
+      error: "permission denied",
+    });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await deleteDictations(["a", "c", "text-only"]);
 
     expect(rows().map((row) => row.id)).toEqual(["b"]);
     expect(mocks.deleteHistoryAudio).toHaveBeenCalledWith(["a.wav", "c.wav"]);
+    quiet.mockRestore();
   });
 
   it("purges expired dictations and their audio, but expires nothing while history is off", async () => {
