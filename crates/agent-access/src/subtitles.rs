@@ -37,7 +37,7 @@ fn subtitle_time(ms: i64, separator: char) -> String {
 }
 
 /// The text with `-->` and line breaks removed, so it can't end or break its cue.
-fn cue_text(text: &str) -> String {
+pub fn cue_text(text: &str) -> String {
     text.replace("-->", "->")
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -220,7 +220,8 @@ pub fn render_subtitles(export: &MeetingExport, format: SubtitleFormat, speakers
     out
 }
 
-fn escape_vtt(text: &str) -> String {
+/// The text with the characters WebVTT reads as markup escaped.
+pub fn escape_vtt(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

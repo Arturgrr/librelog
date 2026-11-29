@@ -1,3 +1,4 @@
+use anlg_agent_access::{cue_text, escape_vtt};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
@@ -98,7 +99,7 @@ pub(crate) fn srt(segments: &[Segment]) -> String {
                 index + 1,
                 timestamp(segment.start_ms, ','),
                 timestamp(segment.end_ms, ','),
-                segment.text
+                cue_text(&segment.text)
             )
         })
         .collect()
@@ -111,7 +112,7 @@ pub(crate) fn vtt(segments: &[Segment]) -> String {
             "{} --> {}\n{}\n\n",
             timestamp(segment.start_ms, '.'),
             timestamp(segment.end_ms, '.'),
-            segment.text
+            escape_vtt(&cue_text(&segment.text))
         ));
     }
     out
@@ -238,5 +239,22 @@ mod tests {
             vtt(&lines).starts_with("WEBVTT\n\n00:00:00.000 --> 00:00:02.100\nHello there.\n\n")
         );
         assert_eq!(timestamp(3_723_004.0, ','), "01:02:03,004");
+    }
+
+    #[test]
+    fn cue_text_cannot_end_its_cue_or_read_as_vtt_markup() {
+        let lines = segments(&[
+            word(" <b>Tom", 0.0, 400.0),
+            word(" &", 400.0, 500.0),
+            word(" Jerry-->", 500.0, 900.0),
+        ]);
+        assert_eq!(
+            srt(&lines),
+            "1\n00:00:00,000 --> 00:00:00,900\n<b>Tom & Jerry->\n\n"
+        );
+        assert_eq!(
+            vtt(&lines),
+            "WEBVTT\n\n00:00:00.000 --> 00:00:00.900\n&lt;b&gt;Tom &amp; Jerry-&gt;\n\n"
+        );
     }
 }

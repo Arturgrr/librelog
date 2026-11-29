@@ -4,7 +4,7 @@ mod proposals;
 mod recording_import;
 pub use recording_import::*;
 mod subtitles;
-pub use subtitles::{SubtitleFormat, render_subtitles};
+pub use subtitles::{SubtitleFormat, cue_text, escape_vtt, render_subtitles};
 mod transcript_render;
 
 use schemars::JsonSchema;
