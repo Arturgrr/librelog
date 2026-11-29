@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 import { useCallback } from "react";
 
 import { useRegenerateTranscript } from "./actions";
+import { LiveTranscriptCopyActions } from "./live-copy-actions";
 import { TranscriptViewer } from "./renderer";
 import { BatchState } from "./screens/batch";
 import { TranscriptEmptyState } from "./screens/empty";
@@ -125,6 +126,9 @@ function TranscriptContent({
           onUploadAudio={uploadAudio}
           onUploadTranscript={uploadTranscript}
         />
+      )}
+      {screen.kind === "ready" && screen.currentActive && (
+        <LiveTranscriptCopyActions sessionId={sessionId} />
       )}
       {screen.kind === "ready" && (
         <TranscriptChapters

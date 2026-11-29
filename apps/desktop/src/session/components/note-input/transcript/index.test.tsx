@@ -74,6 +74,10 @@ vi.mock("./renderer", () => ({
   ),
 }));
 
+vi.mock("./live-copy-actions", () => ({
+  LiveTranscriptCopyActions: () => null,
+}));
+
 vi.mock("./screens/interrupted", () => ({
   LiveTranscriptInterruptedNotice: () => (
     <p data-testid="live-transcript-paused" />
