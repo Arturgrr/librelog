@@ -22,12 +22,18 @@ export type SttFilters = {
   where: "all" | SttProviderGroup;
   mode: SttMode | null;
   transcribesMyLanguages: boolean;
+  /** Only models already on this computer. */
+  downloadedOnly: boolean;
+  /** `recommended` keeps the catalog's order. */
+  sort: "recommended" | "name" | "size";
 };
 
 export const NO_STT_FILTERS: SttFilters = {
   where: "all",
   mode: null,
   transcribesMyLanguages: false,
+  downloadedOnly: false,
+  sort: "recommended",
 };
 
 export type SttEntry = {
@@ -63,8 +69,27 @@ export function hasActiveSttFilters(search: string, filters: SttFilters) {
     !!normalizeSearch(search) ||
     filters.where !== "all" ||
     filters.mode !== null ||
-    filters.transcribesMyLanguages
+    filters.transcribesMyLanguages ||
+    filters.downloadedOnly
   );
+}
+
+// Unknown sizes go last; equal ones by name.
+function compareModels(
+  sort: SttFilters["sort"],
+  a: SttModelEntry,
+  b: SttModelEntry,
+) {
+  const byName = displayModelLabel(a.id, a.displayName).localeCompare(
+    displayModelLabel(b.id, b.displayName),
+    undefined,
+    { numeric: true, sensitivity: "base" },
+  );
+  if (sort === "size") {
+    const size = (a.sizeBytes ?? Infinity) - (b.sizeBytes ?? Infinity);
+    if (size) return size;
+  }
+  return byName;
 }
 
 export function browseSttEntries(
@@ -87,6 +112,7 @@ export function browseSttEntries(
     }
 
     const providerMatches = providerMatchesSearch(entry.provider, query);
+    const isLocal = sttProviderGroup(entry.provider.id) === "local";
     const models = entry.models.filter(
       (model) =>
         (providerMatches ||
@@ -97,13 +123,18 @@ export function browseSttEntries(
           )) &&
         (!filters.mode || model.mode === filters.mode) &&
         (!filters.transcribesMyLanguages ||
-          languageSupport(entry.provider.id, model.id)?.supported !== false),
+          languageSupport(entry.provider.id, model.id)?.supported !== false) &&
+        (!filters.downloadedOnly || (isLocal && model.isDownloaded)),
     );
+    if (filters.sort !== "recommended") {
+      models.sort((a, b) => compareModels(filters.sort, a, b));
+    }
     const showsWithoutModels =
       providerMatches &&
       entry.models.length === 0 &&
       !filters.mode &&
-      !filters.transcribesMyLanguages;
+      !filters.transcribesMyLanguages &&
+      !filters.downloadedOnly;
 
     return models.length > 0 || showsWithoutModels
       ? [{ ...entry, models }]

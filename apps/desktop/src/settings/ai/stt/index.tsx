@@ -220,6 +220,41 @@ function SttPickerBody({ variant }: { variant: ModelPickerVariant }) {
                 <Trans>After recording</Trans>
               </FilterChip>
             </FilterGroup>
+            <FilterDivider />
+            <FilterChip
+              pressed={filters.downloadedOnly}
+              icon={
+                filters.downloadedOnly ? (
+                  <Check className="size-3" aria-hidden />
+                ) : undefined
+              }
+              onClick={() =>
+                setFilters((value) => ({
+                  ...value,
+                  downloadedOnly: !value.downloadedOnly,
+                }))
+              }
+            >
+              <Trans>Downloaded only</Trans>
+            </FilterChip>
+            <FilterDivider />
+            <FilterGroup label={t`Sort models by`}>
+              {(
+                [
+                  ["recommended", t`Recommended`],
+                  ["name", t`Name`],
+                  ["size", t`Size`],
+                ] as const
+              ).map(([sort, label]) => (
+                <FilterChip
+                  key={sort}
+                  pressed={filters.sort === sort}
+                  onClick={() => setFilters((value) => ({ ...value, sort }))}
+                >
+                  {label}
+                </FilterChip>
+              ))}
+            </FilterGroup>
             {languages.length > 0 ? (
               <>
                 <FilterDivider />
