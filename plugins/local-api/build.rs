@@ -13,6 +13,7 @@ const COMMANDS: &[&str] = &[
     "regenerate_transcription_api_token",
     "set_transcription_api_model",
     "complete_transcription_api_job",
+    "complete_dictation_control",
 ];
 
 fn main() {

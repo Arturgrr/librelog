@@ -34,7 +34,10 @@ export class NothingHeard extends Error {
   }
 }
 
-type Capture<Context> = {
+type Capture<Context, Request> = {
+  /** What asked for this capture beside its shortcut, such as the CLI. */
+  request: Request | undefined;
+  accepted: boolean;
   abort: AbortController;
   createdAt: string;
   /** What `start` resolved, once the microphone is open. */
@@ -61,8 +64,8 @@ type Job<Context> = {
  * inserted in the order it was made. Neither starting nor cancelling a
  * capture touches the jobs already accepted.
  */
-export class DictationController<Context> {
-  private capture: Capture<Context> | null = null;
+export class DictationController<Context, Request = never> {
+  private capture: Capture<Context, Request> | null = null;
   private jobs: Job<Context>[] = [];
   private queue: Promise<void> = Promise.resolve();
   private outcome: "completed" | "failed" | "cancelled" = "failed";
@@ -71,7 +74,10 @@ export class DictationController<Context> {
   constructor(
     private readonly dependencies: {
       /** Opens the microphone; resolves what its job carries to `onJobFinished`. */
-      start: (signal: AbortSignal) => Promise<Context>;
+      start: (
+        signal: AbortSignal,
+        request: Request | undefined,
+      ) => Promise<Context>;
       stop: () => Promise<Recording>;
       cancel: () => Promise<void>;
       transcribe: (
@@ -127,6 +133,8 @@ export class DictationController<Context> {
         failure: DictationFailure | null,
       ) => void;
       onTranscript: (text: string) => void;
+      /** A capture ended without a job: cancelled, or it failed to start. */
+      onCaptureDropped?: (request: Request | undefined) => void;
       onError: (error: unknown) => void;
       /**
        * While text may not be inserted, resolves once it may again, or once
@@ -136,12 +144,17 @@ export class DictationController<Context> {
     },
   ) {}
 
+  /** What the capture in progress was started for. */
+  get captureRequest() {
+    return this.capture?.request;
+  }
+
   /**
    * Starts a capture; the shortcut's mode has already decided this press
    * starts one. A capture released while its microphone was still opening
    * goes on instead, as a quick double tap asks.
    */
-  press({ raw = false }: { raw?: boolean } = {}) {
+  press({ raw = false, request }: { raw?: boolean; request?: Request } = {}) {
     if (this.capture) {
       if (!this.capture.opened) this.capture.released = false;
       return;
@@ -158,7 +171,9 @@ export class DictationController<Context> {
     const ended = new Promise<void>((resolve) => {
       end = resolve;
     });
-    const capture: Capture<Context> = {
+    const capture: Capture<Context, Request> = {
+      request,
+      accepted: false,
       abort: new AbortController(),
       createdAt: new Date().toISOString(),
       opened: null,
@@ -221,23 +236,28 @@ export class DictationController<Context> {
     );
   }
 
-  private endCapture(capture: Capture<Context>) {
+  private endCapture(capture: Capture<Context, Request>) {
     capture.end();
     if (this.capture !== capture) return;
     this.capture = null;
+    if (!capture.accepted)
+      this.dependencies.onCaptureDropped?.(capture.request);
     this.emit();
   }
 
-  private stopCapture(capture: Capture<Context>) {
+  private stopCapture(capture: Capture<Context, Request>) {
     if (this.capture !== capture || capture.abort.signal.aborted) return;
     if (capture.opened) this.accept(capture, capture.opened.context);
     else capture.released = true;
   }
 
-  private async start(capture: Capture<Context>) {
+  private async start(capture: Capture<Context, Request>) {
     let context: Context;
     try {
-      context = await this.dependencies.start(capture.abort.signal);
+      context = await this.dependencies.start(
+        capture.abort.signal,
+        capture.request,
+      );
     } catch (error) {
       // A rejected start never owns the recorder (chat may already be using it).
       if (!capture.abort.signal.aborted) {
@@ -259,7 +279,7 @@ export class DictationController<Context> {
     if (capture.released) this.accept(capture, context);
   }
 
-  private accept(capture: Capture<Context>, context: Context) {
+  private accept(capture: Capture<Context, Request>, context: Context) {
     const recording = this.dependencies.stop();
     recording.catch(() => {});
     const job: Job<Context> = {
@@ -271,6 +291,7 @@ export class DictationController<Context> {
       raw: capture.raw,
     };
     this.jobs.push(job);
+    capture.accepted = true;
     this.endCapture(capture);
     this.queue = this.queue.then(() => this.process(job));
   }

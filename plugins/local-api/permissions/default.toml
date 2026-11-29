@@ -15,4 +15,5 @@ permissions = [
   "allow-regenerate-transcription-api-token",
   "allow-set-transcription-api-model",
   "allow-complete-transcription-api-job",
+  "allow-complete-dictation-control",
 ]

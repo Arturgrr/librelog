@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 
+use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Multipart, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
@@ -14,11 +15,19 @@ use tokio::sync::Semaphore;
 use super::bridge::Backend;
 use super::format::{self, Transcript};
 use super::request::{self, Upload};
-use super::{API_VERSION, TranscriptionApiJob, TranscriptionApiJobOutcome, token};
+use super::{
+    API_VERSION, DictationControlAction, DictationControlOutcome, DictationControlRequest,
+    TranscriptionApiJob, TranscriptionApiJobOutcome, token,
+};
 
 pub(crate) const TRANSCRIPTIONS_PATH: &str = "/v1/audio/transcriptions";
 pub(crate) const MODELS_PATH: &str = "/v1/models";
 pub(crate) const HEALTH_PATH: &str = "/v1/health";
+pub(crate) const DICTATION_STATUS_PATH: &str = "/v1/dictation/status";
+pub(crate) const SETTINGS_CHANGED_PATH: &str = "/v1/settings/changed";
+
+/// The most settings one `settings/changed` request names.
+const MAX_CHANGED_SETTINGS: usize = 32;
 
 /// The multipart envelope around the file may add this much to the upload.
 const FORM_OVERHEAD_BYTES: usize = 64 * 1024;
@@ -80,6 +89,21 @@ impl ApiError {
             "timeout" => (StatusCode::GATEWAY_TIMEOUT, "timeout"),
             "unavailable" => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
             _ => (StatusCode::INTERNAL_SERVER_ERROR, "transcription_failed"),
+        };
+        Self::new(status, code, message)
+    }
+
+    /// A dictation command the app could not carry out.
+    fn from_control(code: &str, message: String) -> Self {
+        let (status, code) = match code {
+            "dictation_off" => (StatusCode::CONFLICT, "dictation_off"),
+            "not_ready" => (StatusCode::CONFLICT, "not_ready"),
+            "busy" => (StatusCode::CONFLICT, "busy"),
+            "cancelled" => (StatusCode::CONFLICT, "cancelled"),
+            "no_speech" => (StatusCode::UNPROCESSABLE_ENTITY, "no_speech"),
+            "timeout" => (StatusCode::GATEWAY_TIMEOUT, "timeout"),
+            "unavailable" => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
+            _ => (StatusCode::INTERNAL_SERVER_ERROR, "dictation_failed"),
         };
         Self::new(status, code, message)
     }
@@ -181,6 +205,32 @@ pub(crate) fn router(state: ApiState) -> Router {
         .route(HEALTH_PATH, get(health))
         .route(MODELS_PATH, get(models))
         .route(TRANSCRIPTIONS_PATH, post(transcribe))
+        .route(DICTATION_STATUS_PATH, get(dictation_status))
+        .route(
+            "/v1/dictation/start",
+            post(|state: State<ApiState>, body: Bytes| {
+                dictation(state, DictationControlAction::Start, body)
+            }),
+        )
+        .route(
+            "/v1/dictation/stop",
+            post(|state: State<ApiState>, body: Bytes| {
+                dictation(state, DictationControlAction::Stop, body)
+            }),
+        )
+        .route(
+            "/v1/dictation/toggle",
+            post(|state: State<ApiState>, body: Bytes| {
+                dictation(state, DictationControlAction::Toggle, body)
+            }),
+        )
+        .route(
+            "/v1/dictation/cancel",
+            post(|state: State<ApiState>, body: Bytes| {
+                dictation(state, DictationControlAction::Cancel, body)
+            }),
+        )
+        .route(SETTINGS_CHANGED_PATH, post(settings_changed))
         .fallback(|| async {
             ApiError::new(
                 StatusCode::NOT_FOUND,
@@ -411,6 +461,106 @@ async fn transcribe(
     }
 }
 
+#[derive(Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DictationBody {
+    #[serde(default)]
+    print: bool,
+}
+
+async fn dictation_status(
+    State(state): State<ApiState>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    control(&state, DictationControlAction::Status, false).await
+}
+
+async fn dictation(
+    State(state): State<ApiState>,
+    action: DictationControlAction,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let body: DictationBody = if body.iter().all(u8::is_ascii_whitespace) {
+        DictationBody::default()
+    } else {
+        serde_json::from_slice(&body)
+            .map_err(|_| ApiError::invalid(r#"Send no body, or {"print": true} to start."#, None))?
+    };
+    if body.print && action != DictationControlAction::Start {
+        return Err(ApiError::invalid(
+            "print only applies to starting a dictation.",
+            Some("print"),
+        ));
+    }
+    control(&state, action, body.print).await
+}
+
+async fn control(
+    state: &ApiState,
+    action: DictationControlAction,
+    print: bool,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let outcome = state
+        .backend
+        .control(DictationControlRequest {
+            id: uuid::Uuid::new_v4().to_string(),
+            action,
+            print,
+        })
+        .await;
+    match outcome {
+        DictationControlOutcome::Done { state, changed } => {
+            Ok(Json(json!({ "changed": changed, "dictation": state })))
+        }
+        DictationControlOutcome::Printed {
+            state,
+            text,
+            raw_text,
+        } => Ok(Json(json!({
+            "changed": true,
+            "dictation": state,
+            "text": text,
+            "raw_text": raw_text,
+        }))),
+        DictationControlOutcome::Failed { code, message } => {
+            Err(ApiError::from_control(&code, message))
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangedSettings {
+    keys: Vec<String>,
+}
+
+fn setting_key(key: &str) -> bool {
+    (1..=64).contains(&key.len())
+        && key
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+}
+
+/// Another process changed these settings in the database; the app reads
+/// them again, since it only notices its own writes.
+async fn settings_changed(
+    State(state): State<ApiState>,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let ChangedSettings { keys } = serde_json::from_slice(&body)
+        .map_err(|_| ApiError::invalid(r#"Send {"keys": ["setting_key"]}."#, Some("keys")))?;
+    if keys.is_empty()
+        || keys.len() > MAX_CHANGED_SETTINGS
+        || !keys.iter().all(|key| setting_key(key))
+    {
+        return Err(ApiError::invalid(
+            format!("Name 1 to {MAX_CHANGED_SETTINGS} settings by their keys."),
+            Some("keys"),
+        ));
+    }
+    state.backend.settings_changed(keys.clone());
+    Ok(Json(json!({ "keys": keys })))
+}
+
 /// The audio's length, checking on the way that it can be decoded at all;
 /// `None` when the container doesn't say.
 async fn audio_duration_ms(path: PathBuf) -> Result<Option<f64>, ApiError> {
@@ -437,7 +587,10 @@ mod tests {
     use std::time::Duration;
 
     use super::super::bridge::BoxFuture;
-    use super::super::{TranscriptionApiModel, TranscriptionApiProcessing, TranscriptionApiWord};
+    use super::super::{
+        DictationControlState, TranscriptionApiModel, TranscriptionApiProcessing,
+        TranscriptionApiWord,
+    };
     use super::*;
 
     const TOKEN: &str = "llt_test-token";
@@ -449,6 +602,18 @@ mod tests {
         jobs: Mutex<Vec<TranscriptionApiJob>>,
         delay: Duration,
         model: Option<TranscriptionApiModel>,
+        settings: Mutex<Vec<Vec<String>>>,
+    }
+
+    fn idle() -> DictationControlState {
+        DictationControlState {
+            enabled: true,
+            ready: true,
+            phase: "idle".into(),
+            capturing: false,
+            pending: 0,
+            error: None,
+        }
     }
 
     impl Backend for Arc<FakeBackend> {
@@ -489,6 +654,32 @@ mod tests {
         fn model(&self) -> Option<TranscriptionApiModel> {
             self.model.clone()
         }
+
+        /// Prints "Hello, world." for a printing start, finds nothing to
+        /// stop, and is always idle.
+        fn control(&self, request: DictationControlRequest) -> BoxFuture<DictationControlOutcome> {
+            Box::pin(async move {
+                match (request.action, request.print) {
+                    (DictationControlAction::Start, true) => DictationControlOutcome::Printed {
+                        state: idle(),
+                        text: "Hello, world.".into(),
+                        raw_text: "hello world".into(),
+                    },
+                    (DictationControlAction::Cancel, _) => DictationControlOutcome::Failed {
+                        code: "busy".into(),
+                        message: "Busy.".into(),
+                    },
+                    (action, _) => DictationControlOutcome::Done {
+                        state: idle(),
+                        changed: action == DictationControlAction::Start,
+                    },
+                }
+            })
+        }
+
+        fn settings_changed(&self, keys: Vec<String>) {
+            self.settings.lock().unwrap().push(keys);
+        }
     }
 
     struct Server {
@@ -500,6 +691,7 @@ mod tests {
     async fn serve(delay: Duration, max_upload_bytes: usize) -> Server {
         let fake = Arc::new(FakeBackend {
             jobs: Mutex::default(),
+            settings: Mutex::default(),
             delay,
             model: Some(TranscriptionApiModel {
                 id: "fake-model".into(),
@@ -768,5 +960,93 @@ mod tests {
         }
         statuses.sort();
         assert_eq!(statuses, [200, 200, 200, 200, 200, 429]);
+    }
+
+    #[tokio::test]
+    async fn dictation_commands_reach_the_app_and_settings_changes_are_announced() {
+        let server = serve(Duration::ZERO, 1024 * 1024).await;
+        let client = reqwest::Client::new();
+        let url = |path: &str| format!("{}{path}", server.url);
+
+        let status: serde_json::Value = client
+            .get(url(DICTATION_STATUS_PATH))
+            .bearer_auth(TOKEN)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(status["dictation"]["phase"], "idle");
+        assert_eq!(status["changed"], false);
+
+        let started: serde_json::Value = client
+            .post(url("/v1/dictation/start"))
+            .bearer_auth(TOKEN)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(started["changed"], true);
+        let printed: serde_json::Value = client
+            .post(url("/v1/dictation/start"))
+            .bearer_auth(TOKEN)
+            .body(r#"{"print": true}"#)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(printed["text"], "Hello, world.");
+        assert_eq!(printed["raw_text"], "hello world");
+
+        let stop_printing = client
+            .post(url("/v1/dictation/stop"))
+            .bearer_auth(TOKEN)
+            .body(r#"{"print": true}"#)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            error_code(stop_printing).await,
+            (400, "invalid_request".into())
+        );
+        let busy = client
+            .post(url("/v1/dictation/cancel"))
+            .bearer_auth(TOKEN)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(error_code(busy).await, (409, "busy".into()));
+        let unauthorized = client
+            .post(url("/v1/dictation/toggle"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(unauthorized.status(), 401);
+
+        let changed = client
+            .post(url(SETTINGS_CHANGED_PATH))
+            .bearer_auth(TOKEN)
+            .body(r#"{"keys": ["personalization_dictionary_terms"]}"#)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(changed.status(), 200);
+        let refused = client
+            .post(url(SETTINGS_CHANGED_PATH))
+            .bearer_auth(TOKEN)
+            .body(r#"{"keys": ["DROP TABLE"]}"#)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(error_code(refused).await, (400, "invalid_request".into()));
+        assert_eq!(
+            *server.fake.settings.lock().unwrap(),
+            [vec!["personalization_dictionary_terms".to_string()]]
+        );
     }
 }

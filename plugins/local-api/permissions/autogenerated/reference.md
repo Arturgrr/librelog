@@ -18,6 +18,7 @@ Default permissions for the plugin
 - `allow-regenerate-transcription-api-token`
 - `allow-set-transcription-api-model`
 - `allow-complete-transcription-api-job`
+- `allow-complete-dictation-control`
 
 ## Permission Table
 
@@ -27,6 +28,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`local-api:allow-complete-dictation-control`
+
+</td>
+<td>
+
+Enables the complete_dictation_control command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-complete-dictation-control`
+
+</td>
+<td>
+
+Denies the complete_dictation_control command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>

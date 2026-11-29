@@ -8,9 +8,11 @@ use tauri_specta::Event;
 
 pub use dispatch::{EVENT_MEETING_COMPLETED, EVENT_NOTE_ENHANCED, KNOWN_EVENTS};
 pub use transcription_api::{
-    API_VERSION as TRANSCRIPTION_API_VERSION, TranscriptionApiConfig, TranscriptionApiJob,
-    TranscriptionApiJobCancelled, TranscriptionApiJobOutcome, TranscriptionApiModel,
-    TranscriptionApiProcessing, TranscriptionApiStatus, TranscriptionApiWord,
+    API_VERSION as TRANSCRIPTION_API_VERSION, DictationControlAbandoned, DictationControlAction,
+    DictationControlOutcome, DictationControlRequest, DictationControlState,
+    TranscriptionApiConfig, TranscriptionApiJob, TranscriptionApiJobCancelled,
+    TranscriptionApiJobOutcome, TranscriptionApiModel, TranscriptionApiProcessing,
+    TranscriptionApiSettingsChanged, TranscriptionApiStatus, TranscriptionApiWord,
 };
 pub use types::*;
 
@@ -22,6 +24,9 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .events(tauri_specta::collect_events![
             TranscriptionApiJob,
             TranscriptionApiJobCancelled,
+            DictationControlRequest,
+            DictationControlAbandoned,
+            TranscriptionApiSettingsChanged,
         ])
         .commands(tauri_specta::collect_commands![
             commands::list_webhooks::<tauri::Wry>,
@@ -38,6 +43,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             transcription_api::commands::regenerate_transcription_api_token::<tauri::Wry>,
             transcription_api::commands::set_transcription_api_model,
             transcription_api::commands::complete_transcription_api_job,
+            transcription_api::commands::complete_dictation_control,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
@@ -56,6 +62,15 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                         transcription_api::bridge::BridgeEvent::Job(job) => job.emit(&handle),
                         transcription_api::bridge::BridgeEvent::Cancelled(cancelled) => {
                             cancelled.emit(&handle)
+                        }
+                        transcription_api::bridge::BridgeEvent::Control(request) => {
+                            request.emit(&handle)
+                        }
+                        transcription_api::bridge::BridgeEvent::ControlAbandoned(abandoned) => {
+                            abandoned.emit(&handle)
+                        }
+                        transcription_api::bridge::BridgeEvent::SettingsChanged(changed) => {
+                            changed.emit(&handle)
                         }
                     };
                     if let Err(error) = emitted {

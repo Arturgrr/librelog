@@ -379,4 +379,25 @@ describe("system dictation", () => {
     await settle(state);
     expect(state.insert).toHaveBeenCalledTimes(5);
   });
+
+  it("hands a capture's request to its start and reports it dropped when cancelled before a job", async () => {
+    const state = setup();
+    const onCaptureDropped = vi.fn();
+    const controller = new DictationController<string, string>({
+      ...state,
+      onCaptureDropped,
+    });
+    controller.press({ request: "print-1" });
+    await vi.waitFor(() => expect(status(state)?.phase).toBe("recording"));
+    expect(state.start.mock.lastCall?.[1]).toBe("print-1");
+    expect(controller.captureRequest).toBe("print-1");
+    await controller.cancelCapture();
+    expect(onCaptureDropped).toHaveBeenCalledWith("print-1");
+
+    controller.press({ request: "print-2" });
+    await vi.waitFor(() => expect(status(state)?.phase).toBe("recording"));
+    controller.release();
+    await settle(state);
+    expect(onCaptureDropped).not.toHaveBeenCalledWith("print-2");
+  });
 });

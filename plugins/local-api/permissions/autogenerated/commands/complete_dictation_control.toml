@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-complete-dictation-control"
+description = "Enables the complete_dictation_control command without any pre-configured scope."
+commands.allow = ["complete_dictation_control"]
+
+[[permission]]
+identifier = "deny-complete-dictation-control"
+description = "Denies the complete_dictation_control command without any pre-configured scope."
+commands.deny = ["complete_dictation_control"]

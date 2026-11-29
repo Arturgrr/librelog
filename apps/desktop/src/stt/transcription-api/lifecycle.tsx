@@ -9,6 +9,7 @@ import {
 import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
+import { answerDictationControl } from "./dictation-control";
 import { apiModel, runTranscriptionApiJob } from "./job";
 
 import { useDictationCleanupModel } from "~/ai/hooks/useLLMConnection";
@@ -19,7 +20,11 @@ import {
   useSpokenRules,
 } from "~/dictation/refine";
 import { useDictationStatus } from "~/dictation/state";
-import { useSettingsReady } from "~/settings/queries";
+import type { DictationPrint } from "~/dictation/state";
+import {
+  reloadSettingsWrittenElsewhere,
+  useSettingsReady,
+} from "~/settings/queries";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import { useRunBatch } from "~/stt/useRunBatch";
 import { useSTTConnection } from "~/stt/useSTTConnection";
@@ -87,7 +92,59 @@ function TranscriptionApiServer() {
     );
   });
 
-  return <TranscriptionApiJobs />;
+  return (
+    <>
+      <TranscriptionApiJobs />
+      <DictationControl />
+    </>
+  );
+}
+
+/**
+ * Answers the CLI's dictation commands and its notices of settings it
+ * changed in the database.
+ */
+function DictationControl() {
+  const enabled = useConfigValue("dictation_enabled");
+  const current = useRef(enabled);
+  current.current = enabled;
+
+  useMountEffect(() => {
+    const prints = new Map<string, DictationPrint>();
+    const requests = localApiEvents.dictationControlRequest.listen(
+      ({ payload }) => {
+        void answerDictationControl(payload, {
+          enabled: current.current,
+          status: useDictationStatus.getState,
+          prints,
+        })
+          .then((outcome) =>
+            localApi.completeDictationControl(payload.id, outcome),
+          )
+          .catch(console.error);
+      },
+    );
+    const abandoned = localApiEvents.dictationControlAbandoned.listen(
+      ({ payload }) => {
+        const print = prints.get(payload.id);
+        if (!print) return;
+        prints.delete(payload.id);
+        useDictationStatus.getState().control?.abandon(print);
+      },
+    );
+    const settings = localApiEvents.transcriptionApiSettingsChanged.listen(
+      ({ payload }) => {
+        void reloadSettingsWrittenElsewhere(payload.keys).catch(console.error);
+      },
+    );
+    return () => {
+      void requests.then((unlisten) => unlisten());
+      void abandoned.then((unlisten) => unlisten());
+      void settings.then((unlisten) => unlisten());
+    };
+  });
+
+  return null;
 }
 
 function TranscriptionApiJobs() {

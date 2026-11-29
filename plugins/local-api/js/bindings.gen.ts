@@ -120,6 +120,14 @@ async completeTranscriptionApiJob(id: string, outcome: TranscriptionApiJobOutcom
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+async completeDictationControl(id: string, outcome: DictationControlOutcome) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|complete_dictation_control", { id, outcome }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -127,11 +135,17 @@ async completeTranscriptionApiJob(id: string, outcome: TranscriptionApiJobOutcom
 
 
 export const events = __makeEvents__<{
+dictationControlAbandoned: DictationControlAbandoned,
+dictationControlRequest: DictationControlRequest,
 transcriptionApiJob: TranscriptionApiJob,
-transcriptionApiJobCancelled: TranscriptionApiJobCancelled
+transcriptionApiJobCancelled: TranscriptionApiJobCancelled,
+transcriptionApiSettingsChanged: TranscriptionApiSettingsChanged
 }>({
+dictationControlAbandoned: "plugin:local-api:dictation-control-abandoned",
+dictationControlRequest: "plugin:local-api:dictation-control-request",
 transcriptionApiJob: "plugin:local-api:transcription-api-job",
-transcriptionApiJobCancelled: "plugin:local-api:transcription-api-job-cancelled"
+transcriptionApiJobCancelled: "plugin:local-api:transcription-api-job-cancelled",
+transcriptionApiSettingsChanged: "plugin:local-api:transcription-api-settings-changed"
 })
 
 /** user-defined constants **/
@@ -141,6 +155,55 @@ transcriptionApiJobCancelled: "plugin:local-api:transcription-api-job-cancelled"
 /** user-defined types **/
 
 export type CreatedWebhook = ({ id: string; url: string; events: string[]; active: boolean; created_at: string; last_delivery_at: string | null; last_delivery_status: string }) & { secret: string }
+/**
+ * The caller of a printing dictation went away: the app stops waiting to
+ * answer it and cancels the recording if it is still in progress.
+ */
+export type DictationControlAbandoned = { id: string }
+/**
+ * What `librelog dictation` asks the running app's dictation to do.
+ */
+export type DictationControlAction = "status" | "start" | "stop" | "toggle" | "cancel"
+/**
+ * What the desktop app answers a dictation command with.
+ */
+export type DictationControlOutcome = 
+/**
+ * `changed` is false when the command left dictation as it was, such as
+ * a stop while nothing records.
+ */
+{ type: "done"; state: DictationControlState; changed: boolean } | 
+/**
+ * A printing dictation finished: its text, processed as it would have
+ * been typed, and the words as heard.
+ */
+{ type: "printed"; state: DictationControlState; text: string; rawText: string } | { type: "failed"; code: string; message: string }
+/**
+ * A dictation command the desktop app is asked to carry out, as the
+ * dictation shortcut would.
+ */
+export type DictationControlRequest = { id: string; action: DictationControlAction; 
+/**
+ * The dictation it starts answers with its text instead of typing it.
+ */
+print: boolean }
+export type DictationControlState = { 
+/**
+ * Dictation is turned on in Settings.
+ */
+enabled: boolean; 
+/**
+ * Its shortcuts are registered and it can start.
+ */
+ready: boolean; 
+/**
+ * `idle`, `starting`, `recording` or `transcribing`.
+ */
+phase: string; capturing: boolean; 
+/**
+ * Recorded dictations still being transcribed or typed.
+ */
+pending: number; error: string | null }
 export type MarkdownExportFile = { path: string; sha256: string }
 export type MarkdownExportOptions = { include_memo: boolean; include_summary: boolean; include_transcript: boolean; include_action_items: boolean; filename: string; include_id_suffix: boolean }
 /**
@@ -192,6 +255,11 @@ export type TranscriptionApiProcessing =
  * and deadline.
  */
 "cleanup"
+/**
+ * Settings another process (the CLI) changed in the database: the app reads
+ * them again.
+ */
+export type TranscriptionApiSettingsChanged = { keys: string[] }
 export type TranscriptionApiStatus = { running: boolean; url: string | null; 
 /**
  * Why the server could not start, such as a port another app uses.

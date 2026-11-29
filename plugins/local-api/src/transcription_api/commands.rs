@@ -1,8 +1,8 @@
 use tauri::Manager;
 
 use super::{
-    TranscriptionApi, TranscriptionApiConfig, TranscriptionApiJobOutcome, TranscriptionApiModel,
-    TranscriptionApiStatus, token,
+    DictationControlOutcome, TranscriptionApi, TranscriptionApiConfig, TranscriptionApiJobOutcome,
+    TranscriptionApiModel, TranscriptionApiStatus, token,
 };
 
 /// The folder that holds the app's database, which the CLI already knows how
@@ -77,4 +77,14 @@ pub async fn complete_transcription_api_job(
     outcome: TranscriptionApiJobOutcome,
 ) -> Result<bool, String> {
     Ok(api.bridge.complete(&id, outcome))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn complete_dictation_control(
+    api: tauri::State<'_, TranscriptionApi>,
+    id: String,
+    outcome: DictationControlOutcome,
+) -> Result<bool, String> {
+    Ok(api.bridge.complete_control(&id, outcome))
 }

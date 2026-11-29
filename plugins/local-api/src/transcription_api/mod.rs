@@ -114,3 +114,79 @@ pub struct TranscriptionApiModel {
     pub provider: String,
     pub ready: bool,
 }
+
+/// What `librelog dictation` asks the running app's dictation to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum DictationControlAction {
+    Status,
+    Start,
+    Stop,
+    Toggle,
+    Cancel,
+}
+
+/// A dictation command the desktop app is asked to carry out, as the
+/// dictation shortcut would.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationControlRequest {
+    pub id: String,
+    pub action: DictationControlAction,
+    /// The dictation it starts answers with its text instead of typing it.
+    pub print: bool,
+}
+
+/// The caller of a printing dictation went away: the app stops waiting to
+/// answer it and cancels the recording if it is still in progress.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationControlAbandoned {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationControlState {
+    /// Dictation is turned on in Settings.
+    pub enabled: bool,
+    /// Its shortcuts are registered and it can start.
+    pub ready: bool,
+    /// `idle`, `starting`, `recording` or `transcribing`.
+    pub phase: String,
+    pub capturing: bool,
+    /// Recorded dictations still being transcribed or typed.
+    pub pending: u32,
+    pub error: Option<String>,
+}
+
+/// What the desktop app answers a dictation command with.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum DictationControlOutcome {
+    /// `changed` is false when the command left dictation as it was, such as
+    /// a stop while nothing records.
+    #[serde(rename_all = "camelCase")]
+    Done {
+        state: DictationControlState,
+        changed: bool,
+    },
+    /// A printing dictation finished: its text, processed as it would have
+    /// been typed, and the words as heard.
+    #[serde(rename_all = "camelCase")]
+    Printed {
+        state: DictationControlState,
+        text: String,
+        raw_text: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Failed { code: String, message: String },
+}
+
+/// Settings another process (the CLI) changed in the database: the app reads
+/// them again.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct TranscriptionApiSettingsChanged {
+    pub keys: Vec<String>,
+}

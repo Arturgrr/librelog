@@ -295,6 +295,18 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the complete_dictation_control command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-complete-dictation-control",
+          "markdownDescription": "Enables the complete_dictation_control command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the complete_dictation_control command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-complete-dictation-control",
+          "markdownDescription": "Denies the complete_dictation_control command without any pre-configured scope."
+        },
+        {
           "description": "Enables the complete_transcription_api_job command without any pre-configured scope.",
           "type": "string",
           "const": "allow-complete-transcription-api-job",
@@ -463,10 +475,10 @@
           "markdownDescription": "Denies the transcription_api_token command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-webhooks`\n- `allow-create-webhook`\n- `allow-delete-webhook`\n- `allow-set-webhook-active`\n- `allow-test-webhook`\n- `allow-dispatch-event`\n- `allow-export-meeting-markdown`\n- `allow-start-transcription-api`\n- `allow-stop-transcription-api`\n- `allow-transcription-api-status`\n- `allow-transcription-api-token`\n- `allow-regenerate-transcription-api-token`\n- `allow-set-transcription-api-model`\n- `allow-complete-transcription-api-job`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-webhooks`\n- `allow-create-webhook`\n- `allow-delete-webhook`\n- `allow-set-webhook-active`\n- `allow-test-webhook`\n- `allow-dispatch-event`\n- `allow-export-meeting-markdown`\n- `allow-start-transcription-api`\n- `allow-stop-transcription-api`\n- `allow-transcription-api-status`\n- `allow-transcription-api-token`\n- `allow-regenerate-transcription-api-token`\n- `allow-set-transcription-api-model`\n- `allow-complete-transcription-api-job`\n- `allow-complete-dictation-control`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-webhooks`\n- `allow-create-webhook`\n- `allow-delete-webhook`\n- `allow-set-webhook-active`\n- `allow-test-webhook`\n- `allow-dispatch-event`\n- `allow-export-meeting-markdown`\n- `allow-start-transcription-api`\n- `allow-stop-transcription-api`\n- `allow-transcription-api-status`\n- `allow-transcription-api-token`\n- `allow-regenerate-transcription-api-token`\n- `allow-set-transcription-api-model`\n- `allow-complete-transcription-api-job`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-webhooks`\n- `allow-create-webhook`\n- `allow-delete-webhook`\n- `allow-set-webhook-active`\n- `allow-test-webhook`\n- `allow-dispatch-event`\n- `allow-export-meeting-markdown`\n- `allow-start-transcription-api`\n- `allow-stop-transcription-api`\n- `allow-transcription-api-status`\n- `allow-transcription-api-token`\n- `allow-regenerate-transcription-api-token`\n- `allow-set-transcription-api-model`\n- `allow-complete-transcription-api-job`\n- `allow-complete-dictation-control`"
         }
       ]
     }

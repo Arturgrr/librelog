@@ -7,41 +7,59 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 
 use super::{
-    TranscriptionApiJob, TranscriptionApiJobCancelled, TranscriptionApiJobOutcome,
-    TranscriptionApiModel,
+    DictationControlAbandoned, DictationControlAction, DictationControlOutcome,
+    DictationControlRequest, TranscriptionApiJob, TranscriptionApiJobCancelled,
+    TranscriptionApiJobOutcome, TranscriptionApiModel, TranscriptionApiSettingsChanged,
 };
 
 /// A job longer than this is given up on: the caller gets 504 and the app is
-/// told to stop it.
+/// told to stop it. A printing dictation waits as long, since it records
+/// until it is stopped.
 #[cfg(not(test))]
 const JOB_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 #[cfg(test)]
 const JOB_TIMEOUT: Duration = Duration::from_millis(300);
+/// How long any other dictation command waits for the app, which answers at
+/// once while it listens for commands.
+#[cfg(not(test))]
+const CONTROL_TIMEOUT: Duration = Duration::from_secs(10);
+#[cfg(test)]
+const CONTROL_TIMEOUT: Duration = Duration::from_millis(300);
 
 pub(crate) type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
-/// What the server transcribes with: the desktop app through [`Bridge`], or a
-/// fake in tests.
+/// What the server transcribes and controls dictation with: the desktop app
+/// through [`Bridge`], or a fake in tests.
 pub(crate) trait Backend: Send + Sync + 'static {
     fn transcribe(&self, job: TranscriptionApiJob) -> BoxFuture<TranscriptionApiJobOutcome>;
 
     fn model(&self) -> Option<TranscriptionApiModel>;
+
+    fn control(&self, request: DictationControlRequest) -> BoxFuture<DictationControlOutcome>;
+
+    fn settings_changed(&self, keys: Vec<String>);
 }
 
 pub(crate) enum BridgeEvent {
     Job(TranscriptionApiJob),
     Cancelled(TranscriptionApiJobCancelled),
+    Control(DictationControlRequest),
+    ControlAbandoned(DictationControlAbandoned),
+    SettingsChanged(TranscriptionApiSettingsChanged),
 }
 
 type Emit = Arc<dyn Fn(BridgeEvent) + Send + Sync>;
+type Waiters<T> = Arc<Mutex<HashMap<String, oneshot::Sender<T>>>>;
 
-/// Hands jobs to the desktop app as events and waits for the answer it sends
-/// back with `complete_transcription_api_job`. The app reports its model with
+/// Hands jobs and dictation commands to the desktop app as events and waits
+/// for the answer it sends back with `complete_transcription_api_job` or
+/// `complete_dictation_control`. The app reports its model with
 /// `set_transcription_api_model` once it listens for jobs.
 #[derive(Clone)]
 pub(crate) struct Bridge {
     emit: Emit,
-    pending: Arc<Mutex<HashMap<String, oneshot::Sender<TranscriptionApiJobOutcome>>>>,
+    pending: Waiters<TranscriptionApiJobOutcome>,
+    controls: Waiters<DictationControlOutcome>,
     model: Arc<Mutex<Option<TranscriptionApiModel>>>,
 }
 
@@ -50,6 +68,7 @@ impl Bridge {
         Self {
             emit: Arc::new(emit),
             pending: Arc::default(),
+            controls: Arc::default(),
             model: Arc::default(),
         }
     }
@@ -63,35 +82,71 @@ impl Bridge {
 
     /// Whether a job was waiting for this answer.
     pub(crate) fn complete(&self, id: &str, outcome: TranscriptionApiJobOutcome) -> bool {
-        let sender = self
-            .pending
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .remove(id);
-        sender.is_some_and(|sender| sender.send(outcome).is_ok())
+        answer(&self.pending, id, outcome)
+    }
+
+    /// Whether a dictation command was waiting for this answer.
+    pub(crate) fn complete_control(&self, id: &str, outcome: DictationControlOutcome) -> bool {
+        answer(&self.controls, id, outcome)
     }
 }
 
-/// Tells the app to stop a job nobody waits for any more.
-struct Pending {
-    bridge: Bridge,
-    id: String,
-    answered: bool,
+fn answer<T>(waiters: &Waiters<T>, id: &str, outcome: T) -> bool {
+    let sender = waiters
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remove(id);
+    sender.is_some_and(|sender| sender.send(outcome).is_ok())
 }
 
-impl Drop for Pending {
+/// Tells the app to stop what nobody waits for any more.
+struct Pending<T> {
+    waiters: Waiters<T>,
+    id: String,
+    abandon: Option<Box<dyn FnOnce() + Send>>,
+}
+
+impl<T> Drop for Pending<T> {
     fn drop(&mut self) {
-        if self.answered {
+        let Some(abandon) = self.abandon.take() else {
             return;
-        }
-        self.bridge
-            .pending
+        };
+        self.waiters
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(&self.id);
-        (self.bridge.emit)(BridgeEvent::Cancelled(TranscriptionApiJobCancelled {
-            id: self.id.clone(),
-        }));
+        abandon();
+    }
+}
+
+/// Sends the request with `emit` and waits for its answer. `abandon` runs
+/// when the wait ends without one, the caller having gone away included.
+async fn wait_for<T>(
+    waiters: &Waiters<T>,
+    id: String,
+    timeout: Duration,
+    emit: impl FnOnce(),
+    abandon: impl FnOnce() + Send + 'static,
+    unanswered: impl FnOnce(&'static str) -> T,
+) -> T {
+    let (sender, receiver) = oneshot::channel();
+    waiters
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(id.clone(), sender);
+    let mut pending = Pending {
+        waiters: Arc::clone(waiters),
+        id,
+        abandon: Some(Box::new(abandon)),
+    };
+    emit();
+    match tokio::time::timeout(timeout, receiver).await {
+        Ok(Ok(outcome)) => {
+            pending.abandon = None;
+            outcome
+        }
+        Ok(Err(_)) => unanswered("unavailable"),
+        Err(_) => unanswered("timeout"),
     }
 }
 
@@ -99,32 +154,24 @@ impl Backend for Bridge {
     fn transcribe(&self, job: TranscriptionApiJob) -> BoxFuture<TranscriptionApiJobOutcome> {
         let bridge = self.clone();
         Box::pin(async move {
-            let (sender, receiver) = oneshot::channel();
-            bridge
-                .pending
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .insert(job.id.clone(), sender);
-            let mut pending = Pending {
-                bridge: bridge.clone(),
-                id: job.id.clone(),
-                answered: false,
-            };
-            (bridge.emit)(BridgeEvent::Job(job));
-            match tokio::time::timeout(JOB_TIMEOUT, receiver).await {
-                Ok(Ok(outcome)) => {
-                    pending.answered = true;
-                    outcome
-                }
-                Ok(Err(_)) => TranscriptionApiJobOutcome::Failed {
-                    code: "unavailable".into(),
-                    message: "Librelog stopped the transcription.".into(),
+            let id = job.id.clone();
+            let emit = Arc::clone(&bridge.emit);
+            wait_for(
+                &bridge.pending,
+                job.id.clone(),
+                JOB_TIMEOUT,
+                || (bridge.emit)(BridgeEvent::Job(job)),
+                move || emit(BridgeEvent::Cancelled(TranscriptionApiJobCancelled { id })),
+                |code| TranscriptionApiJobOutcome::Failed {
+                    code: code.into(),
+                    message: if code == "timeout" {
+                        "The transcription took too long.".into()
+                    } else {
+                        "Librelog stopped the transcription.".into()
+                    },
                 },
-                Err(_) => TranscriptionApiJobOutcome::Failed {
-                    code: "timeout".into(),
-                    message: "The transcription took too long.".into(),
-                },
-            }
+            )
+            .await
         })
     }
 
@@ -133,6 +180,45 @@ impl Backend for Bridge {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
+    }
+
+    fn control(&self, request: DictationControlRequest) -> BoxFuture<DictationControlOutcome> {
+        let bridge = self.clone();
+        Box::pin(async move {
+            let id = request.id.clone();
+            let emit = Arc::clone(&bridge.emit);
+            let printing = request.print && request.action == DictationControlAction::Start;
+            wait_for(
+                &bridge.controls,
+                request.id.clone(),
+                if printing {
+                    JOB_TIMEOUT
+                } else {
+                    CONTROL_TIMEOUT
+                },
+                || (bridge.emit)(BridgeEvent::Control(request)),
+                move || {
+                    emit(BridgeEvent::ControlAbandoned(DictationControlAbandoned {
+                        id,
+                    }))
+                },
+                |code| DictationControlOutcome::Failed {
+                    code: code.into(),
+                    message: if code == "timeout" && printing {
+                        "The dictation took too long.".into()
+                    } else {
+                        "Librelog's dictation did not answer. Check that dictation is on.".into()
+                    },
+                },
+            )
+            .await
+        })
+    }
+
+    fn settings_changed(&self, keys: Vec<String>) {
+        (self.emit)(BridgeEvent::SettingsChanged(
+            TranscriptionApiSettingsChanged { keys },
+        ));
     }
 }
 
@@ -147,6 +233,13 @@ mod tests {
             seen.lock().unwrap().push(match event {
                 BridgeEvent::Job(job) => format!("job:{}", job.id),
                 BridgeEvent::Cancelled(cancelled) => format!("cancelled:{}", cancelled.id),
+                BridgeEvent::Control(request) => format!("control:{}", request.id),
+                BridgeEvent::ControlAbandoned(abandoned) => {
+                    format!("abandoned:{}", abandoned.id)
+                }
+                BridgeEvent::SettingsChanged(changed) => {
+                    format!("settings:{}", changed.keys.join(","))
+                }
             });
         });
         (bridge, events)
@@ -187,5 +280,27 @@ mod tests {
             matches!(timed_out, TranscriptionApiJobOutcome::Failed { code, .. } if code == "timeout")
         );
         assert_eq!(events.lock().unwrap().last().unwrap(), "cancelled:c");
+    }
+
+    #[tokio::test]
+    async fn a_printing_dictation_whose_caller_leaves_is_abandoned() {
+        let (bridge, events) = recording_bridge();
+        let request = DictationControlRequest {
+            id: "p".into(),
+            action: DictationControlAction::Start,
+            print: true,
+        };
+        let waiting = tokio::spawn(bridge.control(request));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        waiting.abort();
+        let _ = waiting.await;
+        assert_eq!(*events.lock().unwrap(), ["control:p", "abandoned:p"]);
+        assert!(!bridge.complete_control(
+            "p",
+            DictationControlOutcome::Failed {
+                code: "x".into(),
+                message: "y".into(),
+            }
+        ));
     }
 }

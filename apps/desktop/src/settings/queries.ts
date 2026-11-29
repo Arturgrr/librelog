@@ -230,6 +230,28 @@ export function setSettingValues(values: SettingValues): Promise<void> {
   );
 }
 
+/**
+ * Live queries only notice this app's own writes: rewriting settings another
+ * process (the CLI) changed, as they now are, makes them read the change.
+ */
+export function reloadSettingsWrittenElsewhere(keys: string[]): Promise<void> {
+  const known = keys.filter((key) => key in SETTING_DEFINITIONS);
+  if (known.length === 0) return Promise.resolve();
+  const ids = known.map(() => "?").join(", ");
+  return enqueueDatabaseWrite("app-settings", async () => {
+    await executeTransaction([
+      {
+        sql: `UPDATE app_settings SET value_json = value_json WHERE id IN (${ids})`,
+        params: known,
+      },
+      {
+        sql: `UPDATE synced_preferences SET value_json = value_json WHERE id IN (${ids})`,
+        params: known,
+      },
+    ]);
+  });
+}
+
 export function setDownloadedSttSelection(selection: {
   provider: string;
   model: LocalModel;
