@@ -21,7 +21,10 @@ import {
 import { useAnnotateShortcuts } from "~/annotate/system";
 import { useCaptureShortcuts } from "~/capture/system";
 import { useDictationPresetShortcut } from "~/dictation/presets";
-import { isHandsFree } from "~/dictation/shortcut-modes";
+import {
+  isHandsFree,
+  useTakenDictationShortcuts,
+} from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
@@ -111,32 +114,33 @@ function ShortcutSettingRow({
 }
 
 /**
- * The key that cancels a dictation recording hands-free. It is taken from
- * other apps only while one records, so a stray press of it elsewhere, or
- * while holding a shortcut, does nothing to a dictation.
+ * The key that cancels the dictation recording, held or hands-free. It is
+ * taken from other apps only while one records, so a stray press of it
+ * elsewhere does nothing to a dictation.
  */
-export function DictationCancelShortcut({
-  entries,
-}: {
-  entries: DictationShortcut[];
-}) {
+export function DictationCancelShortcut() {
   const { t } = useLingui();
   const cancel = useConfigValue("dictation_cancel_shortcut");
-  // Hold never records hands-free; Hold or double-tap does once locked.
-  if (entries.every((entry) => entry.mode === "hold")) return null;
+  const dictation = useTakenDictationShortcuts();
+  const typedText = useConfigValue("dictation_typed_text_shortcut");
+  const pasteLastEnabled = useConfigValue("dictation_paste_last_enabled");
+  const pasteLast = useConfigValue("dictation_paste_last_shortcut");
+  const annotate = useAnnotateShortcuts();
+  const capture = useCaptureShortcuts();
+  const preset = useDictationPresetShortcut();
   return (
     <ShortcutSettingRow
       title={<Trans>Cancel shortcut</Trans>}
       description={
         platform() === "linux" ? (
           <Trans>
-            Cancels a dictation recording hands-free, and only then. On Wayland,
-            use Control + Alt + period instead.
+            Cancels the dictation recording, and only while one records. On
+            Wayland, use Control + Alt + period instead.
           </Trans>
         ) : (
           <Trans>
-            Cancels a dictation recording hands-free, and only then. A dictation
-            longer than 10 seconds asks for a second press.
+            Cancels the dictation recording, and only while one records. A
+            dictation longer than 10 seconds asks for a second press.
           </Trans>
         )
       }
@@ -144,10 +148,13 @@ export function DictationCancelShortcut({
       emptyLabel={<Trans>Escape</Trans>}
       captureLabel={t`New cancel shortcut`}
       validate={async (value) => {
-        const result = await shortcutCommands.validateCancel(
-          value,
-          entries.map((entry) => entry.shortcut),
-        );
+        const result = await shortcutCommands.validateCancel(value, dictation, [
+          ...(pasteLastEnabled ? [pasteLast] : []),
+          ...annotate,
+          ...capture,
+          ...(preset ? [preset] : []),
+          ...(typedText ? [typedText] : []),
+        ]);
         return result.status === "error"
           ? localizeExternalMessage(result.error)
           : null;

@@ -34,7 +34,10 @@ import {
   parseDictationPresets,
   presetLabel,
 } from "~/dictation/presets";
-import { useTakenDictationShortcuts } from "~/dictation/shortcut-modes";
+import {
+  useGivingWayShortcuts,
+  useTakenDictationShortcuts,
+} from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { providerDisplayName } from "~/settings/ai/shared/provider-labels";
 import { useSttCatalog } from "~/settings/ai/stt/catalog";
@@ -267,6 +270,7 @@ function PresetShortcutSetting() {
   const pasteLast = useConfigValue("dictation_paste_last_shortcut");
   const annotate = useAnnotateShortcuts();
   const capture = useCaptureShortcuts();
+  const givingWay = useGivingWayShortcuts();
   const registrationError = useDictationPresetStatus((state) => state.error);
   const recorder = useShortcutRecorder<"preset">({
     validate: async (value) => {
@@ -275,6 +279,7 @@ function PresetShortcutSetting() {
         ...(pasteLastEnabled ? [pasteLast] : []),
         ...annotate,
         ...capture,
+        ...givingWay,
       ];
       const result = await shortcutCommands.validateDictationPreset(
         value,

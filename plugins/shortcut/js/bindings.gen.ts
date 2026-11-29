@@ -86,11 +86,14 @@ export const commands = {
     }
   },
   /**
-   * Checks a cancel shortcut, which none of the `dictation` shortcuts may be.
+   * Checks a cancel shortcut, which none of the `dictation` shortcuts (Dictate
+   * without processing included) may be, nor any of the `others`, the rest of
+   * Librelog's: taken only while dictating, it would fail to register then.
    */
   async validateCancel(
     shortcut: string,
     dictation: string[],
+    others: string[],
   ): Promise<Result<null, string>> {
     try {
       return {
@@ -98,6 +101,7 @@ export const commands = {
         data: await TAURI_INVOKE("plugin:shortcut|validate_cancel", {
           shortcut,
           dictation,
+          others,
         }),
       };
     } catch (e) {
@@ -149,8 +153,9 @@ export const commands = {
   },
   /**
    * Checks a paste-last shortcut: a key with modifiers that none of the
-   * `dictation` shortcuts, Annotate's (`annotate`), Capture's (`capture`) or
-   * the dictation preset one (`preset`) uses.
+   * `dictation` shortcuts, Annotate's (`annotate`), Capture's (`capture`), the
+   * dictation preset one (`preset`) or the `others` (the typed-text and
+   * cancel ones) uses.
    */
   async validatePasteLast(
     shortcut: string,
@@ -158,6 +163,7 @@ export const commands = {
     annotate: string[],
     capture: string[],
     preset: string | null,
+    others: string[],
   ): Promise<Result<null, string>> {
     try {
       return {
@@ -168,6 +174,7 @@ export const commands = {
           annotate,
           capture,
           preset,
+          others,
         }),
       };
     } catch (e) {

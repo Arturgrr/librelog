@@ -92,7 +92,7 @@ export function SettingsDictation() {
           <ShortcutModeExplainer />
         </div>
         <DictationRawShortcut entries={entries} />
-        <DictationCancelShortcut entries={entries} />
+        <DictationCancelShortcut />
         <DesktopShortcutsNote shortcuts={shortcuts} failure />
         <DictationMicrophoneSettings />
         <SettingSwitchRow
@@ -172,17 +172,17 @@ export function SettingsDictation() {
             <Trans>
               On Wayland, your desktop asks you to approve each new shortcut and
               may let you choose other keys; Librelog shows the keys it uses.
-              Use Control + Alt + period to cancel a hands-free dictation. On
-              X11, press the cancel shortcut. Where a field doesn't take text
-              through accessibility, Librelog pastes it through the clipboard;
-              on Wayland your desktop asks once to allow Librelog to control the
+              Use Control + Alt + period to cancel a dictation. On X11, press
+              the cancel shortcut. Where a field doesn't take text through
+              accessibility, Librelog pastes it through the clipboard; on
+              Wayland your desktop asks once to allow Librelog to control the
               keyboard for that.
             </Trans>
           ) : (
             <Trans>
-              The cancel shortcut cancels only the dictation you're recording
-              hands-free; earlier ones still finish. Let go of a held shortcut
-              to finish, or use the indicator to cancel.
+              The cancel shortcut cancels only the dictation you're recording;
+              earlier ones still finish. Let go of a held shortcut to finish, or
+              use the indicator to cancel.
             </Trans>
           )}
         </p>

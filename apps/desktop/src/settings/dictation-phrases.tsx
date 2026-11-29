@@ -211,6 +211,7 @@ export function DictationTypedTextSettings() {
   const annotate = useAnnotateShortcuts();
   const capture = useCaptureShortcuts();
   const preset = useDictationPresetShortcut();
+  const cancel = useConfigValue("dictation_cancel_shortcut");
   const registrationError = useTypedTextStatus((state) => state.error);
   const recorder = useShortcutRecorder<"typed-text">({
     validate: async (value) => {
@@ -220,6 +221,7 @@ export function DictationTypedTextSettings() {
         ...annotate,
         ...capture,
         ...(preset ? [preset] : []),
+        ...(cancel ? [cancel] : []),
       ]);
       return result.status === "error"
         ? localizeExternalMessage(result.error)

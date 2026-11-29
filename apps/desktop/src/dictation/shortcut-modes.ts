@@ -59,6 +59,17 @@ export function useTakenDictationShortcuts() {
 }
 
 /**
+ * Shortcuts that hold their keys only some of the time: typed text gives its
+ * key up to any shortcut registered later, and cancel is taken only while a
+ * dictation records. Settings keeps the others off their keys.
+ */
+export function useGivingWayShortcuts() {
+  const typedText = useConfigValue("dictation_typed_text_shortcut");
+  const cancel = useConfigValue("dictation_cancel_shortcut");
+  return [typedText, cancel].filter(Boolean);
+}
+
+/**
  * Saves the shortcuts with their modes. Builds before modes read only the
  * first shortcut and the Hands-free switch, which is kept to what the first
  * shortcut's mode is closest to there: on for Tap and Double tap.

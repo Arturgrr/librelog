@@ -570,7 +570,7 @@ impl Keys {
         if self.capture.iter().any(|(_, held)| *held == key) {
             return Err(TAKEN_BY_CAPTURE.into());
         }
-        if self.typed_text == Some(key) {
+        if self.typed_text == Some(key) || self.cancel == Some(key) {
             return Err(TAKEN.into());
         }
         let previous = self.preset;
@@ -624,6 +624,10 @@ impl Keys {
         }
         if self.preset == Some(key) {
             return Err(TAKEN_BY_PRESET.into());
+        }
+        // Taken only while dictating, it would fail to register then.
+        if self.cancel == Some(key) {
+            return Err(TAKEN.into());
         }
         let previous = self.typed_text.take();
         if let Some(current) = previous {
@@ -1316,8 +1320,9 @@ pub fn validate(
 }
 
 /// Checks a paste-last shortcut: a key with modifiers that none of the
-/// `dictation` shortcuts, Annotate's (`annotate`), Capture's (`capture`) or
-/// the dictation preset one (`preset`) uses.
+/// `dictation` shortcuts, Annotate's (`annotate`), Capture's (`capture`), the
+/// dictation preset one (`preset`) or the `others` (the typed-text and
+/// cancel ones) uses.
 #[tauri::command]
 #[specta::specta]
 pub fn validate_paste_last(
@@ -1327,6 +1332,7 @@ pub fn validate_paste_last(
     annotate: Vec<String>,
     capture: Vec<String>,
     preset: Option<String>,
+    others: Vec<String>,
 ) -> Result<(), String> {
     validate_paste_last_shortcut(
         &shortcut,
@@ -1335,7 +1341,11 @@ pub fn validate_paste_last(
         &capture,
         app.try_state::<GlobalShortcut>().is_some(),
     )?;
-    not_the_preset(&shortcut, preset.as_deref())
+    not_the_preset(&shortcut, preset.as_deref())?;
+    match parse_shortcut(&shortcut) {
+        Ok(key) if uses(&others, key) => Err(TAKEN.into()),
+        _ => Ok(()),
+    }
 }
 
 /// The preset shortcut gives way to the others as they register, so Settings
@@ -1595,13 +1605,22 @@ fn cancel_key(shortcut: &str) -> Result<Shortcut, String> {
     Ok(key)
 }
 
-/// Checks a cancel shortcut, which none of the `dictation` shortcuts may be.
+/// Checks a cancel shortcut, which none of the `dictation` shortcuts (Dictate
+/// without processing included) may be, nor any of the `others`, the rest of
+/// Librelog's: taken only while dictating, it would fail to register then.
 #[tauri::command]
 #[specta::specta]
-pub fn validate_cancel(shortcut: String, dictation: Vec<String>) -> Result<(), String> {
+pub fn validate_cancel(
+    shortcut: String,
+    dictation: Vec<String>,
+    others: Vec<String>,
+) -> Result<(), String> {
     let key = cancel_key(&shortcut)?;
     if uses(&dictation, key) {
         return Err(TAKEN_BY_DICTATION.into());
+    }
+    if uses(&others, key) {
+        return Err(TAKEN.into());
     }
     Ok(())
 }
@@ -1667,15 +1686,29 @@ mod validation_tests {
     fn a_cancel_shortcut_is_escape_a_function_key_or_a_chord_and_never_a_dictation_one() {
         for shortcut in ["Escape", "F8", "Control+Period", "Alt+KeyQ"] {
             assert_eq!(
-                validate_cancel(shortcut.into(), vec![]),
+                validate_cancel(shortcut.into(), vec![], vec![]),
                 Ok(()),
                 "{shortcut}"
             );
         }
-        assert!(validate_cancel("KeyQ".into(), vec![]).is_err());
+        assert!(validate_cancel("KeyQ".into(), vec![], vec![]).is_err());
         assert_eq!(
-            validate_cancel("Alt+Control+Space".into(), vec!["Control+Alt+Space".into()]),
+            validate_cancel(
+                "Alt+Control+Space".into(),
+                vec!["Control+Alt+Space".into()],
+                vec![]
+            ),
             Err(TAKEN_BY_DICTATION.into())
+        );
+        // Paste-last, Annotate, Capture, the preset or typed text failed it
+        // at each dictation's start.
+        assert_eq!(
+            validate_cancel(
+                "Shift+Alt+KeyT".into(),
+                vec![],
+                vec!["Alt+Shift+KeyV".into(), "Alt+Shift+KeyT".into()]
+            ),
+            Err(TAKEN.into())
         );
     }
 
@@ -2151,5 +2184,13 @@ mod registration_tests {
             .unwrap();
         assert_eq!(keys.typed_text, None);
         assert_eq!(keys.paste_last, Some(key("Alt+Shift+KeyT")));
+
+        // The cancel shortcut's key, held only while dictating, is taken.
+        keys.set_cancel(&os, Some(cancel_key("Alt+Shift+KeyC").unwrap()))
+            .unwrap();
+        assert_eq!(
+            keys.set_typed_text(&os, Some(key("Shift+Alt+KeyC"))),
+            Err(TAKEN.into())
+        );
     }
 }

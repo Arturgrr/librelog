@@ -20,7 +20,10 @@ import { useAnnotateShortcuts } from "~/annotate/system";
 import { useCaptureShortcuts } from "~/capture/system";
 import { usePasteLastStatus } from "~/dictation/paste-last";
 import { useDictationPresetShortcut } from "~/dictation/presets";
-import { useTakenDictationShortcuts } from "~/dictation/shortcut-modes";
+import {
+  useGivingWayShortcuts,
+  useTakenDictationShortcuts,
+} from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue, useSetSettingValue } from "~/settings/queries";
 import { SettingRow, SettingSwitchRow } from "~/settings/setting-row";
@@ -38,6 +41,7 @@ export function DictationPasteLastSettings() {
   const annotateShortcuts = useAnnotateShortcuts();
   const captureShortcuts = useCaptureShortcuts();
   const presetShortcut = useDictationPresetShortcut();
+  const givingWay = useGivingWayShortcuts();
   const keep = useConfigValue("dictation_keep_on_clipboard");
   const setKeep = useSetSettingValue("dictation_keep_on_clipboard");
   const registrationError = usePasteLastStatus((state) => state.error);
@@ -49,6 +53,7 @@ export function DictationPasteLastSettings() {
         annotateShortcuts,
         captureShortcuts,
         presetShortcut,
+        givingWay,
       );
       return result.status === "error"
         ? localizeExternalMessage(result.error)
