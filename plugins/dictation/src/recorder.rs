@@ -77,11 +77,25 @@ struct ActiveRecording {
     reading: Option<Reading>,
 }
 
+/// How dictation holds the microphone between dictations.
+#[derive(Default)]
+struct Policy {
+    /// "Keep microphone ready": always open.
+    always: Option<WarmRequest>,
+    /// Open this long after each dictation, so the next starts at once.
+    keep_open: Option<std::time::Duration>,
+    voice_isolation: bool,
+    /// Counts dictations started and ended, so a close due after one gives
+    /// way to the next.
+    generation: u64,
+}
+
 pub struct Recorder {
     active: Mutex<Option<ActiveRecording>>,
     completed: Mutex<HashSet<PathBuf>>,
     warm: Warm,
     level: Mutex<Option<LevelMonitor>>,
+    policy: Arc<Mutex<Policy>>,
 }
 
 impl Recorder {
@@ -91,6 +105,7 @@ impl Recorder {
             completed: Mutex::new(HashSet::new()),
             warm: Warm::default(),
             level: Mutex::new(None),
+            policy: Arc::default(),
         }
     }
 
@@ -103,12 +118,89 @@ impl Recorder {
         avoid_bluetooth: bool,
         enabled: bool,
     ) -> Result<(), Error> {
-        self.warm.set(enabled.then_some(WarmRequest {
+        let mut policy = lock(&self.policy);
+        policy.always = enabled.then(|| WarmRequest {
             audio,
             device: microphone_device,
             avoid_bluetooth,
             chunk_size: CHUNK_SIZE,
-        }))
+            voice_isolation: policy.voice_isolation,
+        });
+        policy.generation += 1;
+        self.warm.set(policy.always.clone())
+    }
+
+    /// Keeps the microphone open for `keep_open` after each dictation (none
+    /// closes it as the dictation ends), and records dictations through the
+    /// system's voice processing with `voice_isolation`. "Keep microphone
+    /// ready" keeps it open regardless.
+    pub fn set_microphone_options(
+        &self,
+        keep_open: Option<std::time::Duration>,
+        voice_isolation: bool,
+    ) -> Result<(), Error> {
+        let mut policy = lock(&self.policy);
+        if policy.voice_isolation != voice_isolation {
+            crate::microphone::forget_voice_processing_failures();
+        }
+        policy.keep_open = keep_open.filter(|keep_open| !keep_open.is_zero());
+        policy.voice_isolation = voice_isolation;
+        if let Some(always) = &mut policy.always {
+            always.voice_isolation = voice_isolation;
+            return self.warm.set(Some(always.clone()));
+        }
+        if policy.keep_open.is_none() {
+            policy.generation += 1;
+            return self.warm.set(None);
+        }
+        Ok(())
+    }
+
+    /// With the microphone kept open after dictations, opens it on
+    /// `microphone_device` for this one, or keeps the one still open, and
+    /// cancels its close.
+    fn hold_open(&self, audio: &Arc<dyn anlg_audio::AudioProvider>, device: &Option<String>) {
+        let mut policy = lock(&self.policy);
+        if policy.always.is_some() || policy.keep_open.is_none() {
+            return;
+        }
+        policy.generation += 1;
+        let request = WarmRequest {
+            audio: audio.clone(),
+            device: device.clone(),
+            // Already chosen for this dictation.
+            avoid_bluetooth: false,
+            chunk_size: CHUNK_SIZE,
+            voice_isolation: policy.voice_isolation,
+        };
+        if let Err(error) = self.warm.set(Some(request)) {
+            tracing::warn!(%error, "the dictation microphone could not stay open");
+        }
+    }
+
+    /// Closes a microphone kept open after a dictation once its time is up,
+    /// unless another dictation started meanwhile.
+    fn release_later(&self) {
+        let (keep_open, generation) = {
+            let mut policy = lock(&self.policy);
+            let Some(keep_open) = policy.keep_open.filter(|_| policy.always.is_none()) else {
+                return;
+            };
+            policy.generation += 1;
+            (keep_open, policy.generation)
+        };
+        let policy = self.policy.clone();
+        let warm = self.warm.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(keep_open).await;
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                let policy = lock(&policy);
+                if policy.generation == generation && policy.always.is_none() {
+                    let _ = warm.set(None);
+                }
+            })
+            .await;
+        });
     }
 
     /// The open microphone's audio through `window`, when it is open on
@@ -122,7 +214,8 @@ impl Recorder {
         if let Some((samples, reading)) = self.warm.listen(audio, &microphone_device, window) {
             return Ok((samples, Some(reading)));
         }
-        Ok((open_cold(audio, microphone_device)?, None))
+        let voice_isolation = lock(&self.policy).voice_isolation;
+        Ok((open_cold(audio, microphone_device, voice_isolation)?, None))
     }
 
     /// Measures `microphone_device` for the Settings level meter until
@@ -156,7 +249,7 @@ impl Recorder {
         }
         // Opened without the lock, so a dictation never waits for it; one
         // that started meanwhile keeps the microphone.
-        let stream = open_cold(audio, microphone_device)?;
+        let stream = open_cold(audio, microphone_device, false)?;
         let active = self
             .active
             .lock()
@@ -233,15 +326,25 @@ impl Recorder {
             cue: start_cue.map(|(start, end)| Window::cue_between(start, end)),
         };
         let quiet = Quiet::new(environment, updates.clone());
-        let (stream, reading) = self.open_source(audio.as_ref(), microphone_device, &window)?;
-        let temporary_file = tempfile::Builder::new()
-            .prefix("librelog-dictation-")
-            .suffix(".wav")
-            .tempfile()
-            .map_err(|error| Error::Recording(error.to_string()))?;
-        let (_, path) = temporary_file
-            .keep()
-            .map_err(|error| Error::Recording(error.error.to_string()))?;
+        self.hold_open(&audio, &microphone_device);
+        let opened = self
+            .open_source(audio.as_ref(), microphone_device, &window)
+            .and_then(|source| {
+                let (_, path) = tempfile::Builder::new()
+                    .prefix("librelog-dictation-")
+                    .suffix(".wav")
+                    .tempfile()
+                    .and_then(|file| file.keep().map_err(|error| error.error))
+                    .map_err(|error| Error::Recording(error.to_string()))?;
+                Ok((source, path))
+            });
+        let ((stream, reading), path) = match opened {
+            Ok(opened) => opened,
+            Err(error) => {
+                self.release_later();
+                return Err(error);
+            }
+        };
 
         let cancellation = CancellationToken::new();
         let task_cancellation = cancellation.clone();
@@ -292,10 +395,9 @@ impl Recorder {
         let active = self.take_active(owner, false)?.ok_or(Error::NotRecording)?;
         active.finalize.store(true, Ordering::SeqCst);
         active.release.cancel();
-        let recorded = active
-            .task
-            .await
-            .map_err(|error| Error::Task(error.to_string()))??;
+        let recorded = active.task.await;
+        self.release_later();
+        let recorded = recorded.map_err(|error| Error::Task(error.to_string()))??;
         self.completed
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -309,7 +411,9 @@ impl Recorder {
         };
 
         active.cancellation.cancel();
-        match active.task.await {
+        let finished = active.task.await;
+        self.release_later();
+        match finished {
             Ok(Ok(recorded)) => {
                 let _ = std::fs::remove_file(recorded.file_path);
             }
@@ -393,13 +497,23 @@ impl Recorder {
     }
 }
 
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|error| error.into_inner())
+}
+
 fn open_cold(
     audio: &dyn anlg_audio::AudioProvider,
     microphone_device: Option<String>,
+    voice_isolation: bool,
 ) -> Result<Samples, Error> {
-    let stream = audio
-        .open_mic_capture(microphone_device, SAMPLE_RATE, CHUNK_SIZE)
-        .map_err(|error| Error::Capture(error.to_string()))?;
+    let stream = crate::microphone::open(
+        audio,
+        microphone_device,
+        SAMPLE_RATE,
+        CHUNK_SIZE,
+        voice_isolation,
+    )
+    .map_err(|error| Error::Capture(error.to_string()))?;
     Ok(stream
         .map(|frame| {
             frame
@@ -666,6 +780,8 @@ mod tests {
         fail_after: AtomicUsize,
         /// The system default input, `test-mic` unless set.
         default: Mutex<Option<String>>,
+        /// Streams deliver only digital silence.
+        zeros: AtomicBool,
     }
 
     struct OpenStream(Arc<AtomicUsize>);
@@ -729,8 +845,13 @@ mod tests {
                     item
                 })));
             }
+            let level = if self.zeros.load(Ordering::SeqCst) {
+                0.0
+            } else {
+                0.25
+            };
             let frame = CaptureFrame {
-                raw_mic: Arc::from([0.25_f32; CHUNK_SIZE]),
+                raw_mic: Arc::from([level; CHUNK_SIZE]),
                 raw_speaker: Arc::from([]),
                 aec_mic: None,
             };
@@ -1197,6 +1318,58 @@ mod tests {
         recorder
             .set_warm_microphone(audio.clone(), None, true, false)
             .unwrap();
+        until(|| audio.open.load(Ordering::SeqCst) == 0).await;
+    }
+
+    /// A microphone left delivering only zeros opens again, so its device
+    /// can renegotiate its sample rate.
+    #[tokio::test]
+    async fn the_open_microphone_opens_again_after_digital_silence() {
+        let audio = Arc::new(TestAudio::default());
+        audio.zeros.store(true, Ordering::SeqCst);
+        let recorder = Recorder::new();
+        recorder
+            .set_warm_microphone(audio.clone(), None, true, true)
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while audio.opened.load(Ordering::SeqCst) < 2 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        recorder
+            .set_warm_microphone(audio.clone(), None, true, false)
+            .unwrap();
+        until(|| audio.open.load(Ordering::SeqCst) == 0).await;
+    }
+
+    /// Kept open after a dictation, the microphone serves the next one
+    /// without opening again and closes once its time is up. Voice isolation
+    /// the system can't give records the normal way.
+    #[tokio::test]
+    async fn the_microphone_stays_open_for_a_while_after_a_dictation() {
+        let audio = Arc::new(TestAudio::default());
+        let recorder = Recorder::new();
+        recorder
+            .set_microphone_options(Some(Duration::from_millis(200)), true)
+            .unwrap();
+        recorder
+            .start(audio.clone(), None, "system".into())
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let first = recorder.stop("system").await.unwrap();
+        assert!(first.duration_ms > 0);
+        recorder.discard(first.file_path).unwrap();
+        assert_eq!(audio.open.load(Ordering::SeqCst), 1);
+
+        recorder
+            .start(audio.clone(), None, "system".into())
+            .unwrap();
+        assert_eq!(audio.opened.load(Ordering::SeqCst), 1);
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert_eq!(audio.open.load(Ordering::SeqCst), 1);
+        recorder.cancel("system").await.unwrap();
         until(|| audio.open.load(Ordering::SeqCst) == 0).await;
     }
 

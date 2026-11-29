@@ -12,6 +12,7 @@ Default permissions for the plugin
 - `allow-discard-recording`
 - `allow-skip-long-pauses`
 - `allow-set-warm-microphone`
+- `allow-set-microphone-options`
 - `allow-dictation-microphone`
 - `allow-start-input-level`
 - `allow-stop-input-level`
@@ -884,6 +885,32 @@ Enables the running_apps command without any pre-configured scope.
 <td>
 
 Denies the running_apps command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-set-microphone-options`
+
+</td>
+<td>
+
+Enables the set_microphone_options command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-set-microphone-options`
+
+</td>
+<td>
+
+Denies the set_microphone_options command without any pre-configured scope.
 
 </td>
 </tr>

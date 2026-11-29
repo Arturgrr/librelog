@@ -97,6 +97,16 @@ export const SETTINGS_INDEX = {
     title: msg`Keep microphone ready`,
     keywords: msg`microphone warm open latency`,
   },
+  "keep-microphone-open": {
+    tab: "dictation",
+    title: msg`Keep microphone open after dictating`,
+    keywords: msg`microphone open latency quick next dictation`,
+  },
+  "voice-isolation": {
+    tab: "dictation",
+    title: msg`Voice isolation`,
+    keywords: msg`noise background voice processing mic mode`,
+  },
   "avoid-bluetooth-microphone": {
     tab: "dictation",
     title: msg`Avoid Bluetooth headset microphone`,

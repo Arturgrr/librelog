@@ -112,6 +112,7 @@ export function DictationLifecycle() {
   if (!settingsReady || !enabled) return null;
   return (
     <TranscriptRetention>
+      <MicrophoneOptions />
       <WarmMicrophone />
       <ActiveDictation />
     </TranscriptRetention>
@@ -188,6 +189,56 @@ function OpenMicrophone({
       clearTimeout(retry);
       void setWarmMicrophone(false, null, avoidBluetooth);
     };
+  });
+  return null;
+}
+
+// Applies the microphone options one change at a time, in order.
+let microphoneOptions: Promise<unknown> = Promise.resolve();
+
+function setMicrophoneOptions(
+  keepOpenSeconds: number,
+  voiceIsolation: boolean,
+) {
+  microphoneOptions = microphoneOptions
+    .then(async () =>
+      unwrap(
+        await dictation.setMicrophoneOptions(keepOpenSeconds, voiceIsolation),
+      ),
+    )
+    .catch((error: unknown) => {
+      console.warn("[dictation] the microphone options did not apply", error);
+    });
+}
+
+/**
+ * How long the microphone stays open after a dictation, and whether it
+ * records through voice processing (macOS only).
+ */
+function MicrophoneOptions() {
+  const keepOpen = useConfigValue("dictation_keep_microphone_open_seconds");
+  const voiceIsolation =
+    useConfigValue("dictation_voice_isolation") && platform() === "macos";
+  return (
+    <ApplyMicrophoneOptions
+      key={`${keepOpen}:${voiceIsolation}`}
+      keepOpenSeconds={Math.max(0, Math.round(keepOpen))}
+      voiceIsolation={voiceIsolation}
+    />
+  );
+}
+
+function ApplyMicrophoneOptions({
+  keepOpenSeconds,
+  voiceIsolation,
+}: {
+  keepOpenSeconds: number;
+  voiceIsolation: boolean;
+}) {
+  useMountEffect(() => {
+    setMicrophoneOptions(keepOpenSeconds, voiceIsolation);
+    // Dictation turned off: nothing keeps the microphone open.
+    return () => setMicrophoneOptions(0, false);
   });
   return null;
 }

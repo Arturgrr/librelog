@@ -45,6 +45,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::discard_recording::<tauri::Wry>,
             commands::skip_long_pauses::<tauri::Wry>,
             commands::set_warm_microphone::<tauri::Wry>,
+            commands::set_microphone_options::<tauri::Wry>,
             commands::dictation_microphone::<tauri::Wry>,
             commands::start_input_level::<tauri::Wry>,
             commands::stop_input_level::<tauri::Wry>,

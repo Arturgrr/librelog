@@ -1,4 +1,4 @@
-import { Trans } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Channel } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
@@ -11,12 +11,23 @@ import {
 } from "@anlg/plugin-dictation";
 import { commands as transcription } from "@anlg/plugin-transcription";
 import { Button } from "@anlg/ui/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@anlg/ui/components/ui/select";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { cn } from "@anlg/utils";
 
 import { AudioDeviceRow } from "~/settings/general/audio-settings";
 import { useSetSettingValue } from "~/settings/queries";
-import { SettingSwitchRow } from "~/settings/setting-row";
+import {
+  SETTING_CONTROL_CLASS,
+  SettingRow,
+  SettingSwitchRow,
+} from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
 import { usePermission } from "~/shared/hooks/usePermissions";
 import { useListener } from "~/stt/contexts";
@@ -60,6 +71,8 @@ export function DictationMicrophoneSettings() {
   });
   const used = choice.data?.device;
   const passedOver = choice.data?.passedOver;
+  const voiceIsolation = useConfigValue("dictation_voice_isolation");
+  const setVoiceIsolation = useSetSettingValue("dictation_voice_isolation");
 
   return (
     <div className="flex flex-col gap-2">
@@ -104,7 +117,72 @@ export function DictationMicrophoneSettings() {
           onChange={setAvoidBluetooth}
         />
       ) : null}
+      {os === "macos" ? (
+        <SettingSwitchRow
+          id="voice-isolation"
+          title={<Trans>Voice isolation</Trans>}
+          description={
+            <Trans>
+              Record dictation through Apple's voice processing, so you can turn
+              on Voice Isolation in Control Center's Mic Mode and cut background
+              noise. macOS may lower other audio while the microphone is open.
+              If it can't start, dictation records as usual.
+            </Trans>
+          }
+          checked={voiceIsolation}
+          onChange={setVoiceIsolation}
+        />
+      ) : null}
     </div>
+  );
+}
+
+const KEEP_OPEN_SECONDS = [0, 5, 10, 30, 60];
+
+/**
+ * How long the microphone stays open after a dictation, so a quick next one
+ * starts at once; "Keep microphone ready" keeps it open regardless.
+ */
+export function DictationKeepMicrophoneOpen() {
+  const { t } = useLingui();
+  const seconds = useConfigValue("dictation_keep_microphone_open_seconds");
+  const setSeconds = useSetSettingValue(
+    "dictation_keep_microphone_open_seconds",
+  );
+  const value = KEEP_OPEN_SECONDS.includes(seconds) ? seconds : 0;
+  const label = (option: number) =>
+    option === 0 ? t`Off` : option === 60 ? t`1 minute` : t`${option} seconds`;
+
+  return (
+    <SettingRow
+      id="keep-microphone-open"
+      title={<Trans>Keep microphone open after dictating</Trans>}
+      description={
+        <Trans>
+          Leaves the microphone open for a moment after each dictation, so the
+          next one starts at once. Your system's microphone indicator turns off
+          when the time is up.
+        </Trans>
+      }
+    >
+      {(labelProps) => (
+        <Select
+          value={String(value)}
+          onValueChange={(option) => setSeconds(Number(option))}
+        >
+          <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {KEEP_OPEN_SECONDS.map((option) => (
+              <SelectItem key={option} value={String(option)}>
+                {label(option)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </SettingRow>
   );
 }
 

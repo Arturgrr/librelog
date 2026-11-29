@@ -9,6 +9,7 @@ permissions = [
   "allow-discard-recording",
   "allow-skip-long-pauses",
   "allow-set-warm-microphone",
+  "allow-set-microphone-options",
   "allow-dictation-microphone",
   "allow-start-input-level",
   "allow-stop-input-level",

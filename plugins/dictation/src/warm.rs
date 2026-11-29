@@ -18,6 +18,7 @@ use tokio::sync::mpsc;
 use crate::Error;
 use crate::recorder::SAMPLE_RATE;
 use crate::tail::Voice;
+use anlg_audio::silence::{DigitalSilence, digital_silence_window};
 
 /// Audio a dictation keeps from before its shortcut was pressed.
 pub(crate) const PRE_ROLL: Duration = Duration::from_millis(450);
@@ -395,6 +396,7 @@ impl Reading {
 /// opens: inputs are opened shared, so the two may overlap for a moment.
 struct WarmMicrophone {
     device: Option<String>,
+    voice_isolation: bool,
     /// The system default input it opened on, for a stream on the default.
     default: Option<String>,
     ring: Arc<Mutex<Ring>>,
@@ -406,13 +408,23 @@ impl WarmMicrophone {
         audio: &dyn anlg_audio::AudioProvider,
         device: Option<String>,
         default: Option<String>,
-        chunk_size: usize,
-        reopens: Arc<AtomicU32>,
+        wanted: &WarmRequest,
+        counts: Counts,
         ended: impl FnOnce() + Send + 'static,
     ) -> Result<Self, Error> {
-        let mut stream = audio
-            .open_mic_capture(device.clone(), SAMPLE_RATE, chunk_size)
-            .map_err(|error| Error::Capture(error.to_string()))?;
+        let mut stream = crate::microphone::open(
+            audio,
+            device.clone(),
+            SAMPLE_RATE,
+            wanted.chunk_size,
+            wanted.voice_isolation,
+        )
+        .map_err(|error| Error::Capture(error.to_string()))?;
+        let Counts { reopens, silent } = counts;
+        let mut silence = DigitalSilence::new(
+            SAMPLE_RATE,
+            digital_silence_window(silent.load(Ordering::SeqCst)),
+        );
         let ring = Arc::new(Mutex::new(Ring {
             open: true,
             ..Ring::default()
@@ -429,7 +441,22 @@ impl WarmMicrophone {
                             heard = true;
                             reopens.store(0, Ordering::SeqCst);
                         }
-                        lock(&task_ring).push(frame.preferred_mic());
+                        let samples = frame.preferred_mic();
+                        let was_silent = !silence.heard();
+                        let stuck = silence.observe(&samples);
+                        if was_silent && silence.heard() {
+                            silent.store(0, Ordering::SeqCst);
+                        }
+                        let mut ring = lock(&task_ring);
+                        ring.push(samples);
+                        // Only zeros since it opened: reopened, renegotiated,
+                        // once no recording reads it, each time a while later.
+                        if stuck && !ring.in_use() {
+                            silent.fetch_add(1, Ordering::SeqCst);
+                            break Some(Error::Capture(
+                                "the microphone delivered only digital silence".into(),
+                            ));
+                        }
                     }
                     Some(Err(error)) => break Some(Error::Capture(error.to_string())),
                     None => break None,
@@ -442,6 +469,7 @@ impl WarmMicrophone {
         });
         Ok(Self {
             device,
+            voice_isolation: wanted.voice_isolation,
             default,
             ring,
             task,
@@ -467,6 +495,15 @@ pub(crate) struct WarmRequest {
     pub(crate) device: Option<String>,
     pub(crate) avoid_bluetooth: bool,
     pub(crate) chunk_size: usize,
+    pub(crate) voice_isolation: bool,
+}
+
+/// Attempts to open again since the microphone last heard a frame, and
+/// streams in a row that delivered only digital silence.
+#[derive(Clone, Default)]
+struct Counts {
+    reopens: Arc<AtomicU32>,
+    silent: Arc<AtomicU32>,
 }
 
 #[derive(Default)]
@@ -480,6 +517,7 @@ struct State {
     generation: u64,
     /// Attempts to open again since the microphone last heard a frame.
     reopens: Arc<AtomicU32>,
+    silent: Arc<AtomicU32>,
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     watch: Option<anlg_device_monitor::DeviceMonitorHandle>,
 }
@@ -503,6 +541,9 @@ impl Warm {
     pub(crate) fn set(&self, wanted: Option<WarmRequest>) -> Result<(), Error> {
         {
             let mut state = lock(&self.0);
+            if wanted.is_none() {
+                state.silent.store(0, Ordering::SeqCst);
+            }
             state.wanted = wanted;
             state.generation += 1;
             state.reopens.store(0, Ordering::SeqCst);
@@ -562,7 +603,7 @@ impl Warm {
 /// without the lock; a microphone opened meanwhile made obsolete by a later
 /// change, or by a recording that started on the old one, is closed again.
 fn settle(slot: &Arc<Mutex<State>>) -> Result<(), Error> {
-    let (wanted, generation, current, default_changed, reopens) = {
+    let (wanted, generation, current, default_changed, counts) = {
         let mut state = lock(slot);
         if state.in_use() {
             return Ok(());
@@ -586,16 +627,22 @@ fn settle(slot: &Arc<Mutex<State>>) -> Result<(), Error> {
             }
         }
         state.generation += 1;
-        let current = state
-            .microphone
-            .as_ref()
-            .map(|m| (m.device.clone(), m.default.clone(), m.is_open()));
+        let current = state.microphone.as_ref().map(|m| {
+            (
+                m.device.clone(),
+                m.default.clone(),
+                m.is_open() && m.voice_isolation == wanted.voice_isolation,
+            )
+        });
         (
             wanted,
             state.generation,
             current,
             std::mem::take(&mut state.default_changed),
-            state.reopens.clone(),
+            Counts {
+                reopens: state.reopens.clone(),
+                silent: state.silent.clone(),
+            },
         )
     };
     let device = crate::microphone::choose(
@@ -619,8 +666,8 @@ fn settle(slot: &Arc<Mutex<State>>) -> Result<(), Error> {
         wanted.audio.as_ref(),
         device,
         default,
-        wanted.chunk_size,
-        reopens,
+        &wanted,
+        counts,
         move || reopen_later(weak),
     )?;
     let mut state = lock(slot);

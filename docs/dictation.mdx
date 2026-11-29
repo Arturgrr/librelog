@@ -51,6 +51,12 @@ When you update from an earlier version, each shortcut gets the mode **Hands-fre
 
 A Bluetooth headset's microphone switches the headset to call audio, so music and calls in it drop to call quality while you dictate. With **Avoid Bluetooth headset microphone** on (the default), when your default microphone is a Bluetooth headset and you chose **Current default**, dictation uses your computer's built-in or wired microphone instead, and Settings names the microphone it uses. A microphone you choose is always used. Meetings always do this. On Linux, dictation keeps using your default microphone, even a Bluetooth headset, so the setting isn't shown there.
 
+**Keep microphone ready** keeps the microphone open the whole time dictation is on, so each dictation also catches the moment before you press the shortcut. If you'd rather not have the microphone open all day, set **Keep microphone open after dictating** to 5, 10 or 30 seconds or a minute instead (it is off by default): the microphone stays open that long after each dictation, so a quick next one starts at once and keeps that moment too, and your system's microphone indicator turns off when the time is up. A dictation started meanwhile keeps it open until it ends.
+
+On macOS, turn on **Voice isolation** to record dictation through Apple's voice processing. Then Control Center's **Mic Mode** offers **Voice Isolation** for Librelog, which cuts background noise. It is off by default. macOS may lower other audio while the microphone is open, a Bluetooth headset may switch to call audio, and if voice processing can't start on your microphone, dictation records as usual. Meetings and the level meter always use the microphone as it is.
+
+If your microphone delivers nothing but digital silence, as it can after a call app lets go of it, the next dictation reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. With **Keep microphone ready** or **Keep microphone open after dictating**, the open microphone is reopened that way on its own, less and less often while it stays silent.
+
 ### Dictation indicator
 
 The indicator shows while you dictate, on the display with the pointer. Choose where in **Settings → Dictation → Dictation indicator**; the choice applies from your next dictation.

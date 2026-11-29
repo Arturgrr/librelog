@@ -50,6 +50,20 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "warm_microphone"],
     default: false as boolean,
   },
+  // Seconds the microphone stays open after each dictation so the next one
+  // starts at once; 0 closes it as the dictation ends.
+  dictation_keep_microphone_open_seconds: {
+    type: "number",
+    path: ["dictation", "keep_microphone_open_seconds"],
+    default: 0 as number,
+  },
+  // macOS: records dictation through Apple's voice processing, which offers
+  // Voice Isolation in Control Center's Mic Mode.
+  dictation_voice_isolation: {
+    type: "boolean",
+    path: ["dictation", "voice_isolation"],
+    default: false as boolean,
+  },
   // On by default, as meetings always do: a Bluetooth headset's microphone
   // drops what it plays to call quality.
   dictation_avoid_bluetooth_microphone: {

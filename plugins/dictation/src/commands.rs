@@ -210,6 +210,29 @@ pub(crate) async fn set_warm_microphone<R: tauri::Runtime>(
     .map_err(|error| error.to_string())
 }
 
+/// Keeps the microphone open for `keep_open_seconds` after each dictation (0
+/// closes it as the dictation ends), so a quick next one starts at once, and
+/// records dictations through the system's voice processing (Voice Isolation
+/// on macOS) with `voice_isolation`, falling back to the microphone as it is.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_microphone_options<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    keep_open_seconds: u32,
+    voice_isolation: bool,
+) -> Result<(), String> {
+    let recorder = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        recorder.state::<Recorder>().set_microphone_options(
+            Some(std::time::Duration::from_secs(keep_open_seconds.into())),
+            voice_isolation,
+        )
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())
+}
+
 /// When the start cue began and stopped playing, in milliseconds since the
 /// Unix epoch.
 #[derive(Debug, Clone, Copy, serde::Deserialize, specta::Type)]
