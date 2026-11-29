@@ -60,6 +60,7 @@ pub struct ListenerArgs {
     pub base_url: String,
     pub api_key: String,
     pub keywords: Vec<String>,
+    pub keyword_boost: owhisper_interface::KeywordBoost,
     pub transcription_mode: crate::TranscriptionMode,
     pub mode: crate::actors::ChannelMode,
     pub session_started_at: Instant,

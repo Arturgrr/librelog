@@ -1,11 +1,11 @@
 use std::path::Path;
 
 use futures_util::StreamExt;
-use owhisper_interface::ListenParams;
 use owhisper_interface::batch_sse::{BatchSseMessage, EVENT_NAME as BATCH_EVENT};
 use owhisper_interface::batch_stream::BatchStreamEvent;
 use owhisper_interface::progress::InferenceProgress;
 use owhisper_interface::stream::StreamResponse;
+use owhisper_interface::{KeywordBoost, ListenParams};
 
 use crate::adapter::{StreamingBatchEvent, StreamingBatchStream};
 use crate::error::Error;
@@ -149,6 +149,14 @@ fn build_batch_url(api_base: &str, params: &ListenParams) -> url::Url {
     if !params.keywords.is_empty() {
         for kw in &params.keywords {
             url.query_pairs_mut().append_pair("keywords", kw);
+        }
+        let boost = match params.keyword_boost {
+            KeywordBoost::Light => Some("light"),
+            KeywordBoost::Normal => None,
+            KeywordBoost::Strong => Some("strong"),
+        };
+        if let Some(boost) = boost {
+            url.query_pairs_mut().append_pair("keyword_boost", boost);
         }
     }
     if let Some(ref model) = params.model {

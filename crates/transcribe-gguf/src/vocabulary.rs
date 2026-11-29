@@ -20,16 +20,36 @@ pub(crate) fn prompt_budget(architecture: &str) -> Option<usize> {
     }
 }
 
+/// How many of the most important terms a strong weight lists a second time.
+const REPEATED_TERMS: usize = 3;
+
+/// How strongly a run's vocabulary pulls the model's spelling.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum VocabularyWeight {
+    /// The terms that fit half the prompt slot, so fewer words lean on them.
+    Light,
+    #[default]
+    Normal,
+    /// The terms that fit, then the most important ones again at the end of
+    /// the prompt, the text nearest the audio, while they still fit.
+    Strong,
+}
+
 /// The prompt for `terms`, most important first, with each term that
-/// `tokens` says still fits `budget`; a term that does not is skipped, not
-/// the ones after it. `None` without a usable term. Terms with the list's own
-/// separators, or with bracketed text a tokenizer may read as a control
-/// token (which fails the run), are left out.
+/// `tokens` says still fits `budget` (halved for a light weight); a term that
+/// does not is skipped, not the ones after it. `None` without a usable term.
+/// Terms with the list's own separators, or with bracketed text a tokenizer
+/// may read as a control token (which fails the run), are left out.
 pub(crate) fn prompt(
     terms: &[String],
     budget: usize,
+    weight: VocabularyWeight,
     tokens: impl Fn(&str) -> usize,
 ) -> Option<String> {
+    let budget = match weight {
+        VocabularyWeight::Light => budget / 2,
+        VocabularyWeight::Normal | VocabularyWeight::Strong => budget,
+    };
     let mut kept: Vec<&str> = Vec::new();
     let mut prompt = String::new();
     for term in terms {
@@ -50,6 +70,15 @@ pub(crate) fn prompt(
         }
         kept.push(term);
         prompt = candidate;
+    }
+    if weight == VocabularyWeight::Strong {
+        for term in kept.iter().take(REPEATED_TERMS) {
+            let candidate = format!("{prompt}, {term}");
+            if tokens(&candidate) > budget {
+                break;
+            }
+            prompt = candidate;
+        }
     }
     (!prompt.is_empty()).then_some(prompt)
 }
@@ -77,25 +106,57 @@ mod tests {
             "Kubernetes",
         ]);
         assert_eq!(
-            prompt(&list, 100, chars).as_deref(),
+            prompt(&list, 100, VocabularyWeight::Normal, chars).as_deref(),
             Some("Librelog, Ottobit, Kubernetes")
         );
         assert_eq!(
-            prompt(&list, "Librelog, Ottobit".len(), chars).as_deref(),
+            prompt(
+                &list,
+                "Librelog, Ottobit".len(),
+                VocabularyWeight::Normal,
+                chars
+            )
+            .as_deref(),
             Some("Librelog, Ottobit")
         );
-        assert_eq!(prompt(&list, 3, chars), None);
+        assert_eq!(prompt(&list, 3, VocabularyWeight::Normal, chars), None);
         assert_eq!(
             prompt(
                 &terms(&["Librelog", "Kubernetes", "Helm"]),
                 "Librelog, Helm".len(),
+                VocabularyWeight::Normal,
                 chars
             )
             .as_deref(),
             Some("Librelog, Helm")
         );
-        assert_eq!(prompt(&[], 100, chars), None);
-        assert_eq!(prompt(&terms(&["  ", ""]), 100, chars), None);
+        assert_eq!(prompt(&[], 100, VocabularyWeight::Normal, chars), None);
+        assert_eq!(
+            prompt(&terms(&["  ", ""]), 100, VocabularyWeight::Normal, chars),
+            None
+        );
+    }
+
+    #[test]
+    fn a_light_weight_lists_half_the_terms_and_a_strong_one_repeats_the_first() {
+        let list = terms(&["Librelog", "Ottobit", "Kubernetes", "Helm"]);
+        let normal = "Librelog, Ottobit, Kubernetes, Helm";
+        assert_eq!(
+            prompt(&list, normal.len(), VocabularyWeight::Normal, chars).as_deref(),
+            Some(normal)
+        );
+        assert_eq!(
+            prompt(&list, normal.len(), VocabularyWeight::Light, chars).as_deref(),
+            Some("Librelog, Ottobit")
+        );
+        assert_eq!(
+            prompt(&list, normal.len(), VocabularyWeight::Strong, chars).as_deref(),
+            Some(normal)
+        );
+        assert_eq!(
+            prompt(&list, 100, VocabularyWeight::Strong, chars).as_deref(),
+            Some("Librelog, Ottobit, Kubernetes, Helm, Librelog, Ottobit, Kubernetes")
+        );
     }
 
     #[test]

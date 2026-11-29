@@ -719,6 +719,7 @@ mod tests {
             api_key: "key".to_string(),
             languages: vec![anlg_language::ISO639::En.into()],
             keywords: vec![],
+            keyword_boost: Default::default(),
             num_speakers: None,
             min_speakers: None,
             max_speakers: None,

@@ -11,7 +11,7 @@ use anlg_transcribe_core::{
     BatchEventSender, ProgressTracker, TARGET_SAMPLE_RATE, batch_event_channel, batch_sse_response,
     chunk_channel_audio, json_error_response,
 };
-use anlg_transcribe_gguf::{CancelToken, Request, TimedWord};
+use anlg_transcribe_gguf::{CancelToken, Request, TimedWord, VocabularyWeight};
 use axum::{
     Json,
     body::Body,
@@ -19,10 +19,10 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use futures_util::StreamExt;
-use owhisper_interface::ListenParams;
 use owhisper_interface::batch;
 use owhisper_interface::batch_sse::BatchSseMessage;
 use owhisper_interface::stream;
+use owhisper_interface::{KeywordBoost, ListenParams};
 use rodio::Source;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -382,6 +382,11 @@ where
             .map(|language| language.bcp47_code())
             .collect(),
         vocabulary: params.keywords.clone(),
+        vocabulary_weight: match params.keyword_boost {
+            KeywordBoost::Light => VocabularyWeight::Light,
+            KeywordBoost::Normal => VocabularyWeight::Normal,
+            KeywordBoost::Strong => VocabularyWeight::Strong,
+        },
         prompt: None,
         cancel: Some(cancellation.engine.clone()),
     };

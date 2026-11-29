@@ -677,6 +677,11 @@ export type KeyboardLayoutSupport = "supported" |
 "wayland" | "unavailable"
 export type KeyboardLayouts = { support: KeyboardLayoutSupport; layouts: KeyboardLayout[]; current: string | null }
 /**
+ * How strongly a provider that weighs its keywords should prefer them.
+ * Normal is each provider's own default weight.
+ */
+export type KeywordBoost = "light" | "normal" | "strong"
+/**
  * Where the meter reads its level from.
  */
 export type LevelSource = 
@@ -702,7 +707,7 @@ export type LevelUpdate =
  * took the microphone, or the microphone stopped.
  */
 { type: "ended" }
-export type ListenParams = { model?: string | null; channels?: number; sample_rate?: number; languages?: string[]; keywords?: string[]; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; mic_num_speakers?: number | null; custom_query?: Partial<{ [key in string]: string }> | null }
+export type ListenParams = { model?: string | null; channels?: number; sample_rate?: number; languages?: string[]; keywords?: string[]; keyword_boost?: KeywordBoost; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; mic_num_speakers?: number | null; custom_query?: Partial<{ [key in string]: string }> | null }
 /**
  * Whether macOS lets this app pause and resume a media player, under
  * Privacy & Security > Automation in System Settings.

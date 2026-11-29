@@ -124,6 +124,8 @@ pub struct BatchParams {
     #[serde(default)]
     pub keywords: Vec<String>,
     #[serde(default)]
+    pub keyword_boost: owhisper_interface::KeywordBoost,
+    #[serde(default)]
     pub num_speakers: Option<u32>,
     #[serde(default)]
     pub min_speakers: Option<u32>,
@@ -329,6 +331,7 @@ fn build_listen_params(
         sample_rate,
         languages: params.languages.clone(),
         keywords: params.keywords.clone(),
+        keyword_boost: params.keyword_boost,
         num_speakers: params.num_speakers,
         min_speakers: params.min_speakers,
         max_speakers: params.max_speakers,
@@ -434,6 +437,7 @@ mod tests {
             api_key: "key".to_string(),
             languages: vec![anlg_language::ISO639::En.into()],
             keywords: vec![],
+            keyword_boost: Default::default(),
             num_speakers: None,
             min_speakers: None,
             max_speakers: None,

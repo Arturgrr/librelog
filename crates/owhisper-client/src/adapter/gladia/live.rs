@@ -5,8 +5,8 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use anlg_ws_client::client::Message;
-use owhisper_interface::ListenParams;
 use owhisper_interface::stream::{Alternatives, Channel, Metadata, StreamResponse};
+use owhisper_interface::{KeywordBoost, ListenParams};
 use serde::{Deserialize, Serialize};
 
 use super::GladiaAdapter;
@@ -160,7 +160,12 @@ impl RealtimeSttAdapter for GladiaAdapter {
                     .iter()
                     .map(|k| CustomVocabularyEntry::Simple(k.clone()))
                     .collect(),
-                default_intensity: None,
+                // Gladia's own default is 0.5, on a 0 to 1 scale.
+                default_intensity: match params.keyword_boost {
+                    KeywordBoost::Light => Some(0.3),
+                    KeywordBoost::Normal => None,
+                    KeywordBoost::Strong => Some(0.8),
+                },
             });
 
             let body = GladiaConfig {
