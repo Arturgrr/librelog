@@ -55,40 +55,29 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Which AlphaShift changes are presses. The lock is forced off after each
-/// press, so a press is an on edge; the off edge that reset produces is
-/// Librelog's own and is dropped.
+/// press, so a press is an on edge; the off edge that reset produces, like
+/// any off edge, is none. Hex's gate drops only that off edge, never an on
+/// one: a lock already off sends no edge when forced off, and waiting for
+/// one swallowed the next press.
 #[derive(Debug, Default)]
 pub struct CapsLockGate {
     last: bool,
-    resetting: bool,
 }
 
 impl CapsLockGate {
     pub fn new(on: bool) -> Self {
-        Self {
-            last: on,
-            resetting: false,
-        }
+        Self { last: on }
     }
 
     /// An AlphaShift observation from the event tap: whether it is a press.
     pub fn edge(&mut self, on: bool) -> bool {
-        let resetting = std::mem::take(&mut self.resetting);
-        let changed = std::mem::replace(&mut self.last, on) != on;
-        changed && on && !resetting
+        std::mem::replace(&mut self.last, on) != on && on
     }
 
-    /// The lock is about to be forced off.
-    pub fn resetting(&mut self) {
-        self.resetting = true;
-    }
-
-    /// The reset finished: the lock is off, or no reset edge is coming.
+    /// The lock was forced off (`succeeded`), or stayed as it was.
     pub fn reset(&mut self, succeeded: bool) {
         if succeeded {
             self.last = false;
-        } else {
-            self.resetting = false;
         }
     }
 }
@@ -297,11 +286,12 @@ impl LedOutput {
         let Some(connection) = self.system else {
             return;
         };
-        let gate = || self.gate.lock().unwrap_or_else(|e| e.into_inner());
-        gate().resetting();
         // SAFETY: an open IOHIDParam user client.
         let status = unsafe { IOHIDSetModifierLockState(connection, CAPS_LOCK_LOCK_STATE, false) };
-        gate().reset(status == IO_RETURN_SUCCESS);
+        self.gate
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .reset(status == IO_RETURN_SUCCESS);
     }
 
     fn write(&mut self, on: bool) {
@@ -500,7 +490,6 @@ mod tests {
     fn each_press_turns_the_lock_on_and_librelogs_own_reset_is_no_press() {
         let mut gate = CapsLockGate::new(false);
         assert!(gate.edge(true));
-        gate.resetting();
         assert!(!gate.edge(false), "the reset's own off edge");
         gate.reset(true);
         assert!(!gate.edge(false), "no change");
@@ -508,8 +497,12 @@ mod tests {
 
         let mut stuck = CapsLockGate::new(false);
         assert!(stuck.edge(true));
-        stuck.resetting();
         stuck.reset(false);
         assert!(!stuck.edge(false), "a press turning a lock left on off");
+
+        // Starting forces an already-off lock off, which sends no edge.
+        let mut started = CapsLockGate::new(false);
+        started.reset(true);
+        assert!(started.edge(true), "the first press after starting");
     }
 }
