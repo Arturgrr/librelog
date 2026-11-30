@@ -444,6 +444,7 @@ describe("workflow conditions and summary steps", () => {
     expect(mocks.requestAutoEnhance).toHaveBeenCalledWith(
       "session-1",
       "regenerate",
+      { manual: true },
     );
     const [saved] = readAutomationWorkflows(values);
     expect(saved.lastRun?.status).toBe("error");
