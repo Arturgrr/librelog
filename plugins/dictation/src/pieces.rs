@@ -8,6 +8,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -37,8 +38,11 @@ pub struct Pieces {
     start: usize,
     cut: bool,
     sender: Option<mpsc::UnboundedSender<Vec<f32>>>,
+    /// The samples sent and not transcribed yet.
+    pending: Arc<AtomicUsize>,
     task: Option<tauri::async_runtime::JoinHandle<Option<Vec<String>>>>,
     cancellation: CancellationToken,
+    minimum_wait: Duration,
 }
 
 impl Pieces {
@@ -62,11 +66,13 @@ impl Pieces {
         let (sender, receiver) = mpsc::unbounded_channel();
         let cancellation = CancellationToken::new();
         let cancelled = cancellation.clone();
+        let pending = Arc::new(AtomicUsize::new(0));
+        let transcribed = pending.clone();
         let task = tauri::async_runtime::spawn(async move {
             tokio::select! {
                 biased;
                 _ = cancelled.cancelled() => None,
-                texts = transcribe_in_order(receiver, transcribe) => texts,
+                texts = transcribe_in_order(receiver, transcribe, transcribed) => texts,
             }
         });
         Self {
@@ -75,38 +81,70 @@ impl Pieces {
             start: 0,
             cut: false,
             sender: Some(sender),
+            pending,
             task: Some(task),
             cancellation,
+            minimum_wait: MINIMUM_FINISH_WAIT,
+        }
+    }
+
+    fn send(&self, piece: Vec<f32>) {
+        if let Some(sender) = &self.sender {
+            self.pending.fetch_add(piece.len(), Ordering::SeqCst);
+            let _ = sender.send(piece);
         }
     }
 
     /// The next recorded samples; a piece that closes in them starts
     /// transcribing.
     pub fn push(&mut self, samples: &[f32]) {
+        if self.sender.is_none() {
+            return;
+        }
         self.current.extend_from_slice(samples);
         let Some(cut) = self.cutter.push(samples) else {
+            // Without a pause to cut at, the recording is transcribed whole
+            // rather than held here as well.
+            if self.current.len() > samples_in(LONGEST_PIECE) {
+                self.give_up();
+            }
             return;
         };
         let rest = self.current.split_off(cut - self.start);
         let piece = std::mem::replace(&mut self.current, rest);
         self.start = cut;
         self.cut = true;
-        if let Some(sender) = &self.sender {
-            let _ = sender.send(piece);
-        }
+        self.send(piece);
+    }
+
+    fn give_up(&mut self) {
+        self.sender = None;
+        self.current = Vec::new();
+        self.cancellation.cancel();
     }
 
     /// The whole dictation's text, once its last piece is transcribed;
     /// `None` when it never grew past one piece, or a piece failed, so the
     /// recording is transcribed whole.
+    /// A stuck server gives up after a while too, scaled to the audio still
+    /// to transcribe.
     pub async fn finish(mut self) -> Option<String> {
         if !self.cut {
             return None;
         }
-        let sender = self.sender.take()?;
-        let _ = sender.send(std::mem::take(&mut self.current));
-        drop(sender);
-        let texts = self.task.take()?.await.ok()??;
+        let last = std::mem::take(&mut self.current);
+        self.send(last);
+        self.sender.take()?;
+        let pending = Duration::from_secs_f64(
+            self.pending.load(Ordering::SeqCst) as f64 / f64::from(SAMPLE_RATE),
+        );
+        let wait = self.minimum_wait.max(pending * FINISH_WAIT_PER_AUDIO);
+        let task = self.task.take()?;
+        let Ok(texts) = tokio::time::timeout(wait, task).await else {
+            tracing::warn!(?wait, "the dictation pieces took too long to transcribe");
+            return None;
+        };
+        let texts = texts.ok()??;
         Some(
             texts
                 .iter()
@@ -129,11 +167,14 @@ impl Drop for Pieces {
 async fn transcribe_in_order(
     mut receiver: mpsc::UnboundedReceiver<Vec<f32>>,
     transcribe: Transcribe,
+    pending: Arc<AtomicUsize>,
 ) -> Option<Vec<String>> {
     let mut texts = Vec::new();
     let mut failed = false;
     while let Some(piece) = receiver.recv().await {
+        let length = piece.len();
         if failed {
+            pending.fetch_sub(length, Ordering::SeqCst);
             continue;
         }
         let text = match write_piece(piece).await {
@@ -144,6 +185,7 @@ async fn transcribe_in_order(
             }
             Err(error) => Err(error),
         };
+        pending.fetch_sub(length, Ordering::SeqCst);
         match text {
             Ok(text) => texts.push(text),
             Err(error) => {
@@ -217,6 +259,10 @@ const MINIMUM_PIECE: Duration = Duration::from_secs(10);
 const PAUSE: Duration = Duration::from_millis(600);
 const LONG_PIECE: Duration = Duration::from_secs(20);
 const LONG_PIECE_PAUSE: Duration = Duration::from_millis(300);
+/// Audio without a pause this long is transcribed whole instead.
+const LONGEST_PIECE: Duration = Duration::from_secs(60);
+const MINIMUM_FINISH_WAIT: Duration = Duration::from_secs(15);
+const FINISH_WAIT_PER_AUDIO: u32 = 3;
 
 /// Finds the pauses to cut at. Speech is any 20 ms frame at least 12 dB above
 /// an adaptive noise floor and never quieter than -55 dBFS. The floor starts
@@ -258,14 +304,14 @@ impl PauseCutter {
         }
         self.silent_frames += 1;
         let piece = self.position - self.piece_start;
-        let pause = if piece >= samples(LONG_PIECE) {
+        let pause = if piece >= samples_in(LONG_PIECE) {
             LONG_PIECE_PAUSE
         } else {
             PAUSE
         };
         if !self.heard_speech
-            || piece < samples(MINIMUM_PIECE)
-            || self.silent_frames * FRAME_SAMPLES < samples(pause)
+            || piece < samples_in(MINIMUM_PIECE)
+            || self.silent_frames * FRAME_SAMPLES < samples_in(pause)
         {
             return None;
         }
@@ -301,7 +347,7 @@ impl PauseCutter {
     }
 }
 
-const fn samples(duration: Duration) -> usize {
+const fn samples_in(duration: Duration) -> usize {
     duration.as_millis() as usize * SAMPLE_RATE as usize / 1_000
 }
 
@@ -414,5 +460,23 @@ mod tests {
         drop(pieces);
         tokio::time::sleep(Duration::from_millis(400)).await;
         assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stuck_server_falls_back_to_the_whole_recording() {
+        let mut pieces = Pieces::with_transcriber(Arc::new(|_| {
+            Box::pin(std::future::pending::<Result<String, String>>())
+        }));
+        record(&mut pieces, &utterance(&[(11_000, 700), (2_000, 0)]));
+        assert_eq!(pieces.finish().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_minute_without_a_pause_falls_back_to_the_whole_recording() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let mut pieces = Pieces::with_transcriber(lengths(Duration::ZERO, seen.clone()));
+        let audio = utterance(&[(11_000, 700), (61_000, 700), (2_000, 0)]);
+        record(&mut pieces, &audio);
+        assert_eq!(pieces.finish().await, None);
     }
 }
