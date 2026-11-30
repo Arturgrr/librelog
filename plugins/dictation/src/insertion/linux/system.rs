@@ -142,27 +142,56 @@ impl Keys {
     /// Types `text` as keys through the first path that takes it; a line break is Return.
     pub fn type_text(&mut self, text: &str) -> Result<(), String> {
         self.wait_for_shortcut_release();
-        let mut errors = Vec::new();
-        for path in &self.0 {
-            let typed = match path {
-                KeyPath::Portal => {
-                    let keysyms: Vec<i32> = text.chars().map(|ch| keysym(ch) as i32).collect();
-                    tauri::async_runtime::block_on(super::remote::type_keysyms(&keysyms))
-                }
-                KeyPath::Wtype => wtype_text(text),
-                KeyPath::XTest => xtest_type(text),
-            };
-            match typed {
-                Ok(()) => return Ok(()),
-                Err(error) => errors.push(format!("{path:?}: {error}")),
+        type_through(&self.0, |path| match path {
+            KeyPath::Portal => {
+                let keysyms: Vec<i32> = text.chars().map(|ch| keysym(ch) as i32).collect();
+                tauri::async_runtime::block_on(super::remote::type_keysyms(&keysyms))
             }
-        }
-        Err(if errors.is_empty() {
-            "no way to send keys in this session".into()
-        } else {
-            errors.join("; ")
+            KeyPath::Wtype => wtype_text(text),
+            KeyPath::XTest => xtest_type(text),
         })
     }
+}
+
+/// Why a path could not type the text, and whether it typed some of it first.
+#[derive(Debug)]
+pub struct Untyped {
+    pub reason: String,
+    pub partial: bool,
+}
+
+impl Untyped {
+    pub fn nothing(reason: String) -> Self {
+        Self {
+            reason,
+            partial: false,
+        }
+    }
+}
+
+/// Types through each path in turn until one works. A path that typed part of the text before it
+/// failed ends there: the next one would type that part again.
+fn type_through<P: std::fmt::Debug>(
+    paths: &[P],
+    mut type_with: impl FnMut(&P) -> Result<(), Untyped>,
+) -> Result<(), String> {
+    let mut errors = Vec::new();
+    for path in paths {
+        match type_with(path) {
+            Ok(()) => return Ok(()),
+            Err(Untyped { reason, partial }) => {
+                errors.push(format!("{path:?}: {reason}"));
+                if partial {
+                    break;
+                }
+            }
+        }
+    }
+    Err(if errors.is_empty() {
+        "no way to send keys in this session".into()
+    } else {
+        errors.join("; ")
+    })
 }
 
 /// The X keysym that types `ch`: Latin-1 as itself, the rest as Unicode keysyms.
@@ -217,8 +246,9 @@ fn wtype(chord: Chord) -> Result<(), String> {
     run_wtype(&args)
 }
 
-/// Types each line as text and each line break as Return.
-fn wtype_text(text: &str) -> Result<(), String> {
+/// Types each line as text and each line break as Return. wtype fails before it types when the
+/// compositor can't take virtual keys; one stopped at its deadline may have typed some.
+fn wtype_text(text: &str) -> Result<(), Untyped> {
     let mut args = Vec::new();
     for (index, line) in text.split('\n').enumerate() {
         if index > 0 {
@@ -229,8 +259,13 @@ fn wtype_text(text: &str) -> Result<(), String> {
             args.extend(["--", line]);
         }
     }
-    run_wtype(&args)
+    run_wtype(&args).map_err(|reason| Untyped {
+        partial: reason == WTYPE_UNFINISHED,
+        reason,
+    })
 }
+
+const WTYPE_UNFINISHED: &str = "wtype did not finish";
 
 fn run_wtype(args: &[&str]) -> Result<(), String> {
     let program = find_program("wtype").ok_or("wtype is not installed")?;
@@ -250,7 +285,7 @@ fn run_wtype(args: &[&str]) -> Result<(), String> {
             None if Instant::now() >= deadline => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("wtype did not finish".into());
+                return Err(WTYPE_UNFINISHED.into());
             }
             None => std::thread::sleep(Duration::from_millis(10)),
         }
@@ -311,18 +346,19 @@ fn xtest_press(connection: &impl Connection, root: u32, keys: &[u8]) -> Result<(
 
 /// Types `text` key by key on the active layout, with Shift where a character needs it. Fails
 /// before typing anything when the layout has no key for one of its characters.
-fn xtest_type(text: &str) -> Result<(), String> {
-    let (connection, screen) = x11rb::connect(None).map_err(|e| e.to_string())?;
+fn xtest_type(text: &str) -> Result<(), Untyped> {
+    let nothing = |error: String| Untyped::nothing(error);
+    let (connection, screen) = x11rb::connect(None).map_err(|e| nothing(e.to_string()))?;
     let root = connection.setup().roots[screen].root;
     let setup = connection.setup();
     let (min, max) = (setup.min_keycode, setup.max_keycode);
     let mapping = connection
         .get_keyboard_mapping(min, max - min + 1)
-        .map_err(|e| e.to_string())?
+        .map_err(|e| nothing(e.to_string()))?
         .reply()
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| nothing(e.to_string()))?;
     let per = mapping.keysyms_per_keycode.max(1) as usize;
-    let shift = keycode(&connection, XK_SHIFT_L)?;
+    let shift = keycode(&connection, XK_SHIFT_L).map_err(nothing)?;
     let keys = text
         .chars()
         .map(|ch| {
@@ -343,12 +379,17 @@ fn xtest_type(text: &str) -> Result<(), String> {
                 })
                 .ok_or_else(|| format!("no key types {ch:?} on this keyboard layout"))
         })
-        .collect::<Result<Vec<_>, _>>()?;
-    wait_for_modifiers(&connection)?;
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(nothing)?;
+    wait_for_modifiers(&connection).map_err(nothing)?;
+    let partial = |reason| Untyped {
+        reason,
+        partial: true,
+    };
     for chord in keys {
-        xtest_press(&connection, root, &chord)?;
+        xtest_press(&connection, root, &chord).map_err(partial)?;
     }
-    connection.sync().map_err(|e| e.to_string())
+    connection.sync().map_err(|e| partial(e.to_string()))
 }
 
 fn keycode(connection: &impl Connection, keysym: u32) -> Result<u8, String> {
@@ -529,4 +570,23 @@ pub fn kwin_app(window: crate::kwin::Window) -> App {
 
 pub fn exists(path: &Path) -> bool {
     path.exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_that_typed_part_of_the_text_is_not_followed_by_another_typing_it_again() {
+        let mut tried = Vec::new();
+        let failed = type_through(&["portal", "wtype", "xtest"], |path| {
+            tried.push(*path);
+            Err(Untyped {
+                reason: "stopped".into(),
+                partial: *path == "wtype",
+            })
+        });
+        assert!(failed.is_err());
+        assert_eq!(tried, ["portal", "wtype"]);
+    }
 }

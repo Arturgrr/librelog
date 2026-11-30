@@ -182,19 +182,25 @@ pub async fn send(chord: Chord) -> Result<(), String> {
 
 /// Types `keysyms` one key at a time, opening (or restoring) the session first; the desktop
 /// finds each one's key, and the Shift it needs, in the active layout.
-pub async fn type_keysyms(keysyms: &[i32]) -> Result<(), String> {
-    let (open, prompted) = session(INSERTION_WAIT).await?;
+pub async fn type_keysyms(keysyms: &[i32]) -> Result<(), super::system::Untyped> {
+    let (open, prompted) = session(INSERTION_WAIT)
+        .await
+        .map_err(super::system::Untyped::nothing)?;
     if prompted {
         tokio::time::sleep(DIALOG_FOCUS_SETTLE).await;
     }
     let mut result = Ok(());
-    for &keysym in keysyms {
+    for (index, &keysym) in keysyms.iter().enumerate() {
         let key = Key::Sym(keysym);
         result = press_keys(
             open.as_ref(),
             vec![(key, KeyState::Pressed), (key, KeyState::Released)],
         )
-        .await;
+        .await
+        .map_err(|reason| super::system::Untyped {
+            reason,
+            partial: index > 0,
+        });
         if result.is_err() {
             break;
         }

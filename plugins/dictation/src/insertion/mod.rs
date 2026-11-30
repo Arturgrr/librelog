@@ -88,39 +88,49 @@ pub struct SendAfterInsert {
     pub delay_ms: u32,
 }
 
-/// The Return a delayed send waits to press, while it waits.
-static PENDING_SEND: std::sync::Mutex<Option<tokio_util::sync::CancellationToken>> =
-    std::sync::Mutex::new(None);
+/// The Returns delayed sends will press, from the moment their insertion asks for its turn, so
+/// a cancel that comes before the text is even in still counts.
+static PENDING_SENDS: std::sync::Mutex<Vec<tokio_util::sync::CancellationToken>> =
+    std::sync::Mutex::new(Vec::new());
 
-/// Keeps a delayed send that is still waiting from pressing Return; the text stays in.
-pub fn cancel_send() {
-    if let Some(pending) = PENDING_SEND
+fn pending_sends() -> std::sync::MutexGuard<'static, Vec<tokio_util::sync::CancellationToken>> {
+    PENDING_SENDS
         .lock()
         .unwrap_or_else(|error| error.into_inner())
-        .take()
-    {
+}
+
+/// Keeps every delayed send not yet pressed from pressing Return; the text stays in.
+pub fn cancel_send() {
+    for pending in pending_sends().drain(..) {
         pending.cancel();
     }
 }
 
-/// Waits `delay` before a delayed send presses Return; false when it was cancelled meanwhile.
-async fn wait_to_send(delay: Duration) -> bool {
-    if delay.is_zero() {
-        return true;
+/// A delayed send's Return, listed for [`cancel_send`] until its insertion ends.
+struct PendingSend(tokio_util::sync::CancellationToken);
+
+impl PendingSend {
+    fn new() -> Self {
+        let token = tokio_util::sync::CancellationToken::new();
+        pending_sends().push(token.clone());
+        Self(token)
     }
-    let pending = tokio_util::sync::CancellationToken::new();
-    *PENDING_SEND
-        .lock()
-        .unwrap_or_else(|error| error.into_inner()) = Some(pending.clone());
-    let sends = tokio::select! {
-        _ = tokio::time::sleep(delay) => true,
-        _ = pending.cancelled() => false,
-    };
-    PENDING_SEND
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .take();
-    sends
+
+    /// Waits `delay`; false when the send was cancelled before or meanwhile.
+    async fn wait(&self, delay: Duration) -> bool {
+        tokio::select! {
+            biased;
+            _ = self.0.cancelled() => false,
+            _ = tokio::time::sleep(delay) => true,
+        }
+    }
+}
+
+impl Drop for PendingSend {
+    fn drop(&mut self) {
+        self.0.cancel();
+        pending_sends().retain(|pending| !pending.is_cancelled());
+    }
 }
 
 impl SendAfterInsert {
@@ -373,6 +383,9 @@ async fn prepared_insert_in(
     Turn { send, return_to }: Turn<'_>,
     prepare: impl Future<Output = Result<String, String>>,
 ) -> Result<String, String> {
+    let pending = send
+        .filter(|send| send.delay_ms > 0)
+        .map(|_| PendingSend::new());
     let _turn = lane.lock().await;
     if let Some(start) = return_to {
         focus.return_to(start).await;
@@ -394,8 +407,12 @@ async fn prepared_insert_in(
     if sends {
         if read {
             tokio::time::sleep(SEND_SETTLE).await;
-            let delay = send.map_or(0, |send| send.delay_ms);
-            if !wait_to_send(Duration::from_millis(delay.into())).await {
+            let delay = Duration::from_millis(send.map_or(0, |send| send.delay_ms).into());
+            let sends = match &pending {
+                Some(pending) => pending.wait(delay).await,
+                None => true,
+            };
+            if !sends {
                 tracing::info!("sending the dictation was cancelled");
             } else if let Err(reason) = focus.press_return(target).await {
                 tracing::info!(%reason, "did not press Return after the dictation");
@@ -724,6 +741,41 @@ mod tests {
         let cancel = async {
             tokio::time::sleep(Duration::from_secs(1)).await;
             cancel_send();
+        };
+        let (inserted, ()) = tokio::join!(dictation, cancel);
+        assert_eq!(inserted.unwrap(), "Ship it.");
+        assert_eq!(*focus.log.lock().unwrap(), ["Ship it."]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_delayed_send_cancelled_before_the_text_is_in_never_presses_return() {
+        let read = Arc::new(Notify::new());
+        let focus = Fake {
+            app: Some("Slack"),
+            read: Some(read.clone()),
+            ..Fake::default()
+        };
+        let target = DictationTarget {
+            send: Some(SendAfterInsert {
+                apps: vec![],
+                delay_ms: 2_000,
+            }),
+            return_to: None,
+        };
+        let lane = Mutex::new(());
+        let dictation = dictation_in(
+            &lane,
+            &focus,
+            async { Field("") },
+            "Ship it.".into(),
+            InsertMode::Fit,
+            None,
+            target,
+        );
+        let cancel = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            cancel_send();
+            read.notify_one();
         };
         let (inserted, ()) = tokio::join!(dictation, cancel);
         assert_eq!(inserted.unwrap(), "Ship it.");
