@@ -35,6 +35,9 @@ const MAX_RECORDING: std::time::Duration = std::time::Duration::from_secs(2 * 60
 const MIN_INTERRUPTED: u64 = SAMPLE_RATE as u64 * 300 / 1_000;
 /// A recording that never gets louder than this (-60 dBFS) heard nothing.
 const SILENCE: f32 = 0.001;
+/// Long enough that someone dictating has started speaking: a microphone
+/// silent for all of it is muted.
+const MUTED_START: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// Receives the RMS of each captured buffer.
 pub type Meter = Arc<dyn Fn(f32) + Send + Sync>;
@@ -660,6 +663,7 @@ async fn record_to_file(
     tokio::pin!(tail_deadline);
     let mut released: Option<(tokio::time::Instant, ReleaseTail)> = None;
     let mut voice = Voice::default();
+    let mut muted = anlg_audio::silence::MutedStart::new(SAMPLE_RATE, MUTED_START);
     let mut interruption: Option<Error> = None;
 
     loop {
@@ -709,6 +713,11 @@ async fn record_to_file(
                 match &mut released {
                     None => {
                         voice.extend(&samples);
+                        if muted.observe(&samples)
+                            && let Some(updates) = &stop.interrupted
+                        {
+                            let _ = updates.send(RecordingUpdate::MicrophoneSilent);
+                        }
                     }
                     Some((at, tail)) => {
                         let extending = tail.extending();

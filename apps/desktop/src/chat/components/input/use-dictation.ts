@@ -121,6 +121,12 @@ export function useDictation({
         avoidBluetooth ?? null,
         new Channel<RecordingUpdate>((update) => {
           if (update.type !== "interrupted") return;
+          if (update.type === "microphoneSilent") {
+            toast.warning(
+              t`Your microphone seems muted. Check its mute switch or input volume.`,
+            );
+            return;
+          }
           interrupted = true;
           if (generation === generationRef.current) void stopRef.current();
         }),

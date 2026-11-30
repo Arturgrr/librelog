@@ -59,6 +59,10 @@ A Bluetooth headset's microphone switches the headset to call audio, so music an
 
 On macOS, turn on **Voice isolation** to record dictation through Apple's voice processing. Then Control Center's **Mic Mode** offers **Voice Isolation** for Librelog, which cuts background noise. It is off by default. macOS may lower other audio while the microphone is open, a Bluetooth headset may switch to call audio, and if voice processing can't start on your microphone, dictation records as usual. Meetings and the level meter always use the microphone as it is.
 
+If the microphone hears nothing at all in the first three seconds of a dictation, it is probably muted at its switch or turned all the way down: the dictation indicator says **Your microphone seems muted** for a moment, once per dictation, and the dictation goes on. A quiet room still registers, so speaking softly or waiting a moment to start doesn't trigger it.
+
+To dictate with whichever of your microphones is connected, set a [microphone order](/meetings#choose-an-order-of-microphones) in **Settings → Meetings**; it comes before the microphone chosen here.
+
 If your microphone delivers nothing but digital silence, as it can after a call app lets go of it, the next dictation reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. With **Keep microphone ready** or **Keep microphone open after dictating**, the open microphone is reopened that way on its own, less and less often while it stays silent.
 
 ### Dictation indicator

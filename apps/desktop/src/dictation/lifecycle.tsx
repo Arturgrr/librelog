@@ -817,6 +817,14 @@ function ActiveDictation() {
                   return;
                 }
                 if (update.type === "stopPhrase") {
+                if (update.type === "microphoneSilent") {
+                  if (!disposed && !signal.aborted && live === capture)
+                    hud({
+                      type: "notice",
+                      text: t`Your microphone seems muted. Check its mute switch or input volume.`,
+                    });
+                  return;
+                }
                   if (
                     !disposed &&
                     !signal.aborted &&

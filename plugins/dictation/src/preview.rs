@@ -37,6 +37,9 @@ pub enum RecordingUpdate {
     /// The live words ended with the stop phrase: stop the recording as if its
     /// shortcut were pressed again. Sent once.
     StopPhrase,
+    /// The microphone heard nothing in the recording's first seconds: it is
+    /// probably muted or turned down. Sent once; the recording goes on.
+    MicrophoneSilent,
 }
 
 pub struct Preview {
