@@ -4,7 +4,7 @@
 //! ranking with decayed use counts, and reviewable dictionary suggestions from the person's own
 //! edits, spoken commands (hesitations, line breaks, quotes, symbols) and dictation styles
 //! applied without a model, rewriting a dictation by a spoken instruction, a spoken phrase that ends a hands-free
-//! dictation or pastes the clipboard, a signature line, and the text speech
+//! dictation, sends it or pastes the clipboard, an assistant called by name, a signature line, and the text speech
 //! models invent (subtitle credits, a lone thanks). Pure: no I/O, clock, randomness or network.
 //! Behavior ported from Char (see PROVENANCE.md) and, for spoken commands, styles, rewriting by
 //! voice, the stop and clipboard phrases, signatures, subtitle credits, neutral voice and mode
@@ -19,6 +19,7 @@ pub mod modes;
 mod output;
 mod refine;
 mod replace;
+mod send_phrase;
 mod spoken;
 mod stop_phrase;
 mod style;
@@ -37,6 +38,7 @@ pub use refine::{
     resolve_refinement,
 };
 pub use replace::{Replacement, apply_replacements};
+pub use send_phrase::SendPhrase;
 pub use spoken::{SpokenRules, apply_spoken_rules};
 pub use stop_phrase::{StopPhrase, StopPhraseDetector};
 pub use style::{DictationStyle, StyleRules};

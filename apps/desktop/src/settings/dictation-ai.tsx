@@ -15,6 +15,7 @@ import {
   CleanupModel,
   DictationCleanupSettings,
 } from "~/settings/dictation-cleanup";
+import { DictationAssistantNameSetting } from "~/settings/dictation-phrases";
 import { useSetSettingValue } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
@@ -104,6 +105,7 @@ export function DictationAiSettings() {
         onChange={setVoicePrompt}
       />
       {voicePrompt && <VoicePromptPhrase />}
+      <DictationAssistantNameSetting />
       <SettingSwitchRow
         id="edit-selection-by-voice"
         title={<Trans>Edit selected text by voice</Trans>}

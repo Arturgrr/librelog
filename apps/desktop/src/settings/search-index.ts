@@ -247,6 +247,21 @@ export const SETTINGS_INDEX = {
     title: msg`Keep dictation audio`,
     keywords: msg`recording audio wav history`,
   },
+  "stop-on-silence": {
+    tab: "dictation",
+    title: msg`Stop when you stop talking`,
+    keywords: msg`silence quiet pause automatic stop hands-free`,
+  },
+  "send-by-voice": {
+    tab: "dictation",
+    title: msg`Send by voice`,
+    keywords: msg`send it enter return message phrase`,
+  },
+  "keep-cancelled-dictations": {
+    tab: "dictation-history",
+    title: msg`Keep cancelled dictations`,
+    keywords: msg`cancel recover undo history audio`,
+  },
   "always-record-apps": {
     tab: "meetings",
     title: msg`Always record calls from`,

@@ -80,6 +80,45 @@ pub struct SendAfterInsert {
     /// App names or bundle ids (executables on Windows and Linux) where it sends, matched
     /// case-insensitively; empty sends in every app.
     pub apps: Vec<String>,
+    /// How long Return waits once the text is in, so [`cancel_send`] can still keep it from
+    /// going, as after a spoken send phrase; none presses it as soon as the app read the text.
+    #[serde(default)]
+    pub delay_ms: u32,
+}
+
+/// The Return a delayed send waits to press, while it waits.
+static PENDING_SEND: std::sync::Mutex<Option<tokio_util::sync::CancellationToken>> =
+    std::sync::Mutex::new(None);
+
+/// Keeps a delayed send that is still waiting from pressing Return; the text stays in.
+pub fn cancel_send() {
+    if let Some(pending) = PENDING_SEND
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+    {
+        pending.cancel();
+    }
+}
+
+/// Waits `delay` before a delayed send presses Return; false when it was cancelled meanwhile.
+async fn wait_to_send(delay: Duration) -> bool {
+    if delay.is_zero() {
+        return true;
+    }
+    let pending = tokio_util::sync::CancellationToken::new();
+    *PENDING_SEND
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(pending.clone());
+    let sends = tokio::select! {
+        _ = tokio::time::sleep(delay) => true,
+        _ = pending.cancelled() => false,
+    };
+    PENDING_SEND
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    sends
 }
 
 impl SendAfterInsert {
@@ -349,7 +388,10 @@ async fn prepared_insert_in(
     if sends {
         if read {
             tokio::time::sleep(SEND_SETTLE).await;
-            if let Err(reason) = focus.press_return(target).await {
+            let delay = send.map_or(0, |send| send.delay_ms);
+            if !wait_to_send(Duration::from_millis(delay.into())).await {
+                tracing::info!("sending the dictation was cancelled");
+            } else if let Err(reason) = focus.press_return(target).await {
                 tracing::info!(%reason, "did not press Return after the dictation");
             }
         } else {
@@ -564,6 +606,7 @@ mod tests {
         let lane = Mutex::new(());
         let send = SendAfterInsert {
             apps: apps.iter().map(|app| (*app).into()).collect(),
+            ..SendAfterInsert::default()
         };
         let field = async { Field("Kubernetes") };
         let target = DictationTarget {
@@ -619,6 +662,39 @@ mod tests {
         assert_eq!(dictate(&slack(), edit, &[]).await, ["Ship it."]);
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_delayed_send_cancelled_while_it_waits_keeps_the_text_and_never_presses_return() {
+        let focus = Fake {
+            app: Some("Slack"),
+            ..Fake::default()
+        };
+        let target = DictationTarget {
+            send: Some(SendAfterInsert {
+                apps: vec![],
+                delay_ms: 2_000,
+            }),
+            return_to: None,
+        };
+        let lane = Mutex::new(());
+        let field = async { Field("") };
+        let dictation = dictation_in(
+            &lane,
+            &focus,
+            field,
+            "Ship it.".into(),
+            InsertMode::Fit,
+            None,
+            target,
+        );
+        let cancel = async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            cancel_send();
+        };
+        let (inserted, ()) = tokio::join!(dictation, cancel);
+        assert_eq!(inserted.unwrap(), "Ship it.");
+        assert_eq!(*focus.log.lock().unwrap(), ["Ship it."]);
+    }
+
     #[test]
     fn an_app_is_listed_by_its_name_or_id_and_neither_an_unknown_one_nor_librelog_sends() {
         use crate::target_app::TargetApp;
@@ -629,6 +705,7 @@ mod tests {
         let listed = |apps: &[&str], app: Option<&TargetApp>| {
             SendAfterInsert {
                 apps: apps.iter().map(|app| (*app).into()).collect(),
+                ..SendAfterInsert::default()
             }
             .allows(app, Some("Librelog.exe"))
         };

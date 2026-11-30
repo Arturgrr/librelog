@@ -27,6 +27,7 @@ fn request(text: &str) -> RefineRequest {
         voice_prompt: None,
         style: None,
         stop_phrase: None,
+        assistant_name: None,
     }
 }
 

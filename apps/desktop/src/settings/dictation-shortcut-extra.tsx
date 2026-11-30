@@ -23,6 +23,7 @@ import { useCaptureShortcuts } from "~/capture/system";
 import { useDictationPresetShortcut } from "~/dictation/presets";
 import {
   isHandsFree,
+  useExtraDictationShortcuts,
   useTakenDictationShortcuts,
 } from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
@@ -173,6 +174,83 @@ export function DictationCancelShortcut() {
   );
 }
 
+type ExtraShortcutSetting =
+  | "dictation_raw_shortcut"
+  | "dictation_cleanup_shortcut"
+  | "dictation_memo_shortcut";
+
+/**
+ * An optional shortcut that dictates as the first one does, for something
+ * else: as heard, always cleaned up with AI, or into a new note.
+ */
+function ExtraDictationShortcut({
+  setting,
+  entries,
+  title,
+  description,
+  captureLabel,
+}: {
+  setting: ExtraShortcutSetting;
+  entries: DictationShortcut[];
+  title: React.ReactNode;
+  description: React.ReactNode;
+  captureLabel: string;
+}) {
+  const { t } = useLingui();
+  const value = useConfigValue(setting);
+  const extras = useExtraDictationShortcuts();
+  const typedText = useConfigValue("dictation_typed_text_shortcut");
+  const meeting = useConfigValue("meeting_shortcut");
+  const pasteLastEnabled = useConfigValue("dictation_paste_last_enabled");
+  const pasteLast = useConfigValue("dictation_paste_last_shortcut");
+  const annotate = useAnnotateShortcuts();
+  const capture = useCaptureShortcuts();
+  const preset = useDictationPresetShortcut();
+  const others = (
+    [
+      ["dictation_raw_shortcut", extras.raw],
+      ["dictation_cleanup_shortcut", extras.cleanup],
+      ["dictation_memo_shortcut", extras.memo],
+    ] as const
+  ).flatMap(([key, shortcut]) =>
+    key !== setting && shortcut ? [shortcut] : [],
+  );
+  return (
+    <ShortcutSettingRow
+      title={title}
+      description={description}
+      value={value}
+      emptyLabel={<Trans>Add shortcut</Trans>}
+      captureLabel={captureLabel}
+      validate={async (next) => {
+        const identity = shortcutIdentity(next);
+        if (
+          entries.some((entry) => shortcutIdentity(entry.shortcut) === identity)
+        )
+          return t`This shortcut is already in your list.`;
+        if (others.some((other) => shortcutIdentity(other) === identity))
+          return t`This shortcut already dictates. Choose another one.`;
+        if (typedText && shortcutIdentity(typedText) === identity)
+          return t`This shortcut already cleans up typed text. Choose another one.`;
+        if (meeting && shortcutIdentity(meeting) === identity)
+          return t`This shortcut already starts and stops meetings. Choose another one.`;
+        const result = await shortcutCommands.validate(
+          next,
+          pasteLastEnabled ? pasteLast : null,
+          annotate,
+          capture,
+          preset,
+        );
+        return result.status === "error"
+          ? localizeExternalMessage(result.error)
+          : null;
+      }}
+      save={(next) => setSettingValue(setting, next)}
+      reset={value ? { label: <Trans>Remove</Trans>, value: "" } : null}
+    />
+  );
+}
+
 /**
  * An optional shortcut that dictates as the others do and types exactly what
  * was heard, as Hex's Dictate without processing.
@@ -183,17 +261,11 @@ export function DictationRawShortcut({
   entries: DictationShortcut[];
 }) {
   const { t } = useLingui();
-  const raw = useConfigValue("dictation_raw_shortcut");
-  const typedText = useConfigValue("dictation_typed_text_shortcut");
-  const meeting = useConfigValue("meeting_shortcut");
-  const pasteLastEnabled = useConfigValue("dictation_paste_last_enabled");
-  const pasteLast = useConfigValue("dictation_paste_last_shortcut");
-  const annotate = useAnnotateShortcuts();
-  const capture = useCaptureShortcuts();
-  const preset = useDictationPresetShortcut();
   const first = entries[0]?.mode ?? "tap";
   return (
-    <ShortcutSettingRow
+    <ExtraDictationShortcut
+      setting="dictation_raw_shortcut"
+      entries={entries}
       title={<Trans>Dictate without processing</Trans>}
       description={
         isHandsFree(first) ? (
@@ -210,37 +282,55 @@ export function DictationRawShortcut({
           </Trans>
         )
       }
-      value={raw}
-      emptyLabel={<Trans>Add shortcut</Trans>}
       captureLabel={t`New shortcut to dictate without processing`}
-      validate={async (value) => {
-        if (
-          entries.some(
-            (entry) =>
-              shortcutIdentity(entry.shortcut) === shortcutIdentity(value),
-          )
-        )
-          return t`This shortcut is already in your list.`;
-        if (
-          typedText &&
-          shortcutIdentity(typedText) === shortcutIdentity(value)
-        )
-          return t`This shortcut already cleans up typed text. Choose another one.`;
-        if (meeting && shortcutIdentity(meeting) === shortcutIdentity(value))
-          return t`This shortcut already starts and stops meetings. Choose another one.`;
-        const result = await shortcutCommands.validate(
-          value,
-          pasteLastEnabled ? pasteLast : null,
-          annotate,
-          capture,
-          preset,
-        );
-        return result.status === "error"
-          ? localizeExternalMessage(result.error)
-          : null;
-      }}
-      save={(value) => setSettingValue("dictation_raw_shortcut", value)}
-      reset={raw ? { label: <Trans>Remove</Trans>, value: "" } : null}
+    />
+  );
+}
+
+/** An optional shortcut whose dictations are always cleaned up with AI. */
+export function DictationCleanupShortcut({
+  entries,
+}: {
+  entries: DictationShortcut[];
+}) {
+  const { t } = useLingui();
+  return (
+    <ExtraDictationShortcut
+      setting="dictation_cleanup_shortcut"
+      entries={entries}
+      title={<Trans>Dictate with AI cleanup</Trans>}
+      description={
+        <Trans>
+          Cleans up the dictation with your AI model even while Clean up with AI
+          is off, so you can choose for each dictation. It starts and stops as
+          your first shortcut does.
+        </Trans>
+      }
+      captureLabel={t`New shortcut to dictate with AI cleanup`}
+    />
+  );
+}
+
+/** An optional shortcut whose dictations become a new note. */
+export function DictationMemoShortcut({
+  entries,
+}: {
+  entries: DictationShortcut[];
+}) {
+  const { t } = useLingui();
+  return (
+    <ExtraDictationShortcut
+      setting="dictation_memo_shortcut"
+      entries={entries}
+      title={<Trans>Voice memo</Trans>}
+      description={
+        <Trans>
+          Saves what you say as a new note in Librelog instead of typing it, so
+          you can capture an idea without opening the app. It starts and stops
+          as your first shortcut does.
+        </Trans>
+      }
+      captureLabel={t`New voice memo shortcut`}
     />
   );
 }

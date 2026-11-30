@@ -51,11 +51,23 @@ export function useDictationShortcutEntries() {
   );
 }
 
-/** Every shortcut that dictates, Dictate without processing included. */
+/**
+ * The shortcuts that dictate as the first one does but for something else,
+ * each empty while unbound.
+ */
+export function useExtraDictationShortcuts() {
+  return {
+    raw: useConfigValue("dictation_raw_shortcut"),
+    cleanup: useConfigValue("dictation_cleanup_shortcut"),
+    memo: useConfigValue("dictation_memo_shortcut"),
+  };
+}
+
+/** Every shortcut that dictates, the extra ones included. */
 export function useTakenDictationShortcuts() {
   const shortcuts = useConfigValue("dictation_shortcuts");
-  const raw = useConfigValue("dictation_raw_shortcut");
-  return raw ? [...shortcuts, raw] : shortcuts;
+  const extras = useExtraDictationShortcuts();
+  return [...shortcuts, ...Object.values(extras).filter(Boolean)];
 }
 
 /**

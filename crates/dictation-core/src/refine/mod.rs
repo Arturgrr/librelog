@@ -19,7 +19,7 @@ use crate::style::{DictationStyle, StyleRules, apply_style};
 use crate::terms::{MAX_TERMS, rank_sources};
 use crate::text::{char_len, tail_chars};
 use crate::vocabulary::{VocabularyEntry, apply_dictionary, protect_dictionary};
-use crate::voice_prompt::{Instruction, VoicePrompt, instruction};
+use crate::voice_prompt::{Instruction, VoicePrompt, assistant_instruction, instruction};
 
 /// Cleanup is a nicety: past this, the raw transcript is typed instead of waiting.
 pub const CLEANUP_DEADLINE_MS: u32 = 6_000;
@@ -88,6 +88,11 @@ pub struct RefineRequest {
     /// anything else reads it; `None` when the dictation ended another way.
     #[serde(default)]
     pub stop_phrase: Option<StopPhrase>,
+    /// The assistant's name: a dictation that edits nothing and starts "Hey <name>, …" is an
+    /// instruction for the model, as a rewrite phrase with nothing before it is. `None` while
+    /// the person gave it no name.
+    #[serde(default)]
+    pub assistant_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -280,10 +285,17 @@ fn plan(request: RefineRequest) -> RefinePlan {
     };
     let edit_failed = |reason| RefineOutcome::EditFailed { reason };
     let rewrite = request
-        .voice_prompt
-        .as_ref()
+        .assistant_name
+        .as_deref()
         .filter(|_| selection.is_none())
-        .and_then(|voice| instruction(raw, voice));
+        .and_then(|name| assistant_instruction(raw, name))
+        .or_else(|| {
+            request
+                .voice_prompt
+                .as_ref()
+                .filter(|_| selection.is_none())
+                .and_then(|voice| instruction(raw, voice))
+        });
     let rewrite_failed = |instruction: &Instruction, reason| RefineOutcome::RewriteFailed {
         text: finish(
             instruction.text().unwrap_or(raw),

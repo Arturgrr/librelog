@@ -24,6 +24,7 @@ const options: RefineOptions = {
   voicePromptPhrase: "",
   style: "polished",
   neutralVoice: false,
+  assistantName: "",
 };
 
 describe("typed text", () => {

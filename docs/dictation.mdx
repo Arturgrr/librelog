@@ -49,6 +49,14 @@ When you update from an earlier version, each shortcut gets the mode **Hands-fre
 
 **Dictate without processing** is an optional shortcut that dictates like the others but types exactly what was heard: it skips replacements, Dictionary spellings, the writing style, AI cleanup, rewrite by voice and spoken commands. It starts and stops the way your first shortcut's mode says, and the stop phrase ends it too, without being typed. Its dictations are marked **Without processing** in the dictation history. Click **Remove** to unbind it.
 
+### Dictate with AI cleanup
+
+**Dictate with AI cleanup** is an optional shortcut whose dictations are always cleaned up by your AI model, as **Clean up with AI** does, even while that switch is off. Keep cleanup off for quick messages and press this shortcut when you want a dictation polished. It starts and stops the way your first shortcut's mode says. Click **Remove** to unbind it.
+
+### Voice memo
+
+**Voice memo** is an optional shortcut that saves what you say as a new note in Librelog instead of typing it into the app in front, so you can capture an idea without opening Librelog or finding a text field. The note's title is its first words, and the text gets your Dictionary, spoken commands, style and, when it is on, AI cleanup, without a signature. The indicator says **Saved as a note**, and the dictation history lists it under **Voice memo**. It starts and stops the way your first shortcut's mode says. Click **Remove** to unbind it.
+
 ### Microphone
 
 **Settings → Dictation** shows a live input level for the microphone dictation uses, so you can check it hears you. Nothing is recorded. The level shows only once microphone access is allowed, stops after a minute or when a dictation needs the microphone (click **Check again**), and waits while a meeting records.
@@ -109,6 +117,8 @@ Librelog opens your sound output only while a sound plays and releases it right 
 
 The cancel shortcut, Escape unless you choose another one under **Cancel shortcut**, cancels the dictation you are recording, whether you hold its shortcut or record hands-free, and one the [CLI](/reference/cli#dictation-and-transcription-commands) started. Librelog takes the key from other apps only while a dictation records, so it reaches them the rest of the time. The cancel shortcut can be Escape, a function key, or a key with modifiers, but not another Librelog shortcut. On Wayland, Control + Alt + period cancels instead. Once a dictation has recorded for 10 seconds, the first press keeps recording and the indicator shows **Press again to discard this dictation**; press it again within 3 seconds to discard the recording. A later press asks again, so one stray key press never throws a long dictation away. Shorter dictations cancel on the first press, and **Cancel dictation** in Settings always cancels at once.
 
+A cancelled dictation is thrown away, unless you turn on **Keep cancelled dictations** in **Settings → Dictation history**. Its recording is then kept there for 24 hours, marked **Cancelled**, so you can still transcribe it if you cancelled by mistake. Cancelled recordings shorter than a second are not kept. It is off by default, and does nothing while the history is off.
+
 ## Pause shortcuts
 
 To let a game or another app use the same keys for a while, choose **Pause Shortcuts** in the menu bar or notification area icon's menu. Every Librelog shortcut stops working and its keys reach other apps: dictation, **Paste last dictation**, the dictation preset shortcut, Annotate and Capture, including Fn, double-tap and Wayland portal shortcuts. Pausing cancels a dictation you are recording, but dictations already waiting to be transcribed still finish and are inserted. The menu then reads **Resume Shortcuts**; choose it, or **Resume shortcuts** in **Settings → Dictation**, to turn them back on. The pause is not saved: Librelog always starts with its shortcuts on. The menu's own items, such as **Paste last dictation** and the Capture items, keep working while paused.
@@ -132,6 +142,14 @@ With a shortcut in a mode other than **Hold**, turn on **Stop by voice** to fini
 - The phrases follow the languages you dictate in. Under the switch you can set your own phrase of at least two words and six letters, which replaces them.
 - It works only for hands-free dictations: in **Tap** or **Double tap**, or in **Hold or double-tap** once a double tap locked it. Holding the shortcut ends when you release it.
 
+### Stop when you stop talking
+
+Set **Stop when you stop talking** to 2, 3, 5 or 10 seconds to end a hands-free dictation on its own once you have spoken and then stayed quiet that long, as if you pressed the shortcut again. Silence before you start speaking never ends it. It works with any transcription model, since Librelog listens to the microphone itself, and only for hands-free dictations, as **Stop by voice** does. It is off by default.
+
+### Long dictations
+
+A dictation can record for up to two hours. A minute before that, the indicator says **Recording stops in 1 min**; at two hours the dictation stops as if you pressed the shortcut, a notice says so, and what you said is transcribed and inserted. AI cleanup and rewrites only apply up to about 20,000 characters, around 20 minutes of speech; a longer dictation is typed as transcribed.
+
 ## Rewrite by voice
 
 Turn on **Rewrite by voice** in **Settings → Dictation** to change one dictation as you say it. Dictate your text, say "rewrite this", then say how to change it: "We ship Friday. Rewrite this, make it formal." Your AI model applies the instruction to the words before the phrase and types the result, in place of **Clean up with AI** for that dictation. It is off by default, because while it is on a dictation with the phrase goes to your AI model even when cleanup is off.
@@ -141,6 +159,10 @@ Turn on **Rewrite by voice** in **Settings → Dictation** to change one dictati
 - With nothing after the phrase, or only "thanks" or "please" ("obrigado", "por favor"), the text before it is rewritten to be clear and concise. With nothing before it, the model writes what you ask for ("Rewrite this: an email to Ana about Friday"). With only the phrase, nothing is typed.
 - It uses the cleanup model and **Wait for cleanup** time when you chose them, and your instructions as background that your spoken instruction overrides. If no AI model is available, the model fails or returns nothing, or the time runs out, the words before the phrase are typed and a notice says why. When there were none, the whole dictation is typed as you said it.
 - It never applies while you edit selected text by voice: then the whole dictation is the instruction.
+
+### Call your assistant by name
+
+Under **Call your assistant by name**, give your assistant a name, such as "Libby". A dictation that starts with "Hey" and that name, "Hey Libby, write a polite no to this invite", is then an instruction: your AI model writes what you ask, and its answer is typed in place of your words, as a rewrite phrase with nothing before it does. "Hi", "OK", "Okay", and in Portuguese "Ei", "Oi" and "Olá" work as well as "Hey", and the name may be up to three words. It works whether or not **Rewrite by voice** is on, uses the same model, time and fallbacks, and never applies while you edit selected text by voice. Saying only the name types nothing. Leave the name empty to turn it off, as it is by default.
 
 ## Neutral voice
 
@@ -204,6 +226,14 @@ If another app comes to the front while you are still speaking, such as a window
 - On macOS, the app comes back with its own focused field, which is where the text goes.
 - On Windows, Librelog asks Windows to bring the window back. Windows may refuse an app in the background, and a minimized window stays where it is; the text then goes where the focus is.
 - On Linux, KDE Plasma brings the window back on Wayland and X11, and other X11 desktops do through the window manager. GNOME on Wayland and other Wayland desktops let no app switch windows, so there the text always goes where the focus is.
+
+### Send by voice
+
+Turn on **Send by voice** to end a dictation with "send it" or "send message" ("pode enviar" or "enviar mensagem" in Portuguese) and have Librelog press Return once the text is in, so a chat message goes out without touching the keyboard. The phrase is not typed: "See you at noon, send it." types "See you at noon". Librelog waits 2 seconds before pressing Return while the indicator says **Sending in 2 seconds. Press Escape to cancel.**: press the cancel shortcut, or any dictation shortcut, to keep the text without sending it.
+
+- The phrase must be the last words of the dictation, matched as whole words in any case, so "send it to Mina" types as said. It works with any transcription model, in every app, whatever **Send after pasting** says, but never in Librelog's own windows, with **Copy only**, after editing selected text by voice, or when the app didn't take the whole dictation.
+- The phrases follow the languages you dictate in. Under the switch you can set your own phrase of at least two words and six letters, which replaces them.
+- It is off by default.
 
 ### Copy only
 

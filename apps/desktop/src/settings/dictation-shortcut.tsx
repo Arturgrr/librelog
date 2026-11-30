@@ -30,6 +30,7 @@ import { useDictationPresetShortcut } from "~/dictation/presets";
 import {
   MAX_DICTATION_SHORTCUTS,
   persistDictationShortcuts,
+  useExtraDictationShortcuts,
 } from "~/dictation/shortcut-modes";
 import { useDictationStatus } from "~/dictation/state";
 import { waitForTypedTextCleanup } from "~/dictation/typed-text";
@@ -332,7 +333,7 @@ export function DictationShortcuts({
   entries: DictationShortcut[];
 }) {
   const shortcuts = entries.map((entry) => entry.shortcut);
-  const rawShortcut = useConfigValue("dictation_raw_shortcut");
+  const extras = useExtraDictationShortcuts();
   const typedText = useConfigValue("dictation_typed_text_shortcut");
   const meeting = useConfigValue("meeting_shortcut");
   const { t } = useLingui();
@@ -356,8 +357,14 @@ export function DictationShortcuts({
         )
       )
         return t`This shortcut is already in your list.`;
-      if (rawShortcut && shortcutIdentity(rawShortcut) === identity)
+      if (extras.raw && shortcutIdentity(extras.raw) === identity)
         return t`This shortcut already dictates without processing.`;
+      if (
+        [extras.cleanup, extras.memo].some(
+          (extra) => extra && shortcutIdentity(extra) === identity,
+        )
+      )
+        return t`This shortcut already dictates. Choose another one.`;
       // It gives its key up to a dictation shortcut, so it is refused here.
       if (typedText && shortcutIdentity(typedText) === identity)
         return t`This shortcut already cleans up typed text. Choose another one.`;

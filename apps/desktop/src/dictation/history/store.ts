@@ -44,6 +44,8 @@ export type DictationEntry = {
   versions: DictationVersion[];
   /** Dictated without processing: typed as heard. */
   raw: boolean;
+  /** Cancelled, and kept with its audio to transcribe later. */
+  cancelled: boolean;
 };
 
 export type DictationRow = {
@@ -127,7 +129,8 @@ export function isFailedDictation(entry: DictationEntry) {
 
 /**
  * Saves a dictation, unless history is off. One without text failed to
- * transcribe: it is saved only with its audio, for a day, to retry it. With
+ * transcribe, or was `cancelled` and kept: it is saved only with its audio,
+ * for a day, to transcribe it later. With
  * keep-audio on, or for a failed dictation, the recorder's temporary WAV
  * moves into the history; then `audioKept` is true and the caller must not
  * discard it. Rejects only when nothing was saved and the temporary WAV is
@@ -146,9 +149,11 @@ export function recordDictation(entry: {
   inserted: boolean;
   audioPath: string | null;
   raw?: boolean;
+  cancelled?: boolean;
 }): Promise<{ audioKept: boolean }> {
   return enqueueDatabaseWrite(WRITES, async () => {
-    const failed = !entry.rawText.trim() && !entry.finalText.trim();
+    const failed =
+      entry.cancelled || (!entry.rawText.trim() && !entry.finalText.trim());
     if (failed && !entry.audioPath) return { audioKept: false };
     const { retention, keepAudio } = await loadSettings();
     if (retention === "off") return { audioKept: false };
@@ -173,7 +178,7 @@ export function recordDictation(entry: {
           failed ? "" : entry.rawText,
           failed ? "" : entry.finalText,
           entry.inserted ? 1 : 0,
-          entry.raw ? "raw" : "dictation",
+          entry.cancelled ? "cancelled" : entry.raw ? "raw" : "dictation",
         ],
       },
     ]);
@@ -507,6 +512,7 @@ export function mapDictationRow(row: DictationRow): DictationEntry {
     transcribedAt: row.transcribed_at,
     versions: parseVersions(row.versions_json),
     raw: row.kind === "raw",
+    cancelled: row.kind === "cancelled",
   };
 }
 

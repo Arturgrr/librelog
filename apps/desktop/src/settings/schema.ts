@@ -116,6 +116,46 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "raw_shortcut"],
     default: "" as string,
   },
+  // Dictates with AI cleanup even while "Clean up with AI" is off; empty
+  // leaves it unbound. It triggers as the first dictation shortcut does.
+  dictation_cleanup_shortcut: {
+    type: "string",
+    path: ["dictation", "cleanup_shortcut"],
+    default: "" as string,
+  },
+  // Dictates into a new note instead of the app in front; empty leaves it
+  // unbound. It triggers as the first dictation shortcut does.
+  dictation_memo_shortcut: {
+    type: "string",
+    path: ["dictation", "memo_shortcut"],
+    default: "" as string,
+  },
+  // Seconds of quiet after speech that end a hands-free dictation; 0 never.
+  dictation_silence_stop_seconds: {
+    type: "number",
+    path: ["dictation", "silence_stop_seconds"],
+    default: 0 as number,
+  },
+  // Saying the send phrase ("send it", "pode enviar") at the end of a
+  // dictation presses Return once it is in, after a wait Escape cancels.
+  dictation_send_phrase: {
+    type: "boolean",
+    path: ["dictation", "send_phrase"],
+    default: false as boolean,
+  },
+  // Empty uses the phrases of the languages dictated in.
+  dictation_send_phrase_text: {
+    type: "string",
+    path: ["dictation", "send_phrase_text"],
+    default: "" as string,
+  },
+  // "Hey <name>, …" at the start of a dictation is an instruction for the AI
+  // model; empty turns it off.
+  dictation_assistant_name: {
+    type: "string",
+    path: ["dictation", "assistant_name"],
+    default: "" as string,
+  },
   dictation_sounds: {
     type: "boolean",
     path: ["dictation", "sounds"],
@@ -274,6 +314,13 @@ export const SETTING_DEFINITIONS = {
   dictation_history_keep_audio: {
     type: "boolean",
     path: ["dictation", "history_keep_audio"],
+    default: false as boolean,
+  },
+  // A cancelled dictation is kept in the history with its audio, as one that
+  // could not be transcribed is, so it can be transcribed later.
+  dictation_history_keep_cancelled: {
+    type: "boolean",
+    path: ["dictation", "history_keep_cancelled"],
     default: false as boolean,
   },
   // Cleans up a finished dictation with the selected language model.

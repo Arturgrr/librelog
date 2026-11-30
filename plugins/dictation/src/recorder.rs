@@ -15,7 +15,9 @@ use crate::level::{LevelMonitor, LevelSource, LevelUpdate};
 use crate::pieces::{Pieces, PiecesConfig};
 use crate::preview::{Preview, PreviewConfig, RecordingUpdate};
 use crate::speech::{Levels, Speech};
-use crate::tail::{MAX_RELEASE_TAIL, RELEASE_TAIL, ReleaseTail, TAIL_DELIVERY_GRACE, Voice};
+use crate::tail::{
+    MAX_RELEASE_TAIL, RELEASE_TAIL, ReleaseTail, SilenceStop, TAIL_DELIVERY_GRACE, Voice,
+};
 use crate::warm::{Reading, Samples, Warm, WarmRequest, Window};
 use tauri::ipc::Channel;
 
@@ -30,6 +32,11 @@ const FAST_PREVIEW_CHUNK_SIZE: usize = 800;
 /// 64 KB/s (about 460 MB in two hours) and nothing grows in memory, and long
 /// clips are transcribed in chunks.
 const MAX_RECORDING: std::time::Duration = std::time::Duration::from_secs(2 * 60 * 60);
+/// How long before [`MAX_RECORDING`] the HUD warns that the dictation will stop.
+const LIMIT_WARNING: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long a recording that reached [`MAX_RECORDING`] waits to be stopped, keeping what it
+/// hears, before it ends on its own.
+const LIMIT_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
 /// Less audio than this from a microphone that failed is not worth
 /// transcribing, so the dictation fails as a whole.
 const MIN_INTERRUPTED: u64 = SAMPLE_RATE as u64 * 300 / 1_000;
@@ -73,6 +80,8 @@ pub struct Feedback {
     /// When the start cue began and stopped playing; the open microphone
     /// silences it unless someone talks over it.
     pub start_cue: Option<(std::time::SystemTime, std::time::SystemTime)>,
+    /// After speech, quiet this long sends [`RecordingUpdate::Silence`].
+    pub silence_stop: Option<std::time::Duration>,
 }
 
 struct ActiveRecording {
@@ -314,6 +323,7 @@ impl Recorder {
             environment,
             pressed_at,
             start_cue,
+            silence_stop,
         }: Feedback,
     ) -> Result<(), Error> {
         let mut active = self
@@ -373,7 +383,7 @@ impl Recorder {
         let task_finalize = finalize.clone();
         let task_reading = reading.clone();
         let task = tauri::async_runtime::spawn(async move {
-            let interrupted = updates.clone();
+            let stop_updates = updates.clone();
             let packet = match &preview {
                 Some(config) if config.faster => FAST_PREVIEW_CHUNK_SIZE,
                 _ => PREVIEW_CHUNK_SIZE,
@@ -388,7 +398,8 @@ impl Recorder {
                     cancel: task_cancellation,
                     release: task_release,
                     reading: task_reading,
-                    interrupted,
+                    updates: stop_updates,
+                    silence: silence_stop.map(SilenceStop::new),
                 },
                 &task_path,
                 Live {
@@ -434,8 +445,18 @@ impl Recorder {
     }
 
     pub async fn cancel(&self, owner: &str) -> Result<(), Error> {
+        self.cancel_keeping(owner, false).await.map(drop)
+    }
+
+    /// Cancels as [`Self::cancel`] does, at once and without its tail or live text, but with
+    /// `keep` the audio recorded so far is kept, to be discarded like a stopped recording.
+    pub async fn cancel_keeping(
+        &self,
+        owner: &str,
+        keep: bool,
+    ) -> Result<Option<RecordedAudio>, Error> {
         let Some(active) = self.take_active(owner, true)? else {
-            return Ok(());
+            return Ok(None);
         };
         let ended = self.generation();
 
@@ -443,13 +464,20 @@ impl Recorder {
         let finished = active.task.await;
         self.release_later(ended);
         match finished {
+            Ok(Ok(recorded)) if keep => {
+                self.completed
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .insert(PathBuf::from(&recorded.file_path));
+                Ok(Some(recorded))
+            }
             Ok(Ok(recorded)) => {
                 let _ = std::fs::remove_file(recorded.file_path);
+                Ok(None)
             }
-            Ok(Err(_)) => {}
-            Err(error) => return Err(Error::Task(error.to_string())),
+            Ok(Err(_)) => Ok(None),
+            Err(error) => Err(Error::Task(error.to_string())),
         }
-        Ok(())
     }
 
     /// A copy of the completed recording at `file_path` with its long pauses
@@ -553,12 +581,14 @@ fn open_cold(
 }
 
 /// How a recording ends: cancelled at once, or released, keeping its tail;
-/// or on its own when the microphone fails, which `interrupted` hears of.
+/// or on its own when the microphone fails, which `updates` hears of, as it
+/// hears of a long quiet (`silence`) and of the time limit.
 struct Stop {
     cancel: CancellationToken,
     release: CancellationToken,
     reading: Option<Reading>,
-    interrupted: Option<Channel<RecordingUpdate>>,
+    updates: Option<Channel<RecordingUpdate>>,
+    silence: Option<SilenceStop>,
 }
 
 impl Stop {
@@ -626,7 +656,7 @@ impl Output {
 
 async fn record_to_file(
     mut stream: Samples,
-    stop: Stop,
+    mut stop: Stop,
     path: &Path,
     Live {
         preview,
@@ -658,6 +688,10 @@ async fn record_to_file(
     };
     let deadline = tokio::time::sleep(MAX_RECORDING);
     tokio::pin!(deadline);
+    let warning = tokio::time::sleep(MAX_RECORDING - LIMIT_WARNING);
+    tokio::pin!(warning);
+    let mut warned = false;
+    let mut limited = false;
     // A microphone that stalls during the tail still ends the recording.
     let tail_deadline = tokio::time::sleep(MAX_RECORDING);
     tokio::pin!(tail_deadline);
@@ -693,7 +727,26 @@ async fn record_to_file(
                 released = Some((now, ReleaseTail::default()));
             }
             _ = &mut tail_deadline, if released.is_some() => break,
-            _ = &mut deadline => break,
+            _ = &mut warning, if !warned => {
+                warned = true;
+                if let Some(updates) = &stop.updates {
+                    let _ = updates.send(RecordingUpdate::EndingSoon {
+                        seconds_left: LIMIT_WARNING.as_secs() as u32,
+                    });
+                }
+            }
+            _ = &mut deadline => {
+                // Asked to stop, the recording ends as if released, keeping
+                // its live text; one nobody stops ends here.
+                match &stop.updates {
+                    Some(updates) if !limited && released.is_none() => {
+                        limited = true;
+                        let _ = updates.send(RecordingUpdate::TimeLimit);
+                        deadline.as_mut().reset(tokio::time::Instant::now() + LIMIT_GRACE);
+                    }
+                    _ => break,
+                }
+            }
             next = stream.next() => {
                 let mut samples = match next {
                     Some(Ok(samples)) => samples,
@@ -714,9 +767,14 @@ async fn record_to_file(
                     None => {
                         voice.extend(&samples);
                         if muted.observe(&samples)
-                            && let Some(updates) = &stop.interrupted
+                            && let Some(updates) = &stop.updates
                         {
                             let _ = updates.send(RecordingUpdate::MicrophoneSilent);
+                        }
+                        if let (Some(silence), Some(updates)) = (&mut stop.silence, &stop.updates)
+                            && silence.feed(samples.len(), &voice)
+                        {
+                            let _ = updates.send(RecordingUpdate::Silence);
                         }
                     }
                     Some((at, tail)) => {
@@ -740,7 +798,7 @@ async fn record_to_file(
             }
         }
     }
-    if let (Some(error), Some(updates)) = (&interruption, &stop.interrupted) {
+    if let (Some(error), Some(updates)) = (&interruption, &stop.updates) {
         tracing::warn!(%error, "the dictation microphone failed mid-recording");
         // Ahead of `Ended`, so the stop this asks for is under way by then.
         let _ = updates.send(RecordingUpdate::Interrupted);

@@ -130,6 +130,25 @@ describe("dictation history store", () => {
     });
   });
 
+  it("keeps a cancelled dictation's audio without its text, marked cancelled, to transcribe later", async () => {
+    await recordDictation(
+      dictation("cancelled", { cancelled: true, inserted: false }),
+    );
+
+    expect(rows()).toMatchObject([
+      {
+        id: "cancelled",
+        raw_text: "",
+        final_text: "",
+        audio_path: "cancelled.wav",
+      },
+    ]);
+    expect(
+      mocks.db.prepare("SELECT kind FROM dictation_history").get(),
+    ).toEqual({ kind: "cancelled" });
+    await expect(latestDictation()).resolves.toBeNull();
+  });
+
   it("never offers a failed voice edit's spoken instruction as the latest dictation", async () => {
     const earlier = new Date(Date.now() - 1_000).toISOString();
     await recordDictation(dictation("typed", { createdAt: earlier }));

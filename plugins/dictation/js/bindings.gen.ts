@@ -31,16 +31,16 @@ async startRecording(microphoneDevice: string | null, owner: string, avoidBlueto
 /**
  * Records for system-wide dictation: the HUD follows the microphone, the
  * live preview's words arrive over `updates`, and `environment` quiets other
- * audio and keeps the computer awake until the recording ends. `pressed_at_ms`
+ * audio and keeps the computer awake until the recording ends. `timing.pressed_at_ms`
  * is when the shortcut went down, in milliseconds since the Unix epoch, and
- * `start_cue` when the start cue played, which the open microphone silences
+ * `timing.start_cue` when the start cue played, which the open microphone silences
  * unless someone talks over it.
  * Without a chosen microphone, a Bluetooth default gives way to a wired one
  * unless `avoid_bluetooth_microphone` is false.
  */
-async startSystemRecording(microphoneDevice: string | null, owner: string, preview: PreviewConfig | null, updates: TAURI_CHANNEL<RecordingUpdate>, environment: RecordingEnvironment | null, pressedAtMs: number | null, avoidBluetoothMicrophone: boolean | null, startCue: CueSpan | null, pieces: PiecesConfig | null) : Promise<Result<null, string>> {
+async startSystemRecording(microphoneDevice: string | null, owner: string, preview: PreviewConfig | null, updates: TAURI_CHANNEL<RecordingUpdate>, environment: RecordingEnvironment | null, timing: RecordingTiming | null, avoidBluetoothMicrophone: boolean | null, pieces: PiecesConfig | null, silenceStopMs: number | null) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|start_system_recording", { microphoneDevice, owner, preview, updates, environment, pressedAtMs, avoidBluetoothMicrophone, startCue, pieces }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|start_system_recording", { microphoneDevice, owner, preview, updates, environment, timing, avoidBluetoothMicrophone, pieces, silenceStopMs }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -57,6 +57,18 @@ async stopRecording(owner: string) : Promise<Result<RecordedAudio, string>> {
 async cancelRecording(owner: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|cancel_recording", { owner }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Cancels the recording as `cancel_recording` does but keeps what it recorded, for the
+ * dictation history; `None` when nothing was recorded. Discarded like a stopped recording.
+ */
+async cancelRecordingKeepingAudio(owner: string) : Promise<Result<RecordedAudio | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|cancel_recording_keeping_audio", { owner }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -330,6 +342,19 @@ async dropDictationGhostText(text: string, speech: Speech) : Promise<string> {
  */
 async stripDictationStopPhrase(text: string, phrase: StopPhrase) : Promise<string> {
     return await TAURI_INVOKE("plugin:dictation|strip_dictation_stop_phrase", { text, phrase });
+},
+/**
+ * `text` without the send phrase that ends it; `None` when it doesn't end with one.
+ */
+async stripDictationSendPhrase(text: string, phrase: SendPhrase) : Promise<string | null> {
+    return await TAURI_INVOKE("plugin:dictation|strip_dictation_send_phrase", { text, phrase });
+},
+/**
+ * Keeps a dictation's delayed Return, as a spoken send phrase asks for, from being pressed
+ * while it still waits.
+ */
+async cancelDictationSend() : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|cancel_dictation_send");
 },
 /**
  * Whether the dictation needs a model call (cleanup or voice edit) and what it says. A `done`
@@ -846,6 +871,10 @@ export type RecordingEnvironment = { config: Config;
  * so it does not come back in between.
  */
 delayMs: number }
+/**
+ * When a dictation's shortcut went down and when its start cue played.
+ */
+export type RecordingTiming = { pressedAtMs: number | null; startCue: CueSpan | null }
 export type RecordingUpdate = { type: "transcript"; text: string; partial: string } | { type: "previewUnavailable" } | 
 /**
  * The microphone failed or stopped before the recording was stopped:
@@ -866,7 +895,20 @@ export type RecordingUpdate = { type: "transcript"; text: string; partial: strin
  * The microphone heard nothing in the recording's first seconds: it is
  * probably muted or turned down. Sent once; the recording goes on.
  */
-{ type: "microphoneSilent" }
+{ type: "microphoneSilent" } | 
+/**
+ * The speaker talked and then was quiet for the chosen time: a hands-free
+ * dictation stops as if its shortcut were pressed again. Sent once.
+ */
+{ type: "silence" } | 
+/**
+ * The recording reaches its time limit in `seconds_left`.
+ */
+{ type: "endingSoon"; secondsLeft: number } | 
+/**
+ * The recording reached its time limit: stop it to keep what it captured.
+ */
+{ type: "timeLimit" }
 export type RefineKind = "cleanup" | "edit" | "rewrite" | "neutral"
 export type RefineOutcome = 
 /**
@@ -992,7 +1034,13 @@ style: StyleRules | null;
  * The stop phrase that ended this hands-free dictation, which leaves its end before
  * anything else reads it; `None` when the dictation ended another way.
  */
-stopPhrase?: StopPhrase | null }
+stopPhrase?: StopPhrase | null; 
+/**
+ * The assistant's name: a dictation that edits nothing and starts "Hey <name>, …" is an
+ * instruction for the model, as a rewrite phrase with nothing before it is. `None` while
+ * the person gave it no name.
+ */
+assistantName?: string | null }
 /**
  * A phrase said in dictation, and what is typed in its place.
  */
@@ -1014,7 +1062,21 @@ export type SendAfterInsert = {
  * App names or bundle ids (executables on Windows and Linux) where it sends, matched
  * case-insensitively; empty sends in every app.
  */
-apps: string[] }
+apps: string[]; 
+/**
+ * How long Return waits once the text is in, so [`cancel_send`] can still keep it from
+ * going, as after a spoken send phrase; none presses it as soon as the app read the text.
+ */
+delayMs?: number }
+/**
+ * Send phrase, turned on: the person's own phrase, or `None` for the phrases of the languages
+ * they dictate in.
+ */
+export type SendPhrase = { phrase: string | null; 
+/**
+ * The dictation's languages as BCP 47 tags.
+ */
+languages: string[] }
 /**
  * What a recording holds, decided before it is transcribed.
  */

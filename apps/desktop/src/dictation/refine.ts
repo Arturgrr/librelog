@@ -86,6 +86,7 @@ export function useCleanupPreferences(): {
   voicePromptPhrase: string;
   style: DictationStyle;
   neutralVoice: boolean;
+  assistantName: string;
 } {
   const instructions = useConfigValue("dictation_cleanup_instructions");
   const seconds = useConfigValue("dictation_cleanup_deadline_seconds");
@@ -93,6 +94,7 @@ export function useCleanupPreferences(): {
   const voicePromptPhrase = useConfigValue("dictation_voice_prompt_phrase");
   const style = useConfigValue("dictation_style");
   const neutralVoice = useConfigValue("dictation_neutral_voice");
+  const assistantName = useConfigValue("dictation_assistant_name");
   const local = useDictationCleanupRunsLocally();
   return {
     instructions: instructions || "",
@@ -101,6 +103,7 @@ export function useCleanupPreferences(): {
     voicePromptPhrase: voicePromptPhrase || "",
     style: dictationStyle(style),
     neutralVoice: neutralVoice === true && local,
+    assistantName: assistantName || "",
   };
 }
 
@@ -125,6 +128,19 @@ export function voicePromptPhraseProblem(phrase: string): string | null {
   if ((words.join("").match(/\p{L}/gu)?.length ?? 0) < 6) {
     return t`Use at least six letters.`;
   }
+  return null;
+}
+
+/**
+ * Why a name can't call the assistant, or null when it can: at least two
+ * letters, in at most three words. Empty turns it off.
+ */
+export function assistantNameProblem(name: string): string | null {
+  if (!name.trim()) return null;
+  if ((name.match(/\p{L}/gu)?.length ?? 0) < 2) {
+    return t`Use at least two letters.`;
+  }
+  if (name.trim().split(/\s+/u).length > 3) return t`Use at most three words.`;
   return null;
 }
 
@@ -163,6 +179,8 @@ export type RefineOptions = {
   style: DictationStyle;
   /** Rewrite in neutral wording in place of cleanup; set only for a local model. */
   neutralVoice: boolean;
+  /** "Hey <name>, …" is an instruction for the model; empty for none. */
+  assistantName: string;
 };
 
 /**
@@ -246,6 +264,7 @@ export function refineOutcome({
         : null,
       style: { style: options.style, languages: options.spoken.languages },
       stopPhrase,
+      assistantName: options.assistantName.trim() || null,
     },
   });
 }

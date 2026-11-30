@@ -188,7 +188,11 @@ final class DictationHud: NSObject {
     case .notice(let text):
       notice = text
       noticeUntil = now + Self.noticeVisible
+    case .processing:
+      model.handle(event, now: now, reduceMotion: reduceMotion)
     default:
+      // A notice outlives the recording only while its text is on the way.
+      notice = ""
       model.handle(event, now: now, reduceMotion: reduceMotion)
     }
     layoutLiveText()
@@ -273,7 +277,7 @@ final class DictationHud: NSObject {
       render()
     }
     layoutEars()
-    if liveText?.isHidden == false && !model.recording && model.notice == nil {
+    if liveText?.isHidden == false && !model.recording && model.notice == nil && notice.isEmpty {
       liveText?.isHidden = true
     }
     if !notice.isEmpty && CACurrentMediaTime() >= noticeUntil {
@@ -323,7 +327,7 @@ final class DictationHud: NSObject {
   private func layoutLiveText() {
     guard let liveText, let panel else { return }
     let ending = model.notice
-    guard model.recording || ending != nil, let placed else {
+    guard model.recording || ending != nil || !notice.isEmpty, let placed else {
       liveText.isHidden = true
       return
     }

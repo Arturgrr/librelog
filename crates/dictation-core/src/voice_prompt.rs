@@ -161,6 +161,35 @@ pub(crate) fn instruction(transcript: &str, voice: &VoicePrompt) -> Option<Instr
     })
 }
 
+/// The greetings that call the assistant by its name, in English and Portuguese: one is needed,
+/// so a dictation that only starts with a word like the name stays a dictation.
+const GREETINGS: &[&str] = &["hey", "hi", "ok", "okay", "ei", "oi", "olá", "ola"];
+
+/// A dictation that starts by calling the assistant, "Hey Libby, draft a reply saying yes":
+/// what follows the name is an instruction for the model; `None` when it doesn't start so.
+pub(crate) fn assistant_instruction(transcript: &str, name: &str) -> Option<Instruction> {
+    let name = phrase_keys(name);
+    let transcript_words = words(transcript);
+    let (greeting, called) = transcript_words.split_first()?;
+    if name.is_empty()
+        || !GREETINGS.contains(&greeting.key.as_str())
+        || called.len() < name.len()
+        || !called.iter().zip(&name).all(|(word, key)| word.key == *key)
+    {
+        return None;
+    }
+    let prompt = transcript[called[name.len() - 1].end..]
+        .trim_start_matches(|character| is_joining(character) || is_inside_pair(character))
+        .trim_end();
+    Some(if courtesy_words(&words(prompt)) {
+        Instruction::Nothing
+    } else {
+        Instruction::Write {
+            prompt: prompt.to_owned(),
+        }
+    })
+}
+
 /// At least two words and at least six letters, counted after normalization, so a single
 /// common word never triggers a rewrite.
 fn is_valid_phrase(phrase: &str) -> bool {
@@ -368,6 +397,38 @@ mod tests {
             text: text.into(),
             prompt: prompt.into(),
         })
+    }
+
+    #[test]
+    fn calling_the_assistant_by_name_makes_the_rest_an_instruction() {
+        assert_eq!(
+            assistant_instruction("Hey Libby, draft a reply saying yes.", "Libby"),
+            Some(Instruction::Write {
+                prompt: "draft a reply saying yes.".into(),
+            })
+        );
+        assert_eq!(
+            assistant_instruction("Oi, Libby Bot! resuma isto", "libby bot"),
+            Some(Instruction::Write {
+                prompt: "resuma isto".into(),
+            })
+        );
+        assert_eq!(
+            assistant_instruction("hey Libby, thanks", "Libby"),
+            Some(Instruction::Nothing)
+        );
+        for transcript in [
+            "Libby, draft a reply",
+            "I told Libby hey",
+            "hey Libbys draft a reply",
+            "hey",
+        ] {
+            assert_eq!(
+                assistant_instruction(transcript, "Libby"),
+                None,
+                "{transcript}"
+            );
+        }
     }
 
     #[test]

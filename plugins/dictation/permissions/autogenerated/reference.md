@@ -9,6 +9,7 @@ Default permissions for the plugin
 - `allow-start-system-recording`
 - `allow-stop-recording`
 - `allow-cancel-recording`
+- `allow-cancel-recording-keeping-audio`
 - `allow-discard-recording`
 - `allow-skip-long-pauses`
 - `allow-set-warm-microphone`
@@ -36,6 +37,8 @@ Default permissions for the plugin
 - `allow-join-dictation-transcript`
 - `allow-drop-dictation-ghost-text`
 - `allow-strip-dictation-stop-phrase`
+- `allow-strip-dictation-send-phrase`
+- `allow-cancel-dictation-send`
 - `allow-prepare-dictation-refinement`
 - `allow-resolve-dictation-refinement`
 - `allow-dictation-output-wants-clipboard`
@@ -88,6 +91,32 @@ Denies the apply_dictation_replacements command without any pre-configured scope
 <tr>
 <td>
 
+`dictation:allow-cancel-dictation-send`
+
+</td>
+<td>
+
+Enables the cancel_dictation_send command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-cancel-dictation-send`
+
+</td>
+<td>
+
+Denies the cancel_dictation_send command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-cancel-recording`
 
 </td>
@@ -107,6 +136,32 @@ Enables the cancel_recording command without any pre-configured scope.
 <td>
 
 Denies the cancel_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-cancel-recording-keeping-audio`
+
+</td>
+<td>
+
+Enables the cancel_recording_keeping_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-cancel-recording-keeping-audio`
+
+</td>
+<td>
+
+Denies the cancel_recording_keeping_audio command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1147,6 +1202,32 @@ Enables the stop_recording command without any pre-configured scope.
 <td>
 
 Denies the stop_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-strip-dictation-send-phrase`
+
+</td>
+<td>
+
+Enables the strip_dictation_send_phrase command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-strip-dictation-send-phrase`
+
+</td>
+<td>
+
+Denies the strip_dictation_send_phrase command without any pre-configured scope.
 
 </td>
 </tr>

@@ -32,37 +32,40 @@ impl StopPhrase {
         )
     }
 
-    /// Where the phrase that ends `text` starts, the longest one when several do.
-    fn trailing_start(&self, text: &str) -> Option<usize> {
-        let text = words(text);
-        self.phrases()
-            .into_iter()
-            .map(phrase_keys)
-            .filter(|phrase| !phrase.is_empty() && phrase.len() <= text.len())
-            .filter(|phrase| {
-                text[text.len() - phrase.len()..]
-                    .iter()
-                    .zip(phrase)
-                    .all(|(word, key)| word.key == *key)
-            })
-            .max_by_key(Vec::len)
-            .map(|phrase| text[text.len() - phrase.len()].start)
-    }
-
     /// Whether the last words of `text` are one of the phrases.
     pub fn ends(&self, text: &str) -> bool {
-        self.trailing_start(text).is_some()
+        trailing_start(&self.phrases(), text).is_some()
     }
 
     /// `text` without its trailing phrase, and the joins that set it off (`, ; :` and dashes),
     /// while a sentence's own final `.?!` stays: "we ship friday. stop dictation." becomes "we
     /// ship friday.". Text that doesn't end with a phrase stays as it is.
     pub fn strip(&self, text: &str) -> String {
-        match self.trailing_start(text) {
-            Some(start) => text[..start].trim_end_matches(is_joining).to_owned(),
-            None => text.to_owned(),
-        }
+        strip_trailing(&self.phrases(), text).unwrap_or_else(|| text.to_owned())
     }
+}
+
+/// Where the one of `phrases` that ends `text` starts, the longest one when several do.
+fn trailing_start(phrases: &[&str], text: &str) -> Option<usize> {
+    let text = words(text);
+    phrases
+        .iter()
+        .map(|phrase| phrase_keys(phrase))
+        .filter(|phrase| !phrase.is_empty() && phrase.len() <= text.len())
+        .filter(|phrase| {
+            text[text.len() - phrase.len()..]
+                .iter()
+                .zip(phrase)
+                .all(|(word, key)| word.key == *key)
+        })
+        .max_by_key(Vec::len)
+        .map(|phrase| text[text.len() - phrase.len()].start)
+}
+
+/// `text` without the one of `phrases` that ends it and the joins that set it off; `None` when
+/// none ends it.
+pub(crate) fn strip_trailing(phrases: &[&str], text: &str) -> Option<String> {
+    trailing_start(phrases, text).map(|start| text[..start].trim_end_matches(is_joining).to_owned())
 }
 
 /// One capture's stop-phrase detector, fed the live preview's words. It fires on the update
