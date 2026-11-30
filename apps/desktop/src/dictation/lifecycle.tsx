@@ -647,6 +647,25 @@ function ActiveDictation() {
       context.sending = true;
       return stripped;
     };
+    // The stop phrase is said last, so it leaves first and the send phrase
+    // before it can still be found at the end.
+    const withoutEndingPhrases = async (
+      text: string,
+      context: {
+        ending: { phrase: StopPhrase | null };
+        sendPhrase: SendPhrase | null;
+        sending: boolean;
+      },
+    ) =>
+      withoutSendPhrase(
+        context.ending.phrase
+          ? await dictation.stripDictationStopPhrase(
+              text,
+              context.ending.phrase,
+            )
+          : text,
+        context,
+      );
     // While a spoken send waits, the cancel shortcut is taken as during a
     // capture, unless one has started meanwhile and holds it already.
     const waitToSend = (waiting: boolean) => {
@@ -782,7 +801,21 @@ function ActiveDictation() {
                 })
                 .catch(() => null)
             : Promise.resolve(null);
-        const extra = readMoreContext(moreContext).catch(() => null);
+        // The clipboard and recent dictations, only for a dictation whose
+        // cleanup or voice edit reads them: a raw one, a memo and a printed
+        // one never do.
+        const extra = options
+          .then((options) =>
+            readMoreContext(moreContext, {
+              used:
+                kind !== "raw" &&
+                !print &&
+                !memo &&
+                (options.cleanup || options.voiceEdit),
+              exclusions,
+            }),
+          )
+          .catch(() => null);
         const field = learning
           ? read.then((read) => read?.text ?? null)
           : Promise.resolve(null);
@@ -1161,7 +1194,7 @@ function ActiveDictation() {
         };
       },
       refine: async (heard, context, signal) => {
-        const text = await withoutSendPhrase(heard, context);
+        const text = await withoutEndingPhrases(heard, context);
         try {
           const refined = await refineTranscript({
             operationId: context.operationId,
@@ -1174,7 +1207,6 @@ function ActiveDictation() {
               edit: current.current.model,
             },
             signal,
-            stopPhrase: context.ending.phrase,
             extraContext: extraContext(await context.extra, await context.read),
           });
           if (refined.notice && !disposed) toast.warning(refined.notice);
@@ -1195,16 +1227,7 @@ function ActiveDictation() {
           throw error;
         }
       },
-      asHeard: async (text, context) =>
-        withoutSendPhrase(
-          context.ending.phrase
-            ? await dictation.stripDictationStopPhrase(
-                text,
-                context.ending.phrase,
-              )
-            : text,
-          context,
-        ),
+      asHeard: withoutEndingPhrases,
       insert: async (text, { context, edit }) => {
         doneLabel = context.copyOnly
           ? t`Copied`
@@ -1436,11 +1459,15 @@ function ActiveDictation() {
     });
     setSession({
       onShortcut: ({ type, kind, mode }) => {
-        // Waiting to send, nothing records: the shortcuts are taken only to
-        // keep Return from going.
-        if (sendWaiting && !live && type !== "pressed") {
-          if (type !== "cancelAsked") cancelSend();
-          return;
+        // A new dictation keeps a waiting Return from going. While nothing
+        // starts or records, the shortcuts are taken only to keep it from
+        // going; a release still reaches the dictation it ends.
+        if (sendWaiting) {
+          if (type === "pressed") cancelSend();
+          else if (!status.capturing && type !== "released") {
+            if (type !== "cancelAsked") cancelSend();
+            return;
+          }
         }
         if (type === "pressed") {
           pressedMode = mode;

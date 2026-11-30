@@ -58,6 +58,8 @@ const mocks = vi.hoisted(() => ({
   sendAfterInsert: vi.fn(),
   cancelDictationSend: vi.fn(async () => {}),
   cancelRecordingKeepingAudio: vi.fn(),
+  readDictationMode: vi.fn(async (): Promise<string | null> => null),
+  readClipboard: vi.fn(async () => "Copied text"),
   unlisten: vi.fn(),
   listener: null as
     | ((event: { payload: { type: string; source?: number } }) => void)
@@ -108,6 +110,7 @@ vi.mock("@anlg/plugin-shortcut", () => ({
 }));
 vi.mock("./history/store", () => ({
   recordDictation: mocks.recordDictation,
+  dictationsSince: async () => [],
 }));
 vi.mock("./memo", () => ({ saveVoiceMemo: mocks.saveVoiceMemo }));
 vi.mock("./send", () => ({ sendAfterInsert: async () => null }));
@@ -132,7 +135,7 @@ vi.mock("@anlg/plugin-dictation", () => ({
     skipLongPauses: async () => ({ status: "ok", data: null }),
     dropDictationGhostText: async (text: string) => text,
     stripDictationStopPhrase: async (text: string) =>
-      text.replace(/\s*stop dictation\.?$/iu, ""),
+      text.replace(/,?\s*stop dictation\.?$/iu, ""),
     stripDictationSendPhrase: async (text: string) =>
       /,?\s*send it\.?$/iu.test(text)
         ? text.replace(/,?\s*send it\.?$/iu, "")
@@ -158,7 +161,11 @@ vi.mock("@anlg/plugin-dictation", () => ({
     dictationOutputWantsClipboard: mocks.dictationOutputWantsClipboard,
     finishDictationOutput: mocks.finishDictationOutput,
     rankDictationTerms: mocks.rankDictationTerms,
+    readDictationMode: mocks.readDictationMode,
   },
+}));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({
+  readText: mocks.readClipboard,
 }));
 vi.mock("@anlg/plugin-permissions", () => ({
   commands: { checkPermission: mocks.checkPermission },
@@ -1299,10 +1306,7 @@ describe("dictation access and lifecycle", () => {
         ),
       );
       expect(mocks.prepareDictationRefinement).toHaveBeenCalledWith(
-        expect.objectContaining({
-          text: "We ship Friday. Stop dictation.",
-          stopPhrase,
-        }),
+        expect.objectContaining({ text: "We ship Friday.", stopPhrase: null }),
       );
       expect(mocks.finishDictationOutput).toHaveBeenCalledWith(
         "We ship Friday.",
@@ -2080,6 +2084,134 @@ describe("dictation access and lifecycle", () => {
       );
     } finally {
       delete mocks.settings.dictation_send_phrase;
+    }
+  });
+
+  it("lets a dictation started while Return waits cancel it, and stops it on a release that comes while it is still starting", async () => {
+    mocks.settings.dictation_send_phrase = true;
+    mocks.runBatch.mockImplementation(hears("Hello, send it."));
+    let typed!: () => void;
+    mocks.insertText.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          typed = () => resolve({ status: "ok", data: null });
+        }),
+    );
+    try {
+      await dictateWith(0);
+      await waitFor(() =>
+        expect(mocks.setActive).toHaveBeenLastCalledWith(true, false),
+      );
+      let insertable!: () => void;
+      mocks.checkInsertion.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            insertable = () => resolve({ status: "ok", data: null });
+          }),
+      );
+      mocks.runBatch.mockImplementation(hears("Again"));
+      mocks.insertText.mockResolvedValue({ status: "ok", data: null });
+      await shortcut("pressed");
+      expect(mocks.cancelDictationSend).toHaveBeenCalled();
+      await shortcut("released");
+      expect(useDictationStatus.getState().phase).toBe("starting");
+      await act(async () => insertable());
+      await waitFor(() => expect(mocks.stopRecording).toHaveBeenCalledTimes(2));
+      await act(async () => typed());
+      await waitFor(() =>
+        expect(mocks.insertDictation.mock.lastCall?.[0]).toBe("Again"),
+      );
+    } finally {
+      delete mocks.settings.dictation_send_phrase;
+    }
+  });
+
+  it("sends a hands-free dictation that says the send phrase before its stop phrase, typing neither", async () => {
+    Object.assign(mocks.settings, {
+      dictation_hands_free: true,
+      dictation_stop_phrase: true,
+      dictation_stop_phrase_text: "",
+      dictation_send_phrase: true,
+      ai_language: "en",
+    });
+    mocks.runBatch.mockImplementation(
+      hears("See you at noon, send it, stop dictation."),
+    );
+    try {
+      render(<DictationLifecycle />);
+      await waitFor(() =>
+        expect(useDictationStatus.getState().ready).toBe(true),
+      );
+      await shortcut("pressed");
+      await waitFor(() =>
+        expect(useDictationStatus.getState().phase).toBe("recording"),
+      );
+      await act(async () => {
+        mocks.startSystemRecording.mock.lastCall?.[3].onmessage({
+          type: "stopPhrase",
+        });
+      });
+      await waitFor(() =>
+        expect(mocks.insertDictation.mock.lastCall?.[0]).toBe(
+          "See you at noon",
+        ),
+      );
+      expect(mocks.sendAfterInsert).toHaveBeenLastCalledWith({
+        apps: [],
+        delayMs: 2_000,
+      });
+    } finally {
+      for (const key of [
+        "dictation_stop_phrase",
+        "dictation_stop_phrase_text",
+        "dictation_send_phrase",
+        "ai_language",
+      ])
+        delete mocks.settings[key];
+      mocks.settings.dictation_hands_free = false;
+    }
+  });
+
+  it("reads the clipboard for cleanup only when cleanup will use it, and never in an app kept out of context", async () => {
+    Object.assign(mocks.settings, {
+      dictation_context_clipboard: true,
+      dictation_context_exclusions: { apps: ["Slack"], websites: [] },
+      dictation_cleanup: false,
+    });
+    const view = render(<DictationLifecycle />);
+    try {
+      await waitFor(() =>
+        expect(useDictationStatus.getState().ready).toBe(true),
+      );
+      const dictate = async () => {
+        const done = mocks.recordDictation.mock.calls.length + 1;
+        await shortcut("pressed");
+        await shortcut("released");
+        await waitFor(() =>
+          expect(mocks.recordDictation).toHaveBeenCalledTimes(done),
+        );
+      };
+      await dictate();
+      expect(mocks.readClipboard).not.toHaveBeenCalled();
+
+      mocks.settings.dictation_cleanup = true;
+      view.rerender(<DictationLifecycle />);
+      mocks.readDictationMode.mockResolvedValueOnce("excluded");
+      await dictate();
+      expect(mocks.readDictationMode).toHaveBeenLastCalledWith([
+        { id: "excluded", apps: ["Slack"], websites: [] },
+      ]);
+      expect(mocks.readClipboard).not.toHaveBeenCalled();
+
+      await dictate();
+      expect(mocks.readClipboard).toHaveBeenCalledTimes(1);
+    } finally {
+      for (const key of [
+        "dictation_context_clipboard",
+        "dictation_context_exclusions",
+        "dictation_cleanup",
+      ])
+        delete mocks.settings[key];
     }
   });
 
