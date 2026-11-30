@@ -114,7 +114,7 @@ async fn meeting_item(conn: &mut SqliteConnection, id: &str) -> Result<MeetingLi
     sqlx::query_as::<_, anlg_db_app::SessionListItem>(
         "SELECT id, title, kind, status, created_at, updated_at, started_at, ended_at, series_id,
                 folder_path
-         FROM sessions WHERE id = ? AND deleted_at IS NULL",
+         FROM sessions WHERE id = ? AND deleted_at IS NULL AND sensitive = 0",
     )
     .bind(id)
     .fetch_optional(conn)
@@ -201,8 +201,8 @@ pub async fn append_to_note(
     let added = document(markdown)?;
     in_transaction(pool, async |conn| {
         meeting_item(conn, id).await?;
-        let note: Option<(String, String)> = sqlx::query_as(
-            "SELECT body, body_format FROM session_documents
+        let note: Option<(String, String, String)> = sqlx::query_as(
+            "SELECT id, body, body_format FROM session_documents
              WHERE session_id = ? AND kind = 'note' AND deleted_at IS NULL
              ORDER BY id = session_id DESC, created_at LIMIT 1",
         )
@@ -211,7 +211,7 @@ pub async fn append_to_note(
         .await
         .map_err(database("load the note"))?;
         let now = now(conn).await?;
-        let Some((body, format)) = note else {
+        let Some((document_id, body, format)) = note else {
             anlg_db_app::insert_empty_session_note(conn, id, &added.to_string(), &now)
                 .await
                 .map_err(database("add to the note"))?;
@@ -254,12 +254,11 @@ pub async fn append_to_note(
         let updated = sqlx::query(
             "UPDATE session_documents
              SET body = ?, body_format = 'prosemirror_json', updated_at = ?
-             WHERE session_id = ? AND kind = 'note' AND deleted_at IS NULL AND body = ?
-               AND body_format = ?",
+             WHERE id = ? AND deleted_at IS NULL AND body = ? AND body_format = ?",
         )
         .bind(current.to_string())
         .bind(&now)
-        .bind(id)
+        .bind(&document_id)
         .bind(&body)
         .bind(&format)
         .execute(&mut *conn)
@@ -373,7 +372,29 @@ mod tests {
         assert_eq!(note.title, "Launch ideas");
         assert_eq!(note.folder_path.as_deref(), Some("Projects/Launch"));
 
+        // A second note document with the same text keeps it when the first changes.
+        sqlx::query(
+            "INSERT INTO session_documents (id, session_id, kind, body_format, body)
+             SELECT 'copy', session_id, kind, body_format, body FROM session_documents
+             WHERE id = ?",
+        )
+        .bind(&note.id)
+        .execute(pool)
+        .await
+        .unwrap();
         append_to_note(pool, &note.id, "Follow up with **Ana**")
+            .await
+            .unwrap();
+        let bodies: Vec<String> = sqlx::query_scalar(
+            "SELECT body FROM session_documents WHERE session_id = ? ORDER BY id = 'copy'",
+        )
+        .bind(&note.id)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        assert_ne!(bodies[0], bodies[1]);
+        sqlx::query("DELETE FROM session_documents WHERE id = 'copy'")
+            .execute(pool)
             .await
             .unwrap();
         rename_note(pool, &note.id, "Launch plan").await.unwrap();

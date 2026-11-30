@@ -9,7 +9,9 @@ use crate::{
 };
 
 /// SQL narrows candidates with substring checks on raw JSON; each candidate is
-/// then checked against its readable text. This bounds that second pass.
+/// then checked against its readable text. This bounds that second pass, per
+/// page: candidates passed over to reach `offset` don't count, so a page cut
+/// short here can be followed by the next one.
 const MAX_SCANNED_CANDIDATES: usize = 5_000;
 const CANDIDATE_BATCH: i64 = 200;
 const EXCERPT_CHARS: usize = 80;
@@ -113,12 +115,13 @@ pub async fn search_meetings(
     let mut matches = Vec::new();
     let mut skipped = 0u32;
     let mut scanned = 0usize;
+    let mut capped = false;
     let mut sql_offset = 0i64;
     'scan: loop {
         let mut query = QueryBuilder::<Sqlite>::new(
             "SELECT s.id, s.title, s.kind, s.status, s.created_at, s.updated_at, s.started_at,
                     s.ended_at, s.series_id, s.folder_path
-             FROM sessions AS s WHERE s.deleted_at IS NULL",
+             FROM sessions AS s WHERE s.deleted_at IS NULL AND s.sensitive = 0",
         );
         for term in &terms {
             query.push(" AND (instr(lower(s.title), ");
@@ -184,7 +187,13 @@ pub async fn search_meetings(
         let exhausted = (candidates.len() as i64) < CANDIDATE_BATCH;
         sql_offset += candidates.len() as i64;
         for candidate in candidates {
-            scanned += 1;
+            if scanned >= MAX_SCANNED_CANDIDATES {
+                capped = true;
+                break 'scan;
+            }
+            if skipped >= offset {
+                scanned += 1;
+            }
             let Some((matched_in, excerpt)) =
                 verify(pool, &candidate, &terms, person.as_deref()).await?
             else {
@@ -199,16 +208,18 @@ pub async fn search_meetings(
                 matched_in,
                 excerpt,
             });
-            if matches.len() > limit as usize || scanned >= MAX_SCANNED_CANDIDATES {
+            if matches.len() > limit as usize {
                 break 'scan;
             }
         }
-        if exhausted || scanned >= MAX_SCANNED_CANDIDATES {
+        if exhausted {
             break;
         }
     }
 
-    let has_more = matches.len() > limit as usize;
+    // An empty page cut short has nowhere to continue from, since `offset`
+    // counts results.
+    let has_more = matches.len() > limit as usize || (capped && !matches.is_empty());
     matches.truncate(limit as usize);
     Ok(MeetingSearchPage {
         pagination: pagination(offset, limit, matches.len(), None, has_more),
@@ -494,5 +505,40 @@ mod tests {
             .await
             .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn a_page_cut_short_by_the_scan_cap_leads_to_the_next_one() {
+        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        anlg_db_app::prepare_schema(&db).await.unwrap();
+        // Decoys match "paragraph" only in their raw JSON, so each is scanned
+        // and dropped; one real match sits on each side of them.
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO sessions (id, title, started_at) VALUES
+             ('newest', 'Paragraph A', '2026-05-01T00:00:00Z'),
+             ('oldest', 'Paragraph B', '2026-01-01T00:00:00Z');
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {decoys})
+             INSERT INTO sessions (id, title, started_at)
+             SELECT 'decoy-' || i, 'Decoy', '2026-03-01T00:00:00Z' FROM n;
+             INSERT INTO session_documents (id, session_id, kind, body_format, body)
+             SELECT id, id, 'note', 'prosemirror_json',
+                    '{{\"type\":\"doc\",\"content\":[{{\"type\":\"paragraph\"}}]}}'
+             FROM sessions WHERE id LIKE 'decoy-%';",
+            decoys = MAX_SCANNED_CANDIDATES - 1,
+        )))
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let page = |offset| SearchMeetingsInput {
+            query: Some("paragraph".into()),
+            limit: Some(1),
+            offset: Some(offset),
+            ..Default::default()
+        };
+
+        let first = search_meetings(db.pool(), page(0)).await.unwrap();
+        assert_eq!(first.meetings[0].meeting.id, "newest");
+        assert_eq!(first.pagination.next_offset, Some(1));
+        assert_eq!(ids(&db, page(1)).await, ["oldest"]);
     }
 }

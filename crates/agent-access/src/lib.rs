@@ -1727,6 +1727,30 @@ mod tests {
         .await
         .unwrap();
         assert!(proposals.proposals.is_empty());
+
+        let found = search_meetings(
+            db.pool(),
+            SearchMeetingsInput {
+                query: Some("salary".to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(found.meetings.is_empty());
+        assert!(missing(
+            append_to_note(db.pool(), &meeting_id, "More")
+                .await
+                .map(drop)
+        ));
+        assert!(missing(
+            rename_note(db.pool(), &meeting_id, "Renamed")
+                .await
+                .map(drop)
+        ));
+        assert!(missing(
+            move_note(db.pool(), &meeting_id, "").await.map(drop)
+        ));
     }
 
     #[tokio::test]
