@@ -16,6 +16,7 @@ pub use backends::{
     configure, device_preference, devices, forget_gpu_failures, set_device_preference,
 };
 pub use transcribe_cpp::CancelToken;
+pub use vocabulary::VocabularyWeight;
 
 use placement::{DeviceInfo, Loader, Placement};
 use session::OfflineSession;
@@ -76,6 +77,7 @@ pub struct Request {
     /// as many as fit their prompt slot as the context prompt, unless
     /// `prompt` is set; other models ignore them.
     pub vocabulary: Vec<String>,
+    pub vocabulary_weight: VocabularyWeight,
     /// A context prompt for Whisper and Qwen3-ASR; segments that only echo it
     /// are dropped.
     pub prompt: Option<String>,
@@ -330,11 +332,16 @@ impl Engine {
         }
         let budget = self.prompt_budget?;
         let model = self.session.model();
-        vocabulary::prompt(&request.vocabulary, budget, |text| {
-            model
-                .tokenize(text)
-                .map_or_else(|_| text.chars().count(), |ids| ids.len())
-        })
+        vocabulary::prompt(
+            &request.vocabulary,
+            budget,
+            request.vocabulary_weight,
+            |text| {
+                model
+                    .tokenize(text)
+                    .map_or_else(|_| text.chars().count(), |ids| ids.len())
+            },
+        )
     }
 
     fn language_for(&self, requested: &[String]) -> Option<String> {

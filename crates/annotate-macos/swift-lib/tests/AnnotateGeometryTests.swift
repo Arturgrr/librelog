@@ -36,6 +36,25 @@ final class AnnotateGeometryTests: XCTestCase {
       AnnotateGeometry.local(CGPoint(x: 756, y: 982), on: notched), CGPoint(x: 756, y: 0))
   }
 
+  /// An area's strokes are measured from its own corner, and the pointer
+  /// off it draws nothing, so they land on the cropped frames.
+  func testAnAreasStrokesAreMeasuredFromItsCornerAndStopAtItsEdge() {
+    let area = CGRect(x: 100, y: 200, width: 400, height: 300)
+    XCTAssertEqual(
+      AnnotateGeometry.local(CGPoint(x: -2360, y: 1140), in: area, on: left),
+      CGPoint(x: 100, y: 100))
+    XCTAssertEqual(
+      AnnotateGeometry.local(CGPoint(x: -2460, y: 1240), in: area, on: left), .zero)
+    XCTAssertNil(AnnotateGeometry.local(CGPoint(x: -2060, y: 1140), in: area, on: left))
+    XCTAssertNil(AnnotateGeometry.local(CGPoint(x: 200, y: 700), in: area, on: left))
+    XCTAssertEqual(
+      AnnotateGeometry.region(
+        CGRect(x: 2400, y: -10, width: 400, height: 100), on: left.frame.size),
+      CGRect(x: 2400, y: 0, width: 160, height: 90))
+    XCTAssertNil(
+      AnnotateGeometry.region(CGRect(x: 3000, y: 0, width: 10, height: 10), on: left.frame.size))
+  }
+
   func testTheVideoKeepsItsAspectUnderTheLongEdgeAndIsNeverUpscaled() {
     let retina = AnnotateGeometry.pixelSize(
       points: CGSize(width: 1728, height: 1117), scale: 2, longEdge: 2560)

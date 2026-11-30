@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::Error;
 use crate::environment::{Quiet, RecordingEnvironment};
 use crate::level::{LevelMonitor, LevelSource, LevelUpdate};
+use crate::pieces::{Pieces, PiecesConfig};
 use crate::preview::{Preview, PreviewConfig, RecordingUpdate};
 use crate::speech::{Levels, Speech};
 use crate::tail::{MAX_RELEASE_TAIL, RELEASE_TAIL, ReleaseTail, TAIL_DELIVERY_GRACE, Voice};
@@ -23,6 +24,8 @@ pub(crate) const SAMPLE_RATE: u32 = 16_000;
 const CHUNK_SIZE: usize = 320;
 /// The live preview streams 100 ms packets, as it always has.
 const PREVIEW_CHUNK_SIZE: usize = 1_600;
+/// Faster live text: 50 ms packets, the shortest every live provider takes.
+const FAST_PREVIEW_CHUNK_SIZE: usize = 800;
 /// Only a safety net for a capture nobody stops: the WAV streams to disk at
 /// 64 KB/s (about 460 MB in two hours) and nothing grows in memory, and long
 /// clips are transcribed in chunks.
@@ -54,6 +57,9 @@ pub struct RecordedAudio {
 #[derive(Default)]
 pub struct Feedback {
     pub preview: Option<PreviewConfig>,
+    /// Transcribes a long recording a piece at a time while it records, for
+    /// a model without live text.
+    pub pieces: Option<PiecesConfig>,
     pub updates: Option<Channel<RecordingUpdate>>,
     pub meter: Option<Meter>,
     pub environment: Option<RecordingEnvironment>,
@@ -77,11 +83,25 @@ struct ActiveRecording {
     reading: Option<Reading>,
 }
 
+/// How dictation holds the microphone between dictations.
+#[derive(Default)]
+struct Policy {
+    /// "Keep microphone ready": always open.
+    always: Option<WarmRequest>,
+    /// Open this long after each dictation, so the next starts at once.
+    keep_open: Option<std::time::Duration>,
+    voice_isolation: bool,
+    /// Counts dictations started and ended, so a close due after one gives
+    /// way to the next.
+    generation: u64,
+}
+
 pub struct Recorder {
     active: Mutex<Option<ActiveRecording>>,
     completed: Mutex<HashSet<PathBuf>>,
     warm: Warm,
     level: Mutex<Option<LevelMonitor>>,
+    policy: Arc<Mutex<Policy>>,
 }
 
 impl Recorder {
@@ -91,6 +111,7 @@ impl Recorder {
             completed: Mutex::new(HashSet::new()),
             warm: Warm::default(),
             level: Mutex::new(None),
+            policy: Arc::default(),
         }
     }
 
@@ -103,12 +124,97 @@ impl Recorder {
         avoid_bluetooth: bool,
         enabled: bool,
     ) -> Result<(), Error> {
-        self.warm.set(enabled.then_some(WarmRequest {
+        let mut policy = lock(&self.policy);
+        policy.always = enabled.then(|| WarmRequest {
             audio,
             device: microphone_device,
             avoid_bluetooth,
             chunk_size: CHUNK_SIZE,
-        }))
+            voice_isolation: policy.voice_isolation,
+        });
+        policy.generation += 1;
+        self.warm.set(policy.always.clone())
+    }
+
+    /// Keeps the microphone open for `keep_open` after each dictation (none
+    /// closes it as the dictation ends), and records dictations through the
+    /// system's voice processing with `voice_isolation`. "Keep microphone
+    /// ready" keeps it open regardless.
+    pub fn set_microphone_options(
+        &self,
+        keep_open: Option<std::time::Duration>,
+        voice_isolation: bool,
+    ) -> Result<(), Error> {
+        let mut policy = lock(&self.policy);
+        if policy.voice_isolation != voice_isolation {
+            crate::microphone::forget_voice_processing_failures();
+        }
+        policy.keep_open = keep_open.filter(|keep_open| !keep_open.is_zero());
+        policy.voice_isolation = voice_isolation;
+        if let Some(always) = &mut policy.always {
+            always.voice_isolation = voice_isolation;
+            return self.warm.set(Some(always.clone()));
+        }
+        if policy.keep_open.is_none() {
+            policy.generation += 1;
+            return self.warm.set(None);
+        }
+        Ok(())
+    }
+
+    /// With the microphone kept open after dictations, opens it on
+    /// `microphone_device` for this one, or keeps the one still open, and
+    /// cancels its close.
+    fn hold_open(&self, audio: &Arc<dyn anlg_audio::AudioProvider>, device: &Option<String>) {
+        let mut policy = lock(&self.policy);
+        if policy.always.is_some() || policy.keep_open.is_none() {
+            return;
+        }
+        policy.generation += 1;
+        let request = WarmRequest {
+            audio: audio.clone(),
+            device: device.clone(),
+            // Already chosen for this dictation.
+            avoid_bluetooth: false,
+            chunk_size: CHUNK_SIZE,
+            voice_isolation: policy.voice_isolation,
+        };
+        if let Err(error) = self.warm.set(Some(request)) {
+            tracing::warn!(%error, "the dictation microphone could not stay open");
+        }
+    }
+
+    fn generation(&self) -> u64 {
+        lock(&self.policy).generation
+    }
+
+    /// Closes a microphone kept open after a dictation once its time is up,
+    /// unless another dictation started meanwhile, since the one that ended
+    /// at `ended` (a [`Self::generation`]).
+    fn release_later(&self, ended: u64) {
+        let (keep_open, generation) = {
+            let mut policy = lock(&self.policy);
+            if policy.generation != ended {
+                return;
+            }
+            let Some(keep_open) = policy.keep_open.filter(|_| policy.always.is_none()) else {
+                return;
+            };
+            policy.generation += 1;
+            (keep_open, policy.generation)
+        };
+        let policy = self.policy.clone();
+        let warm = self.warm.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(keep_open).await;
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                let policy = lock(&policy);
+                if policy.generation == generation && policy.always.is_none() {
+                    let _ = warm.set(None);
+                }
+            })
+            .await;
+        });
     }
 
     /// The open microphone's audio through `window`, when it is open on
@@ -122,7 +228,8 @@ impl Recorder {
         if let Some((samples, reading)) = self.warm.listen(audio, &microphone_device, window) {
             return Ok((samples, Some(reading)));
         }
-        Ok((open_cold(audio, microphone_device)?, None))
+        let voice_isolation = lock(&self.policy).voice_isolation;
+        Ok((open_cold(audio, microphone_device, voice_isolation)?, None))
     }
 
     /// Measures `microphone_device` for the Settings level meter until
@@ -156,7 +263,7 @@ impl Recorder {
         }
         // Opened without the lock, so a dictation never waits for it; one
         // that started meanwhile keeps the microphone.
-        let stream = open_cold(audio, microphone_device)?;
+        let stream = open_cold(audio, microphone_device, false)?;
         let active = self
             .active
             .lock()
@@ -198,6 +305,7 @@ impl Recorder {
         owner: String,
         Feedback {
             preview,
+            pieces,
             updates,
             meter,
             environment,
@@ -233,15 +341,25 @@ impl Recorder {
             cue: start_cue.map(|(start, end)| Window::cue_between(start, end)),
         };
         let quiet = Quiet::new(environment, updates.clone());
-        let (stream, reading) = self.open_source(audio.as_ref(), microphone_device, &window)?;
-        let temporary_file = tempfile::Builder::new()
-            .prefix("librelog-dictation-")
-            .suffix(".wav")
-            .tempfile()
-            .map_err(|error| Error::Recording(error.to_string()))?;
-        let (_, path) = temporary_file
-            .keep()
-            .map_err(|error| Error::Recording(error.error.to_string()))?;
+        self.hold_open(&audio, &microphone_device);
+        let opened = self
+            .open_source(audio.as_ref(), microphone_device, &window)
+            .and_then(|source| {
+                let (_, path) = tempfile::Builder::new()
+                    .prefix("librelog-dictation-")
+                    .suffix(".wav")
+                    .tempfile()
+                    .and_then(|file| file.keep().map_err(|error| error.error))
+                    .map_err(|error| Error::Recording(error.to_string()))?;
+                Ok((source, path))
+            });
+        let ((stream, reading), path) = match opened {
+            Ok(opened) => opened,
+            Err(error) => {
+                self.release_later(self.generation());
+                return Err(error);
+            }
+        };
 
         let cancellation = CancellationToken::new();
         let task_cancellation = cancellation.clone();
@@ -253,9 +371,14 @@ impl Recorder {
         let task_reading = reading.clone();
         let task = tauri::async_runtime::spawn(async move {
             let interrupted = updates.clone();
+            let packet = match &preview {
+                Some(config) if config.faster => FAST_PREVIEW_CHUNK_SIZE,
+                _ => PREVIEW_CHUNK_SIZE,
+            };
             let preview = preview
                 .zip(updates)
                 .map(|(config, updates)| Preview::start(config, updates));
+            let pieces = pieces.filter(|_| preview.is_none()).map(Pieces::start);
             let result = record_to_file(
                 stream,
                 Stop {
@@ -265,7 +388,11 @@ impl Recorder {
                     interrupted,
                 },
                 &task_path,
-                preview,
+                Live {
+                    preview,
+                    packet,
+                    pieces,
+                },
                 meter,
                 task_finalize,
                 quiet,
@@ -290,12 +417,12 @@ impl Recorder {
 
     pub async fn stop(&self, owner: &str) -> Result<RecordedAudio, Error> {
         let active = self.take_active(owner, false)?.ok_or(Error::NotRecording)?;
+        let ended = self.generation();
         active.finalize.store(true, Ordering::SeqCst);
         active.release.cancel();
-        let recorded = active
-            .task
-            .await
-            .map_err(|error| Error::Task(error.to_string()))??;
+        let recorded = active.task.await;
+        self.release_later(ended);
+        let recorded = recorded.map_err(|error| Error::Task(error.to_string()))??;
         self.completed
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -307,9 +434,12 @@ impl Recorder {
         let Some(active) = self.take_active(owner, true)? else {
             return Ok(());
         };
+        let ended = self.generation();
 
         active.cancellation.cancel();
-        match active.task.await {
+        let finished = active.task.await;
+        self.release_later(ended);
+        match finished {
             Ok(Ok(recorded)) => {
                 let _ = std::fs::remove_file(recorded.file_path);
             }
@@ -393,13 +523,23 @@ impl Recorder {
     }
 }
 
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|error| error.into_inner())
+}
+
 fn open_cold(
     audio: &dyn anlg_audio::AudioProvider,
     microphone_device: Option<String>,
+    voice_isolation: bool,
 ) -> Result<Samples, Error> {
-    let stream = audio
-        .open_mic_capture(microphone_device, SAMPLE_RATE, CHUNK_SIZE)
-        .map_err(|error| Error::Capture(error.to_string()))?;
+    let stream = crate::microphone::open(
+        audio,
+        microphone_device,
+        SAMPLE_RATE,
+        CHUNK_SIZE,
+        voice_isolation,
+    )
+    .map_err(|error| Error::Capture(error.to_string()))?;
     Ok(stream
         .map(|frame| {
             frame
@@ -434,7 +574,17 @@ struct Output {
     levels: Levels,
     meter: Option<Meter>,
     preview: Option<Preview>,
+    packet: usize,
     pending: Vec<f32>,
+    pieces: Option<Pieces>,
+}
+
+/// What transcribes a recording while it records.
+struct Live {
+    preview: Option<Preview>,
+    /// The preview's packet size, in samples.
+    packet: usize,
+    pieces: Option<Pieces>,
 }
 
 impl Output {
@@ -451,17 +601,20 @@ impl Output {
         if let Some(meter) = &self.meter {
             meter(rms);
         }
+        if let Some(pieces) = &mut self.pieces {
+            pieces.push(samples);
+        }
         if self.preview.is_some() {
             self.pending.extend_from_slice(samples);
-            if self.pending.len() >= PREVIEW_CHUNK_SIZE {
+            while self.pending.len() >= self.packet {
                 if self
                     .preview
                     .as_ref()
-                    .is_some_and(|preview| !preview.send(&self.pending))
+                    .is_some_and(|preview| !preview.send(&self.pending[..self.packet]))
                 {
                     self.preview = None;
                 }
-                self.pending.clear();
+                self.pending.drain(..self.packet);
             }
         }
         Ok(())
@@ -472,7 +625,11 @@ async fn record_to_file(
     mut stream: Samples,
     stop: Stop,
     path: &Path,
-    preview: Option<Preview>,
+    Live {
+        preview,
+        packet,
+        pieces,
+    }: Live,
     meter: Option<Meter>,
     finalize: Arc<AtomicBool>,
     quiet: Quiet,
@@ -492,7 +649,9 @@ async fn record_to_file(
         levels: Levels::default(),
         meter,
         preview,
-        pending: Vec::with_capacity(PREVIEW_CHUNK_SIZE),
+        packet,
+        pending: Vec::with_capacity(packet),
+        pieces,
     };
     let deadline = tokio::time::sleep(MAX_RECORDING);
     tokio::pin!(deadline);
@@ -588,6 +747,7 @@ async fn record_to_file(
         levels,
         mut preview,
         pending,
+        pieces,
         ..
     } = output;
     if !pending.is_empty()
@@ -622,10 +782,17 @@ async fn record_to_file(
 
     // An interrupted recording is finished as if stopped now, unless it is
     // cancelled first.
-    let transcript = match preview {
-        Some(preview) if interrupted || finalize.load(Ordering::SeqCst) => {
+    let finished = interrupted || finalize.load(Ordering::SeqCst);
+    let transcript = match (preview, pieces) {
+        (Some(preview), _) if finished => {
             tokio::select! {
                 transcript = preview.finish() => transcript,
+                _ = stop.cancel.cancelled() => None,
+            }
+        }
+        (None, Some(pieces)) if finished && speech != Speech::None => {
+            tokio::select! {
+                transcript = pieces.finish() => transcript,
                 _ = stop.cancel.cancelled() => None,
             }
         }
@@ -666,6 +833,8 @@ mod tests {
         fail_after: AtomicUsize,
         /// The system default input, `test-mic` unless set.
         default: Mutex<Option<String>>,
+        /// Streams deliver only digital silence.
+        zeros: AtomicBool,
     }
 
     struct OpenStream(Arc<AtomicUsize>);
@@ -729,8 +898,13 @@ mod tests {
                     item
                 })));
             }
+            let level = if self.zeros.load(Ordering::SeqCst) {
+                0.0
+            } else {
+                0.25
+            };
             let frame = CaptureFrame {
-                raw_mic: Arc::from([0.25_f32; CHUNK_SIZE]),
+                raw_mic: Arc::from([level; CHUNK_SIZE]),
                 raw_speaker: Arc::from([]),
                 aec_mic: None,
             };
@@ -889,6 +1063,7 @@ mod tests {
                         api_key: String::new(),
                         params: Default::default(),
                         stop_phrase: None,
+                        faster: false,
                     }),
                     updates: Some(updates),
                     ..Feedback::default()
@@ -980,6 +1155,7 @@ mod tests {
                         api_key: "test".into(),
                         params: Default::default(),
                         stop_phrase: None,
+                        faster: false,
                     }),
                     updates: Some(Channel::new(move |body| {
                         if let tauri::ipc::InvokeResponseBody::Json(json) = body
@@ -1200,6 +1376,86 @@ mod tests {
         until(|| audio.open.load(Ordering::SeqCst) == 0).await;
     }
 
+    /// A microphone left delivering only zeros opens again, so its device
+    /// can renegotiate its sample rate.
+    #[tokio::test]
+    async fn the_open_microphone_opens_again_after_digital_silence() {
+        let audio = Arc::new(TestAudio::default());
+        audio.zeros.store(true, Ordering::SeqCst);
+        let recorder = Recorder::new();
+        recorder
+            .set_warm_microphone(audio.clone(), None, true, true)
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while audio.opened.load(Ordering::SeqCst) < 2 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        recorder
+            .set_warm_microphone(audio.clone(), None, true, false)
+            .unwrap();
+        until(|| audio.open.load(Ordering::SeqCst) == 0).await;
+    }
+
+    /// Kept open after a dictation, the microphone serves the next one
+    /// without opening again and closes once its time is up. Voice isolation
+    /// the system can't give records the normal way.
+    #[tokio::test]
+    async fn the_microphone_stays_open_for_a_while_after_a_dictation() {
+        let audio = Arc::new(TestAudio::default());
+        let recorder = Recorder::new();
+        recorder
+            .set_microphone_options(Some(Duration::from_millis(200)), true)
+            .unwrap();
+        recorder
+            .start(audio.clone(), None, "system".into())
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let first = recorder.stop("system").await.unwrap();
+        assert!(first.duration_ms > 0);
+        recorder.discard(first.file_path).unwrap();
+        assert_eq!(audio.open.load(Ordering::SeqCst), 1);
+
+        recorder
+            .start(audio.clone(), None, "system".into())
+            .unwrap();
+        assert_eq!(audio.opened.load(Ordering::SeqCst), 1);
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert_eq!(audio.open.load(Ordering::SeqCst), 1);
+        recorder.cancel("system").await.unwrap();
+        until(|| audio.open.load(Ordering::SeqCst) == 0).await;
+    }
+
+    #[tokio::test]
+    async fn a_dictation_started_while_the_last_one_finishes_keeps_the_microphone_open() {
+        let audio = Arc::new(TestAudio::default());
+        let recorder = Recorder::new();
+        recorder
+            .set_microphone_options(Some(Duration::from_millis(100)), false)
+            .unwrap();
+        recorder
+            .start(audio.clone(), None, "system".into())
+            .unwrap();
+        // The next dictation starts while the last one's text is still being
+        // transcribed.
+        let first = recorder.active.lock().unwrap().take().unwrap();
+        let ended = recorder.generation();
+        recorder
+            .start(audio.clone(), None, "system".into())
+            .unwrap();
+        first.cancellation.cancel();
+        let _ = first.task.await;
+        recorder.release_later(ended);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+
+        recorder.cancel("system").await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(audio.open.load(Ordering::SeqCst), 1);
+        until(|| audio.open.load(Ordering::SeqCst) == 0).await;
+    }
+
     /// Windows reports no change of default input, so a dictation finds it
     /// itself: it records from the new default and the open microphone
     /// moves there for the next one.
@@ -1237,6 +1493,47 @@ mod tests {
             Err(Error::AlreadyRecording)
         ));
 
+        recorder.cancel("test").await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn faster_live_text_streams_50_ms_packets() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(socket).await.unwrap();
+            loop {
+                if let Message::Binary(bytes) = ws.next().await.unwrap().unwrap() {
+                    break bytes.len();
+                }
+            }
+        });
+        let recorder = Recorder::new();
+        recorder
+            .start_with_feedback(
+                Arc::new(TestAudio::default()),
+                None,
+                "test".into(),
+                Feedback {
+                    preview: Some(PreviewConfig {
+                        provider: "deepgram".into(),
+                        base_url: format!("http://{address}"),
+                        api_key: "test".into(),
+                        params: Default::default(),
+                        stop_phrase: None,
+                        faster: true,
+                    }),
+                    updates: Some(Channel::new(|_| Ok(()))),
+                    ..Feedback::default()
+                },
+            )
+            .unwrap();
+        let bytes = tokio::time::timeout(Duration::from_secs(3), server)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(bytes, FAST_PREVIEW_CHUNK_SIZE * 2);
         recorder.cancel("test").await.unwrap();
     }
 }

@@ -538,10 +538,11 @@ export type Options = {
  */
 export type PasteLastAnnotationEvent = Record<string, never>;
 /**
- * Paste the last dictation again: its shortcut was pressed, or its tray
- * item chosen.
+ * Paste the last dictation again: its shortcut was tapped, or its tray
+ * item chosen. With `pick`, its shortcut was held, or "Paste a
+ * Dictation…" chosen: choose which dictation to paste first.
  */
-export type PasteLastEvent = Record<string, never>;
+export type PasteLastEvent = { pick?: boolean };
 export type ShortcutEvent =
   /**
    * A dictation starts; `source` is the position of the shortcut that

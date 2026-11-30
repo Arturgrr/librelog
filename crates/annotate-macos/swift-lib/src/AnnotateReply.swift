@@ -2,6 +2,7 @@
 // requests and results as JSON, and the pure arithmetic behind their
 // times and file names.
 
+import CoreGraphics
 import Foundation
 
 enum AnnotateErrorCode: String, Codable {
@@ -92,6 +93,49 @@ struct AnnotateStartRequest: Decodable {
   var dir: String
   /// The capsule's words in the host's language; English when absent.
   var labels: AnnotateLabels?
+  /// What `select` chose; the whole display under the pointer when absent.
+  var region: AnnotateRegion?
+}
+
+/// What `select` shows: Capture's selector, starting on an area or a
+/// window, in the host's words.
+struct AnnotateSelectRequest: Decodable {
+  /// `area` or `window`.
+  var target: String
+  var labels: CaptureLabels?
+}
+
+/// The part of a display a recording records, in the display's points from
+/// its top-left corner, with the picked window's app and title.
+struct AnnotateRegion: Codable, Equatable {
+  var displayId: UInt32
+  var x: Double
+  var y: Double
+  var width: Double
+  var height: Double
+  /// `area`, `window` or `fullscreen`.
+  var kind: String
+  var app: String?
+  var windowTitle: String?
+
+  enum CodingKeys: String, CodingKey {
+    case displayId = "display_id"
+    case x
+    case y
+    case width
+    case height
+    case kind
+    case app
+    case windowTitle = "window_title"
+  }
+
+  var rect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
+}
+
+/// `selected` with its region, or `cancelled`.
+struct AnnotateSelectReply: Encodable, Equatable {
+  var status: String
+  var region: AnnotateRegion?
 }
 
 /// The capsule's texts. A missing one stays English.

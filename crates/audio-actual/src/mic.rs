@@ -7,7 +7,7 @@ use futures_util::Stream;
 use futures_util::task::AtomicWaker;
 use ringbuf::{HeapCons, HeapProd, HeapRb, traits::Split};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 use crate::AsyncSource;
 use crate::async_ring::RingbufAsyncReader;
@@ -217,6 +217,43 @@ impl Drop for CpalHandles {
 }
 
 static MIC_STARTING: AtomicBool = AtomicBool::new(false);
+static RENEGOTIATE: AtomicBool = AtomicBool::new(false);
+static SILENT_STREAMS: AtomicU32 = AtomicU32::new(0);
+
+/// A stream delivered only digital silence, so the next microphone opened on
+/// its own renegotiates its device's sample rate first. Only the first of
+/// several silent streams in a row does: renegotiating moves the clock of a
+/// device other apps may be using.
+pub(crate) fn silent_stream() {
+    if SILENT_STREAMS.fetch_add(1, Ordering::AcqRel) == 0 {
+        RENEGOTIATE.store(true, Ordering::Release);
+    }
+}
+
+/// A stream delivered sound, so a later silent one renegotiates again.
+pub(crate) fn heard_stream() {
+    SILENT_STREAMS.store(0, Ordering::Release);
+}
+
+pub(crate) fn take_renegotiation() -> bool {
+    RENEGOTIATE.swap(false, Ordering::AcqRel)
+}
+
+/// A sample rate the device lists other than `current`, from its formats'
+/// `(min, max)` rates: 44.1 kHz before 48 kHz for a 48 kHz device and the
+/// reverse otherwise, then the bounds of the formats it lists.
+fn other_sample_rate(current: u32, ranges: &[(u32, u32)]) -> Option<u32> {
+    let listed = |rate: u32| ranges.iter().any(|(min, max)| *min <= rate && rate <= *max);
+    let preferred = [
+        if current == 48_000 { 44_100 } else { 48_000 },
+        44_100,
+        48_000,
+    ];
+    preferred
+        .into_iter()
+        .chain(ranges.iter().flat_map(|(min, max)| [*min, *max]))
+        .find(|rate| *rate != current && listed(*rate))
+}
 
 pub(crate) fn startup_pending() -> bool {
     MIC_STARTING.load(Ordering::Acquire)
@@ -503,6 +540,58 @@ impl MicInput {
     pub fn sample_rate(&self) -> u32 {
         self.config.sample_rate()
     }
+
+    /// Opens and stops a stream at another rate the device lists, so a device
+    /// left on a clock that delivers only zeros (a call app let go of it)
+    /// renegotiates it; the real stream then opens in the format read before,
+    /// which sets the device back. A failure only logs. Only CoreAudio moves a
+    /// shared device's clock for one stream, so elsewhere this does nothing.
+    pub(crate) fn renegotiate_sample_rate(&self) {
+        if !cfg!(target_os = "macos") {
+            return;
+        }
+        with_cpal_host_lock(|| {
+            let device = self.capture.handles.device();
+            let current = self.config.sample_rate();
+            let ranges: Vec<(u32, u32)> = match device.supported_input_configs() {
+                Ok(configs) => configs
+                    .filter(|config| config.sample_format() == self.config.sample_format())
+                    .map(|config| (config.min_sample_rate(), config.max_sample_rate()))
+                    .collect(),
+                Err(error) => {
+                    tracing::warn!(%error, "mic_renegotiation_formats_failed");
+                    return;
+                }
+            };
+            let Some(via) = other_sample_rate(current, &ranges) else {
+                tracing::info!(current, "mic_renegotiation_no_other_rate");
+                return;
+            };
+            let config = cpal::StreamConfig {
+                channels: self.config.channels(),
+                sample_rate: via,
+                buffer_size: cpal::BufferSize::Default,
+            };
+            let throwaway = device.build_input_stream_raw(
+                &config,
+                self.config.sample_format(),
+                |_: &cpal::Data, _: &cpal::InputCallbackInfo| {},
+                |error| tracing::warn!(%error, "mic_renegotiation_stream_error"),
+                None,
+            );
+            match throwaway {
+                Ok(stream) => {
+                    if let Err(error) = stream.play() {
+                        tracing::warn!(%error, via, "mic_renegotiation_start_failed");
+                    } else {
+                        tracing::info!(current, via, "mic_sample_rate_renegotiated");
+                    }
+                    drop_quietly(stream);
+                }
+                Err(error) => tracing::warn!(%error, via, "mic_renegotiation_failed"),
+            }
+        });
+    }
 }
 
 impl MicInput {
@@ -748,6 +837,20 @@ mod tests {
 
     #[test]
     #[serial_test::serial]
+    fn only_the_first_of_several_silent_streams_in_a_row_renegotiates() {
+        heard_stream();
+        take_renegotiation();
+        silent_stream();
+        assert!(take_renegotiation());
+        silent_stream();
+        assert!(!take_renegotiation());
+        heard_stream();
+        silent_stream();
+        assert!(take_renegotiation());
+    }
+
+    #[test]
+    #[serial_test::serial]
     fn a_stream_opened_while_another_starts_waits_for_it_instead_of_failing() {
         let first = StartupPermit::acquire_within(std::time::Duration::ZERO).unwrap();
         let finishes = std::thread::spawn(move || {
@@ -804,6 +907,18 @@ mod tests {
         &'a [Option<&'a str>],
         Option<usize>,
     );
+
+    #[test]
+    fn renegotiation_moves_the_device_to_another_rate_it_lists() {
+        assert_eq!(other_sample_rate(48_000, &[(8_000, 96_000)]), Some(44_100));
+        assert_eq!(other_sample_rate(44_100, &[(8_000, 96_000)]), Some(48_000));
+        // A device without either standard rate goes to the bound it lists.
+        assert_eq!(
+            other_sample_rate(16_000, &[(16_000, 16_000), (24_000, 24_000)]),
+            Some(24_000)
+        );
+        assert_eq!(other_sample_rate(48_000, &[(48_000, 48_000)]), None);
+    }
 
     #[test]
     fn unusable_input_devices_are_detected_by_id_or_description() {

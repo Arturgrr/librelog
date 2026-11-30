@@ -4,7 +4,7 @@ use super::{
 };
 use anlg_ws_client::client::Message;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use owhisper_interface::{ListenParams, stream::StreamResponse};
+use owhisper_interface::{KeywordBoost, ListenParams, stream::StreamResponse};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
@@ -72,7 +72,12 @@ impl RealtimeSttAdapter for GradiumAdapter {
         };
         let mut config = json!({"language":language});
         if !params.keywords.is_empty() {
-            config["keywords"] = json!({"words":params.keywords,"boost":3});
+            let boost = match params.keyword_boost {
+                KeywordBoost::Light => 1.5,
+                KeywordBoost::Normal => 3.0,
+                KeywordBoost::Strong => 5.0,
+            };
+            config["keywords"] = json!({"words":params.keywords,"boost":boost});
         }
         Some(segment::message(
             json!({"type":"setup","model_name":params.model.as_deref().unwrap_or("default"),"input_format":"pcm_16000","json_config":config}),

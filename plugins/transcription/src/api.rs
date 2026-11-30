@@ -102,6 +102,8 @@ pub struct CaptureParams {
     pub api_key: String,
     pub keywords: Vec<String>,
     #[serde(default)]
+    pub keyword_boost: owhisper_interface::KeywordBoost,
+    #[serde(default)]
     pub mic_device: Option<String>,
     #[serde(default)]
     pub transcription_mode: Option<listener::TranscriptionMode>,
@@ -224,6 +226,8 @@ pub struct TranscriptionParams {
     #[serde(default)]
     pub keywords: Vec<String>,
     #[serde(default)]
+    pub keyword_boost: owhisper_interface::KeywordBoost,
+    #[serde(default)]
     pub num_speakers: Option<u32>,
     #[serde(default)]
     pub min_speakers: Option<u32>,
@@ -303,6 +307,7 @@ impl From<CaptureParams> for listener::actors::SessionParams {
             base_url: value.base_url,
             api_key: value.api_key,
             keywords: value.keywords,
+            keyword_boost: value.keyword_boost,
             mic_device: value.mic_device,
             participant_human_ids: value.participant_human_ids,
             self_human_id: value.self_human_id,
@@ -439,6 +444,7 @@ impl From<TranscriptionParams> for listener2::BatchParams {
             api_key: value.api_key,
             languages: value.languages,
             keywords: value.keywords,
+            keyword_boost: value.keyword_boost,
             num_speakers: value.num_speakers,
             min_speakers: value.min_speakers,
             max_speakers: value.max_speakers,
@@ -506,6 +512,7 @@ mod tests {
             base_url: "https://api.deepgram.com/v1".to_string(),
             api_key: "test-key".to_string(),
             keywords: vec![],
+            keyword_boost: Default::default(),
             mic_device: Some("External Microphone".to_string()),
             transcription_mode,
             participant_human_ids: vec![],

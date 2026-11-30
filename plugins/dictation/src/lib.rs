@@ -12,6 +12,7 @@ mod kwin;
 mod level;
 mod microphone;
 mod modes;
+mod pieces;
 mod preview;
 mod recorder;
 mod return_to_app;
@@ -45,6 +46,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::discard_recording::<tauri::Wry>,
             commands::skip_long_pauses::<tauri::Wry>,
             commands::set_warm_microphone::<tauri::Wry>,
+            commands::set_microphone_options::<tauri::Wry>,
             commands::dictation_microphone::<tauri::Wry>,
             commands::start_input_level::<tauri::Wry>,
             commands::stop_input_level::<tauri::Wry>,
@@ -58,6 +60,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::running_apps,
             commands::keep_history_audio::<tauri::Wry>,
             commands::history_audio_path::<tauri::Wry>,
+            commands::copy_history_audio::<tauri::Wry>,
+            commands::insert_text_into,
             commands::delete_history_audio::<tauri::Wry>,
             commands::prune_history_audio::<tauri::Wry>,
             commands::request_media_control,

@@ -38,8 +38,8 @@ mod macos {
 }
 
 /// The HUD on Windows and Linux: a transparent, click-through, never-focused
-/// webview at the top or bottom of the display under the pointer, or none at
-/// all when hidden, drawing the scope with WebGL
+/// webview at the top or bottom of the display under the pointer, or beside
+/// the pointer itself, or none at all when hidden, drawing the scope with WebGL
 /// (`apps/desktop/src/dictation/hud`). The page keeps the HUD's clock and
 /// says when it has faded out, so the window hides. Type-checked in macOS
 /// tests too.
@@ -64,10 +64,24 @@ mod webview {
     /// The window's margin from the top of the work area, as Hex's.
     const TOP_OFFSET: f64 = 12.0;
     /// The window's margin from the bottom of the work area: clear of the
-    /// taskbar or a dock, as Hex's bottom position on macOS.
+    /// taskbar or a dock, as Hex's bottom position on macOS. The settings may
+    /// choose another, up to `BOTTOM_GAP_MAX`.
     const BOTTOM_OFFSET: f64 = 24.0;
+    const BOTTOM_GAP_MAX: f64 = 400.0;
+    /// The scope's plate in the window: its middle's distance from the
+    /// window's top at the top layout and at the bottom one (`.bottom` in
+    /// `dictation-hud.html`), and half its height.
+    const PLATE_MIDDLE: (f64, f64) = (40.0, 60.0);
+    const PLATE_HALF: f64 = 13.0;
+    /// Beside the pointer, the gap from its hotspot down to the plate's top,
+    /// clear of the arrow below it, and up to the plate's bottom where the
+    /// plate flips above the pointer near the work area's bottom, as Hex's.
+    const POINTER_BELOW: f64 = 28.0;
+    const POINTER_ABOVE: f64 = 12.0;
     /// How often a shown HUD moves to the display under the pointer.
     const FOLLOW_EVERY: Duration = Duration::from_millis(250);
+    /// How often a HUD beside the pointer follows it.
+    const FOLLOW_POINTER_EVERY: Duration = Duration::from_millis(33);
     /// How long a new HUD page has to load before dictation gives up.
     const READY_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -75,6 +89,9 @@ mod webview {
     const METER: &str = "dictation-hud:meter";
     const READY: &str = "dictation-hud:ready";
     const SETTLED: &str = "dictation-hud:settled";
+    /// Whether the page lays the scope out for the bottom (the live text
+    /// above it).
+    const LAYOUT: &str = "dictation-hud:layout";
 
     #[derive(Clone, Serialize)]
     struct Message {
@@ -93,8 +110,25 @@ mod webview {
         loaded: tokio::sync::Notify,
         shown: AtomicBool,
         session: AtomicU32,
-        monitor: std::sync::Mutex<Option<(i32, i32)>>,
-        position: std::sync::Mutex<HudPosition>,
+        placed: std::sync::Mutex<Option<Placed>>,
+        placing: std::sync::Mutex<Placing>,
+    }
+
+    /// Where the settings put the HUD.
+    #[derive(Clone, Copy, Default)]
+    pub(super) struct Placing {
+        pub position: HudPosition,
+        pub follow_pointer: bool,
+        pub bottom_gap: Option<u16>,
+    }
+
+    /// Where the window went: on which display, its corner, and whether the
+    /// page lays it out for the bottom.
+    #[derive(Clone, Copy, PartialEq)]
+    struct Placed {
+        monitor: (i32, i32),
+        origin: (f64, f64),
+        bottom: bool,
     }
 
     pub struct Handler {
@@ -109,8 +143,8 @@ mod webview {
                 loaded: tokio::sync::Notify::new(),
                 shown: AtomicBool::new(false),
                 session: AtomicU32::new(0),
-                monitor: std::sync::Mutex::new(None),
-                position: std::sync::Mutex::new(HudPosition::Top),
+                placed: std::sync::Mutex::new(None),
+                placing: std::sync::Mutex::new(Placing::default()),
             });
             let on_ready = shared.clone();
             app.listen_any(READY, move |_| {
@@ -131,8 +165,19 @@ mod webview {
 
         pub async fn hud(&self, event: HudEvent) -> Result<(), Error> {
             let shared = &self.shared;
-            if let HudEvent::Started { position } = event {
-                return shared.start(position).await;
+            if let HudEvent::Started {
+                position,
+                follow_pointer,
+                bottom_gap,
+            } = event
+            {
+                return shared
+                    .start(Placing {
+                        position,
+                        follow_pointer,
+                        bottom_gap,
+                    })
+                    .await;
             }
             if shared.shown.load(Ordering::SeqCst) {
                 shared.send(event);
@@ -153,8 +198,8 @@ mod webview {
             let _ = self.app.emit_to(LABEL, EVENT, Message { session, event });
         }
 
-        async fn start(self: &Arc<Self>, position: HudPosition) -> Result<(), Error> {
-            if position == HudPosition::Hidden {
+        async fn start(self: &Arc<Self>, placing: Placing) -> Result<(), Error> {
+            if placing.position == HudPosition::Hidden {
                 // Nothing to show, so nothing that can fail: the window is
                 // neither created nor shown, an earlier dictation's HUD goes,
                 // and the rest of this dictation's events find it hidden.
@@ -163,9 +208,9 @@ mod webview {
                 return Ok(());
             }
             *self
-                .position
+                .placing
                 .lock()
-                .unwrap_or_else(|error| error.into_inner()) = position;
+                .unwrap_or_else(|error| error.into_inner()) = placing;
             let loaded = self.loaded.notified();
             tokio::pin!(loaded);
             loaded.as_mut().enable();
@@ -177,7 +222,11 @@ mod webview {
                     .map_err(|_| Error::Hud("the dictation indicator did not load".into()))?;
             }
             self.session.fetch_add(1, Ordering::SeqCst);
-            self.send(HudEvent::Started { position });
+            self.send(HudEvent::Started {
+                position: placing.position,
+                follow_pointer: placing.follow_pointer,
+                bottom_gap: placing.bottom_gap,
+            });
             let this = self.clone();
             on_main(&self.app, move || this.place(true))?;
             if !self.shown.swap(true, Ordering::SeqCst) {
@@ -188,10 +237,21 @@ mod webview {
         }
 
         /// While shown, moves the HUD to the display under the pointer when
-        /// the pointer moved to another, as Hex does every 250 ms.
+        /// the pointer moved to another, as Hex does every 250 ms, or with
+        /// the pointer itself when the HUD is beside it.
         async fn follow_pointer(self: Arc<Self>) {
             while self.shown.load(Ordering::SeqCst) {
-                tokio::time::sleep(FOLLOW_EVERY).await;
+                let beside = self
+                    .placing
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .follow_pointer;
+                tokio::time::sleep(if beside {
+                    FOLLOW_POINTER_EVERY
+                } else {
+                    FOLLOW_EVERY
+                })
+                .await;
                 if !self.shown.load(Ordering::SeqCst) {
                     break;
                 }
@@ -201,15 +261,13 @@ mod webview {
         }
 
         /// Top- or bottom-centre of the work area of the display under the
-        /// pointer; `show` also orders the window in.
+        /// pointer, or beside the pointer; `show` also orders the window in.
         fn place(&self, show: bool) -> Result<(), Error> {
             let Some(window) = self.app.get_webview_window(LABEL) else {
                 return Ok(());
             };
-            let monitor = self
-                .app
-                .cursor_position()
-                .ok()
+            let cursor = self.app.cursor_position().ok();
+            let monitor = cursor
                 .and_then(|cursor| {
                     self.app
                         .monitor_from_point(cursor.x, cursor.y)
@@ -219,23 +277,43 @@ mod webview {
                 .or_else(|| self.app.primary_monitor().ok().flatten());
             if let Some(monitor) = monitor {
                 let key = (monitor.position().x, monitor.position().y);
-                let mut placed = self
-                    .monitor
+                let placing = *self
+                    .placing
                     .lock()
                     .unwrap_or_else(|error| error.into_inner());
-                if show || *placed != Some(key) {
+                let mut placed = self
+                    .placed
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                if show
+                    || placing.follow_pointer
+                    || placed.map(|placed| placed.monitor) != Some(key)
+                {
                     let scale = monitor.scale_factor();
                     let work = monitor.work_area();
                     let origin = work.position.to_logical::<f64>(scale);
                     let size = work.size.to_logical::<f64>(scale);
-                    let position = *self
-                        .position
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner());
-                    let (x, y) =
-                        window_origin((origin.x, origin.y), (size.width, size.height), position);
-                    window.set_position(tauri::LogicalPosition::new(x, y))?;
-                    *placed = Some(key);
+                    let pointer = cursor
+                        .filter(|_| placing.follow_pointer)
+                        .map(|cursor| (cursor.x / scale, cursor.y / scale));
+                    let (origin, bottom) = window_origin(
+                        (origin.x, origin.y),
+                        (size.width, size.height),
+                        placing,
+                        pointer,
+                    );
+                    let next = Placed {
+                        monitor: key,
+                        origin,
+                        bottom,
+                    };
+                    if show || placed.map(|placed| placed.origin) != Some(origin) {
+                        window.set_position(tauri::LogicalPosition::new(origin.0, origin.1))?;
+                    }
+                    if show || placed.map(|placed| placed.bottom) != Some(bottom) {
+                        let _ = self.app.emit_to(LABEL, LAYOUT, bottom);
+                    }
+                    *placed = Some(next);
                 }
             }
             if show {
@@ -250,7 +328,7 @@ mod webview {
                 return;
             }
             *self
-                .monitor
+                .placed
                 .lock()
                 .unwrap_or_else(|error| error.into_inner()) = None;
             let app = self.app.clone();
@@ -262,19 +340,49 @@ mod webview {
         }
     }
 
-    /// The window's top-left corner in a work area (logical, y down): centred,
-    /// at the top or above the bottom. A notch is macOS's; here it is the top.
+    /// The window's top-left corner in a work area (logical, y down), and
+    /// whether the page lays it out for the bottom: centred, at the top or
+    /// the chosen gap above the bottom, or with its plate just below the
+    /// `pointer` (above it near the bottom), inside the work area. A notch is
+    /// macOS's; here it is the top.
     pub(super) fn window_origin(
         origin: (f64, f64),
         size: (f64, f64),
-        position: HudPosition,
-    ) -> (f64, f64) {
+        placing: Placing,
+        pointer: Option<(f64, f64)>,
+    ) -> ((f64, f64), bool) {
+        let clamp = |value: f64, low: f64, high: f64| value.min(high).max(low);
+        if let Some(pointer) = pointer {
+            let x = clamp(
+                pointer.0 - WINDOW.0 / 2.0,
+                origin.0,
+                origin.0 + size.0 - WINDOW.0,
+            );
+            let below = pointer.1 + POINTER_BELOW + PLATE_HALF;
+            let bottom = below + PLATE_HALF > origin.1 + size.1;
+            let y = if bottom {
+                pointer.1 - POINTER_ABOVE - PLATE_HALF - PLATE_MIDDLE.1
+            } else {
+                below - PLATE_MIDDLE.0
+            };
+            let y = clamp(y, origin.1, origin.1 + size.1 - WINDOW.1);
+            return ((x, y), bottom);
+        }
         let x = origin.0 + (size.0 - WINDOW.0) / 2.0;
-        let y = match position {
-            HudPosition::Bottom => origin.1 + size.1 - WINDOW.1 - BOTTOM_OFFSET,
-            HudPosition::Top | HudPosition::Hidden | HudPosition::Notch => origin.1 + TOP_OFFSET,
-        };
-        (x, y)
+        match placing.position {
+            HudPosition::Bottom => {
+                let gap = placing
+                    .bottom_gap
+                    .map_or(BOTTOM_OFFSET, |gap| f64::from(gap).min(BOTTOM_GAP_MAX));
+                // Never above the work area's middle, whatever the gap.
+                let y =
+                    (origin.1 + size.1 - WINDOW.1 - gap).max(origin.1 + (size.1 - WINDOW.1) / 2.0);
+                ((x, y), true)
+            }
+            HudPosition::Top | HudPosition::Hidden | HudPosition::Notch => {
+                ((x, origin.1 + TOP_OFFSET), false)
+            }
+        }
     }
 
     fn ensure_window(app: &tauri::AppHandle) -> Result<(), Error> {
@@ -329,8 +437,16 @@ mod webview {
 
 #[cfg(test)]
 mod tests {
-    use super::webview::window_origin;
+    use super::webview::{Placing, window_origin};
     use crate::events::HudPosition;
+
+    fn at(position: HudPosition, bottom_gap: Option<u16>) -> Placing {
+        Placing {
+            position,
+            follow_pointer: false,
+            bottom_gap,
+        }
+    }
 
     /// A 1920 × 1080 display right of the primary one, its taskbar 48 px
     /// tall at the bottom: Bottom must clear the taskbar, not cover it.
@@ -338,17 +454,51 @@ mod tests {
     fn the_web_hud_sits_at_the_top_or_above_the_taskbar() {
         let origin = (1920.0, 0.0);
         let size = (1920.0, 1032.0);
+        let place = |placing| window_origin(origin, size, placing, None);
         assert_eq!(
-            window_origin(origin, size, HudPosition::Top),
-            (1920.0 + 680.0, 12.0)
+            place(at(HudPosition::Top, None)),
+            ((1920.0 + 680.0, 12.0), false)
         );
         assert_eq!(
-            window_origin(origin, size, HudPosition::Notch),
-            window_origin(origin, size, HudPosition::Top)
+            place(at(HudPosition::Notch, None)),
+            place(at(HudPosition::Top, None))
         );
         assert_eq!(
-            window_origin(origin, size, HudPosition::Bottom),
-            (1920.0 + 680.0, 1032.0 - 100.0 - 24.0)
+            place(at(HudPosition::Bottom, None)),
+            ((1920.0 + 680.0, 1032.0 - 100.0 - 24.0), true)
         );
+        assert_eq!(
+            place(at(HudPosition::Bottom, Some(120))),
+            ((1920.0 + 680.0, 1032.0 - 100.0 - 120.0), true)
+        );
+        // Up to 400 points.
+        assert_eq!(
+            place(at(HudPosition::Bottom, Some(1000))),
+            ((1920.0 + 680.0, 1032.0 - 100.0 - 400.0), true)
+        );
+    }
+
+    /// Beside the pointer the plate hangs under it, flips above it near the
+    /// taskbar, and the window never leaves the work area.
+    #[test]
+    fn the_web_hud_beside_the_pointer_stays_in_the_work_area() {
+        let origin = (1920.0, 0.0);
+        let size = (1920.0, 1032.0);
+        let placing = Placing {
+            follow_pointer: true,
+            ..at(HudPosition::Bottom, None)
+        };
+        let place = |pointer| window_origin(origin, size, placing, Some(pointer));
+        // The plate's middle 28 + 13 below the pointer, 40 into the window.
+        assert_eq!(
+            place((2900.0, 500.0)),
+            ((2900.0 - 280.0, 500.0 + 41.0 - 40.0), false)
+        );
+        // Near the bottom, 12 + 13 above it, 60 into the window.
+        assert_eq!(
+            place((2900.0, 1010.0)),
+            ((2900.0 - 280.0, 1010.0 - 25.0 - 60.0), true)
+        );
+        assert_eq!(place((1925.0, 2.0)), ((1920.0, 3.0), false));
     }
 }

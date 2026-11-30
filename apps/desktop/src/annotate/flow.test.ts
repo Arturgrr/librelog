@@ -68,6 +68,7 @@ function setup(overrides: Partial<AnnotateDeps["plugin"]> = {}) {
   const deps: AnnotateDeps = {
     plugin,
     microphoneAuthorized: vi.fn(async () => true),
+    picksFirst: vi.fn(() => false),
     transcribe: vi.fn(async () => ({
       provider: "deepgram",
       text: "Look here.",
@@ -337,6 +338,29 @@ describe("Annotate flow", () => {
     await starting;
     expect(plugin.stop).toHaveBeenCalledOnce();
     expect(plugin.finalize).toHaveBeenCalledOnce();
+    expect(flow.phase).toBe("idle");
+  });
+
+  it("takes the selector down when the shortcut is pressed again while an area is being picked", async () => {
+    let cancelled!: () => void;
+    const { flow, deps, plugin, notify, model } = setup({
+      start: vi.fn(
+        () =>
+          new Promise<never>((_, reject) => {
+            cancelled = () =>
+              reject(new Error("The annotation was cancelled."));
+          }),
+      ),
+      cancel: vi.fn(async () => cancelled()),
+    });
+    vi.mocked(deps.picksFirst).mockReturnValue(true);
+    const starting = flow.onShortcut("start");
+    await vi.waitFor(() => expect(plugin.start).toHaveBeenCalled());
+    await flow.onShortcut("start");
+    await starting;
+    expect(plugin.cancel).toHaveBeenCalledOnce();
+    expect(notify.error).not.toHaveBeenCalled();
+    expect(model).toEqual(["hold", "release"]);
     expect(flow.phase).toBe("idle");
   });
 

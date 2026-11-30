@@ -26,6 +26,7 @@ import {
 } from "../reasoning-effort";
 import { streamOnlyGenerationMiddleware } from "../stream-only-generation";
 
+import { llmRunsOnThisComputer } from "~/settings/ai/llm/browse";
 import { type ProviderId, PROVIDERS } from "~/settings/ai/llm/shared";
 import {
   CHATGPT_API_BASE_URL,
@@ -82,6 +83,17 @@ export const useLanguageModel = (): LanguageModelV3 | null => {
  * can't be used now.
  */
 export const useDictationCleanupModel = (): LanguageModelV3 | null => {
+  const conn = useDictationCleanupConnection();
+  return useMemo(() => (conn ? createLanguageModel(conn) : null), [conn]);
+};
+
+/** Whether dictation cleanup's model runs on this computer, as Neutral voice needs. */
+export const useDictationCleanupRunsLocally = (): boolean => {
+  const conn = useDictationCleanupConnection();
+  return !!conn && llmRunsOnThisComputer(conn);
+};
+
+const useDictationCleanupConnection = (): LLMConnectionInfo | null => {
   const main = useLLMConnection();
   const settingsReady = useSettingsReady();
   const {
@@ -124,7 +136,7 @@ export const useDictationCleanupModel = (): LanguageModelV3 | null => {
     providerConfig,
   ]);
 
-  return useMemo(() => (conn ? createLanguageModel(conn) : null), [conn]);
+  return conn;
 };
 
 export const useLLMConnection = (): LLMConnectionResult => {

@@ -3,8 +3,8 @@ import Foundation
 /// What the dictation tells the HUD.
 enum HudEvent: Decodable, Equatable {
   /// A recording starts; builds that send no position, or one this build
-  /// does not know, mean the top.
-  case started(position: HudPosition)
+  /// does not know, mean the top, and no placing the default one.
+  case started(position: HudPosition, placing: HudPlacing = HudPlacing())
   case processing
   case completed
   /// The text went to the clipboard rather than into a field.
@@ -19,6 +19,8 @@ enum HudEvent: Decodable, Equatable {
   private enum CodingKeys: String, CodingKey {
     case type
     case position
+    case followPointer
+    case bottomGap
     case label
     case reason
     case stable
@@ -31,7 +33,15 @@ enum HudEvent: Decodable, Equatable {
     switch try container.decode(String.self, forKey: .type) {
     case "started":
       let position = try? container.decodeIfPresent(String.self, forKey: .position)
-      self = .started(position: position.flatMap { HudPosition(rawValue: $0) } ?? .top)
+      var placing = HudPlacing()
+      if let follow = try? container.decodeIfPresent(Bool.self, forKey: .followPointer) {
+        placing.followPointer = follow
+      }
+      if let gap = try? container.decodeIfPresent(Double.self, forKey: .bottomGap) {
+        placing.bottomGap = CGFloat(gap)
+      }
+      self = .started(
+        position: position.flatMap { HudPosition(rawValue: $0) } ?? .top, placing: placing)
     case "processing": self = .processing
     case "completed": self = .completed
     case "copied": self = .copied(label: try container.decode(String.self, forKey: .label))

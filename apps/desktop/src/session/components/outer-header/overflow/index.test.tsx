@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -288,11 +289,13 @@ function renderOverflow(
   props: Partial<React.ComponentProps<typeof OverflowButton>> = {},
 ) {
   return render(
-    <OverflowButton
-      sessionId="session-1"
-      currentView={{ type: "enhanced", id: "note-1" } as EditorView}
-      {...props}
-    />,
+    <QueryClientProvider client={new QueryClient()}>
+      <OverflowButton
+        sessionId="session-1"
+        currentView={{ type: "enhanced", id: "note-1" } as EditorView}
+        {...props}
+      />
+    </QueryClientProvider>,
   );
 }
 

@@ -456,7 +456,7 @@ export type CaptureDataEvent = { type: "audio_amplitude"; session_id: string; mi
 export type CaptureHealth = { mic: boolean | null; speaker: boolean | null; unavailable: boolean }
 export type CaptureLifecycleEvent = { type: "started"; session_id: string; requested_live_transcription: boolean; live_transcription_active: boolean; degraded: DegradedError | null } | { type: "finalizing"; session_id: string } | { type: "stopped"; session_id: string; stopped_at_ms: number; chunked_audio?: boolean; audio_path: string | null; requested_live_transcription: boolean; live_transcription_active: boolean; error: string | null }
 export type CaptureLifecycleMarker = { version: number; chunkedAudio?: boolean | null; retainAudio?: boolean | null; postStopBatch?: boolean | null; phase?: CapturePhase | null; sessionId: string; transcriptId: string; startedAt: number; createdAt: string; audioOffsetMs: number; preserveExistingTranscript: boolean; automatic?: boolean | null; preserveExistingAudio?: boolean | null; initialTitle?: string | null; ownerUserId: string; memo: string; provider?: string | null; model?: string | null; summaryMode?: SummaryMode | null; refreshSummaryAfterRepair?: boolean | null; inheritedCaptures?: InheritedCapture[] | null; inheritedOnly?: boolean | null }
-export type CaptureParams = { session_id: string; live_transcript?: LiveTranscriptTarget | null; retain_audio?: boolean | null; languages: string[]; onboarding: boolean; model: string; base_url: string; api_key: string; keywords: string[]; mic_device?: string | null; transcription_mode?: TranscriptionMode | null; participant_human_ids?: string[]; self_human_id?: string | null }
+export type CaptureParams = { session_id: string; live_transcript?: LiveTranscriptTarget | null; retain_audio?: boolean | null; languages: string[]; onboarding: boolean; model: string; base_url: string; api_key: string; keywords: string[]; keyword_boost?: KeywordBoost; mic_device?: string | null; transcription_mode?: TranscriptionMode | null; participant_human_ids?: string[]; self_human_id?: string | null }
 export type CapturePhase = "capturing" | "finalizing"
 export type CaptureRecovery = { session_id: string; process_stopped: boolean }
 export type CaptureSnapshot = { state: CaptureState; activeSessionId: string | null; finalizingSessionIds: string[]; requestedLiveTranscription: boolean | null; liveTranscriptionActive: boolean | null; liveSegmentsSessionId?: string | null; liveSegments?: LiveTranscriptSegment[] | null; startedAtMs?: number | null; micMuted?: boolean | null; degraded?: DegradedError | null; captureHealth?: CaptureHealth | null }
@@ -470,6 +470,11 @@ export type IdentityAssignment = { human_id: string; scope: IdentityScope }
 export type IdentityScope = { kind: "channel"; channel: ChannelProfile } | { kind: "channel_speaker"; channel: ChannelProfile; speaker_index: number } | { kind: "words"; word_ids: string[] }
 export type InheritedCapture = { transcriptId: string; startedAt: number; createdAt: string; ownerUserId: string; memo: string; retainAudio?: boolean | null; provider?: string | null; model?: string | null }
 export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
+/**
+ * How strongly a provider that weighs its keywords should prefer them.
+ * Normal is each provider's own default weight.
+ */
+export type KeywordBoost = "light" | "normal" | "strong"
 export type LiveTranscriptDelta = { new_words: FinalizedWord[]; replaced_ids: string[]; partials: PartialWord[] }
 export type LiveTranscriptPersistence = { session_id: string; transcript_id: string; transcript_created: boolean; persisted_through_ms: number | null; error: string | null }
 export type LiveTranscriptPersistenceEvent = { status: LiveTranscriptPersistence }
@@ -512,7 +517,7 @@ export type SyntheticTiming = { chunk_start_ms?: number | null }
 export type Token = { text: string; start_time: number; end_time: number; speaker: string | null }
 export type TranscriptionEvent = { type: "started"; session_id: string } | { type: "progress"; session_id: string; event: BatchStreamEvent } | { type: "completed"; session_id: string; response: BatchResponse; mode: BatchRunMode } | { type: "stopped"; session_id: string } | { type: "failed"; session_id: string; code: BatchErrorCode; error: string }
 export type TranscriptionMode = "live" | "batch"
-export type TranscriptionParams = { session_id: string; provider: BatchProvider; file_path: string; model?: string | null; base_url: string; api_key: string; languages?: string[]; keywords?: string[]; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; resume_context?: string | null; diarize_words?: BatchWord[] }
+export type TranscriptionParams = { session_id: string; provider: BatchProvider; file_path: string; model?: string | null; base_url: string; api_key: string; languages?: string[]; keywords?: string[]; keyword_boost?: KeywordBoost; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; resume_context?: string | null; diarize_words?: BatchWord[] }
 export type TranscriptionSession = { session_id: string; file_path: string; provider: BatchProvider | null; model: string | null; started_at_ms: number; resume_context: string | null; completed: boolean }
 export type VttWord = { text: string; start_ms: number; end_ms: number; speaker: string | null }
 /**

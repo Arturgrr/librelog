@@ -71,6 +71,7 @@ vi.mock("~/stt/useSTTConnection", () => ({
 vi.mock("~/ai/hooks/useLLMConnection", () => ({
   useLanguageModel: () => mocks.model,
   useDictationCleanupModel: () => mocks.cleanupModel ?? mocks.model,
+  useDictationCleanupRunsLocally: () => false,
 }));
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => mocks.platform }));
 vi.mock("~/settings/queries", () => ({ useSettingsReady: () => true }));
@@ -82,7 +83,10 @@ vi.mock("~/stt/contexts", () => ({
   useListener: (select: (state: unknown) => unknown) =>
     select({ live: mocks.meeting, stopTranscription: mocks.stopTranscription }),
 }));
-vi.mock("~/stt/useRunBatch", () => ({ useRunBatch: () => mocks.runBatch }));
+vi.mock("~/stt/useRunBatch", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/stt/useRunBatch")>()),
+  useRunBatch: () => mocks.runBatch,
+}));
 vi.mock("~/stt/local-model-hold", () => ({
   holdLocalModelUntilReleased: mocks.holdLocalModel,
 }));
@@ -243,6 +247,8 @@ describe("dictation access and lifecycle", () => {
     mocks.settings.microphone_device = "";
     mocks.settings.dictation_audio_behavior = "nothing";
     mocks.settings.dictation_hud_position = "top";
+    mocks.settings.dictation_hud_follow_pointer = false;
+    mocks.settings.dictation_hud_bottom_gap = 24;
     mocks.settings.dictation_presets = "[]";
     mocks.settings.dictation_learning = false;
     mocks.settings.dictation_warm_microphone = false;
@@ -438,6 +444,7 @@ describe("dictation access and lifecycle", () => {
       expect.any(Number),
       true,
       expect.anything(),
+      null,
     );
     // The open microphone leaves the start cue, which follows the press,
     // out of the pre-roll.
@@ -672,6 +679,7 @@ describe("dictation access and lifecycle", () => {
 
   it("starts the HUD where the settings put it, read at each press", async () => {
     mocks.settings.dictation_hud_position = "bottom";
+    mocks.settings.dictation_hud_bottom_gap = 120;
     const view = render(<DictationLifecycle />);
     await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
     await act(async () => {
@@ -680,6 +688,8 @@ describe("dictation access and lifecycle", () => {
     expect(mocks.hud).toHaveBeenCalledWith({
       type: "started",
       position: "bottom",
+      followPointer: false,
+      bottomGap: 120,
     });
     await act(async () => {
       mocks.listener?.({ payload: { type: "cancelled" } });
@@ -688,6 +698,7 @@ describe("dictation access and lifecycle", () => {
     mocks.hud.mockClear();
     mocks.platform = "windows";
     mocks.settings.dictation_hud_position = "notch";
+    mocks.settings.dictation_hud_follow_pointer = true;
     view.rerender(<DictationLifecycle />);
     await act(async () => {
       mocks.listener?.({ payload: { type: "pressed" } });
@@ -695,6 +706,8 @@ describe("dictation access and lifecycle", () => {
     expect(mocks.hud).toHaveBeenCalledWith({
       type: "started",
       position: "top",
+      followPointer: true,
+      bottomGap: 120,
     });
   });
 
@@ -738,6 +751,36 @@ describe("dictation access and lifecycle", () => {
     );
     expect(mocks.runBatch).not.toHaveBeenCalled();
     expect(mocks.discardRecording).toHaveBeenCalledWith("/tmp/dictation.wav");
+  });
+
+  it("transcribes a long dictation to an on-device model in pieces while it records, and uses their text", async () => {
+    mocks.connection = {
+      provider: "gguf",
+      model: "gguf-parakeet-tdt-0.6b-v3",
+      apiKey: "",
+      baseUrl: "http://127.0.0.1:1234/v1",
+    };
+    mocks.stopRecording.mockResolvedValue({
+      status: "ok",
+      data: { filePath: "/tmp/dictation.wav", transcript: "Pieces joined." },
+    });
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "pressed" } });
+    });
+    const call = mocks.startSystemRecording.mock.calls[0]!;
+    expect(call[2]).toBeNull();
+    expect(call[8]).toEqual(
+      expect.objectContaining({ baseUrl: "http://127.0.0.1:1234/v1" }),
+    );
+    await act(async () => {
+      mocks.listener?.({ payload: { type: "released" } });
+    });
+    await waitFor(() =>
+      expect(mocks.insertText).toHaveBeenCalledWith("Pieces joined."),
+    );
+    expect(mocks.runBatch).not.toHaveBeenCalled();
   });
 
   it("transcribes the whole recording with the names on screen instead of the live transcript, which never heard them", async () => {
@@ -878,6 +921,7 @@ describe("dictation access and lifecycle", () => {
         expect.any(Number),
         true,
         expect.anything(),
+        null,
       );
     },
   );
@@ -1744,7 +1788,7 @@ describe("dictation access and lifecycle", () => {
       expect(mocks.prepareDictationRefinement).toHaveBeenCalledWith(
         expect.objectContaining({
           text: "É... eu acho. Nova linha. Tchau",
-          policy: { cleanup: false, voiceEdit: false },
+          policy: { cleanup: false, voiceEdit: false, neutral: false },
           spoken: {
             languages: ["en", "pt-BR"],
             fillers: true,

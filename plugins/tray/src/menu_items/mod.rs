@@ -2,6 +2,7 @@ mod app_info;
 mod app_new;
 mod help_report_bug;
 mod help_suggest_feature;
+mod tray_add_to_dictionary;
 mod tray_capture;
 mod tray_check_update;
 pub(crate) mod tray_dictation_presets;
@@ -21,6 +22,7 @@ pub use app_info::AppInfo;
 pub use app_new::AppNew;
 pub use help_report_bug::HelpReportBug;
 pub use help_suggest_feature::HelpSuggestFeature;
+pub use tray_add_to_dictionary::{AddToDictionaryEvent, TrayAddToDictionary};
 pub use tray_capture::{TrayCaptureArea, TrayRecordScreen};
 pub use tray_check_update::{TrayCheckUpdate, UpdateMenuState};
 pub use tray_dictation_presets::{
@@ -28,7 +30,7 @@ pub use tray_dictation_presets::{
 };
 pub use tray_hide::TrayHide;
 pub use tray_open::TrayOpen;
-pub use tray_paste_last::TrayPasteLast;
+pub use tray_paste_last::{TrayPasteLast, TrayPastePicker};
 pub use tray_pause_shortcuts::TrayPauseShortcuts;
 pub use tray_quit::TrayQuit;
 pub use tray_quit_completely::{TrayQuitCompletely, quit_completely};
@@ -90,6 +92,8 @@ menu_items! {
     TrayOpen => TrayOpen,
     TrayStart => TrayStart,
     TrayPasteLast => TrayPasteLast,
+    TrayAddToDictionary => TrayAddToDictionary,
+    TrayPastePicker => TrayPastePicker,
     TrayPauseShortcuts => TrayPauseShortcuts,
     TrayCaptureArea => TrayCaptureArea,
     TrayRecordScreen => TrayRecordScreen,

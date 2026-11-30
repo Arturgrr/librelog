@@ -22,15 +22,21 @@ export const AUTO_STOP_RECENT_OFFLINE_MS = 60_000;
 
 const UNRELIABLE_AUTO_STOP_APP_IDS = new Set(["com.kakao.KakaoTalkMac"]);
 
+// A browser tab can leave the call while the browser keeps the mic, and a
+// recording started by hand may be meant to outlast the call, so both get
+// the countdown prompt instead of stopping at once.
 export function shouldPromptBeforeAutoStopping({
   appIds,
   sessionId,
+  startedByHand = false,
 }: {
   appIds: string[];
   sessionId: string | null;
+  startedByHand?: boolean;
 }): boolean {
   return Boolean(
-    sessionId && appIds.some((id) => BROWSER_AUTO_STOP_APP_IDS.has(id)),
+    sessionId &&
+    (startedByHand || appIds.some((id) => BROWSER_AUTO_STOP_APP_IDS.has(id))),
   );
 }
 

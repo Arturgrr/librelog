@@ -1,4 +1,4 @@
-use owhisper_interface::ListenParams;
+use owhisper_interface::{KeywordBoost, ListenParams};
 
 use crate::adapter::deepgram_compat::{KeywordQueryStrategy, Serializer, UrlQuery};
 
@@ -29,8 +29,20 @@ impl KeywordQueryStrategy for DeepgramKeywordStrategy {
             50
         };
 
+        // Keyterms take no weight; Nova-2 keywords take an intensifier, 1 by default.
+        // https://developers.deepgram.com/docs/keywords#keyword-boosting
+        let intensifier = match params.keyword_boost {
+            KeywordBoost::Light if use_keywords => Some("0.5"),
+            KeywordBoost::Strong if use_keywords => Some("2"),
+            _ => None,
+        };
         for keyword in params.keywords.iter().take(max_keywords) {
-            query_pairs.append_pair(param_name, keyword);
+            match intensifier {
+                Some(intensifier) => {
+                    query_pairs.append_pair(param_name, &format!("{keyword}:{intensifier}"))
+                }
+                None => query_pairs.append_pair(param_name, keyword),
+            };
         }
     }
 }

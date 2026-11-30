@@ -7,6 +7,7 @@ export const DEFAULT_MARKDOWN_EXPORT_OPTIONS: MarkdownExportOptions = {
   include_action_items: true,
   filename: "",
   include_id_suffix: true,
+  separate_notes_file: false,
 };
 
 export function parseMarkdownExportOptions(
@@ -27,6 +28,7 @@ export function parseMarkdownExportOptions(
     include_action_items: boolean("include_action_items"),
     filename: typeof record.filename === "string" ? record.filename : "",
     include_id_suffix: boolean("include_id_suffix"),
+    separate_notes_file: boolean("separate_notes_file"),
   };
 }
 

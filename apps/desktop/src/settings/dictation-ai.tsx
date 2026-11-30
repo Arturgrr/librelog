@@ -6,9 +6,15 @@ import { Button } from "@anlg/ui/components/ui/button";
 import { Input } from "@anlg/ui/components/ui/input";
 import { Textarea } from "@anlg/ui/components/ui/textarea";
 
-import { useLanguageModel } from "~/ai/hooks/useLLMConnection";
+import {
+  useDictationCleanupRunsLocally,
+  useLanguageModel,
+} from "~/ai/hooks/useLLMConnection";
 import { voicePromptPhraseProblem } from "~/dictation/refine";
-import { DictationCleanupSettings } from "~/settings/dictation-cleanup";
+import {
+  CleanupModel,
+  DictationCleanupSettings,
+} from "~/settings/dictation-cleanup";
 import { useSetSettingValue } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
@@ -22,6 +28,9 @@ export function DictationAiSettings() {
   const setCleanup = useSetSettingValue("dictation_cleanup");
   const voiceEdit = useConfigValue("dictation_voice_edit");
   const setVoiceEdit = useSetSettingValue("dictation_voice_edit");
+  const neutralVoice = useConfigValue("dictation_neutral_voice");
+  const setNeutralVoice = useSetSettingValue("dictation_neutral_voice");
+  const local = useDictationCleanupRunsLocally();
   const voicePrompt = useConfigValue("dictation_voice_prompt");
   const setVoicePrompt = useSetSettingValue("dictation_voice_prompt");
   const context = useConfigValue("dictation_context");
@@ -49,6 +58,36 @@ export function DictationAiSettings() {
         onChange={setCleanup}
       />
       {cleanup && <DictationCleanupSettings />}
+      <SettingSwitchRow
+        id="neutral-voice"
+        title={<Trans>Neutral voice</Trans>}
+        description={
+          <Trans>
+            Rewrites each dictation in plain, standard wording with the same
+            meaning, so your word choice and speaking habits don't show in what
+            you type. It runs in place of cleanup, and only with a model on this
+            computer (Built-in, Apple Intelligence, Ollama, LM Studio or
+            Unsloth). If the rewrite changes a number, a negation, a quote, a
+            link or code, your words are typed as you said them.
+          </Trans>
+        }
+        checked={neutralVoice}
+        onChange={setNeutralVoice}
+      />
+      {neutralVoice && (!cleanup || !local) && (
+        <div className="border-border flex flex-col gap-3 border-l-2 pl-4">
+          {!cleanup && <CleanupModel />}
+          {!local && (
+            <p className="text-muted-foreground text-xs" role="status">
+              <Trans>
+                Your cleanup model doesn't run on this computer, so Neutral
+                voice is paused and dictation is written as before. Choose a
+                model on this computer as your cleanup model to use it.
+              </Trans>
+            </p>
+          )}
+        </div>
+      )}
       <SettingSwitchRow
         id="rewrite-by-voice"
         title={<Trans>Rewrite by voice</Trans>}
@@ -129,7 +168,7 @@ export function DictationAiSettings() {
         onChange={setLearning}
       />
       <ContextExclusions />
-      {(cleanup || voiceEdit || voicePrompt) && !model && (
+      {(cleanup || voiceEdit || voicePrompt || neutralVoice) && !model && (
         <div className="flex flex-col items-start gap-2" role="status">
           <p className="text-muted-foreground text-xs">
             <Trans>

@@ -23,6 +23,7 @@ pub(super) fn params(provider: BatchProvider, base_url: &str, file_path: &str) -
         api_key: String::new(),
         languages: vec![],
         keywords: vec![],
+        keyword_boost: Default::default(),
         num_speakers: None,
         min_speakers: None,
         max_speakers: None,

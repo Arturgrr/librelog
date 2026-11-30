@@ -8,7 +8,10 @@ import {
   type DisclosureAttempt,
   type DisclosurePlatform,
 } from "./meeting-consent";
-import { persistDisclosureAttempt } from "./meeting-consent-store";
+import {
+  hasSentDisclosure,
+  persistDisclosureAttempt,
+} from "./meeting-consent-store";
 
 import { REPOSITORY_URL } from "~/shared/links";
 
@@ -326,10 +329,19 @@ export function startMeetingRecordingDisclosure(
   };
   meetingDisclosureTasks.set(sessionId, task);
 
-  void sendMeetingRecordingDisclosure({
-    sessionId,
-    isCancelled: () => task.cancelled || !isListening(),
-  }).then(
+  void (async (): Promise<MeetingDisclosureOutcome> => {
+    const alreadySent = await hasSentDisclosure(sessionId).catch((error) => {
+      console.warn("[listener] failed to read disclosure attempts", error);
+      return false;
+    });
+    if (alreadySent) {
+      return { status: "sent" };
+    }
+    return sendMeetingRecordingDisclosure({
+      sessionId,
+      isCancelled: () => task.cancelled || !isListening(),
+    });
+  })().then(
     (outcome) => {
       if (meetingDisclosureTasks.get(sessionId) !== task) {
         return;

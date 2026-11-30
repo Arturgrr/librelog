@@ -12,6 +12,7 @@ Default permissions for the plugin
 - `allow-discard-recording`
 - `allow-skip-long-pauses`
 - `allow-set-warm-microphone`
+- `allow-set-microphone-options`
 - `allow-dictation-microphone`
 - `allow-start-input-level`
 - `allow-stop-input-level`
@@ -25,6 +26,8 @@ Default permissions for the plugin
 - `allow-running-apps`
 - `allow-keep-history-audio`
 - `allow-history-audio-path`
+- `allow-copy-history-audio`
+- `allow-insert-text-into`
 - `allow-delete-history-audio`
 - `allow-prune-history-audio`
 - `allow-request-media-control`
@@ -130,6 +133,32 @@ Enables the check_insertion command without any pre-configured scope.
 <td>
 
 Denies the check_insertion command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-copy-history-audio`
+
+</td>
+<td>
+
+Enables the copy_history_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-copy-history-audio`
+
+</td>
+<td>
+
+Denies the copy_history_audio command without any pre-configured scope.
 
 </td>
 </tr>
@@ -527,6 +556,32 @@ Denies the insert_text command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-insert-text-into`
+
+</td>
+<td>
+
+Enables the insert_text_into command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-insert-text-into`
+
+</td>
+<td>
+
+Denies the insert_text_into command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-join-dictation-transcript`
 
 </td>
@@ -884,6 +939,32 @@ Enables the running_apps command without any pre-configured scope.
 <td>
 
 Denies the running_apps command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-set-microphone-options`
+
+</td>
+<td>
+
+Enables the set_microphone_options command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-set-microphone-options`
+
+</td>
+<td>
+
+Denies the set_microphone_options command without any pre-configured scope.
 
 </td>
 </tr>

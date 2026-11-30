@@ -204,8 +204,17 @@ phase: string; capturing: boolean;
  * Recorded dictations still being transcribed or typed.
  */
 pending: number; error: string | null }
-export type MarkdownExportFile = { path: string; sha256: string }
-export type MarkdownExportOptions = { include_memo: boolean; include_summary: boolean; include_transcript: boolean; include_action_items: boolean; filename: string; include_id_suffix: boolean }
+export type MarkdownExportFile = { path: string; sha256: string; 
+/**
+ * Set when the export wrote its notes to a separate file beside `path`.
+ */
+notes_sha256?: string | null }
+export type MarkdownExportOptions = { include_memo: boolean; include_summary: boolean; include_transcript: boolean; include_action_items: boolean; filename: string; include_id_suffix: boolean; 
+/**
+ * Writes the memo, summary and action items to `<name>.notes.md` beside
+ * the transcript instead of into the same file.
+ */
+separate_notes_file: boolean }
 /**
  * How the desktop app starts the server; it reads these from its settings.
  */

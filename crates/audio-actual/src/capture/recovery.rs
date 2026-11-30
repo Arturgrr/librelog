@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+use anlg_audio::silence::{DigitalSilence, digital_silence_window};
 use anlg_audio::{CaptureChannel, Error};
 use futures_util::StreamExt;
 use tokio::sync::mpsc;
@@ -43,12 +44,21 @@ pub(super) enum ChannelItem {
     Chunk(CaptureChannel, Vec<f32>),
 }
 
+/// Opens a channel on a device, passing over `excluded`; `renegotiate` asks
+/// the device to change its sample rate first, after a stream that delivered
+/// only digital silence.
 pub(super) type OpenChannel =
-    Arc<dyn Fn(Option<String>, &[String]) -> Result<OpenedChannel, Error> + Send + Sync>;
+    Arc<dyn Fn(Option<String>, &[String], bool) -> Result<OpenedChannel, Error> + Send + Sync>;
 
+/// Keeps one channel open, reopening it after a failure. With
+/// `silence_rate`, the rate of its chunks, a stream that delivers only
+/// digital silence counts as failed too: it reopens at once with its sample
+/// rate renegotiated, and each further silent stream in a row is given twice
+/// as long before it counts (Hex #1122, #1575).
 pub(super) async fn run_channel(
     channel: CaptureChannel,
     open: OpenChannel,
+    silence_rate: Option<u32>,
     mut device: Option<String>,
     mut retry_rx: mpsc::UnboundedReceiver<(Option<String>, bool)>,
     tx: mpsc::Sender<ChannelItem>,
@@ -56,10 +66,13 @@ pub(super) async fn run_channel(
 ) {
     let mut failures = 0;
     let mut excluded = Vec::new();
+    let mut silent_streams = 0;
+    let mut renegotiate = false;
     loop {
         let open2 = open.clone();
         let device2 = device.clone();
         let excluded2 = excluded.clone();
+        let renegotiate2 = std::mem::take(&mut renegotiate);
         let (opened_tx, mut opening) = tokio::sync::oneshot::channel();
         let cancel_for_open = cancel.clone();
         // Native calls can outlive cancellation; keep them off Tokio's shutdown path.
@@ -83,7 +96,7 @@ pub(super) async fn run_channel(
                             )
                         })?;
                     let _permit = OpeningPermit(starting);
-                    open2(device2, &excluded2)
+                    open2(device2, &excluded2, renegotiate2)
                 })();
                 let _ = opened_tx.send(result);
             });
@@ -107,8 +120,11 @@ pub(super) async fn run_channel(
             }
         };
         let mut manual_retry = false;
+        let mut silent = false;
         let error = match opened {
             Ok(mut opened) => {
+                let mut silence = silence_rate
+                    .map(|rate| DigitalSilence::new(rate, digital_silence_window(silent_streams)));
                 let mut healthy_since = None;
                 let mut last_frame = tokio::time::Instant::now();
                 loop {
@@ -147,8 +163,28 @@ pub(super) async fn run_channel(
                                 failures = 0;
                                 excluded.clear();
                             }
+                            let stuck = silence.as_mut().is_some_and(|watch| watch.observe(&data));
+                            if silence.as_ref().is_some_and(DigitalSilence::heard) {
+                                silence = None;
+                                silent_streams = 0;
+                            }
                             if tx.send(ChannelItem::Chunk(channel, data)).await.is_err() {
                                 return;
+                            }
+                            if stuck {
+                                // The same device, renegotiated: passing it over
+                                // would swap a working microphone for another.
+                                silent = true;
+                                silent_streams += 1;
+                                // Only the first in a row: renegotiating
+                                // moves the clock of a device other apps may
+                                // be using.
+                                renegotiate = silent_streams == 1;
+                                tracing::warn!(?channel, silent_streams, "capture_digital_silence");
+                                break initialization_error(
+                                    channel,
+                                    "the microphone delivered only digital silence".into(),
+                                );
                             }
                         }
                         Ok(Some(Ok(_))) => {}
@@ -171,7 +207,7 @@ pub(super) async fn run_channel(
         if !startup_reported && tx.send(ChannelItem::Failed(channel, error)).await.is_err() {
             return;
         }
-        if manual_retry {
+        if manual_retry || silent {
             continue;
         }
         let delay = RETRY_DELAYS.get(failures).copied();
@@ -219,7 +255,7 @@ mod tests {
     async fn failed_capture_exhausts_automatic_retries_and_manual_retry_recovers_silent_frames() {
         let attempts = Arc::new(AtomicUsize::new(0));
         let counter = attempts.clone();
-        let open: OpenChannel = Arc::new(move |_, _| {
+        let open: OpenChannel = Arc::new(move |_, _, _| {
             if counter.fetch_add(1, Ordering::Relaxed) < 4 {
                 return Err(Error::MicOpenFailed);
             }
@@ -234,6 +270,7 @@ mod tests {
         let task = tokio::spawn(run_channel(
             CaptureChannel::Mic,
             open,
+            None,
             None,
             retry_rx,
             tx,
@@ -288,8 +325,74 @@ mod tests {
 
     #[tokio::test]
     #[serial_test::serial]
+    async fn a_microphone_delivering_only_zeros_reopens_renegotiated_once_and_then_waits_longer() {
+        // Zeros at 16 kHz: 2.5 s passes the first window (2 s), 5 s the
+        // second (4 s), and 2.5 s more does not pass the third.
+        let silent = |seconds: f32| -> ChunkStream {
+            Box::pin(
+                stream::iter([Ok(vec![0.0; (16_000.0 * seconds) as usize])])
+                    .chain(stream::pending()),
+            )
+        };
+        let renegotiated = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let opens = renegotiated.clone();
+        let open: OpenChannel = Arc::new(move |_, _, renegotiate| {
+            let mut opens = opens.lock().unwrap();
+            let seconds = if opens.len() == 1 { 5.0 } else { 2.5 };
+            opens.push(renegotiate);
+            Ok(OpenedChannel {
+                stream: silent(seconds),
+                device: Some("stuck mic".into()),
+            })
+        });
+        let (_retry, retry_rx) = mpsc::unbounded_channel();
+        let (tx, mut rx) = mpsc::channel(32);
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(run_channel(
+            CaptureChannel::Mic,
+            open,
+            Some(16_000),
+            None,
+            retry_rx,
+            tx,
+            cancel.clone(),
+        ));
+        for _ in 0..2 {
+            assert!(matches!(
+                rx.recv().await,
+                Some(ChannelItem::Ready(CaptureChannel::Mic, _))
+            ));
+            assert!(matches!(
+                rx.recv().await,
+                Some(ChannelItem::Chunk(CaptureChannel::Mic, _))
+            ));
+            assert!(matches!(
+                rx.recv().await,
+                Some(ChannelItem::Failed(CaptureChannel::Mic, _))
+            ));
+        }
+        assert!(matches!(
+            rx.recv().await,
+            Some(ChannelItem::Ready(CaptureChannel::Mic, _))
+        ));
+        assert!(matches!(
+            rx.recv().await,
+            Some(ChannelItem::Chunk(CaptureChannel::Mic, _))
+        ));
+        assert!(
+            tokio::time::timeout(Duration::from_millis(100), rx.recv())
+                .await
+                .is_err()
+        );
+        assert_eq!(*renegotiated.lock().unwrap(), [false, true, false]);
+        cancel.cancel();
+        task.await.unwrap();
+    }
+
+    #[tokio::test]
+    #[serial_test::serial]
     async fn healthy_speaker_ignores_user_retry_but_reopens_for_an_output_change() {
-        let open: OpenChannel = Arc::new(|_, _| {
+        let open: OpenChannel = Arc::new(|_, _, _| {
             Ok(OpenedChannel {
                 stream: Box::pin(stream::iter([Ok(vec![0.25; 32])]).chain(stream::pending())),
                 device: None,
@@ -301,6 +404,7 @@ mod tests {
         let task = tokio::spawn(run_channel(
             CaptureChannel::Speaker,
             open,
+            None,
             None,
             retry_rx,
             tx,
@@ -343,7 +447,7 @@ mod tests {
         let (release_tx, release_rx) = std::sync::mpsc::channel();
         let release_rx = Arc::new(std::sync::Mutex::new(release_rx));
         let (started_tx, mut started_rx) = mpsc::unbounded_channel();
-        let open: OpenChannel = Arc::new(move |_, _| {
+        let open: OpenChannel = Arc::new(move |_, _, _| {
             started_tx.send(()).unwrap();
             release_rx.lock().unwrap().recv().unwrap();
             Err(Error::MicOpenFailed)
@@ -354,6 +458,7 @@ mod tests {
         let task = tokio::spawn(run_channel(
             CaptureChannel::Mic,
             open,
+            None,
             None,
             retry_rx,
             tx,
@@ -375,7 +480,7 @@ mod tests {
         cancel.cancel();
         task.await.unwrap();
         // Start a new capture before the old native callback returns.
-        let open: OpenChannel = Arc::new(|_, _| {
+        let open: OpenChannel = Arc::new(|_, _, _| {
             Ok(OpenedChannel {
                 stream: Box::pin(stream::iter([Ok(vec![0.5; 32])]).chain(stream::pending())),
                 device: Some("new microphone".into()),
@@ -388,6 +493,7 @@ mod tests {
             CaptureChannel::Mic,
             open,
             None,
+            None,
             next_retry_rx,
             next_tx,
             next_cancel.clone(),
@@ -396,7 +502,7 @@ mod tests {
             next_rx.recv().await,
             Some(ChannelItem::Failed(CaptureChannel::Mic, _))
         ));
-        let open: OpenChannel = Arc::new(|_, _| {
+        let open: OpenChannel = Arc::new(|_, _, _| {
             Ok(OpenedChannel {
                 stream: Box::pin(stream::iter([Ok(vec![0.25; 32])]).chain(stream::pending())),
                 device: None,
@@ -407,6 +513,7 @@ mod tests {
         let speaker_task = tokio::spawn(run_channel(
             CaptureChannel::Speaker,
             open,
+            None,
             None,
             speaker_retry_rx,
             speaker_tx,

@@ -6,7 +6,7 @@ use tauri::Manager;
 use crate::audio::Microphone;
 use crate::bundle::{Finalized, TranscriptInput};
 use crate::events::Stopped;
-use crate::session::{CapsuleLabels, Session, Started, Status};
+use crate::session::{CapsuleLabels, Session, Started, Status, Target};
 use crate::{Error, blocking_native};
 
 type Result<T> = std::result::Result<T, String>;
@@ -55,7 +55,8 @@ pub(crate) async fn open_screen_recording_settings<R: tauri::Runtime>(
         .map_err(text)
 }
 
-/// Starts recording the display under the pointer and, when `narrate` is
+/// Starts recording the display under the pointer, or for a `target` of
+/// `area` or `window` what the person picks first, and, when `narrate` is
 /// not false, the microphone: `microphone_device`, or the default input,
 /// which gives way to the built-in or wired microphone when it is a
 /// Bluetooth headset's unless `avoid_bluetooth_microphone` is false. The
@@ -68,6 +69,7 @@ pub(crate) async fn start<R: tauri::Runtime>(
     avoid_bluetooth_microphone: Option<bool>,
     narrate: Option<bool>,
     labels: Option<CapsuleLabels>,
+    target: Option<Target>,
 ) -> Result<Started> {
     let microphone = narrate.unwrap_or(true).then(|| {
         let audio = app
@@ -80,7 +82,10 @@ pub(crate) async fn start<R: tauri::Runtime>(
             avoid_bluetooth_microphone.unwrap_or(true),
         )
     });
-    session(&app).start(microphone, labels).await.map_err(text)
+    session(&app)
+        .start(microphone, labels, target.unwrap_or_default())
+        .await
+        .map_err(text)
 }
 
 /// Stops the screen and the microphone; the recording waits for `finalize`.

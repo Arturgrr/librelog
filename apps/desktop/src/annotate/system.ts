@@ -19,6 +19,11 @@ export function annotateOnLinux() {
   return platform() === "linux";
 }
 
+/** What an annotation records, from the setting; anything else is the screen. */
+export function annotateTarget(value: string): "screen" | "area" | "window" {
+  return value === "area" || value === "window" ? value : "screen";
+}
+
 export async function openScreenRecordingSettings() {
   const result = await annotate.openScreenRecordingSettings();
   if (result.status === "error") throw new Error(result.error);

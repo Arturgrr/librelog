@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -38,6 +39,7 @@ vi.mock("~/shared/config", () => ({
   useDictionaryEntries: () => [],
 }));
 
+import { requestDictionaryDraft } from "./draft";
 import { DictionarySettings } from "./index";
 
 const entries = (...terms: string[]) =>
@@ -218,5 +220,16 @@ describe("DictionarySettings", () => {
     await waitFor(() => expect(screen.getByText("FastConformer")).toBeTruthy());
     expect(screen.queryByText("Librelog")).toBeNull();
     expect(screen.queryByText("Parakeet TDT")).toBeNull();
+  });
+
+  it("fills and focuses the term field with a term the tray asked to add", async () => {
+    render(<DictionarySettings entries={[]} onSave={vi.fn()} />);
+
+    act(() => requestDictionaryDraft("Ottobit"));
+
+    await waitFor(() =>
+      expect((termInput() as HTMLInputElement).value).toBe("Ottobit"),
+    );
+    expect(document.activeElement).toBe(termInput());
   });
 });

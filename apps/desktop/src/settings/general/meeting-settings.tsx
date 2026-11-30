@@ -1,6 +1,8 @@
 import { Trans } from "@lingui/react/macro";
 import { platform } from "@tauri-apps/plugin-os";
 
+import { AutoRecordAppsSetting } from "./auto-record-apps";
+
 import { SettingSwitchRow } from "~/settings/setting-row";
 
 interface SettingItem {
@@ -33,13 +35,21 @@ export function MeetingSettingsView({
   return (
     <div className="flex flex-col gap-4">
       {supportsMicDetection && (
-        <SettingSwitchRow
-          id="stop-when-meeting-ends"
-          title={<Trans>Stop when meeting ends</Trans>}
-          description={<Trans>Stop listening when your call ends.</Trans>}
-          checked={autoStopMeetings.value}
-          onChange={autoStopMeetings.onChange}
-        />
+        <>
+          <AutoRecordAppsSetting />
+          <SettingSwitchRow
+            id="stop-when-meeting-ends"
+            title={<Trans>Stop when meeting ends</Trans>}
+            description={
+              <Trans>
+                Stop listening when your call ends. Recordings you started
+                yourself ask first.
+              </Trans>
+            }
+            checked={autoStopMeetings.value}
+            onChange={autoStopMeetings.onChange}
+          />
+        </>
       )}
       {supportsMeetingAx && (
         <>

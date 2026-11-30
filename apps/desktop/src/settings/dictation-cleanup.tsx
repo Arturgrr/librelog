@@ -32,6 +32,7 @@ import { useLlmProviderStatuses } from "~/settings/ai/llm/status";
 import { useBuiltinProviderListed } from "~/settings/ai/shared/list-builtin";
 import { displayLlmModelId } from "~/settings/ai/shared/model-display";
 import { providerDisplayName } from "~/settings/ai/shared/provider-labels";
+import { TryResultFixes } from "~/settings/dictionary/try-fixes";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
 import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
@@ -51,7 +52,8 @@ export function DictationCleanupSettings() {
   );
 }
 
-function CleanupModel() {
+/** The model cleanup and Neutral voice run on. */
+export function CleanupModel() {
   const { t, i18n } = useLingui();
   const provider = useConfigValue("dictation_cleanup_provider");
   const model = useConfigValue("dictation_cleanup_model");
@@ -257,7 +259,7 @@ function TryCleanup() {
       const outcome = await refineOutcome({
         operationId: crypto.randomUUID(),
         text,
-        terms: await rankStoredDictationKeywords(),
+        terms: await rankStoredDictationKeywords("text"),
         options: {
           cleanup: true,
           voiceEdit: false,
@@ -283,59 +285,63 @@ function TryCleanup() {
   });
 
   return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void form.handleSubmit();
-      }}
-    >
-      <div>
-        <h3 className="mb-1 text-sm font-medium">
-          <Trans>Try it</Trans>
-        </h3>
-        <p className="text-muted-foreground text-xs">
-          <Trans>
-            Type or paste what you might say to see what dictation would type,
-            with your spoken commands, replacements, model and instructions.
-          </Trans>
-        </p>
-      </div>
-      <form.Field name="text">
-        {(field) => (
-          <Textarea
-            aria-label={t`Text to clean up`}
-            value={field.state.value}
-            placeholder={t`um so let's meet on Tuesday, no, actually Wednesday at three thirty`}
-            onChange={(event) => field.handleChange(event.target.value)}
-          />
-        )}
-      </form.Field>
-      <form.Subscribe selector={(state) => state.values.text.trim() === ""}>
-        {(empty) => (
-          <Button
-            type="submit"
-            variant="outline"
-            size="sm"
-            className="self-start"
-            disabled={empty || attempt.isPending}
-          >
-            {attempt.isPending ? (
-              <Trans>Cleaning up…</Trans>
-            ) : (
-              <Trans>Clean up</Trans>
-            )}
-          </Button>
-        )}
-      </form.Subscribe>
+    <div className="flex flex-col gap-3">
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          void form.handleSubmit();
+        }}
+      >
+        <div>
+          <h3 className="mb-1 text-sm font-medium">
+            <Trans>Try it</Trans>
+          </h3>
+          <p className="text-muted-foreground text-xs">
+            <Trans>
+              Type or paste what you might say to see what dictation would type,
+              with your spoken commands, replacements, model and instructions.
+            </Trans>
+          </p>
+        </div>
+        <form.Field name="text">
+          {(field) => (
+            <Textarea
+              aria-label={t`Text to clean up`}
+              value={field.state.value}
+              placeholder={t`um so let's meet on Tuesday, no, actually Wednesday at three thirty`}
+              onChange={(event) => field.handleChange(event.target.value)}
+            />
+          )}
+        </form.Field>
+        <form.Subscribe selector={(state) => state.values.text.trim() === ""}>
+          {(empty) => (
+            <Button
+              type="submit"
+              variant="outline"
+              size="sm"
+              className="self-start"
+              disabled={empty || attempt.isPending}
+            >
+              {attempt.isPending ? (
+                <Trans>Cleaning up…</Trans>
+              ) : (
+                <Trans>Clean up</Trans>
+              )}
+            </Button>
+          )}
+        </form.Subscribe>
+      </form>
       {attempt.isError && (
         <p role="alert" className="text-destructive text-xs">
           {attempt.error.message}
         </p>
       )}
-      {attempt.isSuccess && <TryResult {...attempt.data} />}
-    </form>
+      {attempt.isSuccess && (
+        <TryResult {...attempt.data} said={attempt.variables} />
+      )}
+    </div>
   );
 }
 
@@ -343,10 +349,12 @@ function TryResult({
   outcome,
   modelError,
   deadlineMs,
+  said,
 }: {
   outcome: RefineOutcome;
   modelError: unknown;
   deadlineMs: number;
+  said: string;
 }) {
   const { t } = useLingui();
   const seconds = deadlineMs / 1_000;
@@ -398,6 +406,7 @@ function TryResult({
       <output className="bg-muted rounded-md px-3 py-2 text-sm whitespace-pre-wrap">
         {outcome.text}
       </output>
+      <TryResultFixes key={outcome.text} said={said} result={outcome.text} />
     </div>
   );
 }

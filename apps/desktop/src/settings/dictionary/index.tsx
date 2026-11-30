@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { VocabularyEntry } from "@anlg/plugin-dictation";
 import {
@@ -14,7 +14,16 @@ import {
 import { Button } from "@anlg/ui/components/ui/button";
 import { Input } from "@anlg/ui/components/ui/input";
 
+import {
+  mergeDictionary,
+  parseDictionaryCsv,
+  renderDictionaryCsv,
+} from "./csv";
+import { takeDictionaryDraft, useDictionaryDraft } from "./draft";
+import { CsvFileActions } from "./files";
+import { DictionaryModelNotice } from "./model-notice";
 import { DictionaryReplacements, DictionarySuggestions } from "./replacements";
+import { DictionaryStrengthSetting } from "./strength";
 
 import { parseSuggestions, settleSuggestion } from "~/dictation/learning";
 import { SettingsPageTitle } from "~/settings/page-title";
@@ -56,7 +65,27 @@ export function SettingsDictionary() {
   return (
     <div className="flex flex-col gap-8">
       <SettingsPageTitle title={<Trans>Dictionary</Trans>} />
-      <DictionarySettings entries={entries} onSave={save} />
+      <div className="flex flex-col gap-2">
+        <DictionarySettings entries={entries} onSave={save} />
+        <DictionaryModelNotice
+          terms={entries.map((entry) => entry.term)}
+          replacements={replacements.map((replacement) => replacement.from)}
+        />
+        <CsvFileActions
+          noun="term"
+          fileName="librelog-dictionary.csv"
+          count={entries.length}
+          render={() => renderDictionaryCsv(entries)}
+          preview={(text) => {
+            const merged = mergeDictionary(entries, parseDictionaryCsv(text));
+            return {
+              summary: merged.summary,
+              apply: () => save(merged.entries),
+            };
+          }}
+        />
+      </div>
+      <DictionaryStrengthSetting />
       <DictionarySuggestions
         suggestions={suggestions}
         onAdd={(term) => {
@@ -93,6 +122,15 @@ export function DictionarySettings({
     },
   });
 
+  const termInput = useRef<HTMLInputElement>(null);
+  const draft = useDictionaryDraft((state) => state.draft);
+  useEffect(() => {
+    if (!draft) return;
+    takeDictionaryDraft(draft.id);
+    form.setFieldValue("term", draft.term);
+    termInput.current?.focus();
+  }, [draft, form]);
+
   const removeEntry = (term: string) => {
     onSave(entries.filter((entry) => entry.term !== term));
   };
@@ -119,6 +157,7 @@ export function DictionarySettings({
                   <Trans>Spell as</Trans>
                 </span>
                 <Input
+                  ref={termInput}
                   className="h-8"
                   placeholder={t`Add names, jargon, or product terms to prefer`}
                   value={field.state.value}
@@ -339,7 +378,7 @@ function DictionaryEntryRow({
   );
 }
 
-function ProblemMessage({ problem }: { problem: Problem | null }) {
+export function ProblemMessage({ problem }: { problem: Problem | null }) {
   if (!problem) return null;
   return (
     <p role="alert" className="text-destructive text-xs">
@@ -357,7 +396,7 @@ function ProblemMessage({ problem }: { problem: Problem | null }) {
 }
 
 /** `entries` with the typed terms added, or the typed spellings added to the one term typed. */
-function addEntries(
+export function addEntries(
   entries: VocabularyEntry[],
   termText: string,
   soundsLikeText: string,
@@ -386,7 +425,7 @@ function addEntries(
 }
 
 /** Why the typed terms and spellings can't be added, if they can't. */
-function problem(
+export function problem(
   entries: VocabularyEntry[],
   value: { term: string; soundsLike: string },
   editing: boolean,

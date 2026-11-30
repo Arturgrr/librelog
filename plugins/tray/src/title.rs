@@ -1,21 +1,77 @@
 const MAX_MENU_BAR_LABEL_WIDTH: usize = 30;
 
+use std::time::{Duration, Instant};
+
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-pub fn menu_bar_title(is_recording: bool, recording_title: Option<&str>) -> Option<String> {
+pub fn menu_bar_title(
+    is_recording: bool,
+    recording_title: Option<&str>,
+    elapsed: Option<Duration>,
+) -> Option<String> {
     if !is_recording {
         return None;
     }
 
-    let title = recording_title?
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    if title.is_empty() {
-        return None;
+    let title = recording_title
+        .map(|title| title.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|title| !title.is_empty())
+        .map(|title| compact_title(&title, MAX_MENU_BAR_LABEL_WIDTH));
+
+    match (elapsed.map(format_elapsed), title) {
+        (Some(elapsed), Some(title)) => Some(format!("{elapsed} · {title}")),
+        (Some(elapsed), None) => Some(elapsed),
+        (None, title) => title,
+    }
+}
+
+/// `4:05` under an hour, `1:02:03` after.
+pub fn format_elapsed(elapsed: Duration) -> String {
+    let seconds = elapsed.as_secs();
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes}:{seconds:02}")
+    }
+}
+
+/// When the recording the menu bar times started.
+#[derive(Default)]
+pub struct RecordingClock {
+    session: Option<String>,
+    started_at: Option<Instant>,
+}
+
+impl RecordingClock {
+    pub const fn new() -> Self {
+        Self {
+            session: None,
+            started_at: None,
+        }
     }
 
-    Some(compact_title(&title, MAX_MENU_BAR_LABEL_WIDTH))
+    /// A recording runs, of `session` when known: the time keeps running
+    /// for the same one and starts again for another.
+    pub fn start(&mut self, session: Option<&str>, now: Instant) {
+        let another = session
+            .zip(self.session.as_deref())
+            .is_some_and(|(session, current)| session != current);
+        if self.started_at.is_none() || another {
+            self.started_at = Some(now);
+        }
+        if let Some(session) = session {
+            self.session = Some(session.to_owned());
+        }
+    }
+
+    pub fn stop(&mut self) {
+        *self = Self::new();
+    }
+
+    pub fn elapsed(&self, now: Instant) -> Option<Duration> {
+        self.started_at.map(|started_at| now - started_at)
+    }
 }
 
 fn compact_title(title: &str, max_width: usize) -> String {
@@ -44,16 +100,57 @@ mod tests {
     #[test]
     fn shows_the_recording_title_only_while_recording() {
         assert_eq!(
-            menu_bar_title(true, Some("  Customer   call ")),
+            menu_bar_title(true, Some("  Customer   call "), None),
             Some("Customer call".to_string())
         );
-        assert_eq!(menu_bar_title(false, Some("Customer call")), None);
-        assert_eq!(menu_bar_title(true, None), None);
-        assert_eq!(menu_bar_title(true, Some("  ")), None);
+        assert_eq!(menu_bar_title(false, Some("Customer call"), None), None);
+        assert_eq!(menu_bar_title(true, None, None), None);
+        assert_eq!(menu_bar_title(true, Some("  "), None), None);
 
         assert_eq!(
-            menu_bar_title(true, Some("Sprint retrospective and planning session")),
+            menu_bar_title(
+                true,
+                Some("Sprint retrospective and planning session"),
+                None
+            ),
             Some("Sprint retrospective and plan…".to_string())
         );
+    }
+
+    #[test]
+    fn shows_the_elapsed_recording_time_before_the_title() {
+        assert_eq!(
+            menu_bar_title(true, Some("Customer call"), Some(Duration::from_secs(245))),
+            Some("4:05 · Customer call".to_string())
+        );
+        assert_eq!(
+            menu_bar_title(true, None, Some(Duration::from_secs(3723))),
+            Some("1:02:03".to_string())
+        );
+        assert_eq!(
+            menu_bar_title(false, None, Some(Duration::from_secs(5))),
+            None
+        );
+    }
+
+    #[test]
+    fn the_time_starts_again_when_another_recording_starts() {
+        let start = Instant::now();
+        let mut clock = RecordingClock::new();
+        clock.start(Some("session-1"), start);
+        clock.start(Some("session-1"), start + Duration::from_secs(60));
+        assert_eq!(
+            clock.elapsed(start + Duration::from_secs(90)),
+            Some(Duration::from_secs(90))
+        );
+
+        clock.start(Some("session-2"), start + Duration::from_secs(100));
+        assert_eq!(
+            clock.elapsed(start + Duration::from_secs(105)),
+            Some(Duration::from_secs(5))
+        );
+
+        clock.stop();
+        assert_eq!(clock.elapsed(start + Duration::from_secs(110)), None);
     }
 }

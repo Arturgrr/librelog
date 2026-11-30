@@ -13,6 +13,7 @@ fn request(text: &str) -> RefineRequest {
         policy: Some(TextPolicy {
             cleanup: true,
             voice_edit: true,
+            neutral: false,
         }),
         model_ready: true,
         terms: vec![],
@@ -121,6 +122,7 @@ fn makes_no_model_call_unless_the_person_chose_it_and_never_types_an_instruction
                 policy: Some(TextPolicy {
                     cleanup: true,
                     voice_edit: false,
+                    neutral: false,
                 }),
                 ..edit.clone()
             },
@@ -712,6 +714,7 @@ fn a_spoken_instruction_replaces_cleanup_and_falls_back_to_the_words_before_it()
         policy: Some(TextPolicy {
             cleanup: false,
             voice_edit: true,
+            neutral: false,
         }),
         ..said("reescreva isto, deixe formal")
     });
@@ -812,4 +815,52 @@ fn a_dictation_its_stop_phrase_ended_types_and_asks_without_the_phrase() {
     // A dictation the phrase didn't end keeps its words.
     let (_, pending) = ask(request("We ship Friday. Stop dictation."));
     assert_eq!(pending.raw, "We ship Friday. Stop dictation.");
+}
+
+/// Neutral voice runs in place of cleanup, even with cleanup off, and types the transcript when
+/// its rewrite changes what was said.
+#[test]
+fn neutral_voice_replaces_cleanup_and_falls_back_to_the_transcript() {
+    let neutral = || RefineRequest {
+        policy: Some(TextPolicy {
+            cleanup: false,
+            voice_edit: false,
+            neutral: true,
+        }),
+        ..request("so um we should totally ship it on friday")
+    };
+    let (call, pending) = ask(neutral());
+    assert_eq!(pending.kind, RefineKind::Neutral);
+    assert!(call.system.contains("neutral wording"));
+    assert_eq!(
+        resolve_refinement(
+            pending.clone(),
+            ModelReply::Text {
+                text: "We should ship it on Friday.".into()
+            }
+        ),
+        kept("We should ship it on Friday.")
+    );
+    assert_eq!(
+        resolve_refinement(
+            pending,
+            ModelReply::Text {
+                text: "We should not ship it on Friday.".into()
+            }
+        ),
+        raw(
+            "so um we should totally ship it on friday",
+            RefineReason::Changed
+        )
+    );
+    assert_eq!(
+        done(RefineRequest {
+            model_ready: false,
+            ..neutral()
+        }),
+        raw(
+            "so um we should totally ship it on friday",
+            RefineReason::NoModel
+        )
+    );
 }

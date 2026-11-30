@@ -2,6 +2,7 @@ import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { platform } from "@tauri-apps/plugin-os";
 import { useState } from "react";
+import { useStore } from "zustand";
 
 import {
   commands as localSttCommands,
@@ -32,9 +33,11 @@ import {
 } from "./shared";
 
 import { useNotifications } from "~/contexts/notifications";
+import { useDictationStatus } from "~/dictation/state";
 import { Chip } from "~/settings/ai/shared/chip";
 import { ModelOption } from "~/settings/ai/shared/model-options";
 import { DestructiveConfirmationDialog } from "~/shared/ui/destructive-confirmation-dialog";
+import { listenerStore } from "~/store/zustand/listener/instance";
 import {
   canAppleSpeechTranscribe,
   isSupportedLocalSttModel,
@@ -137,6 +140,7 @@ export function SttModelRow({
             label={label}
             isDownloaded={model.isDownloaded}
             sizeBytes={model.sizeBytes}
+            selected={checked}
           />
         ) : undefined
       }
@@ -309,14 +313,18 @@ function LocalModelActions({
   label,
   isDownloaded,
   sizeBytes,
+  selected,
 }: {
   provider: string;
   model: LocalModel;
   label: string;
   isDownloaded: boolean;
   sizeBytes?: number | null;
+  selected: boolean;
 }) {
   const { t } = useLingui();
+  const transcribing = useTranscribing();
+  const inUse = selected && transcribing;
   const queryClient = useQueryClient();
   const { activeDownloads } = useNotifications();
   const { startDownload, cancelDownload, queuedDownloads } = useSttSettings();
@@ -434,6 +442,12 @@ function LocalModelActions({
           variant="ghost"
           size="sm"
           aria-label={t`Delete ${label}`}
+          title={
+            inUse
+              ? t`In use by a recording or dictation. Delete it once it finishes.`
+              : undefined
+          }
+          disabled={inUse}
           onClick={() => setConfirmingDelete(true)}
         >
           {deleteModel.isPending ? (
@@ -462,6 +476,24 @@ function LocalModelActions({
       />
     </>
   );
+}
+
+// Recordings, their transcriptions and dictations use the selected model; a
+// dictation's mode may use another, which the plugin refuses to delete itself.
+function useTranscribing() {
+  const recording = useStore(
+    listenerStore,
+    (state) =>
+      state.live.status !== "inactive" ||
+      Object.keys(state.live.finalizingBySession).length > 0 ||
+      Object.values(state.batch).some(
+        (entry) => !entry.isComplete && !entry.terminalReason,
+      ),
+  );
+  const dictating = useDictationStatus(
+    (state) => state.capturing || state.pending > 0,
+  );
+  return recording || dictating;
 }
 
 export function DownloadProgressBar({

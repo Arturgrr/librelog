@@ -15,6 +15,10 @@ Keep Librelog running, focus a text field in another app, and use a dictation sh
 
 Each shortcut starts and stops dictation the way its mode says. Text is inserted when transcription finishes. **Live transcript preview** shows words beside the dictation indicator when the selected provider supports a live connection.
 
+**Faster live text** sends your voice to the live connection in 50 ms pieces instead of 100 ms ones, so the preview, and the stop phrase that listens to the same words, show what you said sooner. It is off by default and needs a provider with a live connection.
+
+With an on-device model from **Local models** or **BYO-model**, which transcribes after you finish, a long dictation is transcribed while you speak: each time you pause after at least 10 seconds of speech, the part before the pause is transcribed in the background, and when you finish only the last part is left. The parts are cut in the middle of a pause, so no word is split between them. Dictations shorter than that, dictations while a meeting records or an earlier dictation is still being transcribed, and dictations that read terms from your screen are transcribed whole when you finish, as before; so is one whose part fails to transcribe. Canceling a dictation stops transcribing its parts.
+
 ### Shortcut modes
 
 Choose a mode beside each shortcut; **How modes work** shows each one as an animation (still when your system reduces motion). The modes work the same on macOS, Windows and Linux.
@@ -51,6 +55,12 @@ When you update from an earlier version, each shortcut gets the mode **Hands-fre
 
 A Bluetooth headset's microphone switches the headset to call audio, so music and calls in it drop to call quality while you dictate. With **Avoid Bluetooth headset microphone** on (the default), when your default microphone is a Bluetooth headset and you chose **Current default**, dictation uses your computer's built-in or wired microphone instead, and Settings names the microphone it uses. A microphone you choose is always used. Meetings always do this. On Linux, dictation keeps using your default microphone, even a Bluetooth headset, so the setting isn't shown there.
 
+**Keep microphone ready** keeps the microphone open the whole time dictation is on, so each dictation also catches the moment before you press the shortcut. If you'd rather not have the microphone open all day, set **Keep microphone open after dictating** to 5, 10 or 30 seconds or a minute instead (it is off by default): the microphone stays open that long after each dictation, so a quick next one starts at once and keeps that moment too, and your system's microphone indicator turns off when the time is up. A dictation started meanwhile keeps it open until it ends.
+
+On macOS, turn on **Voice isolation** to record dictation through Apple's voice processing. Then Control Center's **Mic Mode** offers **Voice Isolation** for Librelog, which cuts background noise. It is off by default. macOS may lower other audio while the microphone is open, a Bluetooth headset may switch to call audio, and if voice processing can't start on your microphone, dictation records as usual. Meetings and the level meter always use the microphone as it is.
+
+If your microphone delivers nothing but digital silence, as it can after a call app lets go of it, the next dictation reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. With **Keep microphone ready** or **Keep microphone open after dictating**, the open microphone is reopened that way on its own, less and less often while it stays silent.
+
 ### Dictation indicator
 
 The indicator shows while you dictate, on the display with the pointer. Choose where in **Settings → Dictation → Dictation indicator**; the choice applies from your next dictation.
@@ -59,6 +69,10 @@ The indicator shows while you dictate, on the display with the pointer. Choose w
 - **Bottom** shows it just above the Dock or taskbar, with the live transcript above it.
 - **Hidden** shows nothing, not even the live transcript. The start and stop sounds, if **Dictation sounds** is on, are then the only cue.
 - **Notch** (macOS) widens the notch of a MacBook with a notch, like the Dynamic Island: an orange microphone and level bars while you speak, a spinner while your audio is transcribed, then a green check mark, or a red exclamation mark if the dictation failed. On a display without a notch, such as an external display, the indicator shows at the top instead, and it switches as you move the pointer between displays.
+
+Turn on **Indicator follows the pointer** to show the indicator just below the mouse pointer instead, on whichever display it is, with the live transcript under it. It moves with the pointer while it shows, and goes above the pointer near the bottom of the screen. It never covers the menu bar, the Dock or the taskbar, and it takes the place of Top, Bottom and Notch; Hidden still hides it.
+
+At **Bottom**, **Indicator height** sets how far above the Dock, the taskbar or the bottom of the screen the indicator sits, from 0 to 400 points (24 by default).
 
 When a dictation fails, the indicator turns red and says why beside it for 3 seconds, in a few words: **Couldn't start recording**, **Couldn't transcribe**, **Couldn't edit the selection**, **Nothing to rewrite**, **Couldn't process the text** or **Couldn't type the text**. It never shows your provider's error message; the full message is in the notice in the app and in **Settings → Dictation**.
 
@@ -124,6 +138,15 @@ Turn on **Rewrite by voice** in **Settings → Dictation** to change one dictati
 - It uses the cleanup model and **Wait for cleanup** time when you chose them, and your instructions as background that your spoken instruction overrides. If no AI model is available, the model fails or returns nothing, or the time runs out, the words before the phrase are typed and a notice says why. When there were none, the whole dictation is typed as you said it.
 - It never applies while you edit selected text by voice: then the whole dictation is the instruction.
 
+## Neutral voice
+
+Turn on **Neutral voice** in **Settings → Dictation** to have each dictation rewritten in plain, standard wording with the same meaning, so your word choice, filler, slang and sentence habits don't show in what you type. Those habits can identify who wrote a text; with Neutral voice, the typed text carries none of them. It is off by default.
+
+- It runs only on a model on this computer: a **Cleanup model** (or, without one, your AI model) from Built-in, Apple Intelligence, Ollama, LM Studio or Unsloth, served at a local address (`localhost` or `127.0.0.1`). An Ollama cloud model, or a server on another computer, counts as a cloud model. With a cloud model, Neutral voice pauses, Settings says so, and dictation is written as it would be without it. Your dictation is never sent to a cloud model for it.
+- It runs in place of **Clean up with AI**, with cleanup on or off, and waits as long as **Wait for cleanup**. Your cleanup instructions don't apply, since they would bring a personal style back. **Writing style**, your replacements and the Dictionary still apply after it.
+- The rewrite keeps the language you dictated in, and every number, link, file path, code and quoted text as you said them. When it changes a number, drops or adds a "not" or "não", leaves out a quote, a link or code, is much shorter or longer, or is about something else, your words are typed as you said them instead. The same happens when the model is slow or fails.
+- **Rewrite by voice** and edits of selected text by voice still use your AI model as before.
+
 ## Writing style
 
 **Writing style** in **Settings → Dictation** writes each dictation without an AI model, after your replacements and any cleanup or rewrite, and before the text is fitted where the cursor is. Edits of selected text by voice are not styled.
@@ -163,6 +186,8 @@ On macOS:
 - Native macOS text fields, such as those in Notes and TextEdit, receive the text directly and your clipboard is left alone.
 - Web pages, browsers, Electron apps such as VS Code, Cursor, Slack, Discord, Notion and Obsidian, and terminals such as Terminal, iTerm2, Ghostty and Warp receive the text as a paste. So does any other app whose field doesn't take text directly. Librelog restores your previous clipboard shortly after the app reads it, and marks the dictation so clipboard managers that follow the nspasteboard.org convention skip it.
 - Chromium browsers at version 155 or 156, such as Chrome, Edge and Brave, receive the text as typed keystrokes, because those versions can drop a paste.
+
+On Windows, the text is typed into the focused field. Terminals receive it as a paste instead: Librelog puts the text on the clipboard, presses the terminal's paste keys, and puts your previous text back on the clipboard half a second later, unless you copied something else meanwhile. Windows Terminal, WezTerm, Alacritty, Warp, Hyper, Tabby and Rio paste with Control + Shift + V, the classic console (Command Prompt, PowerShell and WSL in their own window) with Control + V, and mintty (Git Bash, MSYS2 and Cygwin) with Shift + Insert. The terminal in VS Code and other editors takes the text as typed, like the rest of the editor.
 
 The paste works with any keyboard layout, including Dvorak, Dvorak – QWERTY ⌘, AZERTY and Cyrillic layouts. Librelog waits up to two seconds for you to release the shortcut keys before it inserts text.
 
@@ -206,13 +231,15 @@ If nothing editable had focus, or the app could not insert the text, you still h
 - Find it in **Settings → Dictation history**, where it is marked **Not inserted**, unless history is off.
 - With **Keep last dictation on the clipboard** on, it is already on your clipboard.
 
-On Windows, the focused field must be editable when the text is inserted, and password fields are excluded. Clear a selected text range before dictating, or use the copy action to replace it yourself. On Linux, a dictation Librelog could not paste stays on your clipboard: see [Linux](#linux).
+On Windows, the focused field must be editable when the text is inserted, or the window a terminal, and password fields are excluded. Clear a selected text range before dictating, or use the copy action to replace it yourself. On Linux, a dictation Librelog could not paste stays on your clipboard: see [Linux](#linux).
 
 ## Paste last dictation
 
 To paste your last dictation again into the focused field, press Option + Shift + V on macOS, Control + Alt + Shift + V on Windows, or Control + Alt + V on Linux. Change the shortcut, or turn it off, under **Paste last dictation shortcut** in **Settings → Dictation**. On Windows, avoid Control + Alt with just a letter: Windows reports AltGr as Control + Alt, so the shortcut would take over AltGr with that letter, which types characters such as @ on many keyboard layouts. On macOS, the same action is also in the menu bar icon's menu.
 
 It pastes the newest dictation in your history, including one you transcribed again, or the last one of this session while history is off. It is unavailable while you are recording a dictation or a new shortcut; dictations still waiting to be inserted take turns with it.
+
+A tap of the shortcut pastes as you release it. To paste an earlier dictation, hold the shortcut down for a moment instead, or choose **Paste a Dictation…** in the menu bar icon's menu on macOS: a window lists the dictations in your history, newest first, with the selected one's whole text beside them. Type to search them, use the arrow keys or Tab to choose one, and press Return, or click it twice, to paste it into the app you were in; Escape or clicking elsewhere closes the window without pasting. Librelog brings that app back to the front before pasting, as [Return to the app you started in](#return-to-the-app-you-started-in) does, where your desktop lets it.
 
 To copy an earlier one, open **Copy recent dictation** in the menu bar or notification area icon's menu while dictation is on. It lists the start of your five newest dictations in your history; choose one to copy its whole text to the clipboard. The list follows your history, so it is empty while history is off.
 
@@ -297,6 +324,38 @@ After a dictation is transcribed, each misheard spelling said as whole words, in
 
 The Dictionary holds up to 500 terms. A term or spelling can be up to 64 characters, and a term can have up to 16 misheard spellings. A spelling shorter than two letters or digits is ignored, and so is one that is the term itself. A spelling that is also an ordinary word is replaced wherever you say it, so keep spellings distinctive.
 
+Below the list, Librelog says how many of your terms the selected speech model reads in one dictation, or that it reads none:
+
+- Local Whisper and Qwen3-ASR models read the terms that fit their prompt, most important first. The count is an estimate, since only the loaded model can count its tokens.
+- Cloud providers that take keywords read up to their limit: 50 for Deepgram Nova-3 and Flux, 99 for Nova-2, and up to 100 for the others, after the phrases your replacements listen for.
+- Parakeet, Cohere Transcribe, GigaAM, Nemotron, Apple Speech and providers without keywords read none. Misheard spellings, replacements and cleanup still use your terms.
+
+**Strength** sets how strongly speech-to-text leans on your terms, for dictation and meetings:
+
+- **Off**: speech-to-text doesn't hear your terms. Misheard spellings, replacements, cleanup and summaries still use them.
+- **Light**: Deepgram Nova-2 weighs each keyword at half its usual boost, Gladia and Gradium use a lower intensity, and local Whisper and Qwen3-ASR models list only the terms that fit half their prompt.
+- **Normal** (default): each model's own weight, as before.
+- **Strong**: Deepgram Nova-2 doubles the boost, Gladia and Gradium use a higher intensity, and local Whisper and Qwen3-ASR models repeat your three most important terms at the end of their prompt, nearest the audio, when there is room.
+
+Other providers take keywords at a single weight, so only **Off** changes what they hear. A stronger weight catches more of your terms, but may write one where you said a similar word.
+
+### Import and export
+
+**Import…** and **Export…** under the Dictionary and under **Replacements** read and write CSV files. The Dictionary uses the columns of Microsoft Teams' custom dictionary: `Term (required)`, `Sounds like` (the misheard spellings, separated by commas), and two more columns Librelog leaves empty and ignores. Replacements use two columns, `When I say` and `Write`. A header row is optional, and blank rows are skipped.
+
+After you pick a file, Librelog shows what it would add before saving anything: the new entries, how many listed terms gain spellings (or replacements change their text) and how many rows don't fit the limits. A term already in your Dictionary keeps its spelling and gains the file's new misheard spellings. Choose **Import** to save, or **Cancel**. Files can be up to 1 MB of UTF-8 text; a file that ends inside a quoted field is refused.
+
+### Add a term from the menu
+
+Choose **Add to Dictionary…** in the menu bar or notification area icon's menu to open **Settings → Dictionary** with the term field ready. On macOS, text selected in the app in front, one line of up to 64 characters, is filled in for you; on Windows and Linux, clicking the icon takes the focus from that app, so the field starts empty.
+
+### Fix a result from Try it
+
+With **Clean up with AI** on, **Try it** in **Settings → Dictation** shows what dictation would type for a sentence you type or paste. Two buttons under the result fix it on the spot:
+
+- **Vocabulary** adds a term to your Dictionary. Select a word in the result first to have it filled in, then correct its spelling and, optionally, add how it was misheard.
+- **Fix** adds a replacement: **When I say** starts as the sentence you typed and **Write** as the result; change **Write** to what dictation should type, shorten **When I say** to the phrase that matters, and choose **Add**. Sentences longer than 100 characters can't be a replacement.
+
 ## Linux
 
 ### Shortcuts on Wayland
@@ -327,11 +386,13 @@ On Wayland, Librelog runs its windows through XWayland, so the dictation indicat
 
 Choose how long dictations are kept: 1 day, 7 days (the default), 30 days or forever. Older dictations and their audio are deleted when Librelog starts, when you change this, and every hour. **Off** stops saving new dictations; dictations already saved stay until you delete them or choose **Clear all**.
 
-Turn on **Keep dictation audio** to also save each dictation's recording, so you can choose **Transcribe again** with the selected transcription model or an on-device model installed on this computer. The text it replaces is kept as one of up to five earlier versions, and **Restore** switches back to it. Audio is deleted with its dictation. Turning the switch off stops saving audio; audio already saved stays until its dictation is deleted or expires. Expand a dictation with kept audio to play it right there.
+Turn on **Keep dictation audio** to also save each dictation's recording, so you can choose **Transcribe again** with the selected transcription model or an on-device model installed on this computer. The text it replaces is kept as one of up to five earlier versions, and **Restore** switches back to it. Audio is deleted with its dictation. Turning the switch off stops saving audio; audio already saved stays until its dictation is deleted or expires. Expand a dictation with kept audio to play it right there, or choose **Copy audio** to put its recording on the clipboard as a WAV file, to paste into a chat, an email or a folder. On Linux, apps that paste files from a `text/uri-list`, such as browsers, chat apps and Dolphin, take it; GNOME Files may not.
+
+**Transcribe again** uses your languages unless you pick another one beside it for that run, for a dictation you made in the wrong language: the models offered are those that take the language you pick, and the dictation is then marked with it.
 
 Tick a dictation's checkbox to select it; Shift-click another checkbox to select every dictation between them, and Command-click (Control-click on Windows and Linux) a dictation to add or remove it. With dictations selected, **Copy** puts their text on the clipboard, oldest first with a blank line between each, and **Delete** removes them. Deleting one or several dictations asks first, and says when their kept audio is deleted too.
 
-**Settings → Insights** has a **Dictation** section with statistics drawn from this history: the number of dictations, words, words per minute, consecutive days with a dictation, and your most-used apps. Words per minute divides the words of dictations with a recorded length by their total recording time, including pauses while you hold the shortcut. Because nothing is kept beyond the history, the statistics shrink as dictations expire, are deleted or cleared: with 7-day retention, the streak cannot go past a week.
+**Settings → Insights** has a **Dictation** section with statistics drawn from this history: the number of dictations, words, time saved, words per minute, consecutive days with a dictation, the hour you dictate most, and your most-used apps, with a chart of your dictations by hour of the day and a calendar of the past year with darker days for busier ones. Words per minute divides the words of dictations with a recorded length by their total recording time, including pauses while you hold the shortcut. Time saved is how long typing your dictated words would take at your typing speed, 40 words per minute unless you choose another under the figures, less the time you spent speaking them, and never below zero. The busiest hour is the earliest one on a tie. **Dictation history** shows the same headline figures in a strip above the list. Because nothing is kept beyond the history, the statistics shrink as dictations expire, are deleted or cleared: with 7-day retention, the streak cannot go past a week and the calendar shows only the last week.
 
 ## Dictation for other apps
 

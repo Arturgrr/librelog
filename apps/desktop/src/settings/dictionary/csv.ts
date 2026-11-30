@@ -1,0 +1,275 @@
+// CSV files for the Dictionary, in the columns Microsoft Teams' custom
+// dictionary uses (only the first two are read), and for replacements.
+// Adapted from Hex at 96d8ed31 (`src/dictation/vocabulary/csv.rs`); see
+// THIRD_PARTY_NOTICES.md.
+
+import type { Replacement, VocabularyEntry } from "@anlg/plugin-dictation";
+
+import {
+  MAX_DICTIONARY_TERM_LENGTH,
+  MAX_DICTIONARY_TERMS,
+  MAX_SOUNDS_LIKE,
+  parseSoundsLikeText,
+} from "~/stt/keywords";
+
+/** The most a file may hold to be imported. */
+export const MAX_IMPORT_BYTES = 1024 * 1024;
+
+export const DICTIONARY_HEADER =
+  "Term (required),Sounds like,Long form of the term (for acronyms),Definition and context";
+export const REPLACEMENTS_HEADER = "When I say,Write";
+
+// The bounds dictation applies replacements within (dictation-core `replace.rs`).
+export const MAX_REPLACEMENTS = 100;
+export const MAX_FROM_LENGTH = 100;
+export const MAX_TO_LENGTH = 2_000;
+
+export type ImportError = "tooLarge" | "notText" | "unclosedQuote";
+
+export type ImportSummary = {
+  /** New entries, appended in file order. */
+  added: string[];
+  /** Existing entries the file changed, each once. */
+  updated: string[];
+  /** What the limits refused: each refused entry once, and each dropped spelling. */
+  skipped: number;
+};
+
+export class CsvImportError extends Error {
+  constructor(readonly reason: ImportError) {
+    super(reason);
+  }
+}
+
+/** UTF-8 text of a picked file, without its BOM, within the size limit. */
+export async function readImportFile(file: Blob): Promise<string> {
+  if (file.size > MAX_IMPORT_BYTES) throw new CsvImportError("tooLarge");
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder("utf-8", { fatal: true })
+      .decode(bytes)
+      .replace(/^\uFEFF/, "");
+  } catch {
+    throw new CsvImportError("notText");
+  }
+}
+
+/**
+ * RFC 4180 records: quoted fields keep commas and line breaks, and a doubled
+ * quote inside one is a quote. Lenient otherwise: a quote opens a field only
+ * where it starts, and text after a closing quote is kept. The one refusal is
+ * a quoted field the text ends inside.
+ */
+export function parseCsv(text: string): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
+  let field = "";
+  let quoted = false;
+  const characters = [...text.replace(/^\uFEFF/, "")];
+  for (let index = 0; index < characters.length; index += 1) {
+    const character = characters[index];
+    if (quoted) {
+      if (character === '"' && characters[index + 1] === '"') {
+        field += '"';
+        index += 1;
+      } else if (character === '"') {
+        quoted = false;
+      } else {
+        field += character;
+      }
+      continue;
+    }
+    if (character === '"' && field === "") {
+      quoted = true;
+    } else if (character === ",") {
+      record.push(field);
+      field = "";
+    } else if (character === "\r" || character === "\n") {
+      if (character === "\r" && characters[index + 1] === "\n") index += 1;
+      record.push(field);
+      records.push(record);
+      record = [];
+      field = "";
+    } else {
+      field += character;
+    }
+  }
+  if (quoted) throw new CsvImportError("unclosedQuote");
+  if (field !== "" || record.length > 0) {
+    record.push(field);
+    records.push(record);
+  }
+  return records;
+}
+
+/** The rows that name something, after a header naming the first column one of `headers`. */
+function rows(text: string, headers: string[]): string[][] {
+  const result: string[][] = [];
+  let first = true;
+  for (const fields of parseCsv(text)) {
+    if (fields.every((field) => !field.trim())) continue;
+    const name = (fields[0] ?? "").trim();
+    if (first) {
+      first = false;
+      if (headers.includes(name.toLocaleLowerCase())) continue;
+    }
+    if (name) result.push(fields);
+  }
+  return result;
+}
+
+export function parseDictionaryCsv(text: string): VocabularyEntry[] {
+  return rows(text, ["term", "term (required)"]).map((fields) => ({
+    term: fields[0].trim(),
+    soundsLike: parseSoundsLikeText(fields[1] ?? ""),
+  }));
+}
+
+export function parseReplacementsCsv(text: string): Replacement[] {
+  return rows(text, ["when i say", "from"]).map((fields) => ({
+    from: fields[0].trim(),
+    to: (fields[1] ?? "").trim(),
+  }));
+}
+
+const clean = (text: string) => text.trim().replace(/\s+/g, " ");
+const key = (text: string) => clean(text).toLocaleLowerCase();
+const length = (text: string) => [...text].length;
+
+/**
+ * `entries` with the imported ones merged in: a term already listed keeps its
+ * entry and gains the spellings it lacks, and a new term is appended. Terms
+ * that are too short or too long, new terms past the list's limit, and
+ * spellings that are too long or past a term's limit are skipped.
+ */
+export function mergeDictionary(
+  entries: VocabularyEntry[],
+  imported: VocabularyEntry[],
+): { entries: VocabularyEntry[]; summary: ImportSummary } {
+  const next = entries.map((entry) => ({
+    term: entry.term,
+    soundsLike: [...(entry.soundsLike ?? [])],
+  }));
+  const summary: ImportSummary = { added: [], updated: [], skipped: 0 };
+  const refused = new Set<string>();
+  const skipTerm = (term: string) => {
+    if (refused.has(key(term))) return;
+    refused.add(key(term));
+    summary.skipped += 1;
+  };
+  for (const row of imported) {
+    const term = clean(row.term);
+    if (!term) continue;
+    if (length(term) < 2 || length(term) > MAX_DICTIONARY_TERM_LENGTH) {
+      skipTerm(term);
+      continue;
+    }
+    let entry = next.find((candidate) => key(candidate.term) === key(term));
+    const isNew = !entry;
+    if (!entry) {
+      if (next.length >= MAX_DICTIONARY_TERMS) {
+        skipTerm(term);
+        continue;
+      }
+      entry = { term, soundsLike: [] };
+      next.push(entry);
+      summary.added.push(term);
+    }
+    let gained = false;
+    for (const spelling of (row.soundsLike ?? []).map(clean)) {
+      if (length(spelling) > MAX_DICTIONARY_TERM_LENGTH) {
+        summary.skipped += 1;
+        continue;
+      }
+      if (
+        !spelling ||
+        key(spelling) === key(entry.term) ||
+        entry.soundsLike.some((kept) => key(kept) === key(spelling))
+      ) {
+        continue;
+      }
+      if (entry.soundsLike.length >= MAX_SOUNDS_LIKE) {
+        summary.skipped += 1;
+        continue;
+      }
+      entry.soundsLike.push(spelling);
+      gained = true;
+    }
+    if (
+      gained &&
+      !isNew &&
+      !summary.added.some((added) => key(added) === key(term)) &&
+      !summary.updated.some((updated) => key(updated) === key(term))
+    ) {
+      summary.updated.push(entry.term);
+    }
+  }
+  return { entries: next, summary };
+}
+
+/**
+ * `replacements` with the imported ones merged in: a phrase already listed
+ * takes the file's text, and a new one is appended. Rows without text to
+ * write, phrases or text past their lengths, and new phrases past the list's
+ * limit are skipped.
+ */
+export function mergeReplacements(
+  replacements: Replacement[],
+  imported: Replacement[],
+): { replacements: Replacement[]; summary: ImportSummary } {
+  const next = replacements.map((entry) => ({ ...entry }));
+  const summary: ImportSummary = { added: [], updated: [], skipped: 0 };
+  for (const row of imported) {
+    const from = row.from.trim();
+    const to = row.to.trim();
+    if (
+      !from ||
+      !to ||
+      length(from) > MAX_FROM_LENGTH ||
+      length(to) > MAX_TO_LENGTH
+    ) {
+      summary.skipped += 1;
+      continue;
+    }
+    const existing = next.find((entry) => key(entry.from) === key(from));
+    if (existing) {
+      if (existing.to === to) continue;
+      existing.to = to;
+      if (!summary.updated.some((updated) => key(updated) === key(from))) {
+        summary.updated.push(existing.from);
+      }
+      continue;
+    }
+    if (next.length >= MAX_REPLACEMENTS) {
+      summary.skipped += 1;
+      continue;
+    }
+    next.push({ from, to });
+    summary.added.push(from);
+  }
+  return { replacements: next, summary };
+}
+
+function field(value: string) {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+/** The Dictionary as a file: the header, then each term, its spellings joined by ", ", and two empty cells. */
+export function renderDictionaryCsv(entries: VocabularyEntry[]): string {
+  return [
+    DICTIONARY_HEADER,
+    ...entries.map(
+      (entry) =>
+        `${field(entry.term)},${field((entry.soundsLike ?? []).join(", "))},,`,
+    ),
+    "",
+  ].join("\n");
+}
+
+export function renderReplacementsCsv(replacements: Replacement[]): string {
+  return [
+    REPLACEMENTS_HEADER,
+    ...replacements.map((entry) => `${field(entry.from)},${field(entry.to)}`),
+    "",
+  ].join("\n");
+}

@@ -15,10 +15,12 @@ use tokio_util::sync::CancellationToken;
 use crate::audio::{Clock, Hear, Heard, Microphone, Narrated, Narration, Reopen};
 use crate::bundle::{CANDIDATES_DIR, Finalized, TranscriptInput};
 use crate::events::{AnnotateEvent, Stopped};
-use crate::native::{Candidate, Event, Native, StartReply, StopResult};
+use crate::native::{Candidate, Event, Native, Selected, StartReply, StopResult};
 use crate::{Error, bundle};
 
 const POLL: Duration = Duration::from_millis(100);
+/// How many times, `POLL` apart, a cancel tries to take the selector down.
+const SELECTOR_CANCEL_TRIES: usize = 50;
 
 pub type Emit = Arc<dyn Fn(AnnotateEvent) + Send + Sync>;
 /// Takes Escape from other apps (`true`) while ink is on, and gives it back.
@@ -61,6 +63,27 @@ pub struct Started {
     pub narration: bool,
 }
 
+/// What an annotation records: the display under the pointer, or an area
+/// or a window picked first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum Target {
+    #[default]
+    Screen,
+    Area,
+    Window,
+}
+
+impl Target {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Screen => "screen",
+            Self::Area => "area",
+            Self::Window => "window",
+        }
+    }
+}
+
 /// The capsule's words in the app's language.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -74,6 +97,9 @@ pub struct CapsuleLabels {
     /// The Linux capsule's crossed-out microphone: the narration isn't
     /// being recorded.
     pub unheard: Option<String>,
+    /// The selector's hints, before an area or a window records.
+    pub area_hint: Option<String>,
+    pub window_hint: Option<String>,
 }
 
 struct Active {
@@ -116,9 +142,11 @@ impl Finishing {
 
 enum State {
     Idle,
-    /// `cancel` asks the start to undo itself once the native layer answers.
+    /// `cancel` asks the start to undo itself once the native layer answers;
+    /// `selecting` while the native selector may be showing.
     Starting {
         cancel: bool,
+        selecting: bool,
     },
     Recording(Box<Active>),
     Finishing(Box<Finishing>),
@@ -278,16 +306,23 @@ impl Session {
 
     /// Opens the microphone, then starts the native recording into a new
     /// bundle folder. Without `microphone` it records no narration; one that
-    /// fails to open does not keep the screen from recording.
+    /// fails to open does not keep the screen from recording. An area or a
+    /// window is picked first, before the microphone opens.
     pub async fn start(
         self: &Arc<Self>,
         microphone: Option<Microphone>,
         labels: Option<CapsuleLabels>,
+        target: Target,
     ) -> Result<Started, Error> {
         {
             let mut state = self.lock();
             match &*state {
-                State::Idle => *state = State::Starting { cancel: false },
+                State::Idle => {
+                    *state = State::Starting {
+                        cancel: false,
+                        selecting: false,
+                    }
+                }
                 State::Starting { .. } => return Err(Error::Busy("starting")),
                 State::Recording(_) => return Err(Error::Busy("recording")),
                 State::Finishing(_) => return Err(Error::Busy("finishing")),
@@ -295,7 +330,7 @@ impl Session {
         }
         let id = anlg_annotate_core::new_bundle_id();
         let dir = self.root.join(&id);
-        let started = self.begin(&id, &dir, microphone, labels).await;
+        let started = self.begin(&id, &dir, microphone, labels, target).await;
         if started.is_err() {
             let _ = std::fs::remove_dir_all(&dir);
             self.set_idle();
@@ -309,6 +344,7 @@ impl Session {
         dir: &Path,
         microphone: Option<Microphone>,
         labels: Option<CapsuleLabels>,
+        target: Target,
     ) -> Result<Started, Error> {
         ensure_root(&self.root)?;
         std::fs::create_dir_all(dir)?;
@@ -316,6 +352,37 @@ impl Session {
         {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+        }
+        let region = match target {
+            Target::Screen => None,
+            _ => {
+                let request = serde_json::json!({
+                    "target": target.as_str(),
+                    "labels": labels.as_ref().map(|labels| serde_json::json!({
+                        "area_hint": labels.area_hint, "window_hint": labels.window_hint,
+                    })),
+                })
+                .to_string();
+                match &mut *self.lock() {
+                    State::Starting { cancel: true, .. } => return Err(Error::Cancelled),
+                    State::Starting { selecting, .. } => *selecting = true,
+                    _ => {}
+                }
+                let native = self.native.clone();
+                let selected = blocking(move || native.select(&request)).await;
+                if let State::Starting { selecting, .. } = &mut *self.lock() {
+                    *selecting = false;
+                }
+                match selected?? {
+                    Selected::Cancelled => return Err(Error::Cancelled),
+                    Selected::Region(region) => Some(region),
+                    Selected::InStart => None,
+                }
+            }
+        };
+        // Discarded while the selector was up.
+        if matches!(&*self.lock(), State::Starting { cancel: true, .. }) {
+            return Err(Error::Cancelled);
         }
         let narration = match microphone {
             Some(microphone) => {
@@ -343,15 +410,18 @@ impl Session {
                 discard: labels.discard,
                 keep: labels.keep,
             }),
+            region,
         }
         .to_json();
         #[cfg(target_os = "linux")]
         let request = serde_json::json!({
             "dir": dir,
+            "target": target.as_str(),
+            "region": region,
             "labels": labels.map(|labels| serde_json::json!({
                 "discard_question": labels.discard_question, "discard": labels.discard,
                 "keep": labels.keep, "draw": labels.draw, "stop": labels.stop,
-                "unheard": labels.unheard,
+                "unheard": labels.unheard, "area_hint": labels.area_hint,
             })),
         })
         .to_string();
@@ -391,7 +461,7 @@ impl Session {
         });
         let cancelled = {
             let mut state = self.lock();
-            if matches!(&*state, State::Starting { cancel: true }) {
+            if matches!(&*state, State::Starting { cancel: true, .. }) {
                 Some(active)
             } else {
                 *state = State::Recording(active);
@@ -698,23 +768,20 @@ impl Session {
         enum Taken {
             Recording(Box<Active>),
             Stopped(PathBuf),
-            #[cfg(target_os = "linux")]
             Starting,
         }
         let taken = {
             let mut state = self.lock();
             match std::mem::replace(&mut *state, State::Idle) {
                 State::Idle => return Ok(()),
-                State::Starting { .. } => {
-                    *state = State::Starting { cancel: true };
-                    // On Linux the desktop's sharing dialog may be up: the
-                    // native layer takes it down.
-                    #[cfg(target_os = "linux")]
-                    {
-                        Taken::Starting
-                    }
-                    #[cfg(not(target_os = "linux"))]
-                    return Ok(());
+                State::Starting { selecting, .. } => {
+                    *state = State::Starting {
+                        cancel: true,
+                        selecting,
+                    };
+                    // The selector, or on Linux the desktop's sharing
+                    // dialog, may be up: the native layer takes it down.
+                    Taken::Starting
                 }
                 State::Recording(mut active) => {
                     *state = State::Finishing(Box::new(Finishing::new(&mut active)));
@@ -733,12 +800,29 @@ impl Session {
             }
         };
         match taken {
-            #[cfg(target_os = "linux")]
             Taken::Starting => {
-                let native = self.native.clone();
-                blocking(move || native.cancel())
-                    .await?
-                    .map_err(Error::from)
+                // A cancel that reaches the native layer before its selector
+                // is up finds nothing to take down, so it is sent again
+                // until the selector answers.
+                for _ in 0..SELECTOR_CANCEL_TRIES {
+                    let native = self.native.clone();
+                    match blocking(move || native.cancel()).await? {
+                        // Still starting: the start undoes itself once it can.
+                        Err(error) if error.code == anlg_annotate_macos::codes::BUSY => {}
+                        cancelled => cancelled.map_err(Error::from)?,
+                    }
+                    if !matches!(
+                        &*self.lock(),
+                        State::Starting {
+                            selecting: true,
+                            ..
+                        }
+                    ) {
+                        break;
+                    }
+                    tokio::time::sleep(POLL).await;
+                }
+                Ok(())
             }
             Taken::Stopped(dir) => {
                 let _ = std::fs::remove_dir_all(dir);
@@ -854,6 +938,14 @@ mod tests {
         awake: AtomicUsize,
         /// Whether the capsule was told the narration is heard, each time.
         heard: Mutex<Vec<bool>>,
+        /// What the selector answers, and the region the start got.
+        selected: Mutex<Option<Selected>>,
+        region: Mutex<Option<serde_json::Value>>,
+        /// A selector that is up only a while after `select` is called, and
+        /// that only a `cancel` once it is up takes down.
+        slow_selector: std::sync::atomic::AtomicBool,
+        selector_up: std::sync::atomic::AtomicBool,
+        selector_down: std::sync::atomic::AtomicBool,
     }
 
     struct Awake(Arc<Fake>);
@@ -874,6 +966,26 @@ mod tests {
         fn open_screen_recording_settings(&self) -> Result<(), AnnotateError> {
             Ok(())
         }
+        fn select(&self, _request: &str) -> Result<Selected, AnnotateError> {
+            if self.slow_selector.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(150));
+                self.selector_up.store(true, Ordering::SeqCst);
+                let shown = Instant::now();
+                while shown.elapsed() < Duration::from_secs(10) {
+                    if self.selector_down.load(Ordering::SeqCst) {
+                        return Ok(Selected::Cancelled);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                return Ok(Selected::Region(serde_json::json!({"display_id": 1})));
+            }
+            Ok(self
+                .selected
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or(Selected::InStart))
+        }
         fn start(&self, request: &str) -> Result<String, AnnotateError> {
             if let Some(delay) = *self.start_delay.lock().unwrap() {
                 std::thread::sleep(delay);
@@ -884,6 +996,7 @@ mod tests {
             let request: serde_json::Value = serde_json::from_str(request).unwrap();
             assert_eq!(request["labels"]["keep"], "Manter");
             *self.dir.lock().unwrap() = Some(request["dir"].as_str().unwrap().into());
+            *self.region.lock().unwrap() = Some(request["region"].clone()).filter(|r| !r.is_null());
             Ok(
                 r#"{"started_host_ticks":1,"started_host_ns":1000000,"started_wall_ms":1,
                 "display":{"id":1,"width_pt":1512,"height_pt":982,"scale":2,"width_px":3024,
@@ -903,6 +1016,9 @@ mod tests {
         }
         fn cancel(&self) -> Result<(), AnnotateError> {
             self.cancels.fetch_add(1, Ordering::SeqCst);
+            if self.selector_up.load(Ordering::SeqCst) {
+                self.selector_down.store(true, Ordering::SeqCst);
+            }
             Ok(())
         }
         fn set_ink_mode(&self, _mode: &str) -> Result<(), AnnotateError> {
@@ -1076,13 +1192,67 @@ mod tests {
         })
     }
 
+    /// An area or a window is picked before anything records: a cancelled
+    /// selector starts nothing, and the pick reaches the native start.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_area_is_picked_before_it_records_and_a_cancelled_pick_records_nothing() {
+        let root = tempfile::tempdir().unwrap();
+        let (session, fake, _) = session(root.path());
+        *fake.selected.lock().unwrap() = Some(Selected::Cancelled);
+        assert!(matches!(
+            session.start(mic(), labels(), Target::Area).await,
+            Err(Error::Cancelled)
+        ));
+        assert_eq!(session.status().phase, Phase::Idle);
+        assert!(fake.dir.lock().unwrap().is_none());
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+
+        let region = serde_json::json!({
+            "display_id": 1, "x": 10.0, "y": 20.0, "width": 640.0, "height": 360.0,
+            "kind": "window", "app": "Safari", "window_title": "Docs",
+        });
+        *fake.selected.lock().unwrap() = Some(Selected::Region(region.clone()));
+        session
+            .start(mic(), labels(), Target::Window)
+            .await
+            .unwrap();
+        assert_eq!(*fake.region.lock().unwrap(), Some(region));
+        session.cancel().await.unwrap();
+    }
+
+    /// A discard pressed before the native selector is up still takes it
+    /// down, instead of leaving it on screen until it times out.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_cancel_before_the_selector_is_up_takes_it_down() {
+        let root = tempfile::tempdir().unwrap();
+        let (session, fake, _) = session(root.path());
+        fake.slow_selector.store(true, Ordering::SeqCst);
+        let starting = tokio::spawn({
+            let session = session.clone();
+            async move { session.start(mic(), labels(), Target::Area).await }
+        });
+        until(&session, |status| status.phase == Phase::Starting).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        session.cancel().await.unwrap();
+        let started = tokio::time::timeout(Duration::from_secs(3), starting)
+            .await
+            .expect("the selector stayed up")
+            .unwrap();
+        assert!(matches!(started, Err(Error::Cancelled)));
+        assert_eq!(session.status().phase, Phase::Idle);
+        assert!(fake.dir.lock().unwrap().is_none());
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_recording_stops_and_finalizes_into_a_bundle_and_frees_the_session() {
         let root = tempfile::tempdir().unwrap();
         let (session, fake, _) = session(root.path());
-        let started = session.start(mic(), labels()).await.unwrap();
+        let started = session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         assert!(matches!(
-            session.start(mic(), labels()).await,
+            session.start(mic(), labels(), Target::Screen).await,
             Err(Error::Busy("recording"))
         ));
         tokio::time::sleep(Duration::from_millis(30)).await;
@@ -1138,14 +1308,20 @@ mod tests {
     async fn cancelling_deletes_the_folder_and_a_capped_recording_finalizes_without_a_transcript() {
         let root = tempfile::tempdir().unwrap();
         let (session, fake, events) = session(root.path());
-        let started = session.start(mic(), labels()).await.unwrap();
+        let started = session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         session.cancel().await.unwrap();
         assert!(!PathBuf::from(&started.dir).exists());
         assert_eq!(fake.cancels.load(Ordering::SeqCst), 1);
         assert_eq!(session.status().phase, Phase::Idle);
 
         // The 20-minute cap: the poll stops it and hands it over.
-        let started = session.start(mic(), labels()).await.unwrap();
+        let started = session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         fake.events
             .lock()
             .unwrap()
@@ -1180,7 +1356,7 @@ mod tests {
             message: "denied".into(),
         });
         assert!(matches!(
-            session.start(mic(), labels()).await,
+            session.start(mic(), labels(), Target::Screen).await,
             Err(Error::Permission)
         ));
         assert_eq!(session.status().phase, Phase::Idle);
@@ -1192,7 +1368,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (session, fake, _) = session(root.path());
         let deaf = Microphone::new(Arc::new(Mic { deaf: true }), None, true);
-        let started = session.start(Some(deaf), labels()).await.unwrap();
+        let started = session
+            .start(Some(deaf), labels(), Target::Screen)
+            .await
+            .unwrap();
         assert!(!started.narration);
         assert_eq!(session.status().phase, Phase::Recording);
         // The capsule shows that nothing hears the narration.
@@ -1207,7 +1386,7 @@ mod tests {
         let done = session.finalize(&started.id, None).await.unwrap();
         assert!(PathBuf::from(done.contact_sheet).is_file());
 
-        let started = session.start(None, labels()).await.unwrap();
+        let started = session.start(None, labels(), Target::Screen).await.unwrap();
         assert!(!started.narration);
         let stopped = session.stop().await.unwrap();
         assert!(stopped.audio_path.is_none());
@@ -1219,7 +1398,10 @@ mod tests {
     async fn a_failed_native_stop_keeps_the_narration_and_frames_and_still_finalizes() {
         let root = tempfile::tempdir().unwrap();
         let (session, fake, _) = session(root.path());
-        let started = session.start(mic(), labels()).await.unwrap();
+        let started = session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         let dir = PathBuf::from(&started.dir);
         crate::bundle::tests::stop_json(&dir, 4);
         tokio::time::sleep(Duration::from_millis(30)).await;
@@ -1244,7 +1426,10 @@ mod tests {
     async fn a_failed_finalize_is_kept_for_one_retry_then_left_in_its_folder() {
         let root = tempfile::tempdir().unwrap();
         let (session, _, _) = session(root.path());
-        let started = session.start(mic(), labels()).await.unwrap();
+        let started = session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         let stopped = session.stop().await.unwrap();
         // A file where the frames folder goes makes writing the bundle fail.
         let dir = PathBuf::from(&stopped.dir);
@@ -1261,7 +1446,10 @@ mod tests {
     async fn a_discard_while_stopping_wins_quietly() {
         let root = tempfile::tempdir().unwrap();
         let (session, fake, _) = session(root.path());
-        let started = session.start(mic(), labels()).await.unwrap();
+        let started = session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         *fake.stop_delay.lock().unwrap() = Some(Duration::from_millis(200));
         let stopping = tokio::spawn({
             let session = session.clone();
@@ -1281,7 +1469,7 @@ mod tests {
         *fake.start_delay.lock().unwrap() = Some(Duration::from_millis(200));
         let starting = tokio::spawn({
             let session = session.clone();
-            async move { session.start(mic(), labels()).await }
+            async move { session.start(mic(), labels(), Target::Screen).await }
         });
         until(&session, |status| status.phase == Phase::Starting).await;
         session.cancel().await.unwrap();
@@ -1298,13 +1486,19 @@ mod tests {
     async fn quitting_discards_a_recording_or_one_waiting_to_be_finished() {
         let root = tempfile::tempdir().unwrap();
         let (session, fake, _) = session(root.path());
-        let started = session.start(mic(), labels()).await.unwrap();
+        let started = session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         session.shutdown(Duration::from_secs(5)).await;
         assert_eq!(session.status().phase, Phase::Idle);
         assert_eq!(fake.cancels.load(Ordering::SeqCst), 1);
         assert!(!PathBuf::from(&started.dir).exists());
 
-        let started = session.start(mic(), labels()).await.unwrap();
+        let started = session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         session.stop().await.unwrap();
         session.shutdown(Duration::from_secs(5)).await;
         assert_eq!(session.status().phase, Phase::Idle);
@@ -1317,14 +1511,20 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (session, fake, _) = session(root.path());
         let capsules = || fake.capsules.lock().unwrap().clone();
-        let started = session.start(mic(), labels()).await.unwrap();
+        let started = session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         session.stop().await.unwrap();
         // Processing from the stop on, which the native layer shows itself.
         assert!(capsules().is_empty());
         session.finalize(&started.id, None).await.unwrap();
         assert_eq!(capsules(), ["ready"]);
 
-        let started = session.start(mic(), labels()).await.unwrap();
+        let started = session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         let stopped = session.stop().await.unwrap();
         std::fs::write(
             PathBuf::from(&stopped.dir).join(anlg_annotate_core::FRAMES_DIR),
@@ -1337,7 +1537,10 @@ mod tests {
         assert!(session.finalize(&started.id, None).await.is_err());
         assert_eq!(capsules(), ["ready", "failed"]);
 
-        session.start(mic(), labels()).await.unwrap();
+        session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         session.stop().await.unwrap();
         session.cancel().await.unwrap();
         assert_eq!(capsules(), ["ready", "failed", "hidden"]);
@@ -1347,7 +1550,10 @@ mod tests {
     async fn escape_follows_the_ink_and_is_always_given_back_when_recording_ends() {
         let root = tempfile::tempdir().unwrap();
         let (session, fake, _, escapes, pens) = session_with_escape(root.path());
-        session.start(mic(), labels()).await.unwrap();
+        session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         session.set_ink_mode("hover").unwrap();
         assert_eq!(escapes.lock().unwrap().last(), Some(&true));
         // The capsule's pen came on just before the stop.
@@ -1367,7 +1573,10 @@ mod tests {
         // reaches the pen.
         assert!(matches!(session.toggle_pen(), Err(Error::NotRecording)));
         session.cancel().await.unwrap();
-        session.start(mic(), labels()).await.unwrap();
+        session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         session.cancel().await.unwrap();
         assert_eq!(*pens.lock().unwrap(), [true, false, true, false]);
     }
@@ -1378,7 +1587,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (session, fake, _) = session(root.path());
         let awake = || fake.awake.load(Ordering::SeqCst);
-        let started = session.start(mic(), labels()).await.unwrap();
+        let started = session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         assert_eq!(awake(), 1);
         session.stop().await.unwrap();
         // Transcribing the narration happens in between: still awake.
@@ -1386,11 +1598,17 @@ mod tests {
         session.finalize(&started.id, None).await.unwrap();
         assert_eq!(awake(), 0);
 
-        session.start(mic(), labels()).await.unwrap();
+        session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         session.stop().await.unwrap();
         session.cancel().await.unwrap();
         assert_eq!(awake(), 0);
-        session.start(mic(), labels()).await.unwrap();
+        session
+            .start(mic(), labels(), Target::Screen)
+            .await
+            .unwrap();
         session.cancel().await.unwrap();
         assert_eq!(awake(), 0);
     }

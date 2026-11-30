@@ -41,6 +41,9 @@ final class HudModelTests: XCTestCase {
         try decode(#"{"type":"started","position":"\#(position.rawValue)"}"#),
         .started(position: position))
     }
+    XCTAssertEqual(
+      try decode(#"{"type":"started","position":"bottom","followPointer":true,"bottomGap":80}"#),
+      .started(position: .bottom, placing: HudPlacing(followPointer: true, bottomGap: 80)))
   }
 
   func testDoneShowsLongerInTheNotchAndEveryLookFoldsAway() {

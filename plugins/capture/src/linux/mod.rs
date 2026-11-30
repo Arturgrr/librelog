@@ -26,6 +26,16 @@ pub mod recorder {
     pub use super::portal::Desktop;
     pub use super::record::{AreaPicker, Cancel, Parts, Picked, Recorder};
     pub use super::screenshot::{Leftovers, Shots};
+
+    /// Capture's frozen-screen area selector, for Annotate's recorder;
+    /// none until Capture set up on this desktop.
+    pub fn area_picker(
+        app: &tauri::AppHandle<tauri::Wry>,
+    ) -> Option<std::sync::Arc<dyn AreaPicker>> {
+        use tauri::Manager;
+        app.try_state::<std::sync::Arc<super::Overlays>>()
+            .map(|overlays| overlays.area.clone() as std::sync::Arc<dyn AreaPicker>)
+    }
 }
 
 use std::path::{Path, PathBuf};

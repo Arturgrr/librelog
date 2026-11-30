@@ -7,8 +7,8 @@
 //! dictation or pastes the clipboard, a signature line, and the text speech
 //! models invent (subtitle credits, a lone thanks). Pure: no I/O, clock, randomness or network.
 //! Behavior ported from Char (see PROVENANCE.md) and, for spoken commands, styles, rewriting by
-//! voice, the stop and clipboard phrases, signatures, subtitle credits and mode selection, Hex
-//! (see THIRD_PARTY_NOTICES.md).
+//! voice, the stop and clipboard phrases, signatures, subtitle credits, neutral voice and mode
+//! selection, Hex (see THIRD_PARTY_NOTICES.md).
 
 mod caret;
 pub mod context;

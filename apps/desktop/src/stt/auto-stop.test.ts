@@ -4,6 +4,7 @@ import {
   AUTO_STOP_RECENT_OFFLINE_MS,
   getMeetingAppsStillOnCall,
   isRecentNetworkDrop,
+  shouldPromptBeforeAutoStopping,
   showMeetingEndedPrompt,
 } from "./auto-stop";
 import { cancelAutoStopEndedNotification } from "./auto-stop-notification";
@@ -30,6 +31,23 @@ beforeEach(() => {
   cancelAutoStopEndedNotification("session-1");
   getNotificationIconForAppMock.mockReset();
   showNotificationMock.mockReset();
+});
+
+describe("shouldPromptBeforeAutoStopping", () => {
+  test("asks before ending a recording started by hand when its call ends", () => {
+    const zoom = ["us.zoom.xos"];
+
+    expect(
+      shouldPromptBeforeAutoStopping({ appIds: zoom, sessionId: "session-1" }),
+    ).toBe(false);
+    expect(
+      shouldPromptBeforeAutoStopping({
+        appIds: zoom,
+        sessionId: "session-1",
+        startedByHand: true,
+      }),
+    ).toBe(true);
+  });
 });
 
 describe("getMeetingAppsStillOnCall", () => {

@@ -206,4 +206,22 @@ mod tests {
         let url = adapter.build_ws_url(API_BASE, &params, 1);
         assert!(!url.as_str().contains("redemption_time_ms="));
     }
+
+    #[test]
+    fn a_keyword_boost_weighs_nova_2_keywords_but_not_keyterms() {
+        let adapter = DeepgramAdapter::default();
+        let params = |model: &str| owhisper_interface::ListenParams {
+            model: Some(model.to_string()),
+            languages: vec![ISO639::En.into()],
+            keywords: vec!["Librelog".to_string()],
+            keyword_boost: owhisper_interface::KeywordBoost::Strong,
+            ..Default::default()
+        };
+
+        let url = adapter.build_ws_url(API_BASE, &params("nova-2"), 1);
+        assert!(url.as_str().contains("keywords=Librelog%3A2"));
+        let url = adapter.build_ws_url(API_BASE, &params("nova-3"), 1);
+        assert!(url.as_str().contains("keyterm=Librelog"));
+        assert!(!url.as_str().contains("Librelog%3A"));
+    }
 }

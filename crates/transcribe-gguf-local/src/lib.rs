@@ -307,7 +307,7 @@ mod tests {
     fn post(addr: SocketAddr, accept: Option<&str>) -> reqwest::RequestBuilder {
         let request = reqwest::Client::new()
             .post(format!(
-                "http://{addr}/v1/listen?channels=1&sample_rate=16000&language=pt&keywords=Librelog&keywords=Ottobit"
+                "http://{addr}/v1/listen?channels=1&sample_rate=16000&language=pt&keywords=Librelog&keywords=Ottobit&keyword_boost=strong"
             ))
             .header("content-type", "audio/wav")
             .body(std::fs::read(anlg_data::english_1::AUDIO_PATH).unwrap());
@@ -337,8 +337,8 @@ mod tests {
 
     /// The `whispercpp` batch provider's contract: progress, a segment per
     /// speech chunk, then the result; word times on the recording's clock,
-    /// in order, on their channel; and the request's language and keywords
-    /// passed on.
+    /// in order, on their channel; and the request's language, keywords and
+    /// their weight passed on.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn batch_json_and_sse_follow_the_listen_contract() {
         let seen = Arc::new(Mutex::new(Vec::new()));
@@ -360,6 +360,10 @@ mod tests {
         let request = seen.lock().unwrap()[0].clone();
         assert_eq!(request.languages, ["pt"]);
         assert_eq!(request.vocabulary, ["Librelog", "Ottobit"]);
+        assert_eq!(
+            request.vocabulary_weight,
+            anlg_transcribe_gguf::VocabularyWeight::Strong
+        );
 
         let body = post(addr, Some("text/event-stream"))
             .send()

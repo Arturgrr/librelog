@@ -97,6 +97,16 @@ export const SETTINGS_INDEX = {
     title: msg`Keep microphone ready`,
     keywords: msg`microphone warm open latency`,
   },
+  "keep-microphone-open": {
+    tab: "dictation",
+    title: msg`Keep microphone open after dictating`,
+    keywords: msg`microphone open latency quick next dictation`,
+  },
+  "voice-isolation": {
+    tab: "dictation",
+    title: msg`Voice isolation`,
+    keywords: msg`noise background voice processing mic mode`,
+  },
   "avoid-bluetooth-microphone": {
     tab: "dictation",
     title: msg`Avoid Bluetooth headset microphone`,
@@ -107,6 +117,11 @@ export const SETTINGS_INDEX = {
     title: msg`Live transcript preview`,
     keywords: msg`live words streaming preview`,
   },
+  "faster-live-text": {
+    tab: "dictation",
+    title: msg`Faster live text`,
+    keywords: msg`live words latency delay preview speed`,
+  },
   "dictation-sounds": {
     tab: "dictation",
     title: msg`Dictation sounds`,
@@ -116,6 +131,16 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Dictation indicator`,
     keywords: msg`indicator overlay hud notch`,
+  },
+  "indicator-follows-pointer": {
+    tab: "dictation",
+    title: msg`Indicator follows the pointer`,
+    keywords: msg`indicator hud mouse cursor pointer monitor display`,
+  },
+  "indicator-height": {
+    tab: "dictation",
+    title: msg`Indicator height`,
+    keywords: msg`indicator hud dock taskbar bottom gap offset`,
   },
   "while-dictating": {
     tab: "dictation",
@@ -182,6 +207,11 @@ export const SETTINGS_INDEX = {
     title: msg`Clean up with AI`,
     keywords: msg`cleanup grammar AI rewrite`,
   },
+  "neutral-voice": {
+    tab: "dictation",
+    title: msg`Neutral voice`,
+    keywords: msg`neutral plain anonymous style privacy rewrite local`,
+  },
   "rewrite-by-voice": {
     tab: "dictation",
     title: msg`Rewrite by voice`,
@@ -202,6 +232,11 @@ export const SETTINGS_INDEX = {
     title: msg`Learn from your corrections`,
     keywords: msg`corrections dictionary learn`,
   },
+  "dictionary-strength": {
+    tab: "dictionary",
+    title: msg`Strength`,
+    keywords: msg`vocabulary boost weight terms keywords`,
+  },
   "dictation-retention": {
     tab: "dictation-history",
     title: msg`Keep dictations for`,
@@ -211,6 +246,11 @@ export const SETTINGS_INDEX = {
     tab: "dictation-history",
     title: msg`Keep dictation audio`,
     keywords: msg`recording audio wav history`,
+  },
+  "always-record-apps": {
+    tab: "meetings",
+    title: msg`Always record calls from`,
+    keywords: msg`automatic recording start zoom meet teams slack`,
   },
   "stop-when-meeting-ends": {
     tab: "meetings",

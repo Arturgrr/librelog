@@ -278,7 +278,7 @@ describe("configured Markdown workflows", () => {
       "session-1",
       "/exports",
       null,
-      { path: "/exports/Planning.md", sha256: "old" },
+      { path: "/exports/Planning.md", sha256: "old", notes_sha256: null },
     );
     expect(
       JSON.parse(

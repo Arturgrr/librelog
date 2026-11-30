@@ -11,7 +11,10 @@ import { DesktopShortcutsNote } from "./desktop-shortcuts";
 import { DictationAiSettings } from "./dictation-ai";
 import { DictationAudioSettings } from "./dictation-audio";
 import { DictationIndicatorSetting } from "./dictation-indicator";
-import { DictationMicrophoneSettings } from "./dictation-microphone";
+import {
+  DictationKeepMicrophoneOpen,
+  DictationMicrophoneSettings,
+} from "./dictation-microphone";
 import { DictationModeSettings } from "./dictation-modes";
 import { DictationOutputSettings } from "./dictation-output";
 import { DictationPasteLastSettings } from "./dictation-paste-last";
@@ -46,6 +49,8 @@ export function SettingsDictation() {
   const entries = useDictationShortcutEntries();
   const livePreview = useConfigValue("dictation_live_preview");
   const setLivePreview = useSetSettingValue("dictation_live_preview");
+  const fasterLiveText = useConfigValue("dictation_faster_live_text");
+  const setFasterLiveText = useSetSettingValue("dictation_faster_live_text");
   const warmMicrophone = useConfigValue("dictation_warm_microphone");
   const setWarmMicrophone = useSetSettingValue("dictation_warm_microphone");
   const setEnabled = useSetSettingValue("dictation_enabled");
@@ -109,6 +114,7 @@ export function SettingsDictation() {
           checked={warmMicrophone}
           onChange={setWarmMicrophone}
         />
+        {!warmMicrophone && <DictationKeepMicrophoneOpen />}
         <SettingSwitchRow
           id="live-preview"
           title={<Trans>Live transcript preview</Trans>}
@@ -121,6 +127,19 @@ export function SettingsDictation() {
           }
           checked={livePreview}
           onChange={setLivePreview}
+        />
+        <SettingSwitchRow
+          id="faster-live-text"
+          title={<Trans>Faster live text</Trans>}
+          description={
+            <Trans>
+              Send your voice to the live connection in shorter pieces, so words
+              show up sooner in the preview and for the stop phrase. Uses a
+              little more network.
+            </Trans>
+          }
+          checked={fasterLiveText}
+          onChange={setFasterLiveText}
         />
         {entries.some((entry) => entry.mode !== "hold") && (
           <DictationStopPhraseSettings />

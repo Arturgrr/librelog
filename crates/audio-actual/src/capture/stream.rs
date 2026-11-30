@@ -8,6 +8,7 @@ use std::task::{Context, Poll};
 use std::{panic::AssertUnwindSafe, panic::catch_unwind};
 
 use anlg_aec::AEC;
+use anlg_audio::silence::{DigitalSilence, digital_silence_window};
 use anlg_audio_sync::{SyncProbe, SyncProbeConfig, SyncProbeEvent, SyncProbeState};
 use anlg_resampler::ResampleExtDynamicNew;
 use futures_util::{Stream, StreamExt};
@@ -70,9 +71,34 @@ pub(crate) fn setup_mic_stream(
     mic_device: Option<String>,
 ) -> Result<ChunkStream, Error> {
     let mic = MicInput::new(mic_device).map_err(|_| Error::MicOpenFailed)?;
+    if crate::mic::take_renegotiation() {
+        mic.renegotiate_sample_rate();
+    }
+    // A microphone opened on its own (a dictation) keeps recording through
+    // digital silence, which may be all there is to hear; the next one opened
+    // renegotiates the device instead.
+    let mut silence = DigitalSilence::new(sample_rate, digital_silence_window(0));
+    let mut reported = false;
     mic.stream_within(MIC_STARTUP_WAIT)?
         .resampled_chunks(sample_rate, chunk_size)
-        .map(|stream| Box::pin(stream) as ChunkStream)
+        .map(|stream| {
+            Box::pin(stream.inspect(move |chunk| {
+                let Ok(samples) = chunk else {
+                    return;
+                };
+                if reported {
+                    return;
+                }
+                if silence.observe(samples) {
+                    reported = true;
+                    tracing::warn!("mic_digital_silence");
+                    crate::mic::silent_stream();
+                } else if silence.heard() {
+                    reported = true;
+                    crate::mic::heard_stream();
+                }
+            })) as ChunkStream
+        })
         .map_err(|_| Error::MicStreamSetupFailed)
 }
 
@@ -105,7 +131,7 @@ pub(crate) fn open_recovering(config: CaptureConfig) -> CaptureStream {
         let size = config.chunk_size;
         let mic = run_channel(
             CaptureChannel::Mic,
-            Arc::new(move |device, excluded| {
+            Arc::new(move |device, excluded, renegotiate| {
                 if crate::mic::startup_pending() {
                     return Err(Error::MicStreamInitializationFailed(
                         "previous microphone startup is still pending".into(),
@@ -121,6 +147,9 @@ pub(crate) fn open_recovering(config: CaptureConfig) -> CaptureStream {
                     }
                 });
                 let mut input = Some(first?);
+                if renegotiate && let Some(input) = &input {
+                    input.renegotiate_sample_rate();
+                }
                 loop {
                     let input = match input.take() {
                         Some(input) => input,
@@ -147,6 +176,7 @@ pub(crate) fn open_recovering(config: CaptureConfig) -> CaptureStream {
                     }
                 }
             }),
+            Some(rate),
             config.mic_device,
             mic_rx,
             chunks_tx.clone(),
@@ -154,12 +184,13 @@ pub(crate) fn open_recovering(config: CaptureConfig) -> CaptureStream {
         );
         let speaker = run_channel(
             CaptureChannel::Speaker,
-            Arc::new(move |_, _| {
+            Arc::new(move |_, _, _| {
                 Ok(OpenedChannel {
                     stream: setup_speaker_stream(rate, size)?,
                     device: None,
                 })
             }),
+            None,
             None,
             speaker_rx,
             chunks_tx,

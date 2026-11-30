@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { summarizeDictations } from "./dictation";
+import { calendarLevel, summarizeDictations } from "./dictation";
 import type { DictationStatsRow } from "./dictation-queries";
 
 const now = new Date("2026-09-05T12:00:00Z");
@@ -111,14 +111,66 @@ describe("dictation statistics", () => {
     ]);
   });
 
+  it("saves the time typing the words of timed dictations would take, less the time spent speaking, never below zero", () => {
+    const words = (count: number) => "word ".repeat(count);
+    const rows = [
+      row({ final_text: words(60), duration_ms: 30_000 }),
+      row({ final_text: words(20) }),
+    ];
+    expect(
+      summarizeDictations(rows, now, "UTC", { typingWpm: 40 }).timeSavedMs,
+    ).toBe(1.5 * 60_000 - 30_000);
+    expect(
+      summarizeDictations(
+        [row({ final_text: words(10), duration_ms: 120_000 })],
+        now,
+        "UTC",
+        { typingWpm: 40 },
+      ).timeSavedMs,
+    ).toBe(0);
+  });
+
+  it("counts dictations by local hour and day, with the earliest busiest hour and a year of days", () => {
+    const rows = [
+      "2026-09-05T00:30:00Z",
+      "2026-09-05T00:45:00Z",
+      "2026-09-04T15:10:00Z",
+      "2026-09-04T15:20:00Z",
+      "2026-08-01T05:00:00Z",
+    ].map((created_at) => row({ created_at, final_text: "hi" }));
+    const stats = summarizeDictations(rows, now, "Asia/Seoul", {
+      weekStartsOn: 1,
+    });
+    expect(stats.hours[9]).toBe(2);
+    expect(stats.hours[0]).toBe(2);
+    expect(stats.busiestHour).toBe(0);
+    expect(stats.calendar[stats.calendar.length - 1]).toMatchObject({
+      key: "2026-09-05",
+      count: 4,
+    });
+    expect(stats.calendar.find((day) => day.key === "2026-08-01")?.count).toBe(
+      1,
+    );
+    expect(stats.calendar[0].date.getDay()).toBe(1);
+    expect(stats.calendar.length).toBeGreaterThanOrEqual(365);
+    expect(stats.calendar.length).toBeLessThanOrEqual(371);
+    expect([0, 1, 3, 4].map((count) => calendarLevel(count, 4))).toEqual([
+      0, 1, 3, 4,
+    ]);
+  });
+
   it("reports nothing for an empty history", () => {
-    expect(summarizeDictations([], now, "UTC")).toEqual({
+    const stats = summarizeDictations([], now, "UTC");
+    expect(stats).toMatchObject({
       dictations: 0,
       words: 0,
       wordsPerMinute: null,
       streakDays: 0,
       activeDays: 0,
       topApps: [],
+      timeSavedMs: 0,
+      busiestHour: null,
     });
+    expect(stats.calendar.every((day) => day.count === 0)).toBe(true);
   });
 });

@@ -28,6 +28,8 @@ pub struct SessionParams {
     pub api_key: String,
     pub keywords: Vec<String>,
     #[serde(default)]
+    pub keyword_boost: owhisper_interface::KeywordBoost,
+    #[serde(default)]
     pub mic_device: Option<String>,
     #[serde(default)]
     pub participant_human_ids: Vec<String>,
@@ -177,6 +179,7 @@ mod tests {
             base_url: base_url.to_string(),
             api_key: String::new(),
             keywords: vec![],
+            keyword_boost: Default::default(),
             mic_device: None,
             participant_human_ids: vec![],
             self_human_id: None,

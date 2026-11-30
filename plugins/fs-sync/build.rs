@@ -18,6 +18,7 @@ const COMMANDS: &[&str] = &[
     "audio_has_speech",
     "audio_path",
     "audio_peaks",
+    "audio_export_single_track",
     "audio_copy",
     "session_dir",
     "load_session_content",

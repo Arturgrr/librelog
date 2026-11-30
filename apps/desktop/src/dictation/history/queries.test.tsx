@@ -73,18 +73,31 @@ import { useRetranscriptionModels } from "./queries";
 
 afterEach(cleanup);
 
-test("offers downloaded GGUF models that speak the dictation language for re-transcription on Linux", async () => {
+function renderModels(language?: string) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const { result } = renderHook(useRetranscriptionModels, {
+  return renderHook(() => useRetranscriptionModels(language), {
     wrapper: ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     ),
   });
+}
+
+test("offers downloaded GGUF models that speak the dictation language for re-transcription on Linux", async () => {
+  const { result } = renderModels();
 
   await waitFor(() => expect(result.current.models).not.toHaveLength(0));
   expect(
     result.current.models.map(({ provider, model }) => `${provider}:${model}`),
   ).toEqual(["gguf:gguf-parakeet-tdt-0.6b-v3"]);
+});
+
+test("a language chosen for one re-transcription offers the models that speak it instead", async () => {
+  const { result } = renderModels("ru");
+
+  await waitFor(() => expect(result.current.models).not.toHaveLength(0));
+  expect(
+    result.current.models.map(({ provider, model }) => `${provider}:${model}`),
+  ).toEqual(["gguf:gguf-gigaam-v3"]);
 });

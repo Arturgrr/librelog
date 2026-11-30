@@ -1,8 +1,11 @@
 //! Annotate's native layer on Linux, answering with the macOS layer's JSON
 //! so the session and the bundle stay shared. Capture's recorder records
 //! the monitor the desktop's screen-sharing dialog picks (remembered with
-//! the portal's restore token), two Tauri windows show the ink and the
-//! capsule over it, and GStreamer children read the movie back.
+//! the portal's restore token), an area of it drawn first on Capture's
+//! frozen-screen selector, or a window the dialog picks; two Tauri windows
+//! show the ink (over the area only) and the capsule over it, and GStreamer
+//! children read the movie back. A window's place is never known, so it
+//! records without ink.
 //!
 //! Failing safe comes first: the overlay ignores the pointer unless ink is
 //! on, and never covers the capsule. A scroll that reaches it while ink is
@@ -84,6 +87,7 @@ const MAX_REPLAYED: f64 = 3.0;
 const NO_PLACING: &str = "Librelog runs as a native Wayland app here, where it can't keep a window over the screen, so this annotation has no ink and no capsule. Start Librelog without LIBRELOG_WAYLAND=1 to draw.";
 const NO_MONITOR: &str = "Librelog could not tell which screen the desktop shared, so this annotation has no ink and no capsule.";
 const NO_INK: &str = "The drawing layer could not be shown, so this annotation has no ink.";
+const NO_WINDOW_INK: &str = "This annotation recorded a window, whose place on the screen Linux doesn't tell Librelog, so it has no ink.";
 const INK_LOST: &str =
     "The drawing layer stopped responding and was closed, so ink stopped part way.";
 
@@ -143,18 +147,42 @@ impl Screen for Capture {
     }
 }
 
-/// Annotate records whole screens: the selector never shows.
-struct WholeScreen;
+/// Capture's frozen-screen selector, for an annotation of an area: a drag
+/// makes the area, Space picks a window in the desktop's dialog instead,
+/// Return records the whole screen. Without Capture on this desktop, the
+/// whole screen.
+struct CaptureArea(tauri::AppHandle<tauri::Wry>);
 
-impl AreaPicker for WholeScreen {
+impl AreaPicker for CaptureArea {
     fn pick(
         &self,
-        _frame: &image::DynamicImage,
-        _hint: &str,
-        _cancel: &Cancel,
+        frame: &image::DynamicImage,
+        hint: &str,
+        cancel: &Cancel,
     ) -> Result<Picked, AnnotateError> {
-        Ok(Picked::Whole)
+        match tauri_plugin_capture::recorder::area_picker(&self.0) {
+            Some(picker) => picker.pick(frame, hint, cancel),
+            None => Ok(Picked::Whole),
+        }
     }
+}
+
+/// The part of the recorded monitor's picture an area records, from the
+/// recorder's reply: `(frame, (x, y, width, height))` in the frame's pixels.
+type Crop = ((u32, u32), (u32, u32, u32, u32));
+
+fn crop_of(reply: &Value) -> Option<Crop> {
+    let crop = &reply["crop"];
+    let number = |value: &Value| value.as_u64().and_then(|value| u32::try_from(value).ok());
+    Some((
+        (number(&crop["frame"][0])?, number(&crop["frame"][1])?),
+        (
+            number(&crop["x"])?,
+            number(&crop["y"])?,
+            number(&crop["width"])?,
+            number(&crop["height"])?,
+        ),
+    ))
 }
 
 /// Whether windows can be placed and kept on top: X11, or XWayland.
@@ -180,11 +208,15 @@ struct LabelsRequest {
     draw: Option<String>,
     stop: Option<String>,
     unheard: Option<String>,
+    area_hint: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct StartRequest {
     dir: PathBuf,
+    /// `screen`, `area` or `window`.
+    #[serde(default)]
+    target: Option<String>,
     #[serde(default)]
     labels: Option<LabelsRequest>,
 }
@@ -260,7 +292,7 @@ impl Linux {
             leftovers: Leftovers::default(),
             cast: desktop,
             gst: gst.clone(),
-            picker: Arc::new(WholeScreen),
+            picker: Arc::new(CaptureArea(app.clone())),
             events: events.clone(),
             token_file: root.join(TOKEN_FILE),
             // As Capture's: the longest wait for an encoder's first bytes.
@@ -410,10 +442,20 @@ impl Linux {
                 format!("{} already exists", video.display()),
             ));
         }
+        let mode = match request.target.as_deref() {
+            Some("area") => "area",
+            Some("window") => "window",
+            _ => "fullscreen",
+        };
+        let area_hint = request
+            .labels
+            .as_ref()
+            .and_then(|labels| labels.area_hint.clone())
+            .unwrap_or_default();
         let recording = json!({
-            "mode": "fullscreen", "out_path": video, "fps": FPS, "show_cursor": true,
+            "mode": mode, "out_path": video, "fps": FPS, "show_cursor": true,
             "microphone": false, "system_audio": false, "countdown_s": 0,
-            "max_duration_s": MAX_DURATION_S,
+            "max_duration_s": MAX_DURATION_S, "labels": { "area_hint": area_hint },
         });
         let reply = self.screen.start(&recording.to_string())?;
         let reply: Value = match serde_json::from_str(&reply) {
@@ -439,22 +481,37 @@ impl Linux {
         } else {
             Vec::new()
         };
-        let monitor = windows::pick(stream.as_ref(), &monitors).map(|i| monitors[i]);
-        let display = match monitor {
+        let window = reply["kind"] == "window";
+        // A window's stream names no monitor: the capsule goes on the first.
+        let monitor = match windows::pick(stream.as_ref(), &monitors) {
+            Some(i) if !window => Some(monitors[i]),
+            _ if window => monitors.first().copied(),
+            _ => None,
+        };
+        // The ink covers what records: the area, or the whole monitor.
+        let crop = crop_of(&reply);
+        let recorded = match (monitor, crop) {
+            _ if window => None,
+            (Some(monitor), Some((frame, rect))) => Some(monitor.within(frame, rect)),
+            (monitor, _) => monitor,
+        };
+        let display = match recorded {
             Some(monitor) => {
                 let (width, height) = monitor.points();
                 (width, height, monitor.scale)
             }
             None => {
-                let size = stream.and_then(|stream| stream.size).map_or_else(
-                    || {
-                        (
-                            reply["width_px"].as_f64().unwrap_or(0.0),
-                            reply["height_px"].as_f64().unwrap_or(0.0),
-                        )
-                    },
-                    |(width, height)| (f64::from(width), f64::from(height)),
+                let movie = (
+                    reply["width_px"].as_f64().unwrap_or(0.0),
+                    reply["height_px"].as_f64().unwrap_or(0.0),
                 );
+                // A window's or an area's movie is the recorder's size.
+                let size = match stream.and_then(|stream| stream.size) {
+                    Some((width, height)) if !window && crop.is_none() => {
+                        (f64::from(width), f64::from(height))
+                    }
+                    _ => movie,
+                };
                 (size.0, size.1, 1.0)
             }
         };
@@ -464,11 +521,15 @@ impl Linux {
             _ if !self.placeable => warnings.push(NO_PLACING.to_owned()),
             None => warnings.push(NO_MONITOR.to_owned()),
             Some(monitor) => {
-                let opened = self.surfaces.open(&monitor);
+                let opened = self.surfaces.open(&recorded.unwrap_or(monitor));
                 if let Err(error) = &opened.capsule {
                     tracing::warn!(%error, "annotate capsule");
                 }
                 match opened.ink {
+                    Ok(()) if window => {
+                        self.surfaces.close_ink();
+                        warnings.push(NO_WINDOW_INK.to_owned());
+                    }
                     Ok(()) => ink = true,
                     Err(error) => {
                         tracing::warn!(%error, "annotate ink overlay");
@@ -487,6 +548,7 @@ impl Linux {
                 draw: labels.draw.clone(),
                 stop: labels.stop.clone(),
                 unheard: labels.unheard.clone(),
+                ..CapsuleLabels::default()
             });
         let current = Current {
             dir: request.dir.clone(),

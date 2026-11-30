@@ -15,6 +15,7 @@ import {
   ListBullets,
   type Icon,
   Lock,
+  Megaphone,
   Microphone,
   ShieldCheck,
   Sparkle,
@@ -55,6 +56,7 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
         { id: "insights", label: t`Insights`, icon: ChartLineUp },
         { id: "appearance", label: t`Appearance`, icon: Sun },
         { id: "notifications", label: t`Notifications`, icon: Bell },
+        { id: "release-notes", label: t`What's new`, icon: Megaphone },
       ],
     },
     {

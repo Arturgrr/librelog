@@ -38,9 +38,9 @@ async startRecording(microphoneDevice: string | null, owner: string, avoidBlueto
  * Without a chosen microphone, a Bluetooth default gives way to a wired one
  * unless `avoid_bluetooth_microphone` is false.
  */
-async startSystemRecording(microphoneDevice: string | null, owner: string, preview: PreviewConfig | null, updates: TAURI_CHANNEL<RecordingUpdate>, environment: RecordingEnvironment | null, pressedAtMs: number | null, avoidBluetoothMicrophone: boolean | null, startCue: CueSpan | null) : Promise<Result<null, string>> {
+async startSystemRecording(microphoneDevice: string | null, owner: string, preview: PreviewConfig | null, updates: TAURI_CHANNEL<RecordingUpdate>, environment: RecordingEnvironment | null, pressedAtMs: number | null, avoidBluetoothMicrophone: boolean | null, startCue: CueSpan | null, pieces: PiecesConfig | null) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|start_system_recording", { microphoneDevice, owner, preview, updates, environment, pressedAtMs, avoidBluetoothMicrophone, startCue }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|start_system_recording", { microphoneDevice, owner, preview, updates, environment, pressedAtMs, avoidBluetoothMicrophone, startCue, pieces }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -93,6 +93,20 @@ async skipLongPauses(filePath: string) : Promise<Result<string | null, string>> 
 async setWarmMicrophone(enabled: boolean, microphoneDevice: string | null, avoidBluetoothMicrophone: boolean | null) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|set_warm_microphone", { enabled, microphoneDevice, avoidBluetoothMicrophone }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Keeps the microphone open for `keep_open_seconds` after each dictation (0
+ * closes it as the dictation ends), so a quick next one starts at once, and
+ * records dictations through the system's voice processing (Voice Isolation
+ * on macOS) with `voice_isolation`, falling back to the microphone as it is.
+ */
+async setMicrophoneOptions(keepOpenSeconds: number, voiceIsolation: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|set_microphone_options", { keepOpenSeconds, voiceIsolation }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -223,6 +237,30 @@ async keepHistoryAudio(id: string, filePath: string) : Promise<Result<string, st
 async historyAudioPath(fileName: string) : Promise<Result<string, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|history_audio_path", { fileName }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Puts the kept recording `file_name` on the clipboard as a file, for pasting
+ * into a chat, a mail or a file manager.
+ */
+async copyHistoryAudio(fileName: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|copy_history_audio", { fileName }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Inserts `text` as [`insert_text`] does, into the app `return_to` names: it comes back to the
+ * front first when another app, such as Librelog's dictation picker, took it.
+ */
+async insertTextInto(text: string, returnTo: ReturnTarget) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|insert_text_into", { text, returnTo }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -580,7 +618,7 @@ export type HudEvent =
  * A recording starts: the HUD appears where `position` says and follows
  * the microphone. Builds that send no position mean the top.
  */
-{ type: "started"; position?: HudPosition } | 
+{ type: "started"; position?: HudPosition; followPointer?: boolean; bottomGap?: number | null } | 
 /**
  * The recording ended and its text is on the way.
  */
@@ -663,6 +701,11 @@ export type KeyboardLayoutSupport = "supported" |
 "wayland" | "unavailable"
 export type KeyboardLayouts = { support: KeyboardLayoutSupport; layouts: KeyboardLayout[]; current: string | null }
 /**
+ * How strongly a provider that weighs its keywords should prefer them.
+ * Normal is each provider's own default weight.
+ */
+export type KeywordBoost = "light" | "normal" | "strong"
+/**
  * Where the meter reads its level from.
  */
 export type LevelSource = 
@@ -688,7 +731,7 @@ export type LevelUpdate =
  * took the microphone, or the microphone stopped.
  */
 { type: "ended" }
-export type ListenParams = { model?: string | null; channels?: number; sample_rate?: number; languages?: string[]; keywords?: string[]; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; mic_num_speakers?: number | null; custom_query?: Partial<{ [key in string]: string }> | null }
+export type ListenParams = { model?: string | null; channels?: number; sample_rate?: number; languages?: string[]; keywords?: string[]; keyword_boost?: KeywordBoost; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; mic_num_speakers?: number | null; custom_query?: Partial<{ [key in string]: string }> | null }
 /**
  * Whether macOS lets this app pause and resume a media player, under
  * Privacy & Security > Automation in System Settings.
@@ -756,12 +799,21 @@ clipboardPhrase: ClipboardPhrase | null }
  * What the reply is checked against; passed back unchanged with the reply.
  */
 export type PendingRefinement = { kind: RefineKind; raw: string; selection: string | null; before: string | null; instructed: boolean; replacements: Replacement[]; style: StyleRules | null; vocabulary?: VocabularyEntry[] }
+/**
+ * Where the pieces of a dictation are transcribed: the on-device server's
+ * `/v1/listen`, as the whole recording would be.
+ */
+export type PiecesConfig = { baseUrl: string; params: ListenParams }
 export type PlayerControl = { player: string; control: MediaControl }
 export type PreviewConfig = { provider: string; baseUrl: string; apiKey: string; params: ListenParams; 
 /**
  * The stop phrase that ends this hands-free dictation; `None` while it is off.
  */
-stopPhrase?: StopPhrase | null }
+stopPhrase?: StopPhrase | null; 
+/**
+ * Faster live text: shorter audio packets, so words show sooner.
+ */
+faster?: boolean }
 export type RankRequest = { nowMs: number; dictionary: string[]; replacements: Replacement[]; 
 /**
  * Distinctive terms from this dictation's context snapshot, most relevant first.
@@ -810,7 +862,7 @@ export type RecordingUpdate = { type: "transcript"; text: string; partial: strin
  * shortcut were pressed again. Sent once.
  */
 { type: "stopPhrase" }
-export type RefineKind = "cleanup" | "edit" | "rewrite"
+export type RefineKind = "cleanup" | "edit" | "rewrite" | "neutral"
 export type RefineOutcome = 
 /**
  * Type `text`, the cleaned dictation with replacements applied.
@@ -874,7 +926,12 @@ export type RefineReason = "cleanupOff" | "voiceEditOff" | "noModel" | "policyUn
 /**
  * The reply looped over a phrase.
  */
-"repetition"
+"repetition" | 
+/**
+ * A neutral rewrite changed a number, a negation or a quoted, code or link span, or is
+ * about something else.
+ */
+"changed"
 export type RefineRequest = { operationId: string; nowMs: number; 
 /**
  * The dictation's one final transcript.
@@ -1050,7 +1107,12 @@ cleanup: boolean;
 /**
  * Treat a dictation over selected text as an instruction to edit it.
  */
-voiceEdit: boolean }
+voiceEdit: boolean; 
+/**
+ * Rewrite plain dictation in plain, neutral wording, in place of cleanup. The caller sets it
+ * only when the model runs on this computer.
+ */
+neutral?: boolean }
 /**
  * A Dictionary term and the spellings a transcript may show instead of it.
  */

@@ -127,6 +127,19 @@ common_derives! {
 }
 
 common_derives! {
+    /// How strongly a provider that weighs its keywords should prefer them.
+    /// Normal is each provider's own default weight.
+    #[derive(Default, Copy, Eq)]
+    #[serde(rename_all = "lowercase")]
+    pub enum KeywordBoost {
+        Light,
+        #[default]
+        Normal,
+        Strong,
+    }
+}
+
+common_derives! {
     pub struct ListenParams {
         #[serde(default)]
         pub model: Option<String>,
@@ -139,6 +152,8 @@ common_derives! {
         pub languages: Vec<anlg_language::Language>,
         #[serde(default)]
         pub keywords: Vec<String>,
+        #[serde(default)]
+        pub keyword_boost: KeywordBoost,
         #[serde(default)]
         pub num_speakers: Option<u32>,
         #[serde(default)]
@@ -162,6 +177,7 @@ impl Default for ListenParams {
             sample_rate: Self::default_sample_rate(),
             languages: Vec::new(),
             keywords: Vec::new(),
+            keyword_boost: KeywordBoost::Normal,
             num_speakers: None,
             min_speakers: None,
             max_speakers: None,

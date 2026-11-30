@@ -17,18 +17,18 @@ use tauri::{
 use tauri_plugin_windows::WindowsPluginExt;
 
 use crate::{
-    title::menu_bar_title,
+    title::{format_elapsed, menu_bar_title},
     tray_icon::{RECORDING_FRAMES, TrayIconState},
 };
 
 #[cfg(target_os = "macos")]
 use crate::menu_items::{
-    AppInfo, AppNew, HelpReportBug, HelpSuggestFeature, TrayPasteLast, TrayQuit, ViewActualSize,
-    ViewZoomIn, ViewZoomOut,
+    AppInfo, AppNew, HelpReportBug, HelpSuggestFeature, TrayPasteLast, TrayPastePicker, TrayQuit,
+    ViewActualSize, ViewZoomIn, ViewZoomOut,
 };
 use crate::menu_items::{
-    MenuItemHandler, TrayCaptureArea, TrayCheckUpdate, TrayHide, TrayOpen, TrayPauseShortcuts,
-    TrayQuitCompletely, TrayRecordScreen, TraySettings, TrayStart, TrayVersion,
+    MenuItemHandler, TrayAddToDictionary, TrayCaptureArea, TrayCheckUpdate, TrayHide, TrayOpen,
+    TrayPauseShortcuts, TrayQuitCompletely, TrayRecordScreen, TraySettings, TrayStart, TrayVersion,
 };
 
 const TRAY_ID: &str = "anlg-tray";
@@ -41,7 +41,11 @@ static PASTE_LAST_VISIBLE: AtomicBool = AtomicBool::new(false);
 static CAPTURE_VISIBLE: AtomicBool = AtomicBool::new(false);
 static ANIMATION_TASK: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 static MENU_BAR_TITLE: Mutex<Option<String>> = Mutex::new(None);
+static MENU_BAR_TOOLTIP: Mutex<Option<String>> = Mutex::new(None);
 static RECORDING_TITLE: Mutex<Option<String>> = Mutex::new(None);
+static RECORDING_CLOCK: Mutex<crate::title::RecordingClock> =
+    Mutex::new(crate::title::RecordingClock::new());
+static TITLE_TIMER_TASK: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 // muda 0.17 stores a raw MenuChild pointer on each NSMenuItem. Replacing the
 // tray menu while it is still visible frees those items and crashes on click
 // Defer set_menu until the next tray mouse-down instead.
@@ -414,16 +418,39 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         };
 
         let recording_title = RECORDING_TITLE.lock().unwrap().clone();
-        let title = menu_bar_title(
-            IS_RECORDING.load(Ordering::SeqCst),
-            recording_title.as_deref(),
-        );
+        let is_recording = IS_RECORDING.load(Ordering::SeqCst);
+        let elapsed = RECORDING_CLOCK
+            .lock()
+            .unwrap()
+            .elapsed(std::time::Instant::now());
+        let title = menu_bar_title(is_recording, recording_title.as_deref(), elapsed);
         let mut current_title = MENU_BAR_TITLE.lock().unwrap();
 
         if *current_title != title {
             // tray-icon currently treats None as a no-op on macOS.
             tray.set_title(Some(title.as_deref().unwrap_or("")))?;
             *current_title = title;
+        }
+
+        // Windows shows no tray title, so the time is on hover there.
+        let tooltip = match elapsed.filter(|_| is_recording) {
+            Some(elapsed) => {
+                let time = format_elapsed(elapsed);
+                let recording = crate::labels::fill(
+                    &crate::labels::labels().recording_tooltip,
+                    &[("time", time.as_str())],
+                );
+                match recording_title {
+                    Some(title) => format!("{recording} · {title}"),
+                    None => recording,
+                }
+            }
+            None => app.package_info().name.clone(),
+        };
+        let mut current_tooltip = MENU_BAR_TOOLTIP.lock().unwrap();
+        if current_tooltip.as_deref() != Some(tooltip.as_str()) {
+            tray.set_tooltip(Some(tooltip.as_str()))?;
+            *current_tooltip = Some(tooltip);
         }
 
         Ok(())
@@ -442,6 +469,7 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         #[cfg(target_os = "macos")]
         if PASTE_LAST_VISIBLE.load(Ordering::SeqCst) {
             menu.append(&TrayPasteLast::build(app)?)?;
+            menu.append(&TrayPastePicker::build(app)?)?;
         }
         if let Some(recent) = crate::menu_items::tray_recent_dictations::build(app)? {
             menu.append(&recent)?;
@@ -453,6 +481,7 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         if let Some(presets) = crate::menu_items::tray_dictation_presets::build(app)? {
             menu.append(&presets)?;
         }
+        menu.append(&TrayAddToDictionary::build(app)?)?;
         menu.append(&TrayPauseShortcuts::build(app)?)?;
         menu.append(&TraySettings::build(app)?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -504,14 +533,54 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
     }
 
     pub fn set_recording(&self, recording: bool) -> Result<()> {
+        self.update_recording(recording, None)
+    }
+
+    /// Recording `session_id`: the menu bar's time starts again when it is
+    /// another session than the one it was timing.
+    pub fn set_recording_session(&self, session_id: &str) -> Result<()> {
+        self.update_recording(true, Some(session_id))
+    }
+
+    fn update_recording(&self, recording: bool, session_id: Option<&str>) -> Result<()> {
         IS_RECORDING.store(recording, Ordering::SeqCst);
-        if !recording {
+        if recording {
+            RECORDING_CLOCK
+                .lock()
+                .unwrap()
+                .start(session_id, std::time::Instant::now());
+        } else {
             *RECORDING_TITLE.lock().unwrap() = None;
+            RECORDING_CLOCK.lock().unwrap().stop();
         }
 
         let app = self.manager.app_handle();
         Self::refresh_menu_bar_title(app)?;
+        Self::refresh_title_timer(app);
         Self::refresh_icon(app)
+    }
+
+    fn refresh_title_timer(app: &AppHandle<tauri::Wry>) {
+        let mut task = TITLE_TIMER_TASK.lock().unwrap();
+        if let Some(handle) = task.take() {
+            handle.abort();
+        }
+        if !IS_RECORDING.load(Ordering::SeqCst) {
+            return;
+        }
+
+        let app = app.clone();
+        *task = Some(tauri::async_runtime::spawn(async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_secs(1));
+            interval.tick().await;
+            loop {
+                interval.tick().await;
+                if !IS_RECORDING.load(Ordering::SeqCst) {
+                    break;
+                }
+                let _ = Tray::<tauri::Wry, AppHandle<tauri::Wry>>::refresh_menu_bar_title(&app);
+            }
+        }));
     }
 
     pub fn set_recording_title(&self, title: Option<String>) -> Result<()> {

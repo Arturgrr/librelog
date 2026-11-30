@@ -8,6 +8,7 @@ import { commands as trayCommands, type TrayLabels } from "@anlg/plugin-tray";
 const app = "{app}";
 const version = "{version}";
 const error = "{error}";
+const time = "{time}";
 
 export function NativeLabelsSync() {
   const { t } = useLingui();
@@ -17,10 +18,13 @@ export function NativeLabelsSync() {
       openApp: t`Open ${app}`,
       startMeeting: t`Start a new meeting`,
       pasteLastDictation: t`Paste last dictation`,
+      pasteADictation: t`Paste a Dictation…`,
       captureArea: t`Capture Area`,
       recordScreen: t`Record Screen`,
+      addToDictionary: t`Add to Dictionary…`,
       pauseShortcuts: t`Pause Shortcuts`,
       resumeShortcuts: t`Resume Shortcuts`,
+      recordingTooltip: t`Recording ${time}`,
       settings: t`Settings`,
       checkForUpdates: t`Check for Updates`,
       downloadingUpdate: t`Downloading...`,

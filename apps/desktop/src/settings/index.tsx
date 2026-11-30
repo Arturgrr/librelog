@@ -23,6 +23,7 @@ import { SettingsHydrationBoundary } from "~/settings/hydration-boundary";
 import { revealSetting, useSettingTarget } from "~/settings/links";
 import { SettingsNoteTypes } from "~/settings/note-types";
 import { SettingsPrivacy } from "~/settings/privacy";
+import { SettingsReleaseNotes } from "~/settings/release-notes";
 import { SettingsInsights } from "~/settings/stats";
 import { StandardContentWrapper } from "~/shared/main";
 import { type Tab } from "~/store/zustand/tabs";
@@ -117,6 +118,8 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
         return <SttModelPicker variant="page" />;
       case "intelligence":
         return <LlmModelPicker variant="page" />;
+      case "release-notes":
+        return <SettingsReleaseNotes />;
       case "todo":
         return <SettingsTodo />;
       default:

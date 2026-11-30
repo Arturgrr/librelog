@@ -45,6 +45,9 @@ pub struct WebhookDelivery {
 pub struct MarkdownExportFile {
     pub path: String,
     pub sha256: String,
+    /// Set when the export wrote its notes to a separate file beside `path`.
+    #[serde(default)]
+    pub notes_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -56,6 +59,9 @@ pub struct MarkdownExportOptions {
     pub include_action_items: bool,
     pub filename: String,
     pub include_id_suffix: bool,
+    /// Writes the memo, summary and action items to `<name>.notes.md` beside
+    /// the transcript instead of into the same file.
+    pub separate_notes_file: bool,
 }
 
 impl Default for MarkdownExportOptions {
@@ -67,6 +73,7 @@ impl Default for MarkdownExportOptions {
             include_action_items: true,
             filename: String::new(),
             include_id_suffix: true,
+            separate_notes_file: false,
         }
     }
 }

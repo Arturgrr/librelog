@@ -8,12 +8,28 @@ use serde::Deserialize;
 /// screen-sharing dialog.
 pub const CANCELLED: &str = "cancelled";
 
+/// What the selector before a recording of an area or a window chose.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Selected {
+    Cancelled,
+    /// What `start` takes as its `region`.
+    Region(serde_json::Value),
+    /// The native layer picks in `start` instead.
+    InStart,
+}
+
 /// `anlg_annotate_macos`'s calls, or the Linux layer's. `start`, `stop`, `cancel`, `extract_frames` and
 /// `probe_screen_recording` block and must run on a worker thread.
 pub trait Native: Send + Sync + 'static {
     fn probe_screen_recording(&self) -> Result<String, AnnotateError>;
     fn request_screen_recording(&self) -> Result<bool, AnnotateError>;
     fn open_screen_recording_settings(&self) -> Result<(), AnnotateError>;
+    /// Shows the selector for `{"target": "area" | "window", "labels"}` and
+    /// blocks until it is answered or `cancel` takes it down. The Linux
+    /// layer picks in `start`.
+    fn select(&self, _request: &str) -> Result<Selected, AnnotateError> {
+        Ok(Selected::InStart)
+    }
     fn start(&self, request: &str) -> Result<String, AnnotateError>;
     fn stop(&self) -> Result<String, AnnotateError>;
     fn cancel(&self) -> Result<(), AnnotateError>;
@@ -56,6 +72,11 @@ impl Native for System {
         anlg_annotate_macos::open_screen_recording_settings()
     }
 
+    fn select(&self, request: &str) -> Result<Selected, AnnotateError> {
+        let reply = anlg_annotate_macos::select(request)?;
+        Ok(selected(&reply))
+    }
+
     fn start(&self, request: &str) -> Result<String, AnnotateError> {
         anlg_annotate_macos::start(request)
     }
@@ -90,6 +111,16 @@ impl Native for System {
 
     fn extract_frames(&self, request: &str) -> Result<String, AnnotateError> {
         anlg_annotate_macos::extract_frames(request)
+    }
+}
+
+/// `select`'s reply: `{"status": "selected", "region"}` or anything else for
+/// a cancelled selector.
+pub fn selected(reply: &str) -> Selected {
+    let reply: serde_json::Value = serde_json::from_str(reply).unwrap_or_default();
+    match (reply["status"].as_str(), &reply["region"]) {
+        (Some("selected"), region) if region.is_object() => Selected::Region(region.clone()),
+        _ => Selected::Cancelled,
     }
 }
 

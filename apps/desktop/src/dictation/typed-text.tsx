@@ -9,7 +9,7 @@ import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { copyDictation } from "./clipboard";
-import { normalizeHudPosition } from "./hud-position";
+import { normalizeHudBottomGap, normalizeHudPosition } from "./hud-position";
 import { rankDictationKeywords } from "./learning";
 import { waitForDictationCleanup } from "./lifecycle";
 import { waitForPasteLastCleanup } from "./paste-last";
@@ -86,6 +86,8 @@ function TypedTextRequests() {
     exclusions: useConfigValue("dictation_context_exclusions"),
     outputMode: useConfigValue("dictation_output_mode"),
     hudPosition: useConfigValue("dictation_hud_position"),
+    hudFollowPointer: useConfigValue("dictation_hud_follow_pointer"),
+    hudBottomGap: useConfigValue("dictation_hud_bottom_gap"),
     model: useDictationCleanupModel(),
     preferences: useCleanupPreferences(),
     spoken: useSpokenRules(),
@@ -126,6 +128,8 @@ function TypedTextRequests() {
         const shown = await dictation.hud({
           type: "started",
           position: normalizeHudPosition(choices.hudPosition, platform()),
+          followPointer: choices.hudFollowPointer,
+          bottomGap: normalizeHudBottomGap(choices.hudBottomGap),
         });
         hudShown = shown.status === "ok";
         if (hudShown) await dictation.hud({ type: "processing" });

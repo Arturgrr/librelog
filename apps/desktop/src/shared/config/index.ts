@@ -27,7 +27,8 @@ type JsonParsedKeys =
   | "personalization_dictionary_terms"
   | "ignored_platforms"
   | "included_platforms"
-  | "dictation_send_after_paste_apps";
+  | "dictation_send_after_paste_apps"
+  | "auto_record_meeting_apps";
 
 type ConfigValueType<K extends SettingKey> = K extends JsonParsedKeys
   ? string[]
@@ -49,6 +50,7 @@ const JSON_PARSED_KEYS = new Set<SettingKey>([
   "ignored_platforms",
   "included_platforms",
   "dictation_send_after_paste_apps",
+  "auto_record_meeting_apps",
 ]);
 
 export function useDictionaryEntries(): VocabularyEntry[] {

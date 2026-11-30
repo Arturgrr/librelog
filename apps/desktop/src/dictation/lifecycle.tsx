@@ -29,7 +29,11 @@ import {
   recordingEnvironmentConfig,
 } from "./environment";
 import { recordDictation } from "./history/store";
-import { normalizeHudPosition } from "./hud-position";
+import {
+  hudPositionBesideAnnotate,
+  normalizeHudBottomGap,
+  normalizeHudPosition,
+} from "./hud-position";
 import {
   rankDictationKeywords,
   readDictationField,
@@ -70,13 +74,15 @@ import {
   useDictationCleanupModel,
   useLanguageModel,
 } from "~/ai/hooks/useLLMConnection";
+import { useAnnotateStatus } from "~/annotate/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSettingsReady } from "~/settings/queries";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import { useListener } from "~/stt/contexts";
+import { dictionaryKeywordBoost, heardDictionaryTerms } from "~/stt/keywords";
 import { holdLocalModelUntilReleased } from "~/stt/local-model-hold";
-import { useRunBatch } from "~/stt/useRunBatch";
+import { getBatchProvider, useRunBatch } from "~/stt/useRunBatch";
 import { useSTTConnection } from "~/stt/useSTTConnection";
 export { useDictationStatus } from "./state";
 
@@ -108,6 +114,7 @@ export function DictationLifecycle() {
   if (!settingsReady || !enabled) return null;
   return (
     <TranscriptRetention>
+      <MicrophoneOptions />
       <WarmMicrophone />
       <ActiveDictation />
     </TranscriptRetention>
@@ -188,6 +195,57 @@ function OpenMicrophone({
   return null;
 }
 
+// Applies the microphone options one change at a time, in order.
+let microphoneOptions: Promise<unknown> = Promise.resolve();
+
+function setMicrophoneOptions(
+  keepOpenSeconds: number,
+  voiceIsolation: boolean,
+) {
+  microphoneOptions = microphoneOptions
+    .then(async () =>
+      unwrap(
+        await dictation.setMicrophoneOptions(keepOpenSeconds, voiceIsolation),
+      ),
+    )
+    .catch((error: unknown) => {
+      console.warn("[dictation] the microphone options did not apply", error);
+    });
+}
+
+/**
+ * How long the microphone stays open after a dictation, and whether it
+ * records through voice processing (macOS only).
+ */
+function MicrophoneOptions() {
+  const keepOpen = useConfigValue("dictation_keep_microphone_open_seconds");
+  const voiceIsolation =
+    useConfigValue("dictation_voice_isolation") && platform() === "macos";
+  // Dictation turned off: nothing keeps the microphone open. Only then, so
+  // a change of options reopens the microphone once, not twice.
+  useMountEffect(() => () => setMicrophoneOptions(0, false));
+  return (
+    <ApplyMicrophoneOptions
+      key={`${keepOpen}:${voiceIsolation}`}
+      keepOpenSeconds={Math.max(0, Math.round(keepOpen))}
+      voiceIsolation={voiceIsolation}
+    />
+  );
+}
+
+function ApplyMicrophoneOptions({
+  keepOpenSeconds,
+  voiceIsolation,
+}: {
+  keepOpenSeconds: number;
+  voiceIsolation: boolean;
+}) {
+  useMountEffect(() => {
+    setMicrophoneOptions(keepOpenSeconds, voiceIsolation);
+  });
+  return null;
+}
+
 /** What the registered shortcuts drive; it outlives their registration. */
 type Dictation = {
   /** `raw` for a dictation the Dictate without processing shortcut started. */
@@ -261,7 +319,11 @@ function ActiveDictation() {
   const microphone = useConfigValue("microphone_device");
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
   const livePreview = useConfigValue("dictation_live_preview");
+  const fasterLiveText = useConfigValue("dictation_faster_live_text");
   const dictionary = useConfigValue("personalization_dictionary_terms");
+  const dictionaryStrength = useConfigValue(
+    "personalization_dictionary_strength",
+  );
   const replacements = useConfigValue(
     "personalization_dictionary_replacements",
   );
@@ -294,6 +356,8 @@ function ActiveDictation() {
   const soundSet = useConfigValue("dictation_sound_set");
   const soundVolume = useConfigValue("dictation_sound_volume");
   const hudPosition = useConfigValue("dictation_hud_position");
+  const hudFollowPointer = useConfigValue("dictation_hud_follow_pointer");
+  const hudBottomGap = useConfigValue("dictation_hud_bottom_gap");
   const outputMode = useConfigValue("dictation_output_mode");
   const returnToApp = useConfigValue("dictation_return_to_app");
   const audio = {
@@ -311,9 +375,11 @@ function ActiveDictation() {
     microphone,
     avoidBluetooth,
     livePreview,
+    fasterLiveText,
     languages,
     preset,
     dictionary,
+    dictionaryStrength,
     replacements,
     vocabulary,
     learning,
@@ -333,6 +399,8 @@ function ActiveDictation() {
     soundSet,
     soundVolume,
     hudPosition,
+    hudFollowPointer,
+    hudBottomGap,
     audio,
     meetingActive,
     conn,
@@ -346,9 +414,11 @@ function ActiveDictation() {
     microphone,
     avoidBluetooth,
     livePreview,
+    fasterLiveText,
     languages,
     preset,
     dictionary,
+    dictionaryStrength,
     replacements,
     vocabulary,
     learning,
@@ -368,6 +438,8 @@ function ActiveDictation() {
     soundSet,
     soundVolume,
     hudPosition,
+    hudFollowPointer,
+    hudBottomGap,
     audio,
     meetingActive,
     conn,
@@ -382,10 +454,19 @@ function ActiveDictation() {
     // The last dictation's wait to see how it was corrected; a newer one,
     // which may land in the same field, replaces it.
     let correction = new AbortController();
-    const keywords = (screen?: string[]) => {
-      const { dictionary, replacements, learning, weights } = current.current;
+    // Speech-to-text hears the Dictionary at its strength; text rules read it all.
+    const keywords = (screen?: string[], heard = false) => {
+      const {
+        dictionary,
+        dictionaryStrength,
+        replacements,
+        learning,
+        weights,
+      } = current.current;
       return rankDictationKeywords({
-        dictionary: dictionary || [],
+        dictionary: heard
+          ? heardDictionaryTerms(dictionary || [], dictionaryStrength)
+          : dictionary || [],
         replacements: replacements || [],
         weights: (learning && weights) || null,
         screen,
@@ -436,7 +517,8 @@ function ActiveDictation() {
     let hudShown = false;
     // When the last stop sound played; null while one is still to play.
     let stoppedAt: number | null = null;
-    // Keeps the local model loaded while a dictation records.
+    // Keeps the local model loaded while a dictation records; its job lets
+    // it go once transcribed, so the model can't be deleted meanwhile.
     let releaseModel = () => {};
     // Dictations whose words were an instruction to edit a selection that
     // could not be carried out: they are not text to type or paste.
@@ -576,10 +658,13 @@ function ActiveDictation() {
           microphone,
           avoidBluetooth,
           livePreview,
+          fasterLiveText,
           conn,
           languages,
           audio,
           hudPosition,
+          hudFollowPointer,
+          hudBottomGap,
         } = current.current;
         useDictationStatus.setState({ error: null });
         const meeting = meetingRecording().catch(() => true);
@@ -615,7 +700,7 @@ function ActiveDictation() {
         // second one would cut off the meeting's transcript, or contend with
         // an earlier dictation still finishing or transcribing there. This
         // dictation is then transcribed when its turn comes.
-        const preview =
+        const listen =
           conn &&
           !speech &&
           !(
@@ -623,21 +708,39 @@ function ActiveDictation() {
             (status.pending > 0 || (await meeting))
           )
             ? {
-                provider: conn.provider,
                 baseUrl: conn.baseUrl,
-                apiKey: conn.apiKey,
                 params: {
                   model: conn.model,
                   channels: 1,
                   sample_rate: 16000,
                   languages: languages || [],
-                  keywords: await keywords(),
+                  keywords: await keywords(undefined, true),
+                  keyword_boost: dictionaryKeywordBoost(
+                    current.current.dictionaryStrength,
+                  ),
                   num_speakers: 1,
                   min_speakers: null,
                   max_speakers: null,
                   custom_query: null,
                 },
+              }
+            : null;
+        // An on-device model without live text transcribes a long dictation
+        // a piece at a time while it records, so the stop waits for less.
+        const pieces =
+          conn &&
+          listen &&
+          getBatchProvider(conn.provider, conn.model) === "whispercpp"
+            ? listen
+            : null;
+        const preview =
+          conn && listen && !pieces
+            ? {
+                ...listen,
+                provider: conn.provider,
+                apiKey: conn.apiKey,
                 stopPhrase,
+                faster: fasterLiveText,
               }
             : null;
         // Muting or pausing would silence the call a meeting records.
@@ -662,7 +765,12 @@ function ActiveDictation() {
         // when it can't show, the dictation goes on without it.
         const shown = await sendHud({
           type: "started",
-          position: normalizeHudPosition(hudPosition, platform()),
+          position: hudPositionBesideAnnotate(
+            normalizeHudPosition(hudPosition, platform()),
+            useAnnotateStatus.getState().phase !== "idle",
+          ),
+          followPointer: hudFollowPointer,
+          bottomGap: normalizeHudBottomGap(hudBottomGap),
         });
         if (shown.status === "ok") hudShown = true;
         else console.error("Dictation indicator could not show:", shown.error);
@@ -670,13 +778,14 @@ function ActiveDictation() {
         // Loads while it records, so the stop transcribes at once. Taken once
         // nothing but the microphone can still fail the start.
         releaseModel();
-        releaseModel = holdLocalModelUntilReleased(speech ?? conn);
+        const heldModel = holdLocalModelUntilReleased(speech ?? conn);
+        releaseModel = heldModel;
         const capture = {
           stopped: false,
           returning,
           cancelled: false,
           preview: conn &&
-            preview && {
+            (preview || pieces) && {
               provider: conn.provider,
               model: conn.model,
               language: (languages || []).join(",") || null,
@@ -746,6 +855,7 @@ function ActiveDictation() {
                   ? null
                   : { startMs: cueStarts, endMs: cueStarts + START_CUE_MS },
               ),
+              pieces,
             ),
           );
         } catch (error) {
@@ -766,13 +876,14 @@ function ActiveDictation() {
           screenTerms,
           ending,
           output,
+          releaseModel: heldModel,
         };
       },
       stop: async () => {
         const capture = live;
         if (capture?.returning) capture.returning.end = frontForReturn();
-        // Its transcription starts now, with the model loaded.
-        releaseModel();
+        // Its job holds the model now, until transcribed.
+        releaseModel = () => {};
         live = null;
         // The stop cue plays once the recording has ended and any audio it
         // quieted is back.
@@ -832,7 +943,7 @@ function ActiveDictation() {
             deferAudioFinalization: true,
             notifyOnCompletion: false,
             numSpeakers: 1,
-            keywords: await keywords(await context.screenTerms),
+            keywords: await keywords(await context.screenTerms, true),
             languages: current.current.preset
               ? [current.current.preset.language]
               : undefined,
@@ -931,6 +1042,7 @@ function ActiveDictation() {
         unwrap(await dictation.discardRecording(path));
       },
       onJobFinished: async (job) => {
+        job.context.releaseModel();
         const { print } = job.context;
         print?.settle(printResult(job));
         if (job.cancelled) {

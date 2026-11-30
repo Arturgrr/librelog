@@ -156,10 +156,13 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
             #[cfg(not(feature = "gguf"))]
             _ => return Ok(None),
         };
-        let (id, update) = {
+        let added = {
             let state = self.manager.state::<crate::SharedState>();
             let mut guard = state.lock().await;
             guard.holds.add(held, hold, std::time::Instant::now())
+        };
+        let Some((id, update)) = added else {
+            return Ok(None);
         };
         apply_hold(update);
         Ok(Some(id))
@@ -602,6 +605,37 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
     pub async fn delete_model(&self, model: &LocalModel) -> Result<(), crate::Error> {
         Self::ensure_stt_model(model)?;
 
+        #[cfg(feature = "gguf")]
+        let loaded = internal_health()
+            .await
+            .is_some_and(|info| info.model.as_ref() == Some(model));
+        #[cfg(not(feature = "gguf"))]
+        let loaded = false;
+        let held = match model {
+            LocalModel::Soniqo(model) => Some(crate::hold::Held::Soniqo(*model)),
+            _ if loaded => Some(crate::hold::Held::Internal),
+            _ => None,
+        };
+        if let Some(held) = held {
+            let state = self.manager.state::<crate::SharedState>();
+            let mut guard = state.lock().await;
+            if !guard.holds.start_delete(held, std::time::Instant::now()) {
+                return Err(crate::Error::ModelInUse);
+            }
+        }
+        let deleted = self.delete_unheld_model(model, loaded).await;
+        if let Some(held) = held {
+            let state = self.manager.state::<crate::SharedState>();
+            state.lock().await.holds.end_delete(held);
+        }
+        deleted
+    }
+
+    async fn delete_unheld_model(
+        &self,
+        model: &LocalModel,
+        #[cfg_attr(not(feature = "gguf"), allow(unused_variables))] loaded: bool,
+    ) -> Result<(), crate::Error> {
         if let LocalModel::Soniqo(model) = model {
             self.download_pollers()
                 .await
@@ -627,10 +661,7 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
         // A loaded model file is memory-mapped, and Windows can't delete it
         // while it is.
         #[cfg(feature = "gguf")]
-        if internal_health()
-            .await
-            .is_some_and(|info| info.model.as_ref() == Some(model))
-        {
+        if loaded {
             self.stop_server(Some(ServerType::Internal)).await?;
         }
 

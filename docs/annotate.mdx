@@ -3,7 +3,7 @@ title: "Annotate your screen"
 description: "Record your screen while you draw on it and talk, then paste the result into a coding agent."
 ---
 
-Annotate records the display under the pointer while you draw on it in red and talk. When you finish, Librelog turns the recording into numbered key frames with your marks, a contact sheet that shows them side by side, and a summary of what you said at each frame. Paste that into a coding agent such as Claude Code to show it what you mean instead of describing it.
+Annotate records the display under the pointer, or just an area or a window of it, while you draw on it in red and talk. When you finish, Librelog turns the recording into numbered key frames with your marks, a contact sheet that shows them side by side, and a summary of what you said at each frame. Paste that into a coding agent such as Claude Code to show it what you mean instead of describing it.
 
 Annotate is experimental. It is available in the macOS and Linux apps downloaded from the website, not in the App Store version or on Windows. Linux works differently in places: see [On Linux](#on-linux).
 
@@ -16,9 +16,23 @@ Annotate is experimental. It is available in the macOS and Linux apps downloaded
 
 Keep Librelog running to use the shortcuts in other apps.
 
+## Record an area or a window
+
+By default Annotate records the whole display under the pointer. To record less, choose **An area** or **A window** under **Record** in **Settings → Annotate**. Annotate is then the only thing it shows of your screen, which keeps the rest of it private and the key frames small.
+
+When you press the Annotate shortcut, the screen dims and you choose what to record, as with [Capture](/capture):
+
+- **Drag** to record an area.
+- **Click** a window to record it. Annotate records the place the window has when you start: if you move the window, the recording stays where it was.
+- **Space** switches between an area and a window, **Return** records the whole screen, and **Escape** or the Annotate shortcut pressed again starts nothing.
+
+The recording starts once you choose. A ring shows what is recorded, and you can draw only inside it: outside it, the pointer always reaches your apps. The video, the key frames and the contact sheet show only that part, with your marks where you drew them. When you record a window, the summary names its app and title.
+
+On Linux, an area is drawn on a still picture of your screen first, then your desktop asks which screen to share; **A window** opens your desktop's own dialog to pick the window, and that recording has no ink, since Linux doesn't tell Librelog where the window is.
+
 ## Record an annotation
 
-1. Press the Annotate shortcut. Librelog starts recording the display under the pointer, and a small capsule shows the elapsed time.
+1. Press the Annotate shortcut. Librelog starts recording the display under the pointer (or, after you choose it, the area or window), and a small capsule shows the elapsed time.
 2. Talk about what you see. Your narration is recorded with the screen.
 3. To draw, hold the shortcut: the pointer draws in red wherever it moves, with no click needed. Let go to stop drawing. Holding the shortcut never stops the recording.
 4. Press the shortcut again to finish.
@@ -46,6 +60,14 @@ To hand it to an agent, focus the agent's input and press the paste last annotat
 The summary lists each numbered key frame with what you marked and what you said then. If no speech was heard, the annotation is written without a transcript. If transcription failed, it is written without one too, and Librelog tells you.
 
 Agents can also read annotations themselves through the [MCP server](/reference/mcp#list_annotations): `get_annotation` returns the newest one, with its summary, transcript and contact sheet.
+
+## Dictate while you annotate
+
+[Dictation](/dictation) works while you annotate. Hold or press your dictation shortcut as usual: the text goes into the app you are annotating, never into Annotate's red layer or capsule, and the recording goes on.
+
+- **Your words go to both.** Dictation and the annotation each record the microphone, so what you dictate is also in the annotation's narration and its summary. Annotate doesn't pause.
+- **Escape cancels the dictation first.** While a dictation records, Escape cancels it and leaves drawing on; press Escape again to stop drawing.
+- **The dictation indicator moves to the bottom.** If it shows at the top of the screen (or out of the notch), it shows at the bottom while an annotation records or is being prepared, clear of Annotate's capsule. On a Mac it is never in the recording.
 
 ## Annotate during a meeting
 
@@ -84,7 +106,7 @@ What works as on a Mac: the shortcuts, recording with your narration, drawing in
 
 What is different:
 
-- **Your desktop picks the screen.** When you start, your desktop's screen-sharing dialog asks which screen to record. Librelog asks it to remember your choice, so later annotations start at once; some desktops ask every time. To pick another screen, choose **Ask which screen to record again** in **Settings → Annotate**. Annotate records one whole screen, never a window or an area. While it records, your desktop shows that the screen is being shared, and stopping the sharing there finishes the annotation.
+- **Your desktop picks the screen.** When you start, your desktop's screen-sharing dialog asks which screen to record. Librelog asks it to remember your choice, so later annotations start at once; some desktops ask every time. To pick another screen, choose **Ask which screen to record again** in **Settings → Annotate**. Annotate records one screen, or an area or a window of it (see [Record an area or a window](#record-an-area-or-a-window)). While it records, your desktop shows that the screen is being shared, and stopping the sharing there finishes the annotation.
 - **The capsule and your marks are in the video.** Nothing of Librelog's can be left out of a recording on Linux. The capsule sits at the top centre of the recorded screen, and `recording.mp4` shows your red marks as you drew them. The key frames don't: Librelog takes each one from just before the ink appeared (or just after it faded) and draws your marks on it, as on a Mac. Only when ink showed from the very start to the very end of a recording do the marks land on the recorded ink.
 - **Stopping drawing.** A right click on the red layer, the capsule's pen, letting go of the held shortcut, or Control + Alt + period turn drawing off. Escape doesn't: the red layer never takes the keyboard, so your typing stays in the app you annotate. The capsule stays clickable while you draw. With the pen, drawing turns off 30 seconds after your last stroke.
 - **Holding the shortcut to draw depends on your desktop.** On Wayland, Librelog only learns that you let go of the shortcut if your desktop says so. Until it has, so that drawing never holds on to the pointer, it stops 8 seconds after you pressed the shortcut, and when you click while it draws; hold the shortcut again to go on, or use the pen for longer marks. Once your desktop has reported a release, as GNOME and KDE Plasma do, drawing lasts as long as you hold the shortcut.
@@ -97,10 +119,10 @@ What is different:
 What is not available:
 
 - **Without XWayland.** Ink and the capsule need Librelog's windows to stay over the screen, which GNOME only allows through XWayland, the default. If you start Librelog with `LIBRELOG_WAYLAND=1`, annotations record without ink or capsule. Use the shortcut to finish.
-- **More than one screen at once**, and recording a window or an area.
+- **More than one screen at once**, and drawing on a window you record.
 
 Annotate needs what Capture needs on Linux: GStreamer with its PipeWire plugin and an encoder, and a decoder for the same format to read the recording back (on Fedora, `gstreamer1-plugin-openh264` has both for MP4). See [Capture on Linux](/capture#on-linux).
 
 ## Privacy
 
-A recording holds everything shown on the display under the pointer (on Linux, the screen you share), what your microphone hears, your red marks, and the name and title of the app in front when it started (not on Linux). It stays on this computer. Your narration is sent to your transcription provider, or stays on the computer with a local one. Nothing else leaves the computer until you paste the annotation somewhere: then it goes to that app and its AI provider.
+A recording holds everything shown on the display under the pointer (on Linux, the screen you share), or on the area or window you chose, what your microphone hears, your red marks, and the name and title of the app in front when it started (not on Linux). It stays on this computer. Your narration is sent to your transcription provider, or stays on the computer with a local one. Nothing else leaves the computer until you paste the annotation somewhere: then it goes to that app and its AI provider.

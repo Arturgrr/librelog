@@ -1,26 +1,16 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 
-import { cn } from "@anlg/utils";
-
 import { summarizeActivity } from "./activity";
 import { DateRangeFilter } from "./date-range";
 import { DictationSection } from "./dictation-section";
 import { ConversationPatterns } from "./insights";
 import { useActivity } from "./queries";
 import { StatCard } from "./stat-card";
-import { Tracker } from "./tremor/tracker";
+import { YearCalendar } from "./year-calendar";
 
 import { SettingsPageTitle } from "~/settings/page-title";
 import { useNow, useTimezone, useWeekStartsOn } from "~/shared/hooks/useNow";
-
-const ACTIVITY_COLORS = [
-  "bg-muted",
-  "bg-foreground/20",
-  "bg-foreground/40",
-  "bg-foreground/60",
-  "bg-foreground/80",
-];
 
 export function SettingsInsights() {
   const { t, i18n } = useLingui();
@@ -37,19 +27,6 @@ export function SettingsInsights() {
     range,
   );
   const number = new Intl.NumberFormat(i18n.locale);
-  const dateFormat = new Intl.DateTimeFormat(i18n.locale, {
-    dateStyle: "long",
-    timeZone: timezone,
-  });
-  const monthFormat = new Intl.DateTimeFormat(i18n.locale, {
-    month: "short",
-    timeZone: timezone,
-  });
-  const weekdayFormat = new Intl.DateTimeFormat(i18n.locale, {
-    weekday: "short",
-    timeZone: timezone,
-  });
-  const columns = stats.days.filter((_, index) => index % 7 === 0);
   const metrics = [
     { label: t`Conversations`, value: number.format(stats.conversations) },
     {
@@ -106,75 +83,13 @@ export function SettingsInsights() {
                 <Trans>Weekly streak: {stats.streak}</Trans>
               </span>
             </div>
-            <div
-              className="overflow-x-auto pb-1"
-              tabIndex={0}
-              role="region"
-              aria-label={t`Daily conversations`}
-            >
-              <div className="min-w-[620px]">
-                <div
-                  className="text-muted-foreground mb-2 ml-10 grid auto-cols-fr grid-flow-col gap-[3px] text-[10px]"
-                  aria-hidden="true"
-                >
-                  {columns.map((day, index) => (
-                    <span
-                      key={day.key}
-                      className="overflow-visible whitespace-nowrap"
-                    >
-                      {index === 0 ||
-                      day.date.getMonth() !== columns[index - 1].date.getMonth()
-                        ? monthFormat.format(day.date)
-                        : ""}
-                    </span>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <div
-                    className="text-muted-foreground grid w-8 shrink-0 grid-rows-7 gap-[3px] text-[9px]"
-                    aria-hidden="true"
-                  >
-                    {stats.days.slice(0, 7).map((day, index) => (
-                      <span key={day.key} className="flex items-center">
-                        {index % 2 === 1 ? weekdayFormat.format(day.date) : ""}
-                      </span>
-                    ))}
-                  </div>
-                  <Tracker
-                    className="flex-1"
-                    aria-label={t`Daily conversations`}
-                    data={stats.days.map((day) => {
-                      const date = dateFormat.format(day.date);
-                      const count = day.count;
-                      return {
-                        key: day.key,
-                        color: ACTIVITY_COLORS[Math.min(count, 4)],
-                        tooltip: t`${date}. Conversations: ${count}`,
-                      };
-                    })}
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 text-xs">
-              <span>
-                <Trans>Every conversation adds to your story.</Trans>
-              </span>
-              <div className="flex items-center gap-1.5" aria-hidden="true">
-                <span>
-                  <Trans>Less</Trans>
-                </span>
-                {ACTIVITY_COLORS.map((color) => (
-                  <span
-                    key={color}
-                    className={cn(["size-2.5 rounded-xs", color])}
-                  />
-                ))}
-                <span>
-                  <Trans>More</Trans>
-                </span>
-              </div>
-            </div>
+            <YearCalendar
+              days={stats.days}
+              label={t`Daily conversations`}
+              level={(count) => Math.min(count, 4)}
+              tooltip={(date, count) => t`${date}. Conversations: ${count}`}
+              caption={<Trans>Every conversation adds to your story.</Trans>}
+            />
           </section>
 
           <p className="text-muted-foreground text-xs">

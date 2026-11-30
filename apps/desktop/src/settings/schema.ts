@@ -26,6 +26,11 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "live_preview"],
     default: false as boolean,
   },
+  dictation_faster_live_text: {
+    type: "boolean",
+    path: ["dictation", "faster_live_text"],
+    default: false as boolean,
+  },
   dictation_enabled: {
     type: "boolean",
     path: ["dictation", "enabled"],
@@ -48,6 +53,20 @@ export const SETTING_DEFINITIONS = {
   dictation_warm_microphone: {
     type: "boolean",
     path: ["dictation", "warm_microphone"],
+    default: false as boolean,
+  },
+  // Seconds the microphone stays open after each dictation so the next one
+  // starts at once; 0 closes it as the dictation ends.
+  dictation_keep_microphone_open_seconds: {
+    type: "number",
+    path: ["dictation", "keep_microphone_open_seconds"],
+    default: 0 as number,
+  },
+  // macOS: records dictation through Apple's voice processing, which offers
+  // Voice Isolation in Control Center's Mic Mode.
+  dictation_voice_isolation: {
+    type: "boolean",
+    path: ["dictation", "voice_isolation"],
     default: false as boolean,
   },
   // On by default, as meetings always do: a Bluetooth headset's microphone
@@ -235,6 +254,18 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "hud_position"],
     default: "top" as string,
   },
+  // Off by default: the HUD stays at its position's edge.
+  dictation_hud_follow_pointer: {
+    type: "boolean",
+    path: ["dictation", "hud_follow_pointer"],
+    default: false as boolean,
+  },
+  // Points between the HUD and the Dock or taskbar at the bottom position.
+  dictation_hud_bottom_gap: {
+    type: "number",
+    path: ["dictation", "hud_bottom_gap"],
+    default: 24 as number,
+  },
   dictation_history_retention: {
     type: "string",
     path: ["dictation", "history_retention"],
@@ -294,6 +325,20 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "style"],
     default: "literal" as string,
+  },
+  // Words a minute Insights assumes you type, for dictation's time saved; see
+  // `typingSpeed`.
+  dictation_typing_wpm: {
+    type: "number",
+    path: ["dictation", "typing_wpm"],
+    default: 40 as number,
+  },
+  // Rewrites plain dictation in plain, neutral wording with a model on this
+  // computer, in place of cleanup.
+  dictation_neutral_voice: {
+    type: "boolean",
+    path: ["dictation", "neutral_voice"],
+    default: false as boolean,
   },
   // A dictation over selected text is an instruction to edit it.
   dictation_voice_edit: {
@@ -408,6 +453,13 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["annotate", "pen_shortcut"],
     default: "Shift+KeyC" as string,
+  },
+  // "screen" | "area" | "window": what an annotation records; an area or a
+  // window is picked on screen first.
+  annotate_target: {
+    type: "string",
+    path: ["annotate", "target"],
+    default: "screen" as string,
   },
   // "week" | "month" | "forever"; see `anlg_annotate_core::retention::Preset`.
   annotate_retention: {
@@ -568,6 +620,13 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["general", "auto_stop_meetings"],
     default: true as boolean,
+  },
+  // JSON string[] of AUTO_RECORD_APPS keys whose calls start recording
+  // without the meeting prompt.
+  auto_record_meeting_apps: {
+    type: "string",
+    path: ["general", "auto_record_meeting_apps"],
+    default: "[]" as string,
   },
   // Replaces `floating_bar_enabled`, which defaulted to on and was saved by the
   // whole settings form whether or not anyone chose it. The new key starts
@@ -796,6 +855,13 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["personalization", "dictionary_replacements"],
     default: "[]" as string,
+  },
+  // How strongly speech-to-text leans on Dictionary terms: "off", "light",
+  // "normal" (each model's own weight, as before) or "strong".
+  personalization_dictionary_strength: {
+    type: "string",
+    path: ["personalization", "dictionary_strength"],
+    default: "normal" as string,
   },
   custom_summary_instructions: {
     type: "string",

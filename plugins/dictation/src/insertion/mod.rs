@@ -16,7 +16,11 @@ pub mod field;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
-pub use linux::{focused_field, set_data_dir, x11_activate, x11_active_window, x11_session};
+pub use linux::{
+    copy_file, focused_field, set_data_dir, x11_activate, x11_active_window, x11_session,
+};
+#[cfg(any(test, target_os = "windows"))]
+mod terminal;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
@@ -52,6 +56,17 @@ pub async fn check() -> Result<(), String> {
 /// Inserts `text` where the focus is when its turn comes.
 pub async fn insert(text: String) -> Result<(), String> {
     insert_in(&LANE, &Native, text).await
+}
+
+/// Inserts `text` into `return_to`'s app, brought back to the front first if another took it.
+pub async fn insert_into(text: String, return_to: ReturnTarget) -> Result<(), String> {
+    let turn = Turn {
+        send: None,
+        return_to: Some(&return_to),
+    };
+    prepared_insert_in(&LANE, &Native, turn, std::future::ready(Ok(text)))
+        .await
+        .map(drop)
 }
 
 /// How long after a dictation lands Return waits, so an app that reads a paste a moment later

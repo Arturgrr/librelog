@@ -11,6 +11,7 @@ const NOTE_WINDOW_HEIGHT: f64 = 820.0;
 const CAPTURE_EDITOR_SIZE: (f64, f64) = (1100.0, 760.0);
 const CAPTURE_EDITOR_MIN_SIZE: (f64, f64) = (640.0, 480.0);
 const CAPTURE_EDITOR_PREFIX: &str = "capture-editor-";
+const DICTATION_PICKER_SIZE: (f64, f64) = (560.0, 420.0);
 const NOTE_WINDOW_POSITION_TOLERANCE: f64 = 1.0;
 const WINDOW_TITLEBAR_HEIGHT: f64 = 64.0;
 const MIN_VISIBLE_TITLEBAR_WIDTH: f64 = 128.0;
@@ -61,6 +62,9 @@ pub enum AppWindow {
     /// The screenshot editor for the capture with this id.
     #[serde(rename = "captureEditor")]
     CaptureEditor(String),
+    /// The picker that pastes a dictation chosen from the history.
+    #[serde(rename = "dictationPicker")]
+    DictationPicker,
 }
 
 impl std::fmt::Display for AppWindow {
@@ -70,6 +74,7 @@ impl std::fmt::Display for AppWindow {
             Self::Composer => write!(f, "composer"),
             Self::Note(id) => write!(f, "note-{id}"),
             Self::CaptureEditor(id) => write!(f, "{CAPTURE_EDITOR_PREFIX}{id}"),
+            Self::DictationPicker => write!(f, "dictation-picker"),
         }
     }
 }
@@ -81,6 +86,7 @@ impl std::str::FromStr for AppWindow {
         match s {
             "main" => return Ok(Self::Main),
             "composer" => return Ok(Self::Composer),
+            "dictation-picker" => return Ok(Self::DictationPicker),
             _ => {}
         }
 
@@ -255,6 +261,7 @@ impl WindowImpl for AppWindow {
             Self::Composer => "Composer".into(),
             Self::Note(_) => "Note".into(),
             Self::CaptureEditor(_) => "Edit capture".into(),
+            Self::DictationPicker => "Paste a dictation".into(),
         }
     }
 
@@ -319,6 +326,17 @@ impl WindowImpl for AppWindow {
                     .center()
                     .build()?
             }
+            Self::DictationPicker => self
+                .window_builder(app, "/app/dictation-picker")
+                .title(self.title())
+                .resizable(false)
+                .maximizable(false)
+                .minimizable(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .inner_size(DICTATION_PICKER_SIZE.0, DICTATION_PICKER_SIZE.1)
+                .center()
+                .build()?,
         };
 
         #[cfg(any(target_os = "windows", target_os = "linux"))]

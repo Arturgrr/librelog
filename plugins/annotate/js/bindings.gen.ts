@@ -47,7 +47,8 @@ export const commands = {
     }
   },
   /**
-   * Starts recording the display under the pointer and, when `narrate` is
+   * Starts recording the display under the pointer, or for a `target` of
+   * `area` or `window` what the person picks first, and, when `narrate` is
    * not false, the microphone: `microphone_device`, or the default input,
    * which gives way to the built-in or wired microphone when it is a
    * Bluetooth headset's unless `avoid_bluetooth_microphone` is false. The
@@ -58,6 +59,7 @@ export const commands = {
     avoidBluetoothMicrophone: boolean | null,
     narrate: boolean | null,
     labels: CapsuleLabels | null,
+    target: Target | null,
   ): Promise<Result<Started, string>> {
     try {
       return {
@@ -67,6 +69,7 @@ export const commands = {
           avoidBluetoothMicrophone,
           narrate,
           labels,
+          target,
         }),
       };
     } catch (e) {
@@ -398,6 +401,11 @@ export type CapsuleLabels = {
    * being recorded.
    */
   unheard: string | null;
+  /**
+   * The selector's hints, before an area or a window records.
+   */
+  areaHint: string | null;
+  windowHint: string | null;
 };
 /**
  * What the capsule shows: the recording, then, once it stopped, that the
@@ -475,6 +483,11 @@ export type Stopped = {
    */
   warnings: string[];
 };
+/**
+ * What an annotation records: the display under the pointer, or an area
+ * or a window picked first.
+ */
+export type Target = "screen" | "area" | "window";
 /**
  * What the transcriber heard, from the frontend. Times are ms from the
  * start of `audio.wav`, which is the capture's start.

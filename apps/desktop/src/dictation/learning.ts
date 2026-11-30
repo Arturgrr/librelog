@@ -6,6 +6,7 @@ import {
 
 import { getStoredSettingValues, updateSettingValue } from "~/settings/queries";
 import { resolveConfigValue } from "~/shared/config";
+import { heardDictionaryTerms } from "~/stt/keywords";
 
 // One read of the field this long after an insert tells what the person kept of it.
 export const KEPT_READ_MS = 20_000;
@@ -66,11 +67,26 @@ export async function rankDictationKeywords({
   }
 }
 
-/** {@link rankDictationKeywords} from the settings as stored now. */
-export async function rankStoredDictationKeywords(): Promise<string[]> {
+/**
+ * {@link rankDictationKeywords} from the settings as stored now, for
+ * speech-to-text to hear or for text rules to read.
+ */
+export async function rankStoredDictationKeywords(
+  purpose: "speech" | "text",
+): Promise<string[]> {
   const stored = await getStoredSettingValues();
+  const dictionary = resolveConfigValue(
+    "personalization_dictionary_terms",
+    stored,
+  );
   return rankDictationKeywords({
-    dictionary: resolveConfigValue("personalization_dictionary_terms", stored),
+    dictionary:
+      purpose === "speech"
+        ? heardDictionaryTerms(
+            dictionary,
+            resolveConfigValue("personalization_dictionary_strength", stored),
+          )
+        : dictionary,
     replacements: resolveConfigValue(
       "personalization_dictionary_replacements",
       stored,

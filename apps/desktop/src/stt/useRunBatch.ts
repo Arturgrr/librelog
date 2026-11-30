@@ -44,6 +44,7 @@ import {
   isSupportedLanguagesBatch,
   spokenLanguageHints,
 } from "~/stt/capabilities";
+import { dictionaryKeywordBoost, heardDictionaryTerms } from "~/stt/keywords";
 import type { TranscriptRecord } from "~/stt/queries";
 import type { SpeakerHintWithId, WordWithId } from "~/stt/types";
 
@@ -425,7 +426,13 @@ export const useRunBatch = (sessionId: string) => {
   const aiLanguage = useConfigValue("ai_language");
   const spokenLanguages = useConfigValue("spoken_languages");
   const languageAuto = useConfigValue("spoken_language_auto") === true;
-  const dictionaryTerms = useConfigValue("personalization_dictionary_terms");
+  const dictionaryStrength = useConfigValue(
+    "personalization_dictionary_strength",
+  );
+  const dictionaryTerms = heardDictionaryTerms(
+    useConfigValue("personalization_dictionary_terms"),
+    dictionaryStrength,
+  );
   const audioRetention = normalizeAudioRetention(
     useConfigValue("audio_retention"),
   );
@@ -638,6 +645,7 @@ export const useRunBatch = (sessionId: string) => {
         base_url: target.baseUrl,
         api_key: target.apiKey,
         keywords,
+        keyword_boost: dictionaryKeywordBoost(dictionaryStrength),
         languages: hintedLanguages,
         num_speakers: options?.numSpeakers ?? inferredNumSpeakers,
         min_speakers: options?.minSpeakers,
@@ -805,6 +813,7 @@ export const useRunBatch = (sessionId: string) => {
       languageAuto,
       audioRetention,
       dictionaryTerms,
+      dictionaryStrength,
       rememberSpeakers,
       session,
       participants,

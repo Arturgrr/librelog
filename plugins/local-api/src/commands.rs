@@ -189,7 +189,10 @@ pub async fn export_meeting_markdown<R: tauri::Runtime>(
         &export,
         options.as_ref(),
     )?;
-    let file = markdown_export_file(&path)?;
+    let mut file = markdown_export_file(&path)?;
+    if options.as_ref().is_some_and(writes_separate_notes) {
+        file.notes_sha256 = Some(markdown_export_file(&notes_export_path(&path))?.sha256);
+    }
     if let Some(previous) = previous {
         remove_replaced_export(&previous, &file);
     }
@@ -202,21 +205,61 @@ pub(crate) fn markdown_export_file(path: &std::path::Path) -> Result<MarkdownExp
     Ok(MarkdownExportFile {
         path: path.to_string_lossy().into_owned(),
         sha256: sha256_hex(&content),
+        notes_sha256: None,
     })
+}
+
+/// `Recap.md` keeps its notes in `Recap.notes.md`.
+pub(crate) fn notes_export_path(path: &std::path::Path) -> std::path::PathBuf {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let stem = name.strip_suffix(".md").unwrap_or(&name);
+    path.with_file_name(format!("{stem}.notes.md"))
+}
+
+fn writes_separate_notes(options: &MarkdownExportOptions) -> bool {
+    options.separate_notes_file
+        && options.include_transcript
+        && (options.include_memo || options.include_summary || options.include_action_items)
 }
 
 // A changed title renames a configured export. Remove the file the same action
 // wrote before, unless it was edited since or is the new file itself, such as
-// a case-only rename on a case-insensitive disk.
+// a case-only rename on a case-insensitive disk. Notes written separately
+// before are removed too once the export no longer writes them.
 pub(crate) fn remove_replaced_export(previous: &MarkdownExportFile, current: &MarkdownExportFile) {
-    if same_file::is_same_file(&previous.path, &current.path).unwrap_or(true) {
+    if let Some(notes_sha256) = &previous.notes_sha256 {
+        let kept_notes = current
+            .notes_sha256
+            .as_ref()
+            .map(|_| notes_export_path(std::path::Path::new(&current.path)));
+        remove_unedited_export(
+            &notes_export_path(std::path::Path::new(&previous.path)),
+            notes_sha256,
+            kept_notes.as_deref(),
+        );
+    }
+    remove_unedited_export(
+        std::path::Path::new(&previous.path),
+        &previous.sha256,
+        Some(std::path::Path::new(&current.path)),
+    );
+}
+
+fn remove_unedited_export(path: &std::path::Path, sha256: &str, keep: Option<&std::path::Path>) {
+    if let Some(keep) = keep
+        && keep.exists()
+        && same_file::is_same_file(path, keep).unwrap_or(true)
+    {
         return;
     }
-    let Ok(content) = std::fs::read(&previous.path) else {
+    let Ok(content) = std::fs::read(path) else {
         return;
     };
-    if sha256_hex(&content) == previous.sha256
-        && let Err(error) = std::fs::remove_file(&previous.path)
+    if sha256_hex(&content) == sha256
+        && let Err(error) = std::fs::remove_file(path)
     {
         tracing::warn!(%error, "could not remove replaced markdown export");
     }
@@ -358,38 +401,85 @@ pub(crate) fn write_markdown_export_with_options(
         configured_markdown_filename(&export.meeting, selected)
     };
     let path = directory.join(&filename);
+    let notes = (options.is_some() && writes_separate_notes(selected)).then(|| {
+        let mut notes = filtered.clone();
+        notes.transcripts.clear();
+        notes.meeting.chapters.clear();
+        filtered.meeting.note = None;
+        filtered.meeting.summaries.clear();
+        filtered.meeting.action_items.clear();
+        let mut markdown = notes.to_markdown();
+        markdown.push_str(&format!(
+            "\n\n[Transcript]({})\n",
+            percent_encode_filename(&filename)
+        ));
+        (notes_export_path(&path), markdown)
+    });
     let mut markdown = filtered.to_markdown();
     markdown.push('\n');
     let legacy_prefix = legacy_export_prefix(&export.meeting.id);
     if options.is_none() {
         markdown.insert_str(0, &legacy_prefix);
     }
-    let existing = match std::fs::read_to_string(&path) {
-        Ok(content) => {
-            let marker = format!("- ID: `{}`", export.meeting.id);
-            let mut lines = content.lines();
-            let existing_id = lines.find(|line| line.starts_with("- ID: `"));
-            let has_export_date = lines
-                .next()
-                .is_some_and(|line| line.starts_with("- Date: "));
-            if existing_id != Some(marker.as_str()) || !has_export_date {
-                return Err(format!(
-                    "{filename} already exists for another file; choose a different filename or include the meeting ID suffix"
-                ));
-            }
-            true
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-        Err(error) => return Err(format!("could not read existing export: {error}")),
-    };
+    let existing = existing_export(&path, &export.meeting.id)?;
+    let notes = notes
+        .map(|(notes_path, notes_markdown)| {
+            existing_export(&notes_path, &export.meeting.id)
+                .map(|existing| (notes_path, notes_markdown, existing))
+        })
+        .transpose()?;
     persist_markdown_export(&path, existing, |file| file.write_all(markdown.as_bytes()))
         .map_err(|error| format!("could not write markdown export: {error}"))?;
+    if let Some((notes_path, notes_markdown, existing)) = notes {
+        persist_markdown_export(&notes_path, existing, |file| {
+            file.write_all(notes_markdown.as_bytes())
+        })
+        .map_err(|error| format!("could not write markdown notes: {error}"))?;
+    }
     // Configured actions can export different content for the same meeting to
     // the same folder. Only the legacy export owns its old filename cleanup.
     if options.is_none() {
         remove_stale_exports(directory, &export.meeting.id, &filename);
     }
     Ok(path)
+}
+
+// Overwrite only a file this meeting's export wrote before.
+fn existing_export(path: &std::path::Path, meeting_id: &str) -> Result<bool, String> {
+    match std::fs::read_to_string(path) {
+        Ok(content) => {
+            let marker = format!("- ID: `{meeting_id}`");
+            let mut lines = content.lines();
+            let existing_id = lines.find(|line| line.starts_with("- ID: `"));
+            let has_export_date = lines
+                .next()
+                .is_some_and(|line| line.starts_with("- Date: "));
+            if existing_id != Some(marker.as_str()) || !has_export_date {
+                let filename = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                return Err(format!(
+                    "{filename} already exists for another file; choose a different filename or include the meeting ID suffix"
+                ));
+            }
+            Ok(true)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(format!("could not read existing export: {error}")),
+    }
+}
+
+fn percent_encode_filename(filename: &str) -> String {
+    filename
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (byte as char).to_string()
+            }
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
 }
 
 pub(crate) fn persist_markdown_export(

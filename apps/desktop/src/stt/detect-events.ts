@@ -9,6 +9,7 @@ import {
 import { commands as notificationCommands } from "@anlg/plugin-notification";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
+import { getAutoRecordApps, needsMeetingInspection } from "./auto-record";
 import {
   AUTO_STOP_ACCESSIBILITY_TIMEOUT_MS,
   AUTO_STOP_CONFIRM_DELAY_MS,
@@ -21,6 +22,7 @@ import {
   showMeetingEndedPrompt,
 } from "./auto-stop";
 import { cancelAutoStopEndedNotification } from "./auto-stop-notification";
+import { wasRecordingStartedFromDetection } from "./detected-recordings";
 import { inspectionsShowActiveMeetingForApps } from "./meeting-accessibility";
 import {
   getIgnorableApps,
@@ -30,6 +32,7 @@ import {
   getNotificationIconForDetectedApps,
 } from "./meeting-apps";
 import { recordDetectedMeetingApps } from "./meeting-source-apps";
+import { isMainWebviewWindow } from "./window-control";
 
 import { useConfigValue } from "~/shared/config";
 import type { ListenerStore } from "~/store/zustand/listener";
@@ -52,8 +55,12 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
   const notificationDetect = useConfigValue("notification_detect");
   const notificationRecording = useConfigValue("notification_recording");
 
+  const autoRecordApps = useConfigValue("auto_record_meeting_apps");
+
   const autoStopMeetingsRef = useRef(autoStopMeetings);
   autoStopMeetingsRef.current = autoStopMeetings;
+  const autoRecordAppsRef = useRef(autoRecordApps);
+  autoRecordAppsRef.current = autoRecordApps;
   const notificationDetectRef = useRef(notificationDetect);
   notificationDetectRef.current = notificationDetect && !notificationsDisabled;
   const notificationRecordingRef = useRef(notificationRecording);
@@ -333,6 +340,12 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
         shouldPromptBeforeAutoStopping({
           appIds: candidateAppIds,
           sessionId: pending.sessionId,
+          // Without notifications there is no prompt to answer, so a
+          // recording started by hand stops with its call as before.
+          startedByHand:
+            notificationRecordingRef.current &&
+            !!pending.sessionId &&
+            !wasRecordingStartedFromDetection(pending.sessionId),
         });
       if (pendingAutoStopRef.current !== pending) {
         return;
@@ -361,6 +374,58 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
       stop();
     }
 
+    async function startAutoRecording(apps: { id: string; name: string }[]) {
+      const inspections = needsMeetingInspection(
+        apps,
+        autoRecordAppsRef.current,
+      )
+        ? await inspectForAutoStop()
+        : null;
+      const matched = getAutoRecordApps({
+        selected: autoRecordAppsRef.current,
+        apps,
+        inspections: inspections?.status === "ok" ? inspections.data : [],
+      });
+      if (matched.length === 0 || shouldCaptureMicDetectedTriggerApps()) {
+        return false;
+      }
+
+      const { recordDetectedMeetingInBackground } =
+        await import("~/shared/useNewNote");
+      const sessionId = await recordDetectedMeetingInBackground(
+        apps.map((app) => app.id),
+      );
+      if (!sessionId) {
+        return false;
+      }
+
+      const { app, name: appName } = matched[0]!;
+      void getNotificationIconForApp(app)
+        .then((icon) =>
+          notificationCommands.showNotification({
+            key: `auto-record:${sessionId}`,
+            title: t`Recording your ${appName} call`,
+            message: t`You chose to always record ${appName} calls. Open the note to stop.`,
+            timeout: { secs: 10, nanos: 0 },
+            source: { type: "session", session_id: sessionId },
+            start_time: null,
+            participants: null,
+            event_details: null,
+            action_label: t`Open`,
+            action: null,
+            action_menu: null,
+            action_variant: null,
+            options: null,
+            footer: null,
+            icon,
+          }),
+        )
+        .catch((error) =>
+          console.error("[listener] failed to announce auto-recording", error),
+        );
+      return true;
+    }
+
     const handleOffline = () => {
       isOnlineRef.current = false;
       if (pendingAutoStopRef.current) {
@@ -385,7 +450,14 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
             return;
           }
 
-          if (!notificationDetectRef.current) {
+          // Every window listens, but the prompt belongs to the main one:
+          // only it knows whether it is recording the call already.
+          if (!isMainWebviewWindow()) {
+            return;
+          }
+
+          const mayAutoRecord = autoRecordAppsRef.current.length > 0;
+          if (!notificationDetectRef.current && !mayAutoRecord) {
             return;
           }
 
@@ -396,6 +468,19 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
 
           void (async () => {
             try {
+              if (
+                mayAutoRecord &&
+                (await startAutoRecording(ignorableApps).catch((error) => {
+                  console.error("[listener] failed to auto-record", error);
+                  return false;
+                }))
+              ) {
+                return;
+              }
+              if (!notificationDetectRef.current) {
+                return;
+              }
+
               const footerIcon =
                 ignorableApps.length > 0
                   ? await getNotificationIconForApp(ignorableApps[0]!)
@@ -449,7 +534,9 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
           })();
         } else if (payload.type === "micStopped") {
           const autoStopEnabled = autoStopMeetingsRef.current !== false;
-          if (!autoStopEnabled) {
+          // Every window listens, but the prompt and the stop belong to the
+          // main one: it knows which recordings started from a detected call.
+          if (!autoStopEnabled || !isMainWebviewWindow()) {
             return;
           }
 

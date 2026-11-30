@@ -2,8 +2,12 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::{
     System::{Com::*, Ole::*},
-    UI::{Accessibility::*, Input::KeyboardAndMouse::*},
+    UI::{Accessibility::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::GetForegroundWindow},
 };
+
+use arboard::SetExtWindows as _;
+
+use super::terminal::{PasteKeys, paste_keys};
 
 struct Com;
 impl Drop for Com {
@@ -80,10 +84,51 @@ fn identity(element: &IUIAutomationElement) -> Result<String, String> {
     }
 }
 
+/// A terminal in front is pasted into, and named by its window and paste keys; anything else by
+/// its focused field's UI Automation identity.
 pub async fn capture() -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(|| with_focused(|element| identity(&element)))
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(|| {
+        terminal_now()
+            .map(|terminal| terminal.target())
+            .map_or_else(|| with_focused(|element| identity(&element)), Ok)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The terminal window in front, and the keys it pastes with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Terminal {
+    window: isize,
+    keys: PasteKeys,
+}
+
+const TERMINAL_PREFIX: &str = "terminal:";
+
+impl Terminal {
+    fn target(self) -> String {
+        format!("{TERMINAL_PREFIX}{}:{}", self.window, self.keys.name())
+    }
+
+    fn parse(target: &str) -> Option<Self> {
+        let (window, keys) = target.strip_prefix(TERMINAL_PREFIX)?.split_once(':')?;
+        Some(Self {
+            window: window.parse().ok()?,
+            keys: PasteKeys::from_name(keys)?,
+        })
+    }
+}
+
+fn terminal_now() -> Option<Terminal> {
+    let window = unsafe { GetForegroundWindow() };
+    if window.is_invalid() {
+        return None;
+    }
+    let keys = paste_keys(&crate::target_app::frontmost_now()?.id?)?;
+    Some(Terminal {
+        window: window.0 as isize,
+        keys,
+    })
 }
 
 /// How long typing waits for the shortcut's modifier keys to be released.
@@ -107,9 +152,12 @@ pub async fn insert(target: String, text: String) -> Result<(), String> {
         .map_err(|e| e.to_string())?
 }
 
-/// The captured field is still the focused, editable one. Any UI
-/// Automation failure counts as a change.
+/// The captured field is still the focused, editable one, or the captured terminal window is still
+/// in front. Any UI Automation failure counts as a change.
 fn focused(target: &str) -> bool {
+    if let Some(terminal) = Terminal::parse(target) {
+        return terminal_now() == Some(terminal);
+    }
     with_focused(|element| identity(&element)).is_ok_and(|focused| focused == target)
 }
 
@@ -119,14 +167,7 @@ fn modifiers_held() -> bool {
         .any(|key| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0)
 }
 
-fn type_into(target: &str, text: &str) -> Result<(), String> {
-    if text.encode_utf16().count() > MAX_TYPED_UNITS {
-        return Err(TOO_LONG_TO_TYPE.into());
-    }
-    // Fail at once for a field that changed rather than after the key wait.
-    if !focused(target) {
-        return Err(FIELD_CHANGED.into());
-    }
+fn wait_for_release() -> Result<(), String> {
     let deadline = Instant::now() + KEYS_RELEASE_WAIT;
     while modifiers_held() {
         if Instant::now() >= deadline {
@@ -134,6 +175,106 @@ fn type_into(target: &str, text: &str) -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
+    Ok(())
+}
+
+/// How long the terminal has to read the clipboard before the text that was on it goes back.
+const PASTE_SETTLE: Duration = Duration::from_millis(500);
+
+/// Puts `text` on the clipboard, presses the terminal's paste keys, and puts the text that was on
+/// the clipboard back unless something else was copied meanwhile.
+fn paste_into(terminal: Terminal, text: &str) -> Result<(), String> {
+    if terminal_now() != Some(terminal) {
+        return Err(FIELD_CHANGED.into());
+    }
+    wait_for_release()?;
+    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+    let previous = clipboard.get_text().ok();
+    clipboard
+        .set()
+        .exclude_from_history()
+        .text(text)
+        .map_err(|e| e.to_string())?;
+    if modifiers_held() || terminal_now() != Some(terminal) {
+        restore(&mut clipboard, text, previous);
+        return Err(if modifiers_held() {
+            KEYS_HELD
+        } else {
+            FIELD_CHANGED
+        }
+        .into());
+    }
+    let (modifiers, key): (&[VIRTUAL_KEY], VIRTUAL_KEY) = match terminal.keys {
+        PasteKeys::ControlV => (&[VK_CONTROL], VK_V),
+        PasteKeys::ControlShiftV => (&[VK_CONTROL, VK_SHIFT], VK_V),
+        PasteKeys::ShiftInsert => (&[VK_SHIFT], VK_INSERT),
+    };
+    let sent = press_chord(modifiers, key);
+    std::thread::sleep(PASTE_SETTLE);
+    restore(&mut clipboard, text, previous);
+    if sent { Ok(()) } else { Err(BLOCKED.into()) }
+}
+
+fn restore(clipboard: &mut arboard::Clipboard, pasted: &str, previous: Option<String>) {
+    if let Some(previous) = previous
+        && clipboard.get_text().is_ok_and(|now| now == pasted)
+    {
+        let _ = clipboard.set_text(previous);
+    }
+}
+
+/// Presses `modifiers` and `key` together, then releases them in reverse order. True when Windows
+/// took every key event; a key left down is released anyway.
+fn press_chord(modifiers: &[VIRTUAL_KEY], key: VIRTUAL_KEY) -> bool {
+    let event = |key: VIRTUAL_KEY, up: bool| {
+        let extended = if key == VK_INSERT {
+            KEYEVENTF_EXTENDEDKEY
+        } else {
+            KEYBD_EVENT_FLAGS(0)
+        };
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: key,
+                    wScan: unsafe { MapVirtualKeyW(u32::from(key.0), MAPVK_VK_TO_VSC) } as u16,
+                    dwFlags: if up {
+                        extended | KEYEVENTF_KEYUP
+                    } else {
+                        extended
+                    },
+                    ..Default::default()
+                },
+            },
+        }
+    };
+    let downs: Vec<INPUT> = modifiers
+        .iter()
+        .chain(std::iter::once(&key))
+        .map(|key| event(*key, false))
+        .collect();
+    let ups: Vec<INPUT> = std::iter::once(&key)
+        .chain(modifiers.iter().rev())
+        .map(|key| event(*key, true))
+        .collect();
+    let size = std::mem::size_of::<INPUT>() as i32;
+    let down = unsafe { SendInput(&downs, size) } as usize;
+    let up = unsafe { SendInput(&ups, size) } as usize;
+    down == downs.len() && up == ups.len()
+}
+
+fn type_into(target: &str, text: &str) -> Result<(), String> {
+    if let Some(terminal) = Terminal::parse(target) {
+        return paste_into(terminal, text);
+    }
+    if text.encode_utf16().count() > MAX_TYPED_UNITS {
+        return Err(TOO_LONG_TO_TYPE.into());
+    }
+    // Fail at once for a field that changed rather than after the key wait.
+    if !focused(target) {
+        return Err(FIELD_CHANGED.into());
+    }
+    wait_for_release()?;
     let inputs: Vec<INPUT> = text
         .encode_utf16()
         .flat_map(|unit| {
@@ -175,13 +316,7 @@ pub async fn press_return(target: String) -> Result<(), String> {
 /// Return, only while the field the dictation was typed into still has focus. A modifier held
 /// would make it Shift+Return (a new line) or another shortcut.
 fn return_into(target: &str) -> Result<(), String> {
-    let deadline = Instant::now() + KEYS_RELEASE_WAIT;
-    while modifiers_held() {
-        if Instant::now() >= deadline {
-            return Err(KEYS_HELD.into());
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    wait_for_release()?;
     if !focused(target) {
         return Err(FIELD_CHANGED.into());
     }

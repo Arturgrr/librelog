@@ -1,6 +1,28 @@
 import type { DisclosureAttempt, ParticipantConsent } from "./meeting-consent";
 
-import { executeTransaction } from "~/db";
+import { executeTransaction, liveQueryClient } from "~/db";
+
+// How long a sent notice covers later recordings of the same note: as Anarlog
+// keeps its claim on a session's notice, a week.
+export const DISCLOSURE_COVERS_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Restarting the app or resuming a stopped recording must not post the notice
+// into the same meeting's chat again, but a note picked up again in a call
+// days later is another meeting, whose chat never saw it.
+export async function hasSentDisclosure(
+  sessionId: string,
+  now = Date.now(),
+): Promise<boolean> {
+  const rows = await liveQueryClient.execute<{ found: number }>(
+    `
+      SELECT 1 AS found FROM session_disclosure_attempts
+      WHERE session_id = ? AND delivery = 'sent' AND attempted_at >= ?
+      LIMIT 1
+    `,
+    [sessionId, new Date(now - DISCLOSURE_COVERS_MS).toISOString()],
+  );
+  return rows.length > 0;
+}
 
 export async function persistDisclosureAttempt(
   attempt: DisclosureAttempt,

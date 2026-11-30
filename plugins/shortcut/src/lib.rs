@@ -9,6 +9,7 @@ mod global;
 mod handler;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod native;
+mod paste_hold;
 mod pause;
 mod press;
 

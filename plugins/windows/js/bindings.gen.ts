@@ -379,7 +379,11 @@ export type AppWindow =
   /**
    * The screenshot editor for the capture with this id.
    */
-  | { type: "captureEditor"; value: string };
+  | { type: "captureEditor"; value: string }
+  /**
+   * The picker that pastes a dictation chosen from the history.
+   */
+  | { type: "dictationPicker" };
 export type ChangelogState = { previous: string | null; current: string };
 export type ContactsSelection =
   | { type: "person"; id: string }

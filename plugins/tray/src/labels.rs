@@ -9,15 +9,22 @@ pub struct TrayLabels {
     pub open_app: String,
     pub start_meeting: String,
     pub paste_last_dictation: String,
+    #[serde(default = "english_paste_a_dictation")]
+    pub paste_a_dictation: String,
     /// Sent by frontends that know Capture; English otherwise.
     #[serde(default = "english_capture_area")]
     pub capture_area: String,
     #[serde(default = "english_record_screen")]
     pub record_screen: String,
+    #[serde(default = "english_add_to_dictionary")]
+    pub add_to_dictionary: String,
     #[serde(default = "english_pause_shortcuts")]
     pub pause_shortcuts: String,
     #[serde(default = "english_resume_shortcuts")]
     pub resume_shortcuts: String,
+    /// Contains `{time}`, the elapsed recording time.
+    #[serde(default = "english_recording_tooltip")]
+    pub recording_tooltip: String,
     pub settings: String,
     pub check_for_updates: String,
     pub downloading_update: String,
@@ -79,6 +86,14 @@ fn english_record_screen() -> String {
     "Record Screen".into()
 }
 
+fn english_add_to_dictionary() -> String {
+    "Add to Dictionary…".into()
+}
+
+fn english_paste_a_dictation() -> String {
+    "Paste a Dictation…".into()
+}
+
 fn english_pause_shortcuts() -> String {
     "Pause Shortcuts".into()
 }
@@ -87,16 +102,23 @@ fn english_resume_shortcuts() -> String {
     "Resume Shortcuts".into()
 }
 
+fn english_recording_tooltip() -> String {
+    "Recording {time}".into()
+}
+
 impl Default for TrayLabels {
     fn default() -> Self {
         Self {
             open_app: "Open {app}".into(),
             start_meeting: "Start a new meeting".into(),
             paste_last_dictation: "Paste last dictation".into(),
+            paste_a_dictation: english_paste_a_dictation(),
             capture_area: english_capture_area(),
             record_screen: english_record_screen(),
+            add_to_dictionary: english_add_to_dictionary(),
             pause_shortcuts: english_pause_shortcuts(),
             resume_shortcuts: english_resume_shortcuts(),
+            recording_tooltip: english_recording_tooltip(),
             settings: "Settings".into(),
             check_for_updates: "Check for Updates".into(),
             downloading_update: "Downloading...".into(),

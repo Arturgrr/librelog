@@ -1,4 +1,5 @@
 import type { VocabularyEntry } from "@anlg/plugin-dictation";
+import type { KeywordBoost } from "@anlg/plugin-transcription";
 
 export function normalizeKeywordList(words: string[]): string[] {
   const seen = new Set<string>();
@@ -151,4 +152,31 @@ function jsonArray(value: unknown): unknown[] {
   } catch {
     return [];
   }
+}
+
+export const DICTIONARY_STRENGTHS = [
+  "off",
+  "light",
+  "normal",
+  "strong",
+] as const;
+export type DictionaryStrength = (typeof DICTIONARY_STRENGTHS)[number];
+
+export function parseDictionaryStrength(value: unknown): DictionaryStrength {
+  return (
+    DICTIONARY_STRENGTHS.find((strength) => strength === value) ?? "normal"
+  );
+}
+
+const NO_TERMS: string[] = [];
+
+/** The Dictionary terms speech-to-text hears: none while their strength is off. */
+export function heardDictionaryTerms(terms: string[], strength: unknown) {
+  return parseDictionaryStrength(strength) === "off" ? NO_TERMS : terms;
+}
+
+/** The weight providers that take one give the keywords. */
+export function dictionaryKeywordBoost(strength: unknown): KeywordBoost {
+  const parsed = parseDictionaryStrength(strength);
+  return parsed === "off" ? "normal" : parsed;
 }
