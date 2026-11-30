@@ -336,6 +336,7 @@ export function DictationShortcuts({
   const extras = useExtraDictationShortcuts();
   const typedText = useConfigValue("dictation_typed_text_shortcut");
   const meeting = useConfigValue("meeting_shortcut");
+  const cancel = useConfigValue("dictation_cancel_shortcut") || "Escape";
   const { t } = useLingui();
   const mac = platform() === "macos";
   const label = useKeyLabel();
@@ -370,6 +371,8 @@ export function DictationShortcuts({
         return t`This shortcut already cleans up typed text. Choose another one.`;
       if (meeting && shortcutIdentity(meeting) === identity)
         return t`This shortcut already starts and stops meetings. Choose another one.`;
+      if (shortcutIdentity(cancel) === identity)
+        return t`This shortcut already cancels dictation. Choose another one.`;
       const result = await shortcutCommands.validate(
         value,
         pasteLastEnabled ? pasteLast : null,
