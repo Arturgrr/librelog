@@ -136,8 +136,9 @@ export function summarizeDictations(
       timedMs > 0 ? Math.round(timedWords / (timedMs / 60_000)) : null,
     streakDays,
     activeDays: days.size,
-    // What typing the words would have taken, less the time spent speaking them.
-    timeSavedMs: Math.max(0, (words / typingWpm) * 60_000 - timedMs),
+    // What typing the words would have taken, less the time spent speaking
+    // them; only dictations whose duration is known count.
+    timeSavedMs: Math.max(0, (timedWords / typingWpm) * 60_000 - timedMs),
     hours,
     // The earliest hour on a tie.
     busiestHour: busiest > 0 ? hours.indexOf(busiest) : null,

@@ -111,7 +111,7 @@ describe("dictation statistics", () => {
     ]);
   });
 
-  it("saves the time typing the words would take, less the time spent speaking, never below zero", () => {
+  it("saves the time typing the words of timed dictations would take, less the time spent speaking, never below zero", () => {
     const words = (count: number) => "word ".repeat(count);
     const rows = [
       row({ final_text: words(60), duration_ms: 30_000 }),
@@ -119,7 +119,7 @@ describe("dictation statistics", () => {
     ];
     expect(
       summarizeDictations(rows, now, "UTC", { typingWpm: 40 }).timeSavedMs,
-    ).toBe(2 * 60_000 - 30_000);
+    ).toBe(1.5 * 60_000 - 30_000);
     expect(
       summarizeDictations(
         [row({ final_text: words(10), duration_ms: 120_000 })],
