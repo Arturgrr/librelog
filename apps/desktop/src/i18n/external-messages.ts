@@ -182,6 +182,11 @@ export function localizeExternalMessage(message: string): string {
   );
   if (rest !== null)
     return t`Could not register the paste last dictation shortcut. It may be used by another app: ${rest}`;
+  rest = detail(
+    "Could not register the meeting shortcut. It may be used by another app: ",
+  );
+  if (rest !== null)
+    return t`Could not register the meeting shortcut. It may be used by another app: ${rest}`;
   rest = detail("Could not capture the screen: ");
   if (rest !== null) return t`Could not capture the screen: ${rest}`;
   rest = detail("Could not write the capture: ");

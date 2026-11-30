@@ -26,6 +26,7 @@ import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
 import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
+import { MeetingShortcutLifecycle } from "~/stt/meeting-shortcut";
 import { RecordingImportWorker } from "~/stt/recording-import";
 import { TranscriptionApiLifecycle } from "~/stt/transcription-api/lifecycle";
 import { MainListenerControlBridge } from "~/stt/window-control";
@@ -63,6 +64,7 @@ export function ClassicMainServices() {
       <PasteLastLifecycle />
       <TypedTextLifecycle />
       <DictationPresetLifecycle />
+      <MeetingShortcutLifecycle />
       <RecentDictationsTray />
       <AddToDictionaryLifecycle />
       <DictationHistoryRetention />

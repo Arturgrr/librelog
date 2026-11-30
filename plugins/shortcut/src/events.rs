@@ -146,6 +146,12 @@ common_event_derives! {
 }
 
 common_event_derives! {
+    /// Start a meeting recording, or stop the one recording: its shortcut was
+    /// pressed.
+    pub struct MeetingShortcutEvent {}
+}
+
+common_event_derives! {
     /// Switch dictation to another preset: the next one when its shortcut
     /// was pressed (`preset` is none), or the one at `preset` when it was
     /// chosen in the tray menu.

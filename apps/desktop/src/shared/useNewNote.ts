@@ -163,12 +163,13 @@ export async function takeTrayMeetingStart({
   } catch (error) {
     console.error("[tray] failed to claim the menu bar start", error);
   }
-  if (pending) await startMeetingFromTray();
+  if (pending) await startMeetingInBackground();
 }
 
 let trayMeetingStart: Promise<void> | null = null;
 
-function startMeetingFromTray() {
+// The menu bar and the meeting shortcut start a meeting this way.
+export function startMeetingInBackground() {
   trayMeetingStart ??= recordNewMeetingInBackground().finally(() => {
     trayMeetingStart = null;
   });

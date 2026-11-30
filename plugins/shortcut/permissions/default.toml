@@ -16,6 +16,8 @@ permissions = [
   "allow-validate-dictation-preset",
   "allow-configure-typed-text",
   "allow-validate-typed-text",
+  "allow-configure-meeting",
+  "allow-validate-meeting",
   "allow-desktop-shortcuts",
   "allow-ask-desktop-again",
   "allow-shortcuts-paused",

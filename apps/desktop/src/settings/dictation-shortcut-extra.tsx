@@ -27,10 +27,12 @@ import {
 } from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue } from "~/settings/queries";
+import type { SettingId } from "~/settings/search-index";
 import { useConfigValue } from "~/shared/config";
 
 /** A setting holding one optional shortcut, recorded in place. */
-function ShortcutSettingRow({
+export function ShortcutSettingRow({
+  id,
   title,
   description,
   value,
@@ -39,7 +41,9 @@ function ShortcutSettingRow({
   validate,
   save,
   reset,
+  status = null,
 }: {
+  id?: SettingId;
   title: React.ReactNode;
   description: React.ReactNode;
   value: string;
@@ -48,6 +52,8 @@ function ShortcutSettingRow({
   validate: (value: string) => Promise<string | null>;
   save: (value: string) => Promise<void>;
   reset: { label: React.ReactNode; value: string } | null;
+  /** Why the saved shortcut could not be registered, if it could not. */
+  status?: string | null;
 }) {
   const hintId = useId();
   const recorder = useShortcutRecorder<true>({
@@ -56,9 +62,9 @@ function ShortcutSettingRow({
   });
   const clear = useMutation({ mutationFn: (next: string) => save(next) });
   const busy = recorder.saving || clear.isPending;
-  const error = recorder.error ?? clear.error;
+  const error = recorder.error?.message ?? clear.error?.message ?? status;
   return (
-    <div className="flex flex-col gap-3">
+    <div data-setting-id={id} className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <h3 className="mb-1 text-sm font-medium">{title}</h3>
@@ -106,7 +112,7 @@ function ShortcutSettingRow({
       )}
       {error && (
         <p role="alert" className="text-destructive text-sm">
-          {error.message}
+          {error}
         </p>
       )}
     </div>
@@ -123,6 +129,7 @@ export function DictationCancelShortcut() {
   const cancel = useConfigValue("dictation_cancel_shortcut");
   const dictation = useTakenDictationShortcuts();
   const typedText = useConfigValue("dictation_typed_text_shortcut");
+  const meeting = useConfigValue("meeting_shortcut");
   const pasteLastEnabled = useConfigValue("dictation_paste_last_enabled");
   const pasteLast = useConfigValue("dictation_paste_last_shortcut");
   const annotate = useAnnotateShortcuts();
@@ -154,6 +161,7 @@ export function DictationCancelShortcut() {
           ...capture,
           ...(preset ? [preset] : []),
           ...(typedText ? [typedText] : []),
+          ...(meeting ? [meeting] : []),
         ]);
         return result.status === "error"
           ? localizeExternalMessage(result.error)
@@ -177,6 +185,7 @@ export function DictationRawShortcut({
   const { t } = useLingui();
   const raw = useConfigValue("dictation_raw_shortcut");
   const typedText = useConfigValue("dictation_typed_text_shortcut");
+  const meeting = useConfigValue("meeting_shortcut");
   const pasteLastEnabled = useConfigValue("dictation_paste_last_enabled");
   const pasteLast = useConfigValue("dictation_paste_last_shortcut");
   const annotate = useAnnotateShortcuts();
@@ -217,6 +226,8 @@ export function DictationRawShortcut({
           shortcutIdentity(typedText) === shortcutIdentity(value)
         )
           return t`This shortcut already cleans up typed text. Choose another one.`;
+        if (meeting && shortcutIdentity(meeting) === shortcutIdentity(value))
+          return t`This shortcut already starts and stops meetings. Choose another one.`;
         const result = await shortcutCommands.validate(
           value,
           pasteLastEnabled ? pasteLast : null,

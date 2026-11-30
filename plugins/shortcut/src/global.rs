@@ -9,8 +9,8 @@ use tauri_specta::Event;
 
 use crate::{
     AnnotateShortcutEvent, CaptureAction, CaptureShortcutEvent, CaptureShortcuts,
-    DictationPresetEvent, DictationShortcut, PasteLastAnnotationEvent, ShortcutMode,
-    ShortcutPluginExt, TypedTextEvent, annotate,
+    DictationPresetEvent, DictationShortcut, MeetingShortcutEvent, PasteLastAnnotationEvent,
+    ShortcutMode, ShortcutPluginExt, TypedTextEvent, annotate,
     chord::{self, Chord},
     press,
 };
@@ -164,6 +164,9 @@ struct Keys {
     preset: Option<Shortcut>,
     /// Transforms the selected text; gives way as the preset one does.
     typed_text: Option<Shortcut>,
+    /// Starts or stops the meeting recording; gives way as the preset one
+    /// does.
+    meeting: Option<Shortcut>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,6 +186,8 @@ enum Action {
     SwitchPreset,
     /// Transforms the text selected in the focused app.
     TransformTypedText,
+    /// Starts or stops the meeting recording.
+    ToggleMeeting,
 }
 
 trait Backend {
@@ -261,8 +266,8 @@ impl Keys {
         Ok(())
     }
 
-    /// The preset and typed-text shortcuts never keep a key another Librelog
-    /// shortcut asks for, as Capture's.
+    /// The preset, typed-text and meeting shortcuts never keep a key another
+    /// Librelog shortcut asks for, as Capture's.
     fn yield_preset(&mut self, backend: &impl Backend, key: Shortcut) -> Result<(), String> {
         if self.preset == Some(key) {
             backend.unregister(key)?;
@@ -273,6 +278,11 @@ impl Keys {
             backend.unregister(key)?;
             self.typed_text = None;
             tracing::warn!("the typed-text shortcut gave way to another Librelog shortcut");
+        }
+        if self.meeting == Some(key) {
+            backend.unregister(key)?;
+            self.meeting = None;
+            tracing::warn!("the meeting shortcut gave way to another Librelog shortcut");
         }
         Ok(())
     }
@@ -570,7 +580,7 @@ impl Keys {
         if self.capture.iter().any(|(_, held)| *held == key) {
             return Err(TAKEN_BY_CAPTURE.into());
         }
-        if self.typed_text == Some(key) || self.cancel == Some(key) {
+        if self.typed_text == Some(key) || self.meeting == Some(key) || self.cancel == Some(key) {
             return Err(TAKEN.into());
         }
         let previous = self.preset;
@@ -626,7 +636,7 @@ impl Keys {
             return Err(TAKEN_BY_PRESET.into());
         }
         // Taken only while dictating, it would fail to register then.
-        if self.cancel == Some(key) {
+        if self.cancel == Some(key) || self.meeting == Some(key) {
             return Err(TAKEN.into());
         }
         let previous = self.typed_text.take();
@@ -646,6 +656,56 @@ impl Keys {
             ));
         }
         self.typed_text = Some(key);
+        Ok(())
+    }
+
+    /// Replaces the meeting shortcut; `None` only removes it. Like the
+    /// typed-text one, it may not be any other Librelog shortcut, gives its
+    /// key up to one registered later, and keeps the current key when
+    /// refused.
+    fn set_meeting(&mut self, backend: &impl Backend, key: Option<Shortcut>) -> Result<(), String> {
+        let Some(key) = key else {
+            if let Some(current) = self.meeting.take() {
+                backend.unregister(current)?;
+            }
+            return Ok(());
+        };
+        if self.meeting == Some(key) {
+            return Ok(());
+        }
+        if self.dictation.contains(&key) {
+            return Err(TAKEN_BY_DICTATION.into());
+        }
+        if self.paste_last == Some(key) {
+            return Err(TAKEN_BY_PASTE_LAST.into());
+        }
+        if [self.annotate, self.annotate_paste, self.annotate_pen].contains(&Some(key)) {
+            return Err(TAKEN_BY_ANNOTATE.into());
+        }
+        if self.capture.iter().any(|(_, held)| *held == key) {
+            return Err(TAKEN_BY_CAPTURE.into());
+        }
+        if self.preset == Some(key) {
+            return Err(TAKEN_BY_PRESET.into());
+        }
+        if self.typed_text == Some(key) || self.cancel == Some(key) {
+            return Err(TAKEN.into());
+        }
+        let previous = self.meeting.take();
+        if let Some(current) = previous {
+            backend.unregister(current)?;
+        }
+        if let Err(error) = backend.register(key, Action::ToggleMeeting) {
+            if let Some(previous) = previous
+                && backend.register(previous, Action::ToggleMeeting).is_ok()
+            {
+                self.meeting = Some(previous);
+            }
+            return Err(format!(
+                "Could not register the meeting shortcut. It may be used by another app: {error}"
+            ));
+        }
+        self.meeting = Some(key);
         Ok(())
     }
 }
@@ -755,6 +815,11 @@ impl Backend for Global<'_> {
             Action::TransformTypedText => self.shortcuts.on_shortcut(key, |app, _, event| {
                 if event.state == ShortcutState::Released {
                     let _ = TypedTextEvent {}.emit(app);
+                }
+            }),
+            Action::ToggleMeeting => self.shortcuts.on_shortcut(key, |app, _, event| {
+                if event.state == ShortcutState::Pressed {
+                    let _ = MeetingShortcutEvent {}.emit(app);
                 }
             }),
         };
@@ -1279,6 +1344,59 @@ pub async fn configure_typed_text(
 #[tauri::command]
 #[specta::specta]
 pub fn validate_typed_text(
+    app: tauri::AppHandle,
+    shortcut: String,
+    taken: Vec<String>,
+) -> Result<(), String> {
+    validate_annotate_shortcut(
+        &shortcut,
+        &taken,
+        app.try_state::<GlobalShortcut>().is_some(),
+    )
+}
+
+/// Registers the shortcut that starts a meeting recording, or stops the one
+/// recording, replacing the previous one; `None` unregisters it. It needs a
+/// key with modifiers, and gives way to every other Librelog shortcut. Fires
+/// on key press only.
+#[tauri::command]
+#[specta::specta]
+pub async fn configure_meeting(
+    app: tauri::AppHandle,
+    shortcut: Option<String>,
+) -> Result<(), String> {
+    let global_available = app.try_state::<GlobalShortcut>().is_some();
+    let shortcut = shortcut.filter(|shortcut| !shortcut.trim().is_empty());
+    let key = shortcut
+        .as_deref()
+        .map(|shortcut| paste_last_key(shortcut, global_available))
+        .transpose()?;
+    let state = app.state::<GlobalState>();
+    let mut guard = state.registration.lock().await;
+    let registration = &mut *guard;
+    #[cfg(target_os = "linux")]
+    if uses_portal() {
+        if let (Some(key), Some(shortcut)) = (key, shortcut.as_deref()) {
+            label(&app, key, shortcut);
+        }
+        let result = registration
+            .keys
+            .set_meeting(&registration.portal.held, key);
+        wanted_changed(&app);
+        return result;
+    }
+    match global(&app, &state) {
+        Some(global) => registration.keys.set_meeting(&global, key),
+        None if key.is_some() => Err(UNAVAILABLE.into()),
+        None => Ok(()),
+    }
+}
+
+/// Checks a meeting shortcut: a key with modifiers that none of `taken` (the
+/// other Librelog shortcuts) uses.
+#[tauri::command]
+#[specta::specta]
+pub fn validate_meeting(
     app: tauri::AppHandle,
     shortcut: String,
     taken: Vec<String>,
@@ -2233,5 +2351,31 @@ mod registration_tests {
             keys.set_typed_text(&os, Some(key("Shift+Alt+KeyC"))),
             Err(TAKEN.into())
         );
+    }
+
+    #[test]
+    fn the_meeting_shortcut_never_takes_another_shortcut_and_gives_its_key_up() {
+        let key = |shortcut: &str| parse_shortcut(shortcut).unwrap();
+        let os = Os::default();
+        let mut keys = Keys::default();
+        keys.add_dictation(&os, vec![(0, key("Control+Alt+Space"))])
+            .unwrap();
+        keys.set_typed_text(&os, Some(key("Alt+Shift+KeyT")))
+            .unwrap();
+        for (taken, error) in [
+            ("Alt+Control+Space", TAKEN_BY_DICTATION),
+            ("Shift+Alt+KeyT", TAKEN),
+        ] {
+            assert_eq!(keys.set_meeting(&os, Some(key(taken))), Err(error.into()));
+        }
+        keys.set_meeting(&os, Some(key("Alt+Shift+KeyM"))).unwrap();
+        assert_eq!(
+            keys.set_preset(&os, Some(key("Alt+Shift+KeyM"))),
+            Err(TAKEN.into())
+        );
+        keys.set_paste_last(&os, Some(key("Shift+Alt+KeyM")))
+            .unwrap();
+        assert_eq!(keys.meeting, None);
+        assert_eq!(keys.paste_last, Some(key("Alt+Shift+KeyM")));
     }
 }

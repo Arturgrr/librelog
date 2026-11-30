@@ -59,14 +59,16 @@ export function useTakenDictationShortcuts() {
 }
 
 /**
- * Shortcuts that hold their keys only some of the time: typed text gives its
- * key up to any shortcut registered later, and cancel is taken only while a
- * dictation records. Settings keeps the others off their keys.
+ * Shortcuts that hold their keys only some of the time: typed text and the
+ * meeting shortcut give their keys up to any shortcut registered later, and
+ * cancel is taken only while a dictation records. Settings keeps the others
+ * off their keys.
  */
 export function useGivingWayShortcuts() {
   const typedText = useConfigValue("dictation_typed_text_shortcut");
+  const meeting = useConfigValue("meeting_shortcut");
   const cancel = useConfigValue("dictation_cancel_shortcut");
-  return [typedText, cancel].filter(Boolean);
+  return [typedText, meeting, cancel].filter(Boolean);
 }
 
 /**
