@@ -221,6 +221,9 @@ function MicrophoneOptions() {
   const keepOpen = useConfigValue("dictation_keep_microphone_open_seconds");
   const voiceIsolation =
     useConfigValue("dictation_voice_isolation") && platform() === "macos";
+  // Dictation turned off: nothing keeps the microphone open. Only then, so
+  // a change of options reopens the microphone once, not twice.
+  useMountEffect(() => () => setMicrophoneOptions(0, false));
   return (
     <ApplyMicrophoneOptions
       key={`${keepOpen}:${voiceIsolation}`}
@@ -239,8 +242,6 @@ function ApplyMicrophoneOptions({
 }) {
   useMountEffect(() => {
     setMicrophoneOptions(keepOpenSeconds, voiceIsolation);
-    // Dictation turned off: nothing keeps the microphone open.
-    return () => setMicrophoneOptions(0, false);
   });
   return null;
 }
