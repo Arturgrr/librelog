@@ -14,6 +14,7 @@ mod caret;
 pub mod context;
 pub mod corrections;
 pub mod credits;
+pub mod meeting;
 pub mod modes;
 mod output;
 mod refine;

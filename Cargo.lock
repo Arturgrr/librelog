@@ -13676,6 +13676,7 @@ dependencies = [
  "chrono",
  "db-app",
  "db-core",
+ "dictation-core",
  "embedding",
  "futures-util",
  "language",

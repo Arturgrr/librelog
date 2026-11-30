@@ -439,7 +439,7 @@ transcriptionEvent: "plugin:transcription:transcription-event"
 export type BatchAlternatives = { transcript: string; confidence: number; words?: BatchWord[] }
 export type BatchChannel = { alternatives: BatchAlternatives[] }
 export type BatchErrorCode = "unknown" | "timed_out" | "audio_metadata_join_failed" | "audio_metadata_read_failed" | "batch_capability_unsupported" | "direct_batch_unsupported" | "progressive_batch_unsupported" | "direct_request_failed" | "progressive_actor_spawn_failed" | "progressive_start_cancelled" | "progressive_stopped_without_completion_signal" | "progressive_finished_without_status" | "progressive_start_failed" | "progressive_stream_error" | "progressive_stream_timeout"
-export type BatchProvider = "whispercpp" | "deepgram" | "soniox" | "assemblyai" | "fireworks" | "openai" | "openrouter" | "siliconflow" | "zai" | "gladia" | "elevenlabs" | "pyannote" | "dashscope" | "mistral" | "meta" | "soniqo" | "applespeech" | "aquavoice" | "cartesia" | "cohere" | "aws_transcribe" | "azure_speech" | "google_cloud" | "google_generative_ai" | "groq" | "revai" | "speechmatics" | "together" | "xai" | "smallestai" | "wisprflow" | "local_diarization"
+export type BatchProvider = "whispercpp" | "deepgram" | "soniox" | "assemblyai" | "fireworks" | "openai" | "openai_compatible" | "openrouter" | "siliconflow" | "zai" | "gladia" | "elevenlabs" | "pyannote" | "dashscope" | "mistral" | "meta" | "soniqo" | "applespeech" | "aquavoice" | "cartesia" | "cohere" | "aws_transcribe" | "azure_speech" | "google_cloud" | "google_generative_ai" | "groq" | "revai" | "speechmatics" | "together" | "xai" | "smallestai" | "wisprflow" | "local_diarization"
 export type BatchRefinementOutcome = { status: "ready"; words: StoredTranscriptWord[]; speaker_hints: StoredSpeakerHint[]; replace_session: boolean; replace_transcript_id: string | null; started_at: number | null } | { status: "empty_current_capture" } | { status: "truncated" }
 export type BatchRefinementRequest = { words: StoredTranscriptWord[]; hints: StoredSpeakerHint[]; promotion: BatchTranscriptPromotion; previous_transcripts: BatchRefinementSource[] }
 export type BatchRefinementSource = { id: string; started_at: number; words: StoredTranscriptWord[]; speaker_hints: StoredSpeakerHint[] }
@@ -492,7 +492,12 @@ export type RenderTranscriptWordInput = { id: string; text: string; start_ms: nu
 export type RenderedSessionTranscript = { segments: RenderedTranscriptSegment[]; started_at: number | null; ended_at: number | null }
 export type RenderedTranscriptSegment = { provisional_speaker?: ProvisionalSpeakerLabel | null; id: string; key: SegmentKey; speaker_label: string; start_ms: number; end_ms: number; text: string; words: SegmentWord[] }
 export type SaveBatchTranscriptOutcome = { status: "saved"; transcript_id: string | null } | { status: "empty_current_capture" } | { status: "truncated" }
-export type SaveBatchTranscriptRequest = { session_id: string; transcript_id: string | null; owner_user_id: string; created_at: string; started_at: number; memo: string; provider: string; model: string; words: StoredTranscriptWord[]; hints: StoredSpeakerHint[]; promotion: BatchTranscriptPromotion; mark_audio_complete: boolean }
+export type SaveBatchTranscriptRequest = { session_id: string; transcript_id: string | null; owner_user_id: string; created_at: string; started_at: number; memo: string; provider: string; model: string; words: StoredTranscriptWord[]; hints: StoredSpeakerHint[]; promotion: BatchTranscriptPromotion; mark_audio_complete: boolean; 
+/**
+ * Dictionary entries whose misheard spellings are written as their
+ * terms in the saved words; empty leaves the words as transcribed.
+ */
+vocabulary?: VocabularyEntry[] }
 export type SegmentKey = { channel: ChannelProfile; speaker_index?: number | null; speaker_human_id?: string | null }
 export type SegmentWord = { text: string; start_ms: number; end_ms: number; channel: ChannelProfile; is_final: boolean; id?: string | null }
 export type SessionAudioRetentionEvent = { session_id: string; phase: SessionAudioRetentionPhase }
@@ -519,6 +524,10 @@ export type TranscriptionEvent = { type: "started"; session_id: string } | { typ
 export type TranscriptionMode = "live" | "batch"
 export type TranscriptionParams = { session_id: string; provider: BatchProvider; file_path: string; model?: string | null; base_url: string; api_key: string; languages?: string[]; keywords?: string[]; keyword_boost?: KeywordBoost; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; resume_context?: string | null; diarize_words?: BatchWord[] }
 export type TranscriptionSession = { session_id: string; file_path: string; provider: BatchProvider | null; model: string | null; started_at_ms: number; resume_context: string | null; completed: boolean }
+/**
+ * A Dictionary term and the spellings a transcript may show instead of it.
+ */
+export type VocabularyEntry = { term: string; soundsLike?: string[] }
 export type VttWord = { text: string; start_ms: number; end_ms: number; speaker: string | null }
 /**
  * Whether a finalized word is stable or awaiting correction.

@@ -20,6 +20,7 @@ specta-typescript = { workspace = true }
 anlg-audio = { workspace = true }
 anlg-audio-utils = { workspace = true }
 anlg-db-app = { workspace = true }
+anlg-dictation-core = { workspace = true }
 anlg-embedding = { workspace = true }
 anlg-language = { workspace = true }
 anlg-storage = { workspace = true }

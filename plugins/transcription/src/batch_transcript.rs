@@ -26,6 +26,10 @@ pub struct SaveBatchTranscriptRequest {
     pub hints: Vec<StoredSpeakerHint>,
     pub promotion: BatchTranscriptPromotion,
     pub mark_audio_complete: bool,
+    /// Dictionary entries whose misheard spellings are written as their
+    /// terms in the saved words; empty leaves the words as transcribed.
+    #[serde(default)]
+    pub vocabulary: Vec<anlg_dictation_core::VocabularyEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -53,7 +57,9 @@ pub async fn save_batch_transcript(
         hints,
         promotion,
         mark_audio_complete,
+        vocabulary,
     } = request;
+    let (words, hints) = clean_meeting_words(words, hints, &vocabulary);
     let mut transaction = pool
         .begin_with("BEGIN IMMEDIATE")
         .await
@@ -173,6 +179,99 @@ pub async fn save_batch_transcript(
     })
 }
 
+/// The words without what the model invented (decoder loops, subtitle
+/// credits) and with misheard Dictionary spellings written as their terms,
+/// each channel read in the order it was said; hints of dropped words go too.
+fn clean_meeting_words(
+    mut words: Vec<StoredTranscriptWord>,
+    hints: Vec<StoredSpeakerHint>,
+    vocabulary: &[anlg_dictation_core::VocabularyEntry],
+) -> (Vec<StoredTranscriptWord>, Vec<StoredSpeakerHint>) {
+    let mut channels: Vec<(Option<u64>, Vec<usize>)> = Vec::new();
+    for (index, word) in words.iter().enumerate() {
+        let channel = word.channel.map(f64::to_bits);
+        match channels.iter_mut().find(|(key, _)| *key == channel) {
+            Some((_, indices)) => indices.push(index),
+            None => channels.push((channel, vec![index])),
+        }
+    }
+
+    let mut dropped = vec![false; words.len()];
+    for (_, mut indices) in channels {
+        indices.sort_by(|a, b| {
+            let start = |index: &usize| words[*index].start_ms.unwrap_or(f64::MAX);
+            start(a).total_cmp(&start(b))
+        });
+        let texts: Vec<String> = indices
+            .iter()
+            .map(|index| words[*index].text.clone().unwrap_or_default())
+            .collect();
+        let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let invented = anlg_dictation_core::meeting::invented_words(&texts);
+        let kept: Vec<usize> = indices
+            .iter()
+            .zip(&invented)
+            .filter_map(|(index, invented)| (!invented).then_some(*index))
+            .collect();
+        for (index, invented) in indices.iter().zip(invented) {
+            dropped[*index] = invented;
+        }
+        if vocabulary.is_empty() {
+            continue;
+        }
+
+        let texts: Vec<String> = kept
+            .iter()
+            .map(|index| words[*index].text.clone().unwrap_or_default())
+            .collect();
+        let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+        let mut into: Option<usize> = None;
+        for (index, fixed) in kept
+            .iter()
+            .zip(anlg_dictation_core::meeting::misheard_words(
+                &texts, vocabulary,
+            ))
+        {
+            match fixed {
+                Some(text) if text.is_empty() => {
+                    dropped[*index] = true;
+                    if let (Some(first), Some(end)) = (into, words[*index].end_ms) {
+                        words[first].end_ms = Some(end);
+                    }
+                }
+                Some(text) => {
+                    words[*index].text = Some(text);
+                    into = Some(*index);
+                }
+                None => into = None,
+            }
+        }
+    }
+
+    let dropped_ids: std::collections::HashSet<String> = words
+        .iter()
+        .zip(&dropped)
+        .filter(|(_, dropped)| **dropped)
+        .map(|(word, _)| word.id.clone())
+        .collect();
+    if dropped_ids.is_empty() {
+        return (words, hints);
+    }
+    let words = words
+        .into_iter()
+        .filter(|word| !dropped_ids.contains(&word.id))
+        .collect();
+    let hints = hints
+        .into_iter()
+        .filter(|hint| {
+            hint.word_id
+                .as_ref()
+                .is_none_or(|word_id| !dropped_ids.contains(word_id))
+        })
+        .collect();
+    (words, hints)
+}
+
 fn materialize_source_row(row: BatchTranscriptRow) -> BatchRefinementSource {
     let (words, hints) = anlg_transcript::normalize_stored_transcript(
         &row.id,
@@ -267,6 +366,7 @@ mod tests {
             hints: vec![],
             promotion,
             mark_audio_complete: true,
+            vocabulary: vec![],
         }
     }
 
@@ -309,6 +409,59 @@ mod tests {
         .fetch_one(db.pool())
         .await
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_saved_meeting_transcript_drops_a_decoder_loop_and_fixes_misheard_terms() {
+        let db = test_db().await;
+        let said = ["We", "deploy", "cooper", "netties", "today."]
+            .into_iter()
+            .chain(std::iter::repeat_n(["Thank", "you."], 12).flatten());
+        let words: Vec<_> = said
+            .enumerate()
+            .map(|(index, text)| {
+                let start = index as f64 * 100.0;
+                stored_word(
+                    &format!("w{index}"),
+                    format!(" {text}"),
+                    start,
+                    start + 90.0,
+                )
+            })
+            .collect();
+        let hints = vec![StoredSpeakerHint {
+            id: "hint-loop".into(),
+            word_id: Some("w20".into()),
+            hint_type: "provider_speaker_index".into(),
+            value: serde_json::json!({ "channel": 0, "speaker_index": 1 }),
+        }];
+
+        save_batch_transcript(
+            db.pool(),
+            SaveBatchTranscriptRequest {
+                words,
+                hints,
+                vocabulary: vec![anlg_dictation_core::VocabularyEntry {
+                    term: "Kubernetes".into(),
+                    sounds_like: vec!["Cooper Netties".into()],
+                }],
+                ..request(BatchTranscriptPromotion::WholeSession)
+            },
+        )
+        .await
+        .unwrap();
+
+        let (words_json, hints_json): (String, String) = sqlx::query_as(
+            "SELECT words_json, speaker_hints_json FROM transcripts WHERE id = 'transcript-new'",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        let words: Vec<StoredTranscriptWord> = serde_json::from_str(&words_json).unwrap();
+        let text: String = words.iter().filter_map(|word| word.text.clone()).collect();
+        assert_eq!(text, " We deploy Kubernetes today. Thank you.");
+        assert_eq!(words[2].end_ms, Some(390.0));
+        assert_eq!(hints_json, "[]");
     }
 
     #[tokio::test]
