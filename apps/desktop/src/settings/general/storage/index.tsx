@@ -1,6 +1,7 @@
 import { Trans } from "@lingui/react/macro";
 
 import { DataLocationRow } from "./data-location";
+import { DiskUsageRow } from "./disk-usage";
 import { ExportLocationRow } from "./export-location";
 import {
   LegacyMigrationCleanupRow,
@@ -18,6 +19,7 @@ export function StorageSettingsView() {
       <div className="flex flex-col gap-3">
         <DataLocationRow />
         <ExportLocationRow />
+        <DiskUsageRow />
         {visible && <LegacyMigrationCleanupRow />}
       </div>
     </div>

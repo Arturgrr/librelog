@@ -19,6 +19,7 @@ mod live_journal;
 mod session_transcript;
 mod sound_check;
 mod stopped_captures;
+mod storage_usage;
 mod voiceprint;
 
 pub use anlg_transcription_core::listener::{
@@ -193,6 +194,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             voiceprint::extract_voiceprint_candidates::<tauri::Wry>,
             voiceprint::promote_voiceprint_candidates::<tauri::Wry>,
             audio_retention::delete_processed_session_audio::<tauri::Wry>,
+            storage_usage::storage_usage::<tauri::Wry>,
+            storage_usage::delete_session_audio_older_than::<tauri::Wry>,
         ])
         .events(tauri_specta::collect_events![
             CaptureLifecycleEvent,

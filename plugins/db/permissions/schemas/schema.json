@@ -463,6 +463,18 @@
           "markdownDescription": "Denies the run_legacy_import command without any pre-configured scope."
         },
         {
+          "description": "Enables the scan_watched_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-scan-watched-folder",
+          "markdownDescription": "Enables the scan_watched_folder command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the scan_watched_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-scan-watched-folder",
+          "markdownDescription": "Denies the scan_watched_folder command without any pre-configured scope."
+        },
+        {
           "description": "Enables the subscribe command without any pre-configured scope.",
           "type": "string",
           "const": "allow-subscribe",
@@ -499,10 +511,10 @@
           "markdownDescription": "Denies the wait_until_ready command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`"
         }
       ]
     }

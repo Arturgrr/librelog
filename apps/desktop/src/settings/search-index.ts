@@ -292,6 +292,11 @@ export const SETTINGS_INDEX = {
     title: msg`Always record calls from`,
     keywords: msg`automatic recording start zoom meet teams slack`,
   },
+  "watched-folder": {
+    tab: "meetings",
+    title: msg`Transcribe audio from a folder`,
+    keywords: msg`watched folder voice memos import automatic phone`,
+  },
   "stop-when-meeting-ends": {
     tab: "meetings",
     title: msg`Stop when meeting ends`,

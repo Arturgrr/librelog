@@ -19,6 +19,18 @@ Librelog accepts WAV, MP3, OGG, MP4, M4A, FLAC, WebM, and AAC files. A dropped f
 
 When transcription finishes, Librelog creates a summary if an **Intelligence** model is configured.
 
+## Transcribe a folder automatically
+
+Librelog can watch a folder and turn every audio file that lands in it into a new note, for example voice memos your phone syncs to your computer.
+
+1. Open **Settings → Meetings** and turn on **Transcribe audio from a folder**.
+2. Choose the folder.
+3. Optionally change **File types** (by default `m4a, mp3, wav`; leave it empty for every supported type) and choose a folder under **Save notes in**.
+
+Librelog checks the folder about every 15 seconds while it is open. A file is imported once it has stopped changing, so a copy or sync still in progress waits, and each file is imported only once, even after you restart. Hidden files and partial downloads, such as `.part` files, are skipped. Each import is transcribed with your **Transcription** model and summarized when an **Intelligence** model is configured, like an uploaded recording. Librelog copies the file and leaves the original in the folder.
+
+Files the app cannot transcribe are listed under **Settings → Recovery**.
+
 ## Import a transcript
 
 1. Create a **New Note** or open an empty note.

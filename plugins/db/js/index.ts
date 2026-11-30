@@ -56,6 +56,15 @@ export async function cleanupRecordingImports(
   return invoke("plugin:db|cleanup_recording_imports", { vaultPath });
 }
 
+/** Imports the audio that settled in the watched folder; returns how many. */
+export async function scanWatchedFolder(input: {
+  folder: string;
+  extensions: string[];
+  folderPath: string | null;
+}): Promise<number> {
+  return invoke("plugin:db|scan_watched_folder", input);
+}
+
 export async function listMeetings(
   input: ListMeetingsInput,
 ): Promise<MeetingPage> {

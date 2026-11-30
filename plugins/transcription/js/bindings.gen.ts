@@ -433,6 +433,30 @@ async deleteProcessedSessionAudio(sessionId: string) : Promise<Result<boolean, s
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * How much space recordings, the database and the given folders (the
+ * downloaded models) take.
+ */
+async storageUsage(folders: string[]) : Promise<Result<StorageUsage, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|storage_usage", { folders }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Deletes the recordings of notes older than `days` whose transcript is
+ * saved, keeping the notes and transcripts; returns how many it deleted.
+ */
+async deleteSessionAudioOlderThan(days: number) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|delete_session_audio_older_than", { days }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -542,6 +566,15 @@ export type SpeakerContext = { intervals: SpeakerContextInterval[] }
 export type SpeakerContextInterval = { start_ms: number; end_ms: number; active_call: boolean; calendar_call: boolean; mic_isolated: boolean | null; shared_microphone: boolean; title: string; self_names: string[]; participants: RenderTranscriptHuman[] }
 export type SpeakerResolutionReason = "personal_microphone" | "virtual_meeting_microphone" | "sole_remote_participant" | "one_on_one_title"
 export type StoppedCapture = { session_id: string; stopped_at_ms: number; duration_seconds: number; chunked_audio: boolean; audio_path: string | null; requested_live_transcription: boolean; live_transcription_active: boolean; error: string | null }
+export type StorageUsage = { 
+/**
+ * Meeting recordings, with recordings kept for crash recovery.
+ */
+audio_bytes: number; database_bytes: number; 
+/**
+ * The size of each folder asked for, in the same order.
+ */
+folder_bytes: number[] }
 export type StoredSpeakerHint = { id: string; word_id?: string | null; type: string; value?: JsonValue }
 export type StoredTranscriptWord = { id: string; text?: string | null; start_ms?: number | null; end_ms?: number | null; channel?: number | null; speaker?: string | null; metadata?: JsonValue | null }
 export type StreamAlternatives = { transcript: string; words: StreamWord[]; confidence: number; languages?: string[] }

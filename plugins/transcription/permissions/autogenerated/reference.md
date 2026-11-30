@@ -47,6 +47,8 @@ Default permissions for the plugin
 - `allow-extract-voiceprint-candidates`
 - `allow-promote-voiceprint-candidates`
 - `allow-delete-processed-session-audio`
+- `allow-storage-usage`
+- `allow-delete-session-audio-older-than`
 - `allow-parse-subtitle`
 - `allow-export-to-vtt`
 - `allow-is-supported-languages-batch`
@@ -297,6 +299,32 @@ Enables the delete_processed_session_audio command without any pre-configured sc
 <td>
 
 Denies the delete_processed_session_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-delete-session-audio-older-than`
+
+</td>
+<td>
+
+Enables the delete_session_audio_older_than command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-delete-session-audio-older-than`
+
+</td>
+<td>
+
+Denies the delete_session_audio_older_than command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1337,6 +1365,32 @@ Enables the stop_transcription command without any pre-configured scope.
 <td>
 
 Denies the stop_transcription command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-storage-usage`
+
+</td>
+<td>
+
+Enables the storage_usage command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-storage-usage`
+
+</td>
+<td>
+
+Denies the storage_usage command without any pre-configured scope.
 
 </td>
 </tr>

@@ -42,6 +42,8 @@ const COMMANDS: &[&str] = &[
     "extract_voiceprint_candidates",
     "promote_voiceprint_candidates",
     "delete_processed_session_audio",
+    "storage_usage",
+    "delete_session_audio_older_than",
     "parse_subtitle",
     "export_to_vtt",
     "is_supported_languages_batch",

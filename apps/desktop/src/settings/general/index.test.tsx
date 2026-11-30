@@ -60,6 +60,7 @@ vi.mock("./spoken-languages", () => ({ SpokenLanguagesView: () => null }));
 vi.mock("./storage", () => ({ StorageSettingsView: () => null }));
 vi.mock("./timezone", () => ({ TimezoneSelector: () => null }));
 vi.mock("./week-start", () => ({ WeekStartSelector: () => null }));
+vi.mock("./watched-folder", () => ({ WatchedFolderSettings: () => null }));
 
 import { SettingsApp, SettingsMeetings } from "./index";
 

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-delete-session-audio-older-than"
+description = "Enables the delete_session_audio_older_than command without any pre-configured scope."
+commands.allow = ["delete_session_audio_older_than"]
+
+[[permission]]
+identifier = "deny-delete-session-audio-older-than"
+description = "Denies the delete_session_audio_older_than command without any pre-configured scope."
+commands.deny = ["delete_session_audio_older_than"]

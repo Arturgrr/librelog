@@ -25,6 +25,7 @@ import { SoundCheckSetting } from "./sound-check";
 import { SpokenLanguagesView } from "./spoken-languages";
 import { StorageSettingsView } from "./storage";
 import { TimezoneSelector } from "./timezone";
+import { WatchedFolderSettings } from "./watched-folder";
 import { WeekStartSelector } from "./week-start";
 
 import { SettingsPageTitle } from "~/settings/page-title";
@@ -427,6 +428,7 @@ function SettingsSectionContent({
               <SoundCheckSetting />
             </div>
           </div>
+          <WatchedFolderSettings />
         </>
       )}
     </div>

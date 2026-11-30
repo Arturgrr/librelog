@@ -24,6 +24,7 @@ import { SettingsHydrationBoundary } from "~/settings/hydration-boundary";
 import { revealSetting, useSettingTarget } from "~/settings/links";
 import { SettingsNoteTypes } from "~/settings/note-types";
 import { SettingsPrivacy } from "~/settings/privacy";
+import { SettingsRecovery } from "~/settings/recovery";
 import { SettingsReleaseNotes } from "~/settings/release-notes";
 import { SettingsInsights } from "~/settings/stats";
 import { StandardContentWrapper } from "~/shared/main";
@@ -123,6 +124,8 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
         return <SettingsAssistant />;
       case "release-notes":
         return <SettingsReleaseNotes />;
+      case "recovery":
+        return <SettingsRecovery />;
       case "todo":
         return <SettingsTodo />;
       default:

@@ -1158,6 +1158,30 @@ export const SETTING_DEFINITIONS = {
     path: ["automations", "markdown_export_directory"],
     default: "" as string,
   },
+  // Audio files dropped into this folder are imported and transcribed into
+  // new notes.
+  watched_folder_enabled: {
+    type: "boolean",
+    path: ["automations", "watched_folder_enabled"],
+    default: false as boolean,
+  },
+  watched_folder_path: {
+    type: "string",
+    path: ["automations", "watched_folder_path"],
+    default: "" as string,
+  },
+  // Comma-separated extensions; empty imports every supported audio type.
+  watched_folder_extensions: {
+    type: "string",
+    path: ["automations", "watched_folder_extensions"],
+    default: "m4a, mp3, wav" as string,
+  },
+  // An existing folder the new notes are filed in; empty leaves them unfiled.
+  watched_folder_destination: {
+    type: "string",
+    path: ["automations", "watched_folder_destination"],
+    default: "" as string,
+  },
   automation_markdown_export_last_run: {
     type: "string",
     path: ["automations", "markdown_export_last_run"],

@@ -24,6 +24,7 @@ import {
   Users,
   VideoCamera,
   Waveform,
+  Wrench,
 } from "@anlg/ui/components/icons";
 
 import { annotateAvailable } from "~/annotate/system";
@@ -110,6 +111,7 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
           destination: { type: "automations" },
         },
         { id: "note-types", label: t`Note types`, icon: ListBullets },
+        { id: "recovery", label: t`Recovery`, icon: Wrench },
       ],
     },
     {

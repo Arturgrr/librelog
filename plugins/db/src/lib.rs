@@ -160,6 +160,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
         .plugin_name(PLUGIN_NAME)
         .commands(tauri_specta::collect_commands![
             commands::cleanup_recording_imports,
+            commands::scan_watched_folder,
             commands::list_meetings,
             commands::get_meeting,
             commands::get_meeting_transcript,
@@ -235,6 +236,7 @@ pub fn init<R: tauri::Runtime>(
                 startup_runtime.finish_startup(result);
             });
             app.manage(runtime);
+            app.manage(commands::WatchedFolder::default());
             Ok(())
         })
         .on_page_load(|webview, payload| {

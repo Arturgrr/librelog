@@ -8,6 +8,7 @@ const COMMANDS: &[&str] = &[
     "get_legacy_cleanup_status",
     "get_legacy_import_report",
     "cleanup_recording_imports",
+    "scan_watched_folder",
     "list_meetings",
     "cleanup_legacy_files",
     "run_legacy_import",

@@ -30,6 +30,7 @@ import { MeetingShortcutLifecycle } from "~/stt/meeting-shortcut";
 import { MicrophoneDevicesWatch } from "~/stt/microphone-priority";
 import { RecordingImportWorker } from "~/stt/recording-import";
 import { TranscriptionApiLifecycle } from "~/stt/transcription-api/lifecycle";
+import { WatchedFolderWorker } from "~/stt/watched-folder";
 import { MainListenerControlBridge } from "~/stt/window-control";
 
 export function useClassicMainLifecycle() {
@@ -59,6 +60,7 @@ export function ClassicMainServices() {
       <LiveCaptureRecovery />
       <BatchTranscriptionRecovery />
       <RecordingImportWorker />
+      <WatchedFolderWorker />
       <MainListenerControlBridge />
       <ShortcutPauseSync />
       <MicrophoneDevicesWatch />

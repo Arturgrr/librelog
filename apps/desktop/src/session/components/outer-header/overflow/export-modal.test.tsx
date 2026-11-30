@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   downloadDir: vi.fn(),
   exportPdf: vi.fn(),
   writeTextFile: vi.fn(),
+  frontmatter: vi.fn(),
   revealItemInDir: vi.fn(),
   onOpenChange: vi.fn(),
   save: vi.fn(),
@@ -35,6 +36,9 @@ vi.mock("@anlg/plugin-export", () => ({
 }));
 vi.mock("@anlg/plugin-fs2", () => ({
   commands: { writeTextFile: mocks.writeTextFile },
+}));
+vi.mock("@anlg/plugin-local-api", () => ({
+  commands: { meetingMarkdownFrontmatter: mocks.frontmatter },
 }));
 vi.mock("@anlg/plugin-opener2", () => ({
   commands: { revealItemInDir: mocks.revealItemInDir },
@@ -288,6 +292,20 @@ describe("ExportModal", () => {
       (screen.getByRole("checkbox", { name: "Transcript" }) as HTMLInputElement)
         .checked,
     ).toBe(false);
+  });
+
+  it("starts a Markdown export with the meeting's YAML header", async () => {
+    mocks.frontmatter.mockResolvedValue({
+      status: "ok",
+      data: '---\ntitle: "Project review"\n---\n\n',
+    });
+    renderModal();
+    fireEvent.click(screen.getByRole("radio", { name: "Markdown" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(mocks.writeTextFile).toHaveBeenCalled());
+    expect(mocks.writeTextFile.mock.calls[0][1]).toMatch(
+      /^---\ntitle: "Project review"\n---\n\n# Project review/,
+    );
   });
 
   it("persists the used config on successful export", async () => {

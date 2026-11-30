@@ -11,6 +11,8 @@ Your notes, local transcripts, settings, recordings you choose to keep, and down
 
 **Settings → General → Storage** shows where: **Data location** is the folder that holds them, and **Open folder** opens it, for example to check what a backup should include. The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share/librelog` on Linux and `%APPDATA%\librelog` on Windows. Nightly keeps its own settings in a separate folder but opens the same notes as the stable app, so it also lists that folder as **Notes database**.
 
+**Space used** under **Storage** shows how much room recordings, speech models, AI models and the notes database take. **Manage** opens the models' settings, where you can delete models you don't use. To free space taken by recordings, choose an age under **Delete recordings older than** and confirm: Librelog deletes the recordings of older notes whose transcript is saved and keeps the notes and transcripts. You can no longer play, re-transcribe or export those recordings.
+
 Transcription and Intelligence API keys are stored in your operating system's secure credential store, not in the app database.
 
 <Warning>
