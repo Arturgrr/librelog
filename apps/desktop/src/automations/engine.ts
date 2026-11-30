@@ -95,6 +95,7 @@ async function runCustomWorkflowsNow(
       workflow.steps.some((step) => isRunnableStep(step, trigger)),
   );
   let note: NoteTypeSelection | undefined;
+  let sensitive: boolean | undefined;
   for (const workflow of workflows) {
     if (workflow.conditions.noteTypeId !== null) {
       note ??= await getSessionNoteType(sessionId);
@@ -116,8 +117,9 @@ async function runCustomWorkflowsNow(
     ) {
       continue;
     }
+    sensitive ??= await isSensitive(sessionId);
     try {
-      await runWorkflow(sessionId, workflow, trigger);
+      await runWorkflow(sessionId, workflow, trigger, sensitive);
     } catch (error) {
       console.error("[automations] workflow run failed", error);
     }
@@ -133,11 +135,14 @@ function isRunnableStep(step: WorkflowStep, trigger: WorkflowTrigger) {
 
 // A failed Markdown export stops the workflow, as it always has; other steps
 // are independent, so the rest still run. Any successful step marks the note
-// processed, so a run where every step failed can be retried.
+// processed, so a run where every step failed can be retried. A sensitive
+// meeting never leaves the app: its exports are skipped, and a workflow left
+// with nothing to do records no run.
 async function runWorkflow(
   sessionId: string,
   workflow: AutomationWorkflow,
   trigger: WorkflowTrigger,
+  sensitive: boolean,
 ): Promise<void> {
   const record: AutomationRunRecord = {
     at: new Date().toISOString(),
@@ -145,10 +150,15 @@ async function runWorkflow(
     detail: "",
   };
   const details: string[] = [];
+  let ran = false;
   for (const step of workflow.steps) {
-    if (!isRunnableStep(step, trigger)) {
+    if (
+      !isRunnableStep(step, trigger) ||
+      (sensitive && step.type === "markdown_export")
+    ) {
       continue;
     }
+    ran = true;
     try {
       details.push(await executeWorkflowStep(sessionId, workflow, step));
       if (trigger === "speakers_named") {
@@ -163,6 +173,9 @@ async function runWorkflow(
         break;
       }
     }
+  }
+  if (!ran) {
+    return;
   }
   record.detail = details.filter(Boolean).join(" · ") || "ok";
   await persistWorkflowResult(workflow.id, { record });
@@ -280,7 +293,7 @@ async function runMarkdownExport(sessionId: string): Promise<void> {
     return;
   }
   const directory = (values.automation_markdown_export_directory ?? "").trim();
-  if (!directory) {
+  if (!directory || (await isSensitive(sessionId))) {
     return;
   }
 
@@ -300,6 +313,11 @@ async function runMarkdownExport(sessionId: string): Promise<void> {
     "automation_markdown_export_last_run",
     JSON.stringify(record),
   );
+}
+
+async function isSensitive(sessionId: string): Promise<boolean> {
+  const { loadSensitiveSessionIds } = await import("~/session/sensitive");
+  return (await loadSensitiveSessionIds()).has(sessionId);
 }
 
 async function executeMarkdownExport(

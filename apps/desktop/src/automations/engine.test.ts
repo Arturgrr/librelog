@@ -11,6 +11,11 @@ const mocks = vi.hoisted(() => ({
   loadFolderPaths: vi.fn(),
   updateSession: vi.fn(),
   speakersNamedRuns: new Set<string>(),
+  sensitive: new Set<string>(),
+}));
+
+vi.mock("~/session/sensitive", () => ({
+  loadSensitiveSessionIds: async () => mocks.sensitive,
 }));
 
 vi.mock("./speakers-named", () => ({
@@ -82,6 +87,7 @@ function recordedRun(settingKey: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.speakersNamedRuns.clear();
+  mocks.sensitive.clear();
   mocks.setSettingValue.mockResolvedValue(undefined);
 });
 
@@ -186,6 +192,31 @@ describe("custom workflows", () => {
     await runMeetingCompletedAutomations("session-1");
 
     expect(mocks.exportMeetingMarkdown).not.toHaveBeenCalled();
+  });
+
+  it("skips a sensitive meeting's exports without recording a failed run", async () => {
+    mocks.sensitive.add("session-1");
+    storedSettings({
+      automation_markdown_export_enabled: true,
+      automation_markdown_export_directory: "/exports",
+      automation_workflows: JSON.stringify([
+        {
+          id: "wf-1",
+          title: "Export",
+          enabled: true,
+          trigger: "meeting_completed",
+          steps: [
+            { id: "step-1", type: "markdown_export", directory: "/exports" },
+          ],
+          processedSessionIds: [],
+        },
+      ]),
+    });
+
+    await runMeetingCompletedAutomations("session-1");
+
+    expect(mocks.exportMeetingMarkdown).not.toHaveBeenCalled();
+    expect(mocks.setSettingValue).not.toHaveBeenCalled();
   });
 });
 

@@ -248,6 +248,58 @@ mod test {
     }
 
     #[tokio::test]
+    async fn a_sensitive_meeting_is_skipped_by_the_export_automation_and_webhooks() {
+        let pool = seeded_pool().await;
+        sqlx::query("UPDATE sessions SET sensitive = 1 WHERE id = 'meeting-1'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let directory = std::env::temp_dir().join(format!("anlg-md-auto-{}", uuid::Uuid::new_v4()));
+        for (id, value) in [
+            (
+                "automation_markdown_export_enabled",
+                serde_json::json!(true),
+            ),
+            (
+                "automation_markdown_export_directory",
+                serde_json::json!(directory.to_string_lossy()),
+            ),
+        ] {
+            sqlx::query("INSERT INTO app_settings (id, value_json) VALUES (?, ?)")
+                .bind(id)
+                .bind(value.to_string())
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        anlg_db_app::insert_webhook_endpoint(
+            &pool,
+            "webhook-1",
+            "https://example.com",
+            "whsec_test",
+            "[\"note.enhanced\"]",
+        )
+        .await
+        .unwrap();
+
+        commands::run_markdown_export_automation(&pool, "meeting-1").await;
+        let targeted = dispatch::dispatch_event(&pool, dispatch::EVENT_NOTE_ENHANCED, "meeting-1")
+            .await
+            .unwrap();
+
+        assert_eq!(targeted, 0);
+        assert!(!directory.exists());
+        let last_run: Option<String> = sqlx::query_scalar(
+            "SELECT value_json FROM app_settings \
+             WHERE id = 'automation_markdown_export_last_run'",
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap();
+        assert_eq!(last_run, None);
+    }
+
+    #[tokio::test]
     async fn configured_markdown_export_filters_every_content_combination() {
         let pool = seeded_pool().await;
         let mut export = anlg_agent_access::get_meeting_export(&pool, "meeting-1".to_string())

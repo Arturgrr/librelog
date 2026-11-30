@@ -113,7 +113,12 @@ pub(crate) async fn run_markdown_export_automation(pool: &sqlx::SqlitePool, meet
         .await
         .and_then(|value| value.as_str().map(|value| value.trim().to_string()))
         .unwrap_or_default();
-    if !enabled || directory.is_empty() {
+    if !enabled
+        || directory.is_empty()
+        || dispatch::is_sensitive(pool, meeting_id)
+            .await
+            .unwrap_or(false)
+    {
         return;
     }
 
