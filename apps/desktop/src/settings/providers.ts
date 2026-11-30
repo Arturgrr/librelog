@@ -613,6 +613,9 @@ function providerStorageId(type: AiProviderType, providerId: string): string {
   return `ai_provider:${type}:${providerId}`;
 }
 
-function providerRowId(type: AiProviderType, providerId: string): string {
+export function providerRowId(
+  type: AiProviderType,
+  providerId: string,
+): string {
   return `${type}:${providerId}`;
 }

@@ -17,6 +17,8 @@ import {
 import type { TaskArgsMap, TaskArgsMapTransformed, TaskConfig } from ".";
 import { collectEnhanceImageContext } from "./enhance-images";
 
+import { formatAboutMe } from "~/ai/about-me";
+import { loadTranscriptSignature } from "~/services/enhancer/generation-record";
 import { resolveSummaryLanguage } from "~/services/enhancer/summary-language";
 import {
   loadSessionContentSnapshot,
@@ -58,6 +60,7 @@ async function transformArgs(
   settingsValues: SettingValues,
 ): Promise<TaskArgsMapTransformed["enhance"]> {
   const { sessionId, templateId } = args;
+  const transcriptSignature = await loadTranscriptSignature(sessionId);
   const snapshot = await loadSessionContentSnapshot(sessionId, {
     includeTranscriptWords: false,
   });
@@ -147,6 +150,12 @@ async function transformArgs(
       settingsValues.personalization_dictionary_terms,
       settingsValues.personalization_dictionary_sounds_like,
     ),
+    aboutMe: formatAboutMe({
+      role: settingsValues.profile_role,
+      aboutMe: settingsValues.profile_about_me,
+    }),
+    instruction: args.instruction?.trim() ?? "",
+    transcriptSignature,
   };
 }
 

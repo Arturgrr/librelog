@@ -227,10 +227,10 @@ async function regenerateSummary(sessionId: string): Promise<string> {
   const { getEnhancerService } = await import("~/services/enhancer");
   const service = getEnhancerService();
   if (service) {
-    await service.requestAutoEnhance(sessionId, "regenerate");
+    await service.requestAutoEnhance(sessionId, "regenerate", { manual: true });
   } else {
     const { requestMainAutoEnhance } = await import("~/ai/task-window-sync");
-    await requestMainAutoEnhance(sessionId, "regenerate");
+    await requestMainAutoEnhance(sessionId, "regenerate", { manual: true });
   }
   return t`summary regeneration requested`;
 }

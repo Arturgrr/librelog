@@ -878,6 +878,30 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "auto_summary_prompt"],
     default: "" as string,
   },
+  // Summarizes each meeting, imported recording and retranscription by
+  // itself; when off, summaries are generated only on request.
+  auto_summary: {
+    type: "boolean",
+    path: ["ai", "auto_summary"],
+    default: true as boolean,
+  },
+  // Who the user is, added to every summary and chat prompt.
+  profile_role: {
+    type: "string",
+    path: ["personalization", "profile_role"],
+    default: "" as string,
+  },
+  profile_about_me: {
+    type: "string",
+    path: ["personalization", "profile_about_me"],
+    default: "" as string,
+  },
+  // JSON `[{ id, name, text }]`: chat prompts run by typing "/name".
+  chat_saved_prompts: {
+    type: "string",
+    path: ["chat", "saved_prompts"],
+    default: "[]" as string,
+  },
   ignored_platforms: {
     type: "string",
     path: ["notification", "ignored_platforms"],

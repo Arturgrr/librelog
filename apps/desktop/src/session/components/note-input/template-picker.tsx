@@ -35,12 +35,14 @@ export function TemplatePickerPopover({
   onSelectTemplate,
   usedTemplateId,
   onRegenerateUsed,
+  onRegenerateWithOptions,
   isRegenerating = false,
   trigger,
 }: {
   onSelectTemplate: (selection: TemplateSelection) => void;
   usedTemplateId?: string | null;
   onRegenerateUsed?: () => void;
+  onRegenerateWithOptions?: () => void;
   isRegenerating?: boolean;
   trigger: React.ReactNode;
 }) {
@@ -404,6 +406,25 @@ export function TemplatePickerPopover({
               </div>
             </div>
           </AppFloatingPanel>
+
+          {onRegenerateWithOptions ? (
+            <button
+              type="button"
+              disabled={isRegenerating}
+              onClick={() => {
+                handleOpenChange(false);
+                onRegenerateWithOptions();
+              }}
+              className={cn([
+                "flex w-full items-center justify-center gap-1 px-3 py-1.5 text-xs font-medium",
+                "text-muted-foreground hover:bg-accent hover:text-foreground transition-colors",
+                "disabled:cursor-not-allowed disabled:opacity-70",
+              ])}
+            >
+              <ArrowClockwise className="h-3.5 w-3.5" />
+              {t`Regenerate with options…`}
+            </button>
+          ) : null}
 
           <button
             onClick={handleSeeAllTemplates}

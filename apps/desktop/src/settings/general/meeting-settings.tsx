@@ -17,6 +17,7 @@ export function MeetingSettingsView({
   captureMeetingChat,
   captureSharedScreens,
   liveChapters,
+  autoSummary,
 }: {
   autoStopMeetings: SettingItem;
   floatingBar: SettingItem;
@@ -24,6 +25,7 @@ export function MeetingSettingsView({
   captureMeetingChat: SettingItem;
   captureSharedScreens: SettingItem;
   liveChapters: SettingItem;
+  autoSummary: SettingItem;
 }) {
   const currentPlatform = platform();
   const supportsMeetingAx =
@@ -90,6 +92,19 @@ export function MeetingSettingsView({
           onChange={captureSharedScreens.onChange}
         />
       )}
+      <SettingSwitchRow
+        id="auto-summary"
+        title={<Trans>Summarize automatically</Trans>}
+        description={
+          <Trans>
+            Write the summary as soon as a meeting ends or a recording is
+            transcribed. When off, choose Generate summary in the note's Summary
+            tab.
+          </Trans>
+        }
+        checked={autoSummary.value}
+        onChange={autoSummary.onChange}
+      />
       <SettingSwitchRow
         id="live-chapters"
         title={<Trans>Live chapters</Trans>}

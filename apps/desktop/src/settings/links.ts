@@ -27,6 +27,7 @@ export const SETTINGS_LINK_PAGES: Record<string, TabInput> = {
   annotate: settings("annotate"),
   screenshots: settings("capture"),
   intelligence: settings("intelligence"),
+  assistant: settings("assistant"),
   dictionary: settings("dictionary"),
   meetings: settings("meetings"),
   folders: { type: "folders" },

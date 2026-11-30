@@ -68,6 +68,7 @@ export function useUploadFile(sessionId: string) {
   const triggerEnhance = useCallback(async () => {
     const service = getEnhancerService();
     if (!service) return;
+    if (!service.isAutoSummaryOn()) return;
 
     try {
       const result = await service.enhance(sessionId);

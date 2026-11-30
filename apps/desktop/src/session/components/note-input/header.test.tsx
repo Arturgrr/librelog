@@ -166,6 +166,7 @@ vi.mock("~/ai/hooks", () => ({
     cancel: vi.fn(),
   }),
   useLanguageModel: () => "model",
+  useLanguageModelFactory: () => () => "model",
   useLLMConnectionStatus: () => "connected",
   useTitleGenerating: () => false,
 }));
@@ -186,6 +187,10 @@ vi.mock("~/stt/queries", async (importOriginal) => ({
 
 vi.mock("~/services/enhancer", () => ({
   getEnhancerService: () => ({ enhance: hoisted.enhance }),
+}));
+
+vi.mock("~/session/queries/summary-freshness", () => ({
+  useSummaryFreshness: () => ({ edited: false, transcriptChanged: false }),
 }));
 
 vi.mock("~/session/queries", () => ({

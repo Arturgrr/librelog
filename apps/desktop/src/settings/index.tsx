@@ -15,6 +15,7 @@ import { LlmModelPicker } from "~/settings/ai/llm";
 import { SttModelPicker } from "~/settings/ai/stt";
 import { SettingsAnnotate } from "~/settings/annotate";
 import { SettingsAppearance } from "~/settings/appearance";
+import { SettingsAssistant } from "~/settings/assistant";
 import { SettingsCapture } from "~/settings/capture";
 import { SettingsDevelopers } from "~/settings/developers";
 import { SettingsDictation } from "~/settings/dictation";
@@ -118,6 +119,8 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
         return <SttModelPicker variant="page" />;
       case "intelligence":
         return <LlmModelPicker variant="page" />;
+      case "assistant":
+        return <SettingsAssistant />;
       case "release-notes":
         return <SettingsReleaseNotes />;
       case "todo":

@@ -7,13 +7,14 @@ import { commands as templateCommands } from "@anlg/plugin-template";
 import { CustomChatTransport } from "./index";
 import type { ResolvedChatContext } from "./index";
 
+import { appendAboutMe, formatAboutMe } from "~/ai/about-me";
 import { useLanguageModel } from "~/ai/hooks";
 import type { ContextRef } from "~/chat/context/entities";
 import { renderFolderContext } from "~/chat/context/folder-context";
 import { hydrateSessionContext } from "~/chat/context/session-context-hydrator";
 import { loadHuman, loadOrganization } from "~/contacts/queries";
 import { useToolRegistry } from "~/contexts/tool";
-import { useConfigValue } from "~/shared/config";
+import { useConfigValue, useConfigValues } from "~/shared/config";
 
 const MEETING_CONTEXT_TOOL_GUIDANCE = `
 Context and local meeting tool guidance:
@@ -94,6 +95,10 @@ export function useTransport(
   const configuredModel = useLanguageModel();
   const model = modelOverride ?? configuredModel;
   const language = useConfigValue("ai_language") || "en";
+  const { profile_role, profile_about_me } = useConfigValues([
+    "profile_role",
+    "profile_about_me",
+  ] as const);
   const systemPromptQuery = useQuery({
     queryKey: ["chat-system-prompt", language],
     enabled: systemPromptOverride === undefined,
@@ -115,7 +120,14 @@ export function useTransport(
     systemPromptOverride ??
     (systemPromptQuery.isError ? "" : systemPromptQuery.data);
 
-  const effectiveSystemPrompt = appendMeetingContextToolGuidance(systemPrompt);
+  const guidedSystemPrompt = appendMeetingContextToolGuidance(systemPrompt);
+  const effectiveSystemPrompt =
+    guidedSystemPrompt === undefined
+      ? undefined
+      : appendAboutMe(
+          guidedSystemPrompt,
+          formatAboutMe({ role: profile_role, aboutMe: profile_about_me }),
+        );
   const isSystemPromptReady = systemPrompt !== undefined;
 
   const tools = useMemo(() => {

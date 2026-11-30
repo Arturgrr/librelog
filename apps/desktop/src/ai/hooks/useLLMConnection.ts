@@ -9,7 +9,7 @@ import {
   extractReasoningMiddleware,
   wrapLanguageModel,
 } from "ai";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import type { AIProviderStorage } from "@anlg/store";
 
@@ -34,7 +34,11 @@ import {
   usesSubscriptionFetch,
 } from "~/settings/ai/llm/subscriptions";
 import { getProviderSelectionBlockers } from "~/settings/ai/shared/eligibility";
-import { useAiProvider } from "~/settings/providers";
+import {
+  providerRowId,
+  useAiProvider,
+  useAiProviders,
+} from "~/settings/providers";
 import { useSettingsReady } from "~/settings/queries";
 import { useConfigValues } from "~/shared/config";
 
@@ -137,6 +141,52 @@ const useDictationCleanupConnection = (): LLMConnectionInfo | null => {
   ]);
 
   return conn;
+};
+
+/**
+ * Builds the model for a one-off pick, such as regenerating a summary with
+ * another model; null when that provider isn't set up.
+ */
+export const useLanguageModelFactory = () => {
+  const providers = useAiProviders("llm");
+  const {
+    intelligence_disabled,
+    current_llm_provider,
+    current_llm_model,
+    current_llm_reasoning_effort,
+  } = useConfigValues([
+    "intelligence_disabled",
+    "current_llm_provider",
+    "current_llm_model",
+    "current_llm_reasoning_effort",
+  ] as const);
+
+  return useCallback(
+    (choice: { provider: string; model: string }): LanguageModelV3 | null => {
+      if (intelligence_disabled) return null;
+      const isMain =
+        choice.provider === current_llm_provider &&
+        choice.model === current_llm_model;
+      const { conn } = resolveLLMConnection({
+        providerId: choice.provider,
+        modelId: choice.model,
+        reasoningEffort: isMain
+          ? normalizeReasoningEffort(current_llm_reasoning_effort)
+          : "default",
+        providerConfig: providers[providerRowId("llm", choice.provider)] as
+          | AIProviderStorage
+          | undefined,
+      });
+      return conn ? createLanguageModel(conn) : null;
+    },
+    [
+      providers,
+      intelligence_disabled,
+      current_llm_provider,
+      current_llm_model,
+      current_llm_reasoning_effort,
+    ],
+  );
 };
 
 export const useLLMConnection = (): LLMConnectionResult => {

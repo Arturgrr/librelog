@@ -11,14 +11,10 @@ import {
   getStoredNoteMarkdown,
   iconHeaderViewClassName,
 } from "./header-shared";
-import {
-  TemplatePickerPopover,
-  type TemplateSelection,
-} from "./template-picker";
+import { useRegenerateSummary } from "./regenerate-summary";
+import { TemplatePickerPopover } from "./template-picker";
 
 import { useAITaskTask } from "~/ai/hooks";
-import { getEnhancerService } from "~/services/enhancer";
-import { useEnhancedNoteActions } from "~/session/components/note-input/enhanced-actions";
 import { useEnhancedNote } from "~/session/queries";
 import {
   type MenuItemDef,
@@ -144,10 +140,14 @@ function HeaderViewEnhancedActive({
   onSelectNote?: (enhancedNoteId: string) => void;
 }) {
   const { t } = useLingui();
-  const { isGenerating, isError, onRegenerate } = useEnhanceLogic(
-    sessionId,
-    enhancedNoteId,
-  );
+  const {
+    isGenerating,
+    isError,
+    regenerate,
+    regenerateWithOptions,
+    selectTemplate,
+    dialog,
+  } = useRegenerateSummary({ sessionId, enhancedNoteId, onSelectNote });
   const enhancedNote = useEnhancedNote(enhancedNoteId);
   const content = enhancedNote?.content;
   const usedTemplateId = enhancedNote?.templateId?.trim() || null;
@@ -161,43 +161,6 @@ function HeaderViewEnhancedActive({
       error: t`Failed to copy ${viewTitle}`,
     });
   }, [noteMarkdown, viewTitle, t]);
-  const handleRegenerate = useCallback(() => {
-    void onRegenerate(null);
-  }, [onRegenerate]);
-  const handleSelectTemplate = useCallback(
-    (selection: TemplateSelection) => {
-      if (isGenerating) {
-        return;
-      }
-
-      const service = getEnhancerService();
-      if (!service) {
-        return;
-      }
-
-      onSelectNote?.(enhancedNoteId);
-
-      void Promise.resolve(
-        service.enhance(sessionId, {
-          templateId: selection.templateId,
-          targetNoteId: enhancedNoteId,
-          templateTitle: selection.templateId ? selection.title : undefined,
-        }),
-      )
-        .then((result) => {
-          if (
-            (result.type === "started" || result.type === "already_active") &&
-            result.noteId !== enhancedNoteId
-          ) {
-            onSelectNote?.(result.noteId);
-          }
-        })
-        .catch((error) => {
-          console.error("[enhancer] failed to replace summary template", error);
-        });
-    },
-    [enhancedNoteId, isGenerating, onSelectNote, sessionId],
-  );
   const contextMenu = useMemo<MenuItemDef[]>(() => {
     const items: MenuItemDef[] = [
       {
@@ -211,7 +174,13 @@ function HeaderViewEnhancedActive({
       {
         id: `regenerate-enhanced-${enhancedNoteId}`,
         text: t`Regenerate`,
-        action: handleRegenerate,
+        action: regenerate,
+        disabled: isGenerating,
+      },
+      {
+        id: `regenerate-options-enhanced-${enhancedNoteId}`,
+        text: t`Regenerate with options…`,
+        action: regenerateWithOptions,
         disabled: isGenerating,
       },
     ];
@@ -233,7 +202,8 @@ function HeaderViewEnhancedActive({
     canRemove,
     enhancedNoteId,
     handleCopy,
-    handleRegenerate,
+    regenerate,
+    regenerateWithOptions,
     isGenerating,
     noteMarkdown.length,
     onRemove,
@@ -280,15 +250,16 @@ function HeaderViewEnhancedActive({
   );
 
   return (
-    <TemplatePickerPopover
-      onSelectTemplate={handleSelectTemplate}
-      usedTemplateId={usedTemplateId}
-      onRegenerateUsed={handleRegenerate}
-      isRegenerating={isGenerating}
-      trigger={templateMenuTrigger}
-    />
+    <>
+      <TemplatePickerPopover
+        onSelectTemplate={selectTemplate}
+        usedTemplateId={usedTemplateId}
+        onRegenerateUsed={regenerate}
+        onRegenerateWithOptions={regenerateWithOptions}
+        isRegenerating={isGenerating}
+        trigger={templateMenuTrigger}
+      />
+      {dialog}
+    </>
   );
 }
-
-const useEnhanceLogic = (sessionId: string, enhancedNoteId: string) =>
-  useEnhancedNoteActions({ sessionId, enhancedNoteId });

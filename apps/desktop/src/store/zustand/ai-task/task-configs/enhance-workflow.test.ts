@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { TaskArgsMapTransformed } from ".";
 import { enhanceWorkflow } from "./enhance-workflow";
 
+import { formatAboutMe } from "~/ai/about-me";
 import { formatSummaryDetailGuidance } from "~/services/enhancer/summary-length";
 
 const mocks = vi.hoisted(() => ({ render: vi.fn(), streamText: vi.fn() }));
@@ -61,6 +62,9 @@ it("passes custom formatting to the renderer without adding layout rules", async
       },
     },
     dictionaryTerms: [],
+    aboutMe: "",
+    instruction: "",
+    transcriptSignature: "",
   };
   const chunks = [];
   for await (const chunk of enhanceWorkflow.executeWorkflow!({
@@ -122,6 +126,9 @@ it("adds length guidance to prompts rendered from a template with sections", asy
       },
     },
     dictionaryTerms: [],
+    aboutMe: "",
+    instruction: "",
+    transcriptSignature: "",
   };
   for await (const _ of enhanceWorkflow.executeWorkflow!({
     model: { provider: "anthropic.messages" } as LanguageModel,
@@ -136,4 +143,53 @@ it("adds length guidance to prompts rendered from a template with sections", asy
   expect(request.prompt).toContain("Keep every requested template section");
   expect(request.prompt).not.toMatch(/\d to \d sections/);
   expect(request.maxOutputTokens).toBe(64_000);
+});
+
+it("sends the regenerate instruction and the user's About me to the model", async () => {
+  const args: TaskArgsMapTransformed["enhance"] = {
+    language: "en",
+    formatOverride: "",
+    session: { title: "Launch", startedAt: null, endedAt: null, event: null },
+    participants: [],
+    template: {
+      title: "1:1 Meeting",
+      description: null,
+      sections: [{ title: "Updates", description: "" }],
+    },
+    preMeetingMemo: "",
+    postMeetingMemo: "",
+    transcripts: [
+      {
+        startedAt: null,
+        endedAt: null,
+        nowMs: null,
+        segments: [{ speaker: "John", text: "a".repeat(636), startMs: null }],
+      },
+    ],
+    imageContext: [],
+    lengthPolicy: null,
+    dictionaryTerms: [],
+    aboutMe: formatAboutMe({ role: "Head of Sales", aboutMe: "" }),
+    instruction: "Write it in Spanish",
+    transcriptSignature: "",
+  };
+  mocks.streamText.mockImplementation(() => ({
+    fullStream: (async function* () {
+      yield { type: "text-delta", id: "1", text: "# Novedades\n\n- Listo" };
+    })(),
+  }));
+  for await (const _ of enhanceWorkflow.executeWorkflow!({
+    model: { provider: "openai.responses" } as LanguageModel,
+    args,
+    onProgress: vi.fn(),
+    signal: new AbortController().signal,
+  })) {
+    // drain the stream
+  }
+
+  const request = mocks.streamText.mock.calls[0][0];
+  expect(request.prompt).toContain("Write it in Spanish");
+  expect(request.system).toContain("Head of Sales");
+  // A translated section heading is not retried as a template mismatch.
+  expect(mocks.streamText).toHaveBeenCalledTimes(1);
 });

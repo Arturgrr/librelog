@@ -4,6 +4,7 @@ import {
   Bell,
   BookOpen,
   Camera,
+  ChatCircle,
   ChartLineUp,
   ClockCounterClockwise,
   Code,
@@ -76,6 +77,7 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
           ? [{ id: "capture" as const, label: t`Screenshots`, icon: Camera }]
           : []),
         { id: "intelligence", label: t`Intelligence`, icon: Sparkle },
+        { id: "assistant", label: t`Assistant`, icon: ChatCircle },
         { id: "dictionary", label: t`Dictionary`, icon: BookOpen },
       ],
     },

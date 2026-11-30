@@ -262,6 +262,11 @@ export const SETTINGS_INDEX = {
     title: msg`Capture shared screens in Memos`,
     keywords: msg`screen share screenshot slides`,
   },
+  "auto-summary": {
+    tab: "meetings",
+    title: msg`Summarize automatically`,
+    keywords: msg`summary automatic generate meeting ends`,
+  },
   "live-chapters": {
     tab: "meetings",
     title: msg`Live chapters`,
@@ -286,6 +291,21 @@ export const SETTINGS_INDEX = {
     tab: "meetings",
     title: msg`Audio file retention`,
     keywords: msg`recordings delete storage keep`,
+  },
+  "profile-role": {
+    tab: "assistant",
+    title: msg`Your role`,
+    keywords: msg`profile job title about me summaries chat`,
+  },
+  "about-me": {
+    tab: "assistant",
+    title: msg`About me`,
+    keywords: msg`profile personal context summaries chat`,
+  },
+  "saved-prompts": {
+    tab: "assistant",
+    title: msg`Saved prompts`,
+    keywords: msg`slash commands chat templates shortcuts`,
   },
   "enable-annotate": {
     tab: "annotate",

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   model: null as unknown,
+  modelFor: vi.fn(),
   start: vi.fn(),
   toastError: vi.fn(),
   toastWarning: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock("~/ai/hooks", () => ({
     cancel: vi.fn(),
   }),
   useLanguageModel: () => mocks.model,
+  useLanguageModelFactory: () => mocks.modelFor,
 }));
 
 vi.mock("~/ai/task-window-sync", () => ({
@@ -60,6 +62,36 @@ describe("useEnhancedNoteActions", () => {
     mocks.toastError.mockReset();
     mocks.toastWarning.mockReset();
     mocks.requestMainEnhance.mockReset();
+    mocks.modelFor.mockReset();
+  });
+
+  it("regenerates once with the chosen model and instruction", async () => {
+    mocks.model = { id: "configured" };
+    const chosen = { id: "chosen" };
+    mocks.modelFor.mockReturnValue(chosen);
+
+    const { result } = renderActions();
+
+    await act(() =>
+      result.current.onRegenerate(null, {
+        instruction: " shorter ",
+        model: { provider: "openai", model: "gpt-x" },
+      }),
+    );
+
+    expect(mocks.modelFor).toHaveBeenCalledWith({
+      provider: "openai",
+      model: "gpt-x",
+    });
+    expect(mocks.start).toHaveBeenCalledWith({
+      model: chosen,
+      args: {
+        sessionId: "session-1",
+        enhancedNoteId: "summary-1",
+        templateId: "template-1",
+        instruction: "shorter",
+      },
+    });
   });
 
   it("shows a toast without entering an error state when Intelligence is not configured", async () => {

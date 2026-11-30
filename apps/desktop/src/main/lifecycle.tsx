@@ -1,7 +1,7 @@
 import { useRouteContext } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 
-import { useLanguageModel } from "~/ai/hooks";
+import { useLanguageModel, useLanguageModelFactory } from "~/ai/hooks";
 import { AnnotateLifecycle, AnnotateRetention } from "~/annotate/lifecycle";
 import { CaptureLifecycle } from "~/capture/lifecycle";
 import { useSessionTab } from "~/chat/components/use-session-tab";
@@ -121,10 +121,16 @@ function EnhancerInit() {
   });
 
   const model = useLanguageModel();
+  const modelFor = useLanguageModelFactory();
   const selectedTemplateId = useConfigValue("selected_template_id");
+  const autoSummary = useConfigValue("auto_summary");
 
   const modelRef = useRef(model);
   modelRef.current = model;
+  const modelForRef = useRef(modelFor);
+  modelForRef.current = modelFor;
+  const autoSummaryRef = useRef(autoSummary);
+  autoSummaryRef.current = autoSummary;
   const templateIdRef = useRef(selectedTemplateId);
   templateIdRef.current = selectedTemplateId;
 
@@ -134,7 +140,9 @@ function EnhancerInit() {
     const service = initEnhancerService({
       aiTaskStore,
       getModel: () => modelRef.current,
+      getModelFor: (choice) => modelForRef.current(choice),
       getSelectedTemplateId: () => templateIdRef.current || undefined,
+      isAutoSummaryOn: () => autoSummaryRef.current !== false,
     });
 
     return () => service.dispose();

@@ -7,6 +7,7 @@ import {
   type AutoEnhanceMode,
   type EnhancerService,
   getEnhancerService,
+  type LlmChoice,
 } from "~/services/enhancer";
 import { id } from "~/shared/utils";
 import type { AITaskStore } from "~/store/zustand/ai-task";
@@ -47,6 +48,8 @@ type TaskEnhancePayload = {
     templateId?: string | null;
     targetNoteId?: string;
     templateTitle?: string;
+    instruction?: string;
+    model?: LlmChoice;
   };
 };
 
@@ -55,6 +58,7 @@ type TaskAutoEnhanceRequestPayload = {
   sourceLabel: string;
   sessionId: string;
   mode: NonNullable<TaskEnhancePayload["auto"]>;
+  manual?: boolean;
 };
 
 type TaskAutoEnhanceResultPayload = {
@@ -98,6 +102,7 @@ export async function requestMainEnhance(
 export async function requestMainAutoEnhance(
   sessionId: string,
   mode: NonNullable<TaskEnhancePayload["auto"]>,
+  { manual = false }: { manual?: boolean } = {},
 ): Promise<void> {
   const requestId = id();
   const sourceLabel = getCurrentWebviewWindowLabel();
@@ -158,6 +163,7 @@ export async function requestMainAutoEnhance(
           sourceLabel,
           sessionId,
           mode,
+          manual,
         } satisfies TaskAutoEnhanceRequestPayload).catch((error) => {
           finish(toError(error));
         });
@@ -179,7 +185,9 @@ export async function handleMainAutoEnhanceRequest(
     if (!service) {
       throw new Error("Main auto-summary service is not ready");
     }
-    await service.requestAutoEnhance(request.sessionId, request.mode);
+    await service.requestAutoEnhance(request.sessionId, request.mode, {
+      manual: request.manual === true,
+    });
   } catch (cause) {
     error = getErrorMessage(cause);
   }

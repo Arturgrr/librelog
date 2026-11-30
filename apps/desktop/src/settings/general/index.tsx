@@ -169,6 +169,8 @@ function SettingsSectionContent({
     "show_floating_bar",
     storedSettings,
   );
+  const autoSummary =
+    resolveConfigValue("auto_summary", storedSettings) !== false;
   const audioRetention =
     resolveConfigValue("audio_retention", storedSettings) || "forever";
   const rememberSpeakers =
@@ -371,6 +373,11 @@ function SettingsSectionContent({
                   value: values.meeting_live_chapters,
                   onChange: (value) =>
                     submitFieldValue("meeting_live_chapters", value),
+                }}
+                autoSummary={{
+                  value: autoSummary,
+                  onChange: (value) =>
+                    setSettingValues({ auto_summary: value }),
                 }}
               />
             )}

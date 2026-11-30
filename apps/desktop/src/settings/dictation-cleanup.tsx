@@ -26,12 +26,8 @@ import {
   useCleanupPreferences,
   useSpokenRules,
 } from "~/dictation/refine";
-import { useLlmModelLists } from "~/settings/ai/llm/model-lists";
-import { PROVIDERS } from "~/settings/ai/llm/shared";
-import { useLlmProviderStatuses } from "~/settings/ai/llm/status";
-import { useBuiltinProviderListed } from "~/settings/ai/shared/list-builtin";
+import { useConfiguredLlmModels } from "~/settings/ai/llm/configured-models";
 import { displayLlmModelId } from "~/settings/ai/shared/model-display";
-import { providerDisplayName } from "~/settings/ai/shared/provider-labels";
 import { TryResultFixes } from "~/settings/dictionary/try-fixes";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
 import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
@@ -54,29 +50,12 @@ export function DictationCleanupSettings() {
 
 /** The model cleanup and Neutral voice run on. */
 export function CleanupModel() {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const provider = useConfigValue("dictation_cleanup_provider");
   const model = useConfigValue("dictation_cleanup_model");
   const setValues = useSetSettingValues();
-  const statuses = useLlmProviderStatuses();
-  const lists = useLlmModelLists(statuses.providers);
-  const builtinListed = useBuiltinProviderListed();
   const chosen = provider && model ? JSON.stringify([provider, model]) : null;
-
-  const groups = PROVIDERS.filter(
-    ({ id }) =>
-      statuses.providers[id]?.configured && (builtinListed || id !== "builtin"),
-  ).flatMap((entry) => {
-    const models = lists[entry.id]?.result?.models ?? [];
-    // The chosen model stays listed while its provider's list loads.
-    const shown =
-      entry.id === provider && model && !models.includes(model)
-        ? [model, ...models]
-        : models;
-    return shown.length > 0
-      ? [{ provider: entry, label: providerDisplayName(entry, i18n), shown }]
-      : [];
-  });
+  const groups = useConfiguredLlmModels({ provider, model });
 
   return (
     <SettingRow
