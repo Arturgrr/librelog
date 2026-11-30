@@ -65,6 +65,13 @@ pub fn hold_model(model: SoniqoModel, hold: Option<std::time::Duration>) -> Resu
     platform::hold_model(model, hold.map_or(0.0, |hold| hold.as_secs_f64()))
 }
 
+/// How long an idle model stays loaded: `None` keeps it until the app quits,
+/// zero releases it once its work is done. Nothing to set where Soniqo does
+/// not run.
+pub fn set_idle_unload(after: Option<std::time::Duration>) -> Result<()> {
+    platform::set_idle_unload(after.map_or(-1.0, |after| after.as_secs_f64()))
+}
+
 pub fn reset_model(model: SoniqoModel) -> Result<()> {
     ensure_supported_platform(model)?;
     platform::reset_model(model)

@@ -19,6 +19,7 @@ const COMMANDS: &[&str] = &[
     "forget_stt_gpu_failures",
     "hold_model",
     "release_model_hold",
+    "set_model_unload",
 ];
 
 fn main() {

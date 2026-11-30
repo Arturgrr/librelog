@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -48,7 +49,8 @@ impl Transcriber for anlg_transcribe_gguf::Engine {
 pub type BoxedTranscriber = Box<dyn Transcriber>;
 pub type LoadFn = Arc<dyn Fn() -> Result<BoxedTranscriber, String> + Send + Sync>;
 
-/// An idle model is released after this long; the next request loads it again.
+/// An idle model is released after this long unless [`set_idle_unload`]
+/// says otherwise; the next request loads it again.
 #[cfg(not(test))]
 const IDLE_UNLOAD: Duration = Duration::from_secs(60);
 #[cfg(not(test))]
@@ -57,6 +59,26 @@ const IDLE_CHECK: Duration = Duration::from_secs(3);
 const IDLE_UNLOAD: Duration = Duration::from_millis(400);
 #[cfg(test)]
 const IDLE_CHECK: Duration = Duration::from_millis(20);
+
+const NEVER: u64 = u64::MAX;
+static IDLE_UNLOAD_MS: AtomicU64 = AtomicU64::new(IDLE_UNLOAD.as_millis() as u64);
+
+/// How long an idle model stays loaded: `None` keeps it until the server
+/// stops, zero releases it as soon as its job is done. Applies to every
+/// server, the running ones included.
+pub fn set_idle_unload(after: Option<Duration>) {
+    let millis = after.map_or(NEVER, |after| {
+        u64::try_from(after.as_millis()).unwrap_or(NEVER - 1)
+    });
+    IDLE_UNLOAD_MS.store(millis, Ordering::Relaxed);
+}
+
+fn idle_unload() -> Option<Duration> {
+    match IDLE_UNLOAD_MS.load(Ordering::Relaxed) {
+        NEVER => None,
+        millis => Some(Duration::from_millis(millis)),
+    }
+}
 
 struct SlotState {
     engine: Option<BoxedTranscriber>,
@@ -164,7 +186,8 @@ async fn release_when_idle(state: Weak<tokio::sync::Mutex<SlotState>>) {
             return;
         };
         let mut state = state.lock().await;
-        if state.engine.is_some() && !state.held() && state.last_used.elapsed() >= IDLE_UNLOAD {
+        let idle = idle_unload().is_some_and(|after| state.last_used.elapsed() >= after);
+        if state.engine.is_some() && !state.held() && idle {
             tracing::info!("releasing the idle transcription model");
             if let Some(engine) = state.engine.take() {
                 drop(state);
@@ -176,7 +199,7 @@ async fn release_when_idle(state: Weak<tokio::sync::Mutex<SlotState>>) {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicUsize;
 
     use super::*;
 

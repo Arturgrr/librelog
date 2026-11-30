@@ -23,7 +23,7 @@ use owhisper_interface::stream::{Extra, Metadata, ModelInfo};
 use tokio::sync::Semaphore;
 use tower::Service;
 
-pub use engine::{BoxedTranscriber, LoadFn, Transcriber};
+pub use engine::{BoxedTranscriber, LoadFn, Transcriber, set_idle_unload};
 
 pub const LISTEN_PATH: &str = "/v1/listen";
 pub const HEALTH_PATH: &str = "/health";

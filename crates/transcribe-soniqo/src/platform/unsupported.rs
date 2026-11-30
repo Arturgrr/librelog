@@ -25,6 +25,10 @@ pub(crate) fn hold_model(_model: SoniqoModel, _seconds: f64) -> Result<()> {
     Err(Error::UnsupportedPlatform)
 }
 
+pub(crate) fn set_idle_unload(_seconds: f64) -> Result<()> {
+    Ok(())
+}
+
 pub(crate) fn reset_model(_model: SoniqoModel) -> Result<()> {
     Err(Error::UnsupportedPlatform)
 }

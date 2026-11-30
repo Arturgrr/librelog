@@ -187,6 +187,19 @@ async releaseModelHold(hold: string) : Promise<Result<null, string>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * When on-device models unload once idle, from the `local_model_unload`
+ * setting: `"immediately"`, `"<minutes>m"` or `"never"`. Applies to the
+ * running servers too.
+ */
+async setModelUnload(unload: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-stt|set_model_unload", { unload }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 

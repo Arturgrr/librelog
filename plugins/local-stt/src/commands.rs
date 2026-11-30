@@ -232,6 +232,18 @@ pub async fn hold_model<R: tauri::Runtime>(
         .map_err(|e| e.to_string())
 }
 
+/// When on-device models unload once idle, from the `local_model_unload`
+/// setting: `"immediately"`, `"<minutes>m"` or `"never"`. Applies to the
+/// running servers too.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_model_unload(unload: String) -> Result<(), String> {
+    let after = crate::hold::parse_idle_unload(&unload);
+    tauri::async_runtime::spawn_blocking(move || crate::hold::set_idle_unload(after))
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// Ends a hold from `holdModel`; the model may then go idle.
 #[tauri::command]
 #[specta::specta]
