@@ -51,7 +51,8 @@ vi.mock("~/shared/config", () => ({
   useConfigValue: (key: string) =>
     key === "microphone_device"
       ? "Built-in Microphone"
-      : key === "microphone_priority"
+      : key === "microphone_priority" ||
+          key === "personalization_dictionary_replacements"
         ? []
         : mocks.config[key],
   useDictionaryEntries: () => [],

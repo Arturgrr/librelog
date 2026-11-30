@@ -11,6 +11,7 @@ Default permissions for the plugin
 - `allow-test-webhook`
 - `allow-dispatch-event`
 - `allow-export-meeting-markdown`
+- `allow-meeting-markdown-frontmatter`
 - `allow-start-transcription-api`
 - `allow-stop-transcription-api`
 - `allow-transcription-api-status`
@@ -207,6 +208,32 @@ Enables the list_webhooks command without any pre-configured scope.
 <td>
 
 Denies the list_webhooks command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-meeting-markdown-frontmatter`
+
+</td>
+<td>
+
+Enables the meeting_markdown_frontmatter command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-meeting-markdown-frontmatter`
+
+</td>
+<td>
+
+Denies the meeting_markdown_frontmatter command without any pre-configured scope.
 
 </td>
 </tr>

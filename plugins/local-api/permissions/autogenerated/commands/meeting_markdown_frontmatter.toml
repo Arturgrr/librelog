@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-meeting-markdown-frontmatter"
+description = "Enables the meeting_markdown_frontmatter command without any pre-configured scope."
+commands.allow = ["meeting_markdown_frontmatter"]
+
+[[permission]]
+identifier = "deny-meeting-markdown-frontmatter"
+description = "Denies the meeting_markdown_frontmatter command without any pre-configured scope."
+commands.deny = ["meeting_markdown_frontmatter"]
