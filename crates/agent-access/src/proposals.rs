@@ -87,13 +87,7 @@ pub async fn create_proposal(pool: &SqlitePool, input: CreateProposalInput) -> R
         return Err(Error::Invalid("proposal content is empty".to_string()));
     }
     let source = normalize_source(input.source.as_deref());
-    let session = anlg_db_app::get_session(pool, &input.meeting_id)
-        .await
-        .map_err(|source| Error::Database {
-            action: "load meeting",
-            source,
-        })?
-        .ok_or_else(|| Error::NotFound(format!("meeting '{}'", input.meeting_id)))?;
+    let session = crate::visible_session(pool, &input.meeting_id).await?;
 
     let target = resolve_target(pool, &session.id, kind, input.target_id.as_deref()).await?;
     let id = uuid::Uuid::new_v4().to_string();
@@ -122,16 +116,7 @@ pub async fn create_proposal(pool: &SqlitePool, input: CreateProposalInput) -> R
 
 pub async fn list_proposals(pool: &SqlitePool, input: ListProposalsInput) -> Result<ProposalPage> {
     if let Some(meeting_id) = input.meeting_id.as_deref() {
-        let exists = anlg_db_app::get_session(pool, meeting_id)
-            .await
-            .map_err(|source| Error::Database {
-                action: "load meeting",
-                source,
-            })?
-            .is_some();
-        if !exists {
-            return Err(Error::NotFound(format!("meeting '{meeting_id}'")));
-        }
+        crate::visible_session(pool, meeting_id).await?;
     }
 
     let status = match input
@@ -311,14 +296,26 @@ async fn resolve_target(
 }
 
 async fn load_proposal(pool: &SqlitePool, proposal_id: &str) -> Result<Proposal> {
-    anlg_db_app::get_session_proposal(pool, proposal_id)
+    let not_found = || Error::NotFound(format!("proposal '{proposal_id}'"));
+    let row = anlg_db_app::get_session_proposal(pool, proposal_id)
         .await
         .map_err(|source| Error::Database {
             action: "load proposal",
             source,
         })?
-        .map(Proposal::from)
-        .ok_or_else(|| Error::NotFound(format!("proposal '{proposal_id}'")))
+        .ok_or_else(not_found)?;
+    let sensitive: Option<i64> = sqlx::query_scalar("SELECT sensitive FROM sessions WHERE id = ?")
+        .bind(&row.session_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|source| Error::Database {
+            action: "load proposal",
+            source,
+        })?;
+    if sensitive.is_some_and(|sensitive| sensitive != 0) {
+        return Err(not_found());
+    }
+    Ok(Proposal::from(row))
 }
 
 fn normalize_kind(kind: &str) -> Result<&'static str> {

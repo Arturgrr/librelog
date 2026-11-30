@@ -290,6 +290,23 @@ pub struct Speaker {
     pub is_self: bool,
 }
 
+/// The meeting `meeting_id` names, unless it is missing or sensitive: a
+/// sensitive meeting is kept from agents, the CLI and MCP, so it reads as
+/// missing.
+pub(crate) async fn visible_session(
+    pool: &SqlitePool,
+    meeting_id: &str,
+) -> Result<anlg_db_app::SessionRow> {
+    anlg_db_app::get_session(pool, meeting_id)
+        .await
+        .map_err(|source| Error::Database {
+            action: "load meeting",
+            source,
+        })?
+        .filter(|session| session.sensitive == 0)
+        .ok_or_else(|| Error::NotFound(format!("meeting '{meeting_id}'")))
+}
+
 pub async fn list_meetings(pool: &SqlitePool, input: ListMeetingsInput) -> Result<MeetingPage> {
     let limit = input
         .limit
@@ -311,6 +328,7 @@ pub async fn list_meetings(pool: &SqlitePool, input: ListMeetingsInput) -> Resul
             query: input.query.as_deref(),
             series_id: input.series_id.as_deref(),
             folder_path: folder_path.as_deref(),
+            include_sensitive: false,
             limit: limit + 1,
             offset,
         },
@@ -395,7 +413,9 @@ pub async fn get_meeting(pool: &SqlitePool, input: GetMeetingInput) -> Result<Me
         source,
     })?;
 
-    let session = session.ok_or_else(|| Error::NotFound(format!("meeting '{meeting_id}'")))?;
+    let session = session
+        .filter(|session| session.sensitive == 0)
+        .ok_or_else(|| Error::NotFound(format!("meeting '{meeting_id}'")))?;
     let summaries = documents
         .into_iter()
         .filter(|document| matches!(document.kind.as_str(), "summary" | "template_output"))
@@ -474,16 +494,7 @@ pub async fn get_meeting_transcript(
     pool: &SqlitePool,
     input: GetMeetingTranscriptInput,
 ) -> Result<TranscriptPage> {
-    let exists = anlg_db_app::get_session(pool, &input.meeting_id)
-        .await
-        .map_err(|source| Error::Database {
-            action: "load meeting",
-            source,
-        })?
-        .is_some();
-    if !exists {
-        return Err(Error::NotFound(format!("meeting '{}'", input.meeting_id)));
-    }
+    visible_session(pool, &input.meeting_id).await?;
 
     let transcripts = load_transcripts(pool, &input.meeting_id).await?;
     Ok(paginate_transcripts(
@@ -501,13 +512,7 @@ pub async fn get_recurring_meeting_history(
     pool: &SqlitePool,
     input: GetRecurringMeetingHistoryInput,
 ) -> Result<MeetingPage> {
-    let meeting = anlg_db_app::get_session(pool, &input.meeting_id)
-        .await
-        .map_err(|source| Error::Database {
-            action: "load meeting",
-            source,
-        })?
-        .ok_or_else(|| Error::NotFound(format!("meeting '{}'", input.meeting_id)))?;
+    let meeting = visible_session(pool, &input.meeting_id).await?;
     let series_id = meeting.series_id.trim();
     let limit = input
         .limit
@@ -1434,6 +1439,111 @@ mod tests {
             vec!["meeting-1", "meeting-2"]
         );
         assert_eq!(history.meetings[1].folder_path, None);
+    }
+
+    /// A meeting marked sensitive is kept from agents, the CLI and MCP: it is
+    /// listed nowhere and reads as missing, as do its proposals.
+    #[tokio::test]
+    async fn a_sensitive_meeting_reads_as_missing_to_agents() {
+        let db = test_db().await;
+        sqlx::query(
+            "INSERT INTO sessions (id, title, series_id, sensitive) VALUES
+             ('open', 'Planning', 'series-1', 0),
+             ('private', 'Planning with HR', 'series-1', 1)",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO session_documents (id, session_id, kind, body_format, body)
+             VALUES ('private', 'private', 'note', 'markdown', 'Salary talk')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO session_proposals
+             (id, session_id, kind, target_id, current_markdown, proposed_markdown)
+             VALUES ('proposal-1', 'private', 'memo', 'private', 'Salary talk', 'Raise')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        let listed = list_meetings(db.pool(), ListMeetingsInput::default())
+            .await
+            .unwrap();
+        assert_eq!(
+            listed
+                .meetings
+                .iter()
+                .map(|meeting| meeting.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["open"]
+        );
+        let history = get_recurring_meeting_history(
+            db.pool(),
+            GetRecurringMeetingHistoryInput {
+                meeting_id: "open".to_string(),
+                limit: None,
+                offset: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(history.meetings.len(), 1);
+
+        let meeting_id = "private".to_string();
+        let missing = |result: Result<()>| matches!(result, Err(Error::NotFound(_)));
+        assert!(missing(
+            get_meeting(
+                db.pool(),
+                GetMeetingInput {
+                    meeting_id: meeting_id.clone()
+                }
+            )
+            .await
+            .map(drop)
+        ));
+        assert!(missing(
+            get_meeting_transcript(
+                db.pool(),
+                GetMeetingTranscriptInput {
+                    meeting_id: meeting_id.clone(),
+                    offset: None,
+                    limit: None,
+                },
+            )
+            .await
+            .map(drop)
+        ));
+        assert!(missing(
+            get_local_meeting_export(db.pool(), meeting_id.clone())
+                .await
+                .map(drop)
+        ));
+        assert!(missing(
+            get_proposal(
+                db.pool(),
+                GetProposalInput {
+                    proposal_id: "proposal-1".to_string()
+                }
+            )
+            .await
+            .map(drop)
+        ));
+        let proposals = list_proposals(
+            db.pool(),
+            ListProposalsInput {
+                meeting_id: None,
+                status: Some("all".to_string()),
+                limit: None,
+                offset: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(proposals.proposals.is_empty());
     }
 
     #[tokio::test]

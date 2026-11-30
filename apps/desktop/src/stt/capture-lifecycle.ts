@@ -187,9 +187,11 @@ export function useCaptureLifecycle(sessionId: string) {
   const session = useSession(sessionId);
   const transcriptExistence = useSessionTranscriptExistence(sessionId);
   const participantHumanIds = useSessionParticipantHumanIds(sessionId);
-  const audioRetention = normalizeAudioRetention(
+  const configuredRetention = normalizeAudioRetention(
     useConfigValue("audio_retention"),
   );
+  // A sensitive meeting keeps no audio once it is transcribed.
+  const audioRetention = session?.sensitive ? "none" : configuredRetention;
   const rememberSpeakers = useConfigValue("remember_speakers") === true;
   const refineSpeakers = useConfigValue("refine_speakers") !== false;
   const transcriptionLanguages = getTranscriptionLanguages(

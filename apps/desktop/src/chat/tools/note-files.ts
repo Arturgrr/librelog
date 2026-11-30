@@ -14,6 +14,7 @@ import {
   type SessionContentSnapshot,
 } from "~/session/content-queries";
 import { loadSessionSummariesByFolder } from "~/session/queries";
+import { loadSensitiveSessionIds } from "~/session/sensitive";
 import {
   formatMeetingChatRecordsAsMarkdown,
   loadMeetingChatRecords,
@@ -266,8 +267,10 @@ export async function searchMeetingContent({
     };
   }
 
-  const candidateIds =
-    sessionIds === undefined ? await loadActiveSessionIds() : sessionIds;
+  const sensitive = await loadSensitiveSessionIds();
+  const candidateIds = (
+    sessionIds === undefined ? await loadActiveSessionIds() : sessionIds
+  ).filter((id) => !sensitive.has(id));
   const results: SearchMatch[] = [];
 
   for (const sessionId of candidateIds) {
@@ -328,7 +331,8 @@ async function listRelatedNotes({
   sessionId: string;
   limit: number;
 }) {
-  const base = await loadNoteFile(sessionId);
+  const sensitive = await loadSensitiveSessionIds();
+  const base = sensitive.has(sessionId) ? null : await loadNoteFile(sessionId);
   if (!base) {
     return {
       status: "error" as const,
@@ -348,7 +352,7 @@ async function listRelatedNotes({
   }> = [];
 
   for (const candidateId of await loadActiveSessionIds()) {
-    if (candidateId === sessionId) {
+    if (candidateId === sessionId || sensitive.has(candidateId)) {
       continue;
     }
 

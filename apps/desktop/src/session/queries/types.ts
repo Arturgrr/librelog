@@ -7,6 +7,8 @@ export type SessionRecord = {
   raw_md: string;
   raw_template_id: string;
   locked: boolean;
+  /** No audio is kept, and agents, the CLI and MCP don't see it. */
+  sensitive: boolean;
 };
 
 export type AppliedTemplateSnapshot = {
@@ -20,6 +22,7 @@ export type SessionChanges = Partial<
     | "created_at"
     | "folder_id"
     | "locked"
+    | "sensitive"
     | "raw_md"
     | "raw_template_id"
     | "title"

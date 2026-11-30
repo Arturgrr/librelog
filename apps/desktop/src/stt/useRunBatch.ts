@@ -491,9 +491,11 @@ export const useRunBatch = (sessionId: string) => {
   const fallbackProvider = useConfigValue("stt_fallback_provider");
   const fallbackModel = useConfigValue("stt_fallback_model");
   const { providers: sttProviders } = useAiProvidersState("stt");
-  const audioRetention = normalizeAudioRetention(
+  const configuredRetention = normalizeAudioRetention(
     useConfigValue("audio_retention"),
   );
+  // A sensitive meeting keeps no audio once it is transcribed.
+  const audioRetention = session?.sensitive ? "none" : configuredRetention;
   const rememberSpeakers = useConfigValue("remember_speakers") === true;
 
   return useCallback(

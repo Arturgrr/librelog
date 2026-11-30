@@ -82,7 +82,8 @@ export function useStartListeningState(
   );
   const microphoneDevice = useMicrophoneDevice();
   const retainAudio =
-    normalizeAudioRetention(useConfigValue("audio_retention")) !== "none" ||
+    (!session?.sensitive &&
+      normalizeAudioRetention(useConfigValue("audio_retention")) !== "none") ||
     requiresRetainedBatchAudio(conn?.provider, conn?.model);
   const meetingDisclosureAutoSendChat = useConfigValue(
     "consent_auto_send_chat",
