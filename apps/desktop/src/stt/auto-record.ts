@@ -31,8 +31,14 @@ const WEB_PLATFORM_KEYS: Partial<Record<MeetingPlatform, AutoRecordAppKey>> = {
   discord: "discord",
 };
 
-export function needsMeetingInspection(apps: MicApp[]) {
-  return apps.some((app) => BROWSER_AUTO_STOP_APP_IDS.has(app.id));
+const WEB_KEYS = new Set<string>(Object.values(WEB_PLATFORM_KEYS));
+
+// Accessibility is walked only when a browser could hold a call you chose.
+export function needsMeetingInspection(apps: MicApp[], selected: string[]) {
+  return (
+    selected.some((key) => WEB_KEYS.has(key)) &&
+    apps.some((app) => BROWSER_AUTO_STOP_APP_IDS.has(app.id))
+  );
 }
 
 // A desktop meeting app on the microphone is in a call. A browser on the

@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import type { MeetingAccessibilityInspection } from "@anlg/plugin-detect";
 
-import { getAutoRecordApps } from "./auto-record";
+import { getAutoRecordApps, needsMeetingInspection } from "./auto-record";
 
 const zoom = { id: "us.zoom.xos", name: "zoom.us" };
 const chrome = { id: "com.google.Chrome", name: "Google Chrome" };
@@ -56,5 +56,11 @@ describe("getAutoRecordApps", () => {
         inspections: [meetInspection({ activeCall: false })],
       }),
     ).toEqual([]);
+  });
+
+  test("walks Accessibility only when a browser could hold a call you chose", () => {
+    expect(needsMeetingInspection([chrome], ["googleMeet"])).toBe(true);
+    expect(needsMeetingInspection([chrome], ["facetime"])).toBe(false);
+    expect(needsMeetingInspection([zoom], ["googleMeet"])).toBe(false);
   });
 });
