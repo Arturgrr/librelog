@@ -5,6 +5,8 @@ Default permissions for the plugin
 #### This default permission set includes the following:
 
 - `allow-list-microphone-devices`
+- `allow-check-microphone`
+- `allow-check-sound-output`
 - `allow-get-current-microphone-device`
 - `allow-start-capture`
 - `allow-retry-audio-capture`
@@ -165,6 +167,58 @@ Enables the acknowledge_stopped_capture command without any pre-configured scope
 <td>
 
 Denies the acknowledge_stopped_capture command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-check-microphone`
+
+</td>
+<td>
+
+Enables the check_microphone command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-check-microphone`
+
+</td>
+<td>
+
+Denies the check_microphone command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-check-sound-output`
+
+</td>
+<td>
+
+Enables the check_sound_output command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-check-sound-output`
+
+</td>
+<td>
+
+Denies the check_sound_output command without any pre-configured scope.
 
 </td>
 </tr>

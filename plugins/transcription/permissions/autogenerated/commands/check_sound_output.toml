@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-check-sound-output"
+description = "Enables the check_sound_output command without any pre-configured scope."
+commands.allow = ["check_sound_output"]
+
+[[permission]]
+identifier = "deny-check-sound-output"
+description = "Denies the check_sound_output command without any pre-configured scope."
+commands.deny = ["check_sound_output"]

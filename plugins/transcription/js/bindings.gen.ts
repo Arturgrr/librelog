@@ -14,6 +14,31 @@ async listMicrophoneDevices() : Promise<Result<string[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Listens to `device` (the default with none) for a few seconds while you
+ * speak.
+ */
+async checkMicrophone(device: string | null) : Promise<Result<MicrophoneCheck, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|check_microphone", { device }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Plays a short tone through the default output while capturing the
+ * computer's audio and `device`, to tell whether calls will be recorded and
+ * whether the microphone picks up the speakers.
+ */
+async checkSoundOutput(device: string | null) : Promise<Result<SoundOutputCheck, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|check_sound_output", { device }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getCurrentMicrophoneDevice() : Promise<Result<string | null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|get_current_microphone_device") };
@@ -481,6 +506,11 @@ export type LiveTranscriptPersistenceEvent = { status: LiveTranscriptPersistence
 export type LiveTranscriptSegment = { id: string; key: SegmentKey; start_ms: number; end_ms: number; text: string; words: SegmentWord[] }
 export type LiveTranscriptSegmentDelta = { upserts: LiveTranscriptSegment[]; removed_ids: string[] }
 export type LiveTranscriptTarget = { transcript_id: string; owner_user_id: string; created_at: string; started_at_ms: number; memo: string; provider: string | null; model: string | null }
+export type MicrophoneCheck = { 
+/**
+ * The loudest moment, in dBFS.
+ */
+loudestDbfs: number; heard: boolean }
 export type PartialWord = { text: string; start_ms: number; end_ms: number; channel: number; speaker_index?: number | null }
 export type ProvisionalSpeakerLabel = { name: string; human_id: string | null; reason: SpeakerResolutionReason }
 export type RecoveryAudioChunk = { id: string; path: string; capture_started_at: number; start_ms: number; audio_start_ms: number; end_ms: number }
@@ -502,6 +532,11 @@ export type SegmentKey = { channel: ChannelProfile; speaker_index?: number | nul
 export type SegmentWord = { text: string; start_ms: number; end_ms: number; channel: ChannelProfile; is_final: boolean; id?: string | null }
 export type SessionAudioRetentionEvent = { session_id: string; phase: SessionAudioRetentionPhase }
 export type SessionAudioRetentionPhase = "deleting" | "deleted"
+export type SoundOutputCheck = { systemAudio: SystemAudioCheck; 
+/**
+ * The microphone heard the tone from the speakers.
+ */
+echo: boolean; microphoneAvailable: boolean }
 export type SpeakerClusterReconciliationRequest = { source: BatchRefinementSource; words: StoredTranscriptWord[]; hints: StoredSpeakerHint[] }
 export type SpeakerContext = { intervals: SpeakerContextInterval[] }
 export type SpeakerContextInterval = { start_ms: number; end_ms: number; active_call: boolean; calendar_call: boolean; mic_isolated: boolean | null; shared_microphone: boolean; title: string; self_names: string[]; participants: RenderTranscriptHuman[] }
@@ -519,6 +554,15 @@ export type StreamWord = { word: string; start: number; end: number; confidence:
 export type Subtitle = { tokens: Token[] }
 export type SummaryMode = "regenerate" | "if_empty" | "refresh"
 export type SyntheticTiming = { chunk_start_ms?: number | null }
+export type SystemAudioCheck = "heard" | 
+/**
+ * The capture ran but the tone never reached it.
+ */
+"silent" | 
+/**
+ * The computer's audio could not be captured at all.
+ */
+"unavailable"
 export type Token = { text: string; start_time: number; end_time: number; speaker: string | null }
 export type TranscriptionEvent = { type: "started"; session_id: string } | { type: "progress"; session_id: string; event: BatchStreamEvent } | { type: "completed"; session_id: string; response: BatchResponse; mode: BatchRunMode } | { type: "stopped"; session_id: string } | { type: "failed"; session_id: string; code: BatchErrorCode; error: string }
 export type TranscriptionMode = "live" | "batch"

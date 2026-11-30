@@ -17,6 +17,7 @@ mod listener;
 mod listener2;
 mod live_journal;
 mod session_transcript;
+mod sound_check;
 mod stopped_captures;
 mod voiceprint;
 
@@ -141,6 +142,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
         .plugin_name(PLUGIN_NAME)
         .commands(tauri_specta::collect_commands![
             listener::commands::list_microphone_devices::<tauri::Wry>,
+            sound_check::check_microphone::<tauri::Wry>,
+            sound_check::check_sound_output::<tauri::Wry>,
             listener::commands::get_current_microphone_device::<tauri::Wry>,
             listener::commands::get_mic_muted::<tauri::Wry>,
             listener::commands::set_mic_muted::<tauri::Wry>,

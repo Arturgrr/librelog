@@ -2,6 +2,8 @@
 description = "Default permissions for the plugin"
 permissions = [
     "allow-list-microphone-devices",
+    "allow-check-microphone",
+    "allow-check-sound-output",
     "allow-get-current-microphone-device",
     "allow-start-capture",
     "allow-retry-audio-capture",

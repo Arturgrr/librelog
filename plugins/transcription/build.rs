@@ -1,5 +1,7 @@
 const COMMANDS: &[&str] = &[
     "list_microphone_devices",
+    "check_microphone",
+    "check_sound_output",
     "get_current_microphone_device",
     "get_mic_muted",
     "set_mic_muted",
