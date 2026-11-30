@@ -24,6 +24,10 @@
 # built-in model end-to-end tests against that build. That build is long, so
 # it runs on schedule and manual runs, and on pull requests and pushes only
 # when crates/xtask changes (`changes` decides that too).
+# When no hosted runner comes, the repository variable MACOS_RUNS_ON, a JSON
+# runs-on value such as ["self-hosted","mac-ci"], sends macos_ci and
+# release.yaml's macOS build to a self-hosted Mac while it is set; unset, they
+# use macos-26.
 # linux_bundle builds the stable app's RPM, AppImage and deb with the release's
 # own scripts/linux-bundles.sh, checks their metadata and installs and launches
 # each in a clean Fedora or Ubuntu container. A release build takes long, so
@@ -223,7 +227,7 @@ jobs:
   macos_ci:
     needs: changes
     if: needs.changes.outputs.native == 'true'
-    runs-on: macos-26
+    runs-on: ${{ fromJSON(vars.MACOS_RUNS_ON || '"macos-26"') }}
     env:
       FULL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     steps:

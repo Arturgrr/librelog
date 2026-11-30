@@ -89,7 +89,9 @@ jobs:
     name: Build macOS (${{ matrix.target }})
     needs: draft
     if: needs.draft.outputs.release_id != ''
-    runs-on: macos-26
+    # Hosted macOS runners are scarce; desktop_ci.yaml says how MACOS_RUNS_ON
+    # sends this to a self-hosted Mac instead.
+    runs-on: ${{ fromJSON(vars.MACOS_RUNS_ON || '"macos-26"') }}
     timeout-minutes: 180
     # Signing secrets can live in this environment, behind its protection rules.
     environment: release
