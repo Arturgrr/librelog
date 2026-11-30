@@ -184,11 +184,19 @@ impl Recorder {
         }
     }
 
+    fn generation(&self) -> u64 {
+        lock(&self.policy).generation
+    }
+
     /// Closes a microphone kept open after a dictation once its time is up,
-    /// unless another dictation started meanwhile.
-    fn release_later(&self) {
+    /// unless another dictation started meanwhile, since the one that ended
+    /// at `ended` (a [`Self::generation`]).
+    fn release_later(&self, ended: u64) {
         let (keep_open, generation) = {
             let mut policy = lock(&self.policy);
+            if policy.generation != ended {
+                return;
+            }
             let Some(keep_open) = policy.keep_open.filter(|_| policy.always.is_none()) else {
                 return;
             };
@@ -348,7 +356,7 @@ impl Recorder {
         let ((stream, reading), path) = match opened {
             Ok(opened) => opened,
             Err(error) => {
-                self.release_later();
+                self.release_later(self.generation());
                 return Err(error);
             }
         };
@@ -409,10 +417,11 @@ impl Recorder {
 
     pub async fn stop(&self, owner: &str) -> Result<RecordedAudio, Error> {
         let active = self.take_active(owner, false)?.ok_or(Error::NotRecording)?;
+        let ended = self.generation();
         active.finalize.store(true, Ordering::SeqCst);
         active.release.cancel();
         let recorded = active.task.await;
-        self.release_later();
+        self.release_later(ended);
         let recorded = recorded.map_err(|error| Error::Task(error.to_string()))??;
         self.completed
             .lock()
@@ -425,10 +434,11 @@ impl Recorder {
         let Some(active) = self.take_active(owner, true)? else {
             return Ok(());
         };
+        let ended = self.generation();
 
         active.cancellation.cancel();
         let finished = active.task.await;
-        self.release_later();
+        self.release_later(ended);
         match finished {
             Ok(Ok(recorded)) => {
                 let _ = std::fs::remove_file(recorded.file_path);
@@ -1415,6 +1425,34 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(250)).await;
         assert_eq!(audio.open.load(Ordering::SeqCst), 1);
         recorder.cancel("system").await.unwrap();
+        until(|| audio.open.load(Ordering::SeqCst) == 0).await;
+    }
+
+    #[tokio::test]
+    async fn a_dictation_started_while_the_last_one_finishes_keeps_the_microphone_open() {
+        let audio = Arc::new(TestAudio::default());
+        let recorder = Recorder::new();
+        recorder
+            .set_microphone_options(Some(Duration::from_millis(100)), false)
+            .unwrap();
+        recorder
+            .start(audio.clone(), None, "system".into())
+            .unwrap();
+        // The next dictation starts while the last one's text is still being
+        // transcribed.
+        let first = recorder.active.lock().unwrap().take().unwrap();
+        let ended = recorder.generation();
+        recorder
+            .start(audio.clone(), None, "system".into())
+            .unwrap();
+        first.cancellation.cancel();
+        let _ = first.task.await;
+        recorder.release_later(ended);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+
+        recorder.cancel("system").await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(audio.open.load(Ordering::SeqCst), 1);
         until(|| audio.open.load(Ordering::SeqCst) == 0).await;
     }
 
