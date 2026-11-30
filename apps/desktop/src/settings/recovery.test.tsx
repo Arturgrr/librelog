@@ -31,7 +31,20 @@ vi.mock("~/db", () => ({
 vi.mock("~/session/components/note-input/transcript/actions", () => ({
   useRegenerateTranscript: () => async () => {},
 }));
-vi.mock("~/services/enhancer", () => ({ getEnhancerService: () => null }));
+const summaries = vi.hoisted(() => ({ started: [] as string[] }));
+// Like the enhancer while automatic summaries are off: only a summary asked
+// for by hand starts.
+vi.mock("~/services/enhancer", () => ({
+  getEnhancerService: () => ({
+    requestAutoEnhance: async (
+      sessionId: string,
+      _mode: string,
+      { manual = false }: { manual?: boolean } = {},
+    ) => {
+      if (manual) summaries.started.push(sessionId);
+    },
+  }),
+}));
 vi.mock("~/store/zustand/tabs", () => ({ useTabs: () => () => {} }));
 vi.mock("~/stt/contexts", () => ({ useListener: () => false }));
 
@@ -83,4 +96,33 @@ it("lists failed imports and stuck summaries, and a dismissed summary stops retr
       )
       .all(),
   ).toEqual([{ id: "auto_enhance_pending:fresh" }]);
+});
+
+it("retries an import's failed summary even while automatic summaries are off, then lists it no more", async () => {
+  database.current = new DatabaseSync(":memory:");
+  database.current.exec(`
+    CREATE TABLE sessions (id TEXT, title TEXT, deleted_at TEXT);
+    CREATE TABLE app_settings (id TEXT PRIMARY KEY, value_json TEXT, updated_at TEXT);
+    CREATE TABLE session_attachments (
+      session_id TEXT, source_type TEXT, source_id TEXT, metadata_json TEXT,
+      updated_at TEXT, deleted_at TEXT
+    );
+    CREATE TABLE local_recording_import_jobs (
+      id TEXT, meeting_id TEXT, processing_status TEXT, summary_status TEXT,
+      error TEXT, updated_at INTEGER
+    );
+    INSERT INTO sessions VALUES ('memo', 'Phone memo', NULL);
+    INSERT INTO local_recording_import_jobs VALUES
+      ('job', 'memo', 'failed', 'failed', 'summarizing failed', unixepoch());
+  `);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SettingsRecovery />
+    </QueryClientProvider>,
+  );
+
+  fireEvent.click(await screen.findByText("Try again"));
+
+  await vi.waitFor(() => expect(screen.queryByText("Phone memo")).toBeNull());
+  expect(summaries.started).toEqual(["memo"]);
 });

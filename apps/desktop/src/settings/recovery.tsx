@@ -163,9 +163,12 @@ function RecoveryRow({ item }: { item: RecoveryItem }) {
       } else {
         const enhancer = getEnhancerService();
         if (!enhancer) throw new Error("enhancer_unavailable");
-        await enhancer.requestAutoEnhance(item.session_id, "regenerate");
+        // Asked for here, so it runs even while automatic summaries are off.
+        await enhancer.requestAutoEnhance(item.session_id, "regenerate", {
+          manual: true,
+        });
       }
-      // The retry is tracked by the note itself from here on.
+      // The retry has started and is tracked by the note itself from here on.
       if (item.kind === "import") await dismiss(item);
     },
     onSettled: refresh,
