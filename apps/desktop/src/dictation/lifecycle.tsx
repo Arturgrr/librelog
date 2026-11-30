@@ -516,7 +516,8 @@ function ActiveDictation() {
     let hudShown = false;
     // When the last stop sound played; null while one is still to play.
     let stoppedAt: number | null = null;
-    // Keeps the local model loaded while a dictation records.
+    // Keeps the local model loaded while a dictation records; its job lets
+    // it go once transcribed, so the model can't be deleted meanwhile.
     let releaseModel = () => {};
     // Dictations whose words were an instruction to edit a selection that
     // could not be carried out: they are not text to type or paste.
@@ -776,7 +777,8 @@ function ActiveDictation() {
         // Loads while it records, so the stop transcribes at once. Taken once
         // nothing but the microphone can still fail the start.
         releaseModel();
-        releaseModel = holdLocalModelUntilReleased(speech ?? conn);
+        const heldModel = holdLocalModelUntilReleased(speech ?? conn);
+        releaseModel = heldModel;
         const capture = {
           stopped: false,
           returning,
@@ -873,13 +875,14 @@ function ActiveDictation() {
           screenTerms,
           ending,
           output,
+          releaseModel: heldModel,
         };
       },
       stop: async () => {
         const capture = live;
         if (capture?.returning) capture.returning.end = frontForReturn();
-        // Its transcription starts now, with the model loaded.
-        releaseModel();
+        // Its job holds the model now, until transcribed.
+        releaseModel = () => {};
         live = null;
         // The stop cue plays once the recording has ended and any audio it
         // quieted is back.
@@ -1038,6 +1041,7 @@ function ActiveDictation() {
         unwrap(await dictation.discardRecording(path));
       },
       onJobFinished: async (job) => {
+        job.context.releaseModel();
         const { print } = job.context;
         print?.settle(printResult(job));
         if (job.cancelled) {

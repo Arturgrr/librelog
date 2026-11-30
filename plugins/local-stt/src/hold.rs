@@ -4,7 +4,7 @@
 //! released, or by itself after its time, so a lost release never pins the
 //! model.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -39,18 +39,27 @@ pub(crate) struct Holds {
     next: u64,
     generation: u64,
     leases: HashMap<String, (Held, Instant)>,
+    deleting: HashSet<Held>,
 }
 
 impl Holds {
     /// A new hold on `held` for `hold`, at most [`MAX_HOLD`]: its id, and the
-    /// update for `held`'s engine.
-    pub fn add(&mut self, held: Held, hold: Duration, now: Instant) -> (String, HoldUpdate) {
+    /// update for `held`'s engine; `None` while it is being deleted.
+    pub fn add(
+        &mut self,
+        held: Held,
+        hold: Duration,
+        now: Instant,
+    ) -> Option<(String, HoldUpdate)> {
+        if self.deleting.contains(&held) {
+            return None;
+        }
         self.prune(now);
         self.next += 1;
         let id = format!("hold-{}", self.next);
         self.leases
             .insert(id.clone(), (held, now + hold.min(MAX_HOLD)));
-        (id, self.update(held))
+        Some((id, self.update(held)))
     }
 
     /// Ends hold `id`: the update for the engine of what it held, kept loaded
@@ -62,9 +71,23 @@ impl Holds {
     }
 
     /// Whether a recording holds `held` now, so it must not be deleted.
-    pub fn is_held(&mut self, held: Held, now: Instant) -> bool {
+    fn is_held(&mut self, held: Held, now: Instant) -> bool {
         self.prune(now);
         self.leases.values().any(|(other, _)| *other == held)
+    }
+
+    /// Starts deleting `held` unless a recording holds it; until
+    /// [`Self::end_delete`], nothing can hold it.
+    pub fn start_delete(&mut self, held: Held, now: Instant) -> bool {
+        if self.is_held(held, now) {
+            return false;
+        }
+        self.deleting.insert(held);
+        true
+    }
+
+    pub fn end_delete(&mut self, held: Held) {
+        self.deleting.remove(&held);
     }
 
     fn update(&mut self, held: Held) -> HoldUpdate {
@@ -124,9 +147,11 @@ mod tests {
         let now = Instant::now();
         let mut holds = Holds::default();
         let minute = Duration::from_secs(60);
-        let (dictation, kept) = holds.add(Held::Internal, minute, now);
+        let (dictation, kept) = holds.add(Held::Internal, minute, now).unwrap();
         assert_eq!(kept.until, Some(now + minute));
-        let (annotation, kept) = holds.add(Held::Internal, Duration::from_secs(3600), now);
+        let (annotation, kept) = holds
+            .add(Held::Internal, Duration::from_secs(3600), now)
+            .unwrap();
         assert_eq!(kept.until, Some(now + MAX_HOLD));
 
         let released = holds.remove(&dictation, now).unwrap();
@@ -147,7 +172,7 @@ mod tests {
     fn a_hold_delivered_after_its_release_does_not_pin_the_model() {
         let now = Instant::now();
         let mut holds = Holds::default();
-        let (id, hold) = holds.add(Held::Internal, MAX_HOLD, now);
+        let (id, hold) = holds.add(Held::Internal, MAX_HOLD, now).unwrap();
         let release = holds.remove(&id, now).unwrap();
 
         let applied = Applied::default();
@@ -155,5 +180,20 @@ mod tests {
         assert!(applied.apply(release, |hold| kept.push(hold)));
         assert!(!applied.apply(hold, |hold| kept.push(hold)));
         assert_eq!(kept, [None]);
+    }
+
+    #[test]
+    fn a_model_being_deleted_cannot_be_held_and_a_held_one_cannot_be_deleted() {
+        let now = Instant::now();
+        let mut holds = Holds::default();
+        let minute = Duration::from_secs(60);
+        let (id, _) = holds.add(Held::Internal, minute, now).unwrap();
+        assert!(!holds.start_delete(Held::Internal, now));
+        holds.remove(&id, now);
+
+        assert!(holds.start_delete(Held::Internal, now));
+        assert_eq!(holds.add(Held::Internal, minute, now), None);
+        holds.end_delete(Held::Internal);
+        assert!(holds.add(Held::Internal, minute, now).is_some());
     }
 }
