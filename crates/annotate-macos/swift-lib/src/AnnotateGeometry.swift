@@ -59,11 +59,11 @@ enum AnnotateGeometry {
   /// edges and leaves out its right and bottom ones.
   static func local(_ point: CGPoint, in region: CGRect, on screen: AnnotateScreen) -> CGPoint? {
     guard contains(point, screen) else { return nil }
-    let local = local(point, on: screen)
-    guard local.x >= region.minX, local.x < region.maxX, local.y >= region.minY,
-      local.y < region.maxY
+    let onScreen = local(point, on: screen)
+    guard onScreen.x >= region.minX, onScreen.x < region.maxX, onScreen.y >= region.minY,
+      onScreen.y < region.maxY
     else { return nil }
-    return CGPoint(x: local.x - region.minX, y: local.y - region.minY)
+    return CGPoint(x: onScreen.x - region.minX, y: onScreen.y - region.minY)
   }
 
   /// The encoded size of `points` at `scale` pixels per point: the long

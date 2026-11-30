@@ -229,7 +229,7 @@ final class AnnotateSession {
           purpose: .recording, mode: mode, displays: displays, windows: CaptureWindowList.read()),
         hints: hints)
       selector = controller
-      controller.show(screens.map { (screen: $0, image: nil) }) { selection in
+      controller.show(screens.map { (screen: $0, image: CGImage?.none) }) { selection in
         answer.set(selection)
         done.signal()
       }
@@ -262,10 +262,11 @@ final class AnnotateSession {
       -> AnnotateRegion?
     {
       guard let screen = screens.first(where: { $0.id == id }) else { return nil }
-      let rect = rect ?? AnnotateGeometry.whole(screen)
+      let bounds = rect ?? AnnotateGeometry.whole(screen)
       return AnnotateRegion(
-        displayId: id, x: Double(rect.minX), y: Double(rect.minY), width: Double(rect.width),
-        height: Double(rect.height), kind: kind, app: window?.owner, windowTitle: window?.title)
+        displayId: id, x: Double(bounds.minX), y: Double(bounds.minY),
+        width: Double(bounds.width), height: Double(bounds.height), kind: kind,
+        app: window?.owner, windowTitle: window?.title)
     }
     switch selection {
     case .cancelled:
@@ -495,8 +496,8 @@ final class AnnotateSession {
 
   // MARK: Main thread
 
-  /// Nothing starting, recording or finishing.
-  var isIdle: Bool { machine.phase == .idle }
+  /// Nothing starting, recording or finishing, and no selector up.
+  var isIdle: Bool { machine.phase == .idle && selector == nil }
 
   private enum FinishStep {
     case run(AnnotateFinishing, AnnotateFinish)
@@ -524,18 +525,18 @@ final class AnnotateSession {
     mailbox.update { mailbox in mailbox.events.removeAll() }
     lingering?.close()
     let screens = NSScreen.screens.compactMap { AnnotateScreen($0) }
-    var screen: AnnotateScreen?
-    var area: CGRect?
+    var picked: AnnotateScreen?
+    var pickedArea: CGRect?
     if let region = region {
-      screen = screens.first { $0.id == region.displayId }
-      if let picked = screen {
-        area = AnnotateGeometry.region(region.rect, on: picked.frame.size)
+      picked = screens.first { $0.id == region.displayId }
+      if let display = picked {
+        pickedArea = AnnotateGeometry.region(region.rect, on: display.frame.size)
       }
     } else {
-      screen = AnnotateGeometry.screen(under: NSEvent.mouseLocation, in: screens)
-      area = screen.map { AnnotateGeometry.whole($0) }
+      picked = AnnotateGeometry.screen(under: NSEvent.mouseLocation, in: screens)
+      pickedArea = picked.map { AnnotateGeometry.whole($0) }
     }
-    guard let screen = screen, let area = area else {
+    guard let screen = picked, let area = pickedArea else {
       machine.reset()
       flush()
       return .failure(
