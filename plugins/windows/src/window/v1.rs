@@ -202,7 +202,8 @@ impl AppWindow {
         #[allow(unused_mut)]
         let mut builder = WebviewWindow::builder(app, self.label(), WebviewUrl::App(url.into()))
             .title(title)
-            .disable_drag_drop_handler();
+            .disable_drag_drop_handler()
+            .content_protected(crate::hidden_from_capture(app));
 
         #[cfg(target_os = "macos")]
         {

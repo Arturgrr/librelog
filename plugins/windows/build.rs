@@ -14,6 +14,7 @@ const COMMANDS: &[&str] = &[
     "window_expand_width",
     "window_restore_width",
     "set_show_app_in_dock",
+    "set_windows_hidden_from_capture",
     "floating_bar_show",
     "floating_bar_hide",
     "floating_bar_update",

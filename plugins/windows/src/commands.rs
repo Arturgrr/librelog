@@ -71,6 +71,19 @@ pub async fn set_show_app_in_dock(
     Ok(())
 }
 
+/// Hides every Librelog window from screen sharing and recording, or shows
+/// them again; the overlays stay hidden either way. Linux has no way to do
+/// it, so nothing changes there.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_windows_hidden_from_capture(
+    app: tauri::AppHandle<tauri::Wry>,
+    hidden: bool,
+) -> Result<(), String> {
+    app.windows().set_hidden_from_capture(hidden);
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn window_navigate(

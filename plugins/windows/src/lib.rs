@@ -103,6 +103,16 @@ impl WindowExpansions {
     }
 }
 
+/// Whether Librelog's windows are left out of screen sharing and
+/// recording, as its overlays always are.
+#[derive(Default)]
+pub struct CaptureExclusionState(AtomicBool);
+
+pub(crate) fn hidden_from_capture<R: tauri::Runtime>(app: &impl tauri::Manager<R>) -> bool {
+    app.try_state::<CaptureExclusionState>()
+        .is_some_and(|state| state.0.load(Ordering::SeqCst))
+}
+
 pub struct DockVisibilityState {
     show_app_in_dock: AtomicBool,
     menu_bar_icon_visible: AtomicBool,
@@ -376,6 +386,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::window_expand_width,
             commands::window_restore_width,
             commands::set_show_app_in_dock,
+            commands::set_windows_hidden_from_capture,
             commands::floating_bar_show,
             commands::floating_bar_hide,
             commands::floating_bar_update,
@@ -414,6 +425,8 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 let dock_visibility_state = DockVisibilityState::default();
                 app.manage(dock_visibility_state);
             }
+
+            app.manage(CaptureExclusionState::default());
 
             {
                 let saved_frames = SavedFrames::default();

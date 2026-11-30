@@ -267,6 +267,21 @@ export const SETTINGS_INDEX = {
     title: msg`Summarize automatically`,
     keywords: msg`summary automatic generate meeting ends`,
   },
+  "meeting-shortcut": {
+    tab: "meetings",
+    title: msg`Meeting shortcut`,
+    keywords: msg`shortcut hotkey start stop recording keyboard`,
+  },
+  "meeting-silence-stop": {
+    tab: "meetings",
+    title: msg`Stop after silence`,
+    keywords: msg`forgotten silence stop recording automatic quiet`,
+  },
+  "meeting-max-duration": {
+    tab: "meetings",
+    title: msg`Stop after`,
+    keywords: msg`maximum length duration limit hours stop recording`,
+  },
   "live-chapters": {
     tab: "meetings",
     title: msg`Live chapters`,
@@ -276,6 +291,16 @@ export const SETTINGS_INDEX = {
     tab: "meetings",
     title: msg`Show floating bar`,
     keywords: msg`floating bar widget controls`,
+  },
+  "microphone-priority": {
+    tab: "meetings",
+    title: msg`Microphone order`,
+    keywords: msg`microphone priority preferred order headset fallback`,
+  },
+  "sound-check": {
+    tab: "meetings",
+    title: msg`Sound check`,
+    keywords: msg`test microphone system audio echo headphones`,
   },
   "separate-speakers": {
     tab: "meetings",
@@ -321,6 +346,11 @@ export const SETTINGS_INDEX = {
     tab: "privacy",
     title: msg`Lock app`,
     keywords: msg`password lock touch id privacy`,
+  },
+  "hide-windows-from-screen-share": {
+    tab: "privacy",
+    title: msg`Hide windows from screen sharing`,
+    keywords: msg`screen share recording zoom meet hide invisible privacy`,
   },
 } satisfies Record<
   string,

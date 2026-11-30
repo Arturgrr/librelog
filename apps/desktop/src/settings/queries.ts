@@ -522,6 +522,11 @@ function applySettingSideEffects(values: SettingValues): void {
       .setShowAppInDock(values.show_app_in_dock)
       .catch(console.error);
   }
+  if (values.hide_windows_from_screen_share !== undefined) {
+    void windowsCommands
+      .setWindowsHiddenFromCapture(values.hide_windows_from_screen_share)
+      .catch(console.error);
+  }
   if (values.show_tray_icon !== undefined) {
     void trayCommands
       .setTrayIconVisible(values.show_tray_icon)

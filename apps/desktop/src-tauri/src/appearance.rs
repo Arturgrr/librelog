@@ -4,6 +4,7 @@ use tauri_plugin_settings::SettingsPluginExt;
 pub struct AppAppearanceSettings {
     pub show_app_in_dock: bool,
     pub show_tray_icon: bool,
+    pub hide_windows_from_screen_share: bool,
 }
 
 impl Default for AppAppearanceSettings {
@@ -11,6 +12,7 @@ impl Default for AppAppearanceSettings {
         Self {
             show_app_in_dock: true,
             show_tray_icon: true,
+            hide_windows_from_screen_share: false,
         }
     }
 }
@@ -41,5 +43,9 @@ where
             .and_then(|section| section.get("show_tray_icon"))
             .and_then(|value| value.as_bool())
             .unwrap_or(true),
+        hide_windows_from_screen_share: general
+            .and_then(|section| section.get("hide_windows_from_screen_share"))
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false),
     }
 }

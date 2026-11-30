@@ -1194,6 +1194,23 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Windows<'a, tauri::Wry, M> {
         Ok(())
     }
 
+    /// Leaves every open and future Librelog window out of screen sharing
+    /// and recording while `hidden`.
+    pub fn set_hidden_from_capture(&self, hidden: bool) {
+        let app = self.manager.app_handle();
+        if let Some(state) = app.try_state::<crate::CaptureExclusionState>() {
+            state.0.store(hidden, std::sync::atomic::Ordering::SeqCst);
+        }
+        for (label, window) in app.webview_windows() {
+            if label.parse::<AppWindow>().is_err() {
+                continue;
+            }
+            if let Err(error) = window.set_content_protected(hidden) {
+                tracing::warn!(%error, %label, "failed to change screen capture exclusion");
+            }
+        }
+    }
+
     /// Called by the tray, so closing the last window only leaves the Dock
     /// while a menu-bar icon can bring the app back.
     pub fn set_menu_bar_icon_visible(&self, visible: bool) {

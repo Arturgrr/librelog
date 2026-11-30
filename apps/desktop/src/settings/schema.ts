@@ -793,6 +793,40 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "lock_app"],
     default: false as boolean,
   },
+  // Read natively at startup, so the first window opens hidden too.
+  hide_windows_from_screen_share: {
+    type: "boolean",
+    path: ["general", "hide_windows_from_screen_share"],
+    default: false as boolean,
+  },
+  // Starts or stops the meeting recording from any app; empty leaves it
+  // unbound.
+  meeting_shortcut: {
+    type: "string",
+    path: ["general", "meeting_shortcut"],
+    default: "" as string,
+  },
+  // Minutes without sound on either channel before a meeting stops, after a
+  // countdown; 0 never stops it for silence.
+  meeting_silence_stop_minutes: {
+    type: "number",
+    path: ["general", "meeting_silence_stop_minutes"],
+    default: 0 as number,
+  },
+  // Hours a meeting may record before it stops, after a countdown; 0 leaves
+  // only the 12-hour limit.
+  meeting_max_duration_hours: {
+    type: "number",
+    path: ["general", "meeting_max_duration_hours"],
+    default: 0 as number,
+  },
+  // JSON string[] of microphone names, most preferred first: the first one
+  // connected records, ahead of `microphone_device`.
+  microphone_priority: {
+    type: "string",
+    path: ["general", "microphone_priority"],
+    default: "[]" as string,
+  },
   consent_auto_send_chat: {
     type: "boolean",
     path: ["general", "consent_auto_send_chat"],
