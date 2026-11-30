@@ -35,7 +35,7 @@ const {
   listenMock: vi.fn(),
   clearNotificationsMock: vi.fn(),
   showNotificationMock: vi.fn(),
-  useConfigValueMock: vi.fn((key: string) => key !== "notification_disabled"),
+  useConfigValueMock: vi.fn(),
 }));
 
 vi.mock("@anlg/plugin-detect", () => ({
@@ -97,8 +97,13 @@ describe("ListenerProvider detect events", () => {
     clearNotificationsMock.mockReset();
     showNotificationMock.mockReset();
     useConfigValueMock.mockReset();
-    useConfigValueMock.mockImplementation(
-      (key: string) => key !== "notification_disabled",
+    useConfigValueMock.mockImplementation((key: string) =>
+      key === "microphone_priority"
+        ? []
+        : key === "meeting_silence_stop_minutes" ||
+            key === "meeting_max_duration_hours"
+          ? 0
+          : key !== "notification_disabled",
     );
     listenMock.mockResolvedValue(() => {});
     inspectMeetingAccessibilityMock.mockReset().mockResolvedValue({

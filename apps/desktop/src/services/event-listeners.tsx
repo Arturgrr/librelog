@@ -30,6 +30,7 @@ import {
   spokenLanguageHints,
 } from "~/stt/capabilities";
 import { markRecordingStartedFromDetection } from "~/stt/detected-recordings";
+import { handleForgottenMeetingNotification } from "~/stt/forgotten-meeting-stop";
 import { buildRenderTranscriptRequestFromRows } from "~/stt/render-transcript";
 import { parseSpeakerContext } from "~/stt/speaker-context";
 
@@ -614,6 +615,9 @@ function useNotificationEvents() {
           payload.type === "notification_timeout"
         ) {
           if (handleAutoStopEndedNotification(payload.type, payload.key)) {
+            return;
+          }
+          if (handleForgottenMeetingNotification(payload.type, payload.key)) {
             return;
           }
 

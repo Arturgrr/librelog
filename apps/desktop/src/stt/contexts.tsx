@@ -3,7 +3,10 @@ import { useStore } from "zustand";
 import { useShallow } from "zustand/shallow";
 
 import { useHandleDetectEvents } from "./detect-events";
+import { useForgottenMeetingStop } from "./forgotten-meeting-stop";
+import { useMicrophoneFailover } from "./microphone-priority";
 import { useRecordingTimeLimit } from "./recording-time-limit";
+import { useSystemAudioSilenceWarning } from "./system-audio-silence";
 
 import {
   createListenerStore,
@@ -27,6 +30,9 @@ export const ListenerProvider = ({
 }) => {
   useHandleDetectEvents(store);
   useRecordingTimeLimit(store);
+  useForgottenMeetingStop(store);
+  useSystemAudioSilenceWarning(store);
+  useMicrophoneFailover(store);
 
   const storeRef = useRef<ListenerStore | null>(null);
   if (!storeRef.current) {
