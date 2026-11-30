@@ -129,12 +129,14 @@ export function useMicrophoneFailover(store: ListenerStore) {
         if (next === null || store.getState().live.sessionId !== sessionId) {
           return;
         }
-        requested = { sessionId, device: next };
         const result = await transcriptionCommands.retryAudioCapture(
           sessionId,
           next || null,
         );
         if (result.status === "error") throw new Error(result.error);
+        // Only a switch that worked is remembered, so a failed one is tried
+        // again on the next check.
+        requested = { sessionId, device: next };
         toast.info(
           next
             ? t`Recording from ${next}`
