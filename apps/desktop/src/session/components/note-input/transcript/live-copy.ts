@@ -2,25 +2,35 @@ import { t } from "@lingui/core/macro";
 
 import { formatTranscriptExportSegments } from "./export-data";
 
-type CopySegment = { speaker: string | null; words: { text: string }[] };
+type CopySegment = {
+  speaker: string | null;
+  words: { text: string; start_ms: number; end_ms: number }[];
+};
+
+const wordKey = (word: CopySegment["words"][number]) =>
+  `${word.start_ms}:${word.end_ms}:${word.text}`;
 
 /**
- * The transcript after the first `copiedWordCount` words, keeping each
- * segment's speaker; a segment cut by the last copy keeps its tail.
+ * The transcript's words not in `copied`, keeping each segment's speaker,
+ * and every word copied once these are. Words are known by their times and
+ * text rather than their position, so a final from the other channel that
+ * lands before words already copied is still new, and nothing is repeated.
  */
 export function takeTranscriptSince(
   segments: CopySegment[],
-  copiedWordCount: number,
-): { text: string; wordCount: number } {
-  let skip = copiedWordCount;
-  let wordCount = 0;
+  copied: ReadonlySet<string>,
+): { text: string; copied: Set<string> } {
+  const next = new Set(copied);
   const remaining: { speaker: string | null; text: string }[] = [];
 
   for (const segment of segments) {
-    wordCount += segment.words.length;
-    const words = segment.words.slice(Math.min(skip, segment.words.length));
-    skip = Math.max(0, skip - segment.words.length);
-    const text = words
+    const text = segment.words
+      .filter((word) => {
+        const key = wordKey(word);
+        if (next.has(key)) return false;
+        next.add(key);
+        return true;
+      })
       .map((word) => word.text)
       .join("")
       .trim();
@@ -29,7 +39,7 @@ export function takeTranscriptSince(
     }
   }
 
-  return { text: formatTranscriptExportSegments(remaining), wordCount };
+  return { text: formatTranscriptExportSegments(remaining), copied: next };
 }
 
 export function formatAgentPrompt(transcript: string) {

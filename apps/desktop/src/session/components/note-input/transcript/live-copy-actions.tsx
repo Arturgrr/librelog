@@ -11,7 +11,7 @@ import { getSessionTranscriptRenderRequest } from "./render-request-hooks";
 import { copyTextToClipboard } from "~/session/components/note-input/header-shared";
 
 // Where "Copy new" picks up, per meeting, for as long as the app runs.
-const copiedWordCounts = new Map<string, number>();
+const copiedWords = new Map<string, ReadonlySet<string>>();
 
 export function LiveTranscriptCopyActions({
   sessionId,
@@ -25,8 +25,9 @@ export function LiveTranscriptCopyActions({
       const segments = request
         ? await buildTranscriptExportSegments(request)
         : [];
-      const since = kind === "new" ? (copiedWordCounts.get(sessionId) ?? 0) : 0;
-      const { text, wordCount } = takeTranscriptSince(segments, since);
+      const since =
+        (kind === "new" && copiedWords.get(sessionId)) || new Set<string>();
+      const { text, copied: words } = takeTranscriptSince(segments, since);
       if (!text) {
         toast.info(
           kind === "new"
@@ -47,7 +48,7 @@ export function LiveTranscriptCopyActions({
         },
       );
       if (copied) {
-        copiedWordCounts.set(sessionId, wordCount);
+        copiedWords.set(sessionId, words);
       }
     },
     onError: (error) => {
