@@ -7,7 +7,7 @@ use futures_util::Stream;
 use futures_util::task::AtomicWaker;
 use ringbuf::{HeapCons, HeapProd, HeapRb, traits::Split};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 use crate::AsyncSource;
 use crate::async_ring::RingbufAsyncReader;
@@ -218,11 +218,21 @@ impl Drop for CpalHandles {
 
 static MIC_STARTING: AtomicBool = AtomicBool::new(false);
 static RENEGOTIATE: AtomicBool = AtomicBool::new(false);
+static SILENT_STREAMS: AtomicU32 = AtomicU32::new(0);
 
 /// A stream delivered only digital silence, so the next microphone opened on
-/// its own renegotiates its device's sample rate first.
-pub(crate) fn request_renegotiation() {
-    RENEGOTIATE.store(true, Ordering::Release);
+/// its own renegotiates its device's sample rate first. Only the first of
+/// several silent streams in a row does: renegotiating moves the clock of a
+/// device other apps may be using.
+pub(crate) fn silent_stream() {
+    if SILENT_STREAMS.fetch_add(1, Ordering::AcqRel) == 0 {
+        RENEGOTIATE.store(true, Ordering::Release);
+    }
+}
+
+/// A stream delivered sound, so a later silent one renegotiates again.
+pub(crate) fn heard_stream() {
+    SILENT_STREAMS.store(0, Ordering::Release);
 }
 
 pub(crate) fn take_renegotiation() -> bool {
@@ -824,6 +834,20 @@ impl AsyncSource for MicStream {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[serial_test::serial]
+    fn only_the_first_of_several_silent_streams_in_a_row_renegotiates() {
+        heard_stream();
+        take_renegotiation();
+        silent_stream();
+        assert!(take_renegotiation());
+        silent_stream();
+        assert!(!take_renegotiation());
+        heard_stream();
+        silent_stream();
+        assert!(take_renegotiation());
+    }
 
     #[test]
     #[serial_test::serial]

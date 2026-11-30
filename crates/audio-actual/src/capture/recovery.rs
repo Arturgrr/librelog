@@ -176,7 +176,10 @@ pub(super) async fn run_channel(
                                 // would swap a working microphone for another.
                                 silent = true;
                                 silent_streams += 1;
-                                renegotiate = true;
+                                // Only the first in a row: renegotiating
+                                // moves the clock of a device other apps may
+                                // be using.
+                                renegotiate = silent_streams == 1;
                                 tracing::warn!(?channel, silent_streams, "capture_digital_silence");
                                 break initialization_error(
                                     channel,
@@ -322,17 +325,23 @@ mod tests {
 
     #[tokio::test]
     #[serial_test::serial]
-    async fn a_microphone_delivering_only_zeros_reopens_renegotiated_and_then_waits_longer() {
-        // 2.5 s of zeros at 16 kHz: past the first window, not the second.
-        let silent = || -> ChunkStream {
-            Box::pin(stream::iter([Ok(vec![0.0; 40_000])]).chain(stream::pending()))
+    async fn a_microphone_delivering_only_zeros_reopens_renegotiated_once_and_then_waits_longer() {
+        // Zeros at 16 kHz: 2.5 s passes the first window (2 s), 5 s the
+        // second (4 s), and 2.5 s more does not pass the third.
+        let silent = |seconds: f32| -> ChunkStream {
+            Box::pin(
+                stream::iter([Ok(vec![0.0; (16_000.0 * seconds) as usize])])
+                    .chain(stream::pending()),
+            )
         };
         let renegotiated = Arc::new(std::sync::Mutex::new(Vec::new()));
         let opens = renegotiated.clone();
         let open: OpenChannel = Arc::new(move |_, _, renegotiate| {
-            opens.lock().unwrap().push(renegotiate);
+            let mut opens = opens.lock().unwrap();
+            let seconds = if opens.len() == 1 { 5.0 } else { 2.5 };
+            opens.push(renegotiate);
             Ok(OpenedChannel {
-                stream: silent(),
+                stream: silent(seconds),
                 device: Some("stuck mic".into()),
             })
         });
@@ -348,18 +357,20 @@ mod tests {
             tx,
             cancel.clone(),
         ));
-        assert!(matches!(
-            rx.recv().await,
-            Some(ChannelItem::Ready(CaptureChannel::Mic, _))
-        ));
-        assert!(matches!(
-            rx.recv().await,
-            Some(ChannelItem::Chunk(CaptureChannel::Mic, _))
-        ));
-        assert!(matches!(
-            rx.recv().await,
-            Some(ChannelItem::Failed(CaptureChannel::Mic, _))
-        ));
+        for _ in 0..2 {
+            assert!(matches!(
+                rx.recv().await,
+                Some(ChannelItem::Ready(CaptureChannel::Mic, _))
+            ));
+            assert!(matches!(
+                rx.recv().await,
+                Some(ChannelItem::Chunk(CaptureChannel::Mic, _))
+            ));
+            assert!(matches!(
+                rx.recv().await,
+                Some(ChannelItem::Failed(CaptureChannel::Mic, _))
+            ));
+        }
         assert!(matches!(
             rx.recv().await,
             Some(ChannelItem::Ready(CaptureChannel::Mic, _))
@@ -373,7 +384,7 @@ mod tests {
                 .await
                 .is_err()
         );
-        assert_eq!(*renegotiated.lock().unwrap(), [false, true]);
+        assert_eq!(*renegotiated.lock().unwrap(), [false, true, false]);
         cancel.cancel();
         task.await.unwrap();
     }

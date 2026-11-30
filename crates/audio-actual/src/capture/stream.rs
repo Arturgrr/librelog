@@ -78,16 +78,24 @@ pub(crate) fn setup_mic_stream(
     // digital silence, which may be all there is to hear; the next one opened
     // renegotiates the device instead.
     let mut silence = DigitalSilence::new(sample_rate, digital_silence_window(0));
+    let mut reported = false;
     mic.stream_within(MIC_STARTUP_WAIT)?
         .resampled_chunks(sample_rate, chunk_size)
         .map(|stream| {
             Box::pin(stream.inspect(move |chunk| {
-                if let Ok(samples) = chunk
-                    && !silence.stuck()
-                    && silence.observe(samples)
-                {
+                let Ok(samples) = chunk else {
+                    return;
+                };
+                if reported {
+                    return;
+                }
+                if silence.observe(samples) {
+                    reported = true;
                     tracing::warn!("mic_digital_silence");
-                    crate::mic::request_renegotiation();
+                    crate::mic::silent_stream();
+                } else if silence.heard() {
+                    reported = true;
+                    crate::mic::heard_stream();
                 }
             })) as ChunkStream
         })
