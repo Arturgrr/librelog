@@ -285,28 +285,48 @@ mod tests {
     }
 
     #[test]
-    fn apple_speech_language_support_reflects_installed_framework() {
-        // Drives the settings warning that names unsupported spoken languages.
-        let available = anlg_transcribe_speechanalyzer::availability()
-            .is_ok_and(|value| value.status == "available");
+    fn apple_speech_language_support_follows_system_settings() {
+        // Drives the settings warning that names unsupported spoken languages. Apple
+        // Speech counts a language only once the user adds it in System Settings, so
+        // the expectations come from this Mac's settings rather than a fixed language.
+        use anlg_transcribe_speechanalyzer as speech;
+
+        let available = speech::availability().is_ok_and(|value| value.status == "available");
         if !available {
             return;
         }
 
-        let korean = vec!["ko".parse().unwrap()];
-        let hindi = vec!["hi".parse().unwrap()];
+        let supported = |languages: &[anlg_language::Language]| {
+            let live = is_supported_languages_live("apple-speech", Some("apple-speech"), languages)
+                .unwrap();
+            let batch =
+                is_supported_languages_batch("apple-speech", Some("apple-speech"), languages)
+                    .unwrap();
+            assert_eq!(live, batch);
+            live
+        };
+        let primary = |tag: &str| tag.split('-').next().unwrap_or_default().to_lowercase();
+        let model = speech::AppleSpeechModel::Default;
 
-        assert!(
-            is_supported_languages_live("apple-speech", Some("apple-speech"), &korean).unwrap()
-        );
-        assert!(
-            !is_supported_languages_live("apple-speech", Some("apple-speech"), &hindi).unwrap()
-        );
-        assert!(
-            is_supported_languages_batch("apple-speech", Some("apple-speech"), &korean).unwrap()
-        );
-        assert!(
-            !is_supported_languages_batch("apple-speech", Some("apple-speech"), &hindi).unwrap()
-        );
+        let korean: anlg_language::Language = "ko".parse().unwrap();
+        let hindi: anlg_language::Language = "hi".parse().unwrap();
+        assert!(model.can_transcribe_language(&korean));
+        assert!(!model.can_transcribe_language(&hindi));
+        assert!(!supported(&[hindi]));
+
+        let preferred = speech::preferred_locales().unwrap();
+        if let Some(added) = preferred.iter().find_map(|tag| tag.parse().ok()) {
+            assert!(supported(&[added]));
+        }
+
+        let not_added = speech::supported_locales()
+            .unwrap()
+            .into_iter()
+            .filter(|tag| !preferred.iter().any(|added| primary(added) == primary(tag)))
+            .find_map(|tag| tag.parse::<anlg_language::Language>().ok());
+        if let Some(not_added) = not_added {
+            assert!(model.can_transcribe_language(&not_added));
+            assert!(!supported(&[not_added]));
+        }
     }
 }
