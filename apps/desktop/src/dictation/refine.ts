@@ -17,6 +17,7 @@ import type {
 } from "@anlg/plugin-dictation";
 
 import { NothingHeard } from "./controller";
+import { fillReplacementVariables } from "./replacement-variables";
 
 import { refineDictation } from "~/ai/dictation-refine";
 import { useDictationCleanupRunsLocally } from "~/ai/hooks/useLLMConnection";
@@ -315,7 +316,7 @@ export function refineOutcome({
       },
       modelReady: model !== null,
       terms,
-      replacements: options.replacements,
+      replacements: fillReplacementVariables(options.replacements, new Date()),
       vocabulary: options.vocabulary,
       instructions: options.instructions.trim() || null,
       before,
@@ -370,7 +371,7 @@ export function typedTextRequest({
     policy: { cleanup: true, voiceEdit: false },
     modelReady,
     terms,
-    replacements: options.replacements,
+    replacements: fillReplacementVariables(options.replacements, new Date()),
     vocabulary: options.vocabulary,
     instructions: options.instructions.trim() || null,
     before: null,

@@ -112,4 +112,21 @@ describe("Replacements CSV", () => {
       replacements,
     );
   });
+
+  it("reads a plain list of phrases with their text, keeping commas in the text", () => {
+    expect(
+      parseReplacementsCsv(
+        "brb = be right back\naddress -> 1 Main St, Springfield\nsig\tBest, Ana\nok,okay\n",
+      ),
+    ).toEqual([
+      { from: "brb", to: "be right back" },
+      { from: "address", to: "1 Main St, Springfield" },
+      { from: "sig", to: "Best, Ana" },
+      { from: "ok", to: "okay" },
+    ]);
+    const exported = [{ from: "a -> b", to: "arrow" }];
+    expect(parseReplacementsCsv(renderReplacementsCsv(exported))).toEqual(
+      exported,
+    );
+  });
 });

@@ -392,9 +392,24 @@ Below the list, Librelog says how many of your terms the selected speech model r
 
 Other providers take keywords at a single weight, so only **Off** changes what they hear. A stronger weight catches more of your terms, but may write one where you said a similar word.
 
+### Replacements
+
+**Replacements** under the Dictionary type your text in place of a phrase you say, such as `my email` for your address. A phrase matches as whole words in any case, longer phrases first, and when a replacement is all you said, the period cleanup added goes too. You can keep up to 100 replacements; a phrase can be up to 100 characters and its text up to 2,000.
+
+The text to write can hold variables, filled in at the moment you dictate, in your system's date and time formats:
+
+- `{date}`: today's date, such as `30/11/2026`.
+- `{time}`: the time, such as `14:05`.
+- `{weekday}`: the day of the week, such as `Monday`.
+- `{newline}`: a line break, so one replacement can type several lines, such as a signature `Best,{newline}Ana`.
+
+Variable names are read in any case. Other text in braces is typed as saved.
+
 ### Import and export
 
 **Import…** and **Export…** under the Dictionary and under **Replacements** read and write CSV files. The Dictionary uses the columns of Microsoft Teams' custom dictionary: `Term (required)`, `Sounds like` (the misheard spellings, separated by commas), and two more columns Librelog leaves empty and ignores. Replacements use two columns, `When I say` and `Write`. A header row is optional, and blank rows are skipped.
+
+Replacements also import from a plain list, one per line, with the phrase and its text separated by ` = `, `->`, `=>`, `→` or a tab, such as `brb = be right back`. Commas in a list line's text are kept. A file that starts with the `When I say,Write` header, as exported, is read as CSV only.
 
 After you pick a file, Librelog shows what it would add before saving anything: the new entries, how many listed terms gain spellings (or replacements change their text) and how many rows don't fit the limits. A term already in your Dictionary keeps its spelling and gains the file's new misheard spellings. Choose **Import** to save, or **Cancel**. Files can be up to 1 MB of UTF-8 text; a file that ends inside a quoted field is refused.
 

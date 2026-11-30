@@ -125,11 +125,28 @@ export function parseDictionaryCsv(text: string): VocabularyEntry[] {
   }));
 }
 
+// "phrase = text", "phrase -> text", "phrase → text" or a tab between them.
+const LIST_SEPARATOR = /\t|\s*(?:->|=>|→)\s*|\s+=\s+/;
+
+/**
+ * Replacements from a CSV file or a plain list, one per line, with the phrase
+ * and its text split by the first separator in {@link LIST_SEPARATOR}; a list
+ * line keeps any commas in its text. A file with the CSV header, as exported,
+ * is read as CSV only, so a phrase holding a separator comes back whole.
+ */
 export function parseReplacementsCsv(text: string): Replacement[] {
-  return rows(text, ["when i say", "from"]).map((fields) => ({
-    from: fields[0].trim(),
-    to: (fields[1] ?? "").trim(),
-  }));
+  const headed = /^\uFEFF?\s*"?(when i say|from)"?\s*,/i.test(text);
+  return rows(text, ["when i say", "from"]).map((fields) => {
+    const listed = headed ? null : LIST_SEPARATOR.exec(fields[0]);
+    if (listed) {
+      const line = fields.join(",");
+      return {
+        from: line.slice(0, listed.index).trim(),
+        to: line.slice(listed.index + listed[0].length).trim(),
+      };
+    }
+    return { from: fields[0].trim(), to: (fields[1] ?? "").trim() };
+  });
 }
 
 const clean = (text: string) => text.trim().replace(/\s+/g, " ");
