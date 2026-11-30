@@ -29,7 +29,9 @@ type JsonParsedKeys =
   | "included_platforms"
   | "dictation_send_after_paste_apps"
   | "auto_record_meeting_apps"
-  | "microphone_priority";
+  | "microphone_priority"
+  | "dictation_filler_words"
+  | "dictation_custom_symbols";
 
 type ConfigValueType<K extends SettingKey> = K extends JsonParsedKeys
   ? string[]
@@ -51,6 +53,8 @@ const JSON_PARSED_KEYS = new Set<SettingKey>([
   "ignored_platforms",
   "included_platforms",
   "dictation_send_after_paste_apps",
+  "dictation_filler_words",
+  "dictation_custom_symbols",
   "auto_record_meeting_apps",
   "microphone_priority",
 ]);

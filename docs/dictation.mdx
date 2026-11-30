@@ -173,6 +173,23 @@ Turn on **Neutral voice** in **Settings → Dictation** to have each dictation r
 - The rewrite keeps the language you dictated in, and every number, link, file path, code and quoted text as you said them. When it changes a number, drops or adds a "not" or "não", leaves out a quote, a link or code, is much shorter or longer, or is about something else, your words are typed as you said them instead. The same happens when the model is slow or fails.
 - **Rewrite by voice** and edits of selected text by voice still use your AI model as before.
 
+## Spoken commands
+
+**Spoken commands** in **Settings → Dictation** apply on this computer, without AI, before any cleanup.
+
+- **Remove hesitations** drops sounds like "um", "uh", "éé" and "hã" in English and Portuguese, and "eh", "euh", "äh" and "ehm" in Spanish, French, German and Italian. Real words such as "é" in "ele é bom", or German "um", are kept. A word you say three times or more in a row ("I I I think") is written once; laughter such as "haha" and numbers are not. Under the switch, **Also remove** takes your own words and phrases, one per line, removed in any language.
+- **Symbols after a trigger word** types a symbol only when you name it after the trigger word: "symbol comma" types ",", "símbolo arroba" types "@". The trigger word is "symbol" ("símbolo" in Portuguese) unless you set your own. About 60 English and 50 Portuguese symbol names are built in, and the longest name you said wins. Under **Your own symbols**, write one per line as `smiley = :)`; yours win over the built-in names. Each symbol is joined to the words around it the way it is written: no space before a comma, none inside parentheses.
+- **Paragraphs** breaks a dictation of 80 words or more, with no line breaks of its own, into paragraphs at the end of a sentence, about every 45 words. It never breaks after an abbreviation such as "Dr." or "e.g.", and the **Notes** style keeps its own lines.
+
+## Clean up with AI
+
+Under **Clean up with AI** in **Settings → Dictation**:
+
+- **Cleanup model** can also be a command-line tool you have installed and signed in to: **Claude Code** (`claude -p`, with its default model or Haiku) or **Codex** (`codex exec`). Librelog runs the tool on this computer with your dictation and its cleanup instructions, in an empty folder and with no tools, and types its answer. These tools send your words to their own services, so **Neutral voice** doesn't use them. They start more slowly than a model called directly, so a longer **Wait for cleanup** may help. Builds from the Mac App Store don't offer them.
+- **Skip AI for short dictations** types a dictation of fewer than 3, 5 or 8 words at once, with your spoken commands, replacements and **Writing style** but without cleanup or Neutral voice. **Rewrite by voice** still goes to the model. It is off by default.
+- **More context for cleanup** gives your cleanup model, at the start of each dictation, the text on your clipboard, the text selected in the field you dictate into, and what you dictated in the last few minutes, each with its own switch. The model uses it only to spell names and terms, never types it, and the text is shortened when it is long. Selected text is read only where Librelog may read the window for context. Neutral voice and edits of selected text by voice don't use it. All three are off by default.
+- **Show what changed** shows a notification after each dictation with the words cleanup and spoken commands changed.
+
 ## Writing style
 
 **Writing style** in **Settings → Dictation** writes each dictation without an AI model, after your replacements and any cleanup or rewrite, and before the text is fitted where the cursor is. Edits of selected text by voice are not styled.
@@ -205,7 +222,7 @@ These are removed only at the very end: the same words elsewhere in a dictation 
 
 Text goes to whatever has keyboard focus when it is inserted, so you can move to another field or app while Librelog transcribes. Insertions happen one at a time: dictations and **Paste last dictation** never interrupt each other.
 
-Each dictation is fitted to the text before the cursor: it gets a space after a word or a sentence, and its first word is capitalized at the start of a sentence and lowercased in the middle of one. Librelog reads that text through accessibility on macOS, AT-SPI on Linux, and UI Automation on Windows, and never in password fields, password managers, browsers, or apps you excluded from context. Where it can't read the text, or the app takes longer than a moment to answer, the dictation goes in as transcribed.
+Each dictation is fitted to the text around the cursor: it gets a space after a word or a sentence, and its first word is capitalized at the start of a sentence and lowercased in the middle of one. When the sentence goes on after the cursor, the dictation's final period is dropped and a space is added before the next word. In a field of one line, such as a search box, line breaks become spaces, on macOS and Linux. Librelog reads that text through accessibility on macOS, AT-SPI on Linux, and UI Automation on Windows, and never in password fields, password managers, browsers, or apps you excluded from context. Where it can't read the text, or the app takes longer than a moment to answer, the dictation goes in as transcribed.
 
 On macOS:
 

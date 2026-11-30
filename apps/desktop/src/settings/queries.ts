@@ -59,6 +59,8 @@ const JSON_ARRAY_KEYS = new Set<SettingKey>([
   "ignored_platforms",
   "included_platforms",
   "dictation_send_after_paste_apps",
+  "dictation_filler_words",
+  "dictation_custom_symbols",
   "auto_record_meeting_apps",
 ]);
 const LEGACY_SUMMARY_TEMPLATE_TOKEN = /\{\{\s*template\s*\}\}/g;

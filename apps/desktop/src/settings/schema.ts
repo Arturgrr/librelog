@@ -411,6 +411,66 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "spoken_symbols"],
     default: false as boolean,
   },
+  // JSON string[]: the person's own hesitations, words or phrases, dropped
+  // with the built-in ones while `dictation_remove_fillers` is on.
+  dictation_filler_words: {
+    type: "string",
+    path: ["dictation", "filler_words"],
+    default: "[]" as string,
+  },
+  // Symbols named after a trigger word ("symbol comma"); an empty word uses
+  // "symbol" and "símbolo".
+  dictation_symbol_trigger: {
+    type: "boolean",
+    path: ["dictation", "symbol_trigger"],
+    default: false as boolean,
+  },
+  dictation_symbol_trigger_word: {
+    type: "string",
+    path: ["dictation", "symbol_trigger_word"],
+    default: "" as string,
+  },
+  // JSON string[] of "what you say = what is typed", said after the trigger.
+  dictation_custom_symbols: {
+    type: "string",
+    path: ["dictation", "custom_symbols"],
+    default: "[]" as string,
+  },
+  // Breaks a long dictation into paragraphs.
+  dictation_paragraphs: {
+    type: "boolean",
+    path: ["dictation", "paragraphs"],
+    default: false as boolean,
+  },
+  // Dictations with fewer words skip cleanup and Neutral voice; 0 never skips.
+  dictation_cleanup_skip_words: {
+    type: "number",
+    path: ["dictation", "cleanup_skip_words"],
+    default: 0 as number,
+  },
+  // Shows what cleanup and spoken commands changed after each dictation.
+  dictation_show_changes: {
+    type: "boolean",
+    path: ["dictation", "show_changes"],
+    default: false as boolean,
+  },
+  // More context for cleanup and rewrites: the clipboard, the selected text,
+  // and the dictations of the last few minutes.
+  dictation_context_clipboard: {
+    type: "boolean",
+    path: ["dictation", "context_clipboard"],
+    default: false as boolean,
+  },
+  dictation_context_selection: {
+    type: "boolean",
+    path: ["dictation", "context_selection"],
+    default: false as boolean,
+  },
+  dictation_context_recent: {
+    type: "boolean",
+    path: ["dictation", "context_recent"],
+    default: false as boolean,
+  },
   // Reads the window being dictated into, to spell its names and terms.
   dictation_context: {
     type: "boolean",

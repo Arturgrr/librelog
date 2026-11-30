@@ -1809,13 +1809,18 @@ describe("dictation access and lifecycle", () => {
       expect(mocks.prepareDictationRefinement).toHaveBeenCalledWith(
         expect.objectContaining({
           text: "É... eu acho. Nova linha. Tchau",
-          policy: { cleanup: false, voiceEdit: false, neutral: false },
-          spoken: {
+          policy: expect.objectContaining({
+            cleanup: false,
+            voiceEdit: false,
+            neutral: false,
+          }),
+          spoken: expect.objectContaining({
             languages: ["en", "pt-BR"],
             fillers: true,
             formatting: true,
             symbols: false,
-          },
+            symbolTrigger: null,
+          }),
         }),
       );
       expect(mocks.recordDictation).toHaveBeenCalledWith(

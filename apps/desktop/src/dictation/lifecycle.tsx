@@ -23,6 +23,7 @@ import { commands as transcription } from "@anlg/plugin-transcription";
 import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
+import { showDictationChanges } from "./changes";
 import { copyDictation, keepOnClipboard } from "./clipboard";
 import { DictationController, type DictationFailure } from "./controller";
 import {
@@ -48,6 +49,7 @@ import {
   useDictationModes,
   withMode,
 } from "./modes";
+import { extraContext, readMoreContext } from "./more-context";
 import {
   finishDictationOutput,
   useOutputRules,
@@ -758,19 +760,27 @@ function ActiveDictation() {
           return kind === "cleanup" ? { ...chosen, cleanup: true } : chosen;
         });
         const operationId = crypto.randomUUID();
+        const { moreContext } = preferences;
         // What the field held before dictating, read natively only for the
         // options that need it and only where its privacy allows.
         const read =
-          (learning || voiceEdit || context || screenVocabulary) && !memo
+          (learning ||
+            voiceEdit ||
+            context ||
+            screenVocabulary ||
+            moreContext.selection) &&
+          !memo
             ? dictation
                 .readDictationField({
                   operationId,
                   context: context || screenVocabulary,
                   selection: voiceEdit,
                   exclusions,
+                  selectedText: moreContext.selection,
                 })
                 .catch(() => null)
             : Promise.resolve(null);
+        const extra = readMoreContext(moreContext).catch(() => null);
         const field = learning
           ? read.then((read) => read?.text ?? null)
           : Promise.resolve(null);
@@ -1032,6 +1042,7 @@ function ActiveDictation() {
           app,
           field,
           read,
+          extra,
           options,
           operationId,
           exclusions,
@@ -1162,9 +1173,11 @@ function ActiveDictation() {
             },
             signal,
             stopPhrase: context.ending.phrase,
+            extraContext: extraContext(await context.extra, await context.read),
           });
           if (refined.notice && !disposed) toast.warning(refined.notice);
           if (refined.edit || context.memo) return refined;
+          void showDictationChanges(text, refined.text).catch(console.error);
           return {
             ...refined,
             text: await finishDictationOutput(

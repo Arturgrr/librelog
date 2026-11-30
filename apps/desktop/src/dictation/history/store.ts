@@ -237,6 +237,33 @@ export function recentDictations(
   });
 }
 
+/**
+ * The current texts of the newest dictations made since `sinceMs`, oldest
+ * first, while history is on.
+ */
+export function dictationsSince(
+  sinceMs: number,
+  limit: number,
+): Promise<string[]> {
+  return enqueueDatabaseWrite(WRITES, async () => {
+    const { retention } = await loadSettings();
+    if (retention === "off") return [];
+    const since = new Date(sinceMs).toISOString();
+    const expired = retentionCutoff(retention);
+    const query = recentDictationsQuery(
+      expired && expired > since ? expired : since,
+      limit,
+    );
+    const rows = await liveQueryClient.execute<RecentDictationRow>(
+      query.sql,
+      query.params,
+    );
+    return mapRecentDictations(rows)
+      .map((entry) => entry.text)
+      .reverse();
+  });
+}
+
 /** The newest dictation's current text, while history is on. */
 export async function latestDictation(): Promise<{
   id: string;

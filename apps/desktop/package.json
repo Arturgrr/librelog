@@ -30,6 +30,7 @@
     "@anlg/db-tauri": "workspace:*",
     "@anlg/design-system": "workspace:^",
     "@anlg/editor": "workspace:^",
+    "@anlg/plugin-agent": "workspace:*",
     "@anlg/plugin-annotate": "workspace:*",
     "@anlg/plugin-apple-foundation": "workspace:*",
     "@anlg/plugin-capture": "workspace:*",

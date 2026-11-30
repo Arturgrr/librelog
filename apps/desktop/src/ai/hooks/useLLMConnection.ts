@@ -18,6 +18,11 @@ import {
   BUILTIN_PLACEHOLDER_BASE_URL,
   createBuiltinFetch,
 } from "../builtin-fetch";
+import {
+  createLocalCliModel,
+  LOCAL_CLI_MODELS,
+  LOCAL_CLI_PROVIDER,
+} from "../cli-model";
 import { providerFetch } from "../provider-fetch";
 import {
   normalizeReasoningEffort,
@@ -40,6 +45,7 @@ import {
   useAiProviders,
 } from "~/settings/providers";
 import { useSettingsReady } from "~/settings/queries";
+import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValues } from "~/shared/config";
 
 // App attribution per https://openrouter.ai/docs/app-attribution.
@@ -88,13 +94,51 @@ export const useLanguageModel = (): LanguageModelV3 | null => {
  */
 export const useDictationCleanupModel = (): LanguageModelV3 | null => {
   const conn = useDictationCleanupConnection();
-  return useMemo(() => (conn ? createLanguageModel(conn) : null), [conn]);
+  const cli = useDictationCleanupCli();
+  return useMemo(() => {
+    if (cli) return createLocalCliModel(cli);
+    return conn ? createLanguageModel(conn) : null;
+  }, [conn, cli]);
 };
 
-/** Whether dictation cleanup's model runs on this computer, as Neutral voice needs. */
+/**
+ * Whether dictation cleanup's model runs on this computer, as Neutral voice
+ * needs. A command-line tool sends the words to its own service, so it doesn't.
+ */
 export const useDictationCleanupRunsLocally = (): boolean => {
   const conn = useDictationCleanupConnection();
-  return !!conn && llmRunsOnThisComputer(conn);
+  const cli = useDictationCleanupCli();
+  return !cli && !!conn && llmRunsOnThisComputer(conn);
+};
+
+/** Whether cleanup can run on a command-line tool: the agent plugin is only in direct builds. */
+export const localCliCleanupAvailable = () => !isAppStoreBuild();
+
+/** The command-line tool chosen for cleanup, when one is chosen and can run here. */
+const useDictationCleanupCli = (): string | null => {
+  const settingsReady = useSettingsReady();
+  const {
+    intelligence_disabled,
+    dictation_cleanup_provider,
+    dictation_cleanup_model,
+  } = useConfigValues([
+    "intelligence_disabled",
+    "dictation_cleanup_provider",
+    "dictation_cleanup_model",
+  ] as const);
+  if (
+    !settingsReady ||
+    intelligence_disabled ||
+    dictation_cleanup_provider !== LOCAL_CLI_PROVIDER ||
+    !localCliCleanupAvailable()
+  ) {
+    return null;
+  }
+  return (LOCAL_CLI_MODELS as readonly string[]).includes(
+    dictation_cleanup_model ?? "",
+  )
+    ? dictation_cleanup_model
+    : null;
 };
 
 const useDictationCleanupConnection = (): LLMConnectionInfo | null => {

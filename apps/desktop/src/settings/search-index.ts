@@ -197,6 +197,31 @@ export const SETTINGS_INDEX = {
     title: msg`Spoken symbols`,
     keywords: msg`punctuation symbols comma period`,
   },
+  "symbols-after-a-word": {
+    tab: "dictation",
+    title: msg`Symbols after a trigger word`,
+    keywords: msg`symbol trigger punctuation code comma colon custom`,
+  },
+  paragraphs: {
+    tab: "dictation",
+    title: msg`Paragraphs`,
+    keywords: msg`paragraph long text blocks line breaks`,
+  },
+  "skip-ai-for-short-dictations": {
+    tab: "dictation",
+    title: msg`Skip AI for short dictations`,
+    keywords: msg`short quick fast instant words cleanup`,
+  },
+  "show-what-changed": {
+    tab: "dictation",
+    title: msg`Show what changed`,
+    keywords: msg`diff changes edits notification cleanup`,
+  },
+  "more-context": {
+    tab: "dictation",
+    title: msg`More context for cleanup`,
+    keywords: msg`clipboard selection recent dictations context`,
+  },
   "writing-style": {
     tab: "dictation",
     title: msg`Writing style`,
