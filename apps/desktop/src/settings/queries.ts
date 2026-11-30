@@ -64,6 +64,7 @@ const JSON_ARRAY_KEYS = new Set<SettingKey>([
   "dictation_shift_enter_apps",
   "dictation_history_excluded_apps",
   "auto_record_meeting_apps",
+  "microphone_priority",
 ]);
 const LEGACY_SUMMARY_TEMPLATE_TOKEN = /\{\{\s*template\s*\}\}/g;
 const LEGACY_DEFAULT_SUMMARY_INSTRUCTION =
