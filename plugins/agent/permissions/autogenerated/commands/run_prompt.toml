@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-run-prompt"
+description = "Enables the run_prompt command without any pre-configured scope."
+commands.allow = ["run_prompt"]
+
+[[permission]]
+identifier = "deny-run-prompt"
+description = "Denies the run_prompt command without any pre-configured scope."
+commands.deny = ["run_prompt"]

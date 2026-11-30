@@ -29,6 +29,18 @@ async uninstallCli(payload: UninstallCliRequest) : Promise<Result<UninstallCliRe
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The answer of `claude -p` or `codex exec`, signed in with the person's own subscription, to one
+ * prompt, such as cleaning up a dictation.
+ */
+async runPrompt(payload: PromptRequest) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|run_prompt", { payload }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -45,6 +57,11 @@ async uninstallCli(payload: UninstallCliRequest) : Promise<Result<UninstallCliRe
 export type HealthCheckResponse = { providers: ProviderHealth[] }
 export type InstallCliRequest = { provider: ProviderKind }
 export type InstallCliResponse = { provider: ProviderKind; targetPath: string; message: string }
+export type PromptRequest = { provider: ProviderKind; 
+/**
+ * The tool's own model name ("haiku"); `None` for the tool's default.
+ */
+model: string | null; system: string; prompt: string; timeoutMs: number }
 export type ProviderAuthStatus = "authenticated" | "unauthenticated" | "unknown"
 export type ProviderHealth = { provider: ProviderKind; binaryPath: string; installed: boolean; integrationInstalled: boolean; version: string | null; status: ProviderHealthStatus; authStatus: ProviderAuthStatus; message: string | null }
 export type ProviderHealthStatus = "ready" | "warning" | "error"
