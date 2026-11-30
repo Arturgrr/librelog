@@ -25,7 +25,9 @@ msgstr ""
 msgid ""
 "- Ensure Ollama is **running** (`ollama serve`)\n"
 "- Download a model below, or run `ollama pull qwen3:4b`"
-msgstr "- Verifique se o Ollama está **rodando** (`ollama serve`)\n- Baixe um modelo abaixo, ou rode `ollama pull qwen3:4b`"
+msgstr ""
+"- Verifique se o Ollama está **rodando** (`ollama serve`)\n"
+"- Baixe um modelo abaixo, ou rode `ollama pull qwen3:4b`"
 
 #: src/settings/ai/llm/provider-context.ts
 msgid ""
