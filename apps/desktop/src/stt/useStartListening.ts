@@ -17,6 +17,7 @@ import {
   startMeetingRecordingDisclosure,
 } from "./meeting-disclosure";
 import { startMeetingScreenCapture } from "./meeting-screen-capture";
+import { useMicrophoneDevice } from "./microphone-priority";
 import {
   classifyStartFailure,
   getMicrophonePermission,
@@ -79,7 +80,7 @@ export function useStartListeningState(
     useConfigValue("personalization_dictionary_terms"),
     dictionaryStrength,
   );
-  const microphoneDevice = useConfigValue("microphone_device");
+  const microphoneDevice = useMicrophoneDevice();
   const retainAudio =
     normalizeAudioRetention(useConfigValue("audio_retention")) !== "none" ||
     requiresRetainedBatchAudio(conn?.provider, conn?.model);

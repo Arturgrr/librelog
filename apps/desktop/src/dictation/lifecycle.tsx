@@ -82,6 +82,7 @@ import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import { useListener } from "~/stt/contexts";
 import { dictionaryKeywordBoost, heardDictionaryTerms } from "~/stt/keywords";
 import { holdLocalModelUntilReleased } from "~/stt/local-model-hold";
+import { useMicrophoneDevice } from "~/stt/microphone-priority";
 import { getBatchProvider, useRunBatch } from "~/stt/useRunBatch";
 import { useSTTConnection } from "~/stt/useSTTConnection";
 export { useDictationStatus } from "./state";
@@ -158,7 +159,7 @@ function setWarmMicrophone(
  */
 function WarmMicrophone() {
   const enabled = useConfigValue("dictation_warm_microphone");
-  const microphone = useConfigValue("microphone_device");
+  const microphone = useMicrophoneDevice();
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
   if (!enabled) return null;
   return (
@@ -316,7 +317,7 @@ function ActiveDictation() {
   const id = useRef(`system-dictation-${crypto.randomUUID()}`).current;
   const runBatch = useRunBatch(id);
   const stopTranscription = useListener((state) => state.stopTranscription);
-  const microphone = useConfigValue("microphone_device");
+  const microphone = useMicrophoneDevice();
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
   const livePreview = useConfigValue("dictation_live_preview");
   const fasterLiveText = useConfigValue("dictation_faster_live_text");
@@ -816,7 +817,6 @@ function ActiveDictation() {
                     controller.release();
                   return;
                 }
-                if (update.type === "stopPhrase") {
                 if (update.type === "microphoneSilent") {
                   if (!disposed && !signal.aborted && live === capture)
                     hud({
@@ -825,6 +825,7 @@ function ActiveDictation() {
                     });
                   return;
                 }
+                if (update.type === "stopPhrase") {
                   if (
                     !disposed &&
                     !signal.aborted &&

@@ -263,9 +263,25 @@ const notifyCaptureWarning = <T extends GeneralState>(
                 get().live.status !== "active"
               )
                 return;
+              const { pickMicrophone } =
+                await import("~/stt/microphone-priority");
+              const { resolveConfigValue } = await import("~/shared/config");
+              const priority = resolveConfigValue(
+                "microphone_priority",
+                settings,
+              );
+              const devices =
+                priority.length > 0
+                  ? await listenerCommands.listMicrophoneDevices()
+                  : null;
+              const device = pickMicrophone(
+                priority,
+                devices?.status === "ok" ? devices.data : [],
+                settings.values.microphone_device ?? "",
+              );
               const result = await listenerCommands.retryAudioCapture(
                 targetSessionId,
-                settings.values.microphone_device || null,
+                device || null,
               );
               if (result.status === "error")
                 toast.error(t`Audio retry failed`, {

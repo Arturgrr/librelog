@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     dictation_cancel_shortcut: "Escape",
     dictation_raw_shortcut: "",
     microphone_device: "",
+    microphone_priority: [],
     dictation_avoid_bluetooth_microphone: true,
   } as Record<string, unknown>,
   meeting: { status: "inactive", loading: false },

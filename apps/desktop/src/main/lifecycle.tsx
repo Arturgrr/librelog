@@ -27,6 +27,7 @@ import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
 import { MeetingShortcutLifecycle } from "~/stt/meeting-shortcut";
+import { MicrophoneDevicesWatch } from "~/stt/microphone-priority";
 import { RecordingImportWorker } from "~/stt/recording-import";
 import { TranscriptionApiLifecycle } from "~/stt/transcription-api/lifecycle";
 import { MainListenerControlBridge } from "~/stt/window-control";
@@ -60,11 +61,12 @@ export function ClassicMainServices() {
       <RecordingImportWorker />
       <MainListenerControlBridge />
       <ShortcutPauseSync />
+      <MicrophoneDevicesWatch />
       <DictationLifecycle />
       <PasteLastLifecycle />
       <TypedTextLifecycle />
-      <DictationPresetLifecycle />
       <MeetingShortcutLifecycle />
+      <DictationPresetLifecycle />
       <RecentDictationsTray />
       <AddToDictionaryLifecycle />
       <DictationHistoryRetention />
