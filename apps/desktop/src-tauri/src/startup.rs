@@ -5,22 +5,26 @@ use std::sync::{Arc, Mutex};
 const LAUNCH_LOCK_FILENAME: &str = "launch.lock";
 const SLOW_STARTUP_INDICATOR_DELAY: std::time::Duration = std::time::Duration::from_secs(3);
 const WEBKIT_DISABLE_DMABUF_RENDERER: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+const NVIDIA_DRIVER_MODULE: &str = "/sys/module/nvidia";
 #[cfg(target_os = "linux")]
 const GDK_BACKEND: &str = "GDK_BACKEND";
 #[cfg(target_os = "linux")]
 const NATIVE_WAYLAND_OPT_IN: &str = "LIBRELOG_WAYLAND";
 
-// WebKitGTK's DMA-BUF renderer leaves a blank window on NVIDIA/Wayland and
-// some other GPU/compositor combinations. Set the fallback before Tokio or
-// the webview start, and leave an explicit user override alone.
+// WebKitGTK's DMA-BUF renderer leaves a blank window with the NVIDIA driver on
+// Wayland. Elsewhere the fallback costs GPU rendering and, through XWayland,
+// can leave the window transparent except for the areas that just changed, so
+// it is only set when that driver is loaded. Must run before Tokio or the
+// webview start, and leaves an explicit user override alone.
 pub(crate) fn apply_linux_webkit_workarounds() {
     if !cfg!(target_os = "linux") {
         return;
     }
 
-    if let Some(value) =
-        linux_webkit_dmabuf_override(std::env::var_os(WEBKIT_DISABLE_DMABUF_RENDERER).as_deref())
-    {
+    if let Some(value) = linux_webkit_dmabuf_override(
+        std::env::var_os(WEBKIT_DISABLE_DMABUF_RENDERER).as_deref(),
+        Path::new(NVIDIA_DRIVER_MODULE).exists(),
+    ) {
         // SAFETY: called from the process entrypoint before other threads start.
         unsafe {
             std::env::set_var(WEBKIT_DISABLE_DMABUF_RENDERER, value);
@@ -28,8 +32,11 @@ pub(crate) fn apply_linux_webkit_workarounds() {
     }
 }
 
-fn linux_webkit_dmabuf_override(existing: Option<&std::ffi::OsStr>) -> Option<&'static str> {
-    existing.is_none().then_some("1")
+fn linux_webkit_dmabuf_override(
+    existing: Option<&std::ffi::OsStr>,
+    nvidia_driver: bool,
+) -> Option<&'static str> {
+    (existing.is_none() && nvidia_driver).then_some("1")
 }
 
 // GNOME's compositor ignores positioning and keep-above for native Wayland
@@ -311,14 +318,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn linux_webkit_workaround_defaults_dmabuf_off_unless_overridden() {
-        assert_eq!(linux_webkit_dmabuf_override(None), Some("1"));
+    fn linux_webkit_workaround_turns_dmabuf_off_only_for_nvidia_unless_overridden() {
+        assert_eq!(linux_webkit_dmabuf_override(None, true), Some("1"));
+        assert_eq!(linux_webkit_dmabuf_override(None, false), None);
         assert_eq!(
-            linux_webkit_dmabuf_override(Some(std::ffi::OsStr::new("0"))),
+            linux_webkit_dmabuf_override(Some(std::ffi::OsStr::new("0")), true),
             None
         );
         assert_eq!(
-            linux_webkit_dmabuf_override(Some(std::ffi::OsStr::new("1"))),
+            linux_webkit_dmabuf_override(Some(std::ffi::OsStr::new("1")), true),
             None
         );
     }
