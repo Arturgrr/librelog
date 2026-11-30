@@ -24,10 +24,10 @@ export function DictionaryStrengthSetting() {
   );
   const setStrength = useSetSettingValue("personalization_dictionary_strength");
   const labels: Record<DictionaryStrength, string> = {
-    off: t`Off`,
-    light: t`Light`,
-    normal: t`Normal`,
-    strong: t`Strong`,
+    off: t({ message: "Off", context: "dictionary strength" }),
+    light: t({ message: "Light", context: "dictionary strength" }),
+    normal: t({ message: "Normal", context: "dictionary strength" }),
+    strong: t({ message: "Strong", context: "dictionary strength" }),
   };
 
   return (
