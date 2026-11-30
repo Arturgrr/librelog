@@ -31,6 +31,40 @@ export function isLocalLlmProvider(providerId: string) {
   return LOCAL_PROVIDERS.includes(providerId);
 }
 
+// Local servers can be pointed elsewhere, and Ollama also serves models it
+// runs in its cloud.
+const LOCAL_SERVER_PROVIDERS: readonly string[] = [
+  "ollama",
+  "lmstudio",
+  "unsloth",
+];
+
+/** Whether `conn` runs on this computer, so nothing it is sent leaves it. */
+export function llmRunsOnThisComputer(conn: {
+  providerId: string;
+  modelId: string;
+  baseUrl: string;
+}) {
+  if (!isLocalLlmProvider(conn.providerId)) return false;
+  if (!LOCAL_SERVER_PROVIDERS.includes(conn.providerId)) return true;
+  return isLoopbackUrl(conn.baseUrl) && !/[-:]cloud$/iu.test(conn.modelId);
+}
+
+function isLoopbackUrl(baseUrl: string) {
+  let host: string;
+  try {
+    host = new URL(baseUrl).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "[::1]" ||
+    /^127\.\d+\.\d+\.\d+$/u.test(host)
+  );
+}
+
 export function llmProviderGroup(provider: Provider): LlmProviderGroup {
   if (isLocalLlmProvider(provider.id)) return "local";
   if (
