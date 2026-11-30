@@ -2,7 +2,8 @@
 //! `librelog meetings import` makes one. A file is imported once it stopped
 //! changing between two scans, so a copy or sync still in progress waits. The
 //! import's request key, made from the file's path, size and time, is the
-//! index of what was already imported.
+//! index of what was already imported. A file whose import fails is skipped
+//! and tried again only after a while, or once it changes.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -19,8 +20,16 @@ pub const WATCHED_FOLDER_EXTENSIONS: [&str; 8] =
 /// How long a file must go unchanged before it is imported.
 const QUIET_PERIOD: Duration = Duration::from_secs(5);
 
-/// The size and time each file had at the last scan.
-pub type WatchedFolderState = HashMap<PathBuf, (u64, SystemTime)>;
+/// How long a file whose import failed waits before it is tried again.
+const RETRY_AFTER: Duration = Duration::from_secs(10 * 60);
+
+#[derive(Debug, Default)]
+pub struct WatchedFolderState {
+    /// The size and time each file had at the last scan.
+    seen: HashMap<PathBuf, (u64, SystemTime)>,
+    /// When the import of each request key last failed.
+    failed: HashMap<String, SystemTime>,
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct WatchedFolderScan {
@@ -61,7 +70,7 @@ fn ready_files(
     }
     let entries = std::fs::read_dir(folder)
         .map_err(|error| Error::Invalid(format!("Watched folder: {error}")))?;
-    let mut seen = WatchedFolderState::new();
+    let mut seen = HashMap::new();
     let mut ready = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
@@ -92,12 +101,12 @@ fn ready_files(
         let quiet = now
             .duration_since(modified)
             .is_ok_and(|elapsed| elapsed >= QUIET_PERIOD);
-        if state.get(&path) == Some(&observed) && quiet {
+        if state.seen.get(&path) == Some(&observed) && quiet {
             ready.push((path.clone(), metadata.len(), modified));
         }
         seen.insert(path, observed);
     }
-    *state = seen;
+    state.seen = seen;
     Ok(ready)
 }
 
@@ -107,9 +116,17 @@ pub async fn scan_watched_folder(
     scan: &WatchedFolderScan,
     state: &mut WatchedFolderState,
 ) -> Result<Vec<RecordingImport>> {
+    let now = SystemTime::now();
     let mut started = Vec::new();
-    for (path, size, modified) in ready_files(scan, state, SystemTime::now())? {
+    state.failed.retain(|_, failed_at| {
+        now.duration_since(*failed_at)
+            .is_ok_and(|elapsed| elapsed < RETRY_AFTER)
+    });
+    for (path, size, modified) in ready_files(scan, state, now)? {
         let key = request_key(&path, size, modified);
+        if state.failed.contains_key(&key) {
+            continue;
+        }
         let imported: bool = sqlx::query_scalar(
             "SELECT EXISTS(SELECT 1 FROM local_recording_import_jobs WHERE request_key = ?)",
         )
@@ -123,18 +140,24 @@ pub async fn scan_watched_folder(
         if imported {
             continue;
         }
-        started.push(
-            crate::import_recording(
-                pool,
-                ImportRecordingInput {
-                    file_path: path.to_string_lossy().into_owned(),
-                    title: None,
-                    folder_path: scan.folder_path.clone().filter(|path| !path.is_empty()),
-                    request_key: Some(key),
-                },
-            )
-            .await?,
-        );
+        match crate::import_recording(
+            pool,
+            ImportRecordingInput {
+                file_path: path.to_string_lossy().into_owned(),
+                title: None,
+                folder_path: scan.folder_path.clone().filter(|path| !path.is_empty()),
+                request_key: Some(key.clone()),
+            },
+        )
+        .await
+        {
+            Ok(import) => started.push(import),
+            Err(error @ Error::Database { .. }) => return Err(error),
+            Err(error) => {
+                tracing::warn!(path = %path.display(), %error, "watched_folder_import_failed");
+                state.failed.insert(key, now);
+            }
+        }
     }
     Ok(started)
 }
@@ -174,7 +197,7 @@ mod tests {
             extensions: vec!["m4a".into(), "mp3".into()],
             folder_path: None,
         };
-        let mut state = WatchedFolderState::new();
+        let mut state = WatchedFolderState::default();
 
         // The first scan only notes the files, in case they are still copying.
         assert!(
@@ -204,7 +227,7 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        let mut restarted = WatchedFolderState::new();
+        let mut restarted = WatchedFolderState::default();
         scan_watched_folder(db.pool(), &scan, &mut restarted)
             .await
             .unwrap();
@@ -237,6 +260,64 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        assert_eq!(
+            scan_watched_folder(db.pool(), &scan, &mut state)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        db.pool().close().await;
+    }
+
+    #[tokio::test]
+    async fn a_failing_file_neither_stops_the_scan_nor_is_retried_every_scan() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = anlg_db_core::Db::connect_local_plain(dir.path().join("app.db"))
+            .await
+            .unwrap();
+        anlg_db_app::prepare_schema(&db).await.unwrap();
+        sqlx::query("INSERT INTO local_recording_import_worker (id, vault_path, updated_at) VALUES ('desktop', ?, unixepoch())")
+            .bind(dir.path().to_string_lossy().as_ref())
+            .execute(db.pool())
+            .await
+            .unwrap();
+        let watched = dir.path().join("memos");
+        std::fs::create_dir(&watched).unwrap();
+        let file = std::fs::File::create(watched.join("Memo.m4a")).unwrap();
+        std::io::Write::write_all(&mut &file, b"audio").unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(60))
+            .unwrap();
+        // The import fails: the destination folder doesn't exist yet.
+        let scan = WatchedFolderScan {
+            folder: watched.to_string_lossy().into_owned(),
+            extensions: Vec::new(),
+            folder_path: Some("Inbox".into()),
+        };
+        let mut state = WatchedFolderState::default();
+
+        scan_watched_folder(db.pool(), &scan, &mut state)
+            .await
+            .unwrap();
+        assert!(
+            scan_watched_folder(db.pool(), &scan, &mut state)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        sqlx::query("INSERT INTO folders (id, path) VALUES ('inbox', 'Inbox')")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        assert!(
+            scan_watched_folder(db.pool(), &scan, &mut state)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        for failed_at in state.failed.values_mut() {
+            *failed_at -= RETRY_AFTER;
+        }
         assert_eq!(
             scan_watched_folder(db.pool(), &scan, &mut state)
                 .await
