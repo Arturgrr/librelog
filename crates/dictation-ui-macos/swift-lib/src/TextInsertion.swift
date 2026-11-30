@@ -421,9 +421,12 @@ private enum FieldReader {
     guard let before = slice(from, range.location), let selected = slice(range.location, end),
       let after = slice(end, to)
     else { return "" }
+    // Text fields, combo and search boxes hold one line; text areas and web text areas more.
+    let role = element.string(kAXRoleAttribute)
+    let singleLine = role == kAXTextFieldRole || role == kAXComboBoxRole
     return json([
       "length": length, "start": range.location, "before": before, "selected": selected,
-      "after": after,
+      "after": after, "singleLine": singleLine,
     ])
   }
 

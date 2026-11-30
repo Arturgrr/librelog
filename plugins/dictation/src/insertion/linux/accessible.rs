@@ -436,12 +436,20 @@ async fn read_text(object: &ObjectRef) -> Option<FieldRead> {
             .iter()
             .collect()
     };
+    let single_line = match object.as_accessible_proxy(connection.connection()).await {
+        Ok(proxy) => proxy
+            .get_state()
+            .await
+            .is_ok_and(|states| states.contains(State::SingleLine)),
+        Err(_) => false,
+    };
     Some(FieldRead {
         length: length as usize,
         start: start as usize,
         before: part(from, start),
         selected: part(start, end),
         after: part(end, to),
+        single_line,
     })
 }
 

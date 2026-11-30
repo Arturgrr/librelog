@@ -515,12 +515,16 @@ fn page_url() -> Option<String> {
     (value.starts_with("https://") || value.starts_with("http://")).then_some(value)
 }
 
+/// How much of the field after the caret fitting reads: enough to see how the sentence goes on.
+const AFTER_CARET: usize = 40;
+
 /// The text before the caret, or before the selection a dictation replaces, the last
-/// [`super::field::FIELD_WINDOW`] characters of it. Only that is read: fitting needs nothing
-/// else. A field with only a value says nothing of where its caret is, so it is read only when
-/// empty, where the caret can only be at the start.
+/// [`super::field::FIELD_WINDOW`] characters of it, and the first characters after it. Only that
+/// is read: fitting needs nothing else. A field with only a value says nothing of where its
+/// caret is, so it is read only when empty, where the caret can only be at the start.
 fn text_before_caret(element: &IUIAutomationElement) -> Option<super::field::FieldRead> {
     let window = super::field::FIELD_WINDOW;
+    let mut after = String::new();
     let before = unsafe {
         match element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) {
             Ok(text) => {
@@ -544,6 +548,26 @@ fn text_before_caret(element: &IUIAutomationElement) -> Option<super::field::Fie
                         TextPatternRangeEndpoint_Start,
                     )
                     .ok()?;
+                // Only fitting reads it, so a field that can't say is fitted to what is before.
+                let following = || -> Option<String> {
+                    let range = selection.Clone().ok()?;
+                    range
+                        .MoveEndpointByRange(
+                            TextPatternRangeEndpoint_Start,
+                            &selection,
+                            TextPatternRangeEndpoint_End,
+                        )
+                        .ok()?;
+                    range
+                        .MoveEndpointByUnit(
+                            TextPatternRangeEndpoint_End,
+                            TextUnit_Character,
+                            AFTER_CARET as i32,
+                        )
+                        .ok()?;
+                    Some(range.GetText(2 * AFTER_CARET as i32).ok()?.to_string())
+                };
+                after = following().unwrap_or_default();
                 before.GetText(2 * window as i32).ok()?.to_string()
             }
             Err(_) => {
@@ -565,6 +589,7 @@ fn text_before_caret(element: &IUIAutomationElement) -> Option<super::field::Fie
         start: length,
         before,
         selected: String::new(),
-        after: String::new(),
+        after: after.chars().take(AFTER_CARET).collect(),
+        single_line: false,
     })
 }

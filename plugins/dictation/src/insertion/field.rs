@@ -13,7 +13,7 @@ use anlg_dictation_core::context::{
 };
 use anlg_dictation_core::corrections::FieldText;
 use anlg_dictation_core::terms::OrdinaryWords;
-use anlg_dictation_core::{CaretFit, fit_to_caret};
+use anlg_dictation_core::{CaretFit, fit_before_caret, fit_to_caret};
 
 /// How much of the field on each side of the selection a read keeps.
 pub const FIELD_WINDOW: usize = 4_000;
@@ -36,6 +36,10 @@ pub struct FieldRead {
     pub before: String,
     pub selected: String,
     pub after: String,
+    /// The field holds one line (a search box, a chat's message line), so line breaks don't
+    /// belong in it.
+    #[serde(default)]
+    pub single_line: bool,
 }
 
 impl FieldRead {
@@ -75,6 +79,9 @@ pub struct FieldRequest {
     pub selection: bool,
     /// `None` while the exclusions can't be read, which denies every read.
     pub exclusions: Option<ContextExclusions>,
+    /// The person's opt-in to giving cleanup the selected text the dictation replaces.
+    #[serde(default)]
+    pub selected_text: bool,
 }
 
 /// The focused field as a dictation starts. Empty where it may not be read.
@@ -89,6 +96,9 @@ pub struct DictationField {
     pub fingerprint: Option<String>,
     /// What cleanup may use of the window.
     pub context: Option<ContextSnapshot>,
+    /// The selected text, for cleanup's context, where the window may be read for it.
+    #[serde(default)]
+    pub selected_text: Option<String>,
 }
 
 pub async fn read(source: &impl FieldSource, request: &FieldRequest) -> DictationField {
@@ -99,7 +109,10 @@ pub async fn read(source: &impl FieldSource, request: &FieldRequest) -> Dictatio
     if !may_read_for_fitting(&facts, exclusions) {
         return DictationField::default();
     }
-    let Some(read) = source.read(request.context || request.selection).await else {
+    let Some(read) = source
+        .read(request.context || request.selection || request.selected_text)
+        .await
+    else {
         return DictationField::default();
     };
     let access = decide_context(true, &facts, exclusions);
@@ -122,7 +135,10 @@ pub async fn read(source: &impl FieldSource, request: &FieldRequest) -> Dictatio
     } else {
         None
     };
+    let selected_text = (request.selected_text && allowed && !read.selected.trim().is_empty())
+        .then(|| read.selected.chars().take(MAX_SELECTION_CHARS).collect());
     DictationField {
+        selected_text,
         fingerprint: edit.then(|| read.fingerprint()),
         selection: edit.then(|| read.selected.clone()),
         text: Some(FieldText {
@@ -134,21 +150,26 @@ pub async fn read(source: &impl FieldSource, request: &FieldRequest) -> Dictatio
     }
 }
 
-/// `text` spaced and cased for where the caret is now, or as given where the field may not be
-/// read. A dictation never goes over text before the caret, so it never joins a sentence.
+/// `text` spaced and cased for where the caret is now, between the text before and after it, and
+/// on one line in a field of one line, or as given where the field may not be read. A dictation
+/// never goes over text before the caret, so it never joins a sentence.
 pub async fn fit(
     source: &impl FieldSource,
     text: &str,
     exclusions: Option<&ContextExclusions>,
 ) -> String {
-    let before = match source.facts().await {
-        Some(facts) if may_read_for_fitting(&facts, exclusions) => {
-            source.read(false).await.map(|read| read.before)
-        }
+    let read = match source.facts().await {
+        Some(facts) if may_read_for_fitting(&facts, exclusions) => source.read(false).await,
         _ => None,
     };
-    let CaretFit { text, .. } = fit_to_caret(text, before.as_deref(), false);
-    text
+    let before = read.as_ref().map(|read| read.before.as_str());
+    let CaretFit { text, .. } = fit_to_caret(text, before, false);
+    // A selection is typed over, so what follows it is what the dictation runs into.
+    fit_before_caret(
+        &text,
+        read.as_ref().map(|read| read.after.as_str()),
+        read.as_ref().is_some_and(|read| read.single_line),
+    )
 }
 
 /// Fails unless the field still has the selection `fingerprint` was read from.
@@ -244,6 +265,7 @@ mod tests {
             before: before.into(),
             selected: selected.into(),
             after: String::new(),
+            single_line: false,
         }
     }
 
@@ -253,6 +275,7 @@ mod tests {
             context: true,
             selection: true,
             exclusions: Some(exclusions),
+            selected_text: true,
         }
     }
 
@@ -272,6 +295,7 @@ mod tests {
         };
         let denied = read(&excluded, &request(exclusions)).await;
         assert!(denied.text.is_none() && denied.selection.is_none() && denied.context.is_none());
+        assert!(denied.selected_text.is_none());
         assert!(excluded.reads.lock().unwrap().is_empty());
 
         let browser = Fake {
@@ -293,6 +317,7 @@ mod tests {
         };
         let read = read(&allowed, &request(ContextExclusions::default())).await;
         assert_eq!(read.selection.as_deref(), Some("Kubernetes"));
+        assert_eq!(read.selected_text.as_deref(), Some("Kubernetes"));
         assert!(read.context.is_some_and(|context| context.screen.is_some()));
     }
 

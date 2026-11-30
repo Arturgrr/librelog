@@ -44,6 +44,9 @@ pub struct StyleRules {
     pub style: DictationStyle,
     /// The dictation's languages as BCP 47 tags ("pt-BR", "en").
     pub languages: Vec<String>,
+    /// Break a long dictation into paragraphs; Notes keeps its own lines.
+    #[serde(default)]
+    pub paragraphs: bool,
 }
 
 /// `text` written in `rules`' style. Literal returns it unchanged; the other styles trim it, and

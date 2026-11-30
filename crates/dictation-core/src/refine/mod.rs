@@ -12,6 +12,7 @@ mod prompt;
 use serde::{Deserialize, Serialize};
 
 use crate::context::{ContextSnapshot, MAX_BEFORE_LENGTH};
+use crate::paragraphs::{paragraphs, word_count};
 use crate::replace::Replacement;
 use crate::spoken::{SpokenRules, apply_spoken_rules};
 use crate::stop_phrase::StopPhrase;
@@ -45,6 +46,23 @@ pub struct TextPolicy {
     /// only when the model runs on this computer.
     #[serde(default)]
     pub neutral: bool,
+    /// A dictation of fewer words than this is typed without cleanup or a neutral rewrite, at
+    /// once; 0 sends every dictation to the model.
+    #[serde(default)]
+    pub skip_ai_below_words: u32,
+}
+
+/// What else the person chose to give cleanup, read on this computer as the dictation started.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ExtraContext {
+    /// The text on the clipboard.
+    pub clipboard: Option<String>,
+    /// The text selected in the field, which the dictation replaces.
+    pub selection: Option<String>,
+    /// The person's dictations of the last minutes, oldest first.
+    #[serde(default)]
+    pub recent: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -93,6 +111,9 @@ pub struct RefineRequest {
     /// the person gave it no name.
     #[serde(default)]
     pub assistant_name: Option<String>,
+    /// The clipboard, selection and recent dictations, for cleanup and rewrites only.
+    #[serde(default)]
+    pub extra_context: Option<ExtraContext>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -118,6 +139,8 @@ pub enum RefineReason {
     /// A neutral rewrite changed a number, a negation or a quoted, code or link span, or is
     /// about something else.
     Changed,
+    /// The dictation was shorter than the person's limit for the model.
+    TooShort,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -204,8 +227,23 @@ pub enum ModelReply {
 }
 
 /// What a dictation that edits nothing types: `text` with the person's replacements and
-/// Dictionary spellings, in their style.
+/// Dictionary spellings, in their style, and in paragraphs when they asked for them.
 fn finish(
+    text: &str,
+    replacements: &[Replacement],
+    vocabulary: &[VocabularyEntry],
+    style: Option<&StyleRules>,
+) -> String {
+    let written = written(text, replacements, vocabulary, style);
+    match style {
+        Some(rules) if rules.paragraphs && rules.style != DictationStyle::Notes => {
+            paragraphs(&written)
+        }
+        _ => written,
+    }
+}
+
+fn written(
     text: &str,
     replacements: &[Replacement],
     vocabulary: &[VocabularyEntry],
@@ -372,6 +410,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
     }
 
     let screen = context.as_ref().and_then(|c| c.screen.as_deref());
+    let extra = request.extra_context.as_ref();
     let deadline_ms = request.deadline_ms.map_or(CLEANUP_DEADLINE_MS, |chosen| {
         chosen.clamp(MIN_CLEANUP_DEADLINE_MS, MAX_CLEANUP_DEADLINE_MS)
     });
@@ -388,6 +427,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
             &terms,
             &request.vocabulary,
             screen,
+            extra,
             instructions.as_deref(),
         );
         return RefinePlan::Ask {
@@ -407,6 +447,10 @@ fn plan(request: RefineRequest) -> RefinePlan {
                 vocabulary: request.vocabulary,
             },
         };
+    }
+
+    if (policy.neutral || policy.cleanup) && word_count(raw) < policy.skip_ai_below_words as usize {
+        return done(fallback(RefineReason::TooShort));
     }
 
     if policy.neutral {
@@ -461,6 +505,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
         &terms,
         &request.vocabulary,
         screen,
+        extra,
         before.as_deref(),
         instructions.as_deref(),
         spoken.is_some_and(SpokenRules::writes_marks),

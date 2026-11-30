@@ -244,7 +244,7 @@ async fn source() -> impl field::FieldSource {
     field::Unreadable
 }
 
-/// What a dictation is fitted to. Windows reads only the text before the caret, for fitting, and
+/// What a dictation is fitted to. Windows reads only the text around the caret, for fitting, and
 /// nothing for context, learning or voice edits.
 #[cfg(target_os = "windows")]
 async fn caret_source(
@@ -594,6 +594,7 @@ mod tests {
                 before: String::new(),
                 selected: self.0.into(),
                 after: String::new(),
+                single_line: false,
             })
         }
 

@@ -74,6 +74,62 @@ pub fn fit_to_caret(text: &str, before: Option<&str>, can_join: bool) -> CaretFi
     }
 }
 
+/// `text`, already fitted after the caret, as it should be typed before `after`, the text after
+/// the caret (`None` when it cannot be read), in a field that holds one line when `single_line`.
+///
+/// - Where the sentence goes on after the caret (a lowercase word, or punctuation), a dictation
+///   that ends with one period drops it, so "We ship." typed before "on Friday" reads "We ship
+///   on Friday".
+/// - A word right after the caret gets a space before it.
+/// - A field of one line, where Return would send or submit, gets spaces for line breaks.
+pub fn fit_before_caret(text: &str, after: Option<&str>, single_line: bool) -> String {
+    let mut fitted = if single_line && text.contains('\n') {
+        let mut joined = String::with_capacity(text.len());
+        for (index, line) in text.split('\n').map(str::trim).enumerate() {
+            if line.is_empty() {
+                continue;
+            }
+            if index > 0 && !joined.is_empty() {
+                joined.push(' ');
+            }
+            joined.push_str(line);
+        }
+        let lead = &text[..text.len() - text.trim_start_matches([' ', '\t']).len()];
+        format!("{lead}{joined}")
+    } else {
+        text.to_owned()
+    };
+    let Some(after) = after else {
+        return fitted;
+    };
+    let rest = after.trim_start_matches([' ', '\t', '\u{a0}']);
+    let Some(next) = rest.chars().next() else {
+        return fitted;
+    };
+    let goes_on = next.is_lowercase() || ",;:.!?)".contains(next);
+    if goes_on && ends_with_one_period(&fitted) {
+        fitted.pop();
+    }
+    if rest.len() == after.len()
+        && is_word_char(next)
+        && fitted
+            .chars()
+            .last()
+            .is_some_and(|last| !last.is_whitespace() && !OPENS.contains(last))
+    {
+        fitted.push(' ');
+    }
+    fitted
+}
+
+/// Whether `text` ends a sentence with a single period after a word that is no abbreviation.
+fn ends_with_one_period(text: &str) -> bool {
+    let Some(body) = text.strip_suffix('.') else {
+        return false;
+    };
+    body.chars().last().is_some_and(is_word_char) && !ends_with_abbreviation(text)
+}
+
 // Closes what came before it, so it takes no space ahead of it.
 const LEADING_PUNCTUATION: &str = ".,!?;:)]}%'’”»…";
 // Opens what comes after it, or binds two words together.
@@ -521,6 +577,41 @@ mod tests {
 
     fn typed(text: &str, before: Option<&str>) -> String {
         fit_to_caret(text, before, false).text
+    }
+
+    #[test]
+    fn a_sentence_that_goes_on_after_the_caret_keeps_no_period_and_one_line_fields_no_breaks() {
+        assert_eq!(
+            fit_before_caret("We ship.", Some(" on Friday."), false),
+            "We ship"
+        );
+        assert_eq!(
+            fit_before_caret("the draft.", Some(", and then"), false),
+            "the draft"
+        );
+        assert_eq!(
+            fit_before_caret("We ship.", Some(" Then we rest."), false),
+            "We ship."
+        );
+        assert_eq!(
+            fit_before_caret("See Dr.", Some(" smith"), false),
+            "See Dr."
+        );
+        assert_eq!(
+            fit_before_caret("Wait...", Some(" maybe"), false),
+            "Wait..."
+        );
+        assert_eq!(fit_before_caret(" new", Some("ideas here"), false), " new ");
+        assert_eq!(fit_before_caret("new", Some(" ideas"), false), "new");
+        assert_eq!(fit_before_caret("Ship it.", None, false), "Ship it.");
+        assert_eq!(
+            fit_before_caret(" One.\n\nTwo.\n- three", None, true),
+            " One. Two. - three"
+        );
+        assert_eq!(
+            fit_before_caret("One.\nTwo.", Some(""), false),
+            "One.\nTwo."
+        );
     }
 
     #[test]

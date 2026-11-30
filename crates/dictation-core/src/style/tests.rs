@@ -6,6 +6,7 @@ fn format(text: &str, style: DictationStyle, languages: &[&str]) -> String {
         &StyleRules {
             style,
             languages: languages.iter().map(|tag| (*tag).to_owned()).collect(),
+            paragraphs: false,
         },
     )
 }
