@@ -145,10 +145,17 @@ impl Pieces {
             return None;
         };
         let texts = texts.ok()??;
+        // Models invent text for a piece that is mostly a pause, as for a
+        // silent recording. A piece before the last is 10 s or more, so one
+        // that is only a thanks is such a piece.
+        let last = texts.len().saturating_sub(1);
         Some(
             texts
                 .iter()
-                .map(|text| text.trim())
+                .enumerate()
+                .map(|(index, text)| {
+                    anlg_dictation_core::credits::drop_ghost_text(text, index == last)
+                })
                 .filter(|text| !text.is_empty())
                 .collect::<Vec<_>>()
                 .join(" "),
@@ -460,6 +467,24 @@ mod tests {
         drop(pieces);
         tokio::time::sleep(Duration::from_millis(400)).await;
         assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_piece_that_is_only_ghost_text_is_dropped() {
+        let answers = Arc::new(Mutex::new(vec![
+            "Hello there. Subtitles by the Amara.org community",
+            "Thank you.",
+            "Thank you.",
+        ]));
+        let mut pieces = Pieces::with_transcriber(Arc::new(move |_| {
+            let answer = answers.lock().unwrap().remove(0);
+            Box::pin(async move { Ok(answer.to_string()) })
+        }));
+        record(
+            &mut pieces,
+            &utterance(&[(11_000, 700), (11_000, 700), (2_000, 0)]),
+        );
+        assert_eq!(pieces.finish().await.unwrap(), "Hello there. Thank you.");
     }
 
     #[tokio::test(start_paused = true)]
