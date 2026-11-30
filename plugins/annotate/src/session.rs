@@ -19,6 +19,8 @@ use crate::native::{Candidate, Event, Native, Selected, StartReply, StopResult};
 use crate::{Error, bundle};
 
 const POLL: Duration = Duration::from_millis(100);
+/// How many times, `POLL` apart, a cancel tries to take the selector down.
+const SELECTOR_CANCEL_TRIES: usize = 50;
 
 pub type Emit = Arc<dyn Fn(AnnotateEvent) + Send + Sync>;
 /// Takes Escape from other apps (`true`) while ink is on, and gives it back.
@@ -140,9 +142,11 @@ impl Finishing {
 
 enum State {
     Idle,
-    /// `cancel` asks the start to undo itself once the native layer answers.
+    /// `cancel` asks the start to undo itself once the native layer answers;
+    /// `selecting` while the native selector may be showing.
     Starting {
         cancel: bool,
+        selecting: bool,
     },
     Recording(Box<Active>),
     Finishing(Box<Finishing>),
@@ -313,7 +317,12 @@ impl Session {
         {
             let mut state = self.lock();
             match &*state {
-                State::Idle => *state = State::Starting { cancel: false },
+                State::Idle => {
+                    *state = State::Starting {
+                        cancel: false,
+                        selecting: false,
+                    }
+                }
                 State::Starting { .. } => return Err(Error::Busy("starting")),
                 State::Recording(_) => return Err(Error::Busy("recording")),
                 State::Finishing(_) => return Err(Error::Busy("finishing")),
@@ -354,8 +363,17 @@ impl Session {
                     })),
                 })
                 .to_string();
+                match &mut *self.lock() {
+                    State::Starting { cancel: true, .. } => return Err(Error::Cancelled),
+                    State::Starting { selecting, .. } => *selecting = true,
+                    _ => {}
+                }
                 let native = self.native.clone();
-                match blocking(move || native.select(&request)).await?? {
+                let selected = blocking(move || native.select(&request)).await;
+                if let State::Starting { selecting, .. } = &mut *self.lock() {
+                    *selecting = false;
+                }
+                match selected?? {
                     Selected::Cancelled => return Err(Error::Cancelled),
                     Selected::Region(region) => Some(region),
                     Selected::InStart => None,
@@ -363,7 +381,7 @@ impl Session {
             }
         };
         // Discarded while the selector was up.
-        if matches!(&*self.lock(), State::Starting { cancel: true }) {
+        if matches!(&*self.lock(), State::Starting { cancel: true, .. }) {
             return Err(Error::Cancelled);
         }
         let narration = match microphone {
@@ -443,7 +461,7 @@ impl Session {
         });
         let cancelled = {
             let mut state = self.lock();
-            if matches!(&*state, State::Starting { cancel: true }) {
+            if matches!(&*state, State::Starting { cancel: true, .. }) {
                 Some(active)
             } else {
                 *state = State::Recording(active);
@@ -756,8 +774,11 @@ impl Session {
             let mut state = self.lock();
             match std::mem::replace(&mut *state, State::Idle) {
                 State::Idle => return Ok(()),
-                State::Starting { .. } => {
-                    *state = State::Starting { cancel: true };
+                State::Starting { selecting, .. } => {
+                    *state = State::Starting {
+                        cancel: true,
+                        selecting,
+                    };
                     // The selector, or on Linux the desktop's sharing
                     // dialog, may be up: the native layer takes it down.
                     Taken::Starting
@@ -780,12 +801,28 @@ impl Session {
         };
         match taken {
             Taken::Starting => {
-                let native = self.native.clone();
-                match blocking(move || native.cancel()).await? {
-                    // Still starting: the start undoes itself once it can.
-                    Err(error) if error.code == anlg_annotate_macos::codes::BUSY => Ok(()),
-                    cancelled => cancelled.map_err(Error::from),
+                // A cancel that reaches the native layer before its selector
+                // is up finds nothing to take down, so it is sent again
+                // until the selector answers.
+                for _ in 0..SELECTOR_CANCEL_TRIES {
+                    let native = self.native.clone();
+                    match blocking(move || native.cancel()).await? {
+                        // Still starting: the start undoes itself once it can.
+                        Err(error) if error.code == anlg_annotate_macos::codes::BUSY => {}
+                        cancelled => cancelled.map_err(Error::from)?,
+                    }
+                    if !matches!(
+                        &*self.lock(),
+                        State::Starting {
+                            selecting: true,
+                            ..
+                        }
+                    ) {
+                        break;
+                    }
+                    tokio::time::sleep(POLL).await;
                 }
+                Ok(())
             }
             Taken::Stopped(dir) => {
                 let _ = std::fs::remove_dir_all(dir);
@@ -904,6 +941,11 @@ mod tests {
         /// What the selector answers, and the region the start got.
         selected: Mutex<Option<Selected>>,
         region: Mutex<Option<serde_json::Value>>,
+        /// A selector that is up only a while after `select` is called, and
+        /// that only a `cancel` once it is up takes down.
+        slow_selector: std::sync::atomic::AtomicBool,
+        selector_up: std::sync::atomic::AtomicBool,
+        selector_down: std::sync::atomic::AtomicBool,
     }
 
     struct Awake(Arc<Fake>);
@@ -925,6 +967,18 @@ mod tests {
             Ok(())
         }
         fn select(&self, _request: &str) -> Result<Selected, AnnotateError> {
+            if self.slow_selector.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(150));
+                self.selector_up.store(true, Ordering::SeqCst);
+                let shown = Instant::now();
+                while shown.elapsed() < Duration::from_secs(10) {
+                    if self.selector_down.load(Ordering::SeqCst) {
+                        return Ok(Selected::Cancelled);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                return Ok(Selected::Region(serde_json::json!({"display_id": 1})));
+            }
             Ok(self
                 .selected
                 .lock()
@@ -962,6 +1016,9 @@ mod tests {
         }
         fn cancel(&self) -> Result<(), AnnotateError> {
             self.cancels.fetch_add(1, Ordering::SeqCst);
+            if self.selector_up.load(Ordering::SeqCst) {
+                self.selector_down.store(true, Ordering::SeqCst);
+            }
             Ok(())
         }
         fn set_ink_mode(&self, _mode: &str) -> Result<(), AnnotateError> {
@@ -1161,6 +1218,29 @@ mod tests {
             .unwrap();
         assert_eq!(*fake.region.lock().unwrap(), Some(region));
         session.cancel().await.unwrap();
+    }
+
+    /// A discard pressed before the native selector is up still takes it
+    /// down, instead of leaving it on screen until it times out.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_cancel_before_the_selector_is_up_takes_it_down() {
+        let root = tempfile::tempdir().unwrap();
+        let (session, fake, _) = session(root.path());
+        fake.slow_selector.store(true, Ordering::SeqCst);
+        let starting = tokio::spawn({
+            let session = session.clone();
+            async move { session.start(mic(), labels(), Target::Area).await }
+        });
+        until(&session, |status| status.phase == Phase::Starting).await;
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        session.cancel().await.unwrap();
+        let started = tokio::time::timeout(Duration::from_secs(3), starting)
+            .await
+            .expect("the selector stayed up")
+            .unwrap();
+        assert!(matches!(started, Err(Error::Cancelled)));
+        assert_eq!(session.status().phase, Phase::Idle);
+        assert!(fake.dir.lock().unwrap().is_none());
     }
 
     #[tokio::test(flavor = "multi_thread")]

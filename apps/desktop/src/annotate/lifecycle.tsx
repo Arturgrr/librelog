@@ -170,6 +170,7 @@ function annotateFlow(): Flow {
     },
     microphoneAuthorized: async () =>
       unwrap(await permissions.checkPermission("microphone")) === "authorized",
+    picksFirst: () => live.target !== "screen",
     transcribe: async (audioPath) => {
       let words: TranscriptInput["words"] = [];
       const runBatch = live.runBatch;

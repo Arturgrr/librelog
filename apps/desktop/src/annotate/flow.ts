@@ -34,6 +34,8 @@ export type AnnotateDeps = {
     latest: () => Promise<Finalized | null>;
   };
   microphoneAuthorized: () => Promise<boolean>;
+  /** An area or a window is picked before it records, in a selector. */
+  picksFirst: () => boolean;
   /** The narration's words, or null when nothing was heard. */
   transcribe: (audioPath: string) => Promise<TranscriptInput | null>;
   /**
@@ -196,7 +198,11 @@ export function createAnnotateFlow(deps: AnnotateDeps) {
 
   async function start() {
     if (phase !== "idle") {
-      // The shortcut took this press for a start; it is not one.
+      // The shortcut took this press for a start; it is not one. While the
+      // selector is up it takes the selector down.
+      if (phase === "starting" && deps.picksFirst()) {
+        void quietly(deps.plugin.cancel());
+      }
       void quietly(deps.setRecording(phase === "recording"));
       return;
     }
