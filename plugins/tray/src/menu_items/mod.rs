@@ -33,7 +33,7 @@ pub use tray_open::TrayOpen;
 pub use tray_paste_last::{TrayPasteLast, TrayPastePicker};
 pub use tray_pause_shortcuts::TrayPauseShortcuts;
 pub use tray_quit::TrayQuit;
-pub use tray_quit_completely::{TrayQuitCompletely, quit_completely};
+pub use tray_quit_completely::{TrayQuitCompletely, confirm_quit_completely, quit_completely};
 pub use tray_recent_dictations::{
     CopyRecentDictationEvent, TrayRecentDictation, TrayRecentDictations,
 };
