@@ -1,18 +1,8 @@
 import { t } from "@lingui/core/macro";
-import {
-  useMutation,
-  useQueries,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { arch, platform } from "@tauri-apps/plugin-os";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
 import { commands as dictation } from "@anlg/plugin-dictation";
-import {
-  commands as localSttCommands,
-  type SttModelType,
-} from "@anlg/plugin-local-stt";
 
 import {
   DICTATION_COLUMNS,
@@ -24,18 +14,12 @@ import {
 
 import { useLiveQuery } from "~/db";
 import { rankStoredDictationKeywords } from "~/dictation/learning";
-import { displayModelLabel } from "~/settings/ai/stt/shared";
-import { syncLocalSttServer } from "~/settings/queries";
-import { useConfigValues } from "~/shared/config";
 import {
-  getTranscriptionLanguages,
-  isLocalSttProviderAvailable,
-  isOnDeviceSttModel,
-  isSupportedLanguagesBatch,
-} from "~/stt/capabilities";
-import { localSttQueries } from "~/stt/useLocalSttModel";
-import { getBatchProvider, useRunBatch } from "~/stt/useRunBatch";
-import { useSTTConnection } from "~/stt/useSTTConnection";
+  prepareTranscriptionTarget,
+  type TranscriptionTarget,
+  useTranscriptionTargets,
+} from "~/stt/transcription-targets";
+import { useRunBatch } from "~/stt/useRunBatch";
 
 const EMPTY: DictationEntry[] = [];
 
@@ -68,109 +52,11 @@ export function useDictationHistory(search: string, limit: number) {
   };
 }
 
-type RetranscriptionModel = {
-  provider: string;
-  model: string;
-  label: string;
-  baseUrl: string;
-  apiKey: string;
-};
-
-const LOCAL_PROVIDERS: Partial<Record<SttModelType, string>> = {
-  soniqo: "soniqo",
-  appleSpeech: "apple_speech",
-  gguf: "gguf",
-};
-
 /**
- * The models a kept recording can be transcribed with: the selected one,
- * and the on-device models installed here, when they take the languages
- * dictation transcribes, or `language` when one is chosen for this run.
+ * The models a kept recording can be transcribed with, in the languages
+ * dictation transcribes or `language` when one is chosen for this run.
  */
-export function useRetranscriptionModels(language?: string) {
-  const { conn } = useSTTConnection();
-  const { ai_language, spoken_languages } = useConfigValues([
-    "ai_language",
-    "spoken_languages",
-  ] as const);
-  const languages = language
-    ? [language]
-    : getTranscriptionLanguages(ai_language, spoken_languages);
-  const currentPlatform = platform();
-  const currentArch = arch();
-  const onDevice = Object.values(LOCAL_PROVIDERS).some((provider) =>
-    isLocalSttProviderAvailable(provider, currentPlatform, currentArch),
-  );
-  const supported = useQuery({
-    ...localSttQueries.supportedModels(),
-    enabled: onDevice,
-  });
-  const localModels = onDevice
-    ? (supported.data ?? []).flatMap((model) => {
-        const provider = LOCAL_PROVIDERS[model.model_type];
-        return provider
-          ? [{ provider, model: model.key, label: model.display_name }]
-          : [];
-      })
-    : [];
-  const downloaded = useQueries({
-    queries: localModels.map((model) => ({
-      ...localSttQueries.isDownloaded(model.model),
-      enabled: onDevice,
-    })),
-  });
-
-  const candidates: RetranscriptionModel[] = [];
-  if (conn && getBatchProvider(conn.provider, conn.model)) {
-    candidates.push({
-      provider: conn.provider,
-      model: conn.model,
-      label: displayModelLabel(conn.model),
-      baseUrl: conn.baseUrl,
-      apiKey: conn.apiKey,
-    });
-  }
-  localModels.forEach((model, index) => {
-    if (
-      downloaded[index]?.data === true &&
-      !candidates.some((candidate) => candidate.model === model.model)
-    ) {
-      candidates.push({ ...model, baseUrl: "", apiKey: "" });
-    }
-  });
-
-  const usable = useQuery({
-    enabled: candidates.length > 0,
-    queryKey: [
-      "dictation-history",
-      "retranscription-models",
-      candidates.map(({ provider, model }) => `${provider}:${model}`),
-      languages,
-    ],
-    queryFn: async () => {
-      const checks = await Promise.all(
-        candidates.map(async ({ provider, model }) => {
-          const batch = getBatchProvider(provider, model);
-          return batch &&
-            (await isSupportedLanguagesBatch(batch, model, languages))
-            ? `${provider}:${model}`
-            : null;
-        }),
-      );
-      return checks.filter((key) => key !== null);
-    },
-  });
-
-  return {
-    models: candidates.filter(({ provider, model }) =>
-      usable.data?.includes(`${provider}:${model}`),
-    ),
-    isLoading:
-      usable.isLoading ||
-      supported.isLoading ||
-      downloaded.some((query) => query.isLoading),
-  };
-}
+export const useRetranscriptionModels = useTranscriptionTargets;
 
 function wordsToText(words: { text: string; start_ms: number }[]) {
   return words
@@ -180,28 +66,6 @@ function wordsToText(words: { text: string; start_ms: number }[]) {
     .join("")
     .replace(/\s+/gu, " ")
     .trim();
-}
-
-// A downloaded model that is not the selected one has no local server yet.
-// Starting one replaces the selected model's server, which is restored after.
-async function startLocalServerFor({
-  provider,
-  model,
-  baseUrl,
-}: RetranscriptionModel) {
-  if (
-    baseUrl ||
-    !isOnDeviceSttModel(provider, model) ||
-    getBatchProvider(provider, model) !== "whispercpp"
-  ) {
-    return null;
-  }
-
-  const started = await localSttCommands.startServer(model);
-  if (started.status === "error") {
-    throw new Error(started.error);
-  }
-  return started.data;
 }
 
 /**
@@ -220,7 +84,7 @@ export function useRetranscribe() {
       language,
     }: {
       entry: DictationEntry;
-      model: RetranscriptionModel;
+      model: TranscriptionTarget;
       language?: string;
     }) => {
       if (!entry.audioPath) throw new Error(t`This dictation has no audio.`);
@@ -229,11 +93,11 @@ export function useRetranscribe() {
         throw new Error(t`The audio of this dictation is no longer available.`);
       }
       let text = "";
-      const localServerUrl = await startLocalServerFor(model);
+      const target = await prepareTranscriptionTarget(model);
       const used = await runBatch(path.data, {
         provider: model.provider,
         model: model.model,
-        baseUrl: localServerUrl ?? model.baseUrl,
+        baseUrl: target.baseUrl,
         apiKey: model.apiKey,
         deferAudioFinalization: true,
         notifyOnCompletion: false,
@@ -244,10 +108,8 @@ export function useRetranscribe() {
           text = wordsToText(words);
         },
       }).finally(async () => {
-        if (localServerUrl !== null) {
-          await syncLocalSttServer();
-          await queryClient.invalidateQueries({ queryKey: ["stt-connection"] });
-        }
+        await target.restore();
+        await queryClient.invalidateQueries({ queryKey: ["stt-connection"] });
       });
       if (!text) throw new Error(t`No speech detected. Please try again.`);
       await replaceDictationText(entry.id, {

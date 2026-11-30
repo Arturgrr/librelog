@@ -863,6 +863,12 @@ export const SETTING_DEFINITIONS = {
     path: ["personalization", "dictionary_strength"],
     default: "normal" as string,
   },
+  // Writes misheard spellings as their terms in transcripts saved after a meeting.
+  personalization_dictionary_meetings: {
+    type: "boolean",
+    path: ["personalization", "dictionary_meetings"],
+    default: false as boolean,
+  },
   custom_summary_instructions: {
     type: "string",
     path: ["personalization", "custom_summary_instructions"],
@@ -949,6 +955,29 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["ai", "local_stt_device"],
     default: "auto" as string,
+  },
+  // When an idle on-device model unloads: "immediately", "<minutes>m" or
+  // "never". The local STT plugin applies it to the running engines.
+  local_model_unload: {
+    type: "string",
+    path: ["ai", "local_model_unload"],
+    default: "1m" as string,
+  },
+  local_model_prewarm: {
+    type: "boolean",
+    path: ["ai", "local_model_prewarm"],
+    default: false as boolean,
+  },
+  // The model a failed transcription is tried again with; empty for none.
+  stt_fallback_provider: {
+    type: "string",
+    path: ["ai", "stt_fallback_provider"],
+    default: "" as string,
+  },
+  stt_fallback_model: {
+    type: "string",
+    path: ["ai", "stt_fallback_model"],
+    default: "" as string,
   },
   timezone: {
     type: "string",

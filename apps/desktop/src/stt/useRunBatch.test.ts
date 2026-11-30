@@ -80,6 +80,32 @@ vi.mock("./useKeywords", () => ({
 
 vi.mock("./useSTTConnection", () => ({
   useSTTConnection: useSTTConnectionMock,
+  cloudSttConnection: (
+    provider: string,
+    model: string,
+    config?: { base_url: string; api_key: string },
+  ) =>
+    config
+      ? { provider, model, baseUrl: config.base_url, apiKey: config.api_key }
+      : null,
+}));
+
+vi.mock("~/settings/providers", () => ({
+  useAiProvidersState: () => ({
+    providers: {
+      "stt:groq": {
+        base_url: "https://api.groq.com/openai/v1",
+        api_key: "groq-key",
+      },
+    },
+  }),
+}));
+
+vi.mock("~/stt/transcription-targets", () => ({
+  prepareTranscriptionTarget: async (target: { baseUrl: string }) => ({
+    baseUrl: target.baseUrl,
+    restore: async () => {},
+  }),
 }));
 
 vi.mock("@anlg/ui/components/ui/toast", () => ({
@@ -1001,6 +1027,44 @@ describe("useRunBatch", () => {
 
     expect(saveBatchTranscriptMock).not.toHaveBeenCalled();
     expect(deleteProcessedAudioForRetentionMock).not.toHaveBeenCalled();
+  });
+
+  test("a failed transcription is tried again with the fallback model, with a notice", async () => {
+    useConfigValueMock.mockImplementation((key) =>
+      key === "ai_language"
+        ? "en"
+        : key === "stt_fallback_provider"
+          ? "groq"
+          : key === "stt_fallback_model"
+            ? "whisper-large-v3-turbo"
+            : [],
+    );
+    startTranscriptionMock
+      .mockRejectedValueOnce(new Error("503 Service Unavailable"))
+      .mockImplementationOnce(async (_params, options) => {
+        options.handlePersist(
+          [{ text: "saved", start_ms: 0, end_ms: 100, channel: 0 }],
+          [],
+        );
+      });
+
+    const { result } = renderHook(() => useRunBatch("session-1"));
+    const used = await act(async () => result.current("/tmp/session.wav"));
+
+    expect(startTranscriptionMock.mock.calls[1]?.[0]).toMatchObject({
+      provider: "groq",
+      model: "whisper-large-v3-turbo",
+      base_url: "https://api.groq.com/openai/v1",
+      api_key: "groq-key",
+    });
+    expect(toastWarningMock).toHaveBeenCalledOnce();
+    expect(used).toMatchObject({ provider: "groq" });
+    expect(saveBatchTranscriptMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "groq",
+        words: [expect.objectContaining({ text: "saved" })],
+      }),
+    );
   });
 
   test("passes selected transcription languages to batch transcription", async () => {

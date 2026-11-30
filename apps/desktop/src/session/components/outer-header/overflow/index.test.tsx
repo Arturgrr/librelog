@@ -14,9 +14,9 @@ import { OverflowButton } from "./index";
 import type { EditorView } from "~/store/zustand/tabs/schema";
 
 const {
-  uploadAudioMock,
+  openUploadMock,
   uploadTranscriptMock,
-  regenerateTranscriptMock,
+  openRetranscribeMock,
   audioExists,
   audioExistsResolved,
   currentNoteContent,
@@ -35,9 +35,9 @@ const {
   sessionRecord,
   authenticateMock,
 } = vi.hoisted(() => ({
-  uploadAudioMock: vi.fn(),
+  openUploadMock: vi.fn(),
   uploadTranscriptMock: vi.fn(),
-  regenerateTranscriptMock: vi.fn(),
+  openRetranscribeMock: vi.fn(),
   audioExists: { value: false },
   audioExistsResolved: { value: true },
   currentNoteContent: { value: "" },
@@ -172,9 +172,16 @@ vi.mock("~/audio-player", () => ({
   }),
 }));
 
-vi.mock("~/session/components/note-input/transcript/actions", () => ({
-  useRegenerateTranscript: () => regenerateTranscriptMock,
-}));
+vi.mock(
+  "~/session/components/note-input/transcript/transcribe-options-dialog",
+  () => ({
+    useTranscribeOptions: () => ({
+      openRetranscribe: openRetranscribeMock,
+      openUpload: openUploadMock,
+      dialog: null,
+    }),
+  }),
+);
 
 vi.mock("@anlg/plugin-windows", () => ({
   commands: {
@@ -226,7 +233,6 @@ vi.mock("~/stt/contexts", () => ({
 
 vi.mock("~/stt/useUploadFile", () => ({
   useUploadFile: vi.fn(() => ({
-    uploadAudio: uploadAudioMock,
     uploadTranscript: uploadTranscriptMock,
   })),
 }));
@@ -242,11 +248,11 @@ type Scenario = {
 };
 
 const ACTIONS = [
-  "Upload audio",
+  "Upload audio…",
   "Upload transcript",
   "Start listening",
   "Resume listening",
-  "Re-transcribe",
+  "Re-transcribe…",
   "Show Audio in Finder",
   "Show Audio in Explorer",
   "Show Audio in Folder",
@@ -327,7 +333,7 @@ describe("OverflowButton", () => {
       { transcript: false },
       {},
       [
-        "Upload audio",
+        "Upload audio…",
         "Upload transcript",
         "Start listening",
         "Open in New Window",
@@ -358,7 +364,7 @@ describe("OverflowButton", () => {
       {},
       [
         "Resume listening",
-        "Re-transcribe",
+        "Re-transcribe…",
         "Show Audio in Finder",
         "Open in New Window",
         "Delete note",
@@ -416,24 +422,24 @@ describe("OverflowButton", () => {
     expect(visibleActions()).toEqual(expected);
   });
 
-  it("uploads audio and transcripts into an empty note", () => {
+  it("uploads audio and transcripts into an empty note", async () => {
     arrange({ transcript: false });
     renderOverflow();
 
-    fireEvent.click(screen.getByRole("button", { name: "Upload audio" }));
+    fireEvent.click(screen.getByRole("button", { name: "Upload audio…" }));
     fireEvent.click(screen.getByRole("button", { name: "Upload transcript" }));
 
-    expect(uploadAudioMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(openUploadMock).toHaveBeenCalledTimes(1));
     expect(uploadTranscriptMock).toHaveBeenCalledTimes(1);
   });
 
-  it("re-transcribes recorded audio", () => {
+  it("re-transcribes recorded audio after choosing its model and language", async () => {
     arrange({ transcript: false, audio: true });
     renderOverflow();
 
-    fireEvent.click(screen.getByRole("button", { name: "Re-transcribe" }));
+    fireEvent.click(screen.getByRole("button", { name: "Re-transcribe…" }));
 
-    expect(regenerateTranscriptMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(openRetranscribeMock).toHaveBeenCalledTimes(1));
   });
 
   it.each([

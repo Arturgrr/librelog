@@ -54,6 +54,11 @@ vi.mock("~/stt/capabilities", async (importOriginal) => ({
 
 vi.mock("~/stt/useSTTConnection", () => ({
   useSTTConnection: () => ({ conn: null }),
+  cloudSttConnection: () => null,
+}));
+
+vi.mock("~/settings/providers", () => ({
+  useAiProvidersState: () => ({ providers: {}, isReady: true }),
 }));
 
 vi.mock("~/shared/config", () => ({

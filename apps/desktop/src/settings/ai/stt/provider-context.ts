@@ -34,5 +34,6 @@ export const STT_PROVIDER_CONTEXT: Partial<
   aws_transcribe: msg`Amazon Transcribe's native file API requires SigV4 plus an S3 object. Enter an OpenAI-compatible gateway URL that performs that AWS authentication and upload, then paste the gateway token as the API key.`,
   speechmatics: msg`Use [Speechmatics](https://docs.speechmatics.com/speech-to-text/batch/quickstart) enhanced batch transcription. The default endpoint uses the EU region and can be changed under Advanced.`,
   revai: msg`Use [Rev AI](https://docs.rev.ai/api/asynchronous/get-started) asynchronous transcription. Librelog uploads the recording, waits for the job, and retrieves word timestamps and speaker labels.`,
+  openai_compatible: msg`Point this at a server of your own that speaks OpenAI's \`/audio/transcriptions\` API, such as speaches, LocalAI or a whisper.cpp server. Enter its base URL (for example \`http://192.168.1.10:8000/v1\`), an API key if it asks for one, and the model name it serves. It transcribes after recording, not live.`,
   custom: msg`Point this at any **Deepgram-compatible** endpoint, including a server on this computer or your local network.`,
 };

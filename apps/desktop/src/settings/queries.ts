@@ -532,6 +532,11 @@ function applySettingSideEffects(values: SettingValues): void {
       .setAutomaticUpdatesEnabled(values.automatic_updates)
       .catch(console.error);
   }
+  if (values.local_model_unload !== undefined) {
+    void localSttCommands
+      .setModelUnload(values.local_model_unload)
+      .catch(console.error);
+  }
   if (
     values.current_stt_provider !== undefined ||
     values.current_stt_model !== undefined ||
@@ -540,6 +545,9 @@ function applySettingSideEffects(values: SettingValues): void {
     void syncLocalSttServer().catch(console.error);
   }
 }
+
+// Long enough to load; the unload setting keeps it loaded after.
+const PREWARM_HOLD_MS = 60_000;
 
 // Brings the local STT server in line with the selected model, starting it
 // for an on-device model. A local file starts lazily from its connection.
@@ -578,6 +586,9 @@ export async function syncLocalSttServer(): Promise<void> {
 
   if (isOnDeviceSttModel(provider, model)) {
     await localSttCommands.startServer(model);
+    if (values.local_model_prewarm) {
+      await localSttCommands.holdModel(model, PREWARM_HOLD_MS);
+    }
   } else {
     await localSttCommands.stopServer(null);
   }

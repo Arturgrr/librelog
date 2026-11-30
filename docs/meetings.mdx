@@ -94,9 +94,23 @@ You can resume a finished meeting from the same top-right control if the convers
 
 Librelog keeps your microphone and the call's audio on separate channels of the recording, so transcription can tell you apart from the others. Played in some players, that puts you in one ear and the call in the other. To get a file that sounds right in any player, open the note's **•••** menu and choose **Export Audio as One Track…**, then pick where to save it. Librelog writes an MP3 with both sides mixed together; the note's own recording keeps its two channels.
 
+### Transcribe again with another model or language
+
+If the transcript came out wrong, for example because the meeting was in another language, open the note's **•••** menu, or right-click **Transcript**, and choose **Re-transcribe…**. Pick the **Model to transcribe with** and the **Language to transcribe in** for this run, then **Re-transcribe**. Your settings stay as they are, and the new transcript replaces the old one. An on-device model you pick that is not the selected one is loaded for this run only.
+
+### What Librelog removes from a meeting transcript
+
+Speech models sometimes write text nobody said. When Librelog saves a meeting's transcript after recording, re-transcribing or importing, it removes:
+
+- A phrase repeated back to back far more often than people repeat themselves, a model stuck in a loop: the first copy stays. A single word must repeat at least ten times in a row, a two-word phrase ten times, and a longer phrase four or more times, so "no, no, no" or a sentence said twice is kept.
+- A subtitle credit that names a subtitler or the Amara.org community, wherever it appears.
+- A "thanks for watching", "subscribe to the channel" or similar video credit when it ends the recording.
+
+Each of your microphone and your computer's audio is checked on its own. Live captions during the meeting are not changed.
+
 ## Use an existing recording
 
-Create or open an empty note, click the **•••** menu, then choose **Upload audio** or **Upload transcript**.
+Create or open an empty note, click the **•••** menu, then choose **Upload audio…** or **Upload transcript**.
 
 See [Import audio or a transcript](/import-recordings) for supported formats and the complete flow.
 

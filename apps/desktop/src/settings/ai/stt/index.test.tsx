@@ -61,6 +61,12 @@ vi.mock("~/shared/config", () => ({
     Object.fromEntries(keys.map((key) => [key, mocks.config[key]])),
 }));
 
+vi.mock("~/stt/transcription-targets", () => ({
+  targetKey: (target: { provider: string; model: string }) =>
+    `${target.provider}:${target.model}`,
+  useTranscriptionTargets: () => ({ models: [], isLoading: false }),
+}));
+
 vi.mock("~/settings/queries", () => ({
   setSettingValues: mocks.setSettingValues,
   setSettingValue: vi.fn(),

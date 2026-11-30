@@ -23,7 +23,10 @@ import { takeDictionaryDraft, useDictionaryDraft } from "./draft";
 import { CsvFileActions } from "./files";
 import { DictionaryModelNotice } from "./model-notice";
 import { DictionaryReplacements, DictionarySuggestions } from "./replacements";
-import { DictionaryStrengthSetting } from "./strength";
+import {
+  DictionaryInMeetingsSetting,
+  DictionaryStrengthSetting,
+} from "./strength";
 
 import { parseSuggestions, settleSuggestion } from "~/dictation/learning";
 import { SettingsPageTitle } from "~/settings/page-title";
@@ -86,6 +89,7 @@ export function SettingsDictionary() {
         />
       </div>
       <DictionaryStrengthSetting />
+      <DictionaryInMeetingsSetting />
       <DictionarySuggestions
         suggestions={suggestions}
         onAdd={(term) => {

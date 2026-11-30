@@ -71,6 +71,15 @@ SenseVoice Small and Parakeet Unified English, which transcribe.cpp also runs, a
 - **Dictionary** terms reach the Whisper models and Qwen3-ASR, including a Whisper or Qwen3-ASR file you pick, as context, most important first and as many as the model reads; **Settings → Dictionary** says how many that is and sets their [strength](/dictation#dictionary). If the model only repeats the list back, on silence or before what you said, the repeat is removed. Parakeet, Cohere Transcribe, GigaAM and Nemotron take no context, so they transcribe without your Dictionary.
 - Local models work after recording. During a meeting, Librelog transcribes the recording a minute at a time; when you stop, it transcribes the whole recording again if the recording is kept. They do not show live captions, and dictation shows no live preview while you speak.
 
+#### Keep the model loaded
+
+With an on-device model selected, **Settings → Transcription** shows two more settings:
+
+- **Unload the model** sets how long the model stays in memory after it was last used: **Right after each use**, **After 1 minute idle** (the default), 5 or 15 minutes, 1 hour, or **Never**. A model kept loaded starts the next dictation or transcription sooner but holds on to its memory. A recording that will be transcribed keeps its model loaded until it is, whatever this says.
+- **Load the model when Librelog opens** loads it at startup, so the first dictation or meeting does not wait for it. It then unloads as **Unload the model** says.
+
+Both apply to the Local models, BYO-model and Parakeet models. Apple Speech manages its own models.
+
 #### Speech engine
 
 On a computer with a supported GPU, the **Local models** and **BYO-model** pages show **Speech engine**:
@@ -116,6 +125,10 @@ The new transcript replaces the live one for that recording. Speakers you named 
 
 For a note recorded before this worked, right-click **Transcript** and choose **Separate speakers**. It labels the existing transcript from the kept recording with the bundled speaker model, without transcribing again or downloading anything, and changes nothing if it finds only one voice. It is offered for a note with a single recording. **Re-transcribe** also separates an in-person recording, with any model that transcribes your microphone and your computer's audio separately: Parakeet Batch, Apple Speech and the on-device GGUF models do.
 
+### Fallback model
+
+**Settings → Transcription → Fallback model** picks a second model for when a transcription fails, for example because a provider is down or a key expired. Librelog then tries the recording again with it once, shows **Trying your fallback model**, and saves what it transcribes. It applies to dictation, meetings transcribed after recording, re-transcription and imports; live captions during a meeting do not switch. A recording with no speech, or a transcription you stopped, is not tried again. You can choose the on-device models you downloaded or the default model of a provider you set up with a key. **None** (the default) turns it off.
+
 ## Other model-backed features
 
 Not every AI-adjacent feature is controlled by AI Settings:
@@ -154,6 +167,7 @@ Recent bring-your-own Transcription models in Settings include:
 - **Inworld**, **Gradium**, **Modulate**, and **Alebex** for live transcription with your own provider credentials.
 - **NVIDIA Speech NIM** for live transcription through your own deployed NIM server. NVIDIA's hosted gRPC endpoint is not supported.
 - **Amazon Bedrock** for after-recording transcription through an OpenAI-compatible gateway exposing `/audio/transcriptions`. Native Bedrock endpoints are not supported.
+- **OpenAI-compatible** for after-recording transcription with a server of your own that speaks OpenAI's `/audio/transcriptions` API, such as speaches, LocalAI or a whisper.cpp server on your computer or network. Enter its **Base URL** (for example `http://192.168.1.10:8000/v1`), an API key under **Advanced** if it needs one, and the model name it serves. Librelog sends the model name as entered, asks for `verbose_json` with word timestamps and your first language, and reads plain text when the server returns no timing. It does not caption live: during a meeting Librelog records, and transcribes when you stop. Custom HTTP headers are not supported.
 
 Librelog transcribes **AssemblyAI Universal-3.5 Pro** (`universal-3-5-pro`) recordings once after you stop. Older Universal-3 Pro selections now use Universal-3.5 Pro. Processing the whole meeting preserves speaker labels across the recording instead of restarting them for each minute.
 

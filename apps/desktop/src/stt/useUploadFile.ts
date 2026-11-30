@@ -23,6 +23,10 @@ import { enqueueSessionAudioOperation } from "~/session/audio-operations";
 import { useSession, useUpdateSession } from "~/session/queries";
 import { type Tab, useTabs } from "~/store/zustand/tabs";
 import { createTranscript } from "~/stt/queries";
+import {
+  type TranscriptionChoice,
+  withTranscriptionChoice,
+} from "~/stt/transcription-targets";
 
 export const AUDIO_EXTENSIONS = [
   "wav",
@@ -181,6 +185,7 @@ export function useUploadFile(sessionId: string) {
     (
       importAudio: () => Promise<string>,
       inspectAudioDate: () => Promise<void>,
+      choice?: TranscriptionChoice,
     ) => {
       const program = pipe(
         Effect.promise(inspectAudioDate),
@@ -210,9 +215,12 @@ export function useUploadFile(sessionId: string) {
         Effect.flatMap((importedPath) =>
           Effect.tryPromise({
             try: () =>
-              runBatch(importedPath, {
-                promotion: { scope: "whole_session" },
-              }),
+              withTranscriptionChoice(choice, (options) =>
+                runBatch(importedPath, {
+                  ...options,
+                  promotion: { scope: "whole_session" },
+                }),
+              ),
             catch: (error) => error,
           }),
         ),
@@ -245,7 +253,11 @@ export function useUploadFile(sessionId: string) {
   );
 
   const processFile = useCallback(
-    (filePath: string, kind: "audio" | "transcript") => {
+    (
+      filePath: string,
+      kind: "audio" | "transcript",
+      choice?: TranscriptionChoice,
+    ) => {
       const normalizedPath = filePath.toLowerCase();
 
       if (kind === "transcript") {
@@ -311,6 +323,7 @@ export function useUploadFile(sessionId: string) {
             fsSyncCommands.audioImport(sessionId, filePath),
           ),
         () => applyEstimatedAudioNoteDate(filePath),
+        choice,
       );
     },
     [
@@ -358,7 +371,7 @@ export function useUploadFile(sessionId: string) {
   );
 
   const selectAndUpload = useCallback(
-    (kind: "audio" | "transcript") => {
+    (kind: "audio" | "transcript", choice?: TranscriptionChoice) => {
       const filters =
         kind === "audio"
           ? [{ name: t`Audio`, extensions: AUDIO_EXTENSIONS }]
@@ -383,7 +396,7 @@ export function useUploadFile(sessionId: string) {
         .then((selection) => {
           const path = Array.isArray(selection) ? selection[0] : selection;
           if (path) {
-            processFile(path, kind);
+            processFile(path, kind, choice);
           }
         })
         .catch((error) => {
@@ -394,7 +407,7 @@ export function useUploadFile(sessionId: string) {
   );
 
   const uploadAudio = useCallback(
-    () => selectAndUpload("audio"),
+    (choice?: TranscriptionChoice) => selectAndUpload("audio", choice),
     [selectAndUpload],
   );
   const uploadTranscript = useCallback(

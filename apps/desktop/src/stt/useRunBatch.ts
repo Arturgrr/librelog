@@ -12,6 +12,7 @@ import {
   type StoredTranscriptWord,
   type TranscriptionParams,
 } from "@anlg/plugin-transcription";
+import type { AIProviderStorage } from "@anlg/store";
 import { toast } from "@anlg/ui/components/ui/toast";
 
 import { BatchResponseProcessingError } from "./batch-response-processing-error";
@@ -26,6 +27,7 @@ import {
 } from "~/services/audio-retention";
 import { maybeExtractVoiceprintCandidates } from "~/services/voiceprint";
 import { useSession, useSessionParticipants } from "~/session/queries";
+import { useAiProvidersState } from "~/settings/providers";
 import { useConfigValue } from "~/shared/config";
 import { id } from "~/shared/utils";
 import type { BatchPhase } from "~/store/zustand/listener/batch";
@@ -39,14 +41,21 @@ import {
   getTranscriptionLanguages,
   isLocalFileSttModel,
   LOCAL_DIARIZATION_TARGET,
+  isLocalSttProvider,
   isLocalSttProviderAvailable,
   isOnDeviceSttModel,
   isSupportedLanguagesBatch,
   spokenLanguageHints,
 } from "~/stt/capabilities";
-import { dictionaryKeywordBoost, heardDictionaryTerms } from "~/stt/keywords";
+import {
+  dictionaryKeywordBoost,
+  heardDictionaryTerms,
+  parseDictionaryEntries,
+} from "~/stt/keywords";
 import type { TranscriptRecord } from "~/stt/queries";
+import { prepareTranscriptionTarget } from "~/stt/transcription-targets";
 import type { SpeakerHintWithId, WordWithId } from "~/stt/types";
+import { cloudSttConnection } from "~/stt/useSTTConnection";
 
 type RunOptions = {
   signal?: AbortSignal;
@@ -261,6 +270,7 @@ const DIRECT_BATCH_PROVIDERS: Set<TranscriptionParams["provider"]> = new Set([
   "soniox",
   "assemblyai",
   "openai",
+  "openai_compatible",
   "openrouter",
   "siliconflow",
   "zai",
@@ -401,6 +411,43 @@ export function isTerminalTranscriptionError(error: unknown) {
   );
 }
 
+/**
+ * The fallback model as a batch target, its local server started when it
+ * needs one; `null` when it is not set up or is `failed` itself.
+ */
+async function resolveFallbackTarget(
+  fallback: { provider: string; model: string } | null,
+  failed: Pick<BatchTarget, "provider" | "model">,
+  providers: Record<string, AIProviderStorage>,
+): Promise<{ target: BatchTarget; restore: () => Promise<void> } | null> {
+  if (!fallback) return null;
+  const provider = getBatchProvider(fallback.provider, fallback.model);
+  if (!provider || sameBatchTarget(failed, { provider, model: fallback.model }))
+    return null;
+  const connection = isLocalSttProvider(fallback.provider)
+    ? { baseUrl: "", apiKey: "" }
+    : cloudSttConnection(
+        fallback.provider,
+        fallback.model,
+        providers[`stt:${fallback.provider}`],
+      );
+  if (!connection) return null;
+  const prepared = await prepareTranscriptionTarget({
+    ...fallback,
+    baseUrl: connection.baseUrl,
+  });
+  return {
+    target: {
+      provider,
+      model: fallback.model,
+      baseUrl: prepared.baseUrl,
+      apiKey: connection.apiKey,
+      label: fallback.model,
+    },
+    restore: prepared.restore,
+  };
+}
+
 export function getSessionSpeakerCount(
   participantHumanIds: Iterable<string>,
   selfHumanId?: string | null,
@@ -429,10 +476,21 @@ export const useRunBatch = (sessionId: string) => {
   const dictionaryStrength = useConfigValue(
     "personalization_dictionary_strength",
   );
+  const storedDictionaryTerms = useConfigValue(
+    "personalization_dictionary_terms",
+  );
   const dictionaryTerms = heardDictionaryTerms(
-    useConfigValue("personalization_dictionary_terms"),
+    storedDictionaryTerms,
     dictionaryStrength,
   );
+  const dictionarySoundsLike = useConfigValue(
+    "personalization_dictionary_sounds_like",
+  );
+  const dictionaryInMeetings =
+    useConfigValue("personalization_dictionary_meetings") === true;
+  const fallbackProvider = useConfigValue("stt_fallback_provider");
+  const fallbackModel = useConfigValue("stt_fallback_model");
+  const { providers: sttProviders } = useAiProvidersState("stt");
   const audioRetention = normalizeAudioRetention(
     useConfigValue("audio_retention"),
   );
@@ -496,7 +554,7 @@ export const useRunBatch = (sessionId: string) => {
       const shouldUseSelectedTarget =
         selectedTargetSupported ||
         (fallbackTarget && sameBatchTarget(selectedTarget, fallbackTarget));
-      const target = options?.diarizeWords
+      const resolvedTarget = options?.diarizeWords
         ? LOCAL_DIARIZATION_BATCH_TARGET
         : options?.resume
           ? {
@@ -510,7 +568,7 @@ export const useRunBatch = (sessionId: string) => {
             ? (selectedTarget ?? fallbackTarget)
             : fallbackTarget;
 
-      if (!target) {
+      if (!resolvedTarget) {
         const providerLabel = selectedProviderLabel(conn, selectedModel);
         throw new Error(
           selectedTarget && !selectedOnDeviceUnsupported
@@ -518,6 +576,8 @@ export const useRunBatch = (sessionId: string) => {
             : t`${providerLabel} is not available for batch transcription on this platform. Configure a batch-capable speech-to-text provider.`,
         );
       }
+      // The fallback model takes over when this one fails.
+      let target: BatchTarget = resolvedTarget;
 
       if (
         !shouldUseSelectedTarget &&
@@ -630,13 +690,14 @@ export const useRunBatch = (sessionId: string) => {
       const diarizeWords = options?.diarizeWords
         ? toDiarizeWords(options.diarizeWords, options.promotion)
         : [];
-      const hintedLanguages =
+      const hintsFor = (target: BatchTarget) =>
         options?.languages ??
         spokenLanguageHints(languages, {
           auto: languageAuto,
           provider: target.provider,
           model: target.model,
         });
+      let hintedLanguages = hintsFor(target);
       const params: TranscriptionParams = {
         session_id: jobId,
         provider: target.provider,
@@ -660,6 +721,9 @@ export const useRunBatch = (sessionId: string) => {
             : null,
       };
 
+      // A caller's own persist can't take words back, so a run that already
+      // handed it some is not tried again with the fallback model.
+      let handedToCaller = false;
       const run = async (params: TranscriptionParams) => {
         options?.signal?.throwIfAborted();
         try {
@@ -667,6 +731,7 @@ export const useRunBatch = (sessionId: string) => {
             signal: options?.signal,
             handlePersist: (...args) => {
               if (options?.signal?.aborted) return;
+              handedToCaller ||= Boolean(handlePersist);
               return persist(...args);
             },
             notifyOnCompletion: false,
@@ -680,17 +745,62 @@ export const useRunBatch = (sessionId: string) => {
           }
         }
       };
+      const noSpeech = (error: unknown) =>
+        error instanceof Error &&
+        error.message === "No speech was detected in the audio.";
       try {
         await run(params);
       } catch (error) {
         options?.signal?.throwIfAborted();
-        if (
-          !(
-            options?.recovery &&
-            error instanceof Error &&
-            error.message === "No speech was detected in the audio."
-          )
-        ) {
+        const fallback =
+          !options?.diarizeWords &&
+          !options?.resume &&
+          !handedToCaller &&
+          !isStoppedTranscriptionError(error) &&
+          !noSpeech(error)
+            ? await resolveFallbackTarget(
+                fallbackProvider && fallbackModel
+                  ? { provider: fallbackProvider, model: fallbackModel }
+                  : null,
+                target,
+                sttProviders as Record<string, AIProviderStorage>,
+              ).catch((fallbackError: unknown) => {
+                console.error(
+                  "[stt] fallback model unavailable",
+                  fallbackError,
+                );
+                return null;
+              })
+            : null;
+        if (fallback) {
+          const failedLabel = target.label;
+          const fallbackLabel = fallback.target.label;
+          toast.warning(t`Trying your fallback model`, {
+            id: `stt-fallback-${jobId}`,
+            description: t`${failedLabel} could not transcribe this recording. Trying ${fallbackLabel} instead.`,
+          });
+          target = fallback.target;
+          hintedLanguages = hintsFor(target);
+          stagedWords = [];
+          stagedHints = [];
+          try {
+            await run({
+              ...params,
+              provider: target.provider,
+              model: target.model,
+              base_url: target.baseUrl,
+              api_key: target.apiKey,
+              languages: hintedLanguages,
+            });
+          } catch (fallbackError) {
+            options?.signal?.throwIfAborted();
+            if (!(options?.recovery && noSpeech(fallbackError))) {
+              throw fallbackError;
+            }
+          } finally {
+            await fallback.restore().catch(console.error);
+          }
+        } else if (!(options?.recovery && noSpeech(error))) {
           throw error;
         }
       }
@@ -757,6 +867,12 @@ export const useRunBatch = (sessionId: string) => {
               hints: stagedHints.map(toStoredSpeakerHint),
               promotion: refinementPromotion,
               mark_audio_complete: !options?.deferAudioFinalization,
+              vocabulary: dictionaryInMeetings
+                ? parseDictionaryEntries(
+                    storedDictionaryTerms,
+                    dictionarySoundsLike,
+                  ).filter((entry) => entry.soundsLike?.length)
+                : [],
             });
             if (result.status === "error") {
               throw new Error(result.error);
@@ -814,7 +930,13 @@ export const useRunBatch = (sessionId: string) => {
       audioRetention,
       dictionaryTerms,
       dictionaryStrength,
+      dictionaryInMeetings,
+      dictionarySoundsLike,
+      fallbackModel,
+      fallbackProvider,
       rememberSpeakers,
+      storedDictionaryTerms,
+      sttProviders,
       session,
       participants,
       spokenLanguages,

@@ -212,9 +212,19 @@ vi.mock("~/session/queries", () => ({
 }));
 
 vi.mock("~/session/components/note-input/transcript/actions", () => ({
-  useRegenerateTranscript: () => hoisted.regenerateTranscript,
   useSeparateSpeakers: () => hoisted.separateSpeakers,
 }));
+
+vi.mock(
+  "~/session/components/note-input/transcript/transcribe-options-dialog",
+  () => ({
+    useTranscribeOptions: () => ({
+      openRetranscribe: hoisted.regenerateTranscript,
+      openUpload: vi.fn(),
+      dialog: null,
+    }),
+  }),
+);
 
 vi.mock("~/session/components/note-input/transcript/export-data", () => ({
   buildTranscriptExportSegments: () =>
@@ -542,7 +552,7 @@ describe("SessionViewSwitcher", () => {
       [
         "Copy",
         "Resume listening",
-        "Re-transcribe",
+        "Re-transcribe…",
         "Separate speakers",
         "Delete recording",
       ],

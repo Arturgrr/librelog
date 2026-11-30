@@ -61,7 +61,11 @@ export type SttProviderStatus = {
 
 export type SttProviderGroup = "local" | "cloud" | "self_hosted";
 
-const SELF_HOSTED_PROVIDERS: readonly string[] = ["nvidia", "custom"];
+const SELF_HOSTED_PROVIDERS: readonly string[] = [
+  "nvidia",
+  "openai_compatible",
+  "custom",
+];
 
 export function sttProviderGroup(providerId: string): SttProviderGroup {
   if (isLocalSttProvider(providerId)) return "local";
