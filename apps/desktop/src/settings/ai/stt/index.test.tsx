@@ -39,8 +39,10 @@ vi.mock("~/settings/providers", async () => {
     useAiProviders: () => mocks.providers,
     useSetAiProvider: (type: string, providerId: string) =>
       useMutation({
-        mutationFn: async (changes: unknown) =>
-          mocks.setAiProvider(type, providerId, changes),
+        mutationFn: async (changes: unknown) => {
+          await mocks.setAiProvider(type, providerId, changes);
+          return changes;
+        },
       }),
     useClearAiProvider: () => useMutation({ mutationFn: async () => {} }),
     isKeychainAccessError: () => false,

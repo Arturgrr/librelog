@@ -351,6 +351,7 @@ const createProviderModel = (conn: LLMConnectionInfo): LanguageModelV3 => {
     case "anthropic": {
       const provider = createAnthropic({
         fetch: providerFetch,
+        baseURL: conn.baseUrl,
         apiKey: conn.apiKey,
         headers: {
           "anthropic-version": "2023-06-01",

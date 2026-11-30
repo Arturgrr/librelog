@@ -18,6 +18,7 @@ import {
   InputGroupInput,
 } from "@anlg/ui/components/ui/input-group";
 
+import { providerCredentialErrorMessage } from "./credential-error";
 import {
   getRequiredConfigFields,
   type ProviderRequirement,
@@ -107,11 +108,20 @@ export function ProviderConnectionForm({
   } satisfies AIProvider;
 
   const form = useForm({
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value, formApi }) => {
+      let saved;
       try {
-        await providerMutation.mutateAsync(value);
+        saved = await providerMutation.mutateAsync(value);
       } catch {
         return;
+      }
+      // Show the base URL as stored, without a pasted endpoint path.
+      if (
+        saved.base_url !== undefined &&
+        saved.base_url !== value.base_url &&
+        formApi.getFieldValue("base_url") === value.base_url
+      ) {
+        formApi.setFieldValue("base_url", saved.base_url);
       }
 
       notifyProviderSelection(value.api_key);
@@ -228,7 +238,12 @@ export function ProviderConnectionForm({
           </p>
         ) : null}
         {providerMutation.error && !hasKeychainError ? (
-          <ErrorLine>{providerMutation.error.message}</ErrorLine>
+          <ErrorLine>
+            {providerCredentialErrorMessage(providerMutation.error, {
+              displayName,
+              baseUrl: config.baseUrl,
+            })}
+          </ErrorLine>
         ) : null}
         {hasKeychainError ? (
           <div role="alert" className="flex flex-col items-start gap-2">

@@ -2,7 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { commands as store2Commands } from "@anlg/plugin-store2";
-import { verifyProviderCredentials } from "@anlg/provider-validation";
+import {
+  normalizeProviderBaseUrl,
+  verifyProviderCredentials,
+} from "@anlg/provider-validation";
 
 import { providerFetch } from "~/ai/provider-fetch";
 import { executeTransaction, liveQueryClient, useLiveQuery } from "~/db";
@@ -137,7 +140,11 @@ export function setAiProvider(
           : legacy;
         const next: AiProviderConfig = {
           type,
-          base_url: changes.base_url ?? current?.base_url ?? "",
+          base_url: normalizeProviderBaseUrl(
+            type,
+            providerId,
+            changes.base_url ?? current?.base_url ?? "",
+          ),
           api_key: changes.api_key ?? previousApiKey ?? current?.api_key ?? "",
         };
         await setProviderApiKey(type, providerId, next.api_key);
@@ -218,9 +225,12 @@ export function useSetAiProvider(
       if (verifyCredentials) {
         const previous = await getStoredAiProvider(type, providerId);
         const apiKey = (changes.api_key ?? previous?.api_key ?? "").trim();
-        const baseUrl =
+        const baseUrl = normalizeProviderBaseUrl(
+          type,
+          providerId,
           (changes.base_url ?? previous?.base_url ?? "").trim() ||
-          defaultBaseUrl.trim();
+            defaultBaseUrl,
+        );
         await verifyProviderCredentials(
           {
             type,
@@ -231,8 +241,18 @@ export function useSetAiProvider(
           providerFetch,
         );
         changes = { ...changes, base_url: baseUrl, api_key: apiKey };
+      } else if (changes.base_url !== undefined) {
+        changes = {
+          ...changes,
+          base_url: normalizeProviderBaseUrl(
+            type,
+            providerId,
+            changes.base_url,
+          ),
+        };
       }
       await setAiProvider(type, providerId, changes);
+      return changes;
     },
     onSuccess: async () => {
       await Promise.all([
@@ -371,7 +391,11 @@ export function parseAiProviders(
 
   for (const [providerId, value] of Object.entries(legacyProviders)) {
     const config = normalizeProvider(value, type);
-    if (config) result[providerRowId(type, providerId)] = config;
+    if (config)
+      result[providerRowId(type, providerId)] = withNormalizedBaseUrl(
+        config,
+        providerId,
+      );
   }
 
   const prefix = providerStorageId(type, "");
@@ -380,10 +404,28 @@ export function parseAiProviders(
     const providerId = row.id.slice(prefix.length);
     if (!providerId) continue;
     const config = parseProviderValue(row.value_json, type);
-    if (config) result[providerRowId(type, providerId)] = config;
+    if (config)
+      result[providerRowId(type, providerId)] = withNormalizedBaseUrl(
+        config,
+        providerId,
+      );
   }
 
   return result;
+}
+
+function withNormalizedBaseUrl(
+  config: AiProviderConfig,
+  providerId: string,
+): AiProviderConfig {
+  return {
+    ...config,
+    base_url: normalizeProviderBaseUrl(
+      config.type,
+      providerId,
+      config.base_url,
+    ),
+  };
 }
 
 function parseLegacyProvider(

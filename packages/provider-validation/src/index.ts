@@ -10,13 +10,124 @@ export type ProviderCredential = {
 type CredentialFetch = (url: string, init: RequestInit) => Promise<Response>;
 const verified = new WeakMap<CredentialFetch, Map<string, number>>();
 
+const ERROR_MESSAGES = {
+  invalid_api_key: "Enter a valid API key.",
+  invalid_base_url: "Enter a valid base URL.",
+  base_url_has_credentials:
+    "Enter a base URL without credentials or query parameters.",
+  insecure_base_url: "Use HTTPS for provider credentials.",
+  key_rejected:
+    "The provider rejected this key or its permissions. Check the key and try again.",
+  rate_limited:
+    "The provider is rate limiting verification. Try again shortly.",
+  base_url_not_found:
+    "Nothing answered at this base URL. Check that it’s the provider’s API base URL.",
+  provider_error:
+    "The provider couldn’t check this key right now. Try again shortly.",
+  unconfirmed:
+    "The provider did not confirm this key. Check the key and connection.",
+  verification_unsupported:
+    "This endpoint doesn’t support API key verification. Use an authenticated model-list endpoint.",
+  network: "Couldn’t verify this key. Check your connection and try again.",
+} as const;
+
+export type ProviderCredentialErrorCode = keyof typeof ERROR_MESSAGES;
+
 export class ProviderCredentialError extends Error {
+  readonly code: ProviderCredentialErrorCode;
   readonly retryable: boolean;
 
-  constructor(message: string, retryable = false) {
-    super(message);
+  constructor(code: ProviderCredentialErrorCode, retryable = false) {
+    super(ERROR_MESSAGES[code]);
+    this.code = code;
     this.retryable = retryable;
   }
+}
+
+const OPENAI_ENDPOINT =
+  /\/(?:chat\/completions|completions|responses|models|embeddings|audio\/(?:transcriptions|translations|speech))$/;
+const ENDPOINTS: Record<string, RegExp> = {
+  anthropic: /\/(?:messages(?:\/count_tokens|\/batches)?|models|complete)$/,
+  google_generative_ai: /\/(?:openai|models)(?:\/.*)?$/,
+  azure_openai: /\/(?:deployments(?:\/.*)?|v1(?:\/.*)?|models)$/,
+  deepgram: /\/(?:listen|projects)$/,
+};
+// Speech providers whose APIs follow OpenAI's /audio/transcriptions layout.
+const OPENAI_COMPATIBLE_STT = new Set([
+  "openai",
+  "openrouter",
+  "groq",
+  "xai",
+  "together",
+  "siliconflow",
+  "zai",
+  "mistral",
+  "aquavoice",
+  "meta",
+]);
+const NON_OPENAI_LLM = new Set(["claude", "builtin", "apple_foundation"]);
+// The API root of a well-known host pasted without its version path, for
+// providers whose request layout is known.
+const DEFAULT_PATHS: Record<string, string> = {
+  "api.anthropic.com": "/v1",
+  "api.openai.com": "/v1",
+  "openrouter.ai": "/api/v1",
+  "api.groq.com": "/openai/v1",
+  "api.mistral.ai": "/v1",
+  "api.x.ai": "/v1",
+  "api.together.xyz": "/v1",
+  "api.fireworks.ai": "/inference/v1",
+  "api.cerebras.ai": "/v1",
+  "generativelanguage.googleapis.com": "/v1beta",
+};
+
+// People paste request URLs copied from provider docs and other apps (such as
+// Anthropic's /v1/messages). Requests and verification append their own
+// endpoint paths, so only the API root may be stored.
+export function normalizeProviderBaseUrl(
+  type: "stt" | "llm" | undefined,
+  provider: string,
+  baseUrl: string,
+): string {
+  let text = baseUrl.trim();
+  if (!text) return "";
+  if (
+    !/^[a-z][a-z\d+.-]*:/i.test(text) &&
+    /^[\w-]+(?:\.[\w-]+)+(?::\d+)?(?:\/|$)/.test(text)
+  )
+    text = `https://${text}`;
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return text;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return text;
+
+  let path = url.pathname.replace(/\/+$/, "");
+  const endpoint =
+    ENDPOINTS[provider] ??
+    (type === "stt"
+      ? OPENAI_COMPATIBLE_STT.has(provider)
+        ? OPENAI_ENDPOINT
+        : undefined
+      : NON_OPENAI_LLM.has(provider)
+        ? undefined
+        : OPENAI_ENDPOINT);
+  const stripped = endpoint ? path.replace(endpoint, "") : path;
+  if (stripped !== path) {
+    path = stripped;
+    // A query or fragment belonged to the pasted request (an Azure
+    // api-version, a Gemini ?key=), never to the base URL.
+    url.search = "";
+    url.hash = "";
+  }
+  if (!path && endpoint) path = DEFAULT_PATHS[url.hostname] ?? "";
+  const userinfo =
+    url.username || url.password
+      ? `${url.username}${url.password ? `:${url.password}` : ""}@`
+      : "";
+  return `${url.protocol}//${userinfo}${url.host}${path}${url.search}${url.hash}`;
 }
 
 export function providerCredentialIdentity(credential: ProviderCredential) {
@@ -47,23 +158,29 @@ export async function verifyProviderCredentials(
   signal?: AbortSignal,
 ): Promise<void> {
   const apiKey = credential.apiKey.trim();
+  credential = {
+    ...credential,
+    baseUrl: normalizeProviderBaseUrl(
+      credential.type,
+      credential.provider,
+      credential.baseUrl,
+    ),
+  };
   if (
     (!apiKey &&
       !(credential.type === "stt" && credential.provider === "nvidia")) ||
     apiKey.length > 8192 ||
     /[\r\n]/.test(apiKey)
   )
-    throw new ProviderCredentialError("Enter a valid API key.");
+    throw new ProviderCredentialError("invalid_api_key");
   let base: URL;
   try {
     base = new URL(credential.baseUrl);
   } catch {
-    throw new ProviderCredentialError("Enter a valid base URL.");
+    throw new ProviderCredentialError("invalid_base_url");
   }
   if (base.username || base.password || base.search || base.hash)
-    throw new ProviderCredentialError(
-      "Enter a base URL without credentials or query parameters.",
-    );
+    throw new ProviderCredentialError("base_url_has_credentials");
   if (
     base.protocol !== "https:" &&
     !(
@@ -71,7 +188,7 @@ export async function verifyProviderCredentials(
       ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)
     )
   )
-    throw new ProviderCredentialError("Use HTTPS for provider credentials.");
+    throw new ProviderCredentialError("insecure_base_url");
 
   signal?.throwIfAborted();
   // These providers have no shared read-only credential probe.
@@ -98,24 +215,14 @@ export async function verifyProviderCredentials(
     });
     if (response.status === 401 || response.status === 403) {
       await response.body?.cancel();
-      throw new ProviderCredentialError(
-        "The provider rejected this key or its permissions. Check the key and try again.",
-      );
+      throw new ProviderCredentialError("key_rejected");
     }
     if (!response.ok) {
       await response.body?.cancel();
-      throw new ProviderCredentialError(
-        response.status === 429
-          ? "The provider is rate limiting verification. Try again shortly."
-          : "Couldn’t verify this key with the provider. Check the connection and try again.",
-        true,
-      );
+      throw statusError(response.status);
     }
     const body = await readResponse(response, request.plainText);
-    if (!request.accept(body))
-      throw new ProviderCredentialError(
-        "The provider did not confirm this key. Check the key and connection.",
-      );
+    if (!request.accept(body)) throw new ProviderCredentialError("unconfirmed");
 
     // A public model catalog cannot prove that credentials work. Gateways must
     // also reject an invalid credential before their model response is trusted.
@@ -131,16 +238,8 @@ export async function verifyProviderCredentials(
       });
       await rejected.body?.cancel();
       if (rejected.status !== 401 && rejected.status !== 403) {
-        if (!rejected.ok)
-          throw new ProviderCredentialError(
-            rejected.status === 429
-              ? "The provider is rate limiting verification. Try again shortly."
-              : "Couldn’t verify this key with the provider. Check the connection and try again.",
-            true,
-          );
-        throw new ProviderCredentialError(
-          "This endpoint doesn’t support API key verification. Use an authenticated model-list endpoint.",
-        );
+        if (!rejected.ok) throw statusError(rejected.status);
+        throw new ProviderCredentialError("verification_unsupported");
       }
     }
     controller.signal.throwIfAborted();
@@ -150,14 +249,19 @@ export async function verifyProviderCredentials(
     if (recent.size > 128) recent.delete(recent.keys().next().value!);
   } catch (error) {
     if (error instanceof ProviderCredentialError) throw error;
-    throw new ProviderCredentialError(
-      "Couldn’t verify this key. Check your connection and try again.",
-      true,
-    );
+    throw new ProviderCredentialError("network", true);
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
   }
+}
+
+function statusError(status: number) {
+  if (status === 429) return new ProviderCredentialError("rate_limited", true);
+  // No such endpoint: the base URL points somewhere other than the API root.
+  if ([404, 405, 410].includes(status))
+    return new ProviderCredentialError("base_url_not_found");
+  return new ProviderCredentialError("provider_error", true);
 }
 
 function credentialRequest({ provider, baseUrl, apiKey }: ProviderCredential) {
@@ -369,7 +473,13 @@ async function readResponse(
       text += decoder.decode(value, { stream: true });
     }
     text += decoder.decode();
-    return plainText ? text : JSON.parse(text);
+    if (plainText) return text;
+    try {
+      return JSON.parse(text);
+    } catch {
+      // A web page rather than an API answer.
+      throw new ProviderCredentialError("base_url_not_found");
+    }
   } finally {
     reader.releaseLock();
   }
