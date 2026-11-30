@@ -32,6 +32,9 @@ pub enum BatchProvider {
     AssemblyAI,
     Fireworks,
     OpenAI,
+    #[serde(rename = "openai_compatible")]
+    #[strum(serialize = "openai_compatible")]
+    OpenAICompatible,
     OpenRouter,
     SiliconFlow,
     Zai,
@@ -78,6 +81,7 @@ impl BatchProvider {
             Self::AssemblyAI => Some(AdapterKind::AssemblyAI),
             Self::Fireworks => Some(AdapterKind::Fireworks),
             Self::OpenAI => Some(AdapterKind::OpenAI),
+            Self::OpenAICompatible => Some(AdapterKind::OpenAICompatible),
             Self::OpenRouter => Some(AdapterKind::OpenRouter),
             Self::SiliconFlow => Some(AdapterKind::SiliconFlow),
             Self::Zai => Some(AdapterKind::Zai),
