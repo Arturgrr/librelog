@@ -68,4 +68,15 @@ describe("createForgottenMeetingWatch", () => {
     watch.keepRecording("s1");
     expect(run(3_600, speech)).toBeNull();
   });
+
+  test("a countdown whose limit is turned off to Never ends instead of stopping", () => {
+    const limits = { silenceMinutes: 10, maxHours: 0 };
+    const { tick, run } = setup(limits);
+    tick();
+    expect(run(10 * 60)).toMatchObject({ type: "countdown", first: true });
+
+    limits.silenceMinutes = 0;
+    expect(run(1)).toEqual({ type: "resumed", sessionId: "s1" });
+    expect(run(FORGOTTEN_MEETING_COUNTDOWN_SECONDS)).toBeNull();
+  });
 });

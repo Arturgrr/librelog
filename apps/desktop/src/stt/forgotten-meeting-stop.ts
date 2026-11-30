@@ -93,7 +93,15 @@ export function createForgottenMeetingWatch(now: () => number = Date.now) {
 
     const { countdown, sessionId } = tracked;
     if (countdown) {
-      if (countdown.reason.type === "silence" && tracked.silentMs === 0) {
+      const limit =
+        countdown.reason.type === "silence"
+          ? limits.silenceMinutes
+          : limits.maxHours;
+      // Turned off to Never during it, its countdown ends as sound ends one.
+      if (
+        limit <= 0 ||
+        (countdown.reason.type === "silence" && tracked.silentMs === 0)
+      ) {
         tracked.countdown = null;
         return { type: "resumed", sessionId };
       }
