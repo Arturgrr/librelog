@@ -105,7 +105,8 @@ pub(super) async fn shift_enter_in(focus: &impl Focus, text: &str) -> bool {
         return false;
     };
     has_line_break(text)
-        && SendAfterInsert { apps }.allows(focus.app().await.as_ref(), crate::target_app::own_id())
+        && SendAfterInsert { apps, delay_ms: 0 }
+            .allows(focus.app().await.as_ref(), crate::target_app::own_id())
 }
 
 /// Inserts `text` at `target`, or with `shift_enter` line by line with Shift+Enter between the
