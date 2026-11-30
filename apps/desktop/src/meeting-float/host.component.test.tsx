@@ -44,12 +44,13 @@ const mocks = vi.hoisted(() => ({
   },
   subscribeListener: vi.fn(() => vi.fn()),
   mainWindowFocused: false,
+  focusAnswer: null as null | Promise<boolean>,
   focusChanged: null as null | ((event: { payload: boolean }) => void),
 }));
 
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
-    isFocused: async () => mocks.mainWindowFocused,
+    isFocused: async () => mocks.focusAnswer ?? mocks.mainWindowFocused,
     onFocusChanged: async (callback: (event: { payload: boolean }) => void) => {
       mocks.focusChanged = callback;
       return vi.fn();
@@ -126,6 +127,7 @@ describe("FloatingMeetingWindowHost", () => {
     mocks.settingsChange = null;
     mocks.enabled = true;
     mocks.mainWindowFocused = false;
+    mocks.focusAnswer = null;
     mocks.focusChanged = null;
     mocks.listenerState.live.status = "active";
     mocks.settings.current = {
@@ -226,5 +228,23 @@ describe("FloatingMeetingWindowHost", () => {
     await waitFor(() => {
       expect(mocks.floatingBarHide).toHaveBeenCalled();
     });
+  });
+
+  it("keeps a focus change that arrives before the first focus answer", async () => {
+    let answer!: (focused: boolean) => void;
+    mocks.focusAnswer = new Promise((resolve) => {
+      answer = resolve;
+    });
+    render(<FloatingMeetingWindowHost />);
+    await waitFor(() => {
+      expect(mocks.focusChanged).not.toBeNull();
+      expect(mocks.floatingBarShow).toHaveBeenCalledOnce();
+    });
+
+    mocks.focusChanged?.({ payload: false });
+    answer(true);
+    await mocks.focusAnswer;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(mocks.floatingBarHide).not.toHaveBeenCalled();
   });
 });

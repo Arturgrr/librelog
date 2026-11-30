@@ -279,13 +279,18 @@ function FloatingMeetingWindowSync({
       });
 
     const mainWindow = getCurrentWindow();
+    // The first answer to isFocused can arrive after a newer focus event.
+    let focusEventArrived = false;
     const applyMainWindowFocus = (focused: boolean) => {
       if (cancelled || focused === mainWindowFocused) return;
       mainWindowFocused = focused;
       refreshCurrentRouteState();
     };
     mainWindow
-      .onFocusChanged(({ payload }) => applyMainWindowFocus(payload))
+      .onFocusChanged(({ payload }) => {
+        focusEventArrived = true;
+        applyMainWindowFocus(payload);
+      })
       .then((unlisten) => {
         if (cancelled) {
           unlisten();
@@ -296,7 +301,9 @@ function FloatingMeetingWindowSync({
       });
     void mainWindow
       .isFocused()
-      .then(applyMainWindowFocus)
+      .then((focused) => {
+        if (!focusEventArrived) applyMainWindowFocus(focused);
+      })
       .catch(() => {});
 
     resolveSpeakerLabels();
