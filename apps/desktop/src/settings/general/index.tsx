@@ -15,9 +15,13 @@ import {
   getAdditionalSpokenLanguages,
 } from "./language";
 import { MainLanguageView } from "./main-language";
+import { MeetingAutoStopSettings } from "./meeting-auto-stop";
 import { MeetingSettingsView } from "./meeting-settings";
+import { MeetingShortcutSetting } from "./meeting-shortcut";
+import { MicrophonePrioritySetting } from "./microphone-priority";
 import { NotificationSettingsView } from "./notification";
 import { Permissions } from "./permissions";
+import { SoundCheckSetting } from "./sound-check";
 import { SpokenLanguagesView } from "./spoken-languages";
 import { StorageSettingsView } from "./storage";
 import { TimezoneSelector } from "./timezone";
@@ -383,6 +387,11 @@ function SettingsSectionContent({
             )}
           </form.Subscribe>
 
+          <div className="flex flex-col gap-4">
+            <MeetingShortcutSetting />
+            <MeetingAutoStopSettings />
+          </div>
+
           <div>
             <h2 className="mb-4 font-sans text-lg font-semibold">
               <Trans>Audio</Trans>
@@ -413,6 +422,10 @@ function SettingsSectionContent({
                   setSettingValues({ remember_speakers: value }),
               }}
             />
+            <div className="mt-4 flex flex-col gap-4">
+              <MicrophonePrioritySetting />
+              <SoundCheckSetting />
+            </div>
           </div>
         </>
       )}
