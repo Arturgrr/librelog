@@ -45,10 +45,14 @@ impl ListenerRuntime for TauriRuntime {
     fn emit_lifecycle(&self, event: anlg_transcription_core::listener::SessionLifecycleEvent) {
         use tauri_plugin_tray::TrayPluginExt;
         match &event {
-            anlg_transcription_core::listener::SessionLifecycleEvent::Active { error, .. } => {
+            anlg_transcription_core::listener::SessionLifecycleEvent::Active {
+                session_id,
+                error,
+                ..
+            } => {
                 let _ = self.app.tray().set_start_disabled(true);
                 let _ = self.app.tray().set_degraded(error.is_some());
-                let _ = self.app.tray().set_recording(true);
+                let _ = self.app.tray().set_recording_session(session_id);
             }
             anlg_transcription_core::listener::SessionLifecycleEvent::Inactive { .. } => {
                 let app = self.app.clone();

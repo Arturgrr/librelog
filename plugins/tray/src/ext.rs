@@ -43,7 +43,8 @@ static ANIMATION_TASK: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 static MENU_BAR_TITLE: Mutex<Option<String>> = Mutex::new(None);
 static MENU_BAR_TOOLTIP: Mutex<Option<String>> = Mutex::new(None);
 static RECORDING_TITLE: Mutex<Option<String>> = Mutex::new(None);
-static RECORDING_STARTED_AT: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+static RECORDING_CLOCK: Mutex<crate::title::RecordingClock> =
+    Mutex::new(crate::title::RecordingClock::new());
 static TITLE_TIMER_TASK: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 // muda 0.17 stores a raw MenuChild pointer on each NSMenuItem. Replacing the
 // tray menu while it is still visible frees those items and crashes on click
@@ -418,10 +419,10 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
 
         let recording_title = RECORDING_TITLE.lock().unwrap().clone();
         let is_recording = IS_RECORDING.load(Ordering::SeqCst);
-        let elapsed = RECORDING_STARTED_AT
+        let elapsed = RECORDING_CLOCK
             .lock()
             .unwrap()
-            .map(|started_at| started_at.elapsed());
+            .elapsed(std::time::Instant::now());
         let title = menu_bar_title(is_recording, recording_title.as_deref(), elapsed);
         let mut current_title = MENU_BAR_TITLE.lock().unwrap();
 
@@ -532,13 +533,25 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
     }
 
     pub fn set_recording(&self, recording: bool) -> Result<()> {
-        let was_recording = IS_RECORDING.swap(recording, Ordering::SeqCst);
-        if recording && !was_recording {
-            *RECORDING_STARTED_AT.lock().unwrap() = Some(std::time::Instant::now());
-        }
-        if !recording {
+        self.update_recording(recording, None)
+    }
+
+    /// Recording `session_id`: the menu bar's time starts again when it is
+    /// another session than the one it was timing.
+    pub fn set_recording_session(&self, session_id: &str) -> Result<()> {
+        self.update_recording(true, Some(session_id))
+    }
+
+    fn update_recording(&self, recording: bool, session_id: Option<&str>) -> Result<()> {
+        IS_RECORDING.store(recording, Ordering::SeqCst);
+        if recording {
+            RECORDING_CLOCK
+                .lock()
+                .unwrap()
+                .start(session_id, std::time::Instant::now());
+        } else {
             *RECORDING_TITLE.lock().unwrap() = None;
-            *RECORDING_STARTED_AT.lock().unwrap() = None;
+            RECORDING_CLOCK.lock().unwrap().stop();
         }
 
         let app = self.manager.app_handle();

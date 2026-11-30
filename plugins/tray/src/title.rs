@@ -1,6 +1,6 @@
 const MAX_MENU_BAR_LABEL_WIDTH: usize = 30;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -33,6 +33,44 @@ pub fn format_elapsed(elapsed: Duration) -> String {
         format!("{hours}:{minutes:02}:{seconds:02}")
     } else {
         format!("{minutes}:{seconds:02}")
+    }
+}
+
+/// When the recording the menu bar times started.
+#[derive(Default)]
+pub struct RecordingClock {
+    session: Option<String>,
+    started_at: Option<Instant>,
+}
+
+impl RecordingClock {
+    pub const fn new() -> Self {
+        Self {
+            session: None,
+            started_at: None,
+        }
+    }
+
+    /// A recording runs, of `session` when known: the time keeps running
+    /// for the same one and starts again for another.
+    pub fn start(&mut self, session: Option<&str>, now: Instant) {
+        let another = session
+            .zip(self.session.as_deref())
+            .is_some_and(|(session, current)| session != current);
+        if self.started_at.is_none() || another {
+            self.started_at = Some(now);
+        }
+        if let Some(session) = session {
+            self.session = Some(session.to_owned());
+        }
+    }
+
+    pub fn stop(&mut self) {
+        *self = Self::new();
+    }
+
+    pub fn elapsed(&self, now: Instant) -> Option<Duration> {
+        self.started_at.map(|started_at| now - started_at)
     }
 }
 
@@ -93,5 +131,26 @@ mod tests {
             menu_bar_title(false, None, Some(Duration::from_secs(5))),
             None
         );
+    }
+
+    #[test]
+    fn the_time_starts_again_when_another_recording_starts() {
+        let start = Instant::now();
+        let mut clock = RecordingClock::new();
+        clock.start(Some("session-1"), start);
+        clock.start(Some("session-1"), start + Duration::from_secs(60));
+        assert_eq!(
+            clock.elapsed(start + Duration::from_secs(90)),
+            Some(Duration::from_secs(90))
+        );
+
+        clock.start(Some("session-2"), start + Duration::from_secs(100));
+        assert_eq!(
+            clock.elapsed(start + Duration::from_secs(105)),
+            Some(Duration::from_secs(5))
+        );
+
+        clock.stop();
+        assert_eq!(clock.elapsed(start + Duration::from_secs(110)), None);
     }
 }
