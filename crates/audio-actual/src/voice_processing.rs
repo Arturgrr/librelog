@@ -40,6 +40,7 @@ pub struct VoiceProcessingStream {
     drop_tx: std::sync::mpsc::Sender<()>,
     sample_rate: u32,
     reader: RingbufAsyncReader<HeapCons<f32>>,
+    _bluetooth: Option<anlg_audio_device::BluetoothInputActivation>,
 }
 
 impl Drop for VoiceProcessingStream {
@@ -207,7 +208,19 @@ fn start_unit(device: Option<&str>, ctx: &mut Ctx) -> Result<Started, String> {
 }
 
 /// Opens `device` (the default input for `None`) through voice processing.
+/// A Bluetooth headset is first handed off to its microphone, as
+/// [`crate::MicInput`] does.
 pub(crate) fn open(device: Option<String>) -> Result<VoiceProcessingStream, crate::Error> {
+    let bluetooth = device
+        .as_deref()
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .or_else(anlg_audio_device::default_input_device_name)
+        .and_then(|name| anlg_audio_device::prepare_bluetooth_input_for_capture(&name));
+    let device = match &bluetooth {
+        Some(activation) => activation.name.clone(),
+        None => device,
+    };
     let (producer, consumer) = HeapRb::<f32>::new(BUFFER_SIZE).split();
     let waker = Arc::new(AtomicWaker::new());
     let wake_pending = Arc::new(AtomicBool::new(false));
@@ -270,5 +283,6 @@ pub(crate) fn open(device: Option<String>) -> Result<VoiceProcessingStream, crat
         reader: RingbufAsyncReader::new(consumer, waker, wake_pending, vec![0.0; READ_CHUNK])
             .with_alive(alive)
             .with_dropped_samples(dropped_samples, "mic_samples_dropped"),
+        _bluetooth: bluetooth,
     })
 }
