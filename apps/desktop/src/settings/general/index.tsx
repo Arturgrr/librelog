@@ -10,6 +10,7 @@ import { CircleNotch } from "@anlg/ui/components/icons";
 import { AboutSettingsView } from "./about";
 import { AppSettingsView } from "./app-settings";
 import { AudioSettingsView } from "./audio-settings";
+import { KnownVoices } from "./known-voices";
 import {
   CORE_TRANSCRIPTION_LANGUAGE_CODES,
   getAdditionalSpokenLanguages,
@@ -427,6 +428,7 @@ function SettingsSectionContent({
               <MicrophonePrioritySetting />
               <SoundCheckSetting />
             </div>
+            <KnownVoices />
           </div>
           <WatchedFolderSettings />
         </>

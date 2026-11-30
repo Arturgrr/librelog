@@ -46,6 +46,8 @@ Default permissions for the plugin
 - `allow-acknowledge-completed-transcription`
 - `allow-extract-voiceprint-candidates`
 - `allow-promote-voiceprint-candidates`
+- `allow-list-known-voices`
+- `allow-forget-known-voices`
 - `allow-delete-processed-session-audio`
 - `allow-storage-usage`
 - `allow-delete-session-audio-older-than`
@@ -429,6 +431,32 @@ Enables the flush_live_transcript command without any pre-configured scope.
 <td>
 
 Denies the flush_live_transcript command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-forget-known-voices`
+
+</td>
+<td>
+
+Enables the forget_known_voices command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-forget-known-voices`
+
+</td>
+<td>
+
+Denies the forget_known_voices command without any pre-configured scope.
 
 </td>
 </tr>
@@ -845,6 +873,32 @@ Enables the list_documented_language_codes_live command without any pre-configur
 <td>
 
 Denies the list_documented_language_codes_live command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-list-known-voices`
+
+</td>
+<td>
+
+Enables the list_known_voices command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-list-known-voices`
+
+</td>
+<td>
+
+Denies the list_known_voices command without any pre-configured scope.
 
 </td>
 </tr>

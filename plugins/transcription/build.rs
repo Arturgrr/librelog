@@ -41,6 +41,8 @@ const COMMANDS: &[&str] = &[
     "acknowledge_completed_transcription",
     "extract_voiceprint_candidates",
     "promote_voiceprint_candidates",
+    "list_known_voices",
+    "forget_known_voices",
     "delete_processed_session_audio",
     "storage_usage",
     "delete_session_audio_older_than",

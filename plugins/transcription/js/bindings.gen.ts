@@ -423,6 +423,27 @@ async promoteVoiceprintCandidates(transcriptId: string, speakerChannel: number, 
     else return { status: "error", error: e  as any };
 }
 },
+async listKnownVoices() : Promise<Result<KnownVoices, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|list_known_voices") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Forgets the voice of `human_id`, or every voiceprint and unnamed sample when `None`:
+ * the rows and the keychain entries holding the embeddings. Later meetings no longer
+ * recognize them; names already in transcripts stay.
+ */
+async forgetKnownVoices(humanId: string | null) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|forget_known_voices", { humanId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * Deletes local audio right after processing when the retention policy is `none`.
  */
@@ -524,6 +545,19 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | Partial
  * Normal is each provider's own default weight.
  */
 export type KeywordBoost = "light" | "normal" | "strong"
+/**
+ * A person with confirmed voiceprints, as Settings lists them.
+ */
+export type KnownVoice = { humanId: string; 
+/**
+ * Empty when the contact has no name or was deleted.
+ */
+name: string; samples: number; meetings: number; lastConfirmedAt: string }
+export type KnownVoices = { people: KnownVoice[]; 
+/**
+ * Voice samples whose speaker is not named yet; they expire on their own.
+ */
+unnamedSamples: number }
 export type LiveTranscriptDelta = { new_words: FinalizedWord[]; replaced_ids: string[]; partials: PartialWord[] }
 export type LiveTranscriptPersistence = { session_id: string; transcript_id: string; transcript_created: boolean; persisted_through_ms: number | null; error: string | null }
 export type LiveTranscriptPersistenceEvent = { status: LiveTranscriptPersistence }

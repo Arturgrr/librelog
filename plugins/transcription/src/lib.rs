@@ -193,6 +193,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             listener2::commands::list_documented_language_codes_batch::<tauri::Wry>,
             voiceprint::extract_voiceprint_candidates::<tauri::Wry>,
             voiceprint::promote_voiceprint_candidates::<tauri::Wry>,
+            voiceprint::list_known_voices::<tauri::Wry>,
+            voiceprint::forget_known_voices::<tauri::Wry>,
             audio_retention::delete_processed_session_audio::<tauri::Wry>,
             storage_usage::storage_usage::<tauri::Wry>,
             storage_usage::delete_session_audio_older_than::<tauri::Wry>,

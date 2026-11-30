@@ -43,6 +43,8 @@ permissions = [
     "allow-acknowledge-completed-transcription",
     "allow-extract-voiceprint-candidates",
     "allow-promote-voiceprint-candidates",
+    "allow-list-known-voices",
+    "allow-forget-known-voices",
     "allow-delete-processed-session-audio",
     "allow-storage-usage",
     "allow-delete-session-audio-older-than",

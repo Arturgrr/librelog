@@ -133,3 +133,14 @@ impl From<sqlx::Error> for VoiceprintExemplarError {
         Self::Sqlx(error)
     }
 }
+
+/// One person's confirmed voiceprints, for the list the person manages them from.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct VoiceprintPerson {
+    pub human_id: String,
+    /// The contact's name; empty when the contact has none or was deleted.
+    pub name: String,
+    pub exemplars: i64,
+    pub sessions: i64,
+    pub last_confirmed_at: String,
+}

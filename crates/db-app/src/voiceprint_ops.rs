@@ -3,7 +3,8 @@ use sqlx::SqlitePool;
 use crate::{
     NewVoiceprintCandidate, NewVoiceprintExemplar, PromoteVoiceprintCandidate,
     VOICEPRINT_CANDIDATE_KEYRING_SCOPE, VOICEPRINT_KEYRING_SCOPE, VOICEPRINT_SYNC_SCOPE,
-    VoiceprintCandidate, VoiceprintExemplar, VoiceprintExemplarError, VoiceprintSecretRef,
+    VoiceprintCandidate, VoiceprintExemplar, VoiceprintExemplarError, VoiceprintPerson,
+    VoiceprintSecretRef,
 };
 
 // `isolated_mic_capture`: the recording ran with headphone output, so the direct-mic channel
@@ -585,6 +586,65 @@ pub async fn purge_tombstoned_voiceprint_candidate(
     .execute(pool)
     .await?;
     Ok(result.rows_affected() == 1)
+}
+
+/// Everyone with a confirmed voiceprint, most recently confirmed first.
+pub async fn list_voiceprint_people(
+    pool: &SqlitePool,
+) -> Result<Vec<VoiceprintPerson>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT
+           exemplar.human_id,
+           COALESCE(MAX(human.name), '') AS name,
+           COUNT(*) AS exemplars,
+           COUNT(DISTINCT exemplar.source_session_id) AS sessions,
+           MAX(exemplar.confirmed_at) AS last_confirmed_at
+         FROM voiceprint_exemplars AS exemplar
+         LEFT JOIN humans AS human
+           ON human.id = exemplar.human_id AND human.deleted_at IS NULL
+         WHERE exemplar.deleted_at IS NULL
+         GROUP BY exemplar.human_id
+         ORDER BY last_confirmed_at DESC, exemplar.human_id",
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// How many voice samples wait for their speaker to be named.
+pub async fn count_active_voiceprint_candidates(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar("SELECT COUNT(*) FROM voiceprint_candidates WHERE deleted_at IS NULL")
+        .fetch_one(pool)
+        .await
+}
+
+/// Removes the voiceprints of `human_id`, or every voiceprint and unnamed sample when `None`.
+/// Returns the keyring secrets that held them: the rows are gone once this returns, so the
+/// caller deletes the secrets next and never leaves a row pointing at nothing.
+pub async fn delete_voiceprints(
+    pool: &SqlitePool,
+    human_id: Option<&str>,
+) -> Result<Vec<VoiceprintSecretRef>, sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    let mut secret_refs: Vec<VoiceprintSecretRef> = sqlx::query_as(
+        "DELETE FROM voiceprint_exemplars
+         WHERE ? IS NULL OR human_id = ?
+         RETURNING keyring_scope, keyring_key",
+    )
+    .bind(human_id)
+    .bind(human_id)
+    .fetch_all(&mut *transaction)
+    .await?;
+    if human_id.is_none() {
+        secret_refs.extend(
+            sqlx::query_as::<_, VoiceprintSecretRef>(
+                "DELETE FROM voiceprint_candidates RETURNING keyring_scope, keyring_key",
+            )
+            .fetch_all(&mut *transaction)
+            .await?,
+        );
+    }
+    transaction.commit().await?;
+    Ok(secret_refs)
 }
 
 fn validate_candidate(
