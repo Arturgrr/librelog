@@ -7,7 +7,7 @@ use crate::cli::{NoteCommand, RequiredNoteBody};
 use crate::{Error, Result};
 
 pub enum Written {
-    Note(MeetingListItem),
+    Note(Box<MeetingListItem>),
     Folder(anlg_agent_access::CreatedFolder),
 }
 
@@ -43,7 +43,7 @@ pub async fn write(db: &anlg_db_core::Db, command: NoteCommand) -> Result<Writte
             title,
             body,
             folder,
-        } => Written::Note(
+        } => Written::Note(Box::new(
             anlg_agent_access::create_note(
                 pool,
                 CreateNoteInput {
@@ -53,20 +53,22 @@ pub async fn write(db: &anlg_db_core::Db, command: NoteCommand) -> Result<Writte
                 },
             )
             .await?,
-        ),
+        )),
         NoteCommand::Append {
             id,
             body: RequiredNoteBody { body, body_file },
         } => {
             let markdown = read_body(body, body_file.as_deref())?.unwrap_or_default();
-            Written::Note(anlg_agent_access::append_to_note(pool, &id, &markdown).await?)
+            Written::Note(Box::new(
+                anlg_agent_access::append_to_note(pool, &id, &markdown).await?,
+            ))
         }
-        NoteCommand::Rename { id, title } => {
-            Written::Note(anlg_agent_access::rename_note(pool, &id, &title).await?)
-        }
-        NoteCommand::Move { id, folder } => Written::Note(
+        NoteCommand::Rename { id, title } => Written::Note(Box::new(
+            anlg_agent_access::rename_note(pool, &id, &title).await?,
+        )),
+        NoteCommand::Move { id, folder } => Written::Note(Box::new(
             anlg_agent_access::move_note(pool, &id, folder.as_deref().unwrap_or_default()).await?,
-        ),
+        )),
         NoteCommand::CreateFolder { path } => {
             Written::Folder(anlg_agent_access::create_folder(pool, &path).await?)
         }
