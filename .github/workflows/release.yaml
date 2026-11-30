@@ -89,7 +89,7 @@ jobs:
     name: Build macOS (${{ matrix.target }})
     needs: draft
     if: needs.draft.outputs.release_id != ''
-    runs-on: [self-hosted, local-release-once]
+    runs-on: macos-26
     timeout-minutes: 180
     # Signing secrets can live in this environment, behind its protection rules.
     environment: release
@@ -109,7 +109,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          clean: false
 
       # The bundled CLI reports this version.
       - env:
@@ -176,7 +175,7 @@ jobs:
   build-linux:
     name: Build Linux (x86_64-unknown-linux-gnu)
     needs: draft
-    if: false
+    if: needs.draft.outputs.release_id != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     environment: release
@@ -245,7 +244,7 @@ jobs:
   # release a draft, and re-running the failed jobs finishes it.
   publish:
     name: Publish the release
-    needs: [draft, build-macos]
+    needs: [draft, build-macos, build-linux]
     if: needs.draft.outputs.release_id != ''
     runs-on: ubuntu-24.04
     permissions:
@@ -257,7 +256,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          clean: false
 
       - env:
           GH_TOKEN: ${{ github.token }}
