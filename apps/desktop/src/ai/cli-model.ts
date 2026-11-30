@@ -15,8 +15,8 @@ export const LOCAL_CLI_PROVIDER = "local_cli";
  */
 export const LOCAL_CLI_MODELS = ["claude/haiku", "claude", "codex"] as const;
 
-// The tools start slowly, so the call may outlast any cleanup deadline; the
-// deadline still decides when the words are typed as said.
+// The longest a call may run when its caller doesn't stop it sooner: aborting
+// the call, as the cleanup deadline does, stops the tool at once.
 const TIMEOUT_MS = 30_000;
 
 export function localCliModelLabel(id: string) {
@@ -53,28 +53,39 @@ export function cliPrompt(options: CallOptions) {
  * signed in with the person's own subscription. Text only, for dictation
  * cleanup.
  */
-export function createLocalCliModel(modelId: string): LanguageModelV3 {
+export function createLocalCliModel(
+  modelId: string,
+  timeoutMs = TIMEOUT_MS,
+): LanguageModelV3 {
   const [tool, model] = modelId.split("/");
   const generate = async (options: CallOptions) => {
-    options.abortSignal?.throwIfAborted();
+    const signal = options.abortSignal;
+    signal?.throwIfAborted();
     const { system, prompt } = cliPrompt(options);
+    const requestId = crypto.randomUUID();
     const answer = agentCommands.runPrompt({
       provider: tool === "codex" ? "codex" : "claude",
       model: model ?? null,
       system,
       prompt,
-      timeoutMs: TIMEOUT_MS,
+      timeoutMs,
+      requestId,
     });
+    let onAbort = () => {};
     const aborted = new Promise<never>((_, reject) => {
-      options.abortSignal?.addEventListener(
-        "abort",
-        () => reject(options.abortSignal?.reason),
-        { once: true },
-      );
+      onAbort = () => {
+        void agentCommands.cancelPrompt(requestId);
+        reject(signal?.reason);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
     });
-    const result = await Promise.race([answer, aborted]);
-    if (result.status === "error") throw new Error(result.error);
-    return result.data;
+    try {
+      const result = await Promise.race([answer, aborted]);
+      if (result.status === "error") throw new Error(result.error);
+      return result.data;
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
+    }
   };
   const usage = {
     inputTokens: {

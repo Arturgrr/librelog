@@ -1,21 +1,30 @@
 //! One prompt answered by a coding agent's command-line tool, signed in with the person's own
-//! subscription: `claude -p` or `codex exec`. The prompt goes in on standard input and the answer
-//! comes back as text; the tool runs in an empty temporary folder, with no tools allowed to write,
-//! and is stopped at the deadline.
+//! subscription: `claude -p` or `codex exec`. The instructions and the prompt go in on standard
+//! input, never on the command line, where other programs could read them; the answer comes back
+//! as text. The tool runs in a private, empty temporary folder, with no tools allowed to write,
+//! and it and everything it started are stopped at the deadline or when the caller cancels.
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tokio::io::AsyncWriteExt;
-use tokio::process::Command;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::process::{Child, Command};
+use tokio::sync::oneshot;
 
 use crate::ProviderKind;
 
 /// The longest a prompt may run, whatever the caller asks.
 const MAX_TIMEOUT_MS: u32 = 60_000;
+
+const CANCELLED: &str = "The prompt was cancelled.";
+
+/// Replaces the tool's own agent instructions; the real ones arrive on standard input.
+const CLAUDE_SYSTEM_PROMPT: &str = "Follow the instructions at the start of the input, then reply to the user message after them exactly as those instructions say.";
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -27,6 +36,41 @@ pub struct PromptRequest {
     pub system: String,
     pub prompt: String,
     pub timeout_ms: u32,
+    /// Names the prompt for `cancel_prompt`.
+    #[serde(default)]
+    pub request_id: Option<String>,
+}
+
+type Running = HashMap<String, Option<oneshot::Sender<()>>>;
+
+/// The prompts running under a request id. `None` marks an id cancelled before its prompt
+/// started, since the cancel can arrive first.
+fn running() -> MutexGuard<'static, Running> {
+    static RUNNING: OnceLock<Mutex<Running>> = OnceLock::new();
+    RUNNING
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+}
+
+/// Stops the prompt started with `request_id`, and the processes its tool started.
+pub fn cancel_prompt(request_id: &str) {
+    let mut running = running();
+    if let Some(Some(stop)) = running.remove(request_id) {
+        let _ = stop.send(());
+    } else {
+        running.insert(request_id.to_owned(), None);
+    }
+}
+
+struct Registration(Option<String>);
+
+impl Drop for Registration {
+    fn drop(&mut self) {
+        if let Some(id) = self.0.take() {
+            running().remove(&id);
+        }
+    }
 }
 
 /// The tool's answer to `request`, trimmed, or why there is none.
@@ -38,6 +82,23 @@ pub(crate) async fn run_prompt_with(
     request: PromptRequest,
     binary: Option<PathBuf>,
 ) -> Result<String, String> {
+    let (stop, stopped) = oneshot::channel();
+    let mut keep = None;
+    let _registration = match &request.request_id {
+        Some(id) => {
+            let mut running = running();
+            if let Some(None) = running.get(id) {
+                running.remove(id);
+                return Err(CANCELLED.into());
+            }
+            running.insert(id.clone(), Some(stop));
+            Registration(Some(id.clone()))
+        }
+        None => {
+            keep = Some(stop);
+            Registration(None)
+        }
+    };
     let name = match request.provider {
         ProviderKind::Claude => "claude",
         ProviderKind::Codex => "codex",
@@ -47,30 +108,39 @@ pub(crate) async fn run_prompt_with(
     let binary = binary.or_else(|| find(name, &search)).ok_or_else(|| {
         format!("`{name}` was not found. Install it and sign in, then try again.")
     })?;
-    let folder = std::env::temp_dir().join(format!(
-        "librelog-prompt-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_nanos())
-    ));
-    std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
-    let answer = folder.join("answer.txt");
+    let folder = tempfile::Builder::new()
+        .prefix("librelog-prompt-")
+        .tempdir()
+        .map_err(|error| error.to_string())?;
+    let answer = folder.path().join("answer.txt");
     let (args, input) = arguments(&request, &answer);
     let mut command = Command::new(&binary);
     command
         .args(args)
-        .current_dir(&folder)
+        .current_dir(folder.path())
         .env("PATH", std::env::join_paths(&search).unwrap_or_default())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    let result = run(command, input, request.timeout_ms.min(MAX_TIMEOUT_MS)).await;
-    let written = std::fs::read_to_string(&answer).ok();
-    let _ = std::fs::remove_dir_all(&folder);
-    let stdout = result?;
-    let text = written.unwrap_or(stdout);
+    let cancelled = async move {
+        if stopped.await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    let stdout = run(
+        command,
+        input,
+        request.timeout_ms.min(MAX_TIMEOUT_MS),
+        cancelled,
+    )
+    .await;
+    drop(keep);
+    let stdout = stdout?;
+    let text = match request.provider {
+        ProviderKind::Codex => std::fs::read_to_string(&answer).unwrap_or(stdout),
+        _ => stdout,
+    };
     let text = text.trim();
     if text.is_empty() {
         return Err(format!("`{name}` gave no answer."));
@@ -85,73 +155,124 @@ fn arguments(request: &PromptRequest, answer: &Path) -> (Vec<OsString>, String) 
         .as_deref()
         .map(str::trim)
         .filter(|model| !model.is_empty());
-    match request.provider {
-        ProviderKind::Codex => {
-            let mut args: Vec<OsString> = [
-                "exec",
-                "--skip-git-repo-check",
-                "--sandbox",
-                "read-only",
-                "--color",
-                "never",
-                "--output-last-message",
-            ]
-            .map(OsString::from)
-            .into();
-            args.push(answer.as_os_str().to_owned());
-            if let Some(model) = model {
-                args.extend(["--model".into(), model.into()]);
-            }
-            args.push("-".into());
-            (
-                args,
-                format!(
-                    "{}\n\nThe user message follows. Reply to it as the instructions above say.\n<user_message>\n{}\n</user_message>",
-                    request.system, request.prompt
-                ),
-            )
-        }
-        _ => {
-            let mut args: Vec<OsString> = [
-                "-p",
-                "--output-format",
-                "text",
-                "--max-turns",
-                "1",
-                "--system-prompt",
-            ]
-            .map(OsString::from)
-            .into();
-            args.push(request.system.clone().into());
-            if let Some(model) = model {
-                args.extend(["--model".into(), model.into()]);
-            }
-            (args, request.prompt.clone())
-        }
+    let codex = matches!(request.provider, ProviderKind::Codex);
+    let mut args: Vec<OsString> = if codex {
+        let mut args: Vec<OsString> = [
+            "exec",
+            "--skip-git-repo-check",
+            "--sandbox",
+            "read-only",
+            "--color",
+            "never",
+            "--output-last-message",
+        ]
+        .map(OsString::from)
+        .into();
+        args.push(answer.as_os_str().to_owned());
+        args
+    } else {
+        [
+            "-p",
+            "--output-format",
+            "text",
+            "--max-turns",
+            "1",
+            "--system-prompt",
+            CLAUDE_SYSTEM_PROMPT,
+        ]
+        .map(OsString::from)
+        .into()
+    };
+    if let Some(model) = model {
+        args.extend(["--model".into(), model.into()]);
     }
+    if codex {
+        args.push("-".into());
+    }
+    (
+        args,
+        format!(
+            "{}\n\nThe user message follows. Reply to it as the instructions above say.\n<user_message>\n{}\n</user_message>",
+            request.system, request.prompt
+        ),
+    )
 }
 
-async fn run(mut command: Command, input: String, timeout_ms: u32) -> Result<String, String> {
+async fn run(
+    mut command: Command,
+    input: String,
+    timeout_ms: u32,
+    cancelled: impl Future<Output = ()>,
+) -> Result<String, String> {
+    // Its own process group, so a stop also reaches what a wrapper such as npm's started.
+    #[cfg(unix)]
+    command.process_group(0);
     let mut child = command.spawn().map_err(|error| error.to_string())?;
     let mut stdin = child.stdin.take().ok_or("No standard input")?;
-    let feed = async move {
-        let _ = stdin.write_all(input.as_bytes()).await;
-        drop(stdin);
+    let mut stdout = child.stdout.take().ok_or("No standard output")?;
+    let mut stderr = child.stderr.take().ok_or("No standard error")?;
+    let finished = async {
+        let feed = async move {
+            let _ = stdin.write_all(input.as_bytes()).await;
+            drop(stdin);
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let ((), status, _, _) = tokio::join!(
+            feed,
+            child.wait(),
+            stdout.read_to_end(&mut out),
+            stderr.read_to_end(&mut err)
+        );
+        status.map(|status| (status, out, err))
     };
-    let wait = async {
-        feed.await;
-        child.wait_with_output().await
+    let outcome = tokio::select! {
+        result = tokio::time::timeout(Duration::from_millis(timeout_ms.into()), finished) => {
+            result.map_err(|_| "The command didn't answer in time.".to_owned())
+        }
+        () = cancelled => Err(CANCELLED.to_owned()),
     };
-    let output = tokio::time::timeout(Duration::from_millis(timeout_ms.into()), wait)
-        .await
-        .map_err(|_| "The command didn't answer in time.".to_owned())?
-        .map_err(|error| error.to_string())?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
+    let (status, stdout, stderr) = match outcome {
+        Ok(Ok(output)) => output,
+        Ok(Err(error)) => {
+            stop_tree(&mut child).await;
+            return Err(error.to_string());
+        }
+        Err(why) => {
+            stop_tree(&mut child).await;
+            return Err(why);
+        }
+    };
+    if !status.success() {
+        let stderr = String::from_utf8_lossy(&stderr);
         let last = stderr.lines().rev().find(|line| !line.trim().is_empty());
         return Err(last.unwrap_or("The command failed.").trim().to_owned());
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(String::from_utf8_lossy(&stdout).into_owned())
+}
+
+/// Stops `child` and every process it started.
+async fn stop_tree(child: &mut Child) {
+    if let Some(pid) = child.id() {
+        #[cfg(unix)]
+        if let Ok(group) = libc::pid_t::try_from(pid) {
+            // SAFETY: signals the group `run` made for the child, which isn't reaped yet, so its
+            // id can't have been reused.
+            unsafe { libc::kill(-group, libc::SIGKILL) };
+        }
+        #[cfg(windows)]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let _ = Command::new("taskkill")
+                .args(["/T", "/F", "/PID", &pid.to_string()])
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .await;
+        }
+    }
+    let _ = child.kill().await;
 }
 
 /// Where command-line tools are looked for: the app's own `PATH`, then the folders installers
@@ -215,6 +336,7 @@ mod tests {
             system: "Clean it up.".into(),
             prompt: "um hello there".into(),
             timeout_ms: 5_000,
+            request_id: None,
         }
     }
 
@@ -224,9 +346,47 @@ mod tests {
         let answer = run_prompt_with(request(ProviderKind::Claude), Some(binary))
             .await
             .unwrap();
+        // The instructions, which can hold copied or on-screen text, stay off the command line.
         assert_eq!(
             answer,
-            "-p|--output-format|text|--max-turns|1|--system-prompt|Clean it up.|--model|haiku|um hello there"
+            format!(
+                "-p|--output-format|text|--max-turns|1|--system-prompt|{CLAUDE_SYSTEM_PROMPT}|--model|haiku|Clean it up.\n\nThe user message follows. Reply to it as the instructions above say.\n<user_message>\num hello there\n</user_message>"
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn cancelling_stops_the_tool_and_what_it_started() {
+        let pids = tempfile::tempdir().unwrap();
+        let pid = pids.path().join("pid");
+        let (_folder, binary) = fake(&format!("sleep 30 & echo $! > '{}'; wait", pid.display()));
+        let slow = PromptRequest {
+            timeout_ms: 30_000,
+            request_id: Some("slow".into()),
+            ..request(ProviderKind::Claude)
+        };
+        let answer = tokio::spawn(run_prompt_with(slow, Some(binary)));
+        let started = std::time::Instant::now();
+        let grandchild = loop {
+            if let Some(read) = std::fs::read_to_string(&pid)
+                .ok()
+                .filter(|read| read.ends_with('\n'))
+            {
+                break read.trim().to_owned();
+            }
+            assert!(started.elapsed() < Duration::from_secs(10));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        cancel_prompt("slow");
+        assert_eq!(answer.await.unwrap(), Err(CANCELLED.into()));
+        let state = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &grandchild])
+            .output()
+            .unwrap();
+        let state = String::from_utf8_lossy(&state.stdout);
+        assert!(
+            state.trim().is_empty() || state.trim().starts_with('Z'),
+            "the tool's own child is still running: {state}"
         );
     }
 

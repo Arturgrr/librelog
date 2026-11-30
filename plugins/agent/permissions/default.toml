@@ -5,4 +5,5 @@ permissions = [
   "allow-install-cli",
   "allow-uninstall-cli",
   "allow-run-prompt",
+  "allow-cancel-prompt",
 ]

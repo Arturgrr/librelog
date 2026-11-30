@@ -79,6 +79,7 @@ dependencies = [
  "claude",
  "codex 0.1.0",
  "dirs 6.0.0",
+ "libc",
  "opencode",
  "serde",
  "serde_json",

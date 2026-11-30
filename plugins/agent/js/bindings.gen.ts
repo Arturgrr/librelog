@@ -41,6 +41,17 @@ async runPrompt(payload: PromptRequest) : Promise<Result<string, string>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Stops the prompt `run_prompt` started with `request_id`, and whatever its tool started.
+ */
+async cancelPrompt(requestId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|cancel_prompt", { requestId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -61,7 +72,11 @@ export type PromptRequest = { provider: ProviderKind;
 /**
  * The tool's own model name ("haiku"); `None` for the tool's default.
  */
-model: string | null; system: string; prompt: string; timeoutMs: number }
+model: string | null; system: string; prompt: string; timeoutMs: number; 
+/**
+ * Names the prompt for `cancel_prompt`.
+ */
+requestId?: string | null }
 export type ProviderAuthStatus = "authenticated" | "unauthenticated" | "unknown"
 export type ProviderHealth = { provider: ProviderKind; binaryPath: string; installed: boolean; integrationInstalled: boolean; version: string | null; status: ProviderHealthStatus; authStatus: ProviderAuthStatus; message: string | null }
 export type ProviderHealthStatus = "ready" | "warning" | "error"

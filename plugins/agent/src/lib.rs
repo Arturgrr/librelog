@@ -18,6 +18,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::install_cli::<Wry>,
             commands::uninstall_cli::<Wry>,
             commands::run_prompt,
+            commands::cancel_prompt,
         ])
         .typ::<anlg_agent_core::ProviderKind>()
         .typ::<anlg_agent_core::ProviderHealthStatus>()

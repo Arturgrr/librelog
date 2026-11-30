@@ -33,3 +33,11 @@ pub fn uninstall_cli<R: tauri::Runtime>(
 pub async fn run_prompt(payload: anlg_agent_core::PromptRequest) -> Result<String, String> {
     anlg_agent_core::run_prompt(payload).await
 }
+
+/// Stops the prompt `run_prompt` started with `request_id`, and whatever its tool started.
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_prompt(request_id: String) -> Result<(), String> {
+    anlg_agent_core::cancel_prompt(&request_id);
+    Ok(())
+}
