@@ -15,10 +15,12 @@
 pub mod field;
 #[cfg(target_os = "linux")]
 mod linux;
+mod output;
 #[cfg(target_os = "linux")]
 pub use linux::{
     copy_file, focused_field, set_data_dir, x11_activate, x11_active_window, x11_session,
 };
+pub use output::{InsertMethod, InsertionOptions, set as set_options};
 #[cfg(any(test, target_os = "windows"))]
 mod terminal;
 #[cfg(target_os = "windows")]
@@ -329,6 +331,9 @@ trait Focus {
     /// Presses Return where `target`'s insertion went, only while that field (or, where fields
     /// can't be told apart, that app) still has focus and is not a password field.
     fn press_return(&self, target: String) -> impl Future<Output = Result<(), String>> + Send;
+    /// Presses Shift+Return as [`Focus::press_return`] presses Return: a line break in a chat.
+    fn press_shift_return(&self, target: String)
+    -> impl Future<Output = Result<(), String>> + Send;
     /// Brings the app a dictation started in back to the front when another one took it.
     fn return_to(&self, start: &ReturnTarget) -> impl Future<Output = ()> + Send {
         async move {
@@ -381,7 +386,8 @@ async fn prepared_insert_in(
         Some(send) => send.allows(focus.app().await.as_ref(), crate::target_app::own_id()),
         None => false,
     };
-    focus.insert(target.clone(), text.clone()).await?;
+    let shift_enter = output::shift_enter_in(focus, &text).await;
+    let target = output::insert_text(focus, target, &text, shift_enter).await?;
     let read = tokio::time::timeout(PASTE_READ_TIMEOUT, focus.paste_read())
         .await
         .unwrap_or(false);
@@ -443,6 +449,12 @@ impl Focus for Native {
             .await
             .map_err(|error| error.to_string())?
     }
+
+    async fn press_shift_return(&self, _target: String) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(anlg_dictation_ui_macos::press_shift_return)
+            .await
+            .map_err(|error| error.to_string())?
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -470,6 +482,13 @@ impl Focus for Native {
     fn press_return(&self, target: String) -> impl Future<Output = Result<(), String>> + Send {
         linux::press_return(target)
     }
+
+    fn press_shift_return(
+        &self,
+        target: String,
+    ) -> impl Future<Output = Result<(), String>> + Send {
+        linux::press_shift_return(target)
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -496,6 +515,13 @@ impl Focus for Native {
 
     fn press_return(&self, target: String) -> impl Future<Output = Result<(), String>> + Send {
         windows::press_return(target)
+    }
+
+    fn press_shift_return(
+        &self,
+        target: String,
+    ) -> impl Future<Output = Result<(), String>> + Send {
+        windows::press_shift_return(target)
     }
 }
 
@@ -573,6 +599,14 @@ mod tests {
                 return Err("focus moved".into());
             }
             self.log.lock().unwrap().push("⏎".into());
+            Ok(())
+        }
+
+        async fn press_shift_return(&self, target: String) -> Result<(), String> {
+            if target != self.token.lock().unwrap().to_string() {
+                return Err("focus moved".into());
+            }
+            self.log.lock().unwrap().push("⇧⏎".into());
             Ok(())
         }
 
@@ -694,6 +728,43 @@ mod tests {
         let (inserted, ()) = tokio::join!(dictation, cancel);
         assert_eq!(inserted.unwrap(), "Ship it.");
         assert_eq!(*focus.log.lock().unwrap(), ["Ship it."]);
+    }
+
+    /// A line break that reached a chat as Return sent the message halfway through.
+    #[tokio::test(start_paused = true)]
+    async fn line_breaks_are_shift_return_in_the_listed_apps_while_the_field_keeps_focus() {
+        set_options(InsertionOptions {
+            shift_enter: Some(vec!["Slack".into()]),
+            ..InsertionOptions::default()
+        });
+        let insert = |focus: Fake| async move {
+            let lane = Mutex::new(());
+            let text = std::future::ready(Ok("Hi.\n\nShip it.".to_owned()));
+            let result = prepared_insert_in(&lane, &focus, Turn::default(), text).await;
+            (result.is_ok(), focus.log.lock().unwrap().clone())
+        };
+        let slack = || Fake {
+            app: Some("Slack"),
+            ..Fake::default()
+        };
+        assert_eq!(
+            insert(slack()).await,
+            (
+                true,
+                vec!["Hi.".into(), "⇧⏎".into(), "⇧⏎".into(), "Ship it.".into()]
+            )
+        );
+        let notes = Fake {
+            app: Some("Notes"),
+            ..Fake::default()
+        };
+        assert_eq!(insert(notes).await, (true, vec!["Hi.\n\nShip it.".into()]));
+        let moved = Fake {
+            moves: true,
+            ..slack()
+        };
+        assert_eq!(insert(moved).await, (false, vec!["Hi.".into()]));
+        set_options(InsertionOptions::default());
     }
 
     #[test]

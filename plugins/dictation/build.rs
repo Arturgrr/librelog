@@ -13,6 +13,7 @@ const COMMANDS: &[&str] = &[
     "start_input_level",
     "stop_input_level",
     "check_insertion",
+    "set_dictation_insertion",
     "insert_text",
     "insert_dictation",
     "dictation_return_target",

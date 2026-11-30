@@ -44,12 +44,14 @@ const XK_CONTROL_L: i32 = 0xffe3;
 const XK_SHIFT_L: i32 = 0xffe1;
 const XK_V: i32 = 0x76;
 const XK_RETURN: i32 = 0xff0d;
+const XK_INSERT: i32 = 0xff63;
 /// Linux input event codes, for a keyboard layout where the keysyms find no
 /// key (Russian, Greek): the keys where V and Return are on a US layout.
 const KEY_LEFTCTRL: i32 = 29;
 const KEY_LEFTSHIFT: i32 = 42;
 const KEY_V: i32 = 47;
 const KEY_ENTER: i32 = 28;
+const KEY_INSERT: i32 = 110;
 
 static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 static STATE: std::sync::Mutex<State> = std::sync::Mutex::new(State {
@@ -174,6 +176,34 @@ pub async fn send(chord: Chord) -> Result<(), String> {
         let (open, _) = session(INSERTION_WAIT).await?;
         result = press(open.as_ref(), chord).await;
     }
+    used();
+    result
+}
+
+/// Types `keysyms` one key at a time, opening (or restoring) the session first; the desktop
+/// finds each one's key, and the Shift it needs, in the active layout.
+pub async fn type_keysyms(keysyms: &[i32]) -> Result<(), String> {
+    let (open, prompted) = session(INSERTION_WAIT).await?;
+    if prompted {
+        tokio::time::sleep(DIALOG_FOCUS_SETTLE).await;
+    }
+    let mut result = Ok(());
+    for &keysym in keysyms {
+        let key = Key::Sym(keysym);
+        result = press_keys(
+            open.as_ref(),
+            vec![(key, KeyState::Pressed), (key, KeyState::Released)],
+        )
+        .await;
+        if result.is_err() {
+            break;
+        }
+    }
+    used();
+    result
+}
+
+fn used() {
     let mut state = state();
     state.uses += 1;
     let idle = state
@@ -183,7 +213,6 @@ pub async fn send(chord: Chord) -> Result<(), String> {
     if let Some(idle) = idle {
         close_when_idle(state.uses, idle);
     }
-    result
 }
 
 /// How long a session stays open after its last paste, while the desktop's
@@ -405,24 +434,29 @@ pub fn approved() -> bool {
 }
 
 fn chord_keys(chord: Chord, by_keycode: bool) -> Vec<(Key, KeyState)> {
-    let [control, shift, v, enter] = if by_keycode {
-        [KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_V, KEY_ENTER].map(Key::Code)
+    let [control, shift, v, enter, insert] = if by_keycode {
+        [KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_V, KEY_ENTER, KEY_INSERT].map(Key::Code)
     } else {
-        [XK_CONTROL_L, XK_SHIFT_L, XK_V, XK_RETURN].map(Key::Sym)
+        [XK_CONTROL_L, XK_SHIFT_L, XK_V, XK_RETURN, XK_INSERT].map(Key::Sym)
     };
-    if chord == Chord::Return {
-        return vec![(enter, KeyState::Pressed), (enter, KeyState::Released)];
-    }
-    let with_shift = chord == Chord::TerminalPaste;
-    let mut keys = vec![(control, KeyState::Pressed)];
-    if with_shift {
-        keys.push((shift, KeyState::Pressed));
-    }
-    keys.extend([(v, KeyState::Pressed), (v, KeyState::Released)]);
-    if with_shift {
-        keys.push((shift, KeyState::Released));
-    }
-    keys.push((control, KeyState::Released));
+    let (modifiers, key) = match chord {
+        Chord::Return => (vec![], enter),
+        Chord::ShiftReturn => (vec![shift], enter),
+        Chord::Paste => (vec![control], v),
+        Chord::TerminalPaste => (vec![control, shift], v),
+        Chord::ShiftInsert => (vec![shift], insert),
+    };
+    let mut keys: Vec<_> = modifiers
+        .iter()
+        .map(|modifier| (*modifier, KeyState::Pressed))
+        .collect();
+    keys.extend([(key, KeyState::Pressed), (key, KeyState::Released)]);
+    keys.extend(
+        modifiers
+            .iter()
+            .rev()
+            .map(|modifier| (*modifier, KeyState::Released)),
+    );
     keys
 }
 

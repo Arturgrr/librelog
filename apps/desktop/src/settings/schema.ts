@@ -520,6 +520,40 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "send_after_paste_apps"],
     default: "[]" as string,
   },
+  // The native `InsertMethod`: "auto" | "controlV" | "controlShiftV" |
+  // "shiftInsert" | "type" | "keys".
+  dictation_insert_method: {
+    type: "string",
+    path: ["dictation", "insert_method"],
+    default: "auto" as string,
+  },
+  // "off" | "all" | "apps": a line break is pressed as Shift+Enter, in every
+  // app or only in `dictation_shift_enter_apps`.
+  dictation_shift_enter: {
+    type: "string",
+    path: ["dictation", "shift_enter"],
+    default: "off" as string,
+  },
+  // JSON string[] of app names or bundle ids.
+  dictation_shift_enter_apps: {
+    type: "string",
+    path: ["dictation", "shift_enter_apps"],
+    default: "[]" as string,
+  },
+  // Types into terminals in short blocks instead of pasting, so coding agents
+  // show the text instead of a "[Pasted text]" placeholder.
+  dictation_type_in_terminals: {
+    type: "boolean",
+    path: ["dictation", "type_in_terminals"],
+    default: false as boolean,
+  },
+  // JSON string[] of app names or bundle ids whose dictations are never saved
+  // to the history.
+  dictation_history_excluded_apps: {
+    type: "string",
+    path: ["dictation", "history_excluded_apps"],
+    default: "[]" as string,
+  },
   // Learns which Dictionary terms are used and suggests new ones from
   // corrections.
   dictation_learning: {

@@ -166,6 +166,13 @@ async checkInsertion() : Promise<Result<null, string>> {
 }
 },
 /**
+ * How every insertion from now on puts its text in: the method, the apps where a line break is
+ * Shift+Enter, and typing into terminals.
+ */
+async setDictationInsertion(options: InsertionOptions) : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|set_dictation_insertion", { options });
+},
+/**
  * Inserts `text` where the focus is when its turn comes: insertions run one
  * at a time, in the order they were asked for.
  */
@@ -718,6 +725,35 @@ export type HudPosition =
  */
 "notch"
 /**
+ * How text reaches the focused app.
+ */
+export type InsertMethod = 
+/**
+ * Each app the way it takes text best.
+ */
+"auto" | 
+/**
+ * The clipboard and Control+V (Command+V on macOS) in every app.
+ */
+"controlV" | 
+/**
+ * The clipboard and Control+Shift+V (Windows and Linux).
+ */
+"controlShiftV" | 
+/**
+ * The clipboard and Shift+Insert (Windows and Linux).
+ */
+"shiftInsert" | 
+/**
+ * Typed as characters, leaving the clipboard alone.
+ */
+"type" | 
+/**
+ * Typed as the keys of the keyboard layout, for remote desktops and virtual machines that
+ * pass on keys but not typed characters.
+ */
+"keys"
+/**
  * How a dictation's text goes into the focused field.
  */
 export type InsertMode = 
@@ -730,6 +766,17 @@ export type InsertMode =
  * did then.
  */
 { type: "replaceSelection"; fingerprint: string }
+export type InsertionOptions = { method: InsertMethod; 
+/**
+ * Apps (names, bundle ids or executables) where a line break is pressed as Shift+Enter, so
+ * a chat doesn't send part of the message; empty in every app, `None` in none.
+ */
+shiftEnter: string[] | null; 
+/**
+ * Types into terminals in short blocks instead of pasting, so a coding agent shows the text
+ * rather than a "[Pasted text]" placeholder. Only with [`InsertMethod::Auto`].
+ */
+typeInTerminals: boolean }
 /**
  * One keyboard layout the user can switch to.
  */

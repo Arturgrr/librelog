@@ -11,6 +11,7 @@ import { DesktopShortcutsNote } from "./desktop-shortcuts";
 import { DictationAiSettings } from "./dictation-ai";
 import { DictationAudioSettings } from "./dictation-audio";
 import { DictationIndicatorSetting } from "./dictation-indicator";
+import { DictationInsertionSettings } from "./dictation-insertion";
 import {
   DictationKeepMicrophoneOpen,
   DictationMicrophoneSettings,
@@ -157,6 +158,7 @@ export function SettingsDictation() {
         <DictationIndicatorSetting />
         <DictationAudioSettings />
         <DictationOutputSettings />
+        <DictationInsertionSettings />
         <DictationOutputExtrasSettings />
         <DictationPasteLastSettings />
         <DictationTypedTextSettings />

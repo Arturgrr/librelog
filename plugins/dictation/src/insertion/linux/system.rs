@@ -121,11 +121,11 @@ pub struct Keys(pub Vec<KeyPath>);
 const SHORTCUT_RELEASE_WAIT: Duration = Duration::from_secs(2);
 const SHORTCUT_RELEASE_SETTLE: Duration = Duration::from_millis(100);
 
-impl Keyboard for Keys {
-    fn send(&mut self, chord: Chord) -> Result<(), String> {
-        // The portal and wtype press their keys on top of whatever is held:
-        // Control+V with the shortcut's Alt still down is another chord.
-        // XTest waits for the modifiers itself.
+impl Keys {
+    /// The portal and wtype press their keys on top of whatever is held:
+    /// Control+V with the shortcut's Alt still down is another chord.
+    /// XTest waits for the modifiers itself.
+    fn wait_for_shortcut_release(&self) {
         if self
             .0
             .iter()
@@ -137,6 +137,47 @@ impl Keyboard for Keys {
             }
             std::thread::sleep(SHORTCUT_RELEASE_SETTLE);
         }
+    }
+
+    /// Types `text` as keys through the first path that takes it; a line break is Return.
+    pub fn type_text(&mut self, text: &str) -> Result<(), String> {
+        self.wait_for_shortcut_release();
+        let mut errors = Vec::new();
+        for path in &self.0 {
+            let typed = match path {
+                KeyPath::Portal => {
+                    let keysyms: Vec<i32> = text.chars().map(|ch| keysym(ch) as i32).collect();
+                    tauri::async_runtime::block_on(super::remote::type_keysyms(&keysyms))
+                }
+                KeyPath::Wtype => wtype_text(text),
+                KeyPath::XTest => xtest_type(text),
+            };
+            match typed {
+                Ok(()) => return Ok(()),
+                Err(error) => errors.push(format!("{path:?}: {error}")),
+            }
+        }
+        Err(if errors.is_empty() {
+            "no way to send keys in this session".into()
+        } else {
+            errors.join("; ")
+        })
+    }
+}
+
+/// The X keysym that types `ch`: Latin-1 as itself, the rest as Unicode keysyms.
+fn keysym(ch: char) -> u32 {
+    match ch {
+        '\n' | '\r' => XK_RETURN,
+        '\t' => 0xff09,
+        ' '..='~' | '\u{a0}'..='\u{ff}' => ch as u32,
+        _ => 0x0100_0000 | ch as u32,
+    }
+}
+
+impl Keyboard for Keys {
+    fn send(&mut self, chord: Chord) -> Result<(), String> {
+        self.wait_for_shortcut_release();
         let mut errors = Vec::new();
         for path in &self.0 {
             let sent = match path {
@@ -164,14 +205,35 @@ fn find_program(name: &str) -> Option<PathBuf> {
 }
 
 fn wtype(chord: Chord) -> Result<(), String> {
-    let program = find_program("wtype").ok_or("wtype is not installed")?;
     let args = match chord {
         Chord::Return => vec!["-k", "Return"],
+        Chord::ShiftReturn => vec!["-M", "shift", "-k", "Return", "-m", "shift"],
         Chord::Paste => vec!["-M", "ctrl", "-k", "v", "-m", "ctrl"],
         Chord::TerminalPaste => vec![
             "-M", "ctrl", "-M", "shift", "-k", "v", "-m", "shift", "-m", "ctrl",
         ],
+        Chord::ShiftInsert => vec!["-M", "shift", "-k", "Insert", "-m", "shift"],
     };
+    run_wtype(&args)
+}
+
+/// Types each line as text and each line break as Return.
+fn wtype_text(text: &str) -> Result<(), String> {
+    let mut args = Vec::new();
+    for (index, line) in text.split('\n').enumerate() {
+        if index > 0 {
+            args.extend(["-k", "Return"]);
+        }
+        let line = line.trim_end_matches('\r');
+        if !line.is_empty() {
+            args.extend(["--", line]);
+        }
+    }
+    run_wtype(&args)
+}
+
+fn run_wtype(args: &[&str]) -> Result<(), String> {
+    let program = find_program("wtype").ok_or("wtype is not installed")?;
     let mut child = std::process::Command::new(program)
         .args(args)
         .stdin(std::process::Stdio::null())
@@ -199,6 +261,7 @@ const XK_CONTROL_L: u32 = 0xffe3;
 const XK_SHIFT_L: u32 = 0xffe1;
 const XK_V: u32 = 0x76;
 const XK_RETURN: u32 = 0xff0d;
+const XK_INSERT: u32 = 0xff63;
 const KEY_PRESS: u8 = 2;
 const KEY_RELEASE: u8 = 3;
 /// How long a paste waits for the shortcut's modifiers to come up.
@@ -214,9 +277,18 @@ fn xtest(chord: Chord) -> Result<(), String> {
     wait_for_modifiers(&connection)?;
     let keys = match chord {
         Chord::Return => vec![keycode(XK_RETURN)?],
+        Chord::ShiftReturn => vec![shift, keycode(XK_RETURN)?],
         Chord::Paste => vec![control, v],
         Chord::TerminalPaste => vec![control, shift, v],
+        Chord::ShiftInsert => vec![shift, keycode(XK_INSERT)?],
     };
+    let result = xtest_press(&connection, root, &keys);
+    connection.sync().map_err(|e| e.to_string())?;
+    result
+}
+
+/// Presses `keys` together, then releases them in reverse order.
+fn xtest_press(connection: &impl Connection, root: u32, keys: &[u8]) -> Result<(), String> {
     let fake = |kind, code| {
         connection
             .xtest_fake_input(kind, code, x11rb::CURRENT_TIME, root, 0, 0, 0)
@@ -224,7 +296,7 @@ fn xtest(chord: Chord) -> Result<(), String> {
             .map_err(|e| e.to_string())
     };
     let mut result = Ok(());
-    for &code in &keys {
+    for &code in keys {
         result = fake(KEY_PRESS, code);
         if result.is_err() {
             break;
@@ -234,8 +306,49 @@ fn xtest(chord: Chord) -> Result<(), String> {
         let released = fake(KEY_RELEASE, code);
         result = result.and(released);
     }
-    connection.sync().map_err(|e| e.to_string())?;
     result
+}
+
+/// Types `text` key by key on the active layout, with Shift where a character needs it. Fails
+/// before typing anything when the layout has no key for one of its characters.
+fn xtest_type(text: &str) -> Result<(), String> {
+    let (connection, screen) = x11rb::connect(None).map_err(|e| e.to_string())?;
+    let root = connection.setup().roots[screen].root;
+    let setup = connection.setup();
+    let (min, max) = (setup.min_keycode, setup.max_keycode);
+    let mapping = connection
+        .get_keyboard_mapping(min, max - min + 1)
+        .map_err(|e| e.to_string())?
+        .reply()
+        .map_err(|e| e.to_string())?;
+    let per = mapping.keysyms_per_keycode.max(1) as usize;
+    let shift = keycode(&connection, XK_SHIFT_L)?;
+    let keys = text
+        .chars()
+        .map(|ch| {
+            let sym = keysym(ch);
+            mapping
+                .keysyms
+                .chunks(per)
+                .enumerate()
+                .find_map(|(index, syms)| {
+                    let code = min + index as u8;
+                    if syms.first() == Some(&sym) {
+                        Some(vec![code])
+                    } else if syms.get(1) == Some(&sym) {
+                        Some(vec![shift, code])
+                    } else {
+                        None
+                    }
+                })
+                .ok_or_else(|| format!("no key types {ch:?} on this keyboard layout"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    wait_for_modifiers(&connection)?;
+    for chord in keys {
+        xtest_press(&connection, root, &chord)?;
+    }
+    connection.sync().map_err(|e| e.to_string())
 }
 
 fn keycode(connection: &impl Connection, keysym: u32) -> Result<u8, String> {

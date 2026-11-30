@@ -107,7 +107,28 @@ async function loadSettings() {
       resolveConfigValue("dictation_history_retention", stored),
     ),
     keepAudio: resolveConfigValue("dictation_history_keep_audio", stored),
+    excludedApps: resolveConfigValue("dictation_history_excluded_apps", stored),
   };
+}
+
+/** An app's name or id as the dictation plugin compares them. */
+function appKey(name: string) {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/\.(app|exe|desktop)$/u, "");
+}
+
+/** Whether `app` is listed in `excluded` by its name or bundle id (executable elsewhere). */
+function isExcludedApp(
+  app: { name: string; id: string | null } | null,
+  excluded: string[],
+) {
+  if (!app) return false;
+  const names = [app.name, app.id ?? ""].map(appKey);
+  return excluded
+    .map(appKey)
+    .some((listed) => listed !== "" && names.includes(listed));
 }
 
 function unwrap<T>(
@@ -128,9 +149,10 @@ export function isFailedDictation(entry: DictationEntry) {
 }
 
 /**
- * Saves a dictation, unless history is off. One without text failed to
- * transcribe, or was `cancelled` and kept: it is saved only with its audio,
- * for a day, to transcribe it later. With
+ * Saves a dictation, unless history is off or its app is one whose
+ * dictations are never saved. One without text failed to transcribe, or was
+ * `cancelled` and kept: it is saved only with its audio, for a day, to
+ * transcribe it later. With
  * keep-audio on, or for a failed dictation, the recorder's temporary WAV
  * moves into the history; then `audioKept` is true and the caller must not
  * discard it. Rejects only when nothing was saved and the temporary WAV is
@@ -155,8 +177,10 @@ export function recordDictation(entry: {
     const failed =
       entry.cancelled || (!entry.rawText.trim() && !entry.finalText.trim());
     if (failed && !entry.audioPath) return { audioKept: false };
-    const { retention, keepAudio } = await loadSettings();
+    const { retention, keepAudio, excludedApps } = await loadSettings();
     if (retention === "off") return { audioKept: false };
+    if (isExcludedApp(entry.targetApp, excludedApps))
+      return { audioKept: false };
 
     await executeTransaction([
       {

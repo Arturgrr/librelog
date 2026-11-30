@@ -51,6 +51,7 @@ import {
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { displayModelLabel } from "~/settings/ai/stt/shared";
+import { AppList } from "~/settings/dictation-insertion";
 import {
   CORE_TRANSCRIPTION_LANGUAGE_CODES,
   getBaseLanguageDisplayName,
@@ -133,9 +134,33 @@ export function SettingsDictationHistory() {
           onChange={setKeepCancelled}
           disabled={retention === "off"}
         />
+        <ExcludedApps />
         <DictationStatsStrip />
         <History retention={retention} />
       </div>
+    </div>
+  );
+}
+
+function ExcludedApps() {
+  const { t } = useLingui();
+  return (
+    <div
+      className="flex flex-col gap-2"
+      data-setting-id="history-excluded-apps"
+    >
+      <AppList
+        settingKey="dictation_history_excluded_apps"
+        label={<Trans>Never save dictations from</Trans>}
+        placeholder={t`One app per line, like 1Password or Bitwarden`}
+      />
+      <p className="text-muted-foreground text-xs">
+        <Trans>
+          Dictations into these apps, such as your password manager, are
+          inserted as usual but never saved to your history, with or without
+          their audio.
+        </Trans>
+      </p>
     </div>
   );
 }

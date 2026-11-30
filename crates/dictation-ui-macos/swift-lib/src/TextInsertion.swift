@@ -18,6 +18,50 @@ private enum Message {
     "Could not preserve the clipboard. Copy your last dictation from Settings > Dictation."
   static let prepare = "Could not prepare dictation for insertion."
   static let focusChanged = "The focused field changed after the dictation was inserted."
+  static let typingFocusChanged =
+    "The focused app changed. Copy your last dictation from Settings > Dictation."
+  static let partlyTyped =
+    "Only part of the dictation was typed because the focused app changed. Check the field, or copy your last dictation from Settings > Dictation."
+}
+
+/// How Settings > Dictation asked text to go in.
+struct InsertionOptions: Decodable {
+  let method: String
+  let typeInTerminals: Bool
+}
+
+/// A dictation typed a block at a time off the main thread, while the app it started in keeps focus.
+final class PendingTyping {
+  /// Well under what coding agents fold into a "[Pasted text]" placeholder when it arrives at once.
+  static let blockSize = 32
+  static let blockPause: TimeInterval = 0.025
+
+  let pid: pid_t
+  let text: String
+  /// The layout's keys per character, or nil to type the characters themselves.
+  let keys: [Character: KeyboardInput.Key]?
+
+  init(pid: pid_t, text: String, keys: [Character: KeyboardInput.Key]?) {
+    self.pid = pid
+    self.text = text
+    self.keys = keys
+  }
+
+  /// Types every block; "" once all are in, or why typing stopped.
+  func run() -> String {
+    let characters = Array(text)
+    var start = 0
+    while start < characters.count {
+      if start > 0 { Thread.sleep(forTimeInterval: Self.blockPause) }
+      let block = String(characters[start..<min(start + Self.blockSize, characters.count)])
+      let focused = onMain { Focus.current().map { $0.pid == pid && !$0.isSecure } ?? false }
+      guard focused else { return start == 0 ? Message.typingFocusChanged : Message.partlyTyped }
+      let typed = keys.map { KeyboardInput.type(block, keys: $0) } ?? KeyboardInput.type(block)
+      guard typed else { return start == 0 ? Message.failed : Message.partlyTyped }
+      start += Self.blockSize
+    }
+    return ""
+  }
 }
 
 final class DictationPasteProvider: NSObject, NSPasteboardItemDataProvider {
@@ -133,6 +177,7 @@ private struct Focus {
   let pid: pid_t
   let route: InsertionRoute?
   let element: AXUIElement?
+  var isTerminal = false
 
   static func current() -> Focus? {
     guard let pid = focusedPID() else { return nil }
@@ -141,7 +186,7 @@ private struct Focus {
       bundleID: running?.bundleIdentifier, bundleURL: running?.bundleURL,
       isCurrentProcess: pid == getpid())
     if let route = InsertionRoute.forApp(app) {
-      return Focus(pid: pid, route: route, element: nil)
+      return Focus(pid: pid, route: route, element: nil, isTerminal: app.isTerminal)
     }
     let application = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(application, 1)
@@ -181,6 +226,9 @@ private final class DictationTarget {
   var pendingPaste: DictationPasteProvider?
   /// Where the last insertion went whole, until Return is pressed there.
   var lastInsertion: (pid: pid_t, element: AXUIElement?)?
+  var options: InsertionOptions?
+  /// What the last insertion leaves to type off the main thread.
+  var pendingTyping: PendingTyping?
 
   /// Text goes wherever focus is when the transcript is ready, so starting only checks what can
   /// already rule dictation out.
@@ -197,8 +245,14 @@ private final class DictationTarget {
     return pendingPaste
   }
 
+  func takePendingTyping() -> PendingTyping? {
+    defer { pendingTyping = nil }
+    return pendingTyping
+  }
+
   func insert(token: String, text: String) -> String {
     pendingPaste = nil
+    pendingTyping = nil
     lastInsertion = nil
     guard !token.isEmpty, token == self.token else { return Message.failed }
     self.token = ""
@@ -207,8 +261,14 @@ private final class DictationTarget {
     guard let focus = Focus.current() else { return Message.failed }
     if focus.isSecure { return Message.secureAtInsert }
 
+    var route = focus.resolvedRoute()
+    if let options {
+      route = route.chosen(
+        method: options.method, typeInTerminals: options.typeInTerminals,
+        isTerminal: focus.isTerminal, text: text)
+    }
     let result: String
-    switch focus.resolvedRoute() {
+    switch route {
     case .accessibility:
       if let element = focus.element, insertWithAccessibility(element, text: text) {
         result = ""
@@ -219,6 +279,12 @@ private final class DictationTarget {
       result = paste(text)
     case .type:
       result = KeyboardInput.type(text) ? "" : Message.failed
+    case .typeInBlocks(let keys):
+      let layout = keys ? KeyboardLayout.current() ?? KeyboardLayout.asciiCapable() : nil
+      pendingTyping = PendingTyping(
+        pid: focus.pid, text: text,
+        keys: keys ? KeyboardInput.keyMap(for: Set(text), layout: layout) : nil)
+      result = ""
     }
     if result.isEmpty { lastInsertion = (pid: focus.pid, element: focus.element) }
     return result
@@ -228,6 +294,19 @@ private final class DictationTarget {
   /// where Accessibility tells fields apart, still has focus outside secure input.
   func pressReturn() -> String {
     defer { lastInsertion = nil }
+    return pressReturn(shift: false)
+  }
+
+  /// Shift-Return between the lines of one dictation: the next line goes to the same field, so
+  /// the last insertion stays. Before any line is in, it goes where focus is.
+  func pressShiftReturn() -> String {
+    if lastInsertion == nil, let focus = Focus.current() {
+      lastInsertion = (pid: focus.pid, element: focus.element)
+    }
+    return pressReturn(shift: true)
+  }
+
+  private func pressReturn(shift: Bool) -> String {
     guard let last = lastInsertion, AXIsProcessTrusted(), let focus = Focus.current(),
       focus.pid == last.pid, !focus.isSecure
     else { return Message.focusChanged }
@@ -235,6 +314,7 @@ private final class DictationTarget {
       guard let now = focus.element, CFEqual(element, now) else { return Message.focusChanged }
     }
     guard let keystroke = KeyboardInput.returnKeystroke() else { return Message.failed }
+    if shift { keystroke.forEach { $0.flags = .maskShift } }
     KeyboardInput.post(keystroke)
     return ""
   }
@@ -510,7 +590,24 @@ public func insertDictationText(target: SRString, text: SRString) -> SRString {
   let text = text.toString()
   // Rust calls this off the main thread, so waiting here doesn't stall the indicator.
   guard KeyboardInput.waitForModifierRelease() else { return SRString(Message.shortcutHeld) }
-  return SRString(onMain { DictationTarget.shared.insert(token: token, text: text) })
+  let result = onMain { DictationTarget.shared.insert(token: token, text: text) }
+  guard result.isEmpty, let typing = onMain({ DictationTarget.shared.takePendingTyping() }) else {
+    return SRString(result)
+  }
+  return SRString(typing.run())
+}
+
+@_cdecl("_press_dictation_shift_return")
+public func pressDictationShiftReturn() -> SRString {
+  guard KeyboardInput.waitForModifierRelease() else { return SRString(Message.shortcutHeld) }
+  return SRString(onMain { DictationTarget.shared.pressShiftReturn() })
+}
+
+@_cdecl("_set_dictation_insertion")
+public func setDictationInsertion(json: SRString) {
+  let options = try? JSONDecoder().decode(
+    InsertionOptions.self, from: Data(json.toString().utf8))
+  onMain { DictationTarget.shared.options = options }
 }
 
 @_cdecl("_press_dictation_return")

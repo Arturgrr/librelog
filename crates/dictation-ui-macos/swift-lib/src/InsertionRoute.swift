@@ -9,6 +9,9 @@ enum InsertionRoute: Equatable {
   case paste
   /// Posts the text as keystrokes.
   case type
+  /// Posts the text as keystrokes a short block at a time, off the main thread, so a terminal reads
+  /// each block apart; with `keys`, as the keys of the active layout, which remote desktops pass on.
+  case typeInBlocks(keys: Bool)
 
   /// Chromium 155 and 156 on macOS can drop a Command-V that races their own pasteboard change
   /// notification, however long the paste waits (fixed in 157).
@@ -36,6 +39,26 @@ enum InsertionRoute: Equatable {
       return .paste
     }
     return nil
+  }
+
+  /// The route Settings > Dictation's insertion method takes instead of this one, the app's own.
+  /// macOS pastes with Command-V whichever paste keys were chosen. A line break typed into a
+  /// terminal would run the line, so a terminal gets text that breaks lines pasted.
+  func chosen(method: String, typeInTerminals: Bool, isTerminal: Bool, text: String)
+    -> InsertionRoute
+  {
+    let pasteInTerminal = isTerminal && text.contains(where: \.isNewline)
+    switch method {
+    case "controlV", "controlShiftV", "shiftInsert":
+      return .paste
+    case "type":
+      guard isTerminal else { return .type }
+      return pasteInTerminal ? .paste : .typeInBlocks(keys: false)
+    case "keys":
+      return pasteInTerminal ? .paste : .typeInBlocks(keys: true)
+    default:
+      return isTerminal && typeInTerminals && !pasteInTerminal ? .typeInBlocks(keys: false) : self
+    }
   }
 
   /// Accessibility only for an editable native text control. Web content may ignore the edit, or

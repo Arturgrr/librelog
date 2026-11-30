@@ -9,6 +9,8 @@ swift!(fn _capture_dictation_target() -> SRString);
 swift!(fn _insert_dictation_text(target: &SRString, text: &SRString) -> SRString);
 swift!(fn _wait_for_dictation_paste_read(timeout: f64) -> Bool);
 swift!(fn _press_dictation_return() -> SRString);
+swift!(fn _press_dictation_shift_return() -> SRString);
+swift!(fn _set_dictation_insertion(json: &SRString));
 swift!(fn _dictation_field_facts() -> SRString);
 swift!(fn _dictation_field_read(window: isize, deep: Bool) -> SRString);
 swift!(fn _dictation_window_text(max: isize) -> SRString);
@@ -31,6 +33,18 @@ pub fn insert_text(target: &str, text: &str) -> Result<(), String> {
 pub fn press_return() -> Result<(), String> {
     let value = unsafe { _press_dictation_return() }.to_string();
     if value.is_empty() { Ok(()) } else { Err(value) }
+}
+
+/// Presses Shift+Return, a line break in a chat, as [`press_return`] presses Return; it leaves
+/// the last insertion's field to the next line.
+pub fn press_shift_return() -> Result<(), String> {
+    let value = unsafe { _press_dictation_shift_return() }.to_string();
+    if value.is_empty() { Ok(()) } else { Err(value) }
+}
+
+/// How [`insert_text`] puts text in from now on, as JSON (`method`, `typeInTerminals`).
+pub fn set_insertion_options(json: &str) {
+    unsafe { _set_dictation_insertion(&SRString::from(json)) }
 }
 
 /// Waits up to `timeout` for the app to read the text the last

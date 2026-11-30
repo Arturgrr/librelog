@@ -36,6 +36,7 @@ import {
   normalizeHudBottomGap,
   normalizeHudPosition,
 } from "./hud-position";
+import { InsertionOptions } from "./insertion-options";
 import {
   rankDictationKeywords,
   readDictationField,
@@ -144,6 +145,7 @@ export function DictationLifecycle() {
   if (!settingsReady || !enabled) return null;
   return (
     <TranscriptRetention>
+      <InsertionOptions />
       <MicrophoneOptions />
       <WarmMicrophone />
       <ActiveDictation />

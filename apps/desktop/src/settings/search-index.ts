@@ -182,6 +182,21 @@ export const SETTINGS_INDEX = {
     title: msg`Send after pasting`,
     keywords: msg`enter return submit send`,
   },
+  "insert-method": {
+    tab: "dictation",
+    title: msg`Insert text by`,
+    keywords: msg`paste type clipboard control shift insert remote desktop keys method`,
+  },
+  "type-in-terminals": {
+    tab: "dictation",
+    title: msg`Type into terminals`,
+    keywords: msg`terminal claude code codex agent pasted text lines`,
+  },
+  "shift-enter": {
+    tab: "dictation",
+    title: msg`New lines as Shift+Enter`,
+    keywords: msg`line break newline paragraph enter chat send`,
+  },
   "remove-hesitations": {
     tab: "dictation",
     title: msg`Remove hesitations`,
@@ -286,6 +301,11 @@ export const SETTINGS_INDEX = {
     tab: "dictation-history",
     title: msg`Keep cancelled dictations`,
     keywords: msg`cancel recover undo history audio`,
+  },
+  "history-excluded-apps": {
+    tab: "dictation-history",
+    title: msg`Never save dictations from`,
+    keywords: msg`password manager privacy exclude apps history`,
   },
   "always-record-apps": {
     tab: "meetings",

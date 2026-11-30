@@ -15,6 +15,7 @@ permissions = [
   "allow-start-input-level",
   "allow-stop-input-level",
   "allow-check-insertion",
+  "allow-set-dictation-insertion",
   "allow-insert-text",
   "allow-insert-dictation",
   "allow-dictation-return-target",

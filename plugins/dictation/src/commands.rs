@@ -38,6 +38,14 @@ fn insertable(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// How every insertion from now on puts its text in: the method, the apps where a line break is
+/// Shift+Enter, and typing into terminals.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn set_dictation_insertion(options: crate::insertion::InsertionOptions) {
+    crate::insertion::set_options(options);
+}
+
 /// Inserts `text` where the focus is when its turn comes: insertions run one
 /// at a time, in the order they were asked for.
 #[tauri::command]

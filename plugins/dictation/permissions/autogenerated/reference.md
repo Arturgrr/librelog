@@ -18,6 +18,7 @@ Default permissions for the plugin
 - `allow-start-input-level`
 - `allow-stop-input-level`
 - `allow-check-insertion`
+- `allow-set-dictation-insertion`
 - `allow-insert-text`
 - `allow-insert-dictation`
 - `allow-dictation-return-target`
@@ -994,6 +995,32 @@ Enables the running_apps command without any pre-configured scope.
 <td>
 
 Denies the running_apps command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-set-dictation-insertion`
+
+</td>
+<td>
+
+Enables the set_dictation_insertion command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-set-dictation-insertion`
+
+</td>
+<td>
+
+Denies the set_dictation_insertion command without any pre-configured scope.
 
 </td>
 </tr>

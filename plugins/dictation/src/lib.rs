@@ -52,6 +52,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::start_input_level::<tauri::Wry>,
             commands::stop_input_level::<tauri::Wry>,
             commands::check_insertion,
+            commands::set_dictation_insertion,
             commands::insert_text,
             commands::insert_dictation,
             commands::dictation_return_target,
