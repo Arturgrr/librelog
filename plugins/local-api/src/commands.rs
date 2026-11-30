@@ -227,24 +227,32 @@ fn writes_separate_notes(options: &MarkdownExportOptions) -> bool {
 
 // A changed title renames a configured export. Remove the file the same action
 // wrote before, unless it was edited since or is the new file itself, such as
-// a case-only rename on a case-insensitive disk.
+// a case-only rename on a case-insensitive disk. Notes written separately
+// before are removed too once the export no longer writes them.
 pub(crate) fn remove_replaced_export(previous: &MarkdownExportFile, current: &MarkdownExportFile) {
     if let Some(notes_sha256) = &previous.notes_sha256 {
+        let kept_notes = current
+            .notes_sha256
+            .as_ref()
+            .map(|_| notes_export_path(std::path::Path::new(&current.path)));
         remove_unedited_export(
             &notes_export_path(std::path::Path::new(&previous.path)),
             notes_sha256,
-            &notes_export_path(std::path::Path::new(&current.path)),
+            kept_notes.as_deref(),
         );
     }
     remove_unedited_export(
         std::path::Path::new(&previous.path),
         &previous.sha256,
-        std::path::Path::new(&current.path),
+        Some(std::path::Path::new(&current.path)),
     );
 }
 
-fn remove_unedited_export(path: &std::path::Path, sha256: &str, keep: &std::path::Path) {
-    if same_file::is_same_file(path, keep).unwrap_or(true) {
+fn remove_unedited_export(path: &std::path::Path, sha256: &str, keep: Option<&std::path::Path>) {
+    if let Some(keep) = keep
+        && keep.exists()
+        && same_file::is_same_file(path, keep).unwrap_or(true)
+    {
         return;
     }
     let Ok(content) = std::fs::read(path) else {

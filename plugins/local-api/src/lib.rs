@@ -524,6 +524,49 @@ mod test {
     }
 
     #[tokio::test]
+    async fn turning_separate_notes_off_removes_the_notes_file_it_wrote() {
+        let pool = seeded_pool().await;
+        let export = anlg_agent_access::get_meeting_export(&pool, "meeting-1".to_string())
+            .await
+            .unwrap();
+        let separate = MarkdownExportOptions {
+            filename: "{title}".to_string(),
+            include_id_suffix: false,
+            separate_notes_file: true,
+            ..Default::default()
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let transcript = commands::write_markdown_export_with_options(
+            directory.path(),
+            &export,
+            Some(&separate),
+        )
+        .unwrap();
+        let notes = commands::notes_export_path(&transcript);
+        let mut previous = commands::markdown_export_file(&transcript).unwrap();
+        previous.notes_sha256 = Some(commands::markdown_export_file(&notes).unwrap().sha256);
+
+        let together = MarkdownExportOptions {
+            separate_notes_file: false,
+            ..separate
+        };
+        let path = commands::write_markdown_export_with_options(
+            directory.path(),
+            &export,
+            Some(&together),
+        )
+        .unwrap();
+        assert_eq!(path, transcript);
+        commands::remove_replaced_export(
+            &previous,
+            &commands::markdown_export_file(&path).unwrap(),
+        );
+
+        assert!(transcript.exists());
+        assert!(!notes.exists());
+    }
+
+    #[tokio::test]
     async fn changed_filename_pattern_replaces_identical_previous_export() {
         let pool = seeded_pool().await;
         let export = anlg_agent_access::get_meeting_export(&pool, "meeting-1".to_string())
