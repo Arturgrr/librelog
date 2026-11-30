@@ -21,6 +21,7 @@ import {
 } from "./csv";
 import { takeDictionaryDraft, useDictionaryDraft } from "./draft";
 import { CsvFileActions } from "./files";
+import { DictionaryMeetingSuggestions } from "./meeting-suggestions";
 import { DictionaryModelNotice } from "./model-notice";
 import { DictionaryReplacements, DictionarySuggestions } from "./replacements";
 import {
@@ -98,6 +99,7 @@ export function SettingsDictionary() {
         }}
         onDismiss={settle}
       />
+      <DictionaryMeetingSuggestions entries={entries} onSave={save} />
       <DictionaryReplacements
         replacements={replacements}
         onSave={setReplacements}
