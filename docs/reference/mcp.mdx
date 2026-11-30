@@ -132,7 +132,7 @@ Returns `meeting_id`, `job_id`, `processing_status`, `summary_status` and nullab
 
 ### `get_recording_import`
 
-Required parameter: `job_id`. Read the durable result without starting work. Processing states: `queued`, `importing`, `transcribing`, `summarizing`, `done`, `failed`. Summary states: `pending`, `done`, `skipped_no_model`, `skipped_too_short`, `failed`. A successful import can have a skipped summary. `get_meeting` also includes nullable `processing_status` and `recording_import`.
+Required parameter: `job_id`. Read the durable result without starting work. Processing states: `queued`, `importing`, `transcribing`, `summarizing`, `done`, `failed`. Summary states: `pending`, `done`, `skipped_no_model`, `skipped_too_short`, `skipped_auto_summary_off` (automatic summaries are off), `failed`. A successful import can have a skipped summary. `get_meeting` also includes nullable `processing_status` and `recording_import`.
 
 ### `list_annotations`
 

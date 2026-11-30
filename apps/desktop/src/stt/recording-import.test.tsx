@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   transcribe: vi.fn(),
   summarize: vi.fn(),
+  autoSummary: true,
+  autoSummaryRequests: [] as string[],
 }));
 vi.mock("@anlg/plugin-db", () => ({
   cleanupRecordingImports: async () => {},
@@ -37,13 +39,21 @@ vi.mock("~/session/attachments", () => ({
 vi.mock("~/session/queries", () => ({ useSession: () => ({ id: "meeting" }) }));
 vi.mock("~/stt/useRunBatch", () => ({ useRunBatch: () => mocks.transcribe }));
 vi.mock("~/services/enhancer", () => ({
-  getEnhancerService: () => ({ enhanceAndWait: mocks.summarize }),
+  getEnhancerService: () => ({
+    enhanceAndWait: mocks.summarize,
+    isAutoSummaryOn: () => mocks.autoSummary,
+    requestAutoEnhance: async (sessionId: string) => {
+      mocks.autoSummaryRequests.push(sessionId);
+    },
+  }),
 }));
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.resetAllMocks();
+  mocks.autoSummary = true;
+  mocks.autoSummaryRequests = [];
 });
 
 function setupJob(fails: boolean) {
@@ -141,5 +151,22 @@ it("finishes imports after the worker unmounts", async () => {
     await vi.advanceTimersByTimeAsync(100);
   });
   expect(job.state().status).toBe("done");
+  job.client.clear();
+});
+
+it("skips the summary while automatic summaries are off, leaving the note to offer one", async () => {
+  vi.useFakeTimers();
+  mocks.autoSummary = false;
+  const job = setupJob(false);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(100);
+  });
+  expect(job.state()).toEqual({
+    status: "done",
+    summaryStatus: "skipped_auto_summary_off",
+    error: null,
+  });
+  expect(mocks.summarize).not.toHaveBeenCalled();
+  expect(mocks.autoSummaryRequests).toEqual(["meeting"]);
   job.client.clear();
 });

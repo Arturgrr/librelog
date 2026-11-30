@@ -168,13 +168,22 @@ async function processImport(
     await runBatch(imported.data, {
       promotion: { scope: "whole_session" },
     });
-    phase = "summarizing";
-    await update(phase);
     const enhancer = getEnhancerService();
-    if (!enhancer)
+    if (!enhancer) {
+      phase = "summarizing";
       throw new Error(
         "Intelligence service is not ready. Transcript was preserved.",
       );
+    }
+    // Automatic summaries cover imported recordings too: while they are off,
+    // the note offers to summarize it, as after a meeting.
+    if (!enhancer.isAutoSummaryOn()) {
+      await enhancer.requestAutoEnhance(job.meeting_id, "if_empty");
+      await update("done", "skipped_auto_summary_off");
+      return;
+    }
+    phase = "summarizing";
+    await update(phase);
     const summary = await enhancer.enhanceAndWait(job.meeting_id);
     await update("done", summary);
   } catch {
