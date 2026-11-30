@@ -26,8 +26,10 @@ const {
   showNotificationMock,
   useConfigValueMock,
   startedByHand,
+  mainWindow,
 } = vi.hoisted(() => ({
   startedByHand: { value: false },
+  mainWindow: { value: true },
   listMicUsingApplicationsMock: vi.fn(),
   inspectMeetingAccessibilityMock: vi.fn(),
   listenMock: vi.fn(),
@@ -60,7 +62,7 @@ vi.mock("~/shared/config", () => ({
 }));
 
 vi.mock("./window-control", () => ({
-  isMainWebviewWindow: () => true,
+  isMainWebviewWindow: () => mainWindow.value,
 }));
 
 vi.mock("./detected-recordings", () => ({
@@ -90,6 +92,7 @@ describe("ListenerProvider detect events", () => {
   beforeEach(() => {
     cancelAutoStopEndedNotification("session-1");
     startedByHand.value = false;
+    mainWindow.value = true;
     listenMock.mockReset();
     clearNotificationsMock.mockReset();
     showNotificationMock.mockReset();
@@ -886,6 +889,24 @@ describe("ListenerProvider detect events", () => {
     });
 
     await Promise.resolve();
+
+    expect(showNotificationMock).not.toHaveBeenCalled();
+  });
+
+  test("leaves the mic-detected prompt to the main window, which may be recording the call", async () => {
+    mainWindow.value = false;
+    const store = createListenerStore();
+    const handler = await renderProvider(store);
+
+    handler({
+      payload: {
+        type: "micDetected",
+        key: "mic-1",
+        apps: [{ id: "com.google.Chrome", name: "Google Chrome" }],
+        duration_secs: 15,
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(showNotificationMock).not.toHaveBeenCalled();
   });

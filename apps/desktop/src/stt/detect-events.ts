@@ -375,7 +375,10 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
     }
 
     async function startAutoRecording(apps: { id: string; name: string }[]) {
-      const inspections = needsMeetingInspection(apps)
+      const inspections = needsMeetingInspection(
+        apps,
+        autoRecordAppsRef.current,
+      )
         ? await inspectForAutoStop()
         : null;
       const matched = getAutoRecordApps({
@@ -447,8 +450,13 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
             return;
           }
 
-          const mayAutoRecord =
-            autoRecordAppsRef.current.length > 0 && isMainWebviewWindow();
+          // Every window listens, but the prompt belongs to the main one:
+          // only it knows whether it is recording the call already.
+          if (!isMainWebviewWindow()) {
+            return;
+          }
+
+          const mayAutoRecord = autoRecordAppsRef.current.length > 0;
           if (!notificationDetectRef.current && !mayAutoRecord) {
             return;
           }
@@ -470,17 +478,6 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
                 return;
               }
               if (!notificationDetectRef.current) {
-                return;
-              }
-              // The main window records this call; don't ask about it here.
-              if (
-                !isMainWebviewWindow() &&
-                getAutoRecordApps({
-                  selected: autoRecordAppsRef.current,
-                  apps: ignorableApps,
-                  inspections: [],
-                }).length > 0
-              ) {
                 return;
               }
 
