@@ -117,13 +117,22 @@ fn close_main_window(app: &tauri::AppHandle<tauri::Wry>) -> Result<(), crate::Er
         });
     match close {
         crate::MainWindowClose::Hide => AppWindow::Main.hide(app),
-        crate::MainWindowClose::Minimize => {
-            if let Some(window) = AppWindow::Main.get(app) {
-                window.minimize()?;
+        crate::MainWindowClose::Minimize => minimize_main_window(app),
+        crate::MainWindowClose::ConfirmQuit => match app.try_state::<crate::QuitPrompt>() {
+            Some(prompt) => {
+                (prompt.0)(app);
+                Ok(())
             }
-            Ok(())
-        }
+            None => minimize_main_window(app),
+        },
     }
+}
+
+fn minimize_main_window(app: &tauri::AppHandle) -> Result<(), crate::Error> {
+    if let Some(window) = AppWindow::Main.get(app) {
+        window.minimize()?;
+    }
+    Ok(())
 }
 
 #[macro_export]
