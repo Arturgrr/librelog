@@ -91,7 +91,7 @@ If the window is still black, also disable compositing:
 WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 librelog
 ```
 
-Current builds apply the DMA-BUF workaround automatically. Set the variables yourself only if a black window remains.
+Current builds apply the DMA-BUF workaround automatically when the NVIDIA driver is loaded. On other GPUs they leave WebKit's renderer on; set the variables yourself only if the window is black or blank. A `WEBKIT_DISABLE_DMABUF_RENDERER` you set yourself is left as it is, so `WEBKIT_DISABLE_DMABUF_RENDERER=0` turns the workaround off on NVIDIA.
 
 ## Platform differences
 
