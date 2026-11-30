@@ -26,7 +26,8 @@ pub(crate) fn parse_idle_unload(value: &str) -> Option<Duration> {
                 .strip_suffix('m')
                 .and_then(|minutes| minutes.parse::<u64>().ok())
                 .filter(|minutes| *minutes > 0)
-                .map_or(DEFAULT, |minutes| Duration::from_secs(minutes * 60)),
+                .and_then(|minutes| minutes.checked_mul(60))
+                .map_or(DEFAULT, Duration::from_secs),
         ),
     }
 }
@@ -176,6 +177,10 @@ mod tests {
         assert_eq!(parse_idle_unload("15m"), Some(Duration::from_secs(15 * 60)));
         assert_eq!(parse_idle_unload(""), Some(Duration::from_secs(60)));
         assert_eq!(parse_idle_unload("0m"), Some(Duration::from_secs(60)));
+        assert_eq!(
+            parse_idle_unload(&format!("{}m", u64::MAX)),
+            Some(Duration::from_secs(60))
+        );
     }
 
     #[test]
