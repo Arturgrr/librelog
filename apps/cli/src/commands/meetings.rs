@@ -2,7 +2,8 @@ use crate::cli::{DocumentKind, ExportFormat, MeetingCommand};
 use crate::{Error, Result, output};
 use anlg_agent_access::{
     Document, Folder, GetMeetingInput, GetMeetingTranscriptInput, GetRecurringMeetingHistoryInput,
-    ListFoldersInput, ListMeetingsInput, MeetingListItem, SubtitleFormat, render_subtitles,
+    ListFoldersInput, ListMeetingsInput, MeetingListItem, MeetingSearchResult, SearchMeetingsInput,
+    SubtitleFormat, render_subtitles,
 };
 use anlg_db_core::Db;
 
@@ -55,6 +56,36 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
                 output::json("meetings.list", &page.meetings, Some(&page.pagination))?
             } else {
                 render_list(&page.meetings)
+            };
+            output::emit(&rendered);
+            Ok(())
+        }
+        MeetingCommand::Search {
+            query,
+            person,
+            from,
+            to,
+            folder,
+            limit,
+            offset,
+        } => {
+            let page = anlg_agent_access::search_meetings(
+                pool,
+                SearchMeetingsInput {
+                    query,
+                    person,
+                    from,
+                    to,
+                    folder_path: folder,
+                    limit: Some(limit),
+                    offset: Some(offset),
+                },
+            )
+            .await?;
+            let rendered = if json {
+                output::json("meetings.search", &page.meetings, Some(&page.pagination))?
+            } else {
+                render_search(&page.meetings)
             };
             output::emit(&rendered);
             Ok(())
@@ -185,6 +216,7 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
             format,
             output: path,
             force,
+            no_frontmatter,
         } => {
             if matches!(format, ExportFormat::Json) {
                 let meeting = anlg_agent_access::get_local_meeting_export(pool, id).await?;
@@ -197,8 +229,15 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
             }
             let meeting = anlg_agent_access::get_meeting_export(pool, id).await?;
             let subtitles = |format| render_subtitles(&meeting, format, true);
+            let markdown = || {
+                if no_frontmatter {
+                    meeting.to_markdown()
+                } else {
+                    meeting.to_markdown_with_frontmatter()
+                }
+            };
             let content = match (format, json) {
-                (ExportFormat::Markdown, false) => meeting.to_markdown(),
+                (ExportFormat::Markdown, false) => markdown(),
                 (ExportFormat::Json, false) => output::raw_json(&meeting)?,
                 (ExportFormat::Srt, false) => subtitles(SubtitleFormat::Srt),
                 (ExportFormat::Vtt, false) => subtitles(SubtitleFormat::Vtt),
@@ -207,7 +246,7 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
                     let (name, content) = match format {
                         ExportFormat::Srt => ("srt", subtitles(SubtitleFormat::Srt)),
                         ExportFormat::Vtt => ("vtt", subtitles(SubtitleFormat::Vtt)),
-                        _ => ("markdown", meeting.to_markdown()),
+                        _ => ("markdown", markdown()),
                     };
                     output::json(
                         "meetings.export",
@@ -219,6 +258,30 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
             output::write_or_emit(&content, path.as_deref(), force)
         }
     }
+}
+
+fn render_search(results: &[MeetingSearchResult]) -> String {
+    if results.is_empty() {
+        return "No meetings found.".to_string();
+    }
+    let meetings = results
+        .iter()
+        .map(|result| result.meeting.clone())
+        .collect::<Vec<_>>();
+    let mut lines = render_list(&meetings)
+        .lines()
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+    // The header stays first; each meeting's row is followed by its excerpt.
+    let header = lines.remove(0);
+    let mut rendered = vec![header];
+    for (row, result) in lines.into_iter().zip(results) {
+        rendered.push(row);
+        if let Some(excerpt) = &result.excerpt {
+            rendered.push(format!("    {excerpt}"));
+        }
+    }
+    rendered.join("\n")
 }
 
 fn render_list(meetings: &[MeetingListItem]) -> String {

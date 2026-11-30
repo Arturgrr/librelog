@@ -199,6 +199,20 @@ pub async fn export_meeting_markdown<R: tauri::Runtime>(
     Ok(file)
 }
 
+/// The YAML header Markdown exports start with, for the export dialog.
+#[tauri::command]
+#[specta::specta]
+pub async fn meeting_markdown_frontmatter<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    meeting_id: String,
+) -> Result<String, String> {
+    let pool = pool(&app)?;
+    anlg_agent_access::get_meeting(&pool, anlg_agent_access::GetMeetingInput { meeting_id })
+        .await
+        .map(|meeting| meeting.frontmatter())
+        .map_err(|error| error.to_string())
+}
+
 pub(crate) fn markdown_export_file(path: &std::path::Path) -> Result<MarkdownExportFile, String> {
     let content =
         std::fs::read(path).map_err(|error| format!("could not read markdown export: {error}"))?;
@@ -408,7 +422,11 @@ pub(crate) fn write_markdown_export_with_options(
         filtered.meeting.note = None;
         filtered.meeting.summaries.clear();
         filtered.meeting.action_items.clear();
-        let mut markdown = notes.to_markdown();
+        let mut markdown = if selected.include_frontmatter {
+            notes.to_markdown_with_frontmatter()
+        } else {
+            notes.to_markdown()
+        };
         markdown.push_str(&format!(
             "\n\n[Transcript]({})\n",
             percent_encode_filename(&filename)
@@ -417,9 +435,11 @@ pub(crate) fn write_markdown_export_with_options(
     });
     let mut markdown = filtered.to_markdown();
     markdown.push('\n');
-    let legacy_prefix = legacy_export_prefix(&export.meeting.id);
     if options.is_none() {
-        markdown.insert_str(0, &legacy_prefix);
+        markdown.insert_str(0, &legacy_export_prefix(&export.meeting.id));
+    }
+    if selected.include_frontmatter {
+        markdown.insert_str(0, &filtered.meeting.frontmatter());
     }
     let existing = existing_export(&path, &export.meeting.id)?;
     let notes = notes
@@ -516,6 +536,13 @@ pub(crate) fn persist_markdown_export(
     Ok(())
 }
 
+fn without_frontmatter(content: &str) -> &str {
+    content
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map_or(content, |(_, body)| body.trim_start_matches('\n'))
+}
+
 fn legacy_export_prefix(meeting_id: &str) -> String {
     format!("<!-- librelog:legacy-markdown-export {meeting_id:?} -->\n\n")
 }
@@ -540,7 +567,7 @@ fn remove_stale_exports(directory: &std::path::Path, meeting_id: &str, keep_file
         if name != keep_filename
             && name.ends_with(&marker)
             && std::fs::read_to_string(entry.path())
-                .is_ok_and(|content| content.starts_with(&owner))
+                .is_ok_and(|content| without_frontmatter(&content).starts_with(&owner))
         {
             let _ = std::fs::remove_file(entry.path());
         }

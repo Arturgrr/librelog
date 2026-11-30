@@ -26,6 +26,7 @@ pub(crate) const MODELS_PATH: &str = "/v1/models";
 pub(crate) const HEALTH_PATH: &str = "/v1/health";
 pub(crate) const DICTATION_STATUS_PATH: &str = "/v1/dictation/status";
 pub(crate) const SETTINGS_CHANGED_PATH: &str = "/v1/settings/changed";
+pub(crate) const DATA_CHANGED_PATH: &str = "/v1/data/changed";
 
 /// The most settings one `settings/changed` request names.
 const MAX_CHANGED_SETTINGS: usize = 32;
@@ -258,6 +259,7 @@ pub(crate) fn router(state: ApiState) -> Router {
             }),
         )
         .route(SETTINGS_CHANGED_PATH, post(settings_changed))
+        .route(DATA_CHANGED_PATH, post(data_changed))
         .fallback(|| async {
             ApiError::new(
                 StatusCode::NOT_FOUND,
@@ -597,6 +599,33 @@ async fn settings_changed(
     Ok(Json(json!({ "keys": keys })))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ChangedData {
+    tables: Vec<String>,
+}
+
+/// Another process wrote these tables (the CLI's note commands); the app
+/// refreshes what it shows from them.
+async fn data_changed(
+    State(state): State<ApiState>,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let ChangedData { tables } = serde_json::from_slice(&body)
+        .map_err(|_| ApiError::invalid(r#"Send {"tables": ["sessions"]}."#, Some("tables")))?;
+    if tables.is_empty()
+        || tables.len() > MAX_CHANGED_SETTINGS
+        || !tables.iter().all(|table| setting_key(table))
+    {
+        return Err(ApiError::invalid(
+            format!("Name 1 to {MAX_CHANGED_SETTINGS} tables."),
+            Some("tables"),
+        ));
+    }
+    state.backend.data_changed(tables.clone());
+    Ok(Json(json!({ "tables": tables })))
+}
+
 /// The audio's length, checking on the way that it can be decoded at all;
 /// `None` when the container doesn't say.
 async fn audio_duration_ms(path: PathBuf) -> Result<Option<f64>, ApiError> {
@@ -720,6 +749,10 @@ mod tests {
 
         fn settings_changed(&self, keys: Vec<String>) {
             self.settings.lock().unwrap().push(keys);
+        }
+
+        fn data_changed(&self, tables: Vec<String>) {
+            self.settings.lock().unwrap().push(tables);
         }
     }
 
@@ -1127,6 +1160,19 @@ mod tests {
         assert_eq!(
             *server.fake.settings.lock().unwrap(),
             [vec!["personalization_dictionary_terms".to_string()]]
+        );
+
+        let data = client
+            .post(url(DATA_CHANGED_PATH))
+            .bearer_auth(TOKEN)
+            .body(r#"{"tables": ["sessions", "session_documents"]}"#)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(data.status(), 200);
+        assert_eq!(
+            server.fake.settings.lock().unwrap().last().unwrap(),
+            &["sessions".to_string(), "session_documents".to_string()]
         );
     }
 }

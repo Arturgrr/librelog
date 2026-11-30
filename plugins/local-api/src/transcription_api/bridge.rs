@@ -53,6 +53,8 @@ pub(crate) trait Backend: Send + Sync + 'static {
     fn control(&self, request: DictationControlRequest) -> BoxFuture<DictationControlOutcome>;
 
     fn settings_changed(&self, keys: Vec<String>);
+
+    fn data_changed(&self, tables: Vec<String>);
 }
 
 pub(crate) enum BridgeEvent {
@@ -61,6 +63,7 @@ pub(crate) enum BridgeEvent {
     Control(DictationControlRequest),
     ControlAbandoned(DictationControlAbandoned),
     SettingsChanged(TranscriptionApiSettingsChanged),
+    DataChanged(Vec<String>),
 }
 
 type Emit = Arc<dyn Fn(BridgeEvent) + Send + Sync>;
@@ -270,6 +273,10 @@ impl Backend for Bridge {
             TranscriptionApiSettingsChanged { keys },
         ));
     }
+
+    fn data_changed(&self, tables: Vec<String>) {
+        (self.emit)(BridgeEvent::DataChanged(tables));
+    }
 }
 
 #[cfg(test)]
@@ -290,6 +297,7 @@ mod tests {
                 BridgeEvent::SettingsChanged(changed) => {
                     format!("settings:{}", changed.keys.join(","))
                 }
+                BridgeEvent::DataChanged(tables) => format!("data:{}", tables.join(",")),
             });
         });
         (bridge, events)

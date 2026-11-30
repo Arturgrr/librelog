@@ -36,6 +36,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::test_webhook::<tauri::Wry>,
             commands::dispatch_event::<tauri::Wry>,
             commands::export_meeting_markdown::<tauri::Wry>,
+            commands::meeting_markdown_frontmatter::<tauri::Wry>,
             transcription_api::commands::start_transcription_api::<tauri::Wry>,
             transcription_api::commands::stop_transcription_api,
             transcription_api::commands::transcription_api_status,
@@ -71,6 +72,12 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                         }
                         transcription_api::bridge::BridgeEvent::SettingsChanged(changed) => {
                             changed.emit(&handle)
+                        }
+                        transcription_api::bridge::BridgeEvent::DataChanged(tables) => {
+                            if let Some(db) = handle.try_state::<tauri_plugin_db::ManagedState>() {
+                                db.notify_external_change(&tables);
+                            }
+                            Ok(())
                         }
                     };
                     if let Err(error) = emitted {
@@ -272,6 +279,7 @@ mod test {
                 filename: format!("selection-{bits}"),
                 include_id_suffix: false,
                 separate_notes_file: false,
+                include_frontmatter: false,
             };
             let result =
                 commands::write_markdown_export_with_options(&directory, &export, Some(&options));
@@ -636,8 +644,11 @@ mod test {
             .join(commands::markdown_export_filename(&export.meeting));
         let written = std::fs::read_to_string(path).unwrap();
         let content = written
-            .strip_prefix("<!-- librelog:legacy-markdown-export \"meeting-1\" -->\n\n")
-            .unwrap_or(&written);
+            .strip_prefix(&export.meeting.frontmatter())
+            .and_then(|rest| {
+                rest.strip_prefix("<!-- librelog:legacy-markdown-export \"meeting-1\" -->\n\n")
+            })
+            .unwrap();
         assert_eq!(content, format!("{}\n", export.to_markdown()));
         assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
     }
@@ -710,7 +721,7 @@ mod test {
         assert!(
             !std::fs::read_to_string(&path)
                 .unwrap()
-                .starts_with("<!-- librelog:legacy-markdown-export")
+                .contains("<!-- librelog:legacy-markdown-export")
         );
         export.meeting.title = "Planning updated".to_string();
         commands::write_markdown_export(directory.path(), &export).unwrap();

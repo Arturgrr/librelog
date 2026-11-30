@@ -62,6 +62,9 @@ pub struct MarkdownExportOptions {
     /// Writes the memo, summary and action items to `<name>.notes.md` beside
     /// the transcript instead of into the same file.
     pub separate_notes_file: bool,
+    /// Starts each file with a YAML header (title, date, people, tags, tasks
+    /// and decisions) that Obsidian and scripts can read.
+    pub include_frontmatter: bool,
 }
 
 impl Default for MarkdownExportOptions {
@@ -74,6 +77,7 @@ impl Default for MarkdownExportOptions {
             filename: String::new(),
             include_id_suffix: true,
             separate_notes_file: false,
+            include_frontmatter: true,
         }
     }
 }

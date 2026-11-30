@@ -14,7 +14,7 @@
 ## Hard Rules
 
 - Hooks must be installed through `SqlitePoolOptions::after_connect` before connections exist. Attaching later misses writes.
-- Signals are best-effort for writes executed through hooked pooled connections only. External writers and unhooked connections are invisible.
+- Signals are best-effort for writes executed through hooked pooled connections only. External writers and unhooked connections are invisible unless something reports them with `notify_external_change` (the local API does for the CLI).
 - Emit only after commit. Rollback must clear pending state without broadcasting.
 - One committed transaction gets one monotonically increasing `seq`; every table event flushed from that transaction shares it.
 - Multiple writes to the same table inside one transaction coalesce. `TableChangeKind` is last-write metadata, not a full mutation history.

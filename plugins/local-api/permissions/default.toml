@@ -8,6 +8,7 @@ permissions = [
   "allow-test-webhook",
   "allow-dispatch-event",
   "allow-export-meeting-markdown",
+  "allow-meeting-markdown-frontmatter",
   "allow-start-transcription-api",
   "allow-stop-transcription-api",
   "allow-transcription-api-status",

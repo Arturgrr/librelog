@@ -46,6 +46,7 @@ impl Args {
                 command: MeetingCommand::Import { .. },
                 ..
             } | Command::Mcp
+                | Command::Notes { .. }
                 | Command::Vocabulary {
                     command: VocabularyCommand::Add { .. }
                         | VocabularyCommand::Remove { .. }
@@ -66,6 +67,11 @@ pub enum Command {
     Meetings {
         #[command(subcommand)]
         command: MeetingCommand,
+    },
+    /// Create notes and folders, and add to, rename or move notes
+    Notes {
+        #[command(subcommand)]
+        command: NoteCommand,
     },
     /// Propose meeting edits for desktop review
     Proposals {
@@ -100,6 +106,67 @@ pub enum Command {
         #[arg(long, requires = "out", help = "Replace an existing output file")]
         force: bool,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum NoteCommand {
+    /// Create a note, optionally with Markdown text and in a folder
+    Create {
+        #[arg(long)]
+        title: String,
+        #[command(flatten)]
+        body: NoteBody,
+        #[arg(
+            long,
+            value_name = "PATH",
+            help = "An existing folder, such as Projects/Launch"
+        )]
+        folder: Option<String>,
+    },
+    /// Add Markdown text to the end of a note
+    Append {
+        id: String,
+        #[command(flatten)]
+        body: RequiredNoteBody,
+    },
+    /// Change a note's title
+    Rename { id: String, title: String },
+    /// Move a note into a folder, or out of every folder when none is given
+    Move {
+        id: String,
+        #[arg(value_name = "PATH")]
+        folder: Option<String>,
+    },
+    /// Create a folder and any parent folders it needs
+    CreateFolder {
+        #[arg(value_name = "PATH")]
+        path: String,
+    },
+}
+
+#[derive(Debug, clap::Args)]
+pub struct NoteBody {
+    #[arg(long, value_name = "MARKDOWN", conflicts_with = "body_file")]
+    pub body: Option<String>,
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "Read the Markdown from a file, or - for standard input"
+    )]
+    pub body_file: Option<PathBuf>,
+}
+
+#[derive(Debug, clap::Args)]
+#[group(required = true, multiple = false)]
+pub struct RequiredNoteBody {
+    #[arg(long, value_name = "MARKDOWN")]
+    pub body: Option<String>,
+    #[arg(
+        long,
+        value_name = "FILE",
+        help = "Read the Markdown from a file, or - for standard input"
+    )]
+    pub body_file: Option<PathBuf>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -325,6 +392,35 @@ pub enum MeetingCommand {
         #[arg(long, default_value_t = 0, help = "Number of results to skip")]
         offset: u32,
     },
+    /// Find meetings by words in their notes, summaries or transcript, by person, or by date
+    Search {
+        #[arg(help = "Words that must all appear (title, notes, summaries, transcript or people)")]
+        query: Option<String>,
+        #[arg(long, help = "Participant or speaker name or email")]
+        person: Option<String>,
+        #[arg(
+            long,
+            value_name = "DATE",
+            help = "On or after this date (YYYY-MM-DD, UTC)"
+        )]
+        from: Option<String>,
+        #[arg(
+            long,
+            value_name = "DATE",
+            help = "On or before this date (YYYY-MM-DD, UTC)"
+        )]
+        to: Option<String>,
+        #[arg(
+            long,
+            value_name = "PATH",
+            help = "Folder path, including its subfolders"
+        )]
+        folder: Option<String>,
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..=200), help = "Maximum results (1-200)")]
+        limit: u32,
+        #[arg(long, default_value_t = 0, help = "Number of results to skip")]
+        offset: u32,
+    },
     /// List meeting folders, including empty and parent folders
     Folders {
         #[arg(short, long, help = "Case-insensitive folder path substring")]
@@ -367,6 +463,8 @@ pub enum MeetingCommand {
         output: Option<PathBuf>,
         #[arg(long, requires = "output", help = "Replace an existing output file")]
         force: bool,
+        #[arg(long, help = "Leave out the YAML header of a Markdown export")]
+        no_frontmatter: bool,
     },
 }
 

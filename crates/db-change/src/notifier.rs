@@ -63,6 +63,19 @@ impl ChangeNotifier {
         (notifier, pool_options)
     }
 
+    /// Reports tables another process changed, since SQLite only tells this
+    /// process about its own writes.
+    pub fn notify_external_change(&self, tables: &[String]) {
+        let state = HookState::new(
+            self.table_change_tx.clone(),
+            Arc::clone(&self.change_tracker),
+        );
+        for table in tables {
+            state.record(table, TableChangeKind::Update);
+        }
+        state.flush();
+    }
+
     pub fn subscribe(&self) -> broadcast::Receiver<TableChange> {
         self.table_change_tx.subscribe()
     }
@@ -73,5 +86,23 @@ impl ChangeNotifier {
 
     pub fn latest_table_seq(&self, table: &str) -> Option<u64> {
         self.change_tracker.latest_table_seq(table)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn external_changes_reach_subscribers_with_a_new_sequence() {
+        let (notifier, _) = ChangeNotifier::new();
+        let mut changes = notifier.subscribe();
+
+        notifier.notify_external_change(&["sessions".to_string()]);
+
+        let change = changes.try_recv().unwrap();
+        assert_eq!(change.table, "sessions");
+        assert_eq!(notifier.latest_table_seq("sessions"), Some(change.seq));
+        assert_eq!(notifier.current_seq(), change.seq);
     }
 }
