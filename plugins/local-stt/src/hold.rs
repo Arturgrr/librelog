@@ -13,6 +13,34 @@ use crate::SoniqoModel;
 /// The longest a hold lasts: an annotation's 20-minute cap, and preparing it.
 pub const MAX_HOLD: Duration = Duration::from_secs(30 * 60);
 
+/// How long an idle model stays loaded, from the `local_model_unload`
+/// setting: `"immediately"`, `"<minutes>m"`, or `"never"` (`None`). Anything
+/// else is the default minute.
+pub(crate) fn parse_idle_unload(value: &str) -> Option<Duration> {
+    const DEFAULT: Duration = Duration::from_secs(60);
+    match value.trim() {
+        "never" => None,
+        "immediately" => Some(Duration::ZERO),
+        other => Some(
+            other
+                .strip_suffix('m')
+                .and_then(|minutes| minutes.parse::<u64>().ok())
+                .filter(|minutes| *minutes > 0)
+                .and_then(|minutes| minutes.checked_mul(60))
+                .map_or(DEFAULT, Duration::from_secs),
+        ),
+    }
+}
+
+/// Tells every engine how long an idle model stays loaded.
+pub(crate) fn set_idle_unload(after: Option<Duration>) {
+    #[cfg(feature = "gguf")]
+    anlg_transcribe_gguf_local::set_idle_unload(after);
+    if let Err(error) = anlg_transcribe_soniqo::set_idle_unload(after) {
+        tracing::warn!(%error, "could not set when the Soniqo model unloads");
+    }
+}
+
 /// What a hold keeps loaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Held {
@@ -141,6 +169,19 @@ impl Applied {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_unload_setting_reads_minutes_never_and_immediately() {
+        assert_eq!(parse_idle_unload("never"), None);
+        assert_eq!(parse_idle_unload("immediately"), Some(Duration::ZERO));
+        assert_eq!(parse_idle_unload("15m"), Some(Duration::from_secs(15 * 60)));
+        assert_eq!(parse_idle_unload(""), Some(Duration::from_secs(60)));
+        assert_eq!(parse_idle_unload("0m"), Some(Duration::from_secs(60)));
+        assert_eq!(
+            parse_idle_unload(&format!("{}m", u64::MAX)),
+            Some(Duration::from_secs(60))
+        );
+    }
 
     #[test]
     fn releasing_one_hold_keeps_the_model_for_another_until_it_ends() {

@@ -70,16 +70,10 @@ On an eligible Mac running macOS 26 or later:
 
 ## Ollama
 
-1. Install [Ollama](https://ollama.com/download).
-2. Start it and pull a model:
-
-   ```bash
-   ollama serve
-   ollama pull llama3.2
-   ```
-
-3. In Librelog, open **Settings → Intelligence → Configure Providers → Ollama**.
-4. Select the Ollama model under **Model being used**.
+1. Install [Ollama](https://ollama.com/download) and start it.
+2. In Librelog, open **Settings → Intelligence → Configure Providers → Ollama**.
+3. Under **Download a model**, type a model name from the [Ollama library](https://ollama.com/library), such as `qwen3:4b`, and choose **Download**, or click one of the suggested models. A progress bar shows the download, and **Cancel download** stops it. You can also run `ollama pull qwen3:4b` in a terminal instead.
+4. Select the Ollama model under **Model being used**. Librelog lists only models that can use tools, which notes and chat need.
 
 ## Unsloth
 

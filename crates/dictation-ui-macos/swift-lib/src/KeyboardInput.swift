@@ -25,13 +25,18 @@ struct KeyboardLayout {
 
   /// What `keyCode` types on this layout, with or without Command held.
   func character(for keyCode: CGKeyCode, command: Bool) -> String? {
+    character(for: keyCode, modifiers: command ? UInt32(cmdKey >> 8) : 0)
+  }
+
+  /// What `keyCode` types with `modifiers` (Carbon modifier bits shifted right by 8) held.
+  func character(for keyCode: CGKeyCode, modifiers: UInt32) -> String? {
     guard let bytes = CFDataGetBytePtr(data) else { return nil }
     let layout = UnsafeRawPointer(bytes).assumingMemoryBound(to: UCKeyboardLayout.self)
     var deadKeyState: UInt32 = 0
     var length = 0
     var characters = [UniChar](repeating: 0, count: 4)
     let status = UCKeyTranslate(
-      layout, keyCode, UInt16(kUCKeyActionDisplay), command ? UInt32(cmdKey >> 8) : 0,
+      layout, keyCode, UInt16(kUCKeyActionDisplay), modifiers,
       UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysMask), &deadKeyState,
       characters.count, &length, &characters)
     guard status == noErr, length > 0 else { return nil }
@@ -146,6 +151,62 @@ enum KeyboardInput {
     }
     // Every event exists before any is posted, so a failure never types part of the text.
     post(events)
+    return true
+  }
+
+  /// The key, and the Shift and Option it needs, that types each of `characters` on `layout`.
+  /// Read on the main thread, where Text Input Sources must be.
+  static func keyMap(for characters: Set<Character>, layout: KeyboardLayout?) -> [Character: Key] {
+    guard let layout else { return [:] }
+    let layers: [(UInt32, CGEventFlags)] = [
+      (0, []),
+      (UInt32(shiftKey >> 8), .maskShift),
+      (UInt32(optionKey >> 8), .maskAlternate),
+      (UInt32((shiftKey | optionKey) >> 8), [.maskShift, .maskAlternate]),
+    ]
+    var keys: [Character: Key] = [:]
+    for (modifiers, flags) in layers {
+      for code in 0..<128 {
+        guard let typed = layout.character(for: CGKeyCode(code), modifiers: modifiers),
+          typed.count == 1, let character = typed.first, characters.contains(character),
+          keys[character] == nil
+        else { continue }
+        keys[character] = Key(code: CGKeyCode(code), flags: flags)
+      }
+    }
+    return keys
+  }
+
+  struct Key {
+    let code: CGKeyCode
+    let flags: CGEventFlags
+  }
+
+  /// Types `text` as the keys of `keys`, a character no key types as itself, and a line break as
+  /// Shift-Return, as `type(_:)` does.
+  static func type(_ text: String, keys: [Character: Key]) -> Bool {
+    guard let source = CGEventSource(stateID: .combinedSessionState) else { return false }
+    var events: [CGEvent] = []
+    for character in text {
+      let key: Key
+      if character.isNewline {
+        key = Key(code: CGKeyCode(kVK_Return), flags: .maskShift)
+      } else if let known = keys[character] {
+        key = known
+      } else {
+        guard type(String(character)) else { return false }
+        continue
+      }
+      for keyDown in [true, false] {
+        guard
+          let event = CGEvent(keyboardEventSource: source, virtualKey: key.code, keyDown: keyDown)
+        else { return false }
+        event.flags = key.flags
+        events.append(event)
+      }
+      post(events)
+      events = []
+    }
     return true
   }
 

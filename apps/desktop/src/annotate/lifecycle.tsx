@@ -32,6 +32,7 @@ import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSettingsReady } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
 import { holdLocalModel } from "~/stt/local-model-hold";
+import { useMicrophoneDevice } from "~/stt/microphone-priority";
 import { useRunBatch } from "~/stt/useRunBatch";
 import { useSTTConnection } from "~/stt/useSTTConnection";
 
@@ -279,7 +280,7 @@ function ActiveAnnotate() {
   const released = useDictationStatus(shortcutsReleased);
   const [flow, setFlow] = useState<Flow | null>(null);
   const runBatch = useRunBatch(BATCH_ID);
-  const microphone = useConfigValue("microphone_device");
+  const microphone = useMicrophoneDevice();
   // The setting dictation's microphone shares: a Bluetooth headset's
   // microphone drops what it plays to call quality while narrating too.
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");

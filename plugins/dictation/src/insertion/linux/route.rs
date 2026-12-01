@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use super::accessible::Focus;
+use crate::insertion::{InsertMethod, InsertionOptions};
 
 pub const PASSWORD: &str = "Dictation is unavailable in password fields.";
 
@@ -31,13 +32,38 @@ pub enum Target {
     /// Clipboard and the paste keys, `terminal` choosing Control+Shift+V. `app` is the focused
     /// app's process, when known.
     Paste { terminal: bool, app: Option<u32> },
+    /// Typed as keys, in blocks, as the insertion method or typing into terminals asks.
+    Type { terminal: bool, app: Option<u32> },
 }
 
 impl Target {
     /// Whether `now`, read after inserting, is where this insertion went: the same field, or
     /// for a paste the same app. A paste into an app that can't be told never matches.
     pub fn still_focused(&self, now: &Target) -> bool {
-        self == now && !matches!(self, Target::Paste { app: None, .. })
+        self == now
+            && !matches!(
+                self,
+                Target::Paste { app: None, .. } | Target::Type { app: None, .. }
+            )
+    }
+
+    /// The route the insertion method in `options` takes instead of this one, the one chosen for
+    /// each app. `app` is the focused app's process, for a field AT-SPI would have taken.
+    pub fn with_method(self, app: Option<u32>, options: &InsertionOptions) -> Self {
+        let (terminal, app) = match self {
+            Target::Accessible { .. } => (false, app),
+            Target::Paste { terminal, app } | Target::Type { terminal, app } => (terminal, app),
+        };
+        match options.method {
+            InsertMethod::Auto if terminal && options.type_in_terminals => {
+                Target::Type { terminal, app }
+            }
+            InsertMethod::Auto => self,
+            InsertMethod::ControlV | InsertMethod::ControlShiftV | InsertMethod::ShiftInsert => {
+                Target::Paste { terminal, app }
+            }
+            InsertMethod::Type | InsertMethod::Keys => Target::Type { terminal, app },
+        }
     }
 }
 
@@ -47,8 +73,12 @@ pub enum Chord {
     Paste,
     /// Control+Shift+V: Control+V in a terminal is a literal next character.
     TerminalPaste,
+    /// Shift+Insert, which pastes in X11 apps and most terminals.
+    ShiftInsert,
     /// Return alone, which sends in chats and terminals alike.
     Return,
+    /// Shift+Return, a line break where Return sends.
+    ShiftReturn,
 }
 
 impl Chord {
@@ -57,6 +87,16 @@ impl Chord {
             Self::TerminalPaste
         } else {
             Self::Paste
+        }
+    }
+
+    /// The paste keys the insertion method chose, or else the app's own.
+    pub fn for_paste(method: InsertMethod, terminal: bool) -> Self {
+        match method {
+            InsertMethod::ControlV => Self::Paste,
+            InsertMethod::ControlShiftV => Self::TerminalPaste,
+            InsertMethod::ShiftInsert => Self::ShiftInsert,
+            _ => Self::for_terminal(terminal),
         }
     }
 }
@@ -448,6 +488,75 @@ mod tests {
         assert!(!terminal(Some(10)).still_focused(&terminal(Some(11))));
         assert!(!terminal(Some(10)).still_focused(&field().unwrap()));
         assert!(!terminal(None).still_focused(&terminal(None)));
+    }
+
+    /// Terminals and remote desktops that take neither AT-SPI nor the app's own paste keys
+    /// had no way in.
+    #[test]
+    fn the_insertion_method_overrides_the_route_but_never_a_password_field() {
+        let options = |method, type_in_terminals| InsertionOptions {
+            method,
+            type_in_terminals,
+            ..InsertionOptions::default()
+        };
+        let field = || {
+            route(Focus::Editable {
+                object: object(),
+                app: app("gedit", "/usr/bin/gnome-text-editor"),
+            })
+            .unwrap()
+        };
+        let terminal = Target::Paste {
+            terminal: true,
+            app: Some(10),
+        };
+        assert_eq!(
+            field().with_method(Some(10), &options(InsertMethod::Auto, true)),
+            field()
+        );
+        assert_eq!(
+            field().with_method(Some(10), &options(InsertMethod::ShiftInsert, false)),
+            Target::Paste {
+                terminal: false,
+                app: Some(10)
+            }
+        );
+        assert_eq!(
+            field().with_method(Some(10), &options(InsertMethod::Keys, false)),
+            Target::Type {
+                terminal: false,
+                app: Some(10)
+            }
+        );
+        let typed_terminal = Target::Type {
+            terminal: true,
+            app: Some(10),
+        };
+        assert_eq!(
+            Target::Paste {
+                terminal: true,
+                app: Some(10)
+            }
+            .with_method(None, &options(InsertMethod::Auto, true)),
+            typed_terminal
+        );
+        assert_eq!(
+            Target::Paste {
+                terminal: true,
+                app: Some(10)
+            }
+            .with_method(None, &options(InsertMethod::Auto, false)),
+            terminal
+        );
+        assert_eq!(
+            Chord::for_paste(InsertMethod::ShiftInsert, true),
+            Chord::ShiftInsert
+        );
+        assert_eq!(
+            Chord::for_paste(InsertMethod::Auto, true),
+            Chord::TerminalPaste
+        );
+        assert_eq!(route(Focus::Password), Err(PASSWORD.into()));
     }
 
     #[test]

@@ -28,6 +28,8 @@ export interface TaskArgsMap {
     sessionId: string;
     enhancedNoteId: string;
     templateId?: string;
+    // A one-off request for this generation only, such as "shorter".
+    instruction?: string;
     pendingAutoEnhance?: {
       generation: string;
       expectedBody: string;
@@ -47,6 +49,9 @@ export interface TaskArgsMapTransformed {
       imageContext: EnhanceImageContext[];
       lengthPolicy: SummaryLengthPolicy | null;
       dictionaryTerms: VocabularyEntry[];
+      aboutMe: string;
+      instruction: string;
+      transcriptSignature: string;
     };
   title: TitleSystem & TitleUser & { dictionaryTerms: VocabularyEntry[] };
 }

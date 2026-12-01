@@ -10,6 +10,7 @@ import type {
   TranscriptPage,
 } from "@anlg/plugin-db";
 
+import { buildDraftCalendarEventTool, buildDraftEmailTool } from "./drafts";
 import { buildEditMemoTool } from "./edit-memo";
 import { buildEditSummaryTool } from "./edit-summary";
 import { buildReadFolderMaterialTool } from "./folder-materials";
@@ -115,6 +116,11 @@ export const buildChatTools = (deps: ToolDependencies) => ({
   move_meeting_contents: withToolLogging(
     "move_meeting_contents",
     buildMoveMeetingContentsTool(deps),
+  ),
+  draft_email: withToolLogging("draft_email", buildDraftEmailTool()),
+  draft_calendar_event: withToolLogging(
+    "draft_calendar_event",
+    buildDraftCalendarEventTool(),
   ),
 });
 
@@ -300,6 +306,24 @@ type LocalTools = {
   };
 };
 
-export type Tools = LocalTools;
+type DraftTools = {
+  draft_email: {
+    input: { to?: string[]; cc?: string[]; subject: string; body: string };
+    output: { status: string; message?: string };
+  };
+  draft_calendar_event: {
+    input: {
+      title: string;
+      start: string;
+      durationMinutes?: number;
+      description?: string;
+      location?: string;
+      attendees?: string[];
+    };
+    output: { status: string; message?: string };
+  };
+};
+
+export type Tools = LocalTools & DraftTools;
 
 export type ToolPartType = `tool-${keyof Tools}`;

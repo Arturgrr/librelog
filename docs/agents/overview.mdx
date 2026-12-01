@@ -29,7 +29,7 @@ Local reads work offline and reflect the database on your computer. Report fresh
 
 ## Safety boundary
 
-Agents should use an Librelog interface, not SQLite. The supported interfaces apply Librelog's rules for canonical notes, generated summaries, excluded participants, recurring meetings, and transcript text.
+Agents should use an Librelog interface, not SQLite. The supported interfaces apply Librelog's rules for canonical notes, generated summaries, excluded participants, recurring meetings, and transcript text. They also leave out meetings the user [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents), which read as missing.
 
 Meeting reads stay bounded. An agent cannot apply a note or summary change. It can stage a proposal with CLI `proposals` commands or the local MCP `propose_*` tools. A human reviews the unified diff in the desktop app and applies or declines it. CLI export can create a separate file; replacing a file requires `--force`.
 

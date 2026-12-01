@@ -15,6 +15,39 @@ import {
 } from "~/stt/capabilities";
 import { localSttQueries } from "~/stt/useLocalSttModel";
 
+// Self-hosted servers often take no key.
+const KEYLESS_PROVIDERS = new Set(["nvidia", "openai_compatible"]);
+const ROUTED_PROVIDERS = new Set([
+  "inworld",
+  "gradium",
+  "modulate",
+  "alebex",
+  "nvidia",
+  "amazon_bedrock",
+]);
+
+/** How a cloud or self-hosted provider is reached with its saved settings; `null` until set up. */
+export function cloudSttConnection(
+  provider: string,
+  model: string,
+  config: AIProviderStorage | undefined,
+) {
+  const defaultBaseUrl = PROVIDERS.find(({ id }) => id === provider)?.baseUrl;
+  const baseUrl = config?.base_url?.trim() || defaultBaseUrl?.trim();
+  const apiKey = config?.api_key?.trim();
+  if (!baseUrl || (!apiKey && !KEYLESS_PROVIDERS.has(provider))) {
+    return null;
+  }
+
+  let routedBaseUrl = baseUrl;
+  if (ROUTED_PROVIDERS.has(provider)) {
+    const url = new URL(baseUrl);
+    url.searchParams.set("provider", provider);
+    routedBaseUrl = url.toString();
+  }
+  return { provider, model, baseUrl: routedBaseUrl, apiKey: apiKey ?? "" };
+}
+
 export const useSTTConnection = () => {
   const settingsReady = useSettingsReady();
   const { current_stt_provider, current_stt_model, local_stt_model_path } =
@@ -125,12 +158,6 @@ export const useSTTConnection = () => {
     },
   });
 
-  const defaultBaseUrl = PROVIDERS.find(
-    (provider) => provider.id === current_stt_provider,
-  )?.baseUrl;
-  const baseUrl = providerConfig?.base_url?.trim() || defaultBaseUrl?.trim();
-  const apiKey = providerConfig?.api_key?.trim();
-
   const connection = useMemo(() => {
     if (!current_stt_provider || !current_stt_model) {
       return null;
@@ -140,39 +167,18 @@ export const useSTTConnection = () => {
       return local.data?.connection ?? null;
     }
 
-    if (!baseUrl || (!apiKey && current_stt_provider !== "nvidia")) {
-      return null;
-    }
-
-    let routedBaseUrl = baseUrl;
-    if (
-      [
-        "inworld",
-        "gradium",
-        "modulate",
-        "alebex",
-        "nvidia",
-        "amazon_bedrock",
-      ].includes(current_stt_provider)
-    ) {
-      const url = new URL(baseUrl);
-      url.searchParams.set("provider", current_stt_provider);
-      routedBaseUrl = url.toString();
-    }
-    return {
-      provider: current_stt_provider,
-      model: current_stt_model,
-      baseUrl: routedBaseUrl,
-      apiKey: apiKey ?? "",
-    };
+    return cloudSttConnection(
+      current_stt_provider,
+      current_stt_model,
+      providerConfig,
+    );
   }, [
     current_stt_provider,
     current_stt_model,
     localModel,
     isLocalModel,
     local.data,
-    baseUrl,
-    apiKey,
+    providerConfig,
   ]);
 
   return {

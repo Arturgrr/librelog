@@ -509,3 +509,117 @@ async fn reset_returns_keyring_secrets_before_metadata_is_purged() {
     .unwrap();
     assert_eq!(remaining, 1);
 }
+
+#[tokio::test]
+async fn forgetting_a_voice_removes_only_that_persons_voiceprints_and_hands_back_their_secrets() {
+    let db = test_db().await;
+    insert_source(&db).await;
+    sqlx::raw_sql(
+        "INSERT INTO humans (id, workspace_id, name) VALUES ('human-2', 'workspace-1', '');
+         INSERT INTO session_participants (
+           id, workspace_id, session_id, human_id, display_name, source
+         ) VALUES (
+           'participant-2', 'workspace-1', 'session-1', 'human-2', '', 'calendar'
+         );",
+    )
+    .execute(db.pool())
+    .await
+    .unwrap();
+    for (id, human_id) in [
+        ("voiceprint-ada-1", "human-1"),
+        ("voiceprint-ada-2", "human-1"),
+        ("voiceprint-other", "human-2"),
+    ] {
+        insert_voiceprint_exemplar(
+            db.pool(),
+            NewVoiceprintExemplar {
+                human_id,
+                ..exemplar(id, id, "conference_remote:zoom")
+            },
+        )
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "UPDATE voiceprint_exemplars SET confirmed_at = '2099-01-01T00:00:00.000Z'
+         WHERE human_id = 'human-2'",
+    )
+    .execute(db.pool())
+    .await
+    .unwrap();
+    insert_voiceprint_candidate(db.pool(), candidate("candidate-1", "2099-01-01T00:00:00Z"))
+        .await
+        .unwrap();
+
+    let people = list_voiceprint_people(db.pool()).await.unwrap();
+    assert_eq!(
+        people
+            .iter()
+            .map(|person| (
+                person.human_id.as_str(),
+                person.name.as_str(),
+                person.exemplars
+            ))
+            .collect::<Vec<_>>(),
+        vec![("human-2", "", 1), ("human-1", "Ada Lovelace", 2)]
+    );
+    assert_eq!(people[1].sessions, 1);
+    assert_eq!(
+        count_active_voiceprint_candidates(db.pool()).await.unwrap(),
+        1
+    );
+
+    let keys = |refs: Vec<VoiceprintSecretRef>| {
+        let mut keys: Vec<_> = refs
+            .into_iter()
+            .map(|secret| (secret.keyring_scope, secret.keyring_key))
+            .collect();
+        keys.sort();
+        keys
+    };
+    assert_eq!(
+        keys(
+            delete_voiceprints(db.pool(), Some("human-1"))
+                .await
+                .unwrap()
+        ),
+        vec![
+            (
+                VOICEPRINT_KEYRING_SCOPE.to_string(),
+                "voiceprint-ada-1".to_string()
+            ),
+            (
+                VOICEPRINT_KEYRING_SCOPE.to_string(),
+                "voiceprint-ada-2".to_string()
+            ),
+        ]
+    );
+    assert_eq!(
+        list_voiceprint_people(db.pool())
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|person| person.human_id)
+            .collect::<Vec<_>>(),
+        vec!["human-2"]
+    );
+
+    assert_eq!(
+        keys(delete_voiceprints(db.pool(), None).await.unwrap()),
+        vec![
+            (
+                VOICEPRINT_CANDIDATE_KEYRING_SCOPE.to_string(),
+                "candidate-1".to_string()
+            ),
+            (
+                VOICEPRINT_KEYRING_SCOPE.to_string(),
+                "voiceprint-other".to_string()
+            ),
+        ]
+    );
+    assert!(list_voiceprint_people(db.pool()).await.unwrap().is_empty());
+    assert_eq!(
+        count_active_voiceprint_candidates(db.pool()).await.unwrap(),
+        0
+    );
+}

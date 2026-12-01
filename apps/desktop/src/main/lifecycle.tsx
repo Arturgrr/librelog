@@ -1,7 +1,7 @@
 import { useRouteContext } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 
-import { useLanguageModel } from "~/ai/hooks";
+import { useLanguageModel, useLanguageModelFactory } from "~/ai/hooks";
 import { AnnotateLifecycle, AnnotateRetention } from "~/annotate/lifecycle";
 import { CaptureLifecycle } from "~/capture/lifecycle";
 import { useSessionTab } from "~/chat/components/use-session-tab";
@@ -26,8 +26,11 @@ import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
 import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
+import { MeetingShortcutLifecycle } from "~/stt/meeting-shortcut";
+import { MicrophoneDevicesWatch } from "~/stt/microphone-priority";
 import { RecordingImportWorker } from "~/stt/recording-import";
 import { TranscriptionApiLifecycle } from "~/stt/transcription-api/lifecycle";
+import { WatchedFolderWorker } from "~/stt/watched-folder";
 import { MainListenerControlBridge } from "~/stt/window-control";
 
 export function useClassicMainLifecycle() {
@@ -57,11 +60,14 @@ export function ClassicMainServices() {
       <LiveCaptureRecovery />
       <BatchTranscriptionRecovery />
       <RecordingImportWorker />
+      <WatchedFolderWorker />
       <MainListenerControlBridge />
       <ShortcutPauseSync />
+      <MicrophoneDevicesWatch />
       <DictationLifecycle />
       <PasteLastLifecycle />
       <TypedTextLifecycle />
+      <MeetingShortcutLifecycle />
       <DictationPresetLifecycle />
       <RecentDictationsTray />
       <AddToDictionaryLifecycle />
@@ -121,10 +127,16 @@ function EnhancerInit() {
   });
 
   const model = useLanguageModel();
+  const modelFor = useLanguageModelFactory();
   const selectedTemplateId = useConfigValue("selected_template_id");
+  const autoSummary = useConfigValue("auto_summary");
 
   const modelRef = useRef(model);
   modelRef.current = model;
+  const modelForRef = useRef(modelFor);
+  modelForRef.current = modelFor;
+  const autoSummaryRef = useRef(autoSummary);
+  autoSummaryRef.current = autoSummary;
   const templateIdRef = useRef(selectedTemplateId);
   templateIdRef.current = selectedTemplateId;
 
@@ -134,7 +146,9 @@ function EnhancerInit() {
     const service = initEnhancerService({
       aiTaskStore,
       getModel: () => modelRef.current,
+      getModelFor: (choice) => modelForRef.current(choice),
       getSelectedTemplateId: () => templateIdRef.current || undefined,
+      isAutoSummaryOn: () => autoSummaryRef.current !== false,
     });
 
     return () => service.dispose();

@@ -19,6 +19,7 @@ Default permissions for the plugin
 - `allow-window-expand-width`
 - `allow-window-restore-width`
 - `allow-set-show-app-in-dock`
+- `allow-set-windows-hidden-from-capture`
 - `allow-floating-bar-show`
 - `allow-floating-bar-hide`
 - `allow-floating-bar-update`
@@ -294,6 +295,32 @@ Enables the set_show_app_in_dock command without any pre-configured scope.
 <td>
 
 Denies the set_show_app_in_dock command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`windows:allow-set-windows-hidden-from-capture`
+
+</td>
+<td>
+
+Enables the set_windows_hidden_from_capture command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`windows:deny-set-windows-hidden-from-capture`
+
+</td>
+<td>
+
+Denies the set_windows_hidden_from_capture command without any pre-configured scope.
 
 </td>
 </tr>

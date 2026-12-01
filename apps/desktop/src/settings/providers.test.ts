@@ -29,7 +29,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: mocks.fetch }));
 
-vi.mock("@anlg/provider-validation", () => ({
+vi.mock("@anlg/provider-validation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@anlg/provider-validation")>()),
   verifyProviderCredentials: mocks.verify,
 }));
 
@@ -102,6 +103,57 @@ describe("SQLite AI providers", () => {
     await result.current.mutateAsync({ ...draft, api_key: "working" });
     expect(mocks.setSecret).toHaveBeenCalled();
     expect(mocks.executeTransaction).toHaveBeenCalled();
+    queryClient.clear();
+  });
+
+  it("verifies and saves an Anthropic key pasted with the messages endpoint as its base URL", async () => {
+    const { verifyProviderCredentials } = await vi.importActual<
+      typeof import("@anlg/provider-validation")
+    >("@anlg/provider-validation");
+    mocks.verify.mockImplementation(verifyProviderCredentials);
+    mocks.fetch.mockResolvedValue(Response.json({ data: [] }));
+    mocks.execute.mockResolvedValue([]);
+    const queryClient = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(QueryClientProvider, { client: queryClient }, children);
+    const { result } = renderHook(
+      () =>
+        useSetAiProvider("llm", "anthropic", {
+          verifyCredentials: true,
+          defaultBaseUrl: "https://api.anthropic.com/v1",
+        }),
+      { wrapper },
+    );
+
+    const saved = await result.current.mutateAsync({
+      base_url: "https://api.anthropic.com/v1/messages",
+      api_key: "sk-ant-synthetic",
+    });
+
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "https://api.anthropic.com/v1/models",
+      expect.anything(),
+    );
+    expect(saved.base_url).toBe("https://api.anthropic.com/v1");
+    const [insert] = mocks.executeTransaction.mock.calls[0][0];
+    expect(JSON.parse(insert.params[1] as string)).toMatchObject({
+      base_url: "https://api.anthropic.com/v1",
+    });
+    expect(
+      parseAiProviders(
+        [
+          {
+            id: "ai_provider:llm:anthropic",
+            value_json: JSON.stringify({
+              type: "llm",
+              base_url: "https://api.anthropic.com/v1/messages",
+              api_key: "",
+            }),
+          },
+        ],
+        "llm",
+      )["llm:anthropic"]?.base_url,
+    ).toBe("https://api.anthropic.com/v1");
     queryClient.clear();
   });
 

@@ -53,7 +53,9 @@ export function getDefaultSttSelection(
       status.models,
       {
         allowSavedModelWithoutChoices:
-          provider === "custom" || provider === "nvidia",
+          provider === "custom" ||
+          provider === "nvidia" ||
+          provider === "openai_compatible",
       },
     );
 

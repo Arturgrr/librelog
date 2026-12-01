@@ -62,6 +62,17 @@ async exportMeetingMarkdown(meetingId: string, directory: string, options: Markd
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * The YAML header Markdown exports start with, for the export dialog.
+ */
+async meetingMarkdownFrontmatter(meetingId: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|meeting_markdown_frontmatter", { meetingId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async startTranscriptionApi(config: TranscriptionApiConfig) : Promise<Result<TranscriptionApiStatus, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|start_transcription_api", { config }) };
@@ -214,7 +225,12 @@ export type MarkdownExportOptions = { include_memo: boolean; include_summary: bo
  * Writes the memo, summary and action items to `<name>.notes.md` beside
  * the transcript instead of into the same file.
  */
-separate_notes_file: boolean }
+separate_notes_file: boolean;
+/**
+ * Starts each file with a YAML header (title, date, people, tags, tasks
+ * and decisions) that Obsidian and scripts can read.
+ */
+include_frontmatter: boolean }
 /**
  * How the desktop app starts the server; it reads these from its settings.
  */

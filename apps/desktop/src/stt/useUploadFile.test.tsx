@@ -96,6 +96,7 @@ vi.mock("./useRunBatch", () => ({
 vi.mock("~/services/enhancer", () => ({
   getEnhancerService: vi.fn(() => ({
     enhance: enhanceMock,
+    isAutoSummaryOn: () => true,
     queueAutoEnhanceIfSummaryEmpty: queueAutoEnhanceIfSummaryEmptyMock,
   })),
 }));

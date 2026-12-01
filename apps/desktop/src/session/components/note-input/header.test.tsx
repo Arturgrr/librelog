@@ -166,6 +166,7 @@ vi.mock("~/ai/hooks", () => ({
     cancel: vi.fn(),
   }),
   useLanguageModel: () => "model",
+  useLanguageModelFactory: () => () => "model",
   useLLMConnectionStatus: () => "connected",
   useTitleGenerating: () => false,
 }));
@@ -188,6 +189,10 @@ vi.mock("~/services/enhancer", () => ({
   getEnhancerService: () => ({ enhance: hoisted.enhance }),
 }));
 
+vi.mock("~/session/queries/summary-freshness", () => ({
+  useSummaryFreshness: () => ({ edited: false, transcriptChanged: false }),
+}));
+
 vi.mock("~/session/queries", () => ({
   deleteEnhancedNote: vi.fn(() => Promise.resolve()),
   useEnhancedNote: () => ({
@@ -207,9 +212,19 @@ vi.mock("~/session/queries", () => ({
 }));
 
 vi.mock("~/session/components/note-input/transcript/actions", () => ({
-  useRegenerateTranscript: () => hoisted.regenerateTranscript,
   useSeparateSpeakers: () => hoisted.separateSpeakers,
 }));
+
+vi.mock(
+  "~/session/components/note-input/transcript/transcribe-options-dialog",
+  () => ({
+    useTranscribeOptions: () => ({
+      openRetranscribe: hoisted.regenerateTranscript,
+      openUpload: vi.fn(),
+      dialog: null,
+    }),
+  }),
+);
 
 vi.mock("~/session/components/note-input/transcript/export-data", () => ({
   buildTranscriptExportSegments: () =>
@@ -537,7 +552,7 @@ describe("SessionViewSwitcher", () => {
       [
         "Copy",
         "Resume listening",
-        "Re-transcribe",
+        "Re-transcribe…",
         "Separate speakers",
         "Delete recording",
       ],

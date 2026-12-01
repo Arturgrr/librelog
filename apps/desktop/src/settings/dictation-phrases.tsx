@@ -7,6 +7,13 @@ import { commands as shortcutCommands } from "@anlg/plugin-shortcut";
 import { X } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import { Input } from "@anlg/ui/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@anlg/ui/components/ui/select";
 
 import { DesktopShortcutsNote } from "./desktop-shortcuts";
 import {
@@ -22,12 +29,19 @@ import { useAnnotateShortcuts } from "~/annotate/system";
 import { useCaptureShortcuts } from "~/capture/system";
 import { MAX_SIGNATURE_LENGTH } from "~/dictation/output";
 import { useDictationPresetShortcut } from "~/dictation/presets";
-import { voicePromptPhraseProblem } from "~/dictation/refine";
+import {
+  assistantNameProblem,
+  voicePromptPhraseProblem,
+} from "~/dictation/refine";
 import { useTakenDictationShortcuts } from "~/dictation/shortcut-modes";
 import { typedTextAvailable, useTypedTextStatus } from "~/dictation/typed-text";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue, useSetSettingValue } from "~/settings/queries";
-import { SettingRow, SettingSwitchRow } from "~/settings/setting-row";
+import {
+  SETTING_CONTROL_CLASS,
+  SettingRow,
+  SettingSwitchRow,
+} from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
 
 /** Finishing a hands-free dictation by saying a phrase. */
@@ -65,6 +79,115 @@ export function DictationStopPhraseSettings() {
         />
       )}
     </>
+  );
+}
+
+const SILENCE_STOP_SECONDS = [0, 2, 3, 5, 10];
+
+/** Finishing a hands-free dictation once you stop talking for a while. */
+export function DictationSilenceStopSetting() {
+  const { t } = useLingui();
+  const seconds = useConfigValue("dictation_silence_stop_seconds");
+  const setSeconds = useSetSettingValue("dictation_silence_stop_seconds");
+  const value = SILENCE_STOP_SECONDS.includes(seconds) ? seconds : 0;
+  return (
+    <SettingRow
+      id="stop-on-silence"
+      title={<Trans>Stop when you stop talking</Trans>}
+      description={
+        <Trans>
+          Ends a hands-free dictation on its own after you have spoken and then
+          stayed quiet this long. A held shortcut still ends when you let go.
+        </Trans>
+      }
+    >
+      {(labelProps) => (
+        <Select
+          value={String(value)}
+          onValueChange={(option) => setSeconds(Number(option))}
+        >
+          <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SILENCE_STOP_SECONDS.map((option) => (
+              <SelectItem key={option} value={String(option)}>
+                {option === 0 ? t`Off` : t`${option} seconds`}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </SettingRow>
+  );
+}
+
+/** Pressing Return after a dictation that ends by saying a phrase. */
+export function DictationSendPhraseSettings() {
+  const { t } = useLingui();
+  const enabled = useConfigValue("dictation_send_phrase");
+  const setEnabled = useSetSettingValue("dictation_send_phrase");
+  return (
+    <>
+      <SettingSwitchRow
+        id="send-by-voice"
+        title={<Trans>Send by voice</Trans>}
+        description={
+          <Trans>
+            End a dictation with "send it" ("pode enviar" in Portuguese) to
+            press Return once it is typed, so a chat sends it. The phrase isn't
+            typed, and Librelog waits 2 seconds first: press Escape to cancel
+            sending.
+          </Trans>
+        }
+        checked={enabled}
+        onChange={setEnabled}
+      />
+      {enabled && (
+        <TextSetting
+          setting="dictation_send_phrase_text"
+          label={<Trans>Your send phrase</Trans>}
+          hint={
+            <Trans>
+              Leave it empty to use "send it" or "send message" and, in
+              Portuguese, "pode enviar" or "enviar mensagem". Your own phrase
+              replaces them.
+            </Trans>
+          }
+          placeholder={t`send it`}
+          problem={voicePromptPhraseProblem}
+        />
+      )}
+    </>
+  );
+}
+
+/** The name that makes a dictation an instruction for the AI model. */
+export function DictationAssistantNameSetting() {
+  const { t } = useLingui();
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <h3 className="mb-1 text-sm font-medium">
+          <Trans>Call your assistant by name</Trans>
+        </h3>
+        <p className="text-muted-foreground text-xs">
+          <Trans>
+            Give your assistant a name, then start a dictation with "Hey" and
+            the name, such as "Hey Libby, write a polite no to this invite".
+            Your AI model writes what you ask, and that is typed in place of
+            your words. Leave it empty to turn this off.
+          </Trans>
+        </p>
+      </div>
+      <TextSetting
+        setting="dictation_assistant_name"
+        label={<Trans>Assistant name</Trans>}
+        placeholder={t`Libby`}
+        maxLength={40}
+        problem={assistantNameProblem}
+      />
+    </div>
   );
 }
 
@@ -135,6 +258,8 @@ function TextSetting({
 }: {
   setting:
     | "dictation_stop_phrase_text"
+    | "dictation_send_phrase_text"
+    | "dictation_assistant_name"
     | "dictation_signature_text"
     | "dictation_clipboard_phrase_text";
   label: ReactNode;
@@ -212,6 +337,7 @@ export function DictationTypedTextSettings() {
   const capture = useCaptureShortcuts();
   const preset = useDictationPresetShortcut();
   const cancel = useConfigValue("dictation_cancel_shortcut");
+  const meeting = useConfigValue("meeting_shortcut");
   const registrationError = useTypedTextStatus((state) => state.error);
   const recorder = useShortcutRecorder<"typed-text">({
     validate: async (value) => {
@@ -222,6 +348,7 @@ export function DictationTypedTextSettings() {
         ...capture,
         ...(preset ? [preset] : []),
         ...(cancel ? [cancel] : []),
+        ...(meeting ? [meeting] : []),
       ]);
       return result.status === "error"
         ? localizeExternalMessage(result.error)

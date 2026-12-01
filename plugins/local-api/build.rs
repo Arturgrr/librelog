@@ -6,6 +6,7 @@ const COMMANDS: &[&str] = &[
     "test_webhook",
     "dispatch_event",
     "export_meeting_markdown",
+    "meeting_markdown_frontmatter",
     "start_transcription_api",
     "stop_transcription_api",
     "transcription_api_status",

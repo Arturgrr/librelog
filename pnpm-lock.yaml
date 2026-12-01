@@ -160,6 +160,9 @@ importers:
       '@anlg/editor':
         specifier: workspace:^
         version: link:../../packages/editor
+      '@anlg/plugin-agent':
+        specifier: workspace:*
+        version: link:../../plugins/agent
       '@anlg/plugin-annotate':
         specifier: workspace:*
         version: link:../../plugins/annotate

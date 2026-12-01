@@ -5,6 +5,7 @@ Default permissions for the plugin
 #### This default permission set includes the following:
 
 - `allow-cleanup-recording-imports`
+- `allow-scan-watched-folder`
 - `allow-apply-session-ingest`
 - `allow-execute`
 - `allow-execute-proxy`
@@ -391,6 +392,32 @@ Enables the run_legacy_import command without any pre-configured scope.
 <td>
 
 Denies the run_legacy_import command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:allow-scan-watched-folder`
+
+</td>
+<td>
+
+Enables the scan_watched_folder command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-scan-watched-folder`
+
+</td>
+<td>
+
+Denies the scan_watched_folder command without any pre-configured scope.
 
 </td>
 </tr>

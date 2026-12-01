@@ -507,7 +507,6 @@ private func decodeFloatSamples(from data: Data) throws -> [Float] {
 private actor SoniqoBridge {
   static let shared = SoniqoBridge()
 
-  private static let modelIdleEvictionDelayNanoseconds: UInt64 = 60 * 1_000_000_000
   private static let maxModelResetWaiters = 16
 
   private var loadedModels: [SpeechModelKind: LoadedSpeechModel] = [:]
@@ -520,6 +519,8 @@ private actor SoniqoBridge {
   private var modelResetWaiters: [SpeechModelKind: [CheckedContinuation<Void, Never>]] = [:]
   private var nextModelLoadGeneration: UInt64 = 0
   private var nextModelEvictionGeneration: UInt64 = 0
+  /// How long an idle model stays loaded; negative keeps it loaded.
+  private var idleEvictionSeconds: Double = 60
   private var downloadStates: [SpeechModelKind: ModelDownloadPayload] = [:]
   private var activeStreamingSessions: [TranscriptSource: StreamingSession] = [:]
   private var activeStreamingModel: SpeechModelKind?
@@ -537,6 +538,16 @@ private actor SoniqoBridge {
 
   func diarizationCacheDirectory() -> String {
     SpeechModelKind.community1CacheDirectoryPath()
+  }
+
+  /// How long an idle model stays loaded from now on: negative keeps it until the app quits, 0
+  /// releases it once its work is done. The loaded models are timed again with it.
+  func setIdleEviction(seconds: Double) -> Bool {
+    idleEvictionSeconds = seconds
+    for kind in Array(loadedModels.keys) where kind != activeStreamingModel {
+      markModelIdle(kind)
+    }
+    return true
   }
 
   /// Loads the model and keeps it for `seconds`, idle or not; 0 lets it go idle from now.
@@ -1206,11 +1217,14 @@ private actor SoniqoBridge {
     }
 
     cancelModelEviction(for: kind)
+    guard idleEvictionSeconds >= 0 else {
+      return
+    }
     nextModelEvictionGeneration &+= 1
     let generation = nextModelEvictionGeneration
     modelEvictionGenerations[kind] = generation
     let held = max(0, modelHolds[kind]?.timeIntervalSinceNow ?? 0)
-    let delay = SoniqoBridge.modelIdleEvictionDelayNanoseconds + UInt64(held * 1_000_000_000)
+    let delay = UInt64((idleEvictionSeconds + held) * 1_000_000_000)
     modelEvictionTasks[kind] = Task.detached(priority: .utility) {
       do {
         try await Task.sleep(nanoseconds: delay)
@@ -1323,6 +1337,13 @@ public func _soniqo_model_reset(modelId: SRString) -> Bool {
 public func _soniqo_model_hold(modelId: SRString, seconds: Double) -> Bool {
   waitForValue {
     await SoniqoBridge.shared.holdModel(modelId: modelId.toString(), seconds: seconds)
+  }
+}
+
+@_cdecl("_soniqo_set_idle_eviction")
+public func _soniqo_set_idle_eviction(seconds: Double) -> Bool {
+  waitForValue {
+    await SoniqoBridge.shared.setIdleEviction(seconds: seconds)
   }
 }
 

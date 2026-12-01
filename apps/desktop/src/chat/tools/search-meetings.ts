@@ -7,6 +7,7 @@ import type { ToolDependencies } from "./types";
 
 import type { SearchFilters } from "~/search/contexts/engine/types";
 import { loadSessionSummariesByFolder } from "~/session/queries";
+import { loadSensitiveSessionIds } from "~/session/sensitive";
 import { sessionSearchTimestamp } from "~/session/utils";
 
 const gteSchema = z
@@ -129,7 +130,9 @@ async function searchFolderMeetings({
     created_at: number;
   }>;
 }> {
+  const sensitive = await loadSensitiveSessionIds();
   const sessions = (await loadSessionSummariesByFolder(folderFilter))
+    .filter((session) => !sensitive.has(session.id))
     .map((session) => ({
       ...session,
       searchAt: sessionSearchTimestamp(session.created_at),
@@ -277,7 +280,11 @@ Returns relevant meetings with matching content excerpts.
       }
 
       const hits = await deps.search(query, effectiveFilters);
-      const meetingHits = hits.filter((hit) => hit.document.type === "session");
+      const sensitive = await loadSensitiveSessionIds();
+      const meetingHits = hits.filter(
+        (hit) =>
+          hit.document.type === "session" && !sensitive.has(hit.document.id),
+      );
       const results = meetingHits.slice(0, limit).map((hit) => ({
         id: hit.document.id,
         title: hit.document.title,

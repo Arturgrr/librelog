@@ -7,6 +7,7 @@ use windows::Win32::{
 
 use arboard::SetExtWindows as _;
 
+use super::output::{self, InsertMethod, InsertionOptions};
 use super::terminal::{PasteKeys, paste_keys};
 
 struct Com;
@@ -85,15 +86,106 @@ fn identity(element: &IUIAutomationElement) -> Result<String, String> {
 }
 
 /// A terminal in front is pasted into, and named by its window and paste keys; anything else by
-/// its focused field's UI Automation identity.
+/// its focused field's UI Automation identity. An insertion method other than the automatic one
+/// names the window in front instead, and how it takes the text.
 pub async fn capture() -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        terminal_now()
-            .map(|terminal| terminal.target())
-            .map_or_else(|| with_focused(|element| identity(&element)), Ok)
+    let options = output::current();
+    tauri::async_runtime::spawn_blocking(move || {
+        window_target(&options).unwrap_or_else(|| with_focused(|element| identity(&element)))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+fn window_target(options: &InsertionOptions) -> Option<Result<String, String>> {
+    let terminal = terminal_now();
+    let typed = |keys| {
+        Some(Typed {
+            window: foreground_window()?,
+            terminal: terminal.map(|terminal| terminal.keys),
+            keys,
+        })
+    };
+    let pasted = |keys| {
+        Some(Terminal {
+            window: foreground_window()?,
+            keys,
+        })
+    };
+    let target = match options.method {
+        InsertMethod::Auto if options.type_in_terminals => {
+            terminal.and_then(|_| typed(false)).map(Typed::target)
+        }
+        InsertMethod::Auto => terminal.map(Terminal::target),
+        InsertMethod::ControlV => pasted(PasteKeys::ControlV).map(Terminal::target),
+        InsertMethod::ControlShiftV => pasted(PasteKeys::ControlShiftV).map(Terminal::target),
+        InsertMethod::ShiftInsert => pasted(PasteKeys::ShiftInsert).map(Terminal::target),
+        // Other apps are typed into as they are without a method chosen.
+        InsertMethod::Type => terminal.and_then(|_| typed(false)).map(Typed::target),
+        InsertMethod::Keys => typed(true).map(Typed::target),
+    }?;
+    // A terminal has no field to read; elsewhere a password field still refuses.
+    if terminal.is_none() && password_focused() {
+        return Some(Err(PASSWORD.into()));
+    }
+    Some(Ok(target))
+}
+
+const PASSWORD: &str = "Dictation is unavailable in password fields.";
+
+/// Whether UI Automation says the focused element is a password field; an element it can't read
+/// counts as not, as in an app that exposes none.
+fn password_focused() -> bool {
+    focused_element()
+        .and_then(|(element, _automation, _com)| unsafe { element.CurrentIsPassword() }.ok())
+        .is_some_and(|password| password.as_bool())
+}
+
+fn foreground_window() -> Option<isize> {
+    let window = unsafe { GetForegroundWindow() };
+    (!window.is_invalid()).then_some(window.0 as isize)
+}
+
+/// The window in front, typed into as keys in blocks: a terminal's (with the keys it pastes
+/// with) or, for remote desktops, any app's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Typed {
+    window: isize,
+    terminal: Option<PasteKeys>,
+    /// The keys of the keyboard layout rather than typed characters.
+    keys: bool,
+}
+
+const TYPED_PREFIX: &str = "typed:";
+
+impl Typed {
+    fn target(self) -> String {
+        format!(
+            "{TYPED_PREFIX}{}:{}:{}",
+            self.window,
+            self.terminal.map_or("app", PasteKeys::name),
+            if self.keys { "keys" } else { "characters" }
+        )
+    }
+
+    fn parse(target: &str) -> Option<Self> {
+        let mut parts = target.strip_prefix(TYPED_PREFIX)?.split(':');
+        let window = parts.next()?.parse().ok()?;
+        let terminal = match parts.next()? {
+            "app" => None,
+            keys => Some(PasteKeys::from_name(keys)?),
+        };
+        let keys = match parts.next()? {
+            "keys" => true,
+            "characters" => false,
+            _ => return None,
+        };
+        Some(Self {
+            window,
+            terminal,
+            keys,
+        })
+    }
 }
 
 /// The terminal window in front, and the keys it pastes with.
@@ -156,7 +248,10 @@ pub async fn insert(target: String, text: String) -> Result<(), String> {
 /// in front. Any UI Automation failure counts as a change.
 fn focused(target: &str) -> bool {
     if let Some(terminal) = Terminal::parse(target) {
-        return terminal_now() == Some(terminal);
+        return foreground_window() == Some(terminal.window);
+    }
+    if let Some(typed) = Typed::parse(target) {
+        return foreground_window() == Some(typed.window);
     }
     with_focused(|element| identity(&element)).is_ok_and(|focused| focused == target)
 }
@@ -184,7 +279,7 @@ const PASTE_SETTLE: Duration = Duration::from_millis(500);
 /// Puts `text` on the clipboard, presses the terminal's paste keys, and puts the text that was on
 /// the clipboard back unless something else was copied meanwhile.
 fn paste_into(terminal: Terminal, text: &str) -> Result<(), String> {
-    if terminal_now() != Some(terminal) {
+    if foreground_window() != Some(terminal.window) {
         return Err(FIELD_CHANGED.into());
     }
     wait_for_release()?;
@@ -195,7 +290,7 @@ fn paste_into(terminal: Terminal, text: &str) -> Result<(), String> {
         .exclude_from_history()
         .text(text)
         .map_err(|e| e.to_string())?;
-    if modifiers_held() || terminal_now() != Some(terminal) {
+    if modifiers_held() || foreground_window() != Some(terminal.window) {
         restore(&mut clipboard, text, previous);
         return Err(if modifiers_held() {
             KEYS_HELD
@@ -267,6 +362,9 @@ fn type_into(target: &str, text: &str) -> Result<(), String> {
     if let Some(terminal) = Terminal::parse(target) {
         return paste_into(terminal, text);
     }
+    if let Some(typed) = Typed::parse(target) {
+        return type_in_blocks(typed, text);
+    }
     if text.encode_utf16().count() > MAX_TYPED_UNITS {
         return Err(TOO_LONG_TO_TYPE.into());
     }
@@ -307,10 +405,141 @@ fn type_into(target: &str, text: &str) -> Result<(), String> {
     }
 }
 
+/// Types `text` into `typed`'s window in blocks, with a pause between them so a terminal reads
+/// each apart, while that window stays in front. Return in a shell runs the line, so a terminal
+/// gets text that breaks lines pasted.
+fn type_in_blocks(typed: Typed, text: &str) -> Result<(), String> {
+    if let Some(keys) = typed.terminal
+        && output::has_line_break(text)
+    {
+        return paste_into(
+            Terminal {
+                window: typed.window,
+                keys,
+            },
+            text,
+        );
+    }
+    if text.encode_utf16().count() > MAX_TYPED_UNITS {
+        return Err(TOO_LONG_TO_TYPE.into());
+    }
+    wait_for_release()?;
+    for (index, block) in output::blocks(text).iter().enumerate() {
+        if index > 0 {
+            std::thread::sleep(output::BLOCK_PAUSE);
+        }
+        let changed = if modifiers_held() {
+            Some(KEYS_HELD)
+        } else if foreground_window() != Some(typed.window) {
+            Some(FIELD_CHANGED)
+        } else {
+            None
+        };
+        if let Some(reason) = changed {
+            return Err(if index == 0 { reason } else { PARTLY_TYPED }.into());
+        }
+        let inputs = block_inputs(block, typed.keys);
+        let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) } as usize;
+        if sent != inputs.len() {
+            return Err(if index == 0 && sent == 0 {
+                BLOCKED
+            } else {
+                PARTLY_TYPED
+            }
+            .into());
+        }
+    }
+    Ok(())
+}
+
+/// The key events that type `block`: a line break as Return, and with `keys` each character as
+/// the key (and Shift, Control or Alt) that types it on the active layout, which remote desktops
+/// pass on; a character no key types, and every one without `keys`, as itself.
+fn block_inputs(block: &str, keys: bool) -> Vec<INPUT> {
+    let key = |vk: VIRTUAL_KEY, up: bool| {
+        let scan = unsafe { MapVirtualKeyW(u32::from(vk.0), MAPVK_VK_TO_VSC) } as u16;
+        INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: vk,
+                    wScan: scan,
+                    dwFlags: if up {
+                        KEYEVENTF_KEYUP
+                    } else {
+                        KEYBD_EVENT_FLAGS(0)
+                    },
+                    ..Default::default()
+                },
+            },
+        }
+    };
+    let unicode = |unit: u16| {
+        [KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP].map(|flags| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wScan: unit,
+                    dwFlags: flags,
+                    ..Default::default()
+                },
+            },
+        })
+    };
+    let (cr, lf) = (u16::from(b'\r'), u16::from(b'\n'));
+    let mut inputs = Vec::new();
+    let mut units = block.encode_utf16().peekable();
+    while let Some(unit) = units.next() {
+        if unit == cr || unit == lf {
+            if unit == cr && units.peek() == Some(&lf) {
+                units.next();
+            }
+            inputs.extend([key(VK_RETURN, false), key(VK_RETURN, true)]);
+            continue;
+        }
+        let scan = if keys {
+            unsafe { VkKeyScanW(unit) }
+        } else {
+            -1
+        };
+        if scan == -1 {
+            inputs.extend(unicode(unit));
+            continue;
+        }
+        let vk = VIRTUAL_KEY((scan & 0xff) as u16);
+        let modifiers: Vec<VIRTUAL_KEY> = [(1, VK_SHIFT), (2, VK_CONTROL), (4, VK_MENU)]
+            .into_iter()
+            .filter(|(bit, _)| (scan >> 8) & bit != 0)
+            .map(|(_, modifier)| modifier)
+            .collect();
+        inputs.extend(modifiers.iter().map(|modifier| key(*modifier, false)));
+        inputs.extend([key(vk, false), key(vk, true)]);
+        inputs.extend(modifiers.iter().rev().map(|modifier| key(*modifier, true)));
+    }
+    inputs
+}
+
 pub async fn press_return(target: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || return_into(&target))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Shift+Return, a line break in a chat, as [`return_into`] presses Return.
+pub async fn press_shift_return(target: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        wait_for_release()?;
+        if !focused(&target) {
+            return Err(FIELD_CHANGED.to_string());
+        }
+        if press_chord(&[VK_SHIFT], VK_RETURN) {
+            Ok(())
+        } else {
+            Err("Windows did not take Shift+Return".to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Return, only while the field the dictation was typed into still has focus. A modifier held
@@ -515,12 +744,16 @@ fn page_url() -> Option<String> {
     (value.starts_with("https://") || value.starts_with("http://")).then_some(value)
 }
 
+/// How much of the field after the caret fitting reads: enough to see how the sentence goes on.
+const AFTER_CARET: usize = 40;
+
 /// The text before the caret, or before the selection a dictation replaces, the last
-/// [`super::field::FIELD_WINDOW`] characters of it. Only that is read: fitting needs nothing
-/// else. A field with only a value says nothing of where its caret is, so it is read only when
-/// empty, where the caret can only be at the start.
+/// [`super::field::FIELD_WINDOW`] characters of it, and the first characters after it. Only that
+/// is read: fitting needs nothing else. A field with only a value says nothing of where its
+/// caret is, so it is read only when empty, where the caret can only be at the start.
 fn text_before_caret(element: &IUIAutomationElement) -> Option<super::field::FieldRead> {
     let window = super::field::FIELD_WINDOW;
+    let mut after = String::new();
     let before = unsafe {
         match element.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) {
             Ok(text) => {
@@ -544,6 +777,26 @@ fn text_before_caret(element: &IUIAutomationElement) -> Option<super::field::Fie
                         TextPatternRangeEndpoint_Start,
                     )
                     .ok()?;
+                // Only fitting reads it, so a field that can't say is fitted to what is before.
+                let following = || -> Option<String> {
+                    let range = selection.Clone().ok()?;
+                    range
+                        .MoveEndpointByRange(
+                            TextPatternRangeEndpoint_Start,
+                            &selection,
+                            TextPatternRangeEndpoint_End,
+                        )
+                        .ok()?;
+                    range
+                        .MoveEndpointByUnit(
+                            TextPatternRangeEndpoint_End,
+                            TextUnit_Character,
+                            AFTER_CARET as i32,
+                        )
+                        .ok()?;
+                    Some(range.GetText(2 * AFTER_CARET as i32).ok()?.to_string())
+                };
+                after = following().unwrap_or_default();
                 before.GetText(2 * window as i32).ok()?.to_string()
             }
             Err(_) => {
@@ -565,6 +818,7 @@ fn text_before_caret(element: &IUIAutomationElement) -> Option<super::field::Fie
         start: length,
         before,
         selected: String::new(),
-        after: String::new(),
+        after: after.chars().take(AFTER_CARET).collect(),
+        single_line: false,
     })
 }

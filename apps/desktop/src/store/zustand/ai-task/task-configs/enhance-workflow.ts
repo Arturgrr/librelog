@@ -13,6 +13,7 @@ import type { EnhanceImageContext } from "./enhance-images";
 import { createEnhanceValidator } from "./enhance-validator";
 import { appendPreferredNamesGuidance } from "./preferred-names";
 
+import { appendAboutMe } from "~/ai/about-me";
 import {
   formatSummaryDetailGuidance,
   formatSummaryLengthGuidance,
@@ -54,11 +55,14 @@ async function* executeWorkflow(params: {
   const { model, args, onProgress, signal } = params;
 
   const system = await getSystemPrompt(args);
-  const prompt = withLengthGuidance(
-    withImageContextNote(await getUserPrompt(args), args.imageContext.length),
-    args.lengthPolicy,
-    args.template?.sections.length ?? 0,
-    Boolean(args.formatOverride.trim()),
+  const prompt = withInstruction(
+    withLengthGuidance(
+      withImageContextNote(await getUserPrompt(args), args.imageContext.length),
+      args.lengthPolicy,
+      args.template?.sections.length ?? 0,
+      Boolean(args.formatOverride.trim()),
+    ),
+    args.instruction,
   );
 
   yield* generateSummary({
@@ -88,11 +92,14 @@ async function getSystemPrompt(args: TaskArgsMapTransformed["enhance"]) {
   );
 
   return appendPreferredNamesGuidance(
-    `${result.data}
+    appendAboutMe(
+      `${result.data}
 
 # Summary Mode
 
 ${detailGuidance}`,
+      args.aboutMe,
+    ),
     args.dictionaryTerms,
   );
 }
@@ -146,9 +153,11 @@ async function* generateSummary(params: {
 
   onProgress({ type: "generating" });
 
-  const validator = createEnhanceValidator(args.template, {
-    overrideTemplateFormatting: Boolean(args.formatOverride.trim()),
-  });
+  // A one-off instruction may rename or translate the template's sections.
+  const validator = createEnhanceValidator(
+    args.instruction ? null : args.template,
+    { overrideTemplateFormatting: Boolean(args.formatOverride.trim()) },
+  );
 
   yield* withEarlyValidationRetry(
     (retrySignal, { previousFeedback }) => {
@@ -236,6 +245,18 @@ function withLengthGuidance(
   return `${prompt}
 
 ${guidance}`;
+}
+
+function withInstruction(prompt: string, instruction: string): string {
+  if (!instruction) return prompt;
+
+  return `${prompt}
+
+# Instruction for This Summary
+
+The user asked for this when regenerating the summary: ${instruction}
+
+Follow it even where it changes the length, language, tone, or structure asked for above. It never permits inventing information or adding commentary.`;
 }
 
 function createPromptInput(

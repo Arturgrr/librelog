@@ -3,6 +3,7 @@ import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import {
   commands as dictation,
   type OutputRules,
+  type SendPhrase,
   type StopPhrase,
 } from "@anlg/plugin-dictation";
 
@@ -34,6 +35,13 @@ export function useOutputRules(languages: string[]): OutputRules | null {
 export function useStopPhrase(languages: string[]): StopPhrase | null {
   const enabled = useConfigValue("dictation_stop_phrase");
   const phrase = useConfigValue("dictation_stop_phrase_text");
+  return enabled ? { phrase: phrase?.trim() || null, languages } : null;
+}
+
+/** The send phrase while it is on, for dictations in `languages`. */
+export function useSendPhrase(languages: string[]): SendPhrase | null {
+  const enabled = useConfigValue("dictation_send_phrase");
+  const phrase = useConfigValue("dictation_send_phrase_text");
   return enabled ? { phrase: phrase?.trim() || null, languages } : null;
 }
 

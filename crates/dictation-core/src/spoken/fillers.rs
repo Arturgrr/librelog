@@ -3,9 +3,10 @@
 //! "uh-huh", "ER" and "é" the verb stay. The comma or ellipsis that comes with a filler goes
 //! with it, the spaces around it close up, and a capitalised filler that started a sentence
 //! hands its capital to the next word. Line breaks are kept, and a filler asked as a question
-//! ("Hã?") is kept.
+//! ("Hã?") is kept. The person's own words and phrases leave the same way, in any case, and a
+//! word said three times or more in a row ("eu eu eu") is written once.
 
-use super::{Language, is_space, ordinary_in, trim_end};
+use super::{fold, is_space, phrase_at, trim_end, word_start};
 
 #[derive(Clone, Copy)]
 enum Filler {
@@ -41,19 +42,160 @@ const PORTUGUESE: &[Filler] = &[
     Filler::Held("hm"),
 ];
 
-fn table(language: Language) -> &'static [Filler] {
-    match language {
-        Language::English => ENGLISH,
-        Language::Portuguese => PORTUGUESE,
+/// Spanish, without "este", "pues" or "o sea", which are also words.
+const SPANISH: &[Filler] = &[
+    Filler::Held("eh"),
+    Filler::Held("ehm"),
+    Filler::Held("em"),
+    Filler::Held("mm"),
+    Filler::Held("hm"),
+];
+
+/// French, without "ben", "genre" or "du coup", which are also words.
+const FRENCH: &[Filler] = &[
+    Filler::Held("euh"),
+    Filler::Held("heu"),
+    Filler::Held("hum"),
+    Filler::Held("hm"),
+];
+
+/// German, without "halt", "also" or "quasi", which are also words.
+const GERMAN: &[Filler] = &[
+    Filler::Held("äh"),
+    Filler::Held("ähm"),
+    Filler::Held("öh"),
+    Filler::Held("öhm"),
+    Filler::Held("hm"),
+];
+
+const ITALIAN: &[Filler] = &[
+    Filler::Held("ehm"),
+    Filler::Held("uhm"),
+    Filler::Held("mm"),
+    Filler::Held("hm"),
+];
+
+/// A language's hesitations, and its ordinary words that sound like another language's: "um"
+/// is Portuguese for "a" and German for "around", "er" is German for "he", "hum" is English.
+fn table(tag: &str) -> Option<(&'static [Filler], &'static [&'static str])> {
+    let base = tag.trim().split(['-', '_']).next()?.to_ascii_lowercase();
+    Some(match base.as_str() {
+        "en" => (ENGLISH, &["hum"][..]),
+        "pt" => (PORTUGUESE, &["um", "ah", "em"][..]),
+        "es" => (SPANISH, &["ah"][..]),
+        "fr" => (FRENCH, &["ah"][..]),
+        "de" => (GERMAN, &["um", "er", "ah"][..]),
+        "it" => (ITALIAN, &["ah", "eh"][..]),
+        _ => return None,
+    })
+}
+
+struct Rules {
+    fillers: Vec<Filler>,
+    ordinary: Vec<&'static str>,
+    /// The person's own words and phrases, folded, each as its words.
+    custom: Vec<Vec<String>>,
+}
+
+impl Rules {
+    fn new(tags: &[String], custom: &[String]) -> Self {
+        let mut rules = Rules {
+            fillers: Vec::new(),
+            ordinary: Vec::new(),
+            custom: custom_phrases(custom),
+        };
+        let mut seen = Vec::new();
+        for (fillers, ordinary) in tags.iter().filter_map(|tag| table(tag)) {
+            if seen.contains(&fillers.as_ptr()) {
+                continue;
+            }
+            seen.push(fillers.as_ptr());
+            rules.fillers.extend_from_slice(fillers);
+            rules.ordinary.extend_from_slice(ordinary);
+        }
+        rules
     }
 }
 
-/// `transcript` without the fillers of `languages`.
-pub(super) fn apply(transcript: &str, languages: &[Language]) -> String {
-    let fillers: Vec<Filler> = languages
+/// The most entries of the person's own list that are read.
+const MAX_CUSTOM: usize = 200;
+
+fn custom_phrases(custom: &[String]) -> Vec<Vec<String>> {
+    custom
         .iter()
-        .flat_map(|language| table(*language).iter().copied())
-        .collect();
+        .take(MAX_CUSTOM)
+        .map(|phrase| {
+            phrase
+                .split(|c: char| !joins_word(c))
+                .filter(|word| !word.is_empty())
+                .map(|word| word.chars().map(fold).collect::<String>())
+                .collect::<Vec<_>>()
+        })
+        .filter(|words| !words.is_empty())
+        .collect()
+}
+
+/// Words that are said several times on purpose: laughter, emphasis, a farewell, and digits
+/// read out one at a time ("five five five").
+const SAID_AGAIN: &[&str] = &[
+    "ha", "haha", "he", "hehe", "hi", "ho", "rs", "kk", "kkk", "bla", "blah", "la", "no", "nao",
+    "yes", "sim", "si", "very", "muito", "so", "tao", "bye", "tchau", "oh", "zero", "one", "two",
+    "three", "four", "five", "six", "seven", "eight", "nine", "um", "dois", "tres", "quatro",
+    "cinco", "seis", "sete", "oito", "nove", "cero", "uno", "dos", "cuatro", "siete", "ocho",
+    "nueve",
+];
+
+/// `text` with a word said three times or more in a row, with only spaces or commas between,
+/// written once: "eu eu eu acho" is "eu acho".
+fn collapse_repeats(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let word_end = |start: usize| {
+        start
+            + chars[start..]
+                .iter()
+                .take_while(|c| joins_word(**c))
+                .count()
+    };
+    let folded = |start: usize, end: usize| {
+        chars[start..end]
+            .iter()
+            .map(|c| fold(*c))
+            .collect::<String>()
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0;
+    while index < chars.len() {
+        if !(chars[index].is_alphabetic() && word_start(&chars, index)) {
+            out.push(chars[index]);
+            index += 1;
+            continue;
+        }
+        let end = word_end(index);
+        let word = folded(index, end);
+        let mut said = 1;
+        let mut last = end;
+        if !SAID_AGAIN.contains(&word.as_str()) {
+            loop {
+                let next = super::skip(&chars, last, &[',']);
+                let next_end = word_end(next);
+                if next == last || next_end == next || folded(next, next_end) != word {
+                    break;
+                }
+                said += 1;
+                last = next_end;
+            }
+        }
+        out.extend(&chars[index..end]);
+        index = if said >= 3 { last } else { end };
+    }
+    out
+}
+
+/// `transcript` without the hesitations of the languages in `tags` and the person's own
+/// `custom` words and phrases, and with a word said three times or more in a row written once.
+pub(super) fn apply(transcript: &str, tags: &[String], custom: &[String]) -> String {
+    let rules = Rules::new(tags, custom);
+    let transcript = collapse_repeats(transcript);
     let chars: Vec<char> = transcript.chars().collect();
     let mut out = String::with_capacity(transcript.len());
     // A filler was just removed: the next text decides the spacing.
@@ -61,7 +203,7 @@ pub(super) fn apply(transcript: &str, languages: &[Language]) -> String {
     let mut capitalize = false;
     let mut index = 0;
     while index < chars.len() {
-        if let Some(end) = filler_at(&chars, index, &fillers, languages, sentence_start(&out)) {
+        if let Some(end) = filler_at(&chars, index, &rules, sentence_start(&out)) {
             trim_end(&mut out, &[], 0);
             if !removed {
                 capitalize = chars[index].is_uppercase() && sentence_start(&out);
@@ -120,12 +262,18 @@ fn joins_word(c: char) -> bool {
 fn filler_at(
     chars: &[char],
     start: usize,
-    fillers: &[Filler],
-    languages: &[Language],
+    rules: &Rules,
     at_sentence_start: bool,
 ) -> Option<usize> {
     if start > 0 && joins_word(chars[start - 1]) {
         return None;
+    }
+    if let Some(end) = rules.custom.iter().find_map(|words| {
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        phrase_at(chars, start, &words)
+    }) && chars.get(super::skip(chars, end, &[])) != Some(&'?')
+    {
+        return Some(end);
     }
     let end = start
         + chars[start..]
@@ -138,7 +286,7 @@ fn filler_at(
         return None;
     }
     let lower: String = word.iter().flat_map(|c| c.to_lowercase()).collect();
-    if ordinary_in(languages, &lower) {
+    if rules.ordinary.contains(&lower.as_str()) {
         return None;
     }
     let next = super::skip(chars, end, &[]);
@@ -147,7 +295,8 @@ fn filler_at(
     }
     let trails_off =
         chars.get(next) == Some(&'…') || chars.get(next..next + 3) == Some(&['.', '.', '.'][..]);
-    fillers
+    rules
+        .fillers
         .iter()
         .any(|filler| match *filler {
             Filler::Word(filler) => lower == filler,
@@ -201,12 +350,64 @@ fn needs_space(out: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn tagged(text: &str, tag: &str) -> String {
+        apply(text, &[tag.to_owned()], &[])
+    }
+
     fn english(text: &str) -> String {
-        apply(text, &[Language::English])
+        tagged(text, "en")
     }
 
     fn portuguese(text: &str) -> String {
-        apply(text, &[Language::Portuguese])
+        tagged(text, "pt-BR")
+    }
+
+    #[test]
+    fn spanish_french_german_and_italian_hesitations_leave_but_their_words_stay() {
+        assert_eq!(tagged("Ehh, no sé", "es"), "No sé");
+        assert_eq!(
+            tagged("Je pense, euh, que oui", "fr-FR"),
+            "Je pense, que oui"
+        );
+        assert_eq!(tagged("Ähm, er kommt um zehn", "de"), "Er kommt um zehn");
+        assert_eq!(tagged("Allora ehm andiamo", "it"), "Allora andiamo");
+        assert_eq!(tagged("Ah, ya entiendo", "es"), "Ah, ya entiendo");
+        assert_eq!(
+            apply("Um, er kommt", &["en".into(), "de".into()], &[]),
+            "Um, er kommt"
+        );
+    }
+
+    #[test]
+    fn a_word_said_three_times_in_a_row_is_written_once() {
+        assert_eq!(portuguese("Eu eu eu acho que sim"), "Eu acho que sim");
+        assert_eq!(english("we we, we should go"), "we should go");
+        assert_eq!(
+            english("I think that that is fine"),
+            "I think that that is fine"
+        );
+        for text in [
+            "ha ha ha",
+            "no no no",
+            "five five five one",
+            "very very very good",
+        ] {
+            assert_eq!(english(text), text);
+        }
+    }
+
+    #[test]
+    fn the_persons_own_words_and_phrases_leave_in_any_language() {
+        let custom = ["tipo".to_owned(), "you know".to_owned()];
+        assert_eq!(
+            apply("Tipo, eu fui lá, you know, ontem", &["pt".into()], &custom),
+            "Eu fui lá, ontem"
+        );
+        assert_eq!(
+            apply("Also, YOU KNOW, er kommt", &["de".into()], &custom),
+            "Also, er kommt"
+        );
+        assert_eq!(apply("tipos de café", &[], &custom), "tipos de café");
     }
 
     #[test]

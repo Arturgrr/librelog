@@ -22,6 +22,10 @@ vi.mock("~/session/queries", () => ({
   loadSessionSummariesByFolder: mocks.loadSessionSummariesByFolder,
 }));
 
+vi.mock("~/session/sensitive", () => ({
+  loadSensitiveSessionIds: async () => new Set<string>(),
+}));
+
 import {
   buildSearchMeetingContentTool,
   noteFileTestInternals,

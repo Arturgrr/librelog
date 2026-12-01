@@ -49,7 +49,12 @@ vi.mock("@anlg/ui/components/ui/toast", () => ({
 
 vi.mock("~/shared/config", () => ({
   useConfigValue: (key: string) =>
-    key === "microphone_device" ? "Built-in Microphone" : mocks.config[key],
+    key === "microphone_device"
+      ? "Built-in Microphone"
+      : key === "microphone_priority" ||
+          key === "personalization_dictionary_replacements"
+        ? []
+        : mocks.config[key],
   useDictionaryEntries: () => [],
 }));
 

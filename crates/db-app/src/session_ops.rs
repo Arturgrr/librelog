@@ -17,7 +17,7 @@ const SESSION_COLUMNS: &str = "
     SELECT id, workspace_id, owner_user_id, title, kind, status, created_at, updated_at,
            started_at, ended_at, timezone, language, event_id, external_event_id,
            external_provider, series_id, source_apps_json, event_json, folder_path, slug,
-           metadata_json, locked
+           metadata_json, locked, sensitive
     FROM sessions
 ";
 
@@ -90,6 +90,10 @@ pub async fn list_sessions(
         query.push(")) > 0 OR instr(lower(id), lower(");
         query.push_bind(search);
         query.push(")) > 0)");
+    }
+
+    if !input.include_sensitive {
+        query.push(" AND sensitive = 0");
     }
 
     if let Some(series_id) = input.series_id {
@@ -285,6 +289,7 @@ pub async fn list_recurring_sessions(
             query: None,
             series_id: Some(&series_id),
             folder_path: None,
+            include_sensitive: true,
             limit,
             offset: 0,
         },
@@ -351,6 +356,8 @@ pub async fn get_session_proposal(
         .await
 }
 
+/// Agents' proposals, newest first. Those on a sensitive session are left
+/// out, as agents never see it.
 pub async fn list_session_proposals(
     pool: &SqlitePool,
     session_id: Option<&str>,
@@ -359,7 +366,7 @@ pub async fn list_session_proposals(
     offset: u32,
 ) -> Result<Vec<SessionProposalRow>, sqlx::Error> {
     let mut query = QueryBuilder::<Sqlite>::new(SESSION_PROPOSAL_COLUMNS);
-    query.push(" WHERE 1 = 1");
+    query.push(" WHERE session_id NOT IN (SELECT id FROM sessions WHERE sensitive <> 0)");
     if let Some(session_id) = session_id {
         query.push(" AND session_id = ");
         query.push_bind(session_id);
@@ -466,6 +473,7 @@ mod tests {
                 query: Some(" alpha "),
                 series_id: Some("series-a"),
                 folder_path: None,
+                include_sensitive: true,
                 limit: 1,
                 offset: 0,
             },
@@ -478,6 +486,7 @@ mod tests {
                 query: Some("alpha"),
                 series_id: Some("series-a"),
                 folder_path: None,
+                include_sensitive: true,
                 limit: 1,
                 offset: 1,
             },
@@ -490,6 +499,7 @@ mod tests {
                 query: Some("old"),
                 series_id: None,
                 folder_path: None,
+                include_sensitive: true,
                 limit: 10,
                 offset: 0,
             },
@@ -530,6 +540,7 @@ mod tests {
                 query: None,
                 series_id: None,
                 folder_path: Some("Projects/Launch"),
+                include_sensitive: true,
                 limit: 10,
                 offset: 0,
             },

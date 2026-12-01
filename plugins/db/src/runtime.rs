@@ -134,6 +134,11 @@ impl PluginDbRuntime {
         self.db.pool()
     }
 
+    /// Refreshes live queries over tables the CLI or another process wrote.
+    pub fn notify_external_change(&self, tables: &[String]) {
+        self.db.change_notifier().notify_external_change(tables);
+    }
+
     #[cfg(test)]
     pub(crate) fn pause_next_transaction_after_begin(&self) {
         self.pause_transaction_after_begin

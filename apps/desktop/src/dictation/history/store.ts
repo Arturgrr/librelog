@@ -44,6 +44,8 @@ export type DictationEntry = {
   versions: DictationVersion[];
   /** Dictated without processing: typed as heard. */
   raw: boolean;
+  /** Cancelled, and kept with its audio to transcribe later. */
+  cancelled: boolean;
 };
 
 export type DictationRow = {
@@ -105,7 +107,28 @@ async function loadSettings() {
       resolveConfigValue("dictation_history_retention", stored),
     ),
     keepAudio: resolveConfigValue("dictation_history_keep_audio", stored),
+    excludedApps: resolveConfigValue("dictation_history_excluded_apps", stored),
   };
+}
+
+/** An app's name or id as the dictation plugin compares them. */
+function appKey(name: string) {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/\.(app|exe|desktop)$/u, "");
+}
+
+/** Whether `app` is listed in `excluded` by its name or bundle id (executable elsewhere). */
+function isExcludedApp(
+  app: { name: string; id: string | null } | null,
+  excluded: string[],
+) {
+  if (!app) return false;
+  const names = [app.name, app.id ?? ""].map(appKey);
+  return excluded
+    .map(appKey)
+    .some((listed) => listed !== "" && names.includes(listed));
 }
 
 function unwrap<T>(
@@ -126,8 +149,10 @@ export function isFailedDictation(entry: DictationEntry) {
 }
 
 /**
- * Saves a dictation, unless history is off. One without text failed to
- * transcribe: it is saved only with its audio, for a day, to retry it. With
+ * Saves a dictation, unless history is off or its app is one whose
+ * dictations are never saved. One without text failed to transcribe, or was
+ * `cancelled` and kept: it is saved only with its audio, for a day, to
+ * transcribe it later. With
  * keep-audio on, or for a failed dictation, the recorder's temporary WAV
  * moves into the history; then `audioKept` is true and the caller must not
  * discard it. Rejects only when nothing was saved and the temporary WAV is
@@ -146,12 +171,16 @@ export function recordDictation(entry: {
   inserted: boolean;
   audioPath: string | null;
   raw?: boolean;
+  cancelled?: boolean;
 }): Promise<{ audioKept: boolean }> {
   return enqueueDatabaseWrite(WRITES, async () => {
-    const failed = !entry.rawText.trim() && !entry.finalText.trim();
+    const failed =
+      entry.cancelled || (!entry.rawText.trim() && !entry.finalText.trim());
     if (failed && !entry.audioPath) return { audioKept: false };
-    const { retention, keepAudio } = await loadSettings();
+    const { retention, keepAudio, excludedApps } = await loadSettings();
     if (retention === "off") return { audioKept: false };
+    if (isExcludedApp(entry.targetApp, excludedApps))
+      return { audioKept: false };
 
     await executeTransaction([
       {
@@ -173,7 +202,7 @@ export function recordDictation(entry: {
           failed ? "" : entry.rawText,
           failed ? "" : entry.finalText,
           entry.inserted ? 1 : 0,
-          entry.raw ? "raw" : "dictation",
+          entry.cancelled ? "cancelled" : entry.raw ? "raw" : "dictation",
         ],
       },
     ]);
@@ -229,6 +258,33 @@ export function recentDictations(
         query.params,
       ),
     );
+  });
+}
+
+/**
+ * The current texts of the newest dictations made since `sinceMs`, oldest
+ * first, while history is on.
+ */
+export function dictationsSince(
+  sinceMs: number,
+  limit: number,
+): Promise<string[]> {
+  return enqueueDatabaseWrite(WRITES, async () => {
+    const { retention } = await loadSettings();
+    if (retention === "off") return [];
+    const since = new Date(sinceMs).toISOString();
+    const expired = retentionCutoff(retention);
+    const query = recentDictationsQuery(
+      expired && expired > since ? expired : since,
+      limit,
+    );
+    const rows = await liveQueryClient.execute<RecentDictationRow>(
+      query.sql,
+      query.params,
+    );
+    return mapRecentDictations(rows)
+      .map((entry) => entry.text)
+      .reverse();
   });
 }
 
@@ -507,6 +563,7 @@ export function mapDictationRow(row: DictationRow): DictationEntry {
     transcribedAt: row.transcribed_at,
     versions: parseVersions(row.versions_json),
     raw: row.kind === "raw",
+    cancelled: row.kind === "cancelled",
   };
 }
 

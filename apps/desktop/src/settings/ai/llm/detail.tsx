@@ -5,6 +5,7 @@ import { Button } from "@anlg/ui/components/ui/button";
 import type { LlmEntry } from "./browse";
 import { BuiltinModels } from "./builtin";
 import { LlmModels, ReasoningEffortControl } from "./models";
+import { OllamaPull } from "./ollama-pull";
 import { LLM_PROVIDER_CONTEXT } from "./provider-context";
 import { type ProviderId, PROVIDERS } from "./shared";
 import { apiTwinId, subscriptionTwinId } from "./subscriptions";
@@ -107,6 +108,8 @@ export function LlmProviderDetail({
               }
             />
           </DetailSection>
+
+          {provider.id === "ollama" ? <OllamaPull /> : null}
 
           <LlmModels
             entry={entry}

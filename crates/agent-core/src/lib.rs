@@ -1,5 +1,6 @@
 mod health;
 mod install;
+mod prompt;
 mod provider;
 mod types;
 
@@ -10,4 +11,5 @@ pub use install::{
     InstallCliRequest, InstallCliResponse, UninstallCliRequest, UninstallCliResponse, install_cli,
     uninstall_cli, upgrade_hooks,
 };
+pub use prompt::{PromptRequest, cancel_prompt, run_prompt};
 pub use types::{ProviderAuthStatus, ProviderHealth, ProviderHealthStatus, ProviderKind};

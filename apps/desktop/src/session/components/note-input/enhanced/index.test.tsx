@@ -81,6 +81,15 @@ vi.mock("~/session/queries", () => ({
     hoisted.noteExists ? { content: hoisted.content } : null,
 }));
 
+vi.mock("../regenerate-summary", () => ({
+  useRegenerateSummary: () => ({
+    transcriptChanged: false,
+    isGenerating: false,
+    regenerate: vi.fn(),
+    dialog: null,
+  }),
+}));
+
 vi.mock("./config-error", () => ({
   ConfigError: () => <div>Config error</div>,
 }));

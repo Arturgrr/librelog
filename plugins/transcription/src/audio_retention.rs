@@ -156,7 +156,7 @@ pub struct SessionAudioRetentionEvent {
     pub phase: SessionAudioRetentionPhase,
 }
 
-fn db_pool<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<SqlitePool> {
+pub(crate) fn db_pool<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<SqlitePool> {
     app.try_state::<tauri_plugin_db::ManagedState>()
         .map(|state| state.pool().clone())
 }
@@ -193,13 +193,15 @@ async fn session_audio_is_idle<R: tauri::Runtime>(
 }
 
 #[derive(Clone, Copy)]
-enum Eligibility {
+pub(crate) enum Eligibility {
     Expired,
     Processed,
     LogicallyDeleted,
+    /// Made before this time (Unix milliseconds), with its transcript saved.
+    OlderThan(i64),
 }
 
-async fn delete_local_audio<R: tauri::Runtime>(
+pub(crate) async fn delete_local_audio<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     pool: &SqlitePool,
     session_id: &str,
@@ -218,6 +220,14 @@ async fn delete_local_audio<R: tauri::Runtime>(
             anlg_db_app::session_audio_is_logically_deleted(pool, session_id)
                 .await
                 .map_err(|e| e.to_string())?
+        }
+        Eligibility::OlderThan(cutoff_ms) => {
+            anlg_db_app::get_session_audio_retention_candidate(pool, session_id)
+                .await
+                .map_err(|e| e.to_string())?
+                .is_some_and(|candidate| {
+                    candidate.has_words && candidate.created_at_ms.is_some_and(|at| at < cutoff_ms)
+                })
         }
     };
     if !eligible {

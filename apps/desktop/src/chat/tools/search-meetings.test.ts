@@ -13,13 +13,27 @@ vi.mock("~/session/queries", () => ({
   loadSessionSummariesByFolder: vi.fn(),
 }));
 
+vi.mock("~/session/sensitive", () => ({
+  loadSensitiveSessionIds: async () => new Set(["meeting-sensitive"]),
+}));
+
 describe("search meetings chat tool", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("keeps full-content search results behind meeting vocabulary", async () => {
+  it("keeps full-content search results behind meeting vocabulary, without sensitive meetings", async () => {
     const search = vi.fn().mockResolvedValue([
+      {
+        score: 0.95,
+        document: {
+          id: "meeting-sensitive",
+          type: "session",
+          title: "Contract dispute",
+          content: "contract renewal",
+          created_at: 150,
+        },
+      },
       {
         score: 0.9,
         document: {

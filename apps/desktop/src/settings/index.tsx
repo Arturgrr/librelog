@@ -15,6 +15,7 @@ import { LlmModelPicker } from "~/settings/ai/llm";
 import { SttModelPicker } from "~/settings/ai/stt";
 import { SettingsAnnotate } from "~/settings/annotate";
 import { SettingsAppearance } from "~/settings/appearance";
+import { SettingsAssistant } from "~/settings/assistant";
 import { SettingsCapture } from "~/settings/capture";
 import { SettingsDevelopers } from "~/settings/developers";
 import { SettingsDictation } from "~/settings/dictation";
@@ -23,6 +24,7 @@ import { SettingsHydrationBoundary } from "~/settings/hydration-boundary";
 import { revealSetting, useSettingTarget } from "~/settings/links";
 import { SettingsNoteTypes } from "~/settings/note-types";
 import { SettingsPrivacy } from "~/settings/privacy";
+import { SettingsRecovery } from "~/settings/recovery";
 import { SettingsReleaseNotes } from "~/settings/release-notes";
 import { SettingsInsights } from "~/settings/stats";
 import { StandardContentWrapper } from "~/shared/main";
@@ -118,8 +120,12 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
         return <SttModelPicker variant="page" />;
       case "intelligence":
         return <LlmModelPicker variant="page" />;
+      case "assistant":
+        return <SettingsAssistant />;
       case "release-notes":
         return <SettingsReleaseNotes />;
+      case "recovery":
+        return <SettingsRecovery />;
       case "todo":
         return <SettingsTodo />;
       default:

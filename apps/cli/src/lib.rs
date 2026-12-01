@@ -66,6 +66,7 @@ pub async fn run(mut args: Args) -> Result<u8> {
             let db = db::open(&args).await?;
             commands::meetings::run(&db, command, json).await?
         }
+        cli::Command::Notes { command } => notes(&args, command, json).await?,
         cli::Command::Proposals { command } => {
             let db = db::open_write(&args).await?;
             commands::proposals::run(&db, command, json).await?
@@ -157,6 +158,43 @@ async fn vocabulary(args: &Args, command: cli::VocabularyCommand, json: bool) ->
     }
     output::emit(&text);
     Ok(())
+}
+
+async fn notes(args: &Args, command: cli::NoteCommand, json: bool) -> Result<()> {
+    let operation = commands::notes::operation(&command);
+    let db = db::open_write(args).await?;
+    let written = commands::notes::write(&db, command).await;
+    db.pool().close().await;
+    let written = written?;
+    let live = tell_app_data_changed(args, &anlg_agent_access::NOTE_TABLES).await;
+    if json {
+        let mut data = commands::notes::to_json(&written)?;
+        data["applied_in_running_app"] = live.into();
+        output::emit(&output::json(operation, &data, None)?);
+        return Ok(());
+    }
+    let mut text = commands::notes::render(&written);
+    if !live {
+        text.push_str(
+            "\n\nSaved. Librelog shows it the next time it loads the list: restart it, or turn on Settings > Developers > Local transcription API so changes show at once.",
+        );
+    }
+    output::emit(&text);
+    Ok(())
+}
+
+/// Whether the running app was told to show what the CLI wrote.
+async fn tell_app_data_changed(args: &Args, tables: &[&str]) -> bool {
+    let Ok(api) = local_api::connect(args) else {
+        return false;
+    };
+    api.post_json(
+        "/v1/data/changed",
+        Some(serde_json::json!({ "tables": tables })),
+        Some(local_api::QUICK_TIMEOUT),
+    )
+    .await
+    .is_ok()
 }
 
 /// Whether the running app was told to read the vocabulary again.
@@ -285,6 +323,7 @@ mod tests {
                     format: cli::ExportFormat::Markdown,
                     output: Some(output_path.clone()),
                     force: false,
+                    no_frontmatter: false,
                 },
             },
         })
@@ -292,6 +331,7 @@ mod tests {
         .unwrap();
 
         let exported = std::fs::read_to_string(output_path).unwrap();
+        assert!(exported.starts_with("---\ntitle: \"Planning\"\n"));
         assert!(exported.contains("# Planning"));
         assert!(exported.contains("Decide the launch date."));
     }

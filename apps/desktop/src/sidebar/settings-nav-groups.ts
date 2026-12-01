@@ -4,6 +4,7 @@ import {
   Bell,
   BookOpen,
   Camera,
+  ChatCircle,
   ChartLineUp,
   ClockCounterClockwise,
   Code,
@@ -23,6 +24,7 @@ import {
   Users,
   VideoCamera,
   Waveform,
+  Wrench,
 } from "@anlg/ui/components/icons";
 
 import { annotateAvailable } from "~/annotate/system";
@@ -76,6 +78,7 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
           ? [{ id: "capture" as const, label: t`Screenshots`, icon: Camera }]
           : []),
         { id: "intelligence", label: t`Intelligence`, icon: Sparkle },
+        { id: "assistant", label: t`Assistant`, icon: ChatCircle },
         { id: "dictionary", label: t`Dictionary`, icon: BookOpen },
       ],
     },
@@ -108,6 +111,7 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
           destination: { type: "automations" },
         },
         { id: "note-types", label: t`Note types`, icon: ListBullets },
+        { id: "recovery", label: t`Recovery`, icon: Wrench },
       ],
     },
     {

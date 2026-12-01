@@ -28,6 +28,7 @@ import {
   useSttLanguageSupport,
   useTranscriptionLanguages,
 } from "./language-support";
+import { SttRunOptions } from "./run-options";
 import { PROVIDERS } from "./shared";
 import { useSttSelection } from "./use-selection";
 
@@ -160,21 +161,24 @@ function SttPickerBody({ variant }: { variant: ModelPickerVariant }) {
         search={search}
         onSearchChange={setSearch}
         inUse={
-          <SttInUseBar
-            current={current}
-            displayName={currentModel?.displayName}
-            mode={currentModel?.mode}
-            isDeprecated={currentModel?.isDeprecated ?? false}
-            languages={languages}
-            support={
-              current
-                ? languageSupport.get(
-                    languageSupportKey(current.provider, current.model),
-                  )
-                : undefined
-            }
-            pendingDownload={selection.pendingSelection}
-          />
+          <>
+            <SttInUseBar
+              current={current}
+              displayName={currentModel?.displayName}
+              mode={currentModel?.mode}
+              isDeprecated={currentModel?.isDeprecated ?? false}
+              languages={languages}
+              support={
+                current
+                  ? languageSupport.get(
+                      languageSupportKey(current.provider, current.model),
+                    )
+                  : undefined
+              }
+              pendingDownload={selection.pendingSelection}
+            />
+            {variant === "page" ? <SttRunOptions current={current} /> : null}
+          </>
         }
         filters={
           <FilterBar
@@ -340,7 +344,9 @@ function describeSttProvider(
       (localModelPath.split(/[/\\]/).filter(Boolean).pop() ?? (
         <Trans>A .bin or .gguf file from your disk</Trans>
       ))
-    ) : provider.id === "custom" || provider.id === "nvidia" ? (
+    ) : provider.id === "custom" ||
+      provider.id === "nvidia" ||
+      provider.id === "openai_compatible" ? (
       <Trans>Uses the model ID you enter</Trans>
     ) : provider.id === "soniqo" || provider.id === "gguf" ? (
       <Trans>

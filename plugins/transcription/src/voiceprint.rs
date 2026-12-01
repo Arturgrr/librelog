@@ -276,6 +276,80 @@ pub async fn promote_voiceprint_candidates<R: tauri::Runtime>(
     .await
 }
 
+/// A person with confirmed voiceprints, as Settings lists them.
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct KnownVoice {
+    pub human_id: String,
+    /// Empty when the contact has no name or was deleted.
+    pub name: String,
+    pub samples: u32,
+    pub meetings: u32,
+    pub last_confirmed_at: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct KnownVoices {
+    pub people: Vec<KnownVoice>,
+    /// Voice samples whose speaker is not named yet; they expire on their own.
+    pub unnamed_samples: u32,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn list_known_voices<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<KnownVoices, String> {
+    let pool = app
+        .try_state::<tauri_plugin_db::ManagedState>()
+        .map(|state| state.pool().clone())
+        .ok_or_else(|| "database is not ready yet".to_string())?;
+    let people = anlg_db_app::list_voiceprint_people(&pool)
+        .await
+        .map_err(|error| error.to_string())?;
+    let unnamed = anlg_db_app::count_active_voiceprint_candidates(&pool)
+        .await
+        .map_err(|error| error.to_string())?;
+    let count = |value: i64| u32::try_from(value).unwrap_or(u32::MAX);
+    Ok(KnownVoices {
+        people: people
+            .into_iter()
+            .map(|person| KnownVoice {
+                human_id: person.human_id,
+                name: person.name,
+                samples: count(person.exemplars),
+                meetings: count(person.sessions),
+                last_confirmed_at: person.last_confirmed_at,
+            })
+            .collect(),
+        unnamed_samples: count(unnamed),
+    })
+}
+
+/// Forgets the voice of `human_id`, or every voiceprint and unnamed sample when `None`:
+/// the rows and the keychain entries holding the embeddings. Later meetings no longer
+/// recognize them; names already in transcripts stay.
+#[tauri::command]
+#[specta::specta]
+pub async fn forget_known_voices<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    human_id: Option<String>,
+) -> Result<u32, String> {
+    let pool = app
+        .try_state::<tauri_plugin_db::ManagedState>()
+        .map(|state| state.pool().clone())
+        .ok_or_else(|| "database is not ready yet".to_string())?;
+    let secrets = anlg_db_app::delete_voiceprints(&pool, human_id.as_deref())
+        .await
+        .map_err(|error| error.to_string())?;
+    let removed = u32::try_from(secrets.len()).unwrap_or(u32::MAX);
+    for secret in secrets {
+        delete_secret(&app, secret.keyring_scope, secret.keyring_key).await;
+    }
+    Ok(removed)
+}
+
 struct SpeakerPromotion<'a> {
     workspace_id: &'a str,
     transcript_id: &'a str,

@@ -11,6 +11,8 @@ Your notes, local transcripts, settings, recordings you choose to keep, and down
 
 **Settings → General → Storage** shows where: **Data location** is the folder that holds them, and **Open folder** opens it, for example to check what a backup should include. The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share/librelog` on Linux and `%APPDATA%\librelog` on Windows. Nightly keeps its own settings in a separate folder but opens the same notes as the stable app, so it also lists that folder as **Notes database**.
 
+**Space used** under **Storage** shows how much room recordings, speech models, AI models and the notes database take. **Manage** opens the models' settings, where you can delete models you don't use. To free space taken by recordings, choose an age under **Delete recordings older than** and confirm: Librelog deletes the recordings of older notes whose transcript is saved and keeps the notes and transcripts. You can no longer play, re-transcribe or export those recordings.
+
 Transcription and Intelligence API keys are stored in your operating system's secure credential store, not in the app database.
 
 <Warning>
@@ -28,6 +30,7 @@ Librelog only contacts these destinations:
 These features also send data, but only after you configure them:
 
 - [Chat](/chat) sends the prompt and required context to your selected Intelligence provider.
+- [Dictionary suggestions from your meetings](/dictation#suggested-from-your-meetings) send the transcripts of your last five meetings to your selected Intelligence provider, only when you ask for them.
 - [Webhooks](/reference/webhooks) post meeting content, including transcripts, to the endpoints you add.
 
 Built-in models run in a server Librelog starts on your Mac, reachable only from this computer with a key that changes on every start. Apple Reminders uses the accounts already on your Mac. Local providers, local Markdown exports, the CLI, and the local MCP server keep content on your computer.
@@ -41,6 +44,21 @@ Review a hosted provider's own retention and training policies before sending se
 3. Avoid webhooks to remote endpoints for that content.
 
 See [Use Librelog offline](/offline) for the full setup.
+
+## Keep a meeting away from agents
+
+To keep a delicate conversation out of agents' reach, open the meeting's **•••** menu and choose **Mark Sensitive**, then confirm. A sensitive meeting:
+
+- is hidden from agents: the CLI, the local MCP server and [webhooks](/reference/webhooks) treat it as missing, and Librelog's [chat](/chat) tools leave it out of their searches;
+- keeps no recording: its audio is deleted at once, or as soon as the meeting stops if it is still recording, and later recordings of it are deleted once transcribed, whatever **Audio file retention** says.
+
+Its notes, transcript and summary stay in the app, and you can still open it and search for it yourself. Choose **Unmark Sensitive** to make it visible to agents again; a recording already deleted doesn't come back.
+
+## Hide Librelog from screen sharing
+
+Turn on **Hide windows from screen sharing** in **Settings → Privacy** to leave every Librelog window out of screen sharing, screenshots and screen recordings, as the recording indicators always are. You still see the windows on your screen; people watching your shared screen see what is behind them instead. It applies at once to open windows and to those you open later.
+
+This works on macOS and Windows 10 version 2004 or later. Linux has no way for an app to leave its windows out of screen sharing, so the setting isn't available there.
 
 ## Choose how long audio is kept
 

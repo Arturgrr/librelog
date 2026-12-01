@@ -4,9 +4,11 @@ import type { EditorView } from "prosemirror-view";
 import { forwardRef } from "react";
 
 import type { NoteEditorRef } from "@anlg/editor/note";
+import { ArrowClockwise, X } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import { defaultSummaryDocumentId } from "@anlg/utils/session";
 
+import { useRegenerateSummary } from "../regenerate-summary";
 import { ConfigError } from "./config-error";
 import { EnhancedEditor } from "./editor";
 import { EnhanceError } from "./enhance-error";
@@ -19,6 +21,7 @@ import {
   requestMainEnhance,
 } from "~/ai/task-window-sync";
 import { getEnhancerService } from "~/services/enhancer";
+import { acknowledgeTranscriptChange } from "~/services/enhancer/generation-record";
 import { hasStoredNoteContent } from "~/session/components/shared";
 import { shouldShowEmptySummaryConfigError } from "~/session/enhance-config";
 import { useEnhancedNote } from "~/session/queries";
@@ -99,19 +102,95 @@ export const Enhanced = forwardRef<
     }
 
     return (
-      <EnhancedEditor
-        ref={ref}
-        sessionId={sessionId}
-        sessionTitle={sessionTitle}
-        enhancedNoteId={enhancedNoteId}
-        content={enhancedNote.content}
-        onNavigateToTitle={onNavigateToTitle}
-        onViewReady={onViewReady}
-        onViewDisposed={onViewDisposed}
-      />
+      <>
+        <TranscriptChangedNotice
+          sessionId={sessionId}
+          enhancedNoteId={enhancedNoteId}
+        />
+        <EnhancedEditor
+          ref={ref}
+          sessionId={sessionId}
+          sessionTitle={sessionTitle}
+          enhancedNoteId={enhancedNoteId}
+          content={enhancedNote.content}
+          onNavigateToTitle={onNavigateToTitle}
+          onViewReady={onViewReady}
+          onViewDisposed={onViewDisposed}
+        />
+      </>
     );
   },
 );
+
+function TranscriptChangedNotice({
+  sessionId,
+  enhancedNoteId,
+}: {
+  sessionId: string;
+  enhancedNoteId: string;
+}) {
+  const { transcriptChanged, isGenerating, regenerate, dialog } =
+    useRegenerateSummary({ sessionId, enhancedNoteId });
+
+  return (
+    <>
+      {transcriptChanged && !isGenerating && (
+        <TranscriptChangedBanner
+          onRegenerate={regenerate}
+          onKeep={() => acknowledgeTranscriptChange(sessionId, enhancedNoteId)}
+        />
+      )}
+      {dialog}
+    </>
+  );
+}
+
+function TranscriptChangedBanner({
+  onRegenerate,
+  onKeep,
+}: {
+  onRegenerate: () => void;
+  onKeep: () => Promise<void>;
+}) {
+  const { t } = useLingui();
+  const keep = useMutation({
+    mutationFn: onKeep,
+    onError: (error) => {
+      console.error("[enhanced] failed to keep the summary", error);
+    },
+  });
+
+  return (
+    <div
+      role="status"
+      className="text-muted-foreground mb-2 flex items-center gap-2 text-xs"
+    >
+      <span className="min-w-0 flex-1">
+        <Trans>The transcript changed after this summary was written.</Trans>
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-6 gap-1 px-2 text-xs"
+        onClick={onRegenerate}
+      >
+        <ArrowClockwise className="size-3" />
+        <Trans>Regenerate</Trans>
+      </Button>
+      <button
+        type="button"
+        aria-label={t`Keep this summary`}
+        title={t`Keep this summary`}
+        disabled={keep.isPending}
+        onClick={() => keep.mutate()}
+        className="hover:bg-hover hover:text-foreground rounded-xs p-1"
+      >
+        <X className="size-3" />
+      </button>
+    </div>
+  );
+}
 
 function EmptySummary({ sessionId }: { sessionId: string }) {
   const { t } = useLingui();

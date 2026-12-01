@@ -41,7 +41,8 @@ it("opens and lists a note linked to a calendar event from before calendar remov
   database.exec(`
     CREATE TABLE sessions (
       id TEXT, owner_user_id TEXT, created_at TEXT, folder_path TEXT,
-      event_id TEXT, event_json TEXT, title TEXT, locked INTEGER, deleted_at TEXT
+      event_id TEXT, event_json TEXT, title TEXT, locked INTEGER, sensitive INTEGER,
+      deleted_at TEXT
     );
     CREATE TABLE session_documents (
       id TEXT, kind TEXT, body TEXT, body_format TEXT, template_id TEXT,
@@ -59,7 +60,7 @@ it("opens and lists a note linked to a calendar event from before calendar remov
     );
   `);
   database
-    .prepare("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)")
+    .prepare("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)")
     .run(
       "session-1",
       "user-1",

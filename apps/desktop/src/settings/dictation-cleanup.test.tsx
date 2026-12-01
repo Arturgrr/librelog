@@ -25,6 +25,7 @@ vi.mock("@anlg/plugin-dictation", () => ({
 vi.mock("~/ai/hooks/useLLMConnection", () => ({
   useDictationCleanupModel: () => mocks.model,
   useDictationCleanupRunsLocally: () => false,
+  localCliCleanupAvailable: () => false,
 }));
 vi.mock("~/shared/config", () => ({
   useConfigValue: (key: string) => mocks.settings[key],
@@ -134,19 +135,25 @@ it("tries a sentence through dictation's own cleanup, with the person's commands
   expect(mocks.prepare).toHaveBeenCalledWith(
     expect.objectContaining({
       text: "um let's meet on tuesday, no, wednesday",
-      policy: { cleanup: true, voiceEdit: false, neutral: false },
+      policy: {
+        cleanup: true,
+        voiceEdit: false,
+        neutral: false,
+        skipAiBelowWords: 0,
+      },
       modelReady: true,
       selection: null,
       terms: ["Wednesday"],
       replacements: [{ from: "wed", to: "Wed" }],
       instructions: "Write in lowercase.",
       deadlineMs: 3_000,
-      spoken: {
+      spoken: expect.objectContaining({
         languages: ["en"],
         fillers: true,
         formatting: false,
         symbols: false,
-      },
+        symbolTrigger: null,
+      }),
     }),
   );
 });

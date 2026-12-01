@@ -7,6 +7,7 @@ import { getPersistableGeneratedTitle } from "./title-success";
 
 import { runNoteEnhancedAutomations } from "~/automations/engine";
 import { retryDatabaseLock } from "~/db/retry";
+import { recordSummaryGeneration } from "~/services/enhancer/generation-record";
 import { showSummaryReadyNotification } from "~/services/enhancer/summary-notification";
 import { persistGeneratedEnhancedNote } from "~/session/content-mutations";
 import { loadSessionContentSnapshot } from "~/session/content-queries";
@@ -153,6 +154,13 @@ export const runEnhanceSuccess = async ({
   });
 
   if (!signal.aborted) {
+    void recordSummaryGeneration({
+      sessionId: args.sessionId,
+      noteId: note.id,
+      transcriptSignature: transformedArgs.transcriptSignature,
+    }).catch((error) => {
+      console.error("[enhance] failed to record the summary's sources", error);
+    });
     void localApiCommands.dispatchEvent("note.enhanced", args.sessionId);
     void runNoteEnhancedAutomations(args.sessionId);
     void showSummaryReadyNotification(args.sessionId, trimmedTitle);

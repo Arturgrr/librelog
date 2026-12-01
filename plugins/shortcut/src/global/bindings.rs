@@ -75,6 +75,7 @@ const BASES: &[&str] = &[
     "capture-gif",
     "switch-dictation-preset",
     "transform-typed-text",
+    "toggle-meeting",
 ];
 
 /// The ids among `known` (what the desktop keeps for Librelog) that Librelog
@@ -157,6 +158,10 @@ impl Held {
                     "transform-typed-text".into(),
                     "Clean up the selected text with Librelog".into(),
                 ),
+                Action::ToggleMeeting => (
+                    "toggle-meeting".into(),
+                    "Start or stop a Librelog meeting recording".into(),
+                ),
                 Action::Cancel | Action::AnnotatePen => continue,
             };
             let trigger = trigger_for(*key, kde)?;
@@ -201,7 +206,8 @@ fn order(action: Action) -> (u8, usize) {
         Action::Capture(capture) => (5, capture as usize),
         Action::SwitchPreset => (6, 0),
         Action::TransformTypedText => (7, 0),
-        Action::AnnotatePen => (8, 0),
+        Action::ToggleMeeting => (8, 0),
+        Action::AnnotatePen => (9, 0),
     }
 }
 

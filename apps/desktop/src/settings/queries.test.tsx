@@ -219,6 +219,7 @@ describe("SQLite settings", () => {
             theme: "dark",
             save_recordings: false,
             consent_auto_send_chat: true,
+            microphone_priority: ["USB Mic", "AirPods"],
           },
           language: {
             spoken_languages: ["en", "ko"],
@@ -234,6 +235,7 @@ describe("SQLite settings", () => {
     expect(result.values.audio_retention).toBe("none");
     expect(result.values.spoken_languages).toBe('["en","ko"]');
     expect(result.values.ignored_platforms).toBe('["com.example.video"]');
+    expect(result.values.microphone_priority).toBe('["USB Mic","AirPods"]');
     expect(result.hasValues.has("theme")).toBe(true);
     expect(result.values.consent_auto_send_chat).toBe(true);
   });

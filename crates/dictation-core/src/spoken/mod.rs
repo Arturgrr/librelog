@@ -1,12 +1,15 @@
 //! Spoken commands applied to a finished transcript without a model: hesitations dropped,
 //! spoken line breaks, quotes and parentheses written out, and spoken symbols joined to their
-//! words. Each set is the person's own choice, and only the languages they dictate in bring
-//! their words: English and Portuguese have tables, every other language is left as heard.
-//! Ported from Hex; see THIRD_PARTY_NOTICES.md.
+//! words, and symbols named after a trigger word. Each set is the person's own choice, and only
+//! the languages they dictate in bring their words: English and Portuguese have tables for
+//! every set, Spanish, French, German and Italian for hesitations, and every other language is
+//! left as heard, but for the person's own hesitations and symbols. Ported from Hex; see
+//! THIRD_PARTY_NOTICES.md.
 
 mod fillers;
 mod formatting;
 mod symbols;
+mod trigger;
 
 use serde::{Deserialize, Serialize};
 
@@ -17,12 +20,39 @@ pub struct SpokenRules {
     /// The dictation's languages as BCP 47 tags ("pt-BR", "en"); languages other than English
     /// and Portuguese bring no words.
     pub languages: Vec<String>,
-    /// Drop hesitations such as "um" or "éé".
+    /// Drop hesitations such as "um" or "éé", and a word said three times in a row.
     pub fillers: bool,
+    /// The person's own hesitations, words or phrases, dropped with the built-in ones.
+    #[serde(default)]
+    pub filler_words: Vec<String>,
     /// "new line", "abre aspas" and the like become line breaks, quotes and parentheses.
     pub formatting: bool,
     /// "at sign", "arroba", "underscore" and the like become symbols joined to their words.
     pub symbols: bool,
+    /// Symbols named after a trigger word ("symbol comma", "símbolo vírgula"); `None` while
+    /// that is off.
+    #[serde(default)]
+    pub symbol_trigger: Option<SymbolTrigger>,
+}
+
+/// Symbols said after a trigger word: the built-in names of the dictated languages and the
+/// person's own.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SymbolTrigger {
+    /// The trigger word; `None` or empty for "symbol" and "símbolo".
+    pub word: Option<String>,
+    /// The person's own names, which win over the built-in ones.
+    #[serde(default)]
+    pub symbols: Vec<SpokenSymbol>,
+}
+
+/// What is said after the trigger word, and what is typed for it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SpokenSymbol {
+    pub say: String,
+    pub write: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,11 +94,7 @@ pub(crate) fn known_languages(tags: &[String]) -> Vec<Language> {
 
 /// `text` without the hesitations of the languages in `tags`, as "Remove hesitations" drops them.
 pub(crate) fn remove_fillers(text: &str, tags: &[String]) -> String {
-    let languages = known_languages(tags);
-    if languages.is_empty() {
-        return text.to_owned();
-    }
-    fillers::apply(text, &languages)
+    fillers::apply(text, tags, &[])
 }
 
 impl SpokenRules {
@@ -78,7 +104,8 @@ impl SpokenRules {
 
     /// Whether the text may now hold line breaks, quotes or symbols the speaker asked for.
     pub(crate) fn writes_marks(&self) -> bool {
-        (self.formatting || self.symbols) && !self.languages().is_empty()
+        ((self.formatting || self.symbols) && !self.languages().is_empty())
+            || self.symbol_trigger.is_some()
     }
 }
 
@@ -89,16 +116,19 @@ fn ordinary_in(languages: &[Language], word: &str) -> bool {
         .any(|language| language.ordinary().contains(&word))
 }
 
-/// `text` with the spoken commands `rules` asks for applied: hesitations first, then line
-/// breaks, quotes and parentheses, then symbols.
+/// `text` with the spoken commands `rules` asks for applied: hesitations first, then symbols
+/// named after the trigger word, then line breaks, quotes and parentheses, then symbols.
 pub fn apply_spoken_rules(text: &str, rules: &SpokenRules) -> String {
     let languages = rules.languages();
     let mut text = text.to_owned();
+    if rules.fillers {
+        text = fillers::apply(&text, &rules.languages, &rules.filler_words);
+    }
+    if let Some(trigger) = &rules.symbol_trigger {
+        text = trigger::apply(&text, &languages, trigger);
+    }
     if languages.is_empty() {
         return text;
-    }
-    if rules.fillers {
-        text = fillers::apply(&text, &languages);
     }
     if rules.formatting {
         text = formatting::apply(&text, &languages);
@@ -194,6 +224,7 @@ mod tests {
             fillers: true,
             formatting: true,
             symbols: true,
+            ..Default::default()
         }
     }
 
@@ -209,6 +240,7 @@ mod tests {
             fillers,
             formatting,
             symbols,
+            ..Default::default()
         };
         assert_eq!(
             apply_spoken_rules(text, &only(true, false, false)),
@@ -227,7 +259,7 @@ mod tests {
 
     #[test]
     fn languages_without_a_table_keep_the_words_as_heard() {
-        for languages in [&[][..], &["de"], &["es-ES", "fr"], &["  "]] {
+        for languages in [&[][..], &["de"], &["ja", "ko"], &["  "]] {
             let text = "Um, er kommt new line arroba";
             assert_eq!(apply_spoken_rules(text, &rules(languages)), text);
         }

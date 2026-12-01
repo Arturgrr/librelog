@@ -19,6 +19,8 @@ Default permissions for the plugin
 - `allow-validate-dictation-preset`
 - `allow-configure-typed-text`
 - `allow-validate-typed-text`
+- `allow-configure-meeting`
+- `allow-validate-meeting`
 - `allow-desktop-shortcuts`
 - `allow-ask-desktop-again`
 - `allow-shortcuts-paused`
@@ -161,6 +163,32 @@ Enables the configure_dictation_preset command without any pre-configured scope.
 <td>
 
 Denies the configure_dictation_preset command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-configure-meeting`
+
+</td>
+<td>
+
+Enables the configure_meeting command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-configure-meeting`
+
+</td>
+<td>
+
+Denies the configure_meeting command without any pre-configured scope.
 
 </td>
 </tr>
@@ -525,6 +553,32 @@ Enables the validate_dictation_preset command without any pre-configured scope.
 <td>
 
 Denies the validate_dictation_preset command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-validate-meeting`
+
+</td>
+<td>
+
+Enables the validate_meeting command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-validate-meeting`
+
+</td>
+<td>
+
+Denies the validate_meeting command without any pre-configured scope.
 
 </td>
 </tr>

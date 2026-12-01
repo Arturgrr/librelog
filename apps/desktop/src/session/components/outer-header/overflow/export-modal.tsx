@@ -11,6 +11,7 @@ import {
   type TranscriptItem,
 } from "@anlg/plugin-export";
 import { commands as fs2Commands } from "@anlg/plugin-fs2";
+import { commands as localApiCommands } from "@anlg/plugin-local-api";
 import { commands as openerCommands } from "@anlg/plugin-opener2";
 import {
   Dialog,
@@ -47,6 +48,17 @@ const isSubtitleFormat = (format: FileFormat): format is "srt" | "vtt" =>
 
 function parseExportFormat(value: string | undefined): FileFormat {
   return FILE_FORMATS.find((format) => format === value) ?? "pdf";
+}
+
+// Structured fields for Obsidian and scripts; an export without them still
+// beats a failed export.
+async function markdownFrontmatter(sessionId: string): Promise<string> {
+  try {
+    const result = await localApiCommands.meetingMarkdownFrontmatter(sessionId);
+    return result.status === "ok" ? result.data : "";
+  } catch {
+    return "";
+  }
 }
 
 function markdownToText(content: string): string {
@@ -467,7 +479,7 @@ function ExportModalContent({
       } else {
         const textContent =
           submitted.format === "md"
-            ? buildMdContent(submitted)
+            ? (await markdownFrontmatter(sessionId)) + buildMdContent(submitted)
             : submitted.format === "org"
               ? buildOrgContent(submitted)
               : buildTxtContent(submitted);

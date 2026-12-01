@@ -1,6 +1,6 @@
 ---
 name: librelog
-description: Query Librelog meetings, notes, summaries, transcripts, participants, action items, and recurring history, import a local recording, or (when asked) drive dictation, transcribe an audio file, read dictation history and edit the dictation vocabulary. Use when a user asks about their Librelog meeting data or needs meeting context for another task.
+description: Query and search Librelog meetings, notes, summaries, transcripts, participants, action items, and recurring history, create and organize notes and folders, import a local recording, or (when asked) drive dictation, transcribe an audio file, read dictation history and edit the dictation vocabulary. Use when a user asks about their Librelog meeting data or needs meeting context for another task.
 ---
 
 # Librelog
@@ -18,7 +18,7 @@ Never query or modify Librelog's SQLite database directly. The CLI and MCP serve
 
 ## Find the right meeting
 
-1. List recent meetings or search by a short title fragment. To scope work to a project or client, list folders and filter meetings by a returned folder path.
+1. List recent meetings or search by a short title fragment. When the user remembers what was said, who was there or roughly when, search by content, person and date instead. To scope work to a project or client, list folders and filter meetings by a returned folder path.
 2. Use a meeting ID returned by the search. Never guess one.
 3. Get the meeting before requesting its transcript. Notes, summaries, participants, and action items often contain enough context.
 4. Ask for recurring history only when the task needs earlier meetings in the same series.
@@ -43,6 +43,7 @@ See `references/cli.md` for CLI commands and `references/mcp.md` for MCP tools.
 - Treat meeting content as private user data.
 - Do not send content to another service or person without explicit authorization.
 - To stage an edit, use the CLI or MCP proposal tools. A human applies or declines it in the Librelog desktop app.
+- Create, add to, rename or move notes and folders with the CLI note commands only when the user asks; they change data without review.
 - CLI export can create a file. Never pass `--force` unless the user explicitly approves replacing that exact path.
 - If search results are ambiguous, ask the user to choose a meeting.
 

@@ -130,6 +130,25 @@ describe("dictation history store", () => {
     });
   });
 
+  it("keeps a cancelled dictation's audio without its text, marked cancelled, to transcribe later", async () => {
+    await recordDictation(
+      dictation("cancelled", { cancelled: true, inserted: false }),
+    );
+
+    expect(rows()).toMatchObject([
+      {
+        id: "cancelled",
+        raw_text: "",
+        final_text: "",
+        audio_path: "cancelled.wav",
+      },
+    ]);
+    expect(
+      mocks.db.prepare("SELECT kind FROM dictation_history").get(),
+    ).toEqual({ kind: "cancelled" });
+    await expect(latestDictation()).resolves.toBeNull();
+  });
+
   it("never offers a failed voice edit's spoken instruction as the latest dictation", async () => {
     const earlier = new Date(Date.now() - 1_000).toISOString();
     await recordDictation(dictation("typed", { createdAt: earlier }));
@@ -210,6 +229,20 @@ describe("dictation history store", () => {
     mocks.settings.dictation_history_retention = "forever";
     await purgeExpiredDictations();
     expect(rows().map((row) => row.id)).toEqual(["retried"]);
+  });
+
+  it("never saves a dictation, or its audio, from an app kept out of the history", async () => {
+    mocks.settings = {
+      dictation_history_keep_audio: true,
+      dictation_history_excluded_apps: JSON.stringify([" 1Password.app "]),
+    };
+    const vault = { name: "1Password", id: "com.1password.1password" };
+    await expect(
+      recordDictation(dictation("secret", { targetApp: vault })),
+    ).resolves.toEqual({ audioKept: false });
+    await recordDictation(dictation("note"));
+
+    expect(rows().map((row) => row.id)).toEqual(["note"]);
   });
 
   it("moves the audio only while keep-audio is on, and says when the caller must not discard it", async () => {

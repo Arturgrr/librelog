@@ -314,6 +314,7 @@ export function getSttModelTranscriptionMode(
 
   if (
     provider === "groq" ||
+    provider === "openai_compatible" ||
     provider === "openrouter" ||
     provider === "siliconflow" ||
     provider === "together" ||

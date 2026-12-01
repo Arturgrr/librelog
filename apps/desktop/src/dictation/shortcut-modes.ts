@@ -51,22 +51,36 @@ export function useDictationShortcutEntries() {
   );
 }
 
-/** Every shortcut that dictates, Dictate without processing included. */
+/**
+ * The shortcuts that dictate as the first one does but for something else,
+ * each empty while unbound.
+ */
+export function useExtraDictationShortcuts() {
+  return {
+    raw: useConfigValue("dictation_raw_shortcut"),
+    cleanup: useConfigValue("dictation_cleanup_shortcut"),
+    memo: useConfigValue("dictation_memo_shortcut"),
+  };
+}
+
+/** Every shortcut that dictates, the extra ones included. */
 export function useTakenDictationShortcuts() {
   const shortcuts = useConfigValue("dictation_shortcuts");
-  const raw = useConfigValue("dictation_raw_shortcut");
-  return raw ? [...shortcuts, raw] : shortcuts;
+  const extras = useExtraDictationShortcuts();
+  return [...shortcuts, ...Object.values(extras).filter(Boolean)];
 }
 
 /**
- * Shortcuts that hold their keys only some of the time: typed text gives its
- * key up to any shortcut registered later, and cancel is taken only while a
- * dictation records. Settings keeps the others off their keys.
+ * Shortcuts that hold their keys only some of the time: typed text and the
+ * meeting shortcut give their keys up to any shortcut registered later, and
+ * cancel is taken only while a dictation records. Settings keeps the others
+ * off their keys.
  */
 export function useGivingWayShortcuts() {
   const typedText = useConfigValue("dictation_typed_text_shortcut");
+  const meeting = useConfigValue("meeting_shortcut");
   const cancel = useConfigValue("dictation_cancel_shortcut");
-  return [typedText, cancel].filter(Boolean);
+  return [typedText, meeting, cancel].filter(Boolean);
 }
 
 /**

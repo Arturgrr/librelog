@@ -67,6 +67,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tiptap",
  "tokio",
+ "tracing",
  "transcript",
  "uuid",
 ]
@@ -77,11 +78,14 @@ version = "0.1.0"
 dependencies = [
  "claude",
  "codex 0.1.0",
+ "dirs 6.0.0",
+ "libc",
  "opencode",
  "serde",
  "serde_json",
  "specta",
  "tempfile",
+ "tokio",
  "toml 0.8.2",
 ]
 
@@ -13676,6 +13680,7 @@ dependencies = [
  "chrono",
  "db-app",
  "db-core",
+ "dictation-core",
  "embedding",
  "futures-util",
  "language",

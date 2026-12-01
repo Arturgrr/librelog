@@ -31,16 +31,16 @@ async startRecording(microphoneDevice: string | null, owner: string, avoidBlueto
 /**
  * Records for system-wide dictation: the HUD follows the microphone, the
  * live preview's words arrive over `updates`, and `environment` quiets other
- * audio and keeps the computer awake until the recording ends. `pressed_at_ms`
+ * audio and keeps the computer awake until the recording ends. `timing.pressed_at_ms`
  * is when the shortcut went down, in milliseconds since the Unix epoch, and
- * `start_cue` when the start cue played, which the open microphone silences
+ * `timing.start_cue` when the start cue played, which the open microphone silences
  * unless someone talks over it.
  * Without a chosen microphone, a Bluetooth default gives way to a wired one
  * unless `avoid_bluetooth_microphone` is false.
  */
-async startSystemRecording(microphoneDevice: string | null, owner: string, preview: PreviewConfig | null, updates: TAURI_CHANNEL<RecordingUpdate>, environment: RecordingEnvironment | null, pressedAtMs: number | null, avoidBluetoothMicrophone: boolean | null, startCue: CueSpan | null, pieces: PiecesConfig | null) : Promise<Result<null, string>> {
+async startSystemRecording(microphoneDevice: string | null, owner: string, preview: PreviewConfig | null, updates: TAURI_CHANNEL<RecordingUpdate>, environment: RecordingEnvironment | null, timing: RecordingTiming | null, avoidBluetoothMicrophone: boolean | null, pieces: PiecesConfig | null, silenceStopMs: number | null) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|start_system_recording", { microphoneDevice, owner, preview, updates, environment, pressedAtMs, avoidBluetoothMicrophone, startCue, pieces }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|start_system_recording", { microphoneDevice, owner, preview, updates, environment, timing, avoidBluetoothMicrophone, pieces, silenceStopMs }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -57,6 +57,18 @@ async stopRecording(owner: string) : Promise<Result<RecordedAudio, string>> {
 async cancelRecording(owner: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|cancel_recording", { owner }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Cancels the recording as `cancel_recording` does but keeps what it recorded, for the
+ * dictation history; `None` when nothing was recorded. Discarded like a stopped recording.
+ */
+async cancelRecordingKeepingAudio(owner: string) : Promise<Result<RecordedAudio | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|cancel_recording_keeping_audio", { owner }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -152,6 +164,13 @@ async checkInsertion() : Promise<Result<null, string>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * How every insertion from now on puts its text in: the method, the apps where a line break is
+ * Shift+Enter, and typing into terminals.
+ */
+async setDictationInsertion(options: InsertionOptions) : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|set_dictation_insertion", { options });
 },
 /**
  * Inserts `text` where the focus is when its turn comes: insertions run one
@@ -330,6 +349,19 @@ async dropDictationGhostText(text: string, speech: Speech) : Promise<string> {
  */
 async stripDictationStopPhrase(text: string, phrase: StopPhrase) : Promise<string> {
     return await TAURI_INVOKE("plugin:dictation|strip_dictation_stop_phrase", { text, phrase });
+},
+/**
+ * `text` without the send phrase that ends it; `None` when it doesn't end with one.
+ */
+async stripDictationSendPhrase(text: string, phrase: SendPhrase) : Promise<string | null> {
+    return await TAURI_INVOKE("plugin:dictation|strip_dictation_send_phrase", { text, phrase });
+},
+/**
+ * Keeps a dictation's delayed Return, as a spoken send phrase asks for, from being pressed
+ * while it still waits.
+ */
+async cancelDictationSend() : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|cancel_dictation_send");
 },
 /**
  * Whether the dictation needs a model call (cleanup or voice edit) and what it says. A `done`
@@ -574,7 +606,11 @@ fingerprint: string | null;
 /**
  * What cleanup may use of the window.
  */
-context: ContextSnapshot | null }
+context: ContextSnapshot | null; 
+/**
+ * The selected text, for cleanup's context, where the window may be read for it.
+ */
+selectedText?: string | null }
 export type DictationStyle = 
 /**
  * The words exactly as heard and corrected.
@@ -592,6 +628,22 @@ export type DictationStyle =
  * Concise lines, and a list when several items are said.
  */
 "notes"
+/**
+ * What else the person chose to give cleanup, read on this computer as the dictation started.
+ */
+export type ExtraContext = { 
+/**
+ * The text on the clipboard.
+ */
+clipboard: string | null; 
+/**
+ * The text selected in the field, which the dictation replaces.
+ */
+selection: string | null; 
+/**
+ * The person's dictations of the last minutes, oldest first.
+ */
+recent?: string[] }
 export type FieldRequest = { operationId: string; 
 /**
  * The person's opt-in to window context for cleanup.
@@ -604,7 +656,11 @@ selection: boolean;
 /**
  * `None` while the exclusions can't be read, which denies every read.
  */
-exclusions: ContextExclusions | null }
+exclusions: ContextExclusions | null; 
+/**
+ * The person's opt-in to giving cleanup the selected text the dictation replaces.
+ */
+selectedText?: boolean }
 /**
  * A field as read around the caret.
  */
@@ -669,6 +725,35 @@ export type HudPosition =
  */
 "notch"
 /**
+ * How text reaches the focused app.
+ */
+export type InsertMethod = 
+/**
+ * Each app the way it takes text best.
+ */
+"auto" | 
+/**
+ * The clipboard and Control+V (Command+V on macOS) in every app.
+ */
+"controlV" | 
+/**
+ * The clipboard and Control+Shift+V (Windows and Linux).
+ */
+"controlShiftV" | 
+/**
+ * The clipboard and Shift+Insert (Windows and Linux).
+ */
+"shiftInsert" | 
+/**
+ * Typed as characters, leaving the clipboard alone.
+ */
+"type" | 
+/**
+ * Typed as the keys of the keyboard layout, for remote desktops and virtual machines that
+ * pass on keys but not typed characters.
+ */
+"keys"
+/**
  * How a dictation's text goes into the focused field.
  */
 export type InsertMode = 
@@ -681,6 +766,17 @@ export type InsertMode =
  * did then.
  */
 { type: "replaceSelection"; fingerprint: string }
+export type InsertionOptions = { method: InsertMethod; 
+/**
+ * Apps (names, bundle ids or executables) where a line break is pressed as Shift+Enter, so
+ * a chat doesn't send part of the message; empty in every app, `None` in none.
+ */
+shiftEnter: string[] | null; 
+/**
+ * Types into terminals in short blocks instead of pasting, so a coding agent shows the text
+ * rather than a "[Pasted text]" placeholder. Only with [`InsertMethod::Auto`].
+ */
+typeInTerminals: boolean }
 /**
  * One keyboard layout the user can switch to.
  */
@@ -846,6 +942,10 @@ export type RecordingEnvironment = { config: Config;
  * so it does not come back in between.
  */
 delayMs: number }
+/**
+ * When a dictation's shortcut went down and when its start cue played.
+ */
+export type RecordingTiming = { pressedAtMs: number | null; startCue: CueSpan | null }
 export type RecordingUpdate = { type: "transcript"; text: string; partial: string } | { type: "previewUnavailable" } | 
 /**
  * The microphone failed or stopped before the recording was stopped:
@@ -861,7 +961,25 @@ export type RecordingUpdate = { type: "transcript"; text: string; partial: strin
  * The live words ended with the stop phrase: stop the recording as if its
  * shortcut were pressed again. Sent once.
  */
-{ type: "stopPhrase" }
+{ type: "stopPhrase" } | 
+/**
+ * The microphone heard nothing in the recording's first seconds: it is
+ * probably muted or turned down. Sent once; the recording goes on.
+ */
+{ type: "microphoneSilent" } | 
+/**
+ * The speaker talked and then was quiet for the chosen time: a hands-free
+ * dictation stops as if its shortcut were pressed again. Sent once.
+ */
+{ type: "silence" } | 
+/**
+ * The recording reaches its time limit in `seconds_left`.
+ */
+{ type: "endingSoon"; secondsLeft: number } | 
+/**
+ * The recording reached its time limit: stop it to keep what it captured.
+ */
+{ type: "timeLimit" }
 export type RefineKind = "cleanup" | "edit" | "rewrite" | "neutral"
 export type RefineOutcome = 
 /**
@@ -931,7 +1049,11 @@ export type RefineReason = "cleanupOff" | "voiceEditOff" | "noModel" | "policyUn
  * A neutral rewrite changed a number, a negation or a quoted, code or link span, or is
  * about something else.
  */
-"changed"
+"changed" | 
+/**
+ * The dictation was shorter than the person's limit for the model.
+ */
+"tooShort"
 export type RefineRequest = { operationId: string; nowMs: number; 
 /**
  * The dictation's one final transcript.
@@ -987,7 +1109,17 @@ style: StyleRules | null;
  * The stop phrase that ended this hands-free dictation, which leaves its end before
  * anything else reads it; `None` when the dictation ended another way.
  */
-stopPhrase?: StopPhrase | null }
+stopPhrase?: StopPhrase | null; 
+/**
+ * The assistant's name: a dictation that edits nothing and starts "Hey <name>, …" is an
+ * instruction for the model, as a rewrite phrase with nothing before it is. `None` while
+ * the person gave it no name.
+ */
+assistantName?: string | null; 
+/**
+ * The clipboard, selection and recent dictations, for cleanup and rewrites only.
+ */
+extraContext?: ExtraContext | null }
 /**
  * A phrase said in dictation, and what is typed in its place.
  */
@@ -1009,7 +1141,21 @@ export type SendAfterInsert = {
  * App names or bundle ids (executables on Windows and Linux) where it sends, matched
  * case-insensitively; empty sends in every app.
  */
-apps: string[] }
+apps: string[]; 
+/**
+ * How long Return waits once the text is in, so [`cancel_send`] can still keep it from
+ * going, as after a spoken send phrase; none presses it as soon as the app read the text.
+ */
+delayMs?: number }
+/**
+ * Send phrase, turned on: the person's own phrase, or `None` for the phrases of the languages
+ * they dictate in.
+ */
+export type SendPhrase = { phrase: string | null; 
+/**
+ * The dictation's languages as BCP 47 tags.
+ */
+languages: string[] }
 /**
  * What a recording holds, decided before it is transcribed.
  */
@@ -1037,9 +1183,13 @@ export type SpokenRules = {
  */
 languages: string[]; 
 /**
- * Drop hesitations such as "um" or "éé".
+ * Drop hesitations such as "um" or "éé", and a word said three times in a row.
  */
 fillers: boolean; 
+/**
+ * The person's own hesitations, words or phrases, dropped with the built-in ones.
+ */
+fillerWords?: string[]; 
 /**
  * "new line", "abre aspas" and the like become line breaks, quotes and parentheses.
  */
@@ -1047,7 +1197,16 @@ formatting: boolean;
 /**
  * "at sign", "arroba", "underscore" and the like become symbols joined to their words.
  */
-symbols: boolean }
+symbols: boolean; 
+/**
+ * Symbols named after a trigger word ("symbol comma", "símbolo vírgula"); `None` while
+ * that is off.
+ */
+symbolTrigger?: SymbolTrigger | null }
+/**
+ * What is said after the trigger word, and what is typed for it.
+ */
+export type SpokenSymbol = { say: string; write: string }
 /**
  * Stop phrase, turned on: the person's own phrase, or `None` for the phrases of the languages
  * they dictate in.
@@ -1064,7 +1223,11 @@ export type StyleRules = { style: DictationStyle;
 /**
  * The dictation's languages as BCP 47 tags ("pt-BR", "en").
  */
-languages: string[] }
+languages: string[]; 
+/**
+ * Break a long dictation into paragraphs; Notes keeps its own lines.
+ */
+paragraphs?: boolean }
 export type SuggestRequest = { 
 /**
  * What the dictation typed.
@@ -1082,6 +1245,19 @@ dictionary: string[];
  * Names seen in this dictation's context, used only to spell a suggestion as it was seen.
  */
 seen: string[] }
+/**
+ * Symbols said after a trigger word: the built-in names of the dictated languages and the
+ * person's own.
+ */
+export type SymbolTrigger = { 
+/**
+ * The trigger word; `None` or empty for "symbol" and "símbolo".
+ */
+word: string | null; 
+/**
+ * The person's own names, which win over the built-in ones.
+ */
+symbols?: SpokenSymbol[] }
 /**
  * The application that has focus: its display name, and its bundle
  * identifier (macOS), executable (Windows, Linux) when known.
@@ -1112,7 +1288,12 @@ voiceEdit: boolean;
  * Rewrite plain dictation in plain, neutral wording, in place of cleanup. The caller sets it
  * only when the model runs on this computer.
  */
-neutral?: boolean }
+neutral?: boolean; 
+/**
+ * A dictation of fewer words than this is typed without cleanup or a neutral rewrite, at
+ * once; 0 sends every dictation to the model.
+ */
+skipAiBelowWords?: number }
 /**
  * A Dictionary term and the spellings a transcript may show instead of it.
  */

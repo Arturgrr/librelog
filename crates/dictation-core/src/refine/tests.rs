@@ -14,6 +14,7 @@ fn request(text: &str) -> RefineRequest {
             cleanup: true,
             voice_edit: true,
             neutral: false,
+            skip_ai_below_words: 0,
         }),
         model_ready: true,
         terms: vec![],
@@ -27,6 +28,8 @@ fn request(text: &str) -> RefineRequest {
         voice_prompt: None,
         style: None,
         stop_phrase: None,
+        assistant_name: None,
+        extra_context: None,
     }
 }
 
@@ -123,6 +126,7 @@ fn makes_no_model_call_unless_the_person_chose_it_and_never_types_an_instruction
                     cleanup: true,
                     voice_edit: false,
                     neutral: false,
+                    skip_ai_below_words: 0,
                 }),
                 ..edit.clone()
             },
@@ -532,6 +536,7 @@ fn spoken() -> Option<SpokenRules> {
         fillers: true,
         formatting: true,
         symbols: true,
+        ..Default::default()
     })
 }
 
@@ -715,6 +720,7 @@ fn a_spoken_instruction_replaces_cleanup_and_falls_back_to_the_words_before_it()
             cleanup: false,
             voice_edit: true,
             neutral: false,
+            skip_ai_below_words: 0,
         }),
         ..said("reescreva isto, deixe formal")
     });
@@ -731,6 +737,7 @@ fn the_style_writes_what_a_dictation_types_after_replacements_and_any_model() {
         style: Some(StyleRules {
             style: DictationStyle::Casual,
             languages: vec!["en".into()],
+            paragraphs: false,
         }),
         ..request(text)
     };
@@ -774,6 +781,7 @@ fn a_style_keeps_the_spelling_of_replacements_and_dictionary_terms_and_never_end
         style: Some(StyleRules {
             style,
             languages: vec!["en".into()],
+            paragraphs: false,
         }),
         ..request(text)
     };
@@ -826,6 +834,7 @@ fn neutral_voice_replaces_cleanup_and_falls_back_to_the_transcript() {
             cleanup: false,
             voice_edit: false,
             neutral: true,
+            skip_ai_below_words: 0,
         }),
         ..request("so um we should totally ship it on friday")
     };
@@ -863,4 +872,77 @@ fn neutral_voice_replaces_cleanup_and_falls_back_to_the_transcript() {
             RefineReason::NoModel
         )
     );
+}
+
+#[test]
+fn a_dictation_shorter_than_the_persons_limit_skips_the_model_but_a_rewrite_never_does() {
+    let short = |text: &str| RefineRequest {
+        policy: Some(TextPolicy {
+            cleanup: true,
+            voice_edit: false,
+            neutral: false,
+            skip_ai_below_words: 4,
+        }),
+        ..request(text)
+    };
+    assert_eq!(
+        done(short("sounds good")),
+        raw("sounds good", RefineReason::TooShort)
+    );
+    ask(short("sounds good to me then"));
+    ask(RefineRequest {
+        voice_prompt: voice(&["en"]),
+        ..short("ok rewrite this")
+    });
+}
+
+#[test]
+fn shares_the_clipboard_selection_and_recent_dictations_only_with_cleanup_and_rewrites() {
+    let extra = Some(ExtraContext {
+        clipboard: Some("Invoice INV-2207 for Northwind".into()),
+        selection: Some("the old title".into()),
+        recent: vec!["First note about Kestrel.".into(), "  ".into()],
+    });
+    let (call, _) = ask(RefineRequest {
+        extra_context: extra.clone(),
+        ..request("send the invoice to northwind")
+    });
+    for part in [
+        "<clipboard>\nInvoice INV-2207 for Northwind\n</clipboard>",
+        "<selected_text>\nthe old title\n</selected_text>",
+        "<recent_dictations>\n- First note about Kestrel.\n</recent_dictations>",
+    ] {
+        assert!(call.system.contains(part), "{part}");
+    }
+    let (neutral, _) = ask(RefineRequest {
+        extra_context: extra,
+        policy: Some(TextPolicy {
+            cleanup: false,
+            voice_edit: false,
+            neutral: true,
+            skip_ai_below_words: 0,
+        }),
+        ..request("send the invoice to northwind")
+    });
+    assert!(!neutral.system.contains("<clipboard>"));
+}
+
+#[test]
+fn a_long_dictation_is_typed_in_paragraphs_when_asked() {
+    let sentence = |label: &str| format!("{label} {}.", vec!["word"; 29].join(" "));
+    let text = [sentence("One"), sentence("Two"), sentence("Three")].join(" ");
+    let styled = |paragraphs| RefineRequest {
+        style: Some(StyleRules {
+            style: DictationStyle::Literal,
+            languages: vec!["en".into()],
+            paragraphs,
+        }),
+        policy: Some(TextPolicy::default()),
+        ..request(&text)
+    };
+    let RefineOutcome::Raw { text: typed, .. } = done(styled(true)) else {
+        panic!("expected the words as said");
+    };
+    assert_eq!(typed.matches("\n\n").count(), 1);
+    assert_eq!(done(styled(false)), raw(&text, RefineReason::CleanupOff));
 }

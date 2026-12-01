@@ -39,8 +39,10 @@ vi.mock("~/settings/providers", async () => {
     useAiProviders: () => mocks.providers,
     useSetAiProvider: (type: string, providerId: string) =>
       useMutation({
-        mutationFn: async (changes: unknown) =>
-          mocks.setAiProvider(type, providerId, changes),
+        mutationFn: async (changes: unknown) => {
+          await mocks.setAiProvider(type, providerId, changes);
+          return changes;
+        },
       }),
     useClearAiProvider: () => useMutation({ mutationFn: async () => {} }),
     isKeychainAccessError: () => false,
@@ -57,6 +59,12 @@ vi.mock("~/shared/config", () => ({
   useConfigValue: (key: string) => mocks.config[key],
   useConfigValues: (keys: readonly string[]) =>
     Object.fromEntries(keys.map((key) => [key, mocks.config[key]])),
+}));
+
+vi.mock("~/stt/transcription-targets", () => ({
+  targetKey: (target: { provider: string; model: string }) =>
+    `${target.provider}:${target.model}`,
+  useTranscriptionTargets: () => ({ models: [], isLoading: false }),
 }));
 
 vi.mock("~/settings/queries", () => ({

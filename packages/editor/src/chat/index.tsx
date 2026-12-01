@@ -44,6 +44,8 @@ import {
   MentionSuggestion,
   findMention,
   mentionSkipPlugin,
+  PromptCommandMenu,
+  type SlashPrompt,
 } from "../widgets";
 import {
   canRetainChatImage,
@@ -57,7 +59,7 @@ import { chatSchema } from "./schema";
 import { type ChatEditorSelection, readChatSelection } from "./selection";
 
 export { chatSchema };
-export type { ChatEditorSelection, MentionConfig };
+export type { ChatEditorSelection, MentionConfig, SlashPrompt };
 
 export interface JSONContent {
   type?: string;
@@ -81,6 +83,8 @@ interface ChatEditorProps {
   className?: string;
   initialContent?: JSONContent;
   mentionConfig?: MentionConfig;
+  /** Saved prompts offered while the message starts with "/". */
+  prompts?: readonly SlashPrompt[];
   placeholder?: PlaceholderFunction;
   submitShortcut?: "mod-enter" | "enter";
   onUpdate?: (json: JSONContent) => void;
@@ -235,6 +239,7 @@ export const ChatEditor = forwardRef<ChatEditorHandle, ChatEditorProps>(
       className,
       initialContent,
       mentionConfig,
+      prompts,
       placeholder,
       submitShortcut = "mod-enter",
       onUpdate,
@@ -244,6 +249,7 @@ export const ChatEditor = forwardRef<ChatEditorHandle, ChatEditorProps>(
     } = props;
 
     const viewRef = useRef<EditorView | null>(null);
+    const promptMenuActiveRef = useRef(false);
     const onSubmitRef = useRef(onSubmit);
     onSubmitRef.current = onSubmit;
     const onUpdateRef = useRef(onUpdate);
@@ -339,6 +345,9 @@ export const ChatEditor = forwardRef<ChatEditorHandle, ChatEditorProps>(
         if (mentionConfig && findMention(state, mentionConfig.trigger)) {
           return false;
         }
+        if (promptMenuActiveRef.current) {
+          return false;
+        }
         onSubmitRef.current?.();
         return true;
       };
@@ -356,6 +365,9 @@ export const ChatEditor = forwardRef<ChatEditorHandle, ChatEditorProps>(
             return false;
           }
           if (mentionConfig && findMention(state, mentionConfig.trigger)) {
+            return false;
+          }
+          if (promptMenuActiveRef.current) {
             return false;
           }
 
@@ -435,6 +447,12 @@ export const ChatEditor = forwardRef<ChatEditorHandle, ChatEditorProps>(
           <ProseMirrorDoc />
           <ViewCapture viewRef={viewRef} />
           {mentionConfig && <MentionSuggestion config={mentionConfig} />}
+          {prompts && prompts.length > 0 && (
+            <PromptCommandMenu
+              prompts={prompts}
+              activeRef={promptMenuActiveRef}
+            />
+          )}
         </ProseMirror>
       </EditorErrorBoundary>
     );

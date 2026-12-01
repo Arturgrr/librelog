@@ -86,6 +86,9 @@ function createTransformedArgs(): EnhanceSuccessParams["transformedArgs"] {
     imageContext: [],
     lengthPolicy: null,
     dictionaryTerms: [],
+    aboutMe: "",
+    instruction: "",
+    transcriptSignature: "",
   };
 }
 

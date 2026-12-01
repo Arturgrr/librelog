@@ -15,16 +15,18 @@ const {
   useListenerMock,
   useAudioPlayerMock,
   useSessionTranscriptMetadataMock,
-  regenerateTranscriptMock,
 } = vi.hoisted(() => ({
   useListenerMock: vi.fn(),
   useAudioPlayerMock: vi.fn(),
   useSessionTranscriptMetadataMock: vi.fn(),
-  regenerateTranscriptMock: vi.fn(),
 }));
 
-vi.mock("./actions", () => ({
-  useRegenerateTranscript: () => regenerateTranscriptMock,
+vi.mock("./transcribe-options-dialog", () => ({
+  useTranscribeOptions: () => ({
+    openRetranscribe: vi.fn(),
+    openUpload: vi.fn(),
+    dialog: null,
+  }),
 }));
 
 vi.mock("~/stt/queries", () => ({

@@ -14,6 +14,7 @@ swift!(fn _soniqo_model_download_state(model_id: &SRString) -> SRString);
 swift!(fn _soniqo_model_start_download(model_id: &SRString) -> Bool);
 swift!(fn _soniqo_model_reset(model_id: &SRString) -> Bool);
 swift!(fn _soniqo_model_hold(model_id: &SRString, seconds: f64) -> Bool);
+swift!(fn _soniqo_set_idle_eviction(seconds: f64) -> Bool);
 swift!(fn _soniqo_transcribe_audio_file(
     model_id: &SRString,
     audio_path: &SRString,
@@ -121,6 +122,14 @@ pub(crate) fn hold_model(model: SoniqoModel, seconds: f64) -> Result<()> {
             "failed to load Soniqo model {}",
             model.as_str()
         )))
+    }
+}
+
+pub(crate) fn set_idle_unload(seconds: f64) -> Result<()> {
+    if unsafe { _soniqo_set_idle_eviction(seconds) } {
+        Ok(())
+    } else {
+        Err(Error::Bridge("failed to set the Soniqo idle unload".into()))
     }
 }
 

@@ -61,6 +61,51 @@ impl DigitalSilence {
     }
 }
 
+/// Below about -70 dBFS: what a muted or turned-down microphone delivers.
+/// A live one in a quiet room peaks above it, and a voice far above it.
+const MUTED_PEAK: f32 = 0.000_3;
+
+/// Watches the start of a recording someone speaks into, such as a
+/// dictation, for a microphone that is muted: nothing above a whisper of
+/// noise for the whole window.
+#[derive(Debug, Clone)]
+pub struct MutedStart {
+    limit: u64,
+    seen: u64,
+    done: bool,
+}
+
+impl MutedStart {
+    pub fn new(sample_rate: u32, window: Duration) -> Self {
+        Self {
+            limit: (u128::from(sample_rate) * window.as_millis() / 1_000) as u64,
+            seen: 0,
+            done: false,
+        }
+    }
+
+    /// Takes the recording's next samples; true once, when the window ends
+    /// with nothing heard. Any sound settles it for good.
+    pub fn observe(&mut self, samples: &[f32]) -> bool {
+        if self.done {
+            return false;
+        }
+        if samples
+            .iter()
+            .any(|sample| sample.is_finite() && sample.abs() >= MUTED_PEAK)
+        {
+            self.done = true;
+            return false;
+        }
+        self.seen += samples.len() as u64;
+        if self.seen < self.limit {
+            return false;
+        }
+        self.done = true;
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,6 +121,19 @@ mod tests {
         assert!(!live.observe(&[0.0, 1e-7]));
         assert!(!live.observe(&[0.0; 64_000]));
         assert!(live.heard());
+    }
+
+    #[test]
+    fn a_muted_start_is_reported_once_and_never_after_a_sound() {
+        let mut muted = MutedStart::new(16_000, Duration::from_secs(3));
+        assert!(!muted.observe(&[0.0; 47_999]));
+        assert!(muted.observe(&[0.000_1]));
+        assert!(!muted.observe(&[0.0; 16_000]));
+
+        // A quiet room's hiss is a live microphone.
+        let mut live = MutedStart::new(16_000, Duration::from_secs(3));
+        assert!(!live.observe(&[0.001, -0.002]));
+        assert!(!live.observe(&[0.0; 64_000]));
     }
 
     #[test]

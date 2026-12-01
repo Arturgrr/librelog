@@ -38,6 +38,14 @@ fn insertable(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// How every insertion from now on puts its text in: the method, the apps where a line break is
+/// Shift+Enter, and typing into terminals.
+#[tauri::command]
+#[specta::specta]
+pub(crate) fn set_dictation_insertion(options: crate::insertion::InsertionOptions) {
+    crate::insertion::set_options(options);
+}
+
 /// Inserts `text` where the focus is when its turn comes: insertions run one
 /// at a time, in the order they were asked for.
 #[tauri::command]
@@ -165,6 +173,20 @@ pub(crate) async fn cancel_recording<R: tauri::Runtime>(
         .map_err(|error| error.to_string())
 }
 
+/// Cancels the recording as `cancel_recording` does but keeps what it recorded, for the
+/// dictation history; `None` when nothing was recorded. Discarded like a stopped recording.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn cancel_recording_keeping_audio<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    owner: String,
+) -> Result<Option<RecordedAudio>, String> {
+    app.state::<Recorder>()
+        .cancel_keeping(&owner, true)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// A copy of a stopped dictation with its long pauses cut, for a batch
 /// transcription to send instead; `None` when it has none. Discarded like a
 /// recording.
@@ -254,6 +276,14 @@ pub(crate) struct CueSpan {
     pub end_ms: f64,
 }
 
+/// When a dictation's shortcut went down and when its start cue played.
+#[derive(Debug, Clone, Copy, Default, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RecordingTiming {
+    pub pressed_at_ms: Option<f64>,
+    pub start_cue: Option<CueSpan>,
+}
+
 fn epoch_ms(ms: f64) -> Option<std::time::SystemTime> {
     (ms.is_finite() && ms >= 0.0)
         .then(|| std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(ms / 1_000.0))
@@ -261,9 +291,9 @@ fn epoch_ms(ms: f64) -> Option<std::time::SystemTime> {
 
 /// Records for system-wide dictation: the HUD follows the microphone, the
 /// live preview's words arrive over `updates`, and `environment` quiets other
-/// audio and keeps the computer awake until the recording ends. `pressed_at_ms`
+/// audio and keeps the computer awake until the recording ends. `timing.pressed_at_ms`
 /// is when the shortcut went down, in milliseconds since the Unix epoch, and
-/// `start_cue` when the start cue played, which the open microphone silences
+/// `timing.start_cue` when the start cue played, which the open microphone silences
 /// unless someone talks over it.
 /// Without a chosen microphone, a Bluetooth default gives way to a wired one
 /// unless `avoid_bluetooth_microphone` is false.
@@ -278,10 +308,10 @@ pub(crate) async fn start_system_recording<R: tauri::Runtime>(
     preview: Option<crate::preview::PreviewConfig>,
     updates: tauri::ipc::Channel<crate::preview::RecordingUpdate>,
     environment: Option<crate::environment::RecordingEnvironment>,
-    pressed_at_ms: Option<f64>,
+    timing: Option<RecordingTiming>,
     avoid_bluetooth_microphone: Option<bool>,
-    start_cue: Option<CueSpan>,
     pieces: Option<crate::pieces::PiecesConfig>,
+    silence_stop_ms: Option<u32>,
 ) -> Result<(), String> {
     let audio = app
         .state::<Arc<dyn anlg_audio::AudioProvider>>()
@@ -293,6 +323,7 @@ pub(crate) async fn start_system_recording<R: tauri::Runtime>(
             .device;
     let hud = app.clone();
     let meter: crate::recorder::Meter = Arc::new(move |rms| hud.dictation().meter(rms));
+    let timing = timing.unwrap_or_default();
     app.state::<Recorder>()
         .start_with_feedback(
             audio,
@@ -304,9 +335,13 @@ pub(crate) async fn start_system_recording<R: tauri::Runtime>(
                 updates: Some(updates),
                 meter: Some(meter),
                 environment,
-                pressed_at: pressed_at_ms.and_then(epoch_ms),
-                start_cue: start_cue
+                pressed_at: timing.pressed_at_ms.and_then(epoch_ms),
+                start_cue: timing
+                    .start_cue
                     .and_then(|cue| epoch_ms(cue.start_ms).zip(epoch_ms(cue.end_ms))),
+                silence_stop: silence_stop_ms
+                    .filter(|ms| *ms > 0)
+                    .map(|ms| std::time::Duration::from_millis(ms.into())),
             },
         )
         .map_err(|error| error.to_string())
@@ -556,6 +591,24 @@ pub(crate) async fn strip_dictation_stop_phrase(
     phrase: anlg_dictation_core::StopPhrase,
 ) -> String {
     phrase.strip(text.trim())
+}
+
+/// Keeps a dictation's delayed Return, as a spoken send phrase asks for, from being pressed
+/// while it still waits.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn cancel_dictation_send() {
+    crate::insertion::cancel_send();
+}
+
+/// `text` without the send phrase that ends it; `None` when it doesn't end with one.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn strip_dictation_send_phrase(
+    text: String,
+    phrase: anlg_dictation_core::SendPhrase,
+) -> Option<String> {
+    phrase.strip(&text)
 }
 
 /// Whether the dictation needs a model call (cleanup or voice edit) and what it says. A `done`

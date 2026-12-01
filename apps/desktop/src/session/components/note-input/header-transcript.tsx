@@ -11,15 +11,13 @@ import { IconHeaderView, copyTextToClipboard } from "./header-shared";
 import { TranscriptAudioIcon } from "./header-transcript-icon";
 
 import * as AudioPlayer from "~/audio-player";
-import {
-  useRegenerateTranscript,
-  useSeparateSpeakers,
-} from "~/session/components/note-input/transcript/actions";
+import { useSeparateSpeakers } from "~/session/components/note-input/transcript/actions";
 import {
   buildTranscriptExportSegments,
   formatTranscriptExportSegments,
 } from "~/session/components/note-input/transcript/export-data";
 import { getSessionTranscriptRenderRequest } from "~/session/components/note-input/transcript/render-request-hooks";
+import { useTranscribeOptions } from "~/session/components/note-input/transcript/transcribe-options-dialog";
 import { useHasTranscript } from "~/session/components/shared";
 import {
   type MenuItemDef,
@@ -197,7 +195,8 @@ function HeaderViewTranscriptActive({
   };
 }) {
   const { t } = useLingui();
-  const regenerate = useRegenerateTranscript(sessionId);
+  const transcribeOptions = useTranscribeOptions(sessionId);
+  const openRetranscribe = transcribeOptions.openRetranscribe;
   const separateSpeakers = useSeparateSpeakers(sessionId);
   const startListening = useStartListeningWithBatchOverride(sessionId);
   const hasTranscript = useHasTranscript(sessionId);
@@ -285,10 +284,8 @@ function HeaderViewTranscriptActive({
     if (audioExistsResolved && sessionMode === "inactive" && audioExists) {
       items.push({
         id: `regenerate-transcript-${sessionId}`,
-        text: t`Re-transcribe`,
-        action: () => {
-          void regenerate();
-        },
+        text: t`Re-transcribe…`,
+        action: openRetranscribe,
       });
       if (separableTranscriptId) {
         items.push({
@@ -319,7 +316,7 @@ function HeaderViewTranscriptActive({
     handleDeleteRecording,
     handleResumeListening,
     isDeletingRecording,
-    regenerate,
+    openRetranscribe,
     separableTranscriptId,
     separateSpeakers,
     sessionMode,
@@ -329,22 +326,25 @@ function HeaderViewTranscriptActive({
   const showContextMenu = useNativeContextMenu(contextMenu);
 
   return (
-    <HeaderViewTranscriptButton
-      isActive={isActive}
-      isTranscribing={isTranscribing}
-      onClick={handleClick}
-      onContextMenu={showContextMenu}
-      live={live}
-      suffixIcon={
-        canEdit ? (
-          editMode ? (
-            <CheckCircle aria-hidden className="size-3.5" />
-          ) : (
-            <PencilSimple aria-hidden className="size-3.5" />
-          )
-        ) : undefined
-      }
-      pressed={canEdit ? editMode : undefined}
-    />
+    <>
+      {transcribeOptions.dialog}
+      <HeaderViewTranscriptButton
+        isActive={isActive}
+        isTranscribing={isTranscribing}
+        onClick={handleClick}
+        onContextMenu={showContextMenu}
+        live={live}
+        suffixIcon={
+          canEdit ? (
+            editMode ? (
+              <CheckCircle aria-hidden className="size-3.5" />
+            ) : (
+              <PencilSimple aria-hidden className="size-3.5" />
+            )
+          ) : undefined
+        }
+        pressed={canEdit ? editMode : undefined}
+      />
+    </>
   );
 }

@@ -25,7 +25,8 @@ vi.mock("~/settings/providers", async () => {
   return {
     useAiProvidersState: () => ({ providers, isReady: true, isLoading: false }),
     useAiProviders: () => providers,
-    useSetAiProvider: () => useMutation({ mutationFn: async () => {} }),
+    useSetAiProvider: () =>
+      useMutation({ mutationFn: async (changes: unknown) => changes }),
     useClearAiProvider: () => useMutation({ mutationFn: async () => {} }),
     isKeychainAccessError: () => false,
     repairKeychainAccess: vi.fn(),

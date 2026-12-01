@@ -21,4 +21,5 @@ permissions = [
     "allow-forget-stt-gpu-failures",
     "allow-hold-model",
     "allow-release-model-hold",
+    "allow-set-model-unload",
 ]

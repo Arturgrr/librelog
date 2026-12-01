@@ -36,6 +36,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::test_webhook::<tauri::Wry>,
             commands::dispatch_event::<tauri::Wry>,
             commands::export_meeting_markdown::<tauri::Wry>,
+            commands::meeting_markdown_frontmatter::<tauri::Wry>,
             transcription_api::commands::start_transcription_api::<tauri::Wry>,
             transcription_api::commands::stop_transcription_api,
             transcription_api::commands::transcription_api_status,
@@ -71,6 +72,12 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                         }
                         transcription_api::bridge::BridgeEvent::SettingsChanged(changed) => {
                             changed.emit(&handle)
+                        }
+                        transcription_api::bridge::BridgeEvent::DataChanged(tables) => {
+                            if let Some(db) = handle.try_state::<tauri_plugin_db::ManagedState>() {
+                                db.notify_external_change(&tables);
+                            }
+                            Ok(())
                         }
                     };
                     if let Err(error) = emitted {
@@ -241,6 +248,58 @@ mod test {
     }
 
     #[tokio::test]
+    async fn a_sensitive_meeting_is_skipped_by_the_export_automation_and_webhooks() {
+        let pool = seeded_pool().await;
+        sqlx::query("UPDATE sessions SET sensitive = 1 WHERE id = 'meeting-1'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let directory = std::env::temp_dir().join(format!("anlg-md-auto-{}", uuid::Uuid::new_v4()));
+        for (id, value) in [
+            (
+                "automation_markdown_export_enabled",
+                serde_json::json!(true),
+            ),
+            (
+                "automation_markdown_export_directory",
+                serde_json::json!(directory.to_string_lossy()),
+            ),
+        ] {
+            sqlx::query("INSERT INTO app_settings (id, value_json) VALUES (?, ?)")
+                .bind(id)
+                .bind(value.to_string())
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        anlg_db_app::insert_webhook_endpoint(
+            &pool,
+            "webhook-1",
+            "https://example.com",
+            "whsec_test",
+            "[\"note.enhanced\"]",
+        )
+        .await
+        .unwrap();
+
+        commands::run_markdown_export_automation(&pool, "meeting-1").await;
+        let targeted = dispatch::dispatch_event(&pool, dispatch::EVENT_NOTE_ENHANCED, "meeting-1")
+            .await
+            .unwrap();
+
+        assert_eq!(targeted, 0);
+        assert!(!directory.exists());
+        let last_run: Option<String> = sqlx::query_scalar(
+            "SELECT value_json FROM app_settings \
+             WHERE id = 'automation_markdown_export_last_run'",
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap();
+        assert_eq!(last_run, None);
+    }
+
+    #[tokio::test]
     async fn configured_markdown_export_filters_every_content_combination() {
         let pool = seeded_pool().await;
         let mut export = anlg_agent_access::get_meeting_export(&pool, "meeting-1".to_string())
@@ -272,6 +331,7 @@ mod test {
                 filename: format!("selection-{bits}"),
                 include_id_suffix: false,
                 separate_notes_file: false,
+                include_frontmatter: false,
             };
             let result =
                 commands::write_markdown_export_with_options(&directory, &export, Some(&options));
@@ -635,9 +695,11 @@ mod test {
             .path()
             .join(commands::markdown_export_filename(&export.meeting));
         let written = std::fs::read_to_string(path).unwrap();
-        let content = written
+        // The last writer may be a legacy export, with its marker, or a configured one.
+        let content = written.strip_prefix(&export.meeting.frontmatter()).unwrap();
+        let content = content
             .strip_prefix("<!-- librelog:legacy-markdown-export \"meeting-1\" -->\n\n")
-            .unwrap_or(&written);
+            .unwrap_or(content);
         assert_eq!(content, format!("{}\n", export.to_markdown()));
         assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
     }
@@ -710,7 +772,7 @@ mod test {
         assert!(
             !std::fs::read_to_string(&path)
                 .unwrap()
-                .starts_with("<!-- librelog:legacy-markdown-export")
+                .contains("<!-- librelog:legacy-markdown-export")
         );
         export.meeting.title = "Planning updated".to_string();
         commands::write_markdown_export(directory.path(), &export).unwrap();

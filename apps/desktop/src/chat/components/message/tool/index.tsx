@@ -1,3 +1,4 @@
+import { ToolDraftCalendarEvent, ToolDraftEmail } from "./drafts";
 import { ToolEditMemo, ToolEditSummary } from "./edit-summary";
 import { ToolGeneric } from "./generic";
 import { ToolSearchMeetings } from "./search-meetings";
@@ -14,6 +15,8 @@ const toolRegistry: Record<string, ToolComponent> = {
   "tool-edit_memo": ToolEditMemo as ToolComponent,
   "tool-edit_summary": ToolEditSummary as ToolComponent,
   "tool-update_prompt_template": ToolUpdatePromptTemplate as ToolComponent,
+  "tool-draft_email": ToolDraftEmail as ToolComponent,
+  "tool-draft_calendar_event": ToolDraftCalendarEvent as ToolComponent,
 };
 
 export function Tool({ part }: { part: Part }) {

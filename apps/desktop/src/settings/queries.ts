@@ -59,7 +59,12 @@ const JSON_ARRAY_KEYS = new Set<SettingKey>([
   "ignored_platforms",
   "included_platforms",
   "dictation_send_after_paste_apps",
+  "dictation_filler_words",
+  "dictation_custom_symbols",
+  "dictation_shift_enter_apps",
+  "dictation_history_excluded_apps",
   "auto_record_meeting_apps",
+  "microphone_priority",
 ]);
 const LEGACY_SUMMARY_TEMPLATE_TOKEN = /\{\{\s*template\s*\}\}/g;
 const LEGACY_DEFAULT_SUMMARY_INSTRUCTION =
@@ -522,6 +527,11 @@ function applySettingSideEffects(values: SettingValues): void {
       .setShowAppInDock(values.show_app_in_dock)
       .catch(console.error);
   }
+  if (values.hide_windows_from_screen_share !== undefined) {
+    void windowsCommands
+      .setWindowsHiddenFromCapture(values.hide_windows_from_screen_share)
+      .catch(console.error);
+  }
   if (values.show_tray_icon !== undefined) {
     void trayCommands
       .setTrayIconVisible(values.show_tray_icon)
@@ -532,6 +542,11 @@ function applySettingSideEffects(values: SettingValues): void {
       .setAutomaticUpdatesEnabled(values.automatic_updates)
       .catch(console.error);
   }
+  if (values.local_model_unload !== undefined) {
+    void localSttCommands
+      .setModelUnload(values.local_model_unload)
+      .catch(console.error);
+  }
   if (
     values.current_stt_provider !== undefined ||
     values.current_stt_model !== undefined ||
@@ -540,6 +555,9 @@ function applySettingSideEffects(values: SettingValues): void {
     void syncLocalSttServer().catch(console.error);
   }
 }
+
+// Long enough to load; the unload setting keeps it loaded after.
+const PREWARM_HOLD_MS = 60_000;
 
 // Brings the local STT server in line with the selected model, starting it
 // for an on-device model. A local file starts lazily from its connection.
@@ -578,6 +596,9 @@ export async function syncLocalSttServer(): Promise<void> {
 
   if (isOnDeviceSttModel(provider, model)) {
     await localSttCommands.startServer(model);
+    if (values.local_model_prewarm) {
+      await localSttCommands.holdModel(model, PREWARM_HOLD_MS);
+    }
   } else {
     await localSttCommands.stopServer(null);
   }

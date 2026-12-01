@@ -5,6 +5,8 @@ Default permissions for the plugin
 #### This default permission set includes the following:
 
 - `allow-list-microphone-devices`
+- `allow-check-microphone`
+- `allow-check-sound-output`
 - `allow-get-current-microphone-device`
 - `allow-start-capture`
 - `allow-retry-audio-capture`
@@ -44,7 +46,11 @@ Default permissions for the plugin
 - `allow-acknowledge-completed-transcription`
 - `allow-extract-voiceprint-candidates`
 - `allow-promote-voiceprint-candidates`
+- `allow-list-known-voices`
+- `allow-forget-known-voices`
 - `allow-delete-processed-session-audio`
+- `allow-storage-usage`
+- `allow-delete-session-audio-older-than`
 - `allow-parse-subtitle`
 - `allow-export-to-vtt`
 - `allow-is-supported-languages-batch`
@@ -172,6 +178,58 @@ Denies the acknowledge_stopped_capture command without any pre-configured scope.
 <tr>
 <td>
 
+`transcription:allow-check-microphone`
+
+</td>
+<td>
+
+Enables the check_microphone command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-check-microphone`
+
+</td>
+<td>
+
+Denies the check_microphone command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-check-sound-output`
+
+</td>
+<td>
+
+Enables the check_sound_output command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-check-sound-output`
+
+</td>
+<td>
+
+Denies the check_sound_output command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `transcription:allow-clear-capture-audio-saved`
 
 </td>
@@ -243,6 +301,32 @@ Enables the delete_processed_session_audio command without any pre-configured sc
 <td>
 
 Denies the delete_processed_session_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-delete-session-audio-older-than`
+
+</td>
+<td>
+
+Enables the delete_session_audio_older_than command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-delete-session-audio-older-than`
+
+</td>
+<td>
+
+Denies the delete_session_audio_older_than command without any pre-configured scope.
 
 </td>
 </tr>
@@ -347,6 +431,32 @@ Enables the flush_live_transcript command without any pre-configured scope.
 <td>
 
 Denies the flush_live_transcript command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-forget-known-voices`
+
+</td>
+<td>
+
+Enables the forget_known_voices command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-forget-known-voices`
+
+</td>
+<td>
+
+Denies the forget_known_voices command without any pre-configured scope.
 
 </td>
 </tr>
@@ -763,6 +873,32 @@ Enables the list_documented_language_codes_live command without any pre-configur
 <td>
 
 Denies the list_documented_language_codes_live command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-list-known-voices`
+
+</td>
+<td>
+
+Enables the list_known_voices command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-list-known-voices`
+
+</td>
+<td>
+
+Denies the list_known_voices command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1283,6 +1419,32 @@ Enables the stop_transcription command without any pre-configured scope.
 <td>
 
 Denies the stop_transcription command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-storage-usage`
+
+</td>
+<td>
+
+Enables the storage_usage command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-storage-usage`
+
+</td>
+<td>
+
+Denies the storage_usage command without any pre-configured scope.
 
 </td>
 </tr>

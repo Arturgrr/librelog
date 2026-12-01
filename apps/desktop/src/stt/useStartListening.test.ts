@@ -322,6 +322,10 @@ vi.mock("~/shared/config", () => ({
   useConfigValue: useConfigValueMock,
 }));
 
+vi.mock("./microphone-priority", () => ({
+  useMicrophoneDevice: () => useConfigValueMock("microphone_device"),
+}));
+
 vi.mock("~/shared/completion-sound", () => ({
   playCompletionSound: vi.fn().mockResolvedValue(undefined),
 }));

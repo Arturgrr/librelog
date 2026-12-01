@@ -405,6 +405,10 @@ pub fn main() {
                     tracing::warn!(%error, "failed to apply dock visibility during startup");
                 }
 
+                app_handle
+                    .windows()
+                    .set_hidden_from_capture(appearance_settings.hide_windows_from_screen_share);
+
                 if appearance_settings.show_tray_icon {
                     if let Err(error) = app_handle.tray().create_tray_menu() {
                         tracing::warn!(%error, "failed to create tray menu during startup");

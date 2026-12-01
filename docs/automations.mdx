@@ -26,9 +26,11 @@ In a Markdown export action, choose any combination of **Memo**, **Summary**, **
 
 Leave **Filename** blank to use the meeting date and title, or enter a pattern such as `{date} {title}.md`. **Include meeting ID** adds a short ID suffix to distinguish similarly named meetings. Librelog refuses to overwrite a file belonging to a different meeting or an unrelated file; choose another name if an export reports a collision.
 
+Each export starts with a YAML header (frontmatter) that Obsidian, Dataview and scripts can read: the `title`, `date`, `id`, `folder`, `participants`, `tags`, `action_items` (each with its text, status, assignee and due date when set) and `decisions`, the items listed under a summary heading about decisions such as **Key decisions**. Turn off **Start with a YAML header** to leave it out. Markdown exports from a note's **Export** menu start with the same header.
+
 Turn on **Save notes in a separate file** to keep the transcript and the notes apart. The file you named keeps the transcript and its chapters; the memo, summary, and action items go to a file with the same name ending in `.notes.md`, such as `2026-07-13 Planning.notes.md`, which links to the transcript. The option needs **Transcript** and at least one other section selected; otherwise the export is a single file. When a renamed meeting renames its export, Librelog moves both files, leaving any file you edited in place.
 
-These options belong to desktop Automations. CLI `meetings export` still exports a complete meeting and uses the output path you provide; it does not accept these automation settings.
+These options belong to desktop Automations. CLI `meetings export` still exports a complete meeting and uses the output path you provide; it starts with the same YAML header unless you pass `--no-frontmatter`, and does not accept the other automation settings.
 
 ## Build a custom workflow
 

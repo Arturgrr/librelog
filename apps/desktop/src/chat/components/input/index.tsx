@@ -25,6 +25,7 @@ import { useDictation } from "./use-dictation";
 
 import type { ContextRef } from "~/chat/context/entities";
 import { useChatAppearance } from "~/chat/hooks/use-chat-appearance";
+import { useSavedPrompts } from "~/chat/saved-prompts";
 import { useShell } from "~/contexts/shell";
 import { useMentionConfig } from "~/editor-bridge/mention-config";
 import { localizeExternalMessage } from "~/i18n/external-messages";
@@ -68,10 +69,12 @@ export function ChatMessageInput({
     onUserEdit: history.handleUserEdit,
     shouldPersistUpdate: history.shouldPersistUpdate,
   });
+  const prompts = useSavedPrompts();
   const handleSubmit = useSubmit({
     draftKey,
     editorRef,
     disabled,
+    prompts,
     onSendMessage,
     onDraftContentChange,
     onContextRefsChange,
@@ -146,6 +149,7 @@ export function ChatMessageInput({
             ])}
             initialContent={initialContent}
             mentionConfig={mentionConfig}
+            prompts={prompts}
             placeholder={placeholder}
             submitShortcut="enter"
             onAttachmentError={(message) =>

@@ -22,6 +22,7 @@ import {
 } from "~/dictation/refine";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import { useTabs } from "~/store/zustand/tabs";
+import { useMicrophoneDevice } from "~/stt/microphone-priority";
 import { useRunBatch } from "~/stt/useRunBatch";
 
 type DictationPhase = "idle" | "starting" | "recording" | "transcribing";
@@ -42,7 +43,7 @@ export function useDictation({
     `chat-dictation-${crypto.randomUUID()}`,
   ).current;
   const runBatch = useRunBatch(transcriptionSessionId);
-  const microphoneDevice = useConfigValue("microphone_device");
+  const microphoneDevice = useMicrophoneDevice();
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
   const cleanup = useConfigValue("dictation_cleanup");
   const voiceEdit = useConfigValue("dictation_voice_edit");
@@ -120,6 +121,12 @@ export function useDictation({
         transcriptionSessionId,
         avoidBluetooth ?? null,
         new Channel<RecordingUpdate>((update) => {
+          if (update.type === "microphoneSilent") {
+            toast.warning(
+              t`Your microphone seems muted. Check its mute switch or input volume.`,
+            );
+            return;
+          }
           if (update.type !== "interrupted") return;
           interrupted = true;
           if (generation === generationRef.current) void stopRef.current();

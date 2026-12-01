@@ -15,26 +15,36 @@ import {
 } from "@anlg/ui/components/ui/select";
 import { Textarea } from "@anlg/ui/components/ui/textarea";
 
-import { useDictationCleanupModel } from "~/ai/hooks/useLLMConnection";
+import {
+  LOCAL_CLI_MODELS,
+  LOCAL_CLI_PROVIDER,
+  localCliModelLabel,
+} from "~/ai/cli-model";
+import {
+  localCliCleanupAvailable,
+  useDictationCleanupModel,
+} from "~/ai/hooks/useLLMConnection";
 import { rankStoredDictationKeywords } from "~/dictation/learning";
 import {
   CLEANUP_DEADLINES,
+  CLEANUP_SKIP_WORDS,
   cleanupDeadlineSeconds,
+  cleanupSkipWords,
   MAX_CLEANUP_INSTRUCTIONS,
   refineOutcome,
   rewriteFailedNotice,
   useCleanupPreferences,
   useSpokenRules,
 } from "~/dictation/refine";
-import { useLlmModelLists } from "~/settings/ai/llm/model-lists";
-import { PROVIDERS } from "~/settings/ai/llm/shared";
-import { useLlmProviderStatuses } from "~/settings/ai/llm/status";
-import { useBuiltinProviderListed } from "~/settings/ai/shared/list-builtin";
+import { useConfiguredLlmModels } from "~/settings/ai/llm/configured-models";
 import { displayLlmModelId } from "~/settings/ai/shared/model-display";
-import { providerDisplayName } from "~/settings/ai/shared/provider-labels";
 import { TryResultFixes } from "~/settings/dictionary/try-fixes";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
-import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
+import {
+  SETTING_CONTROL_CLASS,
+  SettingRow,
+  SettingSwitchRow,
+} from "~/settings/setting-row";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 
 // Radix Select can't hold an empty value, so "the selected AI model" has its own.
@@ -46,6 +56,9 @@ export function DictationCleanupSettings() {
     <div className="border-border flex flex-col gap-6 border-l-2 pl-4">
       <CleanupModel />
       <CleanupDeadline />
+      <CleanupSkipShort />
+      <CleanupMoreContext />
+      <ShowChanges />
       <CleanupInstructions />
       <TryCleanup />
     </div>
@@ -54,29 +67,12 @@ export function DictationCleanupSettings() {
 
 /** The model cleanup and Neutral voice run on. */
 export function CleanupModel() {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const provider = useConfigValue("dictation_cleanup_provider");
   const model = useConfigValue("dictation_cleanup_model");
   const setValues = useSetSettingValues();
-  const statuses = useLlmProviderStatuses();
-  const lists = useLlmModelLists(statuses.providers);
-  const builtinListed = useBuiltinProviderListed();
   const chosen = provider && model ? JSON.stringify([provider, model]) : null;
-
-  const groups = PROVIDERS.filter(
-    ({ id }) =>
-      statuses.providers[id]?.configured && (builtinListed || id !== "builtin"),
-  ).flatMap((entry) => {
-    const models = lists[entry.id]?.result?.models ?? [];
-    // The chosen model stays listed while its provider's list loads.
-    const shown =
-      entry.id === provider && model && !models.includes(model)
-        ? [model, ...models]
-        : models;
-    return shown.length > 0
-      ? [{ provider: entry, label: providerDisplayName(entry, i18n), shown }]
-      : [];
-  });
+  const groups = useConfiguredLlmModels({ provider, model });
 
   return (
     <SettingRow
@@ -123,10 +119,132 @@ export function CleanupModel() {
                 ))}
               </SelectGroup>
             ))}
+            {localCliCleanupAvailable() && (
+              <SelectGroup>
+                <SelectLabel>{t`Command-line tools`}</SelectLabel>
+                {LOCAL_CLI_MODELS.map((id) => (
+                  <SelectItem
+                    key={id}
+                    value={JSON.stringify([LOCAL_CLI_PROVIDER, id])}
+                  >
+                    {localCliModelLabel(id)}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            )}
           </SelectContent>
         </Select>
       )}
     </SettingRow>
+  );
+}
+
+function CleanupSkipShort() {
+  const { t } = useLingui();
+  const words = cleanupSkipWords(
+    useConfigValue("dictation_cleanup_skip_words"),
+  );
+  const setWords = useSetSettingValue("dictation_cleanup_skip_words");
+
+  return (
+    <SettingRow
+      id="skip-ai-for-short-dictations"
+      title={<Trans>Skip AI for short dictations</Trans>}
+      description={
+        <Trans>
+          Types a short dictation right away, with your spoken commands but
+          without AI. Rewrite by voice still uses the model.
+        </Trans>
+      }
+    >
+      {(labelProps) => (
+        <Select
+          value={String(words)}
+          onValueChange={(value) => setWords(Number(value))}
+        >
+          <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {CLEANUP_SKIP_WORDS.map((option) => (
+              <SelectItem key={option} value={String(option)}>
+                {option === 0 ? t`Never` : t`Under ${option} words`}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </SettingRow>
+  );
+}
+
+function CleanupMoreContext() {
+  const clipboard = useConfigValue("dictation_context_clipboard");
+  const selection = useConfigValue("dictation_context_selection");
+  const recent = useConfigValue("dictation_context_recent");
+  const setClipboard = useSetSettingValue("dictation_context_clipboard");
+  const setSelection = useSetSettingValue("dictation_context_selection");
+  const setRecent = useSetSettingValue("dictation_context_recent");
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div>
+        <h3 className="mb-1 text-sm font-medium">
+          <Trans>More context for cleanup</Trans>
+        </h3>
+        <p className="text-muted-foreground text-xs">
+          <Trans>
+            Sent to your cleanup model only to spell names and terms, never
+            typed. Neutral voice doesn't use it.
+          </Trans>
+        </p>
+      </div>
+      <SettingSwitchRow
+        id="more-context"
+        title={<Trans>Clipboard</Trans>}
+        description={
+          <Trans>The text you last copied, when you start dictating.</Trans>
+        }
+        checked={clipboard}
+        onChange={setClipboard}
+      />
+      <SettingSwitchRow
+        title={<Trans>Selected text</Trans>}
+        description={
+          <Trans>
+            The text selected in the field you dictate into, where it can be
+            read.
+          </Trans>
+        }
+        checked={selection}
+        onChange={setSelection}
+      />
+      <SettingSwitchRow
+        title={<Trans>Recent dictations</Trans>}
+        description={<Trans>What you dictated in the last few minutes.</Trans>}
+        checked={recent}
+        onChange={setRecent}
+      />
+    </div>
+  );
+}
+
+function ShowChanges() {
+  const show = useConfigValue("dictation_show_changes");
+  const setShow = useSetSettingValue("dictation_show_changes");
+
+  return (
+    <SettingSwitchRow
+      id="show-what-changed"
+      title={<Trans>Show what changed</Trans>}
+      description={
+        <Trans>
+          After each dictation, a notification lists the words cleanup changed.
+        </Trans>
+      }
+      checked={show}
+      onChange={setShow}
+    />
   );
 }
 
@@ -381,8 +499,9 @@ function TryResult({
     return null;
   }
   const error = modelError instanceof Error ? modelError.message : "";
+  const skipped = outcome.type === "raw" && outcome.reason === "tooShort";
   const note =
-    outcome.type === "cleaned" || outcome.type === "rewritten"
+    outcome.type === "cleaned" || outcome.type === "rewritten" || skipped
       ? null
       : outcome.type === "rewriteFailed"
         ? rewriteFailedNotice(outcome.reason)
@@ -401,6 +520,14 @@ function TryResult({
       {note && (
         <p role="alert" className="text-destructive text-xs">
           {note}
+        </p>
+      )}
+      {skipped && (
+        <p role="status" className="text-muted-foreground text-xs">
+          <Trans>
+            This is shorter than your limit, so dictation would type it without
+            AI.
+          </Trans>
         </p>
       )}
       <output className="bg-muted rounded-md px-3 py-2 text-sm whitespace-pre-wrap">

@@ -36,6 +36,11 @@ export function SettingsPrivacy() {
   }
 
   const lockAppEnabled = resolveConfigValue("lock_app", settingsQuery.data);
+  const hideFromShare = resolveConfigValue(
+    "hide_windows_from_screen_share",
+    settingsQuery.data,
+  );
+  const canHideFromShare = platform() !== "linux";
   const authAvailable = available === true;
   const lockAppDescription = !authAvailable
     ? t`Device authentication is not available on this computer.`
@@ -66,6 +71,20 @@ export function SettingsPrivacy() {
               if (next) lockApp();
             })();
           }}
+        />
+        <SettingSwitchRow
+          id="hide-windows-from-screen-share"
+          title={t`Hide windows from screen sharing`}
+          description={
+            canHideFromShare
+              ? t`Leave every Librelog window out of screen sharing, screenshots and screen recordings, as the recording indicators already are. You still see them on your screen.`
+              : t`Linux doesn't let apps leave their windows out of screen sharing, so Librelog's windows stay visible to others there.`
+          }
+          checked={hideFromShare && canHideFromShare}
+          disabled={!canHideFromShare}
+          onChange={(next) =>
+            setSettingValues({ hide_windows_from_screen_share: next })
+          }
         />
       </section>
     </div>

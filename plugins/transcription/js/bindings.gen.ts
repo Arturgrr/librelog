@@ -14,6 +14,31 @@ async listMicrophoneDevices() : Promise<Result<string[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Listens to `device` (the default with none) for a few seconds while you
+ * speak.
+ */
+async checkMicrophone(device: string | null) : Promise<Result<MicrophoneCheck, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|check_microphone", { device }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Plays a short tone through the default output while capturing the
+ * computer's audio and `device`, to tell whether calls will be recorded and
+ * whether the microphone picks up the speakers.
+ */
+async checkSoundOutput(device: string | null) : Promise<Result<SoundOutputCheck, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|check_sound_output", { device }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getCurrentMicrophoneDevice() : Promise<Result<string | null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|get_current_microphone_device") };
@@ -398,12 +423,57 @@ async promoteVoiceprintCandidates(transcriptId: string, speakerChannel: number, 
     else return { status: "error", error: e  as any };
 }
 },
+async listKnownVoices() : Promise<Result<KnownVoices, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|list_known_voices") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Forgets the voice of `human_id`, or every voiceprint and unnamed sample when `None`:
+ * the rows and the keychain entries holding the embeddings. Later meetings no longer
+ * recognize them; names already in transcripts stay.
+ */
+async forgetKnownVoices(humanId: string | null) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|forget_known_voices", { humanId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * Deletes local audio right after processing when the retention policy is `none`.
  */
 async deleteProcessedSessionAudio(sessionId: string) : Promise<Result<boolean, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|delete_processed_session_audio", { sessionId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * How much space recordings, the database and the given folders (the
+ * downloaded models) take.
+ */
+async storageUsage(folders: string[]) : Promise<Result<StorageUsage, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|storage_usage", { folders }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Deletes the recordings of notes older than `days` whose transcript is
+ * saved, keeping the notes and transcripts; returns how many it deleted.
+ */
+async deleteSessionAudioOlderThan(days: number) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|delete_session_audio_older_than", { days }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -439,7 +509,7 @@ transcriptionEvent: "plugin:transcription:transcription-event"
 export type BatchAlternatives = { transcript: string; confidence: number; words?: BatchWord[] }
 export type BatchChannel = { alternatives: BatchAlternatives[] }
 export type BatchErrorCode = "unknown" | "timed_out" | "audio_metadata_join_failed" | "audio_metadata_read_failed" | "batch_capability_unsupported" | "direct_batch_unsupported" | "progressive_batch_unsupported" | "direct_request_failed" | "progressive_actor_spawn_failed" | "progressive_start_cancelled" | "progressive_stopped_without_completion_signal" | "progressive_finished_without_status" | "progressive_start_failed" | "progressive_stream_error" | "progressive_stream_timeout"
-export type BatchProvider = "whispercpp" | "deepgram" | "soniox" | "assemblyai" | "fireworks" | "openai" | "openrouter" | "siliconflow" | "zai" | "gladia" | "elevenlabs" | "pyannote" | "dashscope" | "mistral" | "meta" | "soniqo" | "applespeech" | "aquavoice" | "cartesia" | "cohere" | "aws_transcribe" | "azure_speech" | "google_cloud" | "google_generative_ai" | "groq" | "revai" | "speechmatics" | "together" | "xai" | "smallestai" | "wisprflow" | "local_diarization"
+export type BatchProvider = "whispercpp" | "deepgram" | "soniox" | "assemblyai" | "fireworks" | "openai" | "openai_compatible" | "openrouter" | "siliconflow" | "zai" | "gladia" | "elevenlabs" | "pyannote" | "dashscope" | "mistral" | "meta" | "soniqo" | "applespeech" | "aquavoice" | "cartesia" | "cohere" | "aws_transcribe" | "azure_speech" | "google_cloud" | "google_generative_ai" | "groq" | "revai" | "speechmatics" | "together" | "xai" | "smallestai" | "wisprflow" | "local_diarization"
 export type BatchRefinementOutcome = { status: "ready"; words: StoredTranscriptWord[]; speaker_hints: StoredSpeakerHint[]; replace_session: boolean; replace_transcript_id: string | null; started_at: number | null } | { status: "empty_current_capture" } | { status: "truncated" }
 export type BatchRefinementRequest = { words: StoredTranscriptWord[]; hints: StoredSpeakerHint[]; promotion: BatchTranscriptPromotion; previous_transcripts: BatchRefinementSource[] }
 export type BatchRefinementSource = { id: string; started_at: number; words: StoredTranscriptWord[]; speaker_hints: StoredSpeakerHint[] }
@@ -475,12 +545,30 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | Partial
  * Normal is each provider's own default weight.
  */
 export type KeywordBoost = "light" | "normal" | "strong"
+/**
+ * A person with confirmed voiceprints, as Settings lists them.
+ */
+export type KnownVoice = { humanId: string; 
+/**
+ * Empty when the contact has no name or was deleted.
+ */
+name: string; samples: number; meetings: number; lastConfirmedAt: string }
+export type KnownVoices = { people: KnownVoice[]; 
+/**
+ * Voice samples whose speaker is not named yet; they expire on their own.
+ */
+unnamedSamples: number }
 export type LiveTranscriptDelta = { new_words: FinalizedWord[]; replaced_ids: string[]; partials: PartialWord[] }
 export type LiveTranscriptPersistence = { session_id: string; transcript_id: string; transcript_created: boolean; persisted_through_ms: number | null; error: string | null }
 export type LiveTranscriptPersistenceEvent = { status: LiveTranscriptPersistence }
 export type LiveTranscriptSegment = { id: string; key: SegmentKey; start_ms: number; end_ms: number; text: string; words: SegmentWord[] }
 export type LiveTranscriptSegmentDelta = { upserts: LiveTranscriptSegment[]; removed_ids: string[] }
 export type LiveTranscriptTarget = { transcript_id: string; owner_user_id: string; created_at: string; started_at_ms: number; memo: string; provider: string | null; model: string | null }
+export type MicrophoneCheck = { 
+/**
+ * The loudest moment, in dBFS.
+ */
+loudestDbfs: number; heard: boolean }
 export type PartialWord = { text: string; start_ms: number; end_ms: number; channel: number; speaker_index?: number | null }
 export type ProvisionalSpeakerLabel = { name: string; human_id: string | null; reason: SpeakerResolutionReason }
 export type RecoveryAudioChunk = { id: string; path: string; capture_started_at: number; start_ms: number; audio_start_ms: number; end_ms: number }
@@ -492,16 +580,35 @@ export type RenderTranscriptWordInput = { id: string; text: string; start_ms: nu
 export type RenderedSessionTranscript = { segments: RenderedTranscriptSegment[]; started_at: number | null; ended_at: number | null }
 export type RenderedTranscriptSegment = { provisional_speaker?: ProvisionalSpeakerLabel | null; id: string; key: SegmentKey; speaker_label: string; start_ms: number; end_ms: number; text: string; words: SegmentWord[] }
 export type SaveBatchTranscriptOutcome = { status: "saved"; transcript_id: string | null } | { status: "empty_current_capture" } | { status: "truncated" }
-export type SaveBatchTranscriptRequest = { session_id: string; transcript_id: string | null; owner_user_id: string; created_at: string; started_at: number; memo: string; provider: string; model: string; words: StoredTranscriptWord[]; hints: StoredSpeakerHint[]; promotion: BatchTranscriptPromotion; mark_audio_complete: boolean }
+export type SaveBatchTranscriptRequest = { session_id: string; transcript_id: string | null; owner_user_id: string; created_at: string; started_at: number; memo: string; provider: string; model: string; words: StoredTranscriptWord[]; hints: StoredSpeakerHint[]; promotion: BatchTranscriptPromotion; mark_audio_complete: boolean; 
+/**
+ * Dictionary entries whose misheard spellings are written as their
+ * terms in the saved words; empty leaves the words as transcribed.
+ */
+vocabulary?: VocabularyEntry[] }
 export type SegmentKey = { channel: ChannelProfile; speaker_index?: number | null; speaker_human_id?: string | null }
 export type SegmentWord = { text: string; start_ms: number; end_ms: number; channel: ChannelProfile; is_final: boolean; id?: string | null }
 export type SessionAudioRetentionEvent = { session_id: string; phase: SessionAudioRetentionPhase }
 export type SessionAudioRetentionPhase = "deleting" | "deleted"
+export type SoundOutputCheck = { systemAudio: SystemAudioCheck; 
+/**
+ * The microphone heard the tone from the speakers.
+ */
+echo: boolean; microphoneAvailable: boolean }
 export type SpeakerClusterReconciliationRequest = { source: BatchRefinementSource; words: StoredTranscriptWord[]; hints: StoredSpeakerHint[] }
 export type SpeakerContext = { intervals: SpeakerContextInterval[] }
 export type SpeakerContextInterval = { start_ms: number; end_ms: number; active_call: boolean; calendar_call: boolean; mic_isolated: boolean | null; shared_microphone: boolean; title: string; self_names: string[]; participants: RenderTranscriptHuman[] }
 export type SpeakerResolutionReason = "personal_microphone" | "virtual_meeting_microphone" | "sole_remote_participant" | "one_on_one_title"
 export type StoppedCapture = { session_id: string; stopped_at_ms: number; duration_seconds: number; chunked_audio: boolean; audio_path: string | null; requested_live_transcription: boolean; live_transcription_active: boolean; error: string | null }
+export type StorageUsage = { 
+/**
+ * Meeting recordings, with recordings kept for crash recovery.
+ */
+audio_bytes: number; database_bytes: number; 
+/**
+ * The size of each folder asked for, in the same order.
+ */
+folder_bytes: number[] }
 export type StoredSpeakerHint = { id: string; word_id?: string | null; type: string; value?: JsonValue }
 export type StoredTranscriptWord = { id: string; text?: string | null; start_ms?: number | null; end_ms?: number | null; channel?: number | null; speaker?: string | null; metadata?: JsonValue | null }
 export type StreamAlternatives = { transcript: string; words: StreamWord[]; confidence: number; languages?: string[] }
@@ -514,11 +621,24 @@ export type StreamWord = { word: string; start: number; end: number; confidence:
 export type Subtitle = { tokens: Token[] }
 export type SummaryMode = "regenerate" | "if_empty" | "refresh"
 export type SyntheticTiming = { chunk_start_ms?: number | null }
+export type SystemAudioCheck = "heard" | 
+/**
+ * The capture ran but the tone never reached it.
+ */
+"silent" | 
+/**
+ * The computer's audio could not be captured at all.
+ */
+"unavailable"
 export type Token = { text: string; start_time: number; end_time: number; speaker: string | null }
 export type TranscriptionEvent = { type: "started"; session_id: string } | { type: "progress"; session_id: string; event: BatchStreamEvent } | { type: "completed"; session_id: string; response: BatchResponse; mode: BatchRunMode } | { type: "stopped"; session_id: string } | { type: "failed"; session_id: string; code: BatchErrorCode; error: string }
 export type TranscriptionMode = "live" | "batch"
 export type TranscriptionParams = { session_id: string; provider: BatchProvider; file_path: string; model?: string | null; base_url: string; api_key: string; languages?: string[]; keywords?: string[]; keyword_boost?: KeywordBoost; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; resume_context?: string | null; diarize_words?: BatchWord[] }
 export type TranscriptionSession = { session_id: string; file_path: string; provider: BatchProvider | null; model: string | null; started_at_ms: number; resume_context: string | null; completed: boolean }
+/**
+ * A Dictionary term and the spellings a transcript may show instead of it.
+ */
+export type VocabularyEntry = { term: string; soundsLike?: string[] }
 export type VttWord = { text: string; start_ms: number; end_ms: number; speaker: string | null }
 /**
  * Whether a finalized word is stable or awaiting correction.

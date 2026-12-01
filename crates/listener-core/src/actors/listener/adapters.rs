@@ -227,7 +227,8 @@ pub(super) async fn spawn_rx_task(
         Zai,
         RevAi,
         Speechmatics,
-        Together
+        Together,
+        OpenAICompatible
     ])?;
 
     Ok((result.0, result.1, result.2, adapter_kind.to_string()))

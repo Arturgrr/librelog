@@ -8,6 +8,8 @@ pub struct ListSessions<'a> {
     pub series_id: Option<&'a str>,
     /// Exact folder path match, including meetings in its subfolders.
     pub folder_path: Option<&'a str>,
+    /// Lists sensitive sessions too; agents never see them.
+    pub include_sensitive: bool,
     pub limit: u32,
     pub offset: u32,
 }
@@ -50,6 +52,8 @@ pub struct SessionRow {
     pub slug: String,
     pub metadata_json: String,
     pub locked: i64,
+    /// Kept from agents, the CLI and MCP, and recorded without audio.
+    pub sensitive: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, sqlx::FromRow)]

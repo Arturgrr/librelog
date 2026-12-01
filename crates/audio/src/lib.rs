@@ -6,6 +6,7 @@ use futures_util::{Stream, StreamExt};
 
 pub mod level;
 pub mod silence;
+pub mod sound_check;
 
 #[derive(thiserror::Error, Debug, Clone, PartialEq, Eq)]
 pub enum Error {

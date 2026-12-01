@@ -149,3 +149,49 @@ const summarizeOllamaDetails = (
     metadata,
   };
 };
+
+export type OllamaPullProgress = {
+  status: string;
+  /** Downloaded share of every layer seen so far, 0 to 1; `null` before sizes are known. */
+  fraction: number | null;
+};
+
+/**
+ * Downloads `model` into the Ollama server at `baseUrl` through its
+ * `/api/pull` stream, reporting the progress of all its layers together.
+ * Rejects with Ollama's message when the pull fails.
+ */
+export async function pullOllamaModel(
+  baseUrl: string,
+  model: string,
+  onProgress: (progress: OllamaPullProgress) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const ollama = await Effect.runPromise(createOllamaClient(baseUrl));
+  const stream = await ollama.pull({ model, stream: true });
+  const abort = () => stream.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  const layers = new Map<string, { total: number; completed: number }>();
+  try {
+    for await (const part of stream) {
+      if (part.digest && part.total > 0) {
+        layers.set(part.digest, {
+          total: part.total,
+          completed: part.completed ?? 0,
+        });
+      }
+      let total = 0;
+      let completed = 0;
+      for (const layer of layers.values()) {
+        total += layer.total;
+        completed += Math.min(layer.completed, layer.total);
+      }
+      onProgress({
+        status: part.status,
+        fraction: total > 0 ? completed / total : null,
+      });
+    }
+  } finally {
+    signal?.removeEventListener("abort", abort);
+  }
+}

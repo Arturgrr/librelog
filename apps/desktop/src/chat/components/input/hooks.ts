@@ -10,8 +10,10 @@ import { DraftCache, type DraftRetentionFailure } from "./draft-cache";
 import { pushSentMessage, sentMessageAt, sentMessageCount } from "./history";
 
 import type { ContextRef } from "~/chat/context/entities";
+import { expandSlashPrompt, type SavedPrompt } from "~/chat/saved-prompts";
 
 const draftCache = new DraftCache();
+const NO_PROMPTS: readonly SavedPrompt[] = [];
 
 export function useDraftState({
   draftKey,
@@ -83,6 +85,7 @@ export function useSubmit({
   draftKey,
   editorRef,
   disabled,
+  prompts = NO_PROMPTS,
   onSendMessage,
   onDraftContentChange,
   onContextRefsChange,
@@ -91,6 +94,7 @@ export function useSubmit({
   draftKey: string;
   editorRef: React.RefObject<ChatEditorHandle | null>;
   disabled?: boolean;
+  prompts?: readonly SavedPrompt[];
   isStreaming?: boolean;
   onSendMessage: (
     content: string,
@@ -103,7 +107,7 @@ export function useSubmit({
 }) {
   return useCallback(() => {
     const json = editorRef.current?.getJSON();
-    const text = proseMirrorJsonToText(json).trim();
+    const text = expandSlashPrompt(proseMirrorJsonToText(json).trim(), prompts);
     const mentionRefs = extractContextRefsFromTiptapJson(json);
 
     if (!text || disabled) {
@@ -120,6 +124,7 @@ export function useSubmit({
     draftKey,
     editorRef,
     disabled,
+    prompts,
     onSendMessage,
     onDraftContentChange,
     onContextRefsChange,

@@ -14,6 +14,18 @@ async cleanupRecordingImports(vaultPath: string) : Promise<Result<null, string>>
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Imports the audio files that settled in the watched folder since the last
+ * scan, and returns how many imports it started.
+ */
+async scanWatchedFolder(folder: string, extensions: string[], folderPath: string | null) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|scan_watched_folder", { folder, extensions, folderPath }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async listMeetings(input: ListMeetingsInput) : Promise<Result<MeetingPage, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:db|list_meetings", { input }) };
@@ -173,7 +185,7 @@ folder_path?: string | null; note: Document | null; summaries: Document[]; parti
 /**
  * Topics found while the meeting recorded, in meeting order.
  */
-chapters?: MeetingChapter[] }
+chapters?: MeetingChapter[]; tags?: string[] }
 /**
  * One topic of a meeting, from `start_ms` (on the meeting's transcript
  * timeline) to the next chapter's start.

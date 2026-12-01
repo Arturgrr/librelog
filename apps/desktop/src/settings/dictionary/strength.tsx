@@ -9,7 +9,11 @@ import {
 } from "@anlg/ui/components/ui/select";
 
 import { useSetSettingValue } from "~/settings/queries";
-import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
+import {
+  SETTING_CONTROL_CLASS,
+  SettingRow,
+  SettingSwitchRow,
+} from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
 import {
   DICTIONARY_STRENGTHS,
@@ -56,5 +60,26 @@ export function DictionaryStrengthSetting() {
         </Select>
       )}
     </SettingRow>
+  );
+}
+
+export function DictionaryInMeetingsSetting() {
+  const checked =
+    useConfigValue("personalization_dictionary_meetings") === true;
+  const setChecked = useSetSettingValue("personalization_dictionary_meetings");
+
+  return (
+    <SettingSwitchRow
+      title={<Trans>Fix misheard spellings in meetings</Trans>}
+      description={
+        <Trans>
+          Meetings always hear these terms. This also writes each misheard
+          spelling as its term in the transcript saved after a meeting, a
+          re-transcription or an imported recording.
+        </Trans>
+      }
+      checked={checked}
+      onChange={setChecked}
+    />
   );
 }

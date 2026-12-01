@@ -10,6 +10,8 @@ use super::route::Chord;
 pub const COPIED: &str = "Your dictation is on the clipboard. Press Control+V to paste it.";
 pub const COPIED_TERMINAL: &str =
     "Your dictation is on the clipboard. Press Control+Shift+V to paste it.";
+pub const COPIED_SHIFT_INSERT: &str =
+    "Your dictation is on the clipboard. Press Shift+Insert to paste it.";
 pub const NO_CLIPBOARD: &str = "Could not put your dictation on the clipboard. Copy your last dictation from Settings > Dictation.";
 
 /// How long the target gets to see the new clipboard before the keys.
@@ -47,8 +49,9 @@ pub trait Keyboard {
 
 pub fn copied(chord: Chord) -> String {
     match chord {
-        Chord::Paste | Chord::Return => COPIED.into(),
+        Chord::Paste | Chord::Return | Chord::ShiftReturn => COPIED.into(),
         Chord::TerminalPaste => COPIED_TERMINAL.into(),
+        Chord::ShiftInsert => COPIED_SHIFT_INSERT.into(),
     }
 }
 

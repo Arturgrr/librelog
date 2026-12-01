@@ -149,6 +149,27 @@ impl LibrelogMcpServer {
     }
 
     #[tool(
+        title = "Search meetings",
+        description = "Find Librelog meetings by words in their title, notes, summaries or transcript (every word must appear), by a participant or speaker name or email (person), and by date (from and to, YYYY-MM-DD in UTC; to includes the whole day). Combine filters freely and scope with folder_path. Each result says where it matched and quotes the text around the first word. Pass next_offset as offset to continue.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::MeetingSearchPage>(),
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn search_meetings(
+        &self,
+        Parameters(input): Parameters<access::SearchMeetingsInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let page = access::search_meetings(self.db.pool(), input)
+            .await
+            .map_err(command_error)?;
+        structured(&page)
+    }
+
+    #[tool(
         title = "List folders",
         description = "List Librelog meeting folders, including empty and parent folders, with pagination metadata. Pass a returned path as list_meetings folder_path. Query matches a case-insensitive path substring.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<access::FolderPage>(),
@@ -407,7 +428,7 @@ impl ServerHandler for LibrelogMcpServer {
         .with_protocol_version(ProtocolVersion::V_2026_07_28)
         .with_server_info(Implementation::new("librelog", crate::VERSION))
         .with_instructions(
-            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
         )
     }
 
@@ -639,6 +660,7 @@ fn command_error(error: access::Error) -> McpError {
         access::Error::NotFound(what) => {
             McpError::invalid_params(format!("{what} not found"), None)
         }
+        access::Error::Invalid(reason) => McpError::invalid_params(reason, None),
         other => internal_error(other),
     }
 }
@@ -885,6 +907,7 @@ mod tests {
                 "list_proposals",
                 "propose_memo_edit",
                 "propose_summary_edit",
+                "search_meetings",
             ]
         );
         let mcp_docs = include_str!("../../../docs/reference/mcp.mdx");
@@ -1025,7 +1048,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 15);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 16);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

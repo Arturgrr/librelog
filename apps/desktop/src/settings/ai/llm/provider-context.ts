@@ -25,7 +25,7 @@ export const LLM_PROVIDER_CONTEXT: Partial<
   lmstudio: msg`- Ensure LM Studio server is **running.** (Default port is 1234)
 - Enable **CORS** in LM Studio config.`,
   ollama: msg`- Ensure Ollama is **running** (\`ollama serve\`)
-- Pull a model first (\`ollama pull llama3.2\`)`,
+- Download a model below, or run \`ollama pull qwen3:4b\``,
   unsloth: msg`- Ensure the Unsloth server is **running.** (Default port is 8888)
 - Paste the API key from Unsloth. It starts with \`sk-unsloth-\`.
 - Only models **loaded** in Unsloth show up in the list.`,

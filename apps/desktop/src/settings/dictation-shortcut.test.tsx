@@ -30,6 +30,7 @@ vi.mock("~/shared/config", () => ({
     ({
       dictation_paste_last_enabled: true,
       dictation_paste_last_shortcut: "Alt+Shift+KeyV",
+      dictation_cancel_shortcut: "Alt+Shift+KeyC",
     })[key],
 }));
 
@@ -186,6 +187,17 @@ describe("dictation shortcut recorder", () => {
     );
     expect(mocks.validate).not.toHaveBeenCalled();
     expect(useDictationStatus.getState().capturingShortcut).toBe(true);
+  });
+
+  it("refuses the cancel shortcut, which would cancel each dictation it starts", async () => {
+    setup();
+    await start("Add shortcut");
+    press({ key: "c", code: "KeyC", shiftKey: true, altKey: true });
+    enter();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "This shortcut already cancels dictation. Choose another one.",
+    );
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 
   it("keeps capturing with the error shown when validation fails", async () => {

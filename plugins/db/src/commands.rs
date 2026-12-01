@@ -13,6 +13,37 @@ pub(crate) async fn cleanup_recording_imports(
         .map_err(|error| error.to_string())
 }
 
+/// What the watched folder held at its last scan.
+#[derive(Default)]
+pub(crate) struct WatchedFolder(tokio::sync::Mutex<anlg_agent_access::WatchedFolderState>);
+
+/// Imports the audio files that settled in the watched folder since the last
+/// scan, and returns how many imports it started.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn scan_watched_folder(
+    state: tauri::State<'_, ManagedState>,
+    watched: tauri::State<'_, WatchedFolder>,
+    folder: String,
+    extensions: Vec<String>,
+    folder_path: Option<String>,
+) -> Result<u32, String> {
+    let mut seen = watched.0.lock().await;
+    let scan = anlg_agent_access::WatchedFolderScan {
+        folder,
+        extensions: extensions
+            .iter()
+            .map(|extension| extension.trim().trim_start_matches('.').to_lowercase())
+            .filter(|extension| !extension.is_empty())
+            .collect(),
+        folder_path,
+    };
+    anlg_agent_access::scan_watched_folder(state.pool(), &scan, &mut seen)
+        .await
+        .map(|started| started.len() as u32)
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn list_meetings(

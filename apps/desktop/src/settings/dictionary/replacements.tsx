@@ -56,6 +56,11 @@ export function DictionaryReplacements({
           <Trans>
             When dictation hears a phrase, it writes your text instead, like "my
             email" for your address.
+          </Trans>{" "}
+          <Trans>
+            The text can hold {"{date}"}, {"{time}"}, {"{weekday}"} and{" "}
+            {"{newline}"}, filled in when you dictate. Import takes a CSV file
+            or a text file with one "phrase = text" per line.
           </Trans>
         </p>
       </div>

@@ -4,7 +4,7 @@
 //! ranking with decayed use counts, and reviewable dictionary suggestions from the person's own
 //! edits, spoken commands (hesitations, line breaks, quotes, symbols) and dictation styles
 //! applied without a model, rewriting a dictation by a spoken instruction, a spoken phrase that ends a hands-free
-//! dictation or pastes the clipboard, a signature line, and the text speech
+//! dictation, sends it or pastes the clipboard, an assistant called by name, a signature line, and the text speech
 //! models invent (subtitle credits, a lone thanks). Pure: no I/O, clock, randomness or network.
 //! Behavior ported from Char (see PROVENANCE.md) and, for spoken commands, styles, rewriting by
 //! voice, the stop and clipboard phrases, signatures, subtitle credits, neutral voice and mode
@@ -14,10 +14,13 @@ mod caret;
 pub mod context;
 pub mod corrections;
 pub mod credits;
+pub mod meeting;
 pub mod modes;
 mod output;
+mod paragraphs;
 mod refine;
 mod replace;
+mod send_phrase;
 mod spoken;
 mod stop_phrase;
 mod style;
@@ -27,16 +30,17 @@ pub mod vocabulary;
 mod voice_prompt;
 mod weights;
 
-pub use caret::{CaretFit, fit_to_caret};
+pub use caret::{CaretFit, fit_before_caret, fit_to_caret};
 pub use corrections::{SuggestRequest, suggest_terms};
 pub use output::{ClipboardPhrase, MAX_SIGNATURE_CHARS, OutputRules};
 pub use refine::{
-    CLEANUP_DEADLINE_MS, EDIT_DEADLINE_MS, ModelCall, ModelReply, PendingRefinement, RefineKind,
-    RefineOutcome, RefinePlan, RefineReason, RefineRequest, TextPolicy, prepare_refinement,
-    resolve_refinement,
+    CLEANUP_DEADLINE_MS, EDIT_DEADLINE_MS, ExtraContext, ModelCall, ModelReply, PendingRefinement,
+    RefineKind, RefineOutcome, RefinePlan, RefineReason, RefineRequest, TextPolicy,
+    prepare_refinement, resolve_refinement,
 };
 pub use replace::{Replacement, apply_replacements};
-pub use spoken::{SpokenRules, apply_spoken_rules};
+pub use send_phrase::SendPhrase;
+pub use spoken::{SpokenRules, SpokenSymbol, SymbolTrigger, apply_spoken_rules};
 pub use stop_phrase::{StopPhrase, StopPhraseDetector};
 pub use style::{DictationStyle, StyleRules};
 pub use vocabulary::{VocabularyEntry, apply_dictionary};

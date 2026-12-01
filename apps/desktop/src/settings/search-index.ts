@@ -182,6 +182,21 @@ export const SETTINGS_INDEX = {
     title: msg`Send after pasting`,
     keywords: msg`enter return submit send`,
   },
+  "insert-method": {
+    tab: "dictation",
+    title: msg`Insert text by`,
+    keywords: msg`paste type clipboard control shift insert remote desktop keys method`,
+  },
+  "type-in-terminals": {
+    tab: "dictation",
+    title: msg`Type into terminals`,
+    keywords: msg`terminal claude code codex agent pasted text lines`,
+  },
+  "shift-enter": {
+    tab: "dictation",
+    title: msg`New lines as Shift+Enter`,
+    keywords: msg`line break newline paragraph enter chat send`,
+  },
   "remove-hesitations": {
     tab: "dictation",
     title: msg`Remove hesitations`,
@@ -196,6 +211,31 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Spoken symbols`,
     keywords: msg`punctuation symbols comma period`,
+  },
+  "symbols-after-a-word": {
+    tab: "dictation",
+    title: msg`Symbols after a trigger word`,
+    keywords: msg`symbol trigger punctuation code comma colon custom`,
+  },
+  paragraphs: {
+    tab: "dictation",
+    title: msg`Paragraphs`,
+    keywords: msg`paragraph long text blocks line breaks`,
+  },
+  "skip-ai-for-short-dictations": {
+    tab: "dictation",
+    title: msg`Skip AI for short dictations`,
+    keywords: msg`short quick fast instant words cleanup`,
+  },
+  "show-what-changed": {
+    tab: "dictation",
+    title: msg`Show what changed`,
+    keywords: msg`diff changes edits notification cleanup`,
+  },
+  "more-context": {
+    tab: "dictation",
+    title: msg`More context for cleanup`,
+    keywords: msg`clipboard selection recent dictations context`,
   },
   "writing-style": {
     tab: "dictation",
@@ -247,10 +287,35 @@ export const SETTINGS_INDEX = {
     title: msg`Keep dictation audio`,
     keywords: msg`recording audio wav history`,
   },
+  "stop-on-silence": {
+    tab: "dictation",
+    title: msg`Stop when you stop talking`,
+    keywords: msg`silence quiet pause automatic stop hands-free`,
+  },
+  "send-by-voice": {
+    tab: "dictation",
+    title: msg`Send by voice`,
+    keywords: msg`send it enter return message phrase`,
+  },
+  "keep-cancelled-dictations": {
+    tab: "dictation-history",
+    title: msg`Keep cancelled dictations`,
+    keywords: msg`cancel recover undo history audio`,
+  },
+  "history-excluded-apps": {
+    tab: "dictation-history",
+    title: msg`Never save dictations from`,
+    keywords: msg`password manager privacy exclude apps history`,
+  },
   "always-record-apps": {
     tab: "meetings",
     title: msg`Always record calls from`,
     keywords: msg`automatic recording start zoom meet teams slack`,
+  },
+  "watched-folder": {
+    tab: "meetings",
+    title: msg`Transcribe audio from a folder`,
+    keywords: msg`watched folder voice memos import automatic phone`,
   },
   "stop-when-meeting-ends": {
     tab: "meetings",
@@ -262,6 +327,26 @@ export const SETTINGS_INDEX = {
     title: msg`Capture shared screens in Memos`,
     keywords: msg`screen share screenshot slides`,
   },
+  "auto-summary": {
+    tab: "meetings",
+    title: msg`Summarize automatically`,
+    keywords: msg`summary automatic generate meeting ends`,
+  },
+  "meeting-shortcut": {
+    tab: "meetings",
+    title: msg`Meeting shortcut`,
+    keywords: msg`shortcut hotkey start stop recording keyboard`,
+  },
+  "meeting-silence-stop": {
+    tab: "meetings",
+    title: msg`Stop after silence`,
+    keywords: msg`forgotten silence stop recording automatic quiet`,
+  },
+  "meeting-max-duration": {
+    tab: "meetings",
+    title: msg`Stop after`,
+    keywords: msg`maximum length duration limit hours stop recording`,
+  },
   "live-chapters": {
     tab: "meetings",
     title: msg`Live chapters`,
@@ -271,6 +356,16 @@ export const SETTINGS_INDEX = {
     tab: "meetings",
     title: msg`Show floating bar`,
     keywords: msg`floating bar widget controls`,
+  },
+  "microphone-priority": {
+    tab: "meetings",
+    title: msg`Microphone order`,
+    keywords: msg`microphone priority preferred order headset fallback`,
+  },
+  "sound-check": {
+    tab: "meetings",
+    title: msg`Sound check`,
+    keywords: msg`test microphone system audio echo headphones`,
   },
   "separate-speakers": {
     tab: "meetings",
@@ -287,6 +382,21 @@ export const SETTINGS_INDEX = {
     title: msg`Audio file retention`,
     keywords: msg`recordings delete storage keep`,
   },
+  "profile-role": {
+    tab: "assistant",
+    title: msg`Your role`,
+    keywords: msg`profile job title about me summaries chat`,
+  },
+  "about-me": {
+    tab: "assistant",
+    title: msg`About me`,
+    keywords: msg`profile personal context summaries chat`,
+  },
+  "saved-prompts": {
+    tab: "assistant",
+    title: msg`Saved prompts`,
+    keywords: msg`slash commands chat templates shortcuts`,
+  },
   "enable-annotate": {
     tab: "annotate",
     title: msg`Enable Annotate`,
@@ -301,6 +411,11 @@ export const SETTINGS_INDEX = {
     tab: "privacy",
     title: msg`Lock app`,
     keywords: msg`password lock touch id privacy`,
+  },
+  "hide-windows-from-screen-share": {
+    tab: "privacy",
+    title: msg`Hide windows from screen sharing`,
+    keywords: msg`screen share recording zoom meet hide invisible privacy`,
   },
 } satisfies Record<
   string,

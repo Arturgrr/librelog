@@ -39,6 +39,7 @@ const autoEnhanceRequest = {
   sourceLabel: "note-window",
   sessionId: "session-1",
   mode: "regenerate" as const,
+  manual: false,
 };
 const RESULT_EVENT = "anlg:ai-task-auto-enhance-result";
 
@@ -232,6 +233,7 @@ describe("handleMainAutoEnhanceRequest", () => {
     expect(requestAutoEnhance).toHaveBeenCalledWith(
       autoEnhanceRequest.sessionId,
       autoEnhanceRequest.mode,
+      { manual: false },
     );
     expect(requestAutoEnhance).toHaveBeenCalledBefore(mocks.emitTo);
     expect(mocks.emitTo).toHaveBeenCalledWith(

@@ -668,6 +668,7 @@ describe("EventListeners notification events", () => {
     handler({
       payload: {
         type: "notification_confirm",
+        key: "mic-1",
         source: {
           type: "mic_detected",
           app_names: ["Zoom"],

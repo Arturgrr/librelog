@@ -29,6 +29,21 @@ Meeting notes, transcript, session details, and participants are always sent sep
 
 The Auto prompt applies only when **Auto** is selected. Named templates continue to use their configured sections and do not inherit the Auto customization. Use **Reset to default format** to restore the built-in prompt.
 
+## Regenerate with other instructions or another model
+
+Open the template picker beside **Summary** and choose **Regenerate with options…**, or right-click **Summary**. Then:
+
+- Under **Instructions for this time**, write what this summary needs, such as “shorter” or “in Spanish”. The instruction applies to this regeneration only; your template and Auto format stay as they are.
+- Under **Model**, keep **Your AI model** or pick another model from a provider you set up under **Settings → Intelligence**, for example to compare how two models summarize the same meeting. Your selected model does not change.
+
+If you edited the summary since Librelog wrote it, regenerating it or switching its template first asks you to confirm, because the new summary replaces your edits.
+
+When the transcript changes after the summary was written, for example after you re-transcribe the recording or correct words in the transcript, a note above the summary says so. Click **Regenerate** to bring the summary up to date, or **×** to keep it as it is. Summaries written before Librelog 0.15 show neither the confirmation nor the note.
+
+## Tell Librelog about yourself
+
+Under **Settings → Assistant → About you**, enter **Your role** and a few lines **About me**, such as your team and what you want summaries to focus on. Every summary and every Chat answer takes them into account, so they're written from your point of view. They are sent to your Intelligence model with each request.
+
 ## Improve names and specialized terms
 
 Under **Settings → Dictionary**, add names, acronyms, product names, and other terms that transcription often gets wrong.

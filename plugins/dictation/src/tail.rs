@@ -176,6 +176,45 @@ impl ReleaseTail {
     }
 }
 
+/// Hears a hands-free dictation go quiet: once the speaker has talked and
+/// then been silent for `after`, the dictation may end on its own.
+pub(crate) struct SilenceStop {
+    after: usize,
+    heard: bool,
+    quiet: usize,
+    fired: bool,
+}
+
+impl SilenceStop {
+    pub(crate) fn new(after: Duration) -> Self {
+        Self {
+            after: samples_in(after),
+            heard: false,
+            quiet: 0,
+            fired: false,
+        }
+    }
+
+    /// Counts `samples` that `voice` has just heard; true once, as the quiet
+    /// after speech reaches `after`.
+    pub(crate) fn feed(&mut self, samples: usize, voice: &Voice) -> bool {
+        if self.fired {
+            return false;
+        }
+        if voice.talking() {
+            self.heard = true;
+            self.quiet = 0;
+            return false;
+        }
+        if !self.heard {
+            return false;
+        }
+        self.quiet += samples;
+        self.fired = self.quiet >= self.after;
+        self.fired
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,5 +252,28 @@ mod tests {
             300 + 160
         );
         assert_eq!(tail_after(|_| SPEECH), 600);
+    }
+
+    /// Quiet before anyone speaks never ends a dictation; quiet after speech
+    /// ends it once, when it has lasted the chosen time.
+    #[test]
+    fn silence_ends_a_dictation_only_after_speech_and_only_once() {
+        let mut voice = Voice::default();
+        let mut silence = SilenceStop::new(Duration::from_secs(2));
+        let mut fired_at = Vec::new();
+        let script = [(ROOM, 3_000), (SPEECH, 1_000), (ROOM, 5_000)];
+        let mut ms = 0;
+        for (level, length) in script {
+            for _ in (0..length).step_by(20) {
+                voice.extend(&[level; FRAME]);
+                if silence.feed(FRAME, &voice) {
+                    fired_at.push(ms);
+                }
+                ms += 20;
+            }
+        }
+        assert_eq!(fired_at.len(), 1);
+        let quiet_for = fired_at[0] - 4_000;
+        assert!((1_960..=2_060).contains(&quiet_for), "{quiet_for}");
     }
 }

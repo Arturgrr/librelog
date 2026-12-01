@@ -37,6 +37,7 @@ vi.mock("./app-settings", () => ({ AppSettingsView: () => null }));
 vi.mock("./audio-settings", () => ({
   AudioSettingsView: () => <span>Audio settings</span>,
 }));
+vi.mock("./known-voices", () => ({ KnownVoices: () => null }));
 vi.mock("./main-language", () => ({
   MainLanguageView: ({ value }: { value: string }) => (
     <span data-testid="main-language">{value}</span>
@@ -48,12 +49,19 @@ vi.mock("./meeting-settings", () => ({
     return <span>Meeting settings</span>;
   },
 }));
+vi.mock("./meeting-auto-stop", () => ({ MeetingAutoStopSettings: () => null }));
+vi.mock("./meeting-shortcut", () => ({ MeetingShortcutSetting: () => null }));
+vi.mock("./microphone-priority", () => ({
+  MicrophonePrioritySetting: () => null,
+}));
 vi.mock("./notification", () => ({ NotificationSettingsView: () => null }));
 vi.mock("./permissions", () => ({ Permissions: () => null }));
+vi.mock("./sound-check", () => ({ SoundCheckSetting: () => null }));
 vi.mock("./spoken-languages", () => ({ SpokenLanguagesView: () => null }));
 vi.mock("./storage", () => ({ StorageSettingsView: () => null }));
 vi.mock("./timezone", () => ({ TimezoneSelector: () => null }));
 vi.mock("./week-start", () => ({ WeekStartSelector: () => null }));
+vi.mock("./watched-folder", () => ({ WatchedFolderSettings: () => null }));
 
 import { SettingsApp, SettingsMeetings } from "./index";
 

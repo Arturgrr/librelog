@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  normalizeProviderBaseUrl,
   ProviderCredentialError,
   verifyProviderCredentials,
   providerCredentialIdentity,
@@ -36,8 +37,8 @@ for (const [status, message] of [
   [401, /rejected/],
   [403, /permissions/],
   [429, /rate limiting/],
-  [500, /Couldn’t verify/],
-  [404, /Couldn’t verify/],
+  [500, /couldn’t check this key right now/],
+  [404, /Nothing answered at this base URL/],
 ]) {
   test(`does not save on HTTP ${status}, or expose response secrets`, async () => {
     await assert.rejects(
@@ -49,7 +50,7 @@ for (const [status, message] of [
         assert.match(error.message, message);
         assert.ok(!error.message.includes("secret-key-echo"));
         assert.ok(error instanceof ProviderCredentialError);
-        assert.equal(error.retryable, status !== 401 && status !== 403);
+        assert.equal(error.retryable, ![401, 403, 404].includes(status));
         return true;
       },
     );
@@ -145,7 +146,7 @@ test("a gateway must accept the candidate key and reject the control key", async
   ]);
 });
 
-for (const status of [429, 500, 404]) {
+for (const status of [429, 500]) {
   test(`an inconclusive control response (${status}) is retryable and never cached as proof`, async () => {
     let calls = 0;
     let controlStatus = status;
@@ -516,3 +517,227 @@ test("native streaming providers validate input without requiring a model catalo
     /valid API key/,
   );
 });
+
+test("an Anthropic key verifies when the base URL was pasted as the messages endpoint", async () => {
+  const requests = [];
+  await verifyProviderCredentials(
+    {
+      type: "llm",
+      provider: "anthropic",
+      baseUrl: "https://api.anthropic.com/v1/messages",
+      apiKey: "anthropic-synthetic-key",
+    },
+    async (url, init) => {
+      requests.push({ url, init });
+      return Response.json({ data: [{ id: "claude-test" }] });
+    },
+  );
+  assert.deepEqual(
+    requests.map(({ url }) => url),
+    ["https://api.anthropic.com/v1/models"],
+  );
+  assert.equal(
+    requests[0].init.headers["x-api-key"],
+    "anthropic-synthetic-key",
+  );
+  assert.equal(requests[0].init.headers["anthropic-version"], "2023-06-01");
+});
+
+test("a missing endpoint reports a wrong base URL, not a connection problem", async () => {
+  for (const respond of [
+    () => new Response("not found", { status: 404 }),
+    () => new Response("<!doctype html><title>Console</title>"),
+  ]) {
+    await assert.rejects(
+      verifyProviderCredentials(
+        { ...credential, baseUrl: "https://example.com/somewhere" },
+        async () => respond(),
+      ),
+      (error) => {
+        assert.ok(error instanceof ProviderCredentialError);
+        assert.equal(error.code, "base_url_not_found");
+        assert.equal(error.retryable, false);
+        return true;
+      },
+    );
+  }
+});
+
+for (const [type, provider, input, expected] of [
+  [
+    "llm",
+    "anthropic",
+    "https://api.anthropic.com/v1/messages",
+    "https://api.anthropic.com/v1",
+  ],
+  [
+    "llm",
+    "anthropic",
+    " https://api.anthropic.com/v1/messages/ ",
+    "https://api.anthropic.com/v1",
+  ],
+  [
+    "llm",
+    "anthropic",
+    "https://api.anthropic.com",
+    "https://api.anthropic.com/v1",
+  ],
+  [
+    "llm",
+    "anthropic",
+    "api.anthropic.com/v1/models",
+    "https://api.anthropic.com/v1",
+  ],
+  [
+    "llm",
+    "anthropic",
+    "https://gateway.example/anthropic/v1/messages",
+    "https://gateway.example/anthropic/v1",
+  ],
+  [
+    "llm",
+    "openai",
+    "https://api.openai.com/v1/chat/completions",
+    "https://api.openai.com/v1",
+  ],
+  [
+    "llm",
+    "openai",
+    "https://api.openai.com/v1/responses",
+    "https://api.openai.com/v1",
+  ],
+  [
+    "llm",
+    "openrouter",
+    "https://openrouter.ai/api/v1/chat/completions",
+    "https://openrouter.ai/api/v1",
+  ],
+  [
+    "llm",
+    "openrouter",
+    "https://openrouter.ai",
+    "https://openrouter.ai/api/v1",
+  ],
+  [
+    "llm",
+    "groq",
+    "https://api.groq.com/openai/v1/models",
+    "https://api.groq.com/openai/v1",
+  ],
+  [
+    "llm",
+    "ollama",
+    "http://127.0.0.1:11434/v1/chat/completions",
+    "http://127.0.0.1:11434/v1",
+  ],
+  [
+    "llm",
+    "custom",
+    "https://llm.example/v1/completions",
+    "https://llm.example/v1",
+  ],
+  [
+    "llm",
+    "custom",
+    "https://llm.example/v1/embeddings///",
+    "https://llm.example/v1",
+  ],
+  [
+    "llm",
+    "alibaba_cloud",
+    "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+  ],
+  [
+    "llm",
+    "fireworks",
+    "https://api.fireworks.ai/inference/v1",
+    "https://api.fireworks.ai/inference/v1",
+  ],
+  [
+    "llm",
+    "google_generative_ai",
+    "https://generativelanguage.googleapis.com/v1beta/models",
+    "https://generativelanguage.googleapis.com/v1beta",
+  ],
+  [
+    "llm",
+    "google_generative_ai",
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=secret",
+    "https://generativelanguage.googleapis.com/v1beta",
+  ],
+  [
+    "llm",
+    "google_generative_ai",
+    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    "https://generativelanguage.googleapis.com/v1beta",
+  ],
+  [
+    "llm",
+    "azure_openai",
+    "https://res.openai.azure.com/openai/deployments/gpt/chat/completions?api-version=2024-10-21",
+    "https://res.openai.azure.com/openai",
+  ],
+  [
+    "llm",
+    "azure_openai",
+    "https://res.openai.azure.com/openai/v1",
+    "https://res.openai.azure.com/openai",
+  ],
+  ["llm", "claude", "https://api.anthropic.com", "https://api.anthropic.com"],
+  [
+    "llm",
+    "chatgpt",
+    "https://chatgpt.com/backend-api/codex",
+    "https://chatgpt.com/backend-api/codex",
+  ],
+  [
+    "llm",
+    "openai",
+    "https://proxy.example/v1?team=1",
+    "https://proxy.example/v1?team=1",
+  ],
+  [
+    "stt",
+    "openai",
+    "https://api.openai.com/v1/audio/transcriptions",
+    "https://api.openai.com/v1",
+  ],
+  [
+    "stt",
+    "groq",
+    "https://api.groq.com/openai/v1/audio/translations",
+    "https://api.groq.com/openai/v1",
+  ],
+  [
+    "stt",
+    "deepgram",
+    "https://api.deepgram.com/v1/listen",
+    "https://api.deepgram.com/v1",
+  ],
+  [
+    "stt",
+    "revai",
+    "https://api.rev.ai/speechtotext/v1",
+    "https://api.rev.ai/speechtotext/v1",
+  ],
+  [
+    "stt",
+    "speechmatics",
+    "https://eu1.asr.api.speechmatics.com/v2/",
+    "https://eu1.asr.api.speechmatics.com/v2",
+  ],
+  [
+    "stt",
+    "custom",
+    "https://stt.example/v1/models",
+    "https://stt.example/v1/models",
+  ],
+  ["stt", "soniqo", "soniqo://local", "soniqo://local"],
+  ["llm", "openai", "", ""],
+  ["llm", "openai", "not a url", "not a url"],
+]) {
+  test(`normalizes ${type} ${provider} base URL ${JSON.stringify(input)}`, () => {
+    assert.equal(normalizeProviderBaseUrl(type, provider, input), expected);
+  });
+}

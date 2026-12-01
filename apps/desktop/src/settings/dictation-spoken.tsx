@@ -1,5 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useForm } from "@tanstack/react-form";
 
+import { Input } from "@anlg/ui/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -7,9 +9,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@anlg/ui/components/ui/select";
+import { Textarea } from "@anlg/ui/components/ui/textarea";
 
 import { DICTATION_STYLES, dictationStyle } from "~/dictation/refine";
-import { useSetSettingValue } from "~/settings/queries";
+import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
 import {
   SETTING_CONTROL_CLASS,
   SettingRow,
@@ -28,6 +31,10 @@ export function DictationSpokenSettings() {
   const setFormatting = useSetSettingValue("dictation_spoken_formatting");
   const symbols = useConfigValue("dictation_spoken_symbols");
   const setSymbols = useSetSettingValue("dictation_spoken_symbols");
+  const trigger = useConfigValue("dictation_symbol_trigger");
+  const setTrigger = useSetSettingValue("dictation_symbol_trigger");
+  const paragraphs = useConfigValue("dictation_paragraphs");
+  const setParagraphs = useSetSettingValue("dictation_paragraphs");
 
   return (
     <div className="flex flex-col gap-6">
@@ -47,13 +54,16 @@ export function DictationSpokenSettings() {
         title={<Trans>Remove hesitations</Trans>}
         description={
           <Trans>
-            Drops sounds like "um", "uh", "éé" and "hã" from what you dictate.
-            Real words, such as "é" in "ele é bom", are kept.
+            Drops sounds like "um", "uh", "éé", "hã", "eh", "euh", "äh" and
+            "ehm" in English, Portuguese, Spanish, French, German and Italian,
+            and writes a word you repeat three times in a row ("I I I think")
+            once. Real words, such as "é" in "ele é bom", are kept.
           </Trans>
         }
         checked={fillers}
         onChange={setFillers}
       />
+      {fillers && <FillerWords />}
       <SettingSwitchRow
         id="spoken-formatting"
         title={<Trans>Spoken formatting</Trans>}
@@ -81,9 +91,157 @@ export function DictationSpokenSettings() {
         checked={symbols}
         onChange={setSymbols}
       />
+      <SettingSwitchRow
+        id="symbols-after-a-word"
+        title={<Trans>Symbols after a trigger word</Trans>}
+        description={
+          <Trans>
+            Say "symbol" ("símbolo" in Portuguese) and then a symbol's name to
+            type it, such as "symbol comma", "symbol colon", "symbol open
+            bracket" or "símbolo ponto e vírgula": over 50 punctuation marks and
+            symbols, joined to the words next to them. Without the trigger word,
+            the names stay words.
+          </Trans>
+        }
+        checked={trigger}
+        onChange={setTrigger}
+      />
+      {trigger && <SymbolTriggerSettings />}
+      <SettingSwitchRow
+        id="paragraphs"
+        title={<Trans>Paragraphs</Trans>}
+        description={
+          <Trans>
+            Breaks a long dictation into paragraphs at the end of a sentence,
+            about every 45 words. A field of one line gets it on one line.
+          </Trans>
+        }
+        checked={paragraphs}
+        onChange={setParagraphs}
+      />
       <DictationStyleSetting />
     </div>
   );
+}
+
+function FillerWords() {
+  const { t } = useLingui();
+  const stored = useConfigValue("dictation_filler_words");
+  const setStored = useSetSettingValue("dictation_filler_words");
+  const form = useForm({
+    defaultValues: { words: stored.join("\n") },
+    onSubmit: ({ value }) =>
+      setStored(JSON.stringify(lines(value.words, MAX_LIST))),
+  });
+
+  return (
+    <form.Field name="words">
+      {(field) => (
+        <label className="border-border flex flex-col gap-2 border-l-2 pl-4 text-sm">
+          <span>
+            <Trans>Also remove</Trans>
+          </span>
+          <span className="text-muted-foreground text-xs">
+            <Trans>
+              Your own hesitations, words or phrases, one per line, removed in
+              any language and in any case, such as "tipo" or "you know".
+            </Trans>
+          </span>
+          <Textarea
+            value={field.state.value}
+            placeholder={t`One word or phrase per line`}
+            onChange={(event) => field.handleChange(event.target.value)}
+            onBlur={() => {
+              field.handleBlur();
+              void form.handleSubmit();
+            }}
+          />
+        </label>
+      )}
+    </form.Field>
+  );
+}
+
+function SymbolTriggerSettings() {
+  const { t } = useLingui();
+  const word = useConfigValue("dictation_symbol_trigger_word");
+  const custom = useConfigValue("dictation_custom_symbols");
+  const setValues = useSetSettingValues();
+  const form = useForm({
+    defaultValues: { word, symbols: custom.join("\n") },
+    onSubmit: ({ value }) =>
+      setValues({
+        dictation_symbol_trigger_word: value.word.trim(),
+        dictation_custom_symbols: JSON.stringify(
+          lines(value.symbols, MAX_LIST),
+        ),
+      }),
+  });
+  const save = () => void form.handleSubmit();
+
+  return (
+    <div className="border-border flex flex-col gap-3 border-l-2 pl-4">
+      <form.Field name="word">
+        {(field) => (
+          <label className="flex flex-col gap-2 text-sm">
+            <span>
+              <Trans>Trigger word</Trans>
+            </span>
+            <span className="text-muted-foreground text-xs">
+              <Trans>
+                Leave it empty to use "symbol" and "símbolo". Your own word
+                replaces them.
+              </Trans>
+            </span>
+            <Input
+              value={field.state.value}
+              placeholder={t`symbol`}
+              onChange={(event) => field.handleChange(event.target.value)}
+              onBlur={() => {
+                field.handleBlur();
+                save();
+              }}
+            />
+          </label>
+        )}
+      </form.Field>
+      <form.Field name="symbols">
+        {(field) => (
+          <label className="flex flex-col gap-2 text-sm">
+            <span>
+              <Trans>Your own symbols</Trans>
+            </span>
+            <span className="text-muted-foreground text-xs">
+              <Trans>
+                One per line, what you say after the trigger word, then "=",
+                then what is typed: "smiley = :)" or "arrow = =&gt;". Yours win
+                over the built-in names.
+              </Trans>
+            </span>
+            <Textarea
+              value={field.state.value}
+              placeholder={t`smiley = :)`}
+              onChange={(event) => field.handleChange(event.target.value)}
+              onBlur={() => {
+                field.handleBlur();
+                save();
+              }}
+            />
+          </label>
+        )}
+      </form.Field>
+    </div>
+  );
+}
+
+const MAX_LIST = 200;
+
+function lines(value: string, max: number) {
+  return value
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, max);
 }
 
 function DictationStyleSetting() {

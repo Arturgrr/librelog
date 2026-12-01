@@ -15,10 +15,12 @@
 pub mod field;
 #[cfg(target_os = "linux")]
 mod linux;
+mod output;
 #[cfg(target_os = "linux")]
 pub use linux::{
     copy_file, focused_field, set_data_dir, x11_activate, x11_active_window, x11_session,
 };
+pub use output::{InsertMethod, InsertionOptions, set as set_options};
 #[cfg(any(test, target_os = "windows"))]
 mod terminal;
 #[cfg(target_os = "windows")]
@@ -80,6 +82,55 @@ pub struct SendAfterInsert {
     /// App names or bundle ids (executables on Windows and Linux) where it sends, matched
     /// case-insensitively; empty sends in every app.
     pub apps: Vec<String>,
+    /// How long Return waits once the text is in, so [`cancel_send`] can still keep it from
+    /// going, as after a spoken send phrase; none presses it as soon as the app read the text.
+    #[serde(default)]
+    pub delay_ms: u32,
+}
+
+/// The Returns delayed sends will press, from the moment their insertion asks for its turn, so
+/// a cancel that comes before the text is even in still counts.
+static PENDING_SENDS: std::sync::Mutex<Vec<tokio_util::sync::CancellationToken>> =
+    std::sync::Mutex::new(Vec::new());
+
+fn pending_sends() -> std::sync::MutexGuard<'static, Vec<tokio_util::sync::CancellationToken>> {
+    PENDING_SENDS
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+}
+
+/// Keeps every delayed send not yet pressed from pressing Return; the text stays in.
+pub fn cancel_send() {
+    for pending in pending_sends().drain(..) {
+        pending.cancel();
+    }
+}
+
+/// A delayed send's Return, listed for [`cancel_send`] until its insertion ends.
+struct PendingSend(tokio_util::sync::CancellationToken);
+
+impl PendingSend {
+    fn new() -> Self {
+        let token = tokio_util::sync::CancellationToken::new();
+        pending_sends().push(token.clone());
+        Self(token)
+    }
+
+    /// Waits `delay`; false when the send was cancelled before or meanwhile.
+    async fn wait(&self, delay: Duration) -> bool {
+        tokio::select! {
+            biased;
+            _ = self.0.cancelled() => false,
+            _ = tokio::time::sleep(delay) => true,
+        }
+    }
+}
+
+impl Drop for PendingSend {
+    fn drop(&mut self) {
+        self.0.cancel();
+        pending_sends().retain(|pending| !pending.is_cancelled());
+    }
 }
 
 impl SendAfterInsert {
@@ -205,7 +256,7 @@ async fn source() -> impl field::FieldSource {
     field::Unreadable
 }
 
-/// What a dictation is fitted to. Windows reads only the text before the caret, for fitting, and
+/// What a dictation is fitted to. Windows reads only the text around the caret, for fitting, and
 /// nothing for context, learning or voice edits.
 #[cfg(target_os = "windows")]
 async fn caret_source(
@@ -290,6 +341,9 @@ trait Focus {
     /// Presses Return where `target`'s insertion went, only while that field (or, where fields
     /// can't be told apart, that app) still has focus and is not a password field.
     fn press_return(&self, target: String) -> impl Future<Output = Result<(), String>> + Send;
+    /// Presses Shift+Return as [`Focus::press_return`] presses Return: a line break in a chat.
+    fn press_shift_return(&self, target: String)
+    -> impl Future<Output = Result<(), String>> + Send;
     /// Brings the app a dictation started in back to the front when another one took it.
     fn return_to(&self, start: &ReturnTarget) -> impl Future<Output = ()> + Send {
         async move {
@@ -329,6 +383,9 @@ async fn prepared_insert_in(
     Turn { send, return_to }: Turn<'_>,
     prepare: impl Future<Output = Result<String, String>>,
 ) -> Result<String, String> {
+    let pending = send
+        .filter(|send| send.delay_ms > 0)
+        .map(|_| PendingSend::new());
     let _turn = lane.lock().await;
     if let Some(start) = return_to {
         focus.return_to(start).await;
@@ -342,14 +399,22 @@ async fn prepared_insert_in(
         Some(send) => send.allows(focus.app().await.as_ref(), crate::target_app::own_id()),
         None => false,
     };
-    focus.insert(target.clone(), text.clone()).await?;
+    let shift_enter = output::shift_enter_in(focus, &text).await;
+    let target = output::insert_text(focus, target, &text, shift_enter).await?;
     let read = tokio::time::timeout(PASTE_READ_TIMEOUT, focus.paste_read())
         .await
         .unwrap_or(false);
     if sends {
         if read {
             tokio::time::sleep(SEND_SETTLE).await;
-            if let Err(reason) = focus.press_return(target).await {
+            let delay = Duration::from_millis(send.map_or(0, |send| send.delay_ms).into());
+            let sends = match &pending {
+                Some(pending) => pending.wait(delay).await,
+                None => true,
+            };
+            if !sends {
+                tracing::info!("sending the dictation was cancelled");
+            } else if let Err(reason) = focus.press_return(target).await {
                 tracing::info!(%reason, "did not press Return after the dictation");
             }
         } else {
@@ -401,6 +466,12 @@ impl Focus for Native {
             .await
             .map_err(|error| error.to_string())?
     }
+
+    async fn press_shift_return(&self, _target: String) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(anlg_dictation_ui_macos::press_shift_return)
+            .await
+            .map_err(|error| error.to_string())?
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -428,6 +499,13 @@ impl Focus for Native {
     fn press_return(&self, target: String) -> impl Future<Output = Result<(), String>> + Send {
         linux::press_return(target)
     }
+
+    fn press_shift_return(
+        &self,
+        target: String,
+    ) -> impl Future<Output = Result<(), String>> + Send {
+        linux::press_shift_return(target)
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -454,6 +532,13 @@ impl Focus for Native {
 
     fn press_return(&self, target: String) -> impl Future<Output = Result<(), String>> + Send {
         windows::press_return(target)
+    }
+
+    fn press_shift_return(
+        &self,
+        target: String,
+    ) -> impl Future<Output = Result<(), String>> + Send {
+        windows::press_shift_return(target)
     }
 }
 
@@ -534,6 +619,14 @@ mod tests {
             Ok(())
         }
 
+        async fn press_shift_return(&self, target: String) -> Result<(), String> {
+            if target != self.token.lock().unwrap().to_string() {
+                return Err("focus moved".into());
+            }
+            self.log.lock().unwrap().push("⇧⏎".into());
+            Ok(())
+        }
+
         async fn return_to(&self, _start: &ReturnTarget) {}
     }
 
@@ -552,6 +645,7 @@ mod tests {
                 before: String::new(),
                 selected: self.0.into(),
                 after: String::new(),
+                single_line: false,
             })
         }
 
@@ -564,6 +658,7 @@ mod tests {
         let lane = Mutex::new(());
         let send = SendAfterInsert {
             apps: apps.iter().map(|app| (*app).into()).collect(),
+            ..SendAfterInsert::default()
         };
         let field = async { Field("Kubernetes") };
         let target = DictationTarget {
@@ -619,6 +714,111 @@ mod tests {
         assert_eq!(dictate(&slack(), edit, &[]).await, ["Ship it."]);
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_delayed_send_cancelled_while_it_waits_keeps_the_text_and_never_presses_return() {
+        let focus = Fake {
+            app: Some("Slack"),
+            ..Fake::default()
+        };
+        let target = DictationTarget {
+            send: Some(SendAfterInsert {
+                apps: vec![],
+                delay_ms: 2_000,
+            }),
+            return_to: None,
+        };
+        let lane = Mutex::new(());
+        let field = async { Field("") };
+        let dictation = dictation_in(
+            &lane,
+            &focus,
+            field,
+            "Ship it.".into(),
+            InsertMode::Fit,
+            None,
+            target,
+        );
+        let cancel = async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            cancel_send();
+        };
+        let (inserted, ()) = tokio::join!(dictation, cancel);
+        assert_eq!(inserted.unwrap(), "Ship it.");
+        assert_eq!(*focus.log.lock().unwrap(), ["Ship it."]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_delayed_send_cancelled_before_the_text_is_in_never_presses_return() {
+        let read = Arc::new(Notify::new());
+        let focus = Fake {
+            app: Some("Slack"),
+            read: Some(read.clone()),
+            ..Fake::default()
+        };
+        let target = DictationTarget {
+            send: Some(SendAfterInsert {
+                apps: vec![],
+                delay_ms: 2_000,
+            }),
+            return_to: None,
+        };
+        let lane = Mutex::new(());
+        let dictation = dictation_in(
+            &lane,
+            &focus,
+            async { Field("") },
+            "Ship it.".into(),
+            InsertMode::Fit,
+            None,
+            target,
+        );
+        let cancel = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            cancel_send();
+            read.notify_one();
+        };
+        let (inserted, ()) = tokio::join!(dictation, cancel);
+        assert_eq!(inserted.unwrap(), "Ship it.");
+        assert_eq!(*focus.log.lock().unwrap(), ["Ship it."]);
+    }
+
+    /// A line break that reached a chat as Return sent the message halfway through.
+    #[tokio::test(start_paused = true)]
+    async fn line_breaks_are_shift_return_in_the_listed_apps_while_the_field_keeps_focus() {
+        set_options(InsertionOptions {
+            shift_enter: Some(vec!["Slack".into()]),
+            ..InsertionOptions::default()
+        });
+        let insert = |focus: Fake| async move {
+            let lane = Mutex::new(());
+            let text = std::future::ready(Ok("Hi.\n\nShip it.".to_owned()));
+            let result = prepared_insert_in(&lane, &focus, Turn::default(), text).await;
+            (result.is_ok(), focus.log.lock().unwrap().clone())
+        };
+        let slack = || Fake {
+            app: Some("Slack"),
+            ..Fake::default()
+        };
+        assert_eq!(
+            insert(slack()).await,
+            (
+                true,
+                vec!["Hi.".into(), "⇧⏎".into(), "⇧⏎".into(), "Ship it.".into()]
+            )
+        );
+        let notes = Fake {
+            app: Some("Notes"),
+            ..Fake::default()
+        };
+        assert_eq!(insert(notes).await, (true, vec!["Hi.\n\nShip it.".into()]));
+        let moved = Fake {
+            moves: true,
+            ..slack()
+        };
+        assert_eq!(insert(moved).await, (false, vec!["Hi.".into()]));
+        set_options(InsertionOptions::default());
+    }
+
     #[test]
     fn an_app_is_listed_by_its_name_or_id_and_neither_an_unknown_one_nor_librelog_sends() {
         use crate::target_app::TargetApp;
@@ -629,6 +829,7 @@ mod tests {
         let listed = |apps: &[&str], app: Option<&TargetApp>| {
             SendAfterInsert {
                 apps: apps.iter().map(|app| (*app).into()).collect(),
+                ..SendAfterInsert::default()
             }
             .allows(app, Some("Librelog.exe"))
         };

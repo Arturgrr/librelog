@@ -43,13 +43,14 @@ import { DeleteNote } from "./delete";
 import { ExportModal } from "./export-modal";
 import { Listening } from "./listening";
 import { LockNote } from "./lock-note";
+import { SensitiveNote } from "./sensitive-note";
 
 import { useAudioPlayer } from "~/audio-player";
 import { DEVICE_AUTH_REASON } from "~/lock/auth";
 import { isLockedFlag } from "~/lock/flag";
 import { useAppLock } from "~/lock/store";
 import { isFloatingBarSupported } from "~/meeting-float/support";
-import { useRegenerateTranscript } from "~/session/components/note-input/transcript/actions";
+import { useTranscribeOptions } from "~/session/components/note-input/transcript/transcribe-options-dialog";
 import {
   useCurrentNoteHasContent,
   useHasTranscript,
@@ -91,8 +92,8 @@ export function OverflowButton({
   const session = useSession(sessionId);
   const noteLocked = session == null || isLockedFlag(session.locked);
   const { audioExists, audioExistsResolved } = useAudioPlayer();
-  const { uploadAudio, uploadTranscript } = useUploadFile(sessionId);
-  const regenerateTranscript = useRegenerateTranscript(sessionId);
+  const { uploadTranscript } = useUploadFile(sessionId);
+  const transcribeOptions = useTranscribeOptions(sessionId);
   const sessionMode = useListener((state) => state.getSessionMode(sessionId));
   const showFloatingBar = useConfigValue("show_floating_bar");
   const setShowFloatingBar = useSetSettingValue("show_floating_bar");
@@ -140,7 +141,7 @@ export function OverflowButton({
   };
   const handleUploadAudio = () => {
     setOpen(false);
-    uploadAudio();
+    requestAnimationFrame(transcribeOptions.openUpload);
   };
   const handleUploadTranscript = () => {
     setOpen(false);
@@ -148,7 +149,7 @@ export function OverflowButton({
   };
   const handleRetranscribe = () => {
     setOpen(false);
-    void regenerateTranscript();
+    requestAnimationFrame(transcribeOptions.openRetranscribe);
   };
   const handleShowAudioInFolder = async () => {
     setOpen(false);
@@ -269,7 +270,7 @@ export function OverflowButton({
               >
                 <ArrowsClockwise />
                 <span>
-                  <Trans>Re-transcribe</Trans>
+                  <Trans>Re-transcribe…</Trans>
                 </span>
               </DropdownMenuItem>
             )}
@@ -281,7 +282,7 @@ export function OverflowButton({
                 >
                   <Waveform />
                   <span>
-                    <Trans>Upload audio</Trans>
+                    <Trans>Upload audio…</Trans>
                   </span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
@@ -369,6 +370,7 @@ export function OverflowButton({
             <AlwaysOnTop />
             <DropdownMenuSeparator />
             <LockNote sessionId={sessionId} />
+            <SensitiveNote sessionId={sessionId} />
             <DeleteNote sessionId={sessionId} />
           </AppFloatingPanel>
         </DropdownMenuContent>
@@ -397,6 +399,7 @@ export function OverflowButton({
           onOpenChange={setIsVersionHistoryOpen}
         />
       )}
+      {transcribeOptions.dialog}
     </>
   );
 }

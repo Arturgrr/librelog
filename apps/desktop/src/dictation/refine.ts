@@ -4,16 +4,20 @@ import type { LanguageModel } from "ai";
 import type {
   DictationField,
   DictationStyle,
+  ExtraContext,
   RefineOutcome,
   RefineReason,
   RefineRequest,
   Replacement,
   SpokenRules,
+  SpokenSymbol,
   StopPhrase,
+  SymbolTrigger,
   VocabularyEntry,
 } from "@anlg/plugin-dictation";
 
 import { NothingHeard } from "./controller";
+import { fillReplacementVariables } from "./replacement-variables";
 
 import { refineDictation } from "~/ai/dictation-refine";
 import { useDictationCleanupRunsLocally } from "~/ai/hooks/useLLMConnection";
@@ -58,9 +62,41 @@ export function useSpokenRules(presetLanguage?: string): SpokenRules {
           (language): language is string => !!language,
         ),
     fillers: useConfigValue("dictation_remove_fillers"),
+    fillerWords: useConfigValue("dictation_filler_words"),
     formatting: useConfigValue("dictation_spoken_formatting"),
     symbols: useConfigValue("dictation_spoken_symbols"),
+    symbolTrigger: useSymbolTrigger(),
   };
+}
+
+function useSymbolTrigger(): SymbolTrigger | null {
+  const on = useConfigValue("dictation_symbol_trigger");
+  const word = useConfigValue("dictation_symbol_trigger_word");
+  const custom = useConfigValue("dictation_custom_symbols");
+  if (!on) return null;
+  return { word: word.trim() || null, symbols: parseSpokenSymbols(custom) };
+}
+
+/**
+ * The person's own symbols, one "what you say = what is typed" per line;
+ * lines without both sides are skipped.
+ */
+export function parseSpokenSymbols(lines: string[]): SpokenSymbol[] {
+  return lines.flatMap((line) => {
+    const split = line.indexOf("=");
+    if (split < 0) return [];
+    const say = line.slice(0, split).trim();
+    const write = line.slice(split + 1).trim();
+    return say && write ? [{ say, write }] : [];
+  });
+}
+
+/** The numbers of words offered for skipping AI cleanup; 0 never skips. */
+export const CLEANUP_SKIP_WORDS = [0, 3, 5, 8] as const;
+
+/** One of {@link CLEANUP_SKIP_WORDS}: anything else stored reads as never. */
+export function cleanupSkipWords(stored: unknown) {
+  return CLEANUP_SKIP_WORDS.find((words) => words === stored) ?? 0;
 }
 
 /**
@@ -86,6 +122,10 @@ export function useCleanupPreferences(): {
   voicePromptPhrase: string;
   style: DictationStyle;
   neutralVoice: boolean;
+  assistantName: string;
+  paragraphs: boolean;
+  skipAiBelowWords: number;
+  moreContext: MoreContext;
 } {
   const instructions = useConfigValue("dictation_cleanup_instructions");
   const seconds = useConfigValue("dictation_cleanup_deadline_seconds");
@@ -93,7 +133,13 @@ export function useCleanupPreferences(): {
   const voicePromptPhrase = useConfigValue("dictation_voice_prompt_phrase");
   const style = useConfigValue("dictation_style");
   const neutralVoice = useConfigValue("dictation_neutral_voice");
+  const assistantName = useConfigValue("dictation_assistant_name");
   const local = useDictationCleanupRunsLocally();
+  const paragraphs = useConfigValue("dictation_paragraphs");
+  const skipWords = useConfigValue("dictation_cleanup_skip_words");
+  const clipboard = useConfigValue("dictation_context_clipboard");
+  const selection = useConfigValue("dictation_context_selection");
+  const recent = useConfigValue("dictation_context_recent");
   return {
     instructions: instructions || "",
     deadlineMs: cleanupDeadlineSeconds(seconds) * 1_000,
@@ -101,8 +147,23 @@ export function useCleanupPreferences(): {
     voicePromptPhrase: voicePromptPhrase || "",
     style: dictationStyle(style),
     neutralVoice: neutralVoice === true && local,
+    assistantName: assistantName || "",
+    paragraphs: paragraphs === true,
+    skipAiBelowWords: cleanupSkipWords(skipWords),
+    moreContext: {
+      clipboard: clipboard === true,
+      selection: selection === true,
+      recent: recent === true,
+    },
   };
 }
+
+/** What else cleanup may read as a dictation starts, each the person's choice. */
+export type MoreContext = {
+  clipboard: boolean;
+  selection: boolean;
+  recent: boolean;
+};
 
 /** One of {@link DICTATION_STYLES}: anything else stored reads as Literal. */
 export function dictationStyle(stored: unknown): DictationStyle {
@@ -125,6 +186,19 @@ export function voicePromptPhraseProblem(phrase: string): string | null {
   if ((words.join("").match(/\p{L}/gu)?.length ?? 0) < 6) {
     return t`Use at least six letters.`;
   }
+  return null;
+}
+
+/**
+ * Why a name can't call the assistant, or null when it can: at least two
+ * letters, in at most three words. Empty turns it off.
+ */
+export function assistantNameProblem(name: string): string | null {
+  if (!name.trim()) return null;
+  if ((name.match(/\p{L}/gu)?.length ?? 0) < 2) {
+    return t`Use at least two letters.`;
+  }
+  if (name.trim().split(/\s+/u).length > 3) return t`Use at most three words.`;
   return null;
 }
 
@@ -163,6 +237,13 @@ export type RefineOptions = {
   style: DictationStyle;
   /** Rewrite in neutral wording in place of cleanup; set only for a local model. */
   neutralVoice: boolean;
+  /** "Hey <name>, …" is an instruction for the model; empty for none. */
+  assistantName: string;
+  /** Break a long dictation into paragraphs. */
+  paragraphs?: boolean;
+  /** Fewer words than this skip cleanup and Neutral voice; 0 or unset never. */
+  skipAiBelowWords?: number;
+  moreContext?: MoreContext;
 };
 
 /**
@@ -186,6 +267,8 @@ type RefineArgs = {
   stopPhrase?: StopPhrase | null;
   /** The text before the caret in a Librelog field (chat), to read on from. */
   before?: string | null;
+  /** The clipboard, selection and recent dictations read for this dictation. */
+  extraContext?: ExtraContext | null;
 };
 
 /**
@@ -203,6 +286,7 @@ export function refineOutcome({
   signal,
   stopPhrase = null,
   before = null,
+  extraContext = null,
   onModelError,
 }: RefineArgs & {
   onModelError?: (error: unknown) => void;
@@ -228,10 +312,11 @@ export function refineOutcome({
         cleanup: options.cleanup,
         voiceEdit: options.voiceEdit,
         neutral: options.neutralVoice,
+        skipAiBelowWords: options.skipAiBelowWords ?? 0,
       },
       modelReady: model !== null,
       terms,
-      replacements: options.replacements,
+      replacements: fillReplacementVariables(options.replacements, new Date()),
       vocabulary: options.vocabulary,
       instructions: options.instructions.trim() || null,
       before,
@@ -244,8 +329,14 @@ export function refineOutcome({
             languages: options.spoken.languages,
           }
         : null,
-      style: { style: options.style, languages: options.spoken.languages },
+      style: {
+        style: options.style,
+        languages: options.spoken.languages,
+        paragraphs: options.paragraphs ?? false,
+      },
       stopPhrase,
+      assistantName: options.assistantName.trim() || null,
+      extraContext,
     },
   });
 }
@@ -280,7 +371,7 @@ export function typedTextRequest({
     policy: { cleanup: true, voiceEdit: false },
     modelReady,
     terms,
-    replacements: options.replacements,
+    replacements: fillReplacementVariables(options.replacements, new Date()),
     vocabulary: options.vocabulary,
     instructions: options.instructions.trim() || null,
     before: null,

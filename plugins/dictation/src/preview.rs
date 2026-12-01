@@ -37,6 +37,19 @@ pub enum RecordingUpdate {
     /// The live words ended with the stop phrase: stop the recording as if its
     /// shortcut were pressed again. Sent once.
     StopPhrase,
+    /// The microphone heard nothing in the recording's first seconds: it is
+    /// probably muted or turned down. Sent once; the recording goes on.
+    MicrophoneSilent,
+    /// The speaker talked and then was quiet for the chosen time: a hands-free
+    /// dictation stops as if its shortcut were pressed again. Sent once.
+    Silence,
+    /// The recording reaches its time limit in `seconds_left`.
+    #[serde(rename_all = "camelCase")]
+    EndingSoon {
+        seconds_left: u32,
+    },
+    /// The recording reached its time limit: stop it to keep what it captured.
+    TimeLimit,
 }
 
 pub struct Preview {

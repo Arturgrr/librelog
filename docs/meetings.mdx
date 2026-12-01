@@ -11,7 +11,23 @@ To create the note and start recording in one step, press Command/Ctrl+Shift+N.
 
 To start recording without leaving the app you are in, choose **Start a new meeting** from the Librelog icon in the menu bar or system tray. Librelog creates an untitled note and records it in the background, without opening its window. When you open Librelog, that note is open. If the recording can't start, Librelog opens its window on that note so you can see why.
 
+To start or stop a meeting from any app with one key combination, set **Meeting shortcut** in **Settings → Meetings**. It has no shortcut until you choose one. Pressed while nothing records, it starts a meeting in a new note, as **Start a new meeting** does; pressed while a meeting records, it stops it. Click **Remove** to turn it off again. Librelog doesn't accept a key combination another Librelog shortcut already uses. On Wayland, the desktop asks you to confirm the shortcut, as it does for the others.
+
 Librelog records your microphone and system audio. It does not join the meeting as a participant.
+
+### Check your sound before a call
+
+In **Settings → Meetings → Audio**, click **Check sound**. Say a few words when asked, then stay quiet while Librelog plays a short tone. The check tells you:
+
+- whether your microphone hears you, or seems muted or turned down;
+- whether Librelog hears your computer's audio, so the other side of a call is recorded. If it doesn't, check the output device and that sound isn't muted; on macOS, allow Librelog to record system audio in **System Settings → Privacy & Security**;
+- whether your microphone picks up the tone from your speakers. If it does, use headphones so the other side's voices stay off your microphone.
+
+The check uses the microphone a meeting would use. It isn't available while a meeting records.
+
+### Choose an order of microphones
+
+Under **Microphone order** in **Settings → Meetings → Audio**, add the microphones you use, most preferred first, and move them with the arrows. Dictation, meetings and Annotate's narration then record from the first one in the list that is connected, ahead of the microphone chosen above it. If the microphone a meeting records from disconnects, the meeting moves to the next one in the list, or to the chosen microphone when none is connected, and Librelog tells you which. A preferred microphone that comes back is used from the next recording, not in the middle of one. A dictation whose microphone disconnects keeps what it heard, and the next dictation uses the next microphone. With no list, Librelog uses the chosen microphone, as before.
 
 ### Name the note first
 
@@ -44,6 +60,10 @@ While you record, three buttons sit above the transcript:
 Each copy uses speaker labels. Librelog remembers where your last copy ended until you quit it.
 
 If live transcription from a remote provider stalls during speech, Librelog attempts to reconnect while keeping audio capture running. The warning clears when finalized transcript text resumes.
+
+### When only your microphone is heard
+
+If Librelog hears your microphone for a while but none of your computer's audio, it may not be recording the other side of the call: the call may play through another output device, or Librelog may lack permission to record system audio. After two minutes without any computer audio while you spoke, Librelog warns you once per meeting with **Only your microphone is reaching the recording**. It doesn't warn when no call app uses the microphone, as in a meeting in the room, and pauses in a call don't count. **Sound check** in the warning opens the settings with the sound check.
 
 ### When the microphone goes silent
 
@@ -82,9 +102,20 @@ To turn it off during a meeting, click **×** on the bar or choose **Hide floati
 
 Without the bar, the Librelog icon in the menu bar or system tray animates while Librelog listens. On macOS and Linux, the elapsed recording time and the note's title appear next to the icon, like `12:34 · Weekly sync`; on Windows, hover the tray icon to see them. Open Librelog and use **Stop listening** to finish.
 
+### Stop a forgotten meeting
+
+Librelog can stop a meeting you forgot to stop. In **Settings → Meetings**:
+
+- **Stop after silence** stops recording after 10, 20, 30 or 60 minutes in which nothing was heard on your microphone or your computer's audio. A sound has to last a couple of seconds to count, so a click doesn't keep the recording going.
+- **Stop after** stops recording a meeting after 1 to 8 hours.
+
+Both are off by default. Before stopping, Librelog shows **Still in a meeting?** with a one-minute countdown, in the app and as a notification. Click **Keep recording** to go on; for silence, speaking again also keeps it recording. If you keep recording past **Stop after**, it doesn't ask again for that meeting. When it stops, **Recording stopped** says why. Every recording still stops at [12 hours](/automatic-capture#12-hour-limit).
+
 ## Finish the meeting
 
 Click **Stop listening**. Librelog saves the recording according to your retention setting, finishes the transcript, and creates a summary when an Intelligence model is configured.
+
+To write summaries only when you ask, turn off **Settings → Meetings → Summarize automatically**. Librelog then stops summarizing finished meetings, imported recordings, and re-transcribed notes on its own, and says so when the transcript is ready, with a **Generate summary** button. You can also open the note's **Summary** tab and choose **Generate summary** at any time. Automations with a **Regenerate summary** step still run.
 
 You can resume a finished meeting from the same top-right control if the conversation continues.
 
@@ -92,9 +123,23 @@ You can resume a finished meeting from the same top-right control if the convers
 
 Librelog keeps your microphone and the call's audio on separate channels of the recording, so transcription can tell you apart from the others. Played in some players, that puts you in one ear and the call in the other. To get a file that sounds right in any player, open the note's **•••** menu and choose **Export Audio as One Track…**, then pick where to save it. Librelog writes an MP3 with both sides mixed together; the note's own recording keeps its two channels.
 
+### Transcribe again with another model or language
+
+If the transcript came out wrong, for example because the meeting was in another language, open the note's **•••** menu, or right-click **Transcript**, and choose **Re-transcribe…**. Pick the **Model to transcribe with** and the **Language to transcribe in** for this run, then **Re-transcribe**. Your settings stay as they are, and the new transcript replaces the old one. An on-device model you pick that is not the selected one is loaded for this run only.
+
+### What Librelog removes from a meeting transcript
+
+Speech models sometimes write text nobody said. When Librelog saves a meeting's transcript after recording, re-transcribing or importing, it removes:
+
+- A phrase repeated back to back far more often than people repeat themselves, a model stuck in a loop: the first copy stays. A single word must repeat at least ten times in a row, a two-word phrase ten times, and a longer phrase four or more times, so "no, no, no" or a sentence said twice is kept.
+- A subtitle credit that names a subtitler or the Amara.org community, wherever it appears.
+- A "thanks for watching", "subscribe to the channel" or similar video credit when it ends the recording.
+
+Each of your microphone and your computer's audio is checked on its own. Live captions during the meeting are not changed.
+
 ## Use an existing recording
 
-Create or open an empty note, click the **•••** menu, then choose **Upload audio** or **Upload transcript**.
+Create or open an empty note, click the **•••** menu, then choose **Upload audio…** or **Upload transcript**.
 
 See [Import audio or a transcript](/import-recordings) for supported formats and the complete flow.
 

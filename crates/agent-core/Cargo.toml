@@ -8,12 +8,18 @@ license.workspace = true
 anlg-claude = { workspace = true }
 anlg-codex = { workspace = true }
 anlg-opencode = { workspace = true }
+dirs = { workspace = true }
 serde = { workspace = true }
 specta = { workspace = true, optional = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "process", "sync", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 serde_json = { workspace = true }
-tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "time"] }
 toml = { workspace = true }
 
 [features]

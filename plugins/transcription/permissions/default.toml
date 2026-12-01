@@ -2,6 +2,8 @@
 description = "Default permissions for the plugin"
 permissions = [
     "allow-list-microphone-devices",
+    "allow-check-microphone",
+    "allow-check-sound-output",
     "allow-get-current-microphone-device",
     "allow-start-capture",
     "allow-retry-audio-capture",
@@ -41,7 +43,11 @@ permissions = [
     "allow-acknowledge-completed-transcription",
     "allow-extract-voiceprint-candidates",
     "allow-promote-voiceprint-candidates",
+    "allow-list-known-voices",
+    "allow-forget-known-voices",
     "allow-delete-processed-session-audio",
+    "allow-storage-usage",
+    "allow-delete-session-audio-older-than",
     "allow-parse-subtitle",
     "allow-export-to-vtt",
     "allow-is-supported-languages-batch",

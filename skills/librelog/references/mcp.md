@@ -5,6 +5,7 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | Tool                            | Use                                                                                                                        |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `list_meetings`                 | Find recent meetings by title, ID fragment, or recurring series. An empty list means none matched; do not invent meetings. |
+| `search_meetings`               | Find meetings by words in their notes, summaries or transcript (`query`), by `person`, or by date (`from`, `to`).          |
 | `list_folders`                  | List local meeting folder paths. Pass a returned `path` as `list_meetings` `folder_path` to include its subfolders.        |
 | `get_meeting`                   | Read metadata, canonical note, summaries, participants, and action items.                                                  |
 | `get_meeting_transcript`        | Read a transcript page. Start with `limit: 200`; continue from `pagination.next_offset` only as needed.                    |
@@ -19,6 +20,8 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `get_annotation`                | Read one annotation, the newest without `id`: its summary, transcript, contact sheet image and file paths.                 |
 
 Meeting objects include `folder_path`; it is `null` for meetings outside a folder.
+
+Use `search_meetings` when the user remembers what was said, who took part or roughly when, not the title. Every word of `query` must appear somewhere in the meeting. Dates are `YYYY-MM-DD` in UTC and `to` includes the whole day. Each result has `matched_in` and an `excerpt`; read the meeting before relying on the excerpt alone.
 
 Meeting exports can include optional `speakers` and `speaker_context` fields for transcript rendering. Older meetings may omit them; do not infer a speaker name when the export lacks evidence.
 
@@ -40,4 +43,4 @@ When the user says they recorded or annotated their screen for you, call `get_an
 
 For an explicitly requested audio import, use `import_recording` with `file_path`, optional `title`, an existing `folder_path`, and a stable `request_key` for submission retries. The updated desktop app must be open on the same machine and database. It creates a real meeting and runs the configured transcription and summary providers, which receive the audio and may charge the user's own API account.
 
-Persist `meeting_id` and `job_id`, then poll `get_recording_import` with `job_id`. Do not equate submission with completion. Check both `processing_status` and `summary_status`; `skipped_no_model` and `skipped_too_short` mean no summary was generated. Failure preserves completed meeting data. Reusing a request key returns the existing job, even after failure; do not silently resubmit with a new key. `get_meeting` includes the same status in `recording_import`.
+Persist `meeting_id` and `job_id`, then poll `get_recording_import` with `job_id`. Do not equate submission with completion. Check both `processing_status` and `summary_status`; `skipped_no_model`, `skipped_too_short` and `skipped_auto_summary_off` mean no summary was generated. Failure preserves completed meeting data. Reusing a request key returns the existing job, even after failure; do not silently resubmit with a new key. `get_meeting` includes the same status in `recording_import`.

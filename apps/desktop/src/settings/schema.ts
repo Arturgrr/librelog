@@ -116,6 +116,46 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "raw_shortcut"],
     default: "" as string,
   },
+  // Dictates with AI cleanup even while "Clean up with AI" is off; empty
+  // leaves it unbound. It triggers as the first dictation shortcut does.
+  dictation_cleanup_shortcut: {
+    type: "string",
+    path: ["dictation", "cleanup_shortcut"],
+    default: "" as string,
+  },
+  // Dictates into a new note instead of the app in front; empty leaves it
+  // unbound. It triggers as the first dictation shortcut does.
+  dictation_memo_shortcut: {
+    type: "string",
+    path: ["dictation", "memo_shortcut"],
+    default: "" as string,
+  },
+  // Seconds of quiet after speech that end a hands-free dictation; 0 never.
+  dictation_silence_stop_seconds: {
+    type: "number",
+    path: ["dictation", "silence_stop_seconds"],
+    default: 0 as number,
+  },
+  // Saying the send phrase ("send it", "pode enviar") at the end of a
+  // dictation presses Return once it is in, after a wait Escape cancels.
+  dictation_send_phrase: {
+    type: "boolean",
+    path: ["dictation", "send_phrase"],
+    default: false as boolean,
+  },
+  // Empty uses the phrases of the languages dictated in.
+  dictation_send_phrase_text: {
+    type: "string",
+    path: ["dictation", "send_phrase_text"],
+    default: "" as string,
+  },
+  // "Hey <name>, …" at the start of a dictation is an instruction for the AI
+  // model; empty turns it off.
+  dictation_assistant_name: {
+    type: "string",
+    path: ["dictation", "assistant_name"],
+    default: "" as string,
+  },
   dictation_sounds: {
     type: "boolean",
     path: ["dictation", "sounds"],
@@ -276,6 +316,13 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "history_keep_audio"],
     default: false as boolean,
   },
+  // A cancelled dictation is kept in the history with its audio, as one that
+  // could not be transcribed is, so it can be transcribed later.
+  dictation_history_keep_cancelled: {
+    type: "boolean",
+    path: ["dictation", "history_keep_cancelled"],
+    default: false as boolean,
+  },
   // Cleans up a finished dictation with the selected language model.
   dictation_cleanup: {
     type: "boolean",
@@ -364,6 +411,66 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "spoken_symbols"],
     default: false as boolean,
   },
+  // JSON string[]: the person's own hesitations, words or phrases, dropped
+  // with the built-in ones while `dictation_remove_fillers` is on.
+  dictation_filler_words: {
+    type: "string",
+    path: ["dictation", "filler_words"],
+    default: "[]" as string,
+  },
+  // Symbols named after a trigger word ("symbol comma"); an empty word uses
+  // "symbol" and "símbolo".
+  dictation_symbol_trigger: {
+    type: "boolean",
+    path: ["dictation", "symbol_trigger"],
+    default: false as boolean,
+  },
+  dictation_symbol_trigger_word: {
+    type: "string",
+    path: ["dictation", "symbol_trigger_word"],
+    default: "" as string,
+  },
+  // JSON string[] of "what you say = what is typed", said after the trigger.
+  dictation_custom_symbols: {
+    type: "string",
+    path: ["dictation", "custom_symbols"],
+    default: "[]" as string,
+  },
+  // Breaks a long dictation into paragraphs.
+  dictation_paragraphs: {
+    type: "boolean",
+    path: ["dictation", "paragraphs"],
+    default: false as boolean,
+  },
+  // Dictations with fewer words skip cleanup and Neutral voice; 0 never skips.
+  dictation_cleanup_skip_words: {
+    type: "number",
+    path: ["dictation", "cleanup_skip_words"],
+    default: 0 as number,
+  },
+  // Shows what cleanup and spoken commands changed after each dictation.
+  dictation_show_changes: {
+    type: "boolean",
+    path: ["dictation", "show_changes"],
+    default: false as boolean,
+  },
+  // More context for cleanup and rewrites: the clipboard, the selected text,
+  // and the dictations of the last few minutes.
+  dictation_context_clipboard: {
+    type: "boolean",
+    path: ["dictation", "context_clipboard"],
+    default: false as boolean,
+  },
+  dictation_context_selection: {
+    type: "boolean",
+    path: ["dictation", "context_selection"],
+    default: false as boolean,
+  },
+  dictation_context_recent: {
+    type: "boolean",
+    path: ["dictation", "context_recent"],
+    default: false as boolean,
+  },
   // Reads the window being dictated into, to spell its names and terms.
   dictation_context: {
     type: "boolean",
@@ -411,6 +518,40 @@ export const SETTING_DEFINITIONS = {
   dictation_send_after_paste_apps: {
     type: "string",
     path: ["dictation", "send_after_paste_apps"],
+    default: "[]" as string,
+  },
+  // The native `InsertMethod`: "auto" | "controlV" | "controlShiftV" |
+  // "shiftInsert" | "type" | "keys".
+  dictation_insert_method: {
+    type: "string",
+    path: ["dictation", "insert_method"],
+    default: "auto" as string,
+  },
+  // "off" | "all" | "apps": a line break is pressed as Shift+Enter, in every
+  // app or only in `dictation_shift_enter_apps`.
+  dictation_shift_enter: {
+    type: "string",
+    path: ["dictation", "shift_enter"],
+    default: "off" as string,
+  },
+  // JSON string[] of app names or bundle ids.
+  dictation_shift_enter_apps: {
+    type: "string",
+    path: ["dictation", "shift_enter_apps"],
+    default: "[]" as string,
+  },
+  // Types into terminals in short blocks instead of pasting, so coding agents
+  // show the text instead of a "[Pasted text]" placeholder.
+  dictation_type_in_terminals: {
+    type: "boolean",
+    path: ["dictation", "type_in_terminals"],
+    default: false as boolean,
+  },
+  // JSON string[] of app names or bundle ids whose dictations are never saved
+  // to the history.
+  dictation_history_excluded_apps: {
+    type: "string",
+    path: ["dictation", "history_excluded_apps"],
     default: "[]" as string,
   },
   // Learns which Dictionary terms are used and suggests new ones from
@@ -793,6 +934,40 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "lock_app"],
     default: false as boolean,
   },
+  // Read natively at startup, so the first window opens hidden too.
+  hide_windows_from_screen_share: {
+    type: "boolean",
+    path: ["general", "hide_windows_from_screen_share"],
+    default: false as boolean,
+  },
+  // Starts or stops the meeting recording from any app; empty leaves it
+  // unbound.
+  meeting_shortcut: {
+    type: "string",
+    path: ["general", "meeting_shortcut"],
+    default: "" as string,
+  },
+  // Minutes without sound on either channel before a meeting stops, after a
+  // countdown; 0 never stops it for silence.
+  meeting_silence_stop_minutes: {
+    type: "number",
+    path: ["general", "meeting_silence_stop_minutes"],
+    default: 0 as number,
+  },
+  // Hours a meeting may record before it stops, after a countdown; 0 leaves
+  // only the 12-hour limit.
+  meeting_max_duration_hours: {
+    type: "number",
+    path: ["general", "meeting_max_duration_hours"],
+    default: 0 as number,
+  },
+  // JSON string[] of microphone names, most preferred first: the first one
+  // connected records, ahead of `microphone_device`.
+  microphone_priority: {
+    type: "string",
+    path: ["general", "microphone_priority"],
+    default: "[]" as string,
+  },
   consent_auto_send_chat: {
     type: "boolean",
     path: ["general", "consent_auto_send_chat"],
@@ -863,6 +1038,12 @@ export const SETTING_DEFINITIONS = {
     path: ["personalization", "dictionary_strength"],
     default: "normal" as string,
   },
+  // Writes misheard spellings as their terms in transcripts saved after a meeting.
+  personalization_dictionary_meetings: {
+    type: "boolean",
+    path: ["personalization", "dictionary_meetings"],
+    default: false as boolean,
+  },
   custom_summary_instructions: {
     type: "string",
     path: ["personalization", "custom_summary_instructions"],
@@ -877,6 +1058,30 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["ai", "auto_summary_prompt"],
     default: "" as string,
+  },
+  // Summarizes each meeting, imported recording and retranscription by
+  // itself; when off, summaries are generated only on request.
+  auto_summary: {
+    type: "boolean",
+    path: ["ai", "auto_summary"],
+    default: true as boolean,
+  },
+  // Who the user is, added to every summary and chat prompt.
+  profile_role: {
+    type: "string",
+    path: ["personalization", "profile_role"],
+    default: "" as string,
+  },
+  profile_about_me: {
+    type: "string",
+    path: ["personalization", "profile_about_me"],
+    default: "" as string,
+  },
+  // JSON `[{ id, name, text }]`: chat prompts run by typing "/name".
+  chat_saved_prompts: {
+    type: "string",
+    path: ["chat", "saved_prompts"],
+    default: "[]" as string,
   },
   ignored_platforms: {
     type: "string",
@@ -926,6 +1131,29 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "local_stt_device"],
     default: "auto" as string,
   },
+  // When an idle on-device model unloads: "immediately", "<minutes>m" or
+  // "never". The local STT plugin applies it to the running engines.
+  local_model_unload: {
+    type: "string",
+    path: ["ai", "local_model_unload"],
+    default: "1m" as string,
+  },
+  local_model_prewarm: {
+    type: "boolean",
+    path: ["ai", "local_model_prewarm"],
+    default: false as boolean,
+  },
+  // The model a failed transcription is tried again with; empty for none.
+  stt_fallback_provider: {
+    type: "string",
+    path: ["ai", "stt_fallback_provider"],
+    default: "" as string,
+  },
+  stt_fallback_model: {
+    type: "string",
+    path: ["ai", "stt_fallback_model"],
+    default: "" as string,
+  },
   timezone: {
     type: "string",
     path: ["general", "timezone"],
@@ -962,6 +1190,30 @@ export const SETTING_DEFINITIONS = {
   automation_markdown_export_directory: {
     type: "string",
     path: ["automations", "markdown_export_directory"],
+    default: "" as string,
+  },
+  // Audio files dropped into this folder are imported and transcribed into
+  // new notes.
+  watched_folder_enabled: {
+    type: "boolean",
+    path: ["automations", "watched_folder_enabled"],
+    default: false as boolean,
+  },
+  watched_folder_path: {
+    type: "string",
+    path: ["automations", "watched_folder_path"],
+    default: "" as string,
+  },
+  // Comma-separated extensions; empty imports every supported audio type.
+  watched_folder_extensions: {
+    type: "string",
+    path: ["automations", "watched_folder_extensions"],
+    default: "m4a, mp3, wav" as string,
+  },
+  // An existing folder the new notes are filed in; empty leaves them unfiled.
+  watched_folder_destination: {
+    type: "string",
+    path: ["automations", "watched_folder_destination"],
     default: "" as string,
   },
   automation_markdown_export_last_run: {

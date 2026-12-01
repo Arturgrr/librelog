@@ -51,6 +51,7 @@ import {
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { displayModelLabel } from "~/settings/ai/stt/shared";
+import { AppList } from "~/settings/dictation-insertion";
 import {
   CORE_TRANSCRIPTION_LANGUAGE_CODES,
   getBaseLanguageDisplayName,
@@ -82,6 +83,10 @@ export function SettingsDictationHistory() {
   const setRetention = useSetSettingValue("dictation_history_retention");
   const keepAudio = useConfigValue("dictation_history_keep_audio");
   const setKeepAudio = useSetSettingValue("dictation_history_keep_audio");
+  const keepCancelled = useConfigValue("dictation_history_keep_cancelled");
+  const setKeepCancelled = useSetSettingValue(
+    "dictation_history_keep_cancelled",
+  );
 
   return (
     <div className="flex flex-col gap-8">
@@ -116,9 +121,46 @@ export function SettingsDictationHistory() {
           onChange={setKeepAudio}
           disabled={retention === "off"}
         />
+        <SettingSwitchRow
+          id="keep-cancelled-dictations"
+          title={<Trans>Keep cancelled dictations</Trans>}
+          description={
+            <Trans>
+              Save the recording of a dictation you cancel here for 24 hours, so
+              you can still transcribe it.
+            </Trans>
+          }
+          checked={keepCancelled}
+          onChange={setKeepCancelled}
+          disabled={retention === "off"}
+        />
+        <ExcludedApps />
         <DictationStatsStrip />
         <History retention={retention} />
       </div>
+    </div>
+  );
+}
+
+function ExcludedApps() {
+  const { t } = useLingui();
+  return (
+    <div
+      className="flex flex-col gap-2"
+      data-setting-id="history-excluded-apps"
+    >
+      <AppList
+        settingKey="dictation_history_excluded_apps"
+        label={<Trans>Never save dictations from</Trans>}
+        placeholder={t`One app per line, like 1Password or Bitwarden`}
+      />
+      <p className="text-muted-foreground text-xs">
+        <Trans>
+          Dictations into these apps, such as your password manager, are
+          inserted as usual but never saved to your history, with or without
+          their audio.
+        </Trans>
+      </p>
     </div>
   );
 }
@@ -503,7 +545,9 @@ function HistoryItem({
             {!entry.inserted && (
               <span className="text-destructive inline-flex items-center gap-1">
                 <Warning className="size-3" aria-hidden="true" />
-                {failed ? (
+                {entry.cancelled ? (
+                  <Trans>Cancelled</Trans>
+                ) : failed ? (
                   <Trans>Not transcribed</Trans>
                 ) : (
                   <Trans>Not inserted</Trans>
@@ -518,7 +562,12 @@ function HistoryItem({
               failed && "text-muted-foreground",
             ])}
           >
-            {failed ? (
+            {failed && entry.cancelled ? (
+              <Trans>
+                You cancelled this dictation. Transcribe it within 24 hours,
+                before it is deleted.
+              </Trans>
+            ) : failed ? (
               <Trans>
                 This dictation could not be transcribed. Retry it within 24
                 hours, before it is deleted.

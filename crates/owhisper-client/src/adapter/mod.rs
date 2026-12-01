@@ -29,6 +29,7 @@ mod modulate;
 pub(crate) mod nari;
 mod nvidia;
 mod openai;
+mod openai_compatible;
 mod openai_compatible_batch;
 mod openrouter;
 mod owhisper;
@@ -69,6 +70,7 @@ pub use modulate::*;
 pub use nari::*;
 pub use nvidia::*;
 pub use openai::*;
+pub use openai_compatible::*;
 pub use openrouter::*;
 pub use pyannote::*;
 pub use revai::*;
@@ -467,6 +469,8 @@ pub enum AdapterKind {
     AssemblyAI,
     #[strum(serialize = "openai")]
     OpenAI,
+    #[strum(serialize = "openai_compatible")]
+    OpenAICompatible,
     #[strum(serialize = "openrouter")]
     OpenRouter,
     #[strum(serialize = "siliconflow")]
@@ -646,7 +650,8 @@ impl AdapterKind {
             | Self::Zai
             | Self::RevAi
             | Self::Speechmatics
-            | Self::Together => false,
+            | Self::Together
+            | Self::OpenAICompatible => false,
             Self::Inworld
             | Self::Gradium
             | Self::Modulate
@@ -694,7 +699,7 @@ impl AdapterKind {
             Self::AssemblyAI => AssemblyAIAdapter::language_support_live(languages),
             Self::Gladia => GladiaAdapter::language_support_live(languages, model),
             Self::OpenAI => OpenAIAdapter::language_support_live(languages),
-            Self::OpenRouter => LanguageSupport::NotSupported,
+            Self::OpenRouter | Self::OpenAICompatible => LanguageSupport::NotSupported,
             Self::SiliconFlow | Self::Zai => LanguageSupport::NotSupported,
             Self::Fireworks => FireworksAdapter::language_support_live(languages),
             Self::ElevenLabs => ElevenLabsAdapter::language_support_live(languages),
@@ -739,6 +744,7 @@ impl AdapterKind {
             Self::Gladia => GladiaAdapter::language_support_batch(languages, model),
             Self::OpenAI => OpenAIAdapter::language_support_batch(languages),
             Self::OpenRouter => OpenRouterAdapter::language_support_batch(languages),
+            Self::OpenAICompatible => OpenAICompatibleAdapter::language_support_batch(languages),
             Self::SiliconFlow => SiliconFlowAdapter::language_support_batch(languages),
             Self::Zai => ZaiAdapter::language_support_batch(languages),
             Self::Fireworks => FireworksAdapter::language_support_batch(languages),

@@ -15,16 +15,34 @@
 /// fold to `i`: lowercasing leaves a combining dot that is dropped, and the
 /// dotless `ı` counts as `i`. Accents still count: "vídeo" is not "video".
 const CREDITS: &[&str] = &[
+    "İzlediğiniz için teşekkür ederim",
+    "Продолжение следует",
+    "Obrigado por assistir",
+    "Obrigada por assistir",
+    "Obrigado por assistirem",
+    "Obrigado por assistir o vídeo",
+    "Obrigado por assistir ao vídeo",
+    "Inscreva-se no canal",
+    "Não se esqueça de se inscrever no canal",
+    "Gracias por ver",
+    "Gracias por ver el video",
+    "Gracias por ver el vídeo",
+    "Suscríbete al canal",
+    "Thanks for watching",
+    "Thank you for watching",
+];
+
+/// Credits that name a subtitler or the Amara.org community: nobody says
+/// them in a meeting, so a meeting transcript loses them wherever they are.
+const SIGNATURE_CREDITS: &[&str] = &[
     "Sous-titrage Société Radio-Canada",
     "Sous-titrage ST' 501",
     "Sous-titres réalisés par la communauté d'Amara.org",
     "Sous-titres par la communauté d'Amara.org",
     "Subtitles by the Amara.org community",
     "Untertitel der Amara.org-Community",
-    "İzlediğiniz için teşekkür ederim",
     "Altyazı M.K.",
     "Altyazı M.",
-    "Продолжение следует",
     "Субтитры сделал DimaTorzok",
     "Субтитры делал DimaTorzok",
     "Субтитры создавались сообществом Amara.org",
@@ -33,21 +51,8 @@ const CREDITS: &[&str] = &[
     "Legendas pela comunidade Amara.org",
     "Legendas pela comunidade do Amara.org",
     "Legendado pela comunidade Amara.org",
-    "Obrigado por assistir",
-    "Obrigada por assistir",
-    "Obrigado por assistirem",
-    "Obrigado por assistir o vídeo",
-    "Obrigado por assistir ao vídeo",
-    "Inscreva-se no canal",
-    "Não se esqueça de se inscrever no canal",
     "Subtítulos realizados por la comunidad de Amara.org",
     "Subtítulos por la comunidad de Amara.org",
-    "Gracias por ver",
-    "Gracias por ver el video",
-    "Gracias por ver el vídeo",
-    "Suscríbete al canal",
-    "Thanks for watching",
-    "Thank you for watching",
 ];
 
 /// What models answer near-silence with. Removed only when it is the whole
@@ -84,7 +89,7 @@ fn fold(text: &str) -> String {
 }
 
 /// Each run of letters or digits in `text`, folded, with its byte offset.
-fn tokens(text: &str) -> Vec<(usize, String)> {
+pub(crate) fn tokens(text: &str) -> Vec<(usize, String)> {
     let mut out = Vec::new();
     let mut start = None;
     for (index, character) in text.char_indices() {
@@ -103,7 +108,7 @@ fn tokens(text: &str) -> Vec<(usize, String)> {
     out
 }
 
-fn tokens_of(text: &str) -> Vec<String> {
+pub(crate) fn tokens_of(text: &str) -> Vec<String> {
     tokens(text).into_iter().map(|(_, token)| token).collect()
 }
 
@@ -112,14 +117,28 @@ pub fn token_count(text: &str) -> usize {
     tokens(text).len()
 }
 
+/// The tokens of every credit, the signature ones included.
+pub(crate) fn all_credits() -> Vec<Vec<String>> {
+    CREDITS
+        .iter()
+        .chain(SIGNATURE_CREDITS)
+        .map(|credit| tokens_of(credit))
+        .collect()
+}
+
+/// The tokens of the credits that name a subtitler.
+pub(crate) fn signature_credits() -> Vec<Vec<String>> {
+    SIGNATURE_CREDITS
+        .iter()
+        .map(|credit| tokens_of(credit))
+        .collect()
+}
+
 /// `text` without the credits it ends with, and how many letter-or-digit
 /// runs were removed; `None` when it ends with none.
 pub fn strip(text: &str) -> Option<(String, usize)> {
     let tokens = tokens(text);
-    let credits = CREDITS
-        .iter()
-        .map(|credit| tokens_of(credit))
-        .collect::<Vec<_>>();
+    let credits = all_credits();
     let mut end = tokens.len();
     'credits: loop {
         for credit in &credits {

@@ -125,6 +125,23 @@ export function MarkdownExportOptionsConfig({
             the transcript.
           </Trans>
         </p>
+        <label className="flex cursor-pointer items-center gap-1.5 text-xs">
+          <input
+            type="checkbox"
+            className="accent-primary"
+            checked={options.include_frontmatter}
+            onChange={(event) =>
+              onChange({
+                ...options,
+                include_frontmatter: event.target.checked,
+              })
+            }
+          />
+          <Trans>
+            Start with a YAML header (title, date, people, tags, tasks and
+            decisions)
+          </Trans>
+        </label>
       </div>
     </div>
   );

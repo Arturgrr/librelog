@@ -1,6 +1,17 @@
 #![forbid(unsafe_code)]
 
+mod notes;
 mod proposals;
+pub use notes::{
+    CreateNoteInput, CreatedFolder, NOTE_TABLES, append_to_note, create_folder, create_note,
+    move_note, rename_note,
+};
+mod search;
+mod watched_folder;
+pub use search::{MeetingSearchPage, MeetingSearchResult, SearchMeetingsInput, search_meetings};
+pub use watched_folder::{
+    WATCHED_FOLDER_EXTENSIONS, WatchedFolderScan, WatchedFolderState, scan_watched_folder,
+};
 mod recording_import;
 pub use recording_import::*;
 mod subtitles;
@@ -226,6 +237,8 @@ pub struct Meeting {
     /// Topics found while the meeting recorded, in meeting order.
     #[serde(default)]
     pub chapters: Vec<MeetingChapter>,
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 /// One topic of a meeting, from `start_ms` (on the meeting's transcript
@@ -290,6 +303,23 @@ pub struct Speaker {
     pub is_self: bool,
 }
 
+/// The meeting `meeting_id` names, unless it is missing or sensitive: a
+/// sensitive meeting is kept from agents, the CLI and MCP, so it reads as
+/// missing.
+pub(crate) async fn visible_session(
+    pool: &SqlitePool,
+    meeting_id: &str,
+) -> Result<anlg_db_app::SessionRow> {
+    anlg_db_app::get_session(pool, meeting_id)
+        .await
+        .map_err(|source| Error::Database {
+            action: "load meeting",
+            source,
+        })?
+        .filter(|session| session.sensitive == 0)
+        .ok_or_else(|| Error::NotFound(format!("meeting '{meeting_id}'")))
+}
+
 pub async fn list_meetings(pool: &SqlitePool, input: ListMeetingsInput) -> Result<MeetingPage> {
     let limit = input
         .limit
@@ -311,6 +341,7 @@ pub async fn list_meetings(pool: &SqlitePool, input: ListMeetingsInput) -> Resul
             query: input.query.as_deref(),
             series_id: input.series_id.as_deref(),
             folder_path: folder_path.as_deref(),
+            include_sensitive: false,
             limit: limit + 1,
             offset,
         },
@@ -382,20 +413,31 @@ pub async fn list_folders(pool: &SqlitePool, input: ListFoldersInput) -> Result<
 
 pub async fn get_meeting(pool: &SqlitePool, input: GetMeetingInput) -> Result<Meeting> {
     let meeting_id = input.meeting_id;
-    let (session, note, documents, participants, action_items, chapters_json) = tokio::try_join!(
-        anlg_db_app::get_session(pool, &meeting_id),
-        anlg_db_app::get_session_note(pool, &meeting_id),
-        anlg_db_app::list_session_documents(pool, &meeting_id),
-        anlg_db_app::list_session_participants(pool, &meeting_id),
-        anlg_db_app::list_session_action_items(pool, &meeting_id),
-        anlg_db_app::get_session_chapters_json(pool, &meeting_id),
-    )
-    .map_err(|source| Error::Database {
-        action: "load meeting",
-        source,
-    })?;
+    let (session, note, documents, participants, action_items, chapters_json, tags) =
+        tokio::try_join!(
+            anlg_db_app::get_session(pool, &meeting_id),
+            anlg_db_app::get_session_note(pool, &meeting_id),
+            anlg_db_app::list_session_documents(pool, &meeting_id),
+            anlg_db_app::list_session_participants(pool, &meeting_id),
+            anlg_db_app::list_session_action_items(pool, &meeting_id),
+            anlg_db_app::get_session_chapters_json(pool, &meeting_id),
+            sqlx::query_scalar::<_, String>(
+                "SELECT tag.name FROM session_tags AS link
+             JOIN tags AS tag ON tag.id = link.tag_id AND tag.deleted_at IS NULL
+             WHERE link.session_id = ? AND link.deleted_at IS NULL AND tag.name != ''
+             ORDER BY tag.name",
+            )
+            .bind(&meeting_id)
+            .fetch_all(pool),
+        )
+        .map_err(|source| Error::Database {
+            action: "load meeting",
+            source,
+        })?;
 
-    let session = session.ok_or_else(|| Error::NotFound(format!("meeting '{meeting_id}'")))?;
+    let session = session
+        .filter(|session| session.sensitive == 0)
+        .ok_or_else(|| Error::NotFound(format!("meeting '{meeting_id}'")))?;
     let summaries = documents
         .into_iter()
         .filter(|document| matches!(document.kind.as_str(), "summary" | "template_output"))
@@ -420,6 +462,7 @@ pub async fn get_meeting(pool: &SqlitePool, input: GetMeetingInput) -> Result<Me
         participants: participants.into_iter().map(Participant::from).collect(),
         action_items: action_items.into_iter().map(ActionItem::from).collect(),
         chapters: parse_chapters(&chapters_json),
+        tags,
     })
 }
 
@@ -474,16 +517,7 @@ pub async fn get_meeting_transcript(
     pool: &SqlitePool,
     input: GetMeetingTranscriptInput,
 ) -> Result<TranscriptPage> {
-    let exists = anlg_db_app::get_session(pool, &input.meeting_id)
-        .await
-        .map_err(|source| Error::Database {
-            action: "load meeting",
-            source,
-        })?
-        .is_some();
-    if !exists {
-        return Err(Error::NotFound(format!("meeting '{}'", input.meeting_id)));
-    }
+    visible_session(pool, &input.meeting_id).await?;
 
     let transcripts = load_transcripts(pool, &input.meeting_id).await?;
     Ok(paginate_transcripts(
@@ -501,13 +535,7 @@ pub async fn get_recurring_meeting_history(
     pool: &SqlitePool,
     input: GetRecurringMeetingHistoryInput,
 ) -> Result<MeetingPage> {
-    let meeting = anlg_db_app::get_session(pool, &input.meeting_id)
-        .await
-        .map_err(|source| Error::Database {
-            action: "load meeting",
-            source,
-        })?
-        .ok_or_else(|| Error::NotFound(format!("meeting '{}'", input.meeting_id)))?;
+    let meeting = visible_session(pool, &input.meeting_id).await?;
     let series_id = meeting.series_id.trim();
     let limit = input
         .limit
@@ -786,6 +814,135 @@ impl Meeting {
         sections.join("\n\n").trim().to_string()
     }
 
+    /// A YAML header, every value a JSON string (valid YAML), so titles and
+    /// tasks with colons or quotes stay one value.
+    pub fn frontmatter(&self) -> String {
+        let quote = |text: &str| serde_json::Value::String(text.to_string()).to_string();
+        let mut lines = vec!["---".to_string()];
+        let title = if self.title.trim().is_empty() {
+            "Untitled meeting"
+        } else {
+            self.title.trim()
+        };
+        lines.push(format!("title: {}", quote(title)));
+        let occurred_at = if self.started_at.is_empty() {
+            &self.created_at
+        } else {
+            &self.started_at
+        };
+        if !occurred_at.is_empty() {
+            lines.push(format!("date: {}", quote(occurred_at)));
+        }
+        if !self.ended_at.is_empty() {
+            lines.push(format!("end: {}", quote(&self.ended_at)));
+        }
+        lines.push(format!("id: {}", quote(&self.id)));
+        if let Some(folder_path) = &self.folder_path {
+            lines.push(format!("folder: {}", quote(folder_path)));
+        }
+        if !self.series_id.is_empty() {
+            lines.push(format!("series: {}", quote(&self.series_id)));
+        }
+        let list = |lines: &mut Vec<String>, key: &str, values: Vec<String>| {
+            if values.is_empty() {
+                lines.push(format!("{key}: []"));
+            } else {
+                lines.push(format!("{key}:"));
+                lines.extend(values.iter().map(|value| format!("  - {}", quote(value))));
+            }
+        };
+        list(&mut lines, "participants", self.participant_names());
+        list(&mut lines, "tags", self.tags.clone());
+        if self.action_items.is_empty() {
+            lines.push("action_items: []".to_string());
+        } else {
+            lines.push("action_items:".to_string());
+            for item in &self.action_items {
+                lines.push(format!("  - text: {}", quote(item.text.trim())));
+                let status = if item.status.is_empty() {
+                    "todo"
+                } else {
+                    &item.status
+                };
+                lines.push(format!("    status: {}", quote(status)));
+                if let Some(assignee) = self
+                    .participants
+                    .iter()
+                    .find(|participant| {
+                        !item.assignee_human_id.is_empty()
+                            && participant.human_id == item.assignee_human_id
+                    })
+                    .map(|participant| participant.display_name.trim())
+                    .filter(|name| !name.is_empty())
+                {
+                    lines.push(format!("    assignee: {}", quote(assignee)));
+                }
+                if !item.due_at.is_empty() {
+                    lines.push(format!("    due: {}", quote(&item.due_at)));
+                }
+            }
+        }
+        list(&mut lines, "decisions", self.decisions());
+        lines.push("---".to_string());
+        lines.push(String::new());
+        lines.push(String::new());
+        lines.join("\n")
+    }
+
+    fn participant_names(&self) -> Vec<String> {
+        self.participants
+            .iter()
+            .map(|participant| participant.display_name.trim().to_string())
+            .filter(|name| !name.is_empty())
+            .collect()
+    }
+
+    /// The list items under summary headings about decisions, such as
+    /// "Decisions" or "Key decisions" ("Decisões" in Portuguese summaries).
+    pub fn decisions(&self) -> Vec<String> {
+        let mut decisions = Vec::new();
+        for summary in &self.summaries {
+            let mut level = None;
+            for line in summary.markdown.lines() {
+                let trimmed = line.trim();
+                let hashes = trimmed.chars().take_while(|c| *c == '#').count();
+                if hashes > 0 && trimmed[hashes..].starts_with(' ') {
+                    let heading = trimmed[hashes..].trim().to_lowercase();
+                    if level.is_some_and(|level| hashes <= level) {
+                        level = None;
+                    }
+                    if heading.contains("decision") || heading.contains("decis") {
+                        level = Some(hashes);
+                    }
+                    continue;
+                }
+                if level.is_none() {
+                    continue;
+                }
+                let item = trimmed
+                    .strip_prefix("- ")
+                    .or_else(|| trimmed.strip_prefix("* "))
+                    .or_else(|| {
+                        let digits = trimmed.chars().take_while(char::is_ascii_digit).count();
+                        (digits > 0)
+                            .then(|| trimmed[digits..].strip_prefix(". "))
+                            .flatten()
+                    });
+                if let Some(item) = item {
+                    let item = item
+                        .strip_prefix("[ ] ")
+                        .or_else(|| item.strip_prefix("[x] "))
+                        .unwrap_or(item)
+                        .trim();
+                    if !item.is_empty() {
+                        decisions.push(item.to_string());
+                    }
+                }
+            }
+        }
+        decisions
+    }
+
     fn metadata_markdown(&self) -> String {
         let occurred_at = if self.started_at.is_empty() {
             &self.created_at
@@ -802,14 +959,7 @@ impl Meeting {
         if let Some(folder_path) = &self.folder_path {
             lines.push(format!("- Folder: `{folder_path}`"));
         }
-        let people = self
-            .participants
-            .iter()
-            .filter_map(|participant| {
-                let name = participant.display_name.trim();
-                (!name.is_empty()).then_some(name)
-            })
-            .collect::<Vec<_>>();
+        let people = self.participant_names();
         if !people.is_empty() {
             lines.push(format!("- Participants: {}", people.join(", ")));
         }
@@ -818,6 +968,11 @@ impl Meeting {
 }
 
 impl MeetingExport {
+    /// The Markdown with a YAML header that Obsidian and scripts can read.
+    pub fn to_markdown_with_frontmatter(&self) -> String {
+        format!("{}{}", self.meeting.frontmatter(), self.to_markdown())
+    }
+
     pub fn to_markdown(&self) -> String {
         let mut markdown = self.meeting.to_markdown();
         let transcript = transcript_render::render_transcripts_markdown(self);
@@ -883,7 +1038,7 @@ fn stored_folder_path(path: String) -> Option<String> {
 
 /// Mirrors the desktop folder-path rules: returns `Some("")` for blank input
 /// and `None` for absolute paths or empty, `.`, or `..` segments.
-fn normalize_folder_path(path: &str) -> Option<String> {
+pub(crate) fn normalize_folder_path(path: &str) -> Option<String> {
     let path = path.replace('\\', "/");
     let path = path.trim();
     if path.starts_with('/') {
@@ -1023,7 +1178,7 @@ pub fn paginate_transcripts(
     }
 }
 
-fn body_to_markdown(body: &str, format: &str) -> String {
+pub(crate) fn body_to_markdown(body: &str, format: &str) -> String {
     if format != "prosemirror_json" {
         return body.to_string();
     }
@@ -1310,6 +1465,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn frontmatter_lists_people_tags_tasks_and_summary_decisions() {
+        let db = test_db().await;
+        sqlx::query(
+            "INSERT INTO sessions (id, title, started_at, owner_user_id)
+             VALUES ('meeting-1', 'Q3: \"plan\"', '2026-07-13T10:00:00Z', 'me');
+             INSERT INTO humans (id, name) VALUES ('alice', 'Alice');
+             INSERT INTO session_participants (id, session_id, human_id, display_name)
+             VALUES ('p1', 'meeting-1', 'alice', 'Alice'), ('p2', 'meeting-1', 'me', 'Me');
+             INSERT INTO tags (id, name) VALUES ('t1', 'roadmap');
+             INSERT INTO session_tags (id, session_id, tag_id) VALUES ('st1', 'meeting-1', 't1');
+             INSERT INTO action_items (id, session_id, assignee_human_id, status, text, due_at)
+             VALUES ('a1', 'meeting-1', 'alice', 'todo', 'Send the deck', '2026-07-20');
+             INSERT INTO session_documents (id, session_id, kind, body_format, body)
+             VALUES ('s1', 'meeting-1', 'summary', 'markdown',
+               '## Key decisions\n- Ship in August\n1. Hire two engineers\n## Next steps\n- Not a decision');",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        let export = get_meeting_export(db.pool(), "meeting-1".to_string())
+            .await
+            .unwrap();
+        let markdown = export.to_markdown_with_frontmatter();
+        assert!(
+            markdown.starts_with(
+                "---\ntitle: \"Q3: \\\"plan\\\"\"\ndate: \"2026-07-13T10:00:00Z\"\nid: \"meeting-1\"\nparticipants:\n  - \"Alice\"\ntags:\n  - \"roadmap\"\naction_items:\n  - text: \"Send the deck\"\n    status: \"todo\"\n    assignee: \"Alice\"\n    due: \"2026-07-20\"\ndecisions:\n  - \"Ship in August\"\n  - \"Hire two engineers\"\n---\n\n# Q3"
+            ),
+            "{markdown}"
+        );
+    }
+
+    #[tokio::test]
     async fn operations_return_curated_meeting_data() {
         let db = test_db().await;
         sqlx::query(
@@ -1434,6 +1622,135 @@ mod tests {
             vec!["meeting-1", "meeting-2"]
         );
         assert_eq!(history.meetings[1].folder_path, None);
+    }
+
+    /// A meeting marked sensitive is kept from agents, the CLI and MCP: it is
+    /// listed nowhere and reads as missing, as do its proposals.
+    #[tokio::test]
+    async fn a_sensitive_meeting_reads_as_missing_to_agents() {
+        let db = test_db().await;
+        sqlx::query(
+            "INSERT INTO sessions (id, title, series_id, sensitive) VALUES
+             ('open', 'Planning', 'series-1', 0),
+             ('private', 'Planning with HR', 'series-1', 1)",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO session_documents (id, session_id, kind, body_format, body)
+             VALUES ('private', 'private', 'note', 'markdown', 'Salary talk')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO session_proposals
+             (id, session_id, kind, target_id, current_markdown, proposed_markdown)
+             VALUES ('proposal-1', 'private', 'memo', 'private', 'Salary talk', 'Raise')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        let listed = list_meetings(db.pool(), ListMeetingsInput::default())
+            .await
+            .unwrap();
+        assert_eq!(
+            listed
+                .meetings
+                .iter()
+                .map(|meeting| meeting.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["open"]
+        );
+        let history = get_recurring_meeting_history(
+            db.pool(),
+            GetRecurringMeetingHistoryInput {
+                meeting_id: "open".to_string(),
+                limit: None,
+                offset: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(history.meetings.len(), 1);
+
+        let meeting_id = "private".to_string();
+        let missing = |result: Result<()>| matches!(result, Err(Error::NotFound(_)));
+        assert!(missing(
+            get_meeting(
+                db.pool(),
+                GetMeetingInput {
+                    meeting_id: meeting_id.clone()
+                }
+            )
+            .await
+            .map(drop)
+        ));
+        assert!(missing(
+            get_meeting_transcript(
+                db.pool(),
+                GetMeetingTranscriptInput {
+                    meeting_id: meeting_id.clone(),
+                    offset: None,
+                    limit: None,
+                },
+            )
+            .await
+            .map(drop)
+        ));
+        assert!(missing(
+            get_local_meeting_export(db.pool(), meeting_id.clone())
+                .await
+                .map(drop)
+        ));
+        assert!(missing(
+            get_proposal(
+                db.pool(),
+                GetProposalInput {
+                    proposal_id: "proposal-1".to_string()
+                }
+            )
+            .await
+            .map(drop)
+        ));
+        let proposals = list_proposals(
+            db.pool(),
+            ListProposalsInput {
+                meeting_id: None,
+                status: Some("all".to_string()),
+                limit: None,
+                offset: None,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(proposals.proposals.is_empty());
+
+        let found = search_meetings(
+            db.pool(),
+            SearchMeetingsInput {
+                query: Some("salary".to_string()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(found.meetings.is_empty());
+        assert!(missing(
+            append_to_note(db.pool(), &meeting_id, "More")
+                .await
+                .map(drop)
+        ));
+        assert!(missing(
+            rename_note(db.pool(), &meeting_id, "Renamed")
+                .await
+                .map(drop)
+        ));
+        assert!(missing(
+            move_note(db.pool(), &meeting_id, "").await.map(drop)
+        ));
     }
 
     #[tokio::test]

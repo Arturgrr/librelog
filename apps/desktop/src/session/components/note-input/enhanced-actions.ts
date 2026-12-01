@@ -3,14 +3,17 @@ import { useCallback } from "react";
 
 import { toast } from "@anlg/ui/components/ui/toast";
 
-import { useAITaskTask } from "~/ai/hooks";
-import { useLanguageModel } from "~/ai/hooks";
+import {
+  useAITaskTask,
+  useLanguageModel,
+  useLanguageModelFactory,
+} from "~/ai/hooks";
 import {
   isMainAITaskHostWindow,
   requestMainAITaskCancel,
   requestMainEnhance,
 } from "~/ai/task-window-sync";
-import { getEnhancerService } from "~/services/enhancer";
+import { getEnhancerService, type LlmChoice } from "~/services/enhancer";
 import { getEligibility } from "~/services/enhancer/eligibility";
 import { loadSessionContentSnapshot } from "~/session/content-queries";
 import { useEnhancedNote } from "~/session/queries";
@@ -23,7 +26,8 @@ export function useEnhancedNoteActions({
   enhancedNoteId: string | null;
   sessionId: string;
 }) {
-  const model = useLanguageModel();
+  const configuredModel = useLanguageModel();
+  const modelFor = useLanguageModelFactory();
   const taskId = enhancedNoteId
     ? createTaskId(enhancedNoteId, "enhance")
     : null;
@@ -34,11 +38,15 @@ export function useEnhancedNoteActions({
   const enhanceTask = useAITaskTask(taskId, "enhance");
 
   const onRegenerate = useCallback(
-    async (templateId: string | null) => {
+    async (
+      templateId: string | null,
+      options: { instruction?: string; model?: LlmChoice } = {},
+    ) => {
       if (!enhancedNoteId) {
         return;
       }
 
+      const model = options.model ? modelFor(options.model) : configuredModel;
       if (!model) {
         toast.error(
           t`Set up Intelligence in Settings before regenerating this summary.`,
@@ -65,6 +73,7 @@ export function useEnhancedNoteActions({
         void requestMainEnhance(sessionId, {
           templateId: templateId ?? noteTemplateId,
           targetNoteId: note ? enhancedNoteId : undefined,
+          ...options,
         });
         return;
       }
@@ -72,6 +81,7 @@ export function useEnhancedNoteActions({
       if (!note) {
         await getEnhancerService()?.enhance(sessionId, {
           templateId: templateId ?? noteTemplateId,
+          ...options,
         });
         return;
       }
@@ -82,10 +92,21 @@ export function useEnhancedNoteActions({
           sessionId,
           enhancedNoteId,
           templateId: templateId ?? noteTemplateId,
+          ...(options.instruction?.trim()
+            ? { instruction: options.instruction.trim() }
+            : {}),
         },
       });
     },
-    [enhancedNoteId, model, enhanceTask.start, sessionId, noteTemplateId, note],
+    [
+      enhancedNoteId,
+      configuredModel,
+      modelFor,
+      enhanceTask.start,
+      sessionId,
+      noteTemplateId,
+      note,
+    ],
   );
 
   const onCancel = useCallback(() => {

@@ -1,6 +1,7 @@
 pub mod dictation;
 pub mod doctor;
 pub mod meetings;
+pub mod notes;
 pub mod proposals;
 pub mod recording_import;
 pub mod transcribe;

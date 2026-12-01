@@ -24,6 +24,7 @@ Default permissions for the plugin
 - `allow-forget-stt-gpu-failures`
 - `allow-hold-model`
 - `allow-release-model-hold`
+- `allow-set-model-unload`
 
 ## Permission Table
 
@@ -446,6 +447,32 @@ Enables the release_model_hold command without any pre-configured scope.
 <td>
 
 Denies the release_model_hold command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:allow-set-model-unload`
+
+</td>
+<td>
+
+Enables the set_model_unload command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:deny-set-model-unload`
+
+</td>
+<td>
+
+Denies the set_model_unload command without any pre-configured scope.
 
 </td>
 </tr>

@@ -783,6 +783,29 @@ describe("EnhancerService", () => {
     expect(ai.generate).toHaveBeenCalledWith("one-enhance", expect.anything());
   });
 
+  it("leaves a finished meeting unsummarized while automatic summaries are off, except for automations", async () => {
+    snapshot = createSnapshot({ wordCount: 40 });
+    const ai = createMockAITaskStore();
+    const service = new EnhancerService(
+      createDeps({ aiTaskStore: ai.store, isAutoSummaryOn: () => false }),
+    );
+    const events: string[] = [];
+    service.on((event) => events.push(event.type));
+
+    await service.requestAutoEnhance("session-1", "if_empty");
+    await expect(
+      service.queueAutoEnhanceIfSummaryEmpty("session-1"),
+    ).resolves.toEqual({ type: "auto_summary_off" });
+    expect(ai.generate).not.toHaveBeenCalled();
+    expect(mocks.ensurePendingAutoEnhanceDocument).not.toHaveBeenCalled();
+    expect(events).toEqual(["auto-enhance-off", "auto-enhance-off"]);
+
+    await service.requestAutoEnhance("session-1", "regenerate", {
+      manual: true,
+    });
+    await vi.waitFor(() => expect(ai.generate).toHaveBeenCalledOnce());
+  });
+
   it("generates a missing summary once when refreshing", async () => {
     snapshot = createSnapshot({ wordCount: 40 });
     const ai = createMockAITaskStore();

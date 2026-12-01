@@ -7,6 +7,7 @@ Linux Flatpak installs this command as `librelog-cli`; use that name instead of 
 ```bash
 librelog --json doctor
 librelog --json meetings list --query "planning" --limit 20 --offset 0
+librelog --json meetings search "pricing timeline" --person maria --from 2026-01-01 --to 2026-03-31
 librelog --json meetings folders --query "clients"
 librelog --json meetings list --folder "Clients/ACME" --limit 20
 librelog --json meetings get MEETING_ID
@@ -23,6 +24,8 @@ librelog --json proposals decline PROPOSAL_ID
 
 Meeting commands read the local database. Meetings include `folder_path`, or `null` outside a folder.
 
+`meetings search` finds meetings whose title, memo, summaries, transcript or people contain every word of the query, optionally narrowed by `--person` (participant or speaker name or email), `--from` and `--to` (`YYYY-MM-DD`, UTC; `--to` includes the whole day) and `--folder`. Each result adds `matched_in` and an `excerpt`. Use it when the user remembers what was said, who was there, or roughly when, rather than the title.
+
 `doctor` exits with status 1 when its response contains `ready: false`.
 
 Read transcripts in bounded word pages:
@@ -37,13 +40,14 @@ Export is intended for an explicit user request to save or transfer a complete m
 
 ```bash
 librelog meetings export MEETING_ID --format markdown --output meeting.md
+librelog meetings export MEETING_ID --format markdown --no-frontmatter
 librelog meetings export MEETING_ID --format json --output meeting.json
 librelog meetings export MEETING_ID --format srt --output meeting.srt
 ```
 
 Export refuses to replace an existing file. Pass `--force` only after the user explicitly approves overwriting that exact path.
 
-Markdown exports label transcript paragraphs with speaker names when word-level speaker information is available. Exports without that information retain flat text. JSON exports can include optional `speakers` and `speaker_context` fields. `--format srt` and `--format vtt` write only the transcript as subtitles, one cue per speaker turn, with long turns split at sentence ends.
+Markdown exports start with a YAML header (`title`, `date`, `participants`, `tags`, `action_items`, `decisions`); `--no-frontmatter` leaves it out. Markdown exports label transcript paragraphs with speaker names when word-level speaker information is available. Exports without that information retain flat text. JSON exports can include optional `speakers` and `speaker_context` fields. `--format srt` and `--format vtt` write only the transcript as subtitles, one cue per speaker turn, with long turns split at sentence ends.
 
 Global database overrides:
 
@@ -84,6 +88,22 @@ librelog --json vocabulary replacements remove "my email"
 ```
 
 Vocabulary edits change the user's Dictionary: make them only when asked. Limits: 64 characters per term or spelling, 500 terms, 16 spellings per term, 100 replacements. `applied_in_running_app: false` means the app uses the change after it next reads its settings.
+
+### Notes and folders
+
+Write notes only when the user asks: these commands change the user's data directly, without a proposal to review.
+
+```bash
+librelog --json notes create-folder "Clients/ACME"
+librelog --json notes create --title "Call prep" --body "- Pricing" --folder "Clients/ACME"
+librelog --json notes create --title "Draft" --body-file draft.md
+librelog --json notes append NOTE_ID --body "Follow up on Friday"
+librelog --json notes rename NOTE_ID "Call prep with ACME"
+librelog --json notes move NOTE_ID "Clients/ACME"
+librelog --json notes move NOTE_ID
+```
+
+`notes create` and `notes move` need an existing folder; create it first with `notes create-folder`. `notes move` without a path takes the note out of every folder. `--body-file -` reads standard input. To replace a memo or summary that already has content, stage a proposal instead. `applied_in_running_app: false` means the app shows the change after it next loads the list.
 
 ### Managed local capture
 

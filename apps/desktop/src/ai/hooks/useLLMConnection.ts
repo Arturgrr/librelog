@@ -9,7 +9,7 @@ import {
   extractReasoningMiddleware,
   wrapLanguageModel,
 } from "ai";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import type { AIProviderStorage } from "@anlg/store";
 
@@ -18,6 +18,11 @@ import {
   BUILTIN_PLACEHOLDER_BASE_URL,
   createBuiltinFetch,
 } from "../builtin-fetch";
+import {
+  createLocalCliModel,
+  LOCAL_CLI_MODELS,
+  LOCAL_CLI_PROVIDER,
+} from "../cli-model";
 import { providerFetch } from "../provider-fetch";
 import {
   normalizeReasoningEffort,
@@ -34,8 +39,13 @@ import {
   usesSubscriptionFetch,
 } from "~/settings/ai/llm/subscriptions";
 import { getProviderSelectionBlockers } from "~/settings/ai/shared/eligibility";
-import { useAiProvider } from "~/settings/providers";
+import {
+  providerRowId,
+  useAiProvider,
+  useAiProviders,
+} from "~/settings/providers";
 import { useSettingsReady } from "~/settings/queries";
+import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValues } from "~/shared/config";
 
 // App attribution per https://openrouter.ai/docs/app-attribution.
@@ -84,13 +94,51 @@ export const useLanguageModel = (): LanguageModelV3 | null => {
  */
 export const useDictationCleanupModel = (): LanguageModelV3 | null => {
   const conn = useDictationCleanupConnection();
-  return useMemo(() => (conn ? createLanguageModel(conn) : null), [conn]);
+  const cli = useDictationCleanupCli();
+  return useMemo(() => {
+    if (cli) return createLocalCliModel(cli);
+    return conn ? createLanguageModel(conn) : null;
+  }, [conn, cli]);
 };
 
-/** Whether dictation cleanup's model runs on this computer, as Neutral voice needs. */
+/**
+ * Whether dictation cleanup's model runs on this computer, as Neutral voice
+ * needs. A command-line tool sends the words to its own service, so it doesn't.
+ */
 export const useDictationCleanupRunsLocally = (): boolean => {
   const conn = useDictationCleanupConnection();
-  return !!conn && llmRunsOnThisComputer(conn);
+  const cli = useDictationCleanupCli();
+  return !cli && !!conn && llmRunsOnThisComputer(conn);
+};
+
+/** Whether cleanup can run on a command-line tool: the agent plugin is only in direct builds. */
+export const localCliCleanupAvailable = () => !isAppStoreBuild();
+
+/** The command-line tool chosen for cleanup, when one is chosen and can run here. */
+const useDictationCleanupCli = (): string | null => {
+  const settingsReady = useSettingsReady();
+  const {
+    intelligence_disabled,
+    dictation_cleanup_provider,
+    dictation_cleanup_model,
+  } = useConfigValues([
+    "intelligence_disabled",
+    "dictation_cleanup_provider",
+    "dictation_cleanup_model",
+  ] as const);
+  if (
+    !settingsReady ||
+    intelligence_disabled ||
+    dictation_cleanup_provider !== LOCAL_CLI_PROVIDER ||
+    !localCliCleanupAvailable()
+  ) {
+    return null;
+  }
+  return (LOCAL_CLI_MODELS as readonly string[]).includes(
+    dictation_cleanup_model ?? "",
+  )
+    ? dictation_cleanup_model
+    : null;
 };
 
 const useDictationCleanupConnection = (): LLMConnectionInfo | null => {
@@ -137,6 +185,52 @@ const useDictationCleanupConnection = (): LLMConnectionInfo | null => {
   ]);
 
   return conn;
+};
+
+/**
+ * Builds the model for a one-off pick, such as regenerating a summary with
+ * another model; null when that provider isn't set up.
+ */
+export const useLanguageModelFactory = () => {
+  const providers = useAiProviders("llm");
+  const {
+    intelligence_disabled,
+    current_llm_provider,
+    current_llm_model,
+    current_llm_reasoning_effort,
+  } = useConfigValues([
+    "intelligence_disabled",
+    "current_llm_provider",
+    "current_llm_model",
+    "current_llm_reasoning_effort",
+  ] as const);
+
+  return useCallback(
+    (choice: { provider: string; model: string }): LanguageModelV3 | null => {
+      if (intelligence_disabled) return null;
+      const isMain =
+        choice.provider === current_llm_provider &&
+        choice.model === current_llm_model;
+      const { conn } = resolveLLMConnection({
+        providerId: choice.provider,
+        modelId: choice.model,
+        reasoningEffort: isMain
+          ? normalizeReasoningEffort(current_llm_reasoning_effort)
+          : "default",
+        providerConfig: providers[providerRowId("llm", choice.provider)] as
+          | AIProviderStorage
+          | undefined,
+      });
+      return conn ? createLanguageModel(conn) : null;
+    },
+    [
+      providers,
+      intelligence_disabled,
+      current_llm_provider,
+      current_llm_model,
+      current_llm_reasoning_effort,
+    ],
+  );
 };
 
 export const useLLMConnection = (): LLMConnectionResult => {
@@ -301,6 +395,7 @@ const createProviderModel = (conn: LLMConnectionInfo): LanguageModelV3 => {
     case "anthropic": {
       const provider = createAnthropic({
         fetch: providerFetch,
+        baseURL: conn.baseUrl,
         apiKey: conn.apiKey,
         headers: {
           "anthropic-version": "2023-06-01",

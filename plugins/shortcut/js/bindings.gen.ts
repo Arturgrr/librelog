@@ -380,6 +380,48 @@ export const commands = {
     }
   },
   /**
+   * Registers the shortcut that starts a meeting recording, or stops the one
+   * recording, replacing the previous one; `None` unregisters it. It needs a
+   * key with modifiers, and gives way to every other Librelog shortcut. Fires
+   * on key press only.
+   */
+  async configureMeeting(
+    shortcut: string | null,
+  ): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:shortcut|configure_meeting", {
+          shortcut,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
+   * Checks a meeting shortcut: a key with modifiers that none of `taken` (the
+   * other Librelog shortcuts) uses.
+   */
+  async validateMeeting(
+    shortcut: string,
+    taken: string[],
+  ): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:shortcut|validate_meeting", {
+          shortcut,
+          taken,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
    * What the desktop did with the shortcuts on Wayland. `unused` elsewhere,
    * and while no shortcut is set.
    */
@@ -408,6 +450,7 @@ export const events = __makeEvents__<{
   captureShortcutEvent: CaptureShortcutEvent;
   desktopShortcutsEvent: DesktopShortcutsEvent;
   dictationPresetEvent: DictationPresetEvent;
+  meetingShortcutEvent: MeetingShortcutEvent;
   pasteLastAnnotationEvent: PasteLastAnnotationEvent;
   pasteLastEvent: PasteLastEvent;
   shortcutEvent: ShortcutEvent;
@@ -418,6 +461,7 @@ export const events = __makeEvents__<{
   captureShortcutEvent: "plugin:shortcut:capture-shortcut-event",
   desktopShortcutsEvent: "plugin:shortcut:desktop-shortcuts-event",
   dictationPresetEvent: "plugin:shortcut:dictation-preset-event",
+  meetingShortcutEvent: "plugin:shortcut:meeting-shortcut-event",
   pasteLastAnnotationEvent: "plugin:shortcut:paste-last-annotation-event",
   pasteLastEvent: "plugin:shortcut:paste-last-event",
   shortcutEvent: "plugin:shortcut:shortcut-event",
@@ -521,6 +565,11 @@ export type DictationPresetEvent = { preset: number | null };
  */
 export type DictationShortcut = { shortcut: string; mode: ShortcutMode };
 export type HotKey = { key: number | null; modifiers: Modifier[] };
+/**
+ * Start a meeting recording, or stop the one recording: its shortcut was
+ * pressed.
+ */
+export type MeetingShortcutEvent = Record<string, never>;
 export type Modifier =
   | "command"
   | "rightcommand"

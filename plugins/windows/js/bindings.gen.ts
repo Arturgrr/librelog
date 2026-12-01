@@ -216,6 +216,27 @@ export const commands = {
       else return { status: "error", error: e as any };
     }
   },
+  /**
+   * Hides every Librelog window from screen sharing and recording, or shows
+   * them again; the overlays stay hidden either way. Linux has no way to do
+   * it, so nothing changes there.
+   */
+  async setWindowsHiddenFromCapture(
+    hidden: boolean,
+  ): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE(
+          "plugin:windows|set_windows_hidden_from_capture",
+          { hidden },
+        ),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
   async floatingBarShow(): Promise<Result<null, string>> {
     try {
       return {

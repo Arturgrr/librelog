@@ -37,7 +37,10 @@ type EnhanceResult =
 
 type QueueEmptySummaryResult =
   | { type: "queued" }
+  | { type: "auto_summary_off" }
   | { type: "summary_exists"; noteId: string };
+
+export type LlmChoice = { provider: string; model: string };
 
 // "refresh" regenerates an existing summary and otherwise behaves like "if_empty".
 export type AutoEnhanceMode = "regenerate" | "if_empty" | "refresh";
@@ -48,6 +51,8 @@ type EnhanceOpts = {
   templateId?: string | null;
   targetNoteId?: string;
   templateTitle?: string;
+  instruction?: string;
+  model?: LlmChoice;
 };
 
 type EnhancerEvent =
@@ -58,14 +63,17 @@ type EnhancerEvent =
       reasonCode: EnhanceEligibilitySkipCode | "error";
     }
   | { type: "auto-enhance-started"; sessionId: string; noteId: string }
-  | { type: "auto-enhance-no-model"; sessionId: string };
+  | { type: "auto-enhance-no-model"; sessionId: string }
+  | { type: "auto-enhance-off"; sessionId: string };
 
 type EnhancerDeps = {
   aiTaskStore: {
     getState: () => Pick<TasksActions, "generate" | "getState" | "reset">;
   };
   getModel: () => LanguageModel | null;
+  getModelFor?: (choice: LlmChoice) => LanguageModel | null;
   getSelectedTemplateId: () => string | undefined;
+  isAutoSummaryOn?: () => boolean;
 };
 
 const UUID_TITLE_RE =
@@ -190,6 +198,26 @@ export class EnhancerService {
     this.eventListeners.forEach((listener) => listener(event));
   }
 
+  isAutoSummaryOn(): boolean {
+    return this.deps.isAutoSummaryOn?.() ?? true;
+  }
+
+  // Offers to summarize only a note that has no summary yet.
+  private async notifyAutoSummaryOff(sessionId: string) {
+    try {
+      const snapshot = await this.loadSession(sessionId);
+      if (
+        !snapshot.enhancedNotes.some((note) =>
+          hasSummaryContent(note.content, snapshot.title),
+        )
+      ) {
+        this.emit({ type: "auto-enhance-off", sessionId });
+      }
+    } catch (error) {
+      console.error("[enhancer] failed to check for a summary", error);
+    }
+  }
+
   async checkEligibility(sessionId: string) {
     const snapshot = await this.loadSession(sessionId);
     return getEligibility(snapshot.transcripts);
@@ -207,6 +235,10 @@ export class EnhancerService {
   async queueAutoEnhanceIfSummaryEmpty(
     sessionId: string,
   ): Promise<QueueEmptySummaryResult> {
+    if (!this.isAutoSummaryOn()) {
+      await this.notifyAutoSummaryOff(sessionId);
+      return { type: "auto_summary_off" };
+    }
     return retryDatabaseLock(async () => {
       const snapshot = await this.loadSession(sessionId);
       const templateId = await resolveTemplateId(
@@ -243,7 +275,18 @@ export class EnhancerService {
     });
   }
 
-  async requestAutoEnhance(sessionId: string, mode: AutoEnhanceMode) {
+  // `manual` is a summary someone asked for, as an automation's step, which
+  // runs even while automatic summaries are off.
+  async requestAutoEnhance(
+    sessionId: string,
+    mode: AutoEnhanceMode,
+    { manual = false }: { manual?: boolean } = {},
+  ) {
+    if (!manual && !this.isAutoSummaryOn()) {
+      await this.notifyAutoSummaryOff(sessionId);
+      return;
+    }
+
     if (mode === "refresh" && !(await this.hasGeneratingSummary(sessionId))) {
       const result = await this.queueAutoEnhanceIfSummaryEmpty(sessionId);
       if (result.type !== "summary_exists") return;
@@ -477,9 +520,11 @@ export class EnhancerService {
   }
 
   async enhance(sessionId: string, opts?: EnhanceOpts): Promise<EnhanceResult> {
-    const { aiTaskStore, getModel, getSelectedTemplateId } = this.deps;
+    const { aiTaskStore, getModel, getModelFor, getSelectedTemplateId } =
+      this.deps;
 
-    const model = getModel();
+    const model =
+      opts?.model && getModelFor ? getModelFor(opts.model) : getModel();
     if (!model) return { type: "no_model" };
 
     const snapshot = await this.loadSession(sessionId);
@@ -559,6 +604,9 @@ export class EnhancerService {
           sessionId,
           enhancedNoteId: note.id,
           templateId,
+          ...(opts?.instruction?.trim()
+            ? { instruction: opts.instruction.trim() }
+            : {}),
           ...(opts?.pendingAutoEnhance
             ? {
                 pendingAutoEnhance: {

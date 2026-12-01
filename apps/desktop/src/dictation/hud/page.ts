@@ -28,7 +28,7 @@ let session = 0;
 let stable = "";
 let tentative = "";
 // Shown in the live text's place for as long as a cancel waits for its
-// second press.
+// second press, or a spoken send for Escape.
 const NOTICE_VISIBLE_MS = 3000;
 let notice = "";
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -45,7 +45,8 @@ function tick(time: number) {
   last = time;
   model.step(now(), dt, reduceQuery.matches);
   renderer?.draw(model, darkQuery.matches, devicePixelRatio);
-  if (!model.recording && !model.notice && !plate.hidden) plate.hidden = true;
+  if (!model.recording && !model.notice && !notice && !plate.hidden)
+    plate.hidden = true;
   if (model.active) {
     frame = requestAnimationFrame(tick);
   } else {
@@ -76,7 +77,7 @@ function layoutLiveText() {
   }
   const words = notice || stable.trim();
   const after = notice ? "" : words ? tentative : tentative.trimStart();
-  if (!model.recording || (!words && !after.trim())) {
+  if ((!model.recording && !notice) || (!words && !after.trim())) {
     plate.hidden = true;
     return;
   }
@@ -136,6 +137,11 @@ void (async () => {
           layoutLiveText();
         }, NOTICE_VISIBLE_MS);
       } else {
+        // A notice outlives the recording only while its text is on the way.
+        if (event.type !== "processing") {
+          notice = "";
+          clearTimeout(noticeTimer);
+        }
         model.handle(event, now(), reduceQuery.matches);
         wake();
       }
