@@ -607,7 +607,9 @@ public func pressDictationShiftReturn() -> SRString {
 public func setDictationInsertion(json: SRString) {
   let options = try? JSONDecoder().decode(
     InsertionOptions.self, from: Data(json.toString().utf8))
-  onMain { DictationTarget.shared.options = options }
+  // Never waits for the main thread: a caller without a main run loop, such as a test, would
+  // hang. The main queue is serial, so the next insertion still sees these options.
+  DispatchQueue.main.async { DictationTarget.shared.options = options }
 }
 
 @_cdecl("_press_dictation_return")
