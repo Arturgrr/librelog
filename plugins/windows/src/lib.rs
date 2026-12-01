@@ -156,6 +156,7 @@ impl DockVisibilityState {
         main_window_close(
             cfg!(target_os = "linux"),
             self.menu_bar_icon_visible.load(Ordering::SeqCst),
+            std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(),
         )
     }
 }
@@ -164,13 +165,29 @@ impl DockVisibilityState {
 pub enum MainWindowClose {
     Hide,
     Minimize,
+    ConfirmQuit,
 }
 
-fn main_window_close(linux: bool, tray_icon_visible: bool) -> MainWindowClose {
-    if linux && !tray_icon_visible {
-        MainWindowClose::Minimize
+/// Asks whether to quit the app. Registered by the plugin that owns the dialog.
+pub struct QuitPrompt(pub fn(&tauri::AppHandle<tauri::Wry>));
+
+fn main_window_close(
+    linux: bool,
+    tray_icon_visible: bool,
+    desktop: Option<&str>,
+) -> MainWindowClose {
+    if !linux || tray_icon_visible {
+        return MainWindowClose::Hide;
+    }
+    // niri has no minimize: the request is ignored and the window stays open.
+    if desktop.is_some_and(|names| {
+        names
+            .split(':')
+            .any(|name| name.eq_ignore_ascii_case("niri"))
+    }) {
+        MainWindowClose::ConfirmQuit
     } else {
-        MainWindowClose::Hide
+        MainWindowClose::Minimize
     }
 }
 
@@ -556,6 +573,26 @@ mod test {
                 state.shows_dock_icon(regular_window_open),
                 expected,
                 "dock={show_app_in_dock} menu_bar={menu_bar_icon_visible} window={regular_window_open}"
+            );
+        }
+    }
+
+    #[test]
+    fn linux_without_a_tray_icon_asks_to_quit_where_windows_cannot_be_minimized() {
+        use MainWindowClose::{ConfirmQuit, Hide, Minimize};
+
+        for (linux, tray_icon_visible, desktop, expected) in [
+            (true, false, Some("niri"), ConfirmQuit),
+            (true, false, Some("Niri:GNOME"), ConfirmQuit),
+            (true, false, Some("GNOME"), Minimize),
+            (true, false, None, Minimize),
+            (true, true, Some("niri"), Hide),
+            (false, false, Some("niri"), Hide),
+        ] {
+            assert_eq!(
+                main_window_close(linux, tray_icon_visible, desktop),
+                expected,
+                "linux={linux} tray={tray_icon_visible} desktop={desktop:?}"
             );
         }
     }
