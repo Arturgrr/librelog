@@ -41,11 +41,11 @@ msgstr ""
 
 #: src/settings/ai/llm/provider-context.ts
 msgid ""
-"- Runs a model on this Mac with llama.cpp. No Ollama or LM Studio needed, and nothing leaves your computer.\n"
+"- Runs a model on this computer with llama.cpp. No Ollama or LM Studio needed, and nothing leaves your computer.\n"
 "- Download a model below. It loads with the first summary or chat, which can take a minute, and unloads after 5 idle minutes.\n"
 "- It reads a whole meeting at once, so very long meetings need more memory."
 msgstr ""
-"- Executa um modelo neste Mac com o llama.cpp. Não precisa de Ollama nem de LM Studio, e nada sai do seu computador.\n"
+"- Executa um modelo neste computador com o llama.cpp. Não precisa de Ollama nem de LM Studio, e nada sai do seu computador.\n"
 "- Baixe um modelo abaixo. Ele é carregado no primeiro resumo ou conversa, o que pode levar um minuto, e é descarregado depois de 5 minutos sem uso.\n"
 "- Ele lê a reunião inteira de uma vez, então reuniões muito longas precisam de mais memória."
 
@@ -1519,11 +1519,11 @@ msgid "Berlin"
 msgstr "Berlim"
 
 #: src/settings/ai/llm/builtin.tsx
+#: src/settings/ai/stt/model-rows.tsx
 msgid "Best for this computer"
 msgstr "Ideal para este computador"
 
 #: src/settings/ai/llm/builtin.tsx
-#: src/settings/ai/stt/model-rows.tsx
 msgid "Best for this Mac"
 msgstr "Ideal para este Mac"
 
@@ -6705,6 +6705,7 @@ msgstr "Indisponível nesta versão"
 msgid "Not available in this version."
 msgstr "Indisponível nesta versão."
 
+#: src/settings/ai/llm/index.tsx
 #: src/settings/ai/stt/index.tsx
 msgid "Not available on this computer"
 msgstr "Indisponível neste computador"
@@ -6713,10 +6714,6 @@ msgstr "Indisponível neste computador"
 #: src/settings/ai/stt/detail.tsx
 msgid "Not available on this computer."
 msgstr "Indisponível neste computador."
-
-#: src/settings/ai/llm/index.tsx
-msgid "Not available on this Mac"
-msgstr "Indisponível neste Mac"
 
 #: src/settings/general/microphone-priority.tsx
 msgid "Not connected"
@@ -9579,6 +9576,10 @@ msgstr "Parar de ouvir"
 #: src/settings/general/meeting-settings.tsx
 msgid "Stop listening when your call ends. Recordings you started yourself ask first."
 msgstr "Para de ouvir quando a chamada termina. Gravações que você começou pedem confirmação antes."
+
+#: src/i18n/native-labels.tsx
+msgid "Stop recording"
+msgstr "Parar gravação"
 
 #: src/settings/general/meeting-auto-stop.tsx
 msgid "Stop recording a meeting that has run this long. You get a minute to keep recording first. Every recording stops at 12 hours."

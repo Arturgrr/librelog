@@ -1,7 +1,10 @@
 import { t } from "@lingui/core/macro";
 import { useStore } from "zustand";
 
-import { commands as trayCommands } from "@anlg/plugin-tray";
+import {
+  commands as trayCommands,
+  events as trayEvents,
+} from "@anlg/plugin-tray";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { useSession } from "~/session/queries";
@@ -28,7 +31,23 @@ const publishTrayRecordingTitle = createTrayRecordingTitlePublisher(
   },
 );
 
+export function stopRecordingFromTray(sessionId: string) {
+  const { live, stop } = listenerStore.getState();
+  if (live.status === "active" && live.sessionId === sessionId) {
+    stop();
+  }
+}
+
 export function TrayRecordingSync() {
+  useMountEffect(() => {
+    const unlisten = trayEvents.trayStopRecordingEvent.listen(({ payload }) => {
+      stopRecordingFromTray(payload.session_id);
+    });
+    return () => {
+      void unlisten.then((stopListening) => stopListening());
+    };
+  });
+
   const activeSessionId = useStore(listenerStore, (state) =>
     getTrayRecordingSessionId(state.live.status, state.live.sessionId),
   );

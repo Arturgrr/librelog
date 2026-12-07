@@ -10,12 +10,13 @@ mod title;
 mod tray_icon;
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::Manager;
 
 pub use ext::*;
 pub use menu_items::{
     AddToDictionaryEvent, AnlgMenuItem, CopyRecentDictationEvent, TrayDictationPresets,
-    TrayRecentDictation, TrayRecentDictations, UpdateMenuState, handle_dictation_preset_menu_event,
-    quit_completely,
+    TrayRecentDictation, TrayRecentDictations, TrayStopRecordingEvent, UpdateMenuState,
+    handle_dictation_preset_menu_event, quit_completely,
 };
 
 const PLUGIN_NAME: &str = "anlg-tray";
@@ -29,6 +30,9 @@ pub fn init(enable_updates: bool) -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app, _api| {
             specta_builder.mount_events(app);
+            app.manage(tauri_plugin_windows::QuitPrompt(
+                menu_items::confirm_quit_completely,
+            ));
             app.on_menu_event(|app, event| {
                 menu_items::tray_recent_dictations::handle_menu_event(app, event.id());
             });
@@ -102,6 +106,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         ])
         .events(tauri_specta::collect_events![
             CopyRecentDictationEvent,
+            TrayStopRecordingEvent,
             AddToDictionaryEvent
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)

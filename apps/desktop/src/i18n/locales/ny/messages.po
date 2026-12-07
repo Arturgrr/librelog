@@ -34,7 +34,7 @@ msgstr ""
 
 #: src/settings/ai/llm/provider-context.ts
 msgid ""
-"- Runs a model on this Mac with llama.cpp. No Ollama or LM Studio needed, and nothing leaves your computer.\n"
+"- Runs a model on this computer with llama.cpp. No Ollama or LM Studio needed, and nothing leaves your computer.\n"
 "- Download a model below. It loads with the first summary or chat, which can take a minute, and unloads after 5 idle minutes.\n"
 "- It reads a whole meeting at once, so very long meetings need more memory."
 msgstr ""
@@ -1506,11 +1506,11 @@ msgid "Berlin"
 msgstr ""
 
 #: src/settings/ai/llm/builtin.tsx
+#: src/settings/ai/stt/model-rows.tsx
 msgid "Best for this computer"
 msgstr ""
 
 #: src/settings/ai/llm/builtin.tsx
-#: src/settings/ai/stt/model-rows.tsx
 msgid "Best for this Mac"
 msgstr ""
 
@@ -6692,6 +6692,7 @@ msgstr ""
 msgid "Not available in this version."
 msgstr ""
 
+#: src/settings/ai/llm/index.tsx
 #: src/settings/ai/stt/index.tsx
 msgid "Not available on this computer"
 msgstr ""
@@ -6699,10 +6700,6 @@ msgstr ""
 #: src/onboarding/model-status.ts
 #: src/settings/ai/stt/detail.tsx
 msgid "Not available on this computer."
-msgstr ""
-
-#: src/settings/ai/llm/index.tsx
-msgid "Not available on this Mac"
 msgstr ""
 
 #: src/settings/general/microphone-priority.tsx
@@ -9565,6 +9562,10 @@ msgstr ""
 
 #: src/settings/general/meeting-settings.tsx
 msgid "Stop listening when your call ends. Recordings you started yourself ask first."
+msgstr ""
+
+#: src/i18n/native-labels.tsx
+msgid "Stop recording"
 msgstr ""
 
 #: src/settings/general/meeting-auto-stop.tsx

@@ -290,6 +290,16 @@ async fn sweep<R: tauri::Runtime>(
 
 pub(crate) fn spawn<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
     tauri::async_runtime::spawn(async move {
+        // The database is created and migrated in the background at startup. If
+        // that fails, nothing is deleted.
+        if let Some(db) = app
+            .try_state::<tauri_plugin_db::ManagedState>()
+            .map(|state| state.inner().clone())
+            && let Err(error) = db.wait_until_ready().await
+        {
+            tracing::warn!(%error, "audio_retention_skipped_database_startup_failed");
+            return;
+        }
         let mut interval = tokio::time::interval(SWEEP_INTERVAL);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut last_voiceprint_cleanup: Option<Instant> = None;

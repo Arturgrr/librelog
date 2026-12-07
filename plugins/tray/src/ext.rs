@@ -10,14 +10,14 @@ use tauri::menu::{HELP_SUBMENU_ID, Submenu, WINDOW_SUBMENU_ID};
 use tauri::tray::{MouseButtonState, TrayIconEvent};
 use tauri::{
     AppHandle, Result,
-    menu::{Menu, PredefinedMenuItem},
+    menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem},
     tray::TrayIconBuilder,
 };
 
 use tauri_plugin_windows::WindowsPluginExt;
 
 use crate::{
-    title::{format_elapsed, menu_bar_title},
+    title::{menu_bar_title, recording_status},
     tray_icon::{RECORDING_FRAMES, TrayIconState},
 };
 
@@ -28,7 +28,8 @@ use crate::menu_items::{
 };
 use crate::menu_items::{
     MenuItemHandler, TrayAddToDictionary, TrayCaptureArea, TrayCheckUpdate, TrayHide, TrayOpen,
-    TrayPauseShortcuts, TrayQuitCompletely, TrayRecordScreen, TraySettings, TrayStart, TrayVersion,
+    TrayPauseShortcuts, TrayQuitCompletely, TrayRecordScreen, TrayRecordingStatus, TraySettings,
+    TrayStart, TrayStopRecording, TrayVersion,
 };
 
 const TRAY_ID: &str = "anlg-tray";
@@ -45,6 +46,7 @@ static MENU_BAR_TOOLTIP: Mutex<Option<String>> = Mutex::new(None);
 static RECORDING_TITLE: Mutex<Option<String>> = Mutex::new(None);
 static RECORDING_CLOCK: Mutex<crate::title::RecordingClock> =
     Mutex::new(crate::title::RecordingClock::new());
+static RECORDING_STATUS_ITEM: Mutex<Option<MenuItem<tauri::Wry>>> = Mutex::new(None);
 static TITLE_TIMER_TASK: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
 // muda 0.17 stores a raw MenuChild pointer on each NSMenuItem. Replacing the
 // tray menu while it is still visible frees those items and crashes on click
@@ -433,20 +435,13 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         }
 
         // Windows shows no tray title, so the time is on hover there.
-        let tooltip = match elapsed.filter(|_| is_recording) {
-            Some(elapsed) => {
-                let time = format_elapsed(elapsed);
-                let recording = crate::labels::fill(
-                    &crate::labels::labels().recording_tooltip,
-                    &[("time", time.as_str())],
-                );
-                match recording_title {
-                    Some(title) => format!("{recording} · {title}"),
-                    None => recording,
-                }
-            }
-            None => app.package_info().name.clone(),
-        };
+        let status = current_recording_status();
+        if let Some(status) = &status
+            && let Some(item) = RECORDING_STATUS_ITEM.lock().unwrap().as_ref()
+        {
+            item.set_text(status)?;
+        }
+        let tooltip = status.unwrap_or_else(|| app.package_info().name.clone());
         let mut current_tooltip = MENU_BAR_TOOLTIP.lock().unwrap();
         if current_tooltip.as_deref() != Some(tooltip.as_str()) {
             tray.set_tooltip(Some(tooltip.as_str()))?;
@@ -460,6 +455,21 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         let menu = Menu::new(app)?;
 
         menu.append(&TrayOpen::build(app)?)?;
+        let status_item = if IS_RECORDING.load(Ordering::SeqCst) {
+            let item = match TrayRecordingStatus::build(app)? {
+                MenuItemKind::MenuItem(item) => item,
+                _ => unreachable!("the recording status is a plain menu item"),
+            };
+            if let Some(status) = current_recording_status() {
+                item.set_text(status)?;
+            }
+            menu.append(&item)?;
+            menu.append(&TrayStopRecording::build(app)?)?;
+            Some(item)
+        } else {
+            None
+        };
+        *RECORDING_STATUS_ITEM.lock().unwrap() = status_item;
         menu.append(&TrayStart::build_with_disabled(
             app,
             START_DISABLED.load(Ordering::SeqCst),
@@ -543,7 +553,8 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
     }
 
     fn update_recording(&self, recording: bool, session_id: Option<&str>) -> Result<()> {
-        IS_RECORDING.store(recording, Ordering::SeqCst);
+        let was_recording = IS_RECORDING.swap(recording, Ordering::SeqCst);
+        let previous_session = recording_session_id();
         if recording {
             RECORDING_CLOCK
                 .lock()
@@ -555,6 +566,10 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         }
 
         let app = self.manager.app_handle();
+        // Rebuilding closes an open menu, so only when its items change.
+        if was_recording != recording || previous_session != recording_session_id() {
+            Self::rebuild_menu(app)?;
+        }
         Self::refresh_menu_bar_title(app)?;
         Self::refresh_title_timer(app);
         Self::refresh_icon(app)
@@ -708,6 +723,27 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
 #[cfg(target_os = "linux")]
 pub(crate) fn refresh_tray_icon(app: &AppHandle<tauri::Wry>) -> Result<()> {
     Tray::<tauri::Wry, AppHandle<tauri::Wry>>::refresh_icon(app)
+}
+
+fn current_recording_status() -> Option<String> {
+    if !IS_RECORDING.load(Ordering::SeqCst) {
+        return None;
+    }
+    let elapsed = RECORDING_CLOCK
+        .lock()
+        .unwrap()
+        .elapsed(std::time::Instant::now())?;
+    let title = RECORDING_TITLE.lock().unwrap().clone();
+    Some(recording_status(
+        &crate::labels::labels().recording_tooltip,
+        elapsed,
+        title.as_deref(),
+    ))
+}
+
+/// The session being recorded, when the app named it.
+pub(crate) fn recording_session_id() -> Option<String> {
+    RECORDING_CLOCK.lock().unwrap().session().map(str::to_owned)
 }
 
 // Tauri's TrayIcon is Send, but cloning/dropping it touches tray-icon's Rc.
