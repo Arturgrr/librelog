@@ -15,8 +15,8 @@ use tauri::Manager;
 pub use ext::*;
 pub use menu_items::{
     AddToDictionaryEvent, AnlgMenuItem, CopyRecentDictationEvent, TrayDictationPresets,
-    TrayRecentDictation, TrayRecentDictations, UpdateMenuState, handle_dictation_preset_menu_event,
-    quit_completely,
+    TrayRecentDictation, TrayRecentDictations, TrayStopRecordingEvent, UpdateMenuState,
+    handle_dictation_preset_menu_event, quit_completely,
 };
 
 const PLUGIN_NAME: &str = "anlg-tray";
@@ -106,6 +106,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         ])
         .events(tauri_specta::collect_events![
             CopyRecentDictationEvent,
+            TrayStopRecordingEvent,
             AddToDictionaryEvent
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)

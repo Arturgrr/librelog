@@ -9564,6 +9564,10 @@ msgstr ""
 msgid "Stop listening when your call ends. Recordings you started yourself ask first."
 msgstr ""
 
+#: src/i18n/native-labels.tsx
+msgid "Stop recording"
+msgstr ""
+
 #: src/settings/general/meeting-auto-stop.tsx
 msgid "Stop recording a meeting that has run this long. You get a minute to keep recording first. Every recording stops at 12 hours."
 msgstr ""

@@ -25,6 +25,7 @@ export function NativeLabelsSync() {
       pauseShortcuts: t`Pause Shortcuts`,
       resumeShortcuts: t`Resume Shortcuts`,
       recordingTooltip: t`Recording ${time}`,
+      stopRecording: t`Stop recording`,
       settings: t`Settings`,
       checkForUpdates: t`Check for Updates`,
       downloadingUpdate: t`Downloading...`,

@@ -380,6 +380,21 @@ pub fn main() {
                 });
             }
 
+            {
+                use tauri_specta::Event;
+                let stop_handle = app_handle.clone();
+                tauri_plugin_tray::TrayStopRecordingEvent::listen(&app_handle, move |event| {
+                    let session_id = event.payload.session_id;
+                    let app = stop_handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        // As with the floating bar: the main webview stops first.
+                        tokio::time::sleep(std::time::Duration::from_millis(1_500)).await;
+                        tauri_plugin_transcription::stop_capture_for_session(&app, &session_id)
+                            .await;
+                    });
+                });
+            }
+
             #[cfg(any(windows, target_os = "linux"))]
             {
                 // https://v2.tauri.app/ko/plugin/deep-linking/#desktop-1

@@ -9577,6 +9577,10 @@ msgstr "Parar de ouvir"
 msgid "Stop listening when your call ends. Recordings you started yourself ask first."
 msgstr "Para de ouvir quando a chamada termina. Gravações que você começou pedem confirmação antes."
 
+#: src/i18n/native-labels.tsx
+msgid "Stop recording"
+msgstr "Parar gravação"
+
 #: src/settings/general/meeting-auto-stop.tsx
 msgid "Stop recording a meeting that has run this long. You get a minute to keep recording first. Every recording stops at 12 hours."
 msgstr "Para de gravar uma reunião que durou este tanto. Você tem um minuto para continuar gravando antes. Toda gravação para em 12 horas."

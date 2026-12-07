@@ -25,6 +25,8 @@ pub struct TrayLabels {
     /// Contains `{time}`, the elapsed recording time.
     #[serde(default = "english_recording_tooltip")]
     pub recording_tooltip: String,
+    #[serde(default = "english_stop_recording")]
+    pub stop_recording: String,
     pub settings: String,
     pub check_for_updates: String,
     pub downloading_update: String,
@@ -106,6 +108,10 @@ fn english_recording_tooltip() -> String {
     "Recording {time}".into()
 }
 
+fn english_stop_recording() -> String {
+    "Stop recording".into()
+}
+
 impl Default for TrayLabels {
     fn default() -> Self {
         Self {
@@ -119,6 +125,7 @@ impl Default for TrayLabels {
             pause_shortcuts: english_pause_shortcuts(),
             resume_shortcuts: english_resume_shortcuts(),
             recording_tooltip: english_recording_tooltip(),
+            stop_recording: english_stop_recording(),
             settings: "Settings".into(),
             check_for_updates: "Check for Updates".into(),
             downloading_update: "Downloading...".into(),

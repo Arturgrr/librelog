@@ -25,6 +25,16 @@ pub fn menu_bar_title(
     }
 }
 
+/// `Recording 4:05 · Weekly sync`; `template` contains `{time}`.
+pub fn recording_status(template: &str, elapsed: Duration, title: Option<&str>) -> String {
+    let time = format_elapsed(elapsed);
+    let recording = crate::labels::fill(template, &[("time", time.as_str())]);
+    match title {
+        Some(title) => format!("{recording} · {title}"),
+        None => recording,
+    }
+}
+
 /// `4:05` under an hour, `1:02:03` after.
 pub fn format_elapsed(elapsed: Duration) -> String {
     let seconds = elapsed.as_secs();
@@ -69,6 +79,10 @@ impl RecordingClock {
         *self = Self::new();
     }
 
+    pub fn session(&self) -> Option<&str> {
+        self.session.as_deref()
+    }
+
     pub fn elapsed(&self, now: Instant) -> Option<Duration> {
         self.started_at.map(|started_at| now - started_at)
     }
@@ -96,6 +110,19 @@ fn compact_title(title: &str, max_width: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recording_status_names_the_time_and_the_note() {
+        let elapsed = Duration::from_secs(372);
+        assert_eq!(
+            recording_status("Recording {time}", elapsed, Some("Weekly sync")),
+            "Recording 6:12 · Weekly sync"
+        );
+        assert_eq!(
+            recording_status("Recording {time}", elapsed, None),
+            "Recording 6:12"
+        );
+    }
 
     #[test]
     fn shows_the_recording_title_only_while_recording() {

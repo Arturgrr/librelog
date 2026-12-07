@@ -4,8 +4,10 @@ import {
   createTrayRecordingTitlePublisher,
   getTrayRecordingSessionId,
   getTrayRecordingTitle,
+  stopRecordingFromTray,
 } from "./tray-recording";
 
+import { listenerStore } from "~/store/zustand/listener/instance";
 import { resolveLiveSessionTitle } from "~/store/zustand/live-title";
 
 describe("createTrayRecordingTitlePublisher", () => {
@@ -91,5 +93,26 @@ describe("resolveLiveSessionTitle", () => {
         storeTitle,
       ),
     ).toBe(expected);
+  });
+});
+
+describe("stopRecordingFromTray", () => {
+  test.each([
+    ["session-1", true],
+    ["session-2", false],
+  ])("for %s stops the running recording: %j", (sessionId, expected) => {
+    const initial = listenerStore.getState();
+    let stopped = false;
+    listenerStore.setState({
+      live: { ...initial.live, status: "active", sessionId: "session-1" },
+      stop: () => {
+        stopped = true;
+      },
+    });
+
+    stopRecordingFromTray(sessionId);
+
+    expect(stopped).toBe(expected);
+    listenerStore.setState(initial, true);
   });
 });
