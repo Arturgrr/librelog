@@ -272,14 +272,14 @@ function describeLlmSubtitle(
       return <Trans>Key rejected</Trans>;
     case "stopped":
       return provider.id === "apple_foundation" ? (
-        <Trans>Not available on this Mac</Trans>
+        <Trans>Not available on this computer</Trans>
       ) : provider.id === "builtin" ? (
         <Trans>Not available in this version</Trans>
       ) : (
         <Trans>Server stopped</Trans>
       );
     case "unavailable":
-      return <Trans>Not available on this Mac</Trans>;
+      return <Trans>Not available on this computer</Trans>;
     case "missing":
       return (
         <MissingSetupLabel

@@ -97,7 +97,7 @@ export function SttModelRow({
           ) : null}
           {model.recommended === "device" ? (
             <Chip emphasis>
-              <Trans>Best for this Mac</Trans>
+              <Trans>Best for this computer</Trans>
             </Chip>
           ) : model.recommended === "languages" ? (
             <Chip emphasis>
