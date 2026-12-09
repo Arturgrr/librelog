@@ -10,8 +10,9 @@ mod search;
 mod semantic;
 pub use semantic::{
     SemanticChunk, SemanticIndexJob, SemanticIndexStatus, SemanticPassage, SemanticSearchInput,
-    SemanticSearchResult, chunk_meeting, clear_semantic_index, commit_semantic_index,
-    prepare_semantic_index, semantic_index_backlog, semantic_index_status, semantic_search,
+    SemanticSearchPage, SemanticSearchResult, chunk_meeting, clear_semantic_index,
+    commit_semantic_index, prepare_semantic_index, semantic_index_backlog, semantic_index_status,
+    semantic_search,
 };
 mod watched_folder;
 pub use search::{MeetingSearchPage, MeetingSearchResult, SearchMeetingsInput, search_meetings};

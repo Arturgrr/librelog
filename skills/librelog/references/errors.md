@@ -32,4 +32,8 @@ Run `librelog --json meetings list` to distinguish database access from client c
 
 `api_error` carries the app's own code in `api_code`, such as `dictation_off` (ask the user to turn dictation on), `no_local_model` (no on-device model is selected), `busy` or `no_speech`. Report it; do not retry in a loop.
 
-With `--json`, errors contain `schema_version` and an `error` object with `code`, `message`, and `exit_code`. CLI exit codes are `1` for an operation failure, `2` for missing data, `3` for a missing database, `4` for an existing export target, and `5` when the desktop app's local API can't be reached. Invalid CLI arguments use Clap's exit code and the `invalid_arguments` error code.
+With `--json`, errors contain `schema_version` and an `error` object with `code`, `message`, and `exit_code`. CLI exit codes are `1` for an operation failure, `2` for missing data, `3` for a missing database, `4` for an existing export target, `5` when the desktop app's local API can't be reached, and `6` when search by meaning has no index or model. Invalid CLI arguments use Clap's exit code and the `invalid_arguments` error code.
+
+## Search by meaning unavailable
+
+`meetings search --meaning` and the `semantic_search` MCP tool need Search by meaning turned on in the desktop app (Settings → Assistant), which downloads its model and indexes meetings. Ask the user to turn it on, or use `meetings search` with words, a person or dates instead.

@@ -6882,6 +6882,7 @@ dependencies = [
  "sha2 0.11.0",
  "sqlx",
  "tempfile",
+ "text-embedding",
  "thiserror 2.0.18",
  "tokio",
  "url",

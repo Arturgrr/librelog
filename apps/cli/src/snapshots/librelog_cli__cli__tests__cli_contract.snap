@@ -323,13 +323,19 @@ expression: canonicalize_json(contract)
           "about": "Find meetings by words in their notes, summaries or transcript, by person, or by date",
           "arguments": [
             {
-              "help": "Words that must all appear (title, notes, summaries, transcript or people)",
+              "help": "Words that must all appear (title, notes, summaries, transcript or people), or with --meaning what to look for",
               "name": "QUERY",
               "required": false
             }
           ],
           "name": "librelog meetings search",
           "options": [
+            {
+              "flags": "--meaning",
+              "help": "Find meetings by meaning rather than exact words, with Librelog's local search by meaning index",
+              "is_flag": true,
+              "required": false
+            },
             {
               "flags": "--person",
               "help": "Participant or speaker name or email",
@@ -381,7 +387,7 @@ expression: canonicalize_json(contract)
               "required": false
             }
           ],
-          "synopsis": "librelog meetings search [--person] [--from] [--to] [--folder] [--limit] [--offset] [-h] [query]"
+          "synopsis": "librelog meetings search [--meaning] [--person] [--from] [--to] [--folder] [--limit] [--offset] [-h] [query]"
         },
         {
           "about": "List meeting folders, including empty and parent folders",

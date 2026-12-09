@@ -52,6 +52,20 @@ Finds meetings by what was said or written in them, by who took part, and by dat
 
 Results are newest first. Each one is a meeting as in `list_meetings`, plus `matched_in` (where the words or person were found: `title`, `note`, `summary`, `transcript`, `people`) and `excerpt`, the text around the first word, or `null` without `query`. `pagination.total` is `null`; continue with `next_offset`.
 
+### `semantic_search`
+
+Finds meetings by meaning rather than exact words: notes, summaries and transcript passages about what `query` describes, in any language. It needs [Search by meaning](/meetings#search-by-meaning) turned on in the desktop app, which downloads the model and indexes your meetings on your computer; the tool computes the query's vector locally with the same model.
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `query` | string | — | Required. What to look for, in your own words. |
+| `from` | string | — | Earliest meeting date, `YYYY-MM-DD` or an RFC 3339 time. Dates are compared in UTC. |
+| `to` | string | — | Latest meeting date. A `YYYY-MM-DD` date includes the whole day. |
+| `folder_path` | string | — | Folder path from `list_folders`; includes its subfolders. |
+| `limit` | integer | `10` | Clamped to `1..50`. |
+
+Results are best match first. Each one is a meeting as in `list_meetings`, plus `score` (cosine similarity of its best passage) and `passages`: up to three of its closest passages, each with `source` (`note`, `summary` or `transcript`), `start_ms` (for a transcript passage, milliseconds from the start of the meeting's transcript; otherwise `null`), `excerpt` and `score`. Passages that are not about the query are left out, so a meeting may not be returned even if it is indexed. `index` has `indexed_meetings` and `total_meetings`: meetings changed since they were last indexed, or still recording, are not searched until the app indexes them. Without an index or model the tool returns an invalid-parameters error that says what to turn on.
+
 ### `list_folders`
 
 | Parameter | Type | Default | Notes |

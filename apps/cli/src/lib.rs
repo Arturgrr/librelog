@@ -8,6 +8,7 @@ mod error;
 mod local_api;
 mod mcp;
 mod output;
+mod semantic;
 mod settings;
 
 pub use cli::Args;
@@ -64,6 +65,28 @@ pub async fn run(mut args: Args) -> Result<u8> {
                 return commands::recording_import::run(&args, command, json).await;
             }
             let db = db::open(&args).await?;
+            if let cli::MeetingCommand::Search {
+                meaning: true,
+                query,
+                from,
+                to,
+                folder,
+                limit,
+                ..
+            } = command
+            {
+                let embedder =
+                    semantic::QueryEmbedder::new(semantic::models_base(&db::resolve_path(&args)?));
+                let input = anlg_agent_access::SemanticSearchInput {
+                    query: query.unwrap_or_default(),
+                    from,
+                    to,
+                    folder_path: folder,
+                    limit: Some(limit),
+                };
+                commands::meetings::search_by_meaning(&db, &embedder, input, json).await?;
+                return Ok(0);
+            }
             commands::meetings::run(&db, command, json).await?
         }
         cli::Command::Notes { command } => notes(&args, command, json).await?,
@@ -73,8 +96,9 @@ pub async fn run(mut args: Args) -> Result<u8> {
         }
         cli::Command::Mcp => {
             let db = std::sync::Arc::new(db::open_write(&args).await?);
-            let annotations = annotations::root_for(&db::resolve_path(&args)?);
-            mcp::serve(db, annotations).await?
+            let database = db::resolve_path(&args)?;
+            let annotations = annotations::root_for(&database);
+            mcp::serve(db, annotations, semantic::models_base(&database)).await?
         }
         cli::Command::Dictation {
             command:

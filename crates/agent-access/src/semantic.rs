@@ -498,6 +498,15 @@ pub struct SemanticSearchResult {
     pub passages: Vec<SemanticPassage>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct SemanticSearchPage {
+    pub meetings: Vec<SemanticSearchResult>,
+    /// How much of the library the search covered: meetings indexed since
+    /// their last change are found, others not yet.
+    pub index: SemanticIndexStatus,
+}
+
 /// Meetings with passages closest to `query_vector`, a unit vector of the
 /// query from `model`, best first.
 pub async fn semantic_search(

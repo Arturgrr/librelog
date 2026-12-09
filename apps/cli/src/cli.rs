@@ -394,8 +394,17 @@ pub enum MeetingCommand {
     },
     /// Find meetings by words in their notes, summaries or transcript, by person, or by date
     Search {
-        #[arg(help = "Words that must all appear (title, notes, summaries, transcript or people)")]
+        #[arg(
+            help = "Words that must all appear (title, notes, summaries, transcript or people), or with --meaning what to look for"
+        )]
         query: Option<String>,
+        #[arg(
+            long,
+            conflicts_with_all = ["person", "offset"],
+            requires = "query",
+            help = "Find meetings by meaning rather than exact words, with Librelog's local search by meaning index"
+        )]
+        meaning: bool,
         #[arg(long, help = "Participant or speaker name or email")]
         person: Option<String>,
         #[arg(

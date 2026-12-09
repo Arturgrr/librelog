@@ -3,7 +3,7 @@ use crate::{Error, Result, output};
 use anlg_agent_access::{
     Document, Folder, GetMeetingInput, GetMeetingTranscriptInput, GetRecurringMeetingHistoryInput,
     ListFoldersInput, ListMeetingsInput, MeetingListItem, MeetingSearchResult, SearchMeetingsInput,
-    SubtitleFormat, render_subtitles,
+    SemanticSearchInput, SemanticSearchPage, SubtitleFormat, render_subtitles,
 };
 use anlg_db_core::Db;
 
@@ -60,6 +60,9 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
             output::emit(&rendered);
             Ok(())
         }
+        MeetingCommand::Search { meaning: true, .. } => {
+            unreachable!("handled before opening a data source")
+        }
         MeetingCommand::Search {
             query,
             person,
@@ -68,6 +71,7 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
             folder,
             limit,
             offset,
+            meaning: false,
         } => {
             let page = anlg_agent_access::search_meetings(
                 pool,
@@ -257,6 +261,68 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
             };
             output::write_or_emit(&content, path.as_deref(), force)
         }
+    }
+}
+
+pub async fn search_by_meaning(
+    db: &Db,
+    embedder: &crate::semantic::QueryEmbedder,
+    input: SemanticSearchInput,
+    json: bool,
+) -> Result<()> {
+    let page = embedder.search(db.pool(), input).await?;
+    let rendered = if json {
+        output::json("meetings.search", &page, None)?
+    } else {
+        render_semantic_search(&page)
+    };
+    output::emit(&rendered);
+    Ok(())
+}
+
+fn render_semantic_search(page: &SemanticSearchPage) -> String {
+    let mut rendered = if page.meetings.is_empty() {
+        "No meetings found.".to_string()
+    } else {
+        let meetings = page
+            .meetings
+            .iter()
+            .map(|result| result.meeting.clone())
+            .collect::<Vec<_>>();
+        let mut lines = render_list(&meetings)
+            .lines()
+            .map(str::to_string)
+            .collect::<Vec<_>>();
+        let mut rendered = vec![lines.remove(0)];
+        for (row, result) in lines.into_iter().zip(&page.meetings) {
+            rendered.push(row);
+            for passage in &result.passages {
+                let at = passage
+                    .start_ms
+                    .map(|ms| format!(" at {}", timestamp(ms)))
+                    .unwrap_or_default();
+                rendered.push(format!("    [{}{at}] {}", passage.source, passage.excerpt));
+            }
+        }
+        rendered.join("\n")
+    };
+    let index = page.index;
+    if index.indexed_meetings < index.total_meetings {
+        rendered.push_str(&format!(
+            "\n\nSearched {} of {} meetings; Librelog is still indexing the rest.",
+            index.indexed_meetings, index.total_meetings
+        ));
+    }
+    rendered
+}
+
+fn timestamp(ms: i64) -> String {
+    let seconds = ms.max(0) / 1000;
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes}:{seconds:02}")
     }
 }
 

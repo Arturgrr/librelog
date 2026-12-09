@@ -6,6 +6,7 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `list_meetings`                 | Find recent meetings by title, ID fragment, or recurring series. An empty list means none matched; do not invent meetings. |
 | `search_meetings`               | Find meetings by words in their notes, summaries or transcript (`query`), by `person`, or by date (`from`, `to`).          |
+| `semantic_search`               | Find meetings by meaning (`query` in any words or language), with their closest note, summary or transcript passages.      |
 | `list_folders`                  | List local meeting folder paths. Pass a returned `path` as `list_meetings` `folder_path` to include its subfolders.        |
 | `get_meeting`                   | Read metadata, canonical note, summaries, participants, and action items.                                                  |
 | `get_meeting_transcript`        | Read a transcript page. Start with `limit: 200`; continue from `pagination.next_offset` only as needed.                    |
@@ -22,6 +23,8 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 Meeting objects include `folder_path`; it is `null` for meetings outside a folder.
 
 Use `search_meetings` when the user remembers what was said, who took part or roughly when, not the title. Every word of `query` must appear somewhere in the meeting. Dates are `YYYY-MM-DD` in UTC and `to` includes the whole day. Each result has `matched_in` and an `excerpt`; read the meeting before relying on the excerpt alone.
+
+Use `semantic_search` when the user describes a topic but not the words used, or word search finds nothing. Results are best match first, with `passages` (`source`, `start_ms`, `excerpt`, `score`); `index` says how many meetings were searched. It needs Search by meaning turned on in the desktop app; otherwise it returns an error saying so, and you should fall back to `search_meetings`.
 
 Meeting exports can include optional `speakers` and `speaker_context` fields for transcript rendering. Older meetings may omit them; do not infer a speaker name when the export lacks evidence.
 
