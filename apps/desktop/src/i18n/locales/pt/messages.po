@@ -106,8 +106,8 @@ msgstr "{0, plural, one {# modelo} other {# modelos}}"
 
 #. placeholder {0}: group.sessionIds.length
 #: src/sidebar/toast/undo-delete-toast.tsx
-msgid "{0, plural, one {# note deleted} other {# notes deleted}}"
-msgstr "{0, plural, one {# nota excluída} other {# notas excluídas}}"
+msgid "{0, plural, one {# note moved to Trash} other {# notes moved to Trash}}"
+msgstr "{0, plural, one {# nota movida para a Lixeira} other {# notas movidas para a Lixeira}}"
 
 #. placeholder {0}: speaker.wordCount
 #: src/session/components/outer-header/overflow/assign-speakers-dialog.tsx
@@ -184,6 +184,12 @@ msgstr "{0} está pronto. Escolha-o abaixo."
 msgid "{0} min"
 msgstr "{0} min"
 
+#. placeholder {0}: status.index.indexed_meetings
+#. placeholder {1}: status.index.total_meetings
+#: src/settings/search-by-meaning.tsx
+msgid "{0} of {1} meetings indexed"
+msgstr "{0} de {1} reuniões indexadas"
+
 #. placeholder {0}: proposals.length
 #: src/session/components/pending-proposals-banner.tsx
 msgid "{0} pending edits"
@@ -213,6 +219,10 @@ msgstr "{date}. Conversas: {count}"
 #: src/settings/stats/dictation-section.tsx
 msgid "{date}. Dictations: {count}"
 msgstr "{date}. Ditados: {count}"
+
+#: src/settings/trash.tsx
+msgid "{daysLeft, plural, one {# day left} other {# days left}}"
+msgstr "{daysLeft, plural, one {falta # dia} other {faltam # dias}}"
 
 #: src/session/components/note-input/transcript/renderer/selection-menu.tsx
 msgid "{entryCount} selected"
@@ -355,8 +365,8 @@ msgid "{supportedAudioFormats} audio"
 msgstr "Áudio {supportedAudioFormats}"
 
 #: src/sidebar/toast/undo-delete-toast.tsx
-msgid "{title} deleted"
-msgstr "{title} excluída"
+msgid "{title} moved to Trash"
+msgstr "{title} movida para a Lixeira"
 
 #: src/settings/dictionary/model-notice.tsx
 msgid "{total, plural, one {The selected speech model reads this term.} other {The selected speech model reads all # terms.}}"
@@ -593,6 +603,10 @@ msgstr "Acesso de Acessibilidade ativado"
 #: src/settings/automations/workflow-builder.tsx
 msgid "Action"
 msgstr "Ação"
+
+#: src/tasks/index.tsx
+msgid "Action items from your meeting summaries. They update when a summary is generated again."
+msgstr "As tarefas dos resumos das suas reuniões. Elas se atualizam quando um resumo é gerado de novo."
 
 #: src/settings/stats/index.tsx
 msgid "Active days"
@@ -940,6 +954,10 @@ msgstr "Todos"
 #: src/settings/developers/webhooks.tsx
 msgid "All events"
 msgstr "Todos os eventos"
+
+#: src/tasks/index.tsx
+msgid "All meetings"
+msgstr "Todas as reuniões"
 
 #: src/onboarding/model-setup.tsx
 msgid "All models"
@@ -1606,6 +1624,10 @@ msgstr "Horário com mais ditados"
 msgid "By default, cleanup removes filler words and stutters, fixes grammar, punctuation and capitalization, writes numbers, dates, money, emails and links the way they're typed, spells your Dictionary words, and applies the corrections you say. It never answers, adds to or translates what you said. Your instructions come after these rules and win where they conflict; they also apply to edits by voice."
 msgstr "Por padrão, a limpeza tira hesitações e gaguejos, corrige gramática, pontuação e maiúsculas, escreve números, datas, valores, e-mails e links do jeito que se digitam, escreve certo as palavras do seu Dicionário e aplica as correções que você fala. Ela nunca responde, acrescenta ou traduz o que você disse. Suas instruções vêm depois dessas regras e prevalecem quando conflitam; elas também valem para as edições por voz."
 
+#: src/shared/open-note-dialog.tsx
+msgid "By meaning"
+msgstr "Pelo sentido"
+
 #: src/settings/ai/shared/provider-labels.ts
 msgid "BYO-model"
 msgstr "Modelo próprio"
@@ -1656,6 +1678,7 @@ msgstr "Não transcreve todos os seus idiomas juntos."
 #: src/shared/note-details-form.tsx
 #: src/shared/ui/destructive-confirmation-dialog.tsx
 #: src/sidebar/folder-name-dialog.tsx
+#: src/tasks/task-row.tsx
 #: src/templates/auto-format-examples-dialog.tsx
 msgid "Cancel"
 msgstr "Cancelar"
@@ -2432,6 +2455,18 @@ msgstr "Comprimento de contexto pequeno demais"
 msgid "Continue"
 msgstr "Continuar"
 
+#: src/session/follow-up/banner.tsx
+msgid "Continue from <0/>?"
+msgstr "Continuar de <0/>?"
+
+#: src/session/follow-up/picker-dialog.tsx
+msgid "Continue from a previous meeting"
+msgstr "Continuar de uma reunião anterior"
+
+#: src/session/components/outer-header/overflow/index.tsx
+msgid "Continue from a previous meeting…"
+msgstr "Continuar de uma reunião anterior…"
+
 #: src/onboarding/model-setup.tsx
 msgid "Continue to Intelligence"
 msgstr "Continuar para Inteligência"
@@ -2439,6 +2474,10 @@ msgstr "Continuar para Inteligência"
 #: src/onboarding/model-setup.tsx
 msgid "Continue without a model"
 msgstr "Continuar sem modelo"
+
+#: src/session/follow-up/banner.tsx
+msgid "Continued in"
+msgstr "Continuada em"
 
 #: src/settings/general/meeting-settings.tsx
 msgid "Control listening without reopening Librelog."
@@ -2650,6 +2689,10 @@ msgstr "Não foi possível excluir a automação"
 msgid "Could not delete the dictation. Please try again."
 msgstr "Não foi possível excluir o ditado. Tente novamente."
 
+#: src/tasks/task-row.tsx
+msgid "Could not delete the task."
+msgstr "Não foi possível excluir a tarefa."
+
 #: src/session/hooks/useDeleteSession.ts
 msgid "Could not delete this note. Please try again."
 msgstr "Não foi possível excluir esta nota. Tente novamente."
@@ -2682,11 +2725,17 @@ msgstr "Não foi possível inserir o texto. Copie seu último ditado em Configur
 msgid "Could not keep the macOS shortcut settings: {rest}"
 msgstr "Não foi possível guardar os ajustes de atalhos do macOS: {rest}"
 
+#: src/session/follow-up/banner.tsx
+#: src/session/follow-up/picker-dialog.tsx
+msgid "Could not link the meetings."
+msgstr "Não foi possível ligar as reuniões."
+
 #: src/settings/general/storage/data-location.tsx
 msgid "Could not load the data folder"
 msgstr "Não foi possível carregar a pasta de dados"
 
 #: src/settings/recovery.tsx
+#: src/settings/trash.tsx
 msgid "Could not load the list"
 msgstr "Não foi possível carregar a lista"
 
@@ -2795,6 +2844,10 @@ msgstr "Não foi possível salvar o evento"
 msgid "Could not save the folder."
 msgstr "Não foi possível salvar a pasta."
 
+#: src/tasks/task-row.tsx
+msgid "Could not save the task."
+msgstr "Não foi possível salvar a tarefa."
+
 #: src/chat/store/use-chat-actions.ts
 msgid "Could not save this chat message."
 msgstr "Não foi possível salvar esta mensagem do chat."
@@ -2823,6 +2876,10 @@ msgstr "Não foi possível iniciar a entrada de voz"
 msgid "Could not transcribe voice input"
 msgstr "Não foi possível transcrever a entrada de voz"
 
+#: src/session/follow-up/banner.tsx
+msgid "Could not unlink the meetings."
+msgstr "Não foi possível desligar as reuniões."
+
 #: src/settings/automations/index.tsx
 #: src/settings/automations/workflow-builder.tsx
 msgid "Could not update the automation"
@@ -2840,6 +2897,10 @@ msgstr "Não foi possível atualizar a data da nota."
 #: src/session/components/outer-header/metadata/note-type.tsx
 msgid "Could not update the note type."
 msgstr "Não foi possível atualizar o tipo da nota."
+
+#: src/tasks/task-row.tsx
+msgid "Could not update the task."
+msgstr "Não foi possível atualizar a tarefa."
 
 #: src/settings/ai/stt/found-models.tsx
 msgid "Could not use the model file"
@@ -2860,6 +2921,10 @@ msgstr "Não foi possível baixar {modelName}"
 #: src/settings/ai/llm/builtin-downloads.ts
 msgid "Couldn’t download {name}"
 msgstr "Não foi possível baixar {name}"
+
+#: src/settings/search-by-meaning.tsx
+msgid "Couldn’t download the model: {failure}"
+msgstr "Não foi possível baixar o modelo: {failure}"
 
 #: src/dictation/lifecycle.tsx
 msgid "Couldn't edit the selection"
@@ -3090,12 +3155,15 @@ msgstr "Idioma padrão para transcrição e respostas da IA."
 #: src/settings/capture-recent.tsx
 #: src/settings/note-types/index.tsx
 #: src/sidebar/automations.tsx
-#: src/sidebar/timeline/index.tsx
 #: src/templates/sections-editor.tsx
 #: src/templates/template-form.tsx
 #: src/templates/template-sidebar.tsx
 msgid "Delete"
 msgstr "Excluir"
+
+#: src/settings/trash.tsx
+msgid "Delete \"{title}\" forever?"
+msgstr "Excluir \"{title}\" para sempre?"
 
 #. placeholder {0}: noteType.name
 #: src/settings/note-types/index.tsx
@@ -3119,17 +3187,9 @@ msgstr "Excluir {name}"
 msgid "Delete {name}?"
 msgstr "Excluir {name}?"
 
-#: src/sidebar/timeline/index.tsx
-msgid "Delete {pendingDeleteCount} selected notes?"
-msgstr "Excluir {pendingDeleteCount} notas selecionadas?"
-
 #: src/settings/assistant.tsx
 msgid "Delete /{name}"
 msgstr "Apagar /{name}"
-
-#: src/sidebar/timeline/index.tsx
-msgid "Delete 1 selected note?"
-msgstr "Excluir 1 nota selecionada?"
 
 #: src/settings/automations/index.tsx
 msgid "Delete automation"
@@ -3148,10 +3208,18 @@ msgstr "Excluir ditado"
 msgid "Delete folder"
 msgstr "Excluir pasta"
 
+#: src/settings/trash.tsx
+msgid "Delete forever"
+msgstr "Excluir para sempre"
+
 #: src/settings/ai/llm/builtin.tsx
 #: src/settings/ai/stt/model-rows.tsx
 msgid "Delete model"
 msgstr "Excluir modelo"
+
+#: src/settings/search-by-meaning.tsx
+msgid "Delete model and index"
+msgstr "Excluir modelo e índice"
 
 #: src/sidebar/timeline/item.tsx
 msgid "Delete Note"
@@ -3183,6 +3251,14 @@ msgstr "Excluir Selecionadas ({sessionCount})"
 msgid "Delete subtype \"{0}\"?"
 msgstr "Excluir o subtipo \"{0}\"?"
 
+#: src/tasks/task-row.tsx
+msgid "Delete task"
+msgstr "Excluir tarefa"
+
+#: src/settings/search-by-meaning.tsx
+msgid "Delete the search by meaning model and index"
+msgstr "Excluir o modelo e o índice da busca pelo sentido"
+
 #. placeholder {0}: pendingDelete?.name
 #: src/settings/note-types/index.tsx
 msgid "Delete type \"{0}\"?"
@@ -3191,6 +3267,14 @@ msgstr "Excluir o tipo \"{0}\"?"
 #: src/settings/general/storage/disk-usage.tsx
 msgid "Delete…"
 msgstr "Apagar…"
+
+#: src/settings/trash.tsx
+msgid "Deleted {deletedOn}"
+msgstr "Excluída em {deletedOn}"
+
+#: src/settings/trash.tsx
+msgid "Deleted notes stay here with their recordings for 30 days, then they are deleted for good."
+msgstr "As notas excluídas ficam aqui com as gravações por 30 dias e depois são excluídas de vez."
 
 #: src/settings/automations/workflow-builder.tsx
 msgid "Deleted template"
@@ -3428,6 +3512,7 @@ msgstr "Disco quase cheio"
 
 #: src/i18n/component-labels.tsx
 #: src/i18n/native-labels.tsx
+#: src/session/follow-up/banner.tsx
 #: src/settings/dictionary/meeting-suggestions.tsx
 #: src/settings/dictionary/replacements.tsx
 #: src/settings/recovery.tsx
@@ -3463,6 +3548,10 @@ msgstr "Documentação"
 msgid "Don't save"
 msgstr "Não salvar"
 
+#: src/tasks/index.tsx
+msgid "Done"
+msgstr "Concluídas"
+
 #: src/settings/dictation-shortcut-modes.tsx
 msgid "Double tap"
 msgstr "Toque duplo"
@@ -3479,6 +3568,7 @@ msgstr "Toque duas vezes para falar sem as mãos, toque de novo para terminar"
 #: src/settings/ai/llm/builtin.tsx
 #: src/settings/ai/llm/ollama-pull.tsx
 #: src/settings/ai/stt/model-rows.tsx
+#: src/settings/search-by-meaning.tsx
 #: src/sidebar/toast/registry.tsx
 msgid "Download"
 msgstr "Baixar"
@@ -3573,6 +3663,10 @@ msgstr "Baixando Librelog {0}{progress}"
 msgid "Downloading model"
 msgstr "Baixando modelo"
 
+#: src/settings/search-by-meaning.tsx
+msgid "Downloading the model… {downloadPercent}%"
+msgstr "Baixando o modelo… {downloadPercent}%"
+
 #: src/i18n/native-labels.tsx
 msgid "Downloading..."
 msgstr "Baixando..."
@@ -3580,6 +3674,11 @@ msgstr "Baixando..."
 #: src/settings/capture.tsx
 msgid "Downloads"
 msgstr "Downloads"
+
+#. placeholder {0}: status.modelName
+#: src/settings/search-by-meaning.tsx
+msgid "Downloads {0} ({size}) when turned on."
+msgstr "Baixa o {0} ({size}) quando ligado."
 
 #: src/settings/automations/index.tsx
 #: src/settings/automations/workflow-builder.tsx
@@ -3639,6 +3738,18 @@ msgstr "Remove sons como \"um\", \"uh\", \"éé\", \"hã\", \"eh\", \"euh\", \"�
 #: src/settings/general/timezone.tsx
 msgid "Dubai"
 msgstr "Dubai"
+
+#: src/tasks/task-row.tsx
+msgid "Due {due}"
+msgstr "Prazo: {due}"
+
+#: src/tasks/task-row.tsx
+msgid "Due date"
+msgstr "Prazo"
+
+#: src/tasks/index.tsx
+msgid "Due today"
+msgstr "Vencem hoje"
 
 #: src/templates/template-form.tsx
 #: src/templates/template-sidebar.tsx
@@ -3732,6 +3843,10 @@ msgstr "Editar resumo"
 msgid "Edit summary — review tab opened"
 msgstr "Editar resumo — aba de revisão aberta"
 
+#: src/tasks/task-row.tsx
+msgid "Edit task"
+msgstr "Editar tarefa"
+
 #: src/settings/dictionary/index.tsx
 msgid "Edit: {term}"
 msgstr "Editar: {term}"
@@ -3767,6 +3882,14 @@ msgstr "Vazio mantém as suas instruções"
 #: src/session/components/version-history-dialog.tsx
 msgid "Empty note"
 msgstr "Nota vazia"
+
+#: src/settings/trash.tsx
+msgid "Empty Trash"
+msgstr "Esvaziar Lixeira"
+
+#: src/settings/trash.tsx
+msgid "Empty Trash?"
+msgstr "Esvaziar a Lixeira?"
 
 #: src/settings/developers/webhooks.tsx
 msgid "Enable"
@@ -3942,6 +4065,10 @@ msgstr "Rascunho de evento"
 #: src/settings/stats/index.tsx
 msgid "Every conversation adds to your story."
 msgstr "Cada conversa faz parte da sua história."
+
+#: src/settings/trash.tsx
+msgid "Every note in the Trash and its recording will be deleted. This can't be undone."
+msgstr "Todas as notas da Lixeira e as gravações delas serão excluídas. Não dá para desfazer."
 
 #: src/settings/automations/workflow-builder.tsx
 msgid "Every note. Choose a type to run only for those notes."
@@ -4121,6 +4248,10 @@ msgstr "Finalizando a transcrição..."
 msgid "Find key decisions."
 msgstr "Encontrar decisões principais."
 
+#: src/settings/search-by-meaning.tsx
+msgid "Find meetings by what they were about, even without the exact words, in the search bar, the chat, the CLI and MCP. A model runs on your computer to index your notes, summaries and transcripts; nothing is sent anywhere. Sensitive meetings are never indexed."
+msgstr "Encontre reuniões pelo assunto, mesmo sem as palavras exatas, na barra de pesquisa, no chat, na CLI e no MCP. Um modelo roda no seu computador para indexar suas notas, resumos e transcrições; nada é enviado para lugar nenhum. Reuniões sensíveis nunca são indexadas."
+
 #: src/settings/dictionary/meeting-suggestions.tsx
 msgid "Find terms in recent meetings"
 msgstr "Buscar termos nas reuniões recentes"
@@ -4252,6 +4383,10 @@ msgstr "Pasta: {currentPath}"
 #: src/sidebar/settings-nav-groups.ts
 msgid "Folders"
 msgstr "Pastas"
+
+#: src/session/follow-up/banner.tsx
+msgid "Follows up on"
+msgstr "Continua"
 
 #: src/templates/template-icon-picker.tsx
 msgid "Food & Drink"
@@ -4818,6 +4953,12 @@ msgstr "Incluir ID da reunião"
 #: src/settings/capture.tsx
 msgid "Include the pointer"
 msgstr "Incluir o ponteiro"
+
+#. placeholder {0}: status.index.indexed_meetings
+#. placeholder {1}: status.index.total_meetings
+#: src/settings/search-by-meaning.tsx
+msgid "Indexing meetings… {0} of {1}"
+msgstr "Indexando reuniões… {0} de {1}"
 
 #: src/settings/general/timezone.tsx
 msgid "India"
@@ -5431,6 +5572,10 @@ msgstr "quebra de linha nova linha parágrafo enter chat enviar"
 msgid "Line breaks stay as they are until you list an app."
 msgstr "As quebras de linha ficam como estão até você listar um app."
 
+#: src/session/follow-up/banner.tsx
+msgid "Link"
+msgstr "Ligar"
+
 #: src/contacts/details.tsx
 msgid "LinkedIn"
 msgstr "LinkedIn"
@@ -5724,6 +5869,14 @@ msgstr "Deixa textos e controles maiores ou menores na janela principal e nas ja
 msgid "Manage"
 msgstr "Gerenciar"
 
+#: src/tasks/task-row.tsx
+msgid "Mark as done"
+msgstr "Marcar como concluída"
+
+#: src/tasks/task-row.tsx
+msgid "Mark as open"
+msgstr "Marcar como aberta"
+
 #: src/session/components/outer-header/overflow/sensitive-note.tsx
 msgid "Mark sensitive"
 msgstr "Marcar como sensível"
@@ -5769,6 +5922,10 @@ msgstr "Configuração do MCP copiada"
 msgid "MCP server"
 msgstr "Servidor MCP"
 
+#: src/tasks/task-row.tsx
+msgid "Me"
+msgstr "Eu"
+
 #: src/settings/dictation-sounds.tsx
 msgid "Mechanical key clicks"
 msgstr "Cliques de teclas mecânicas"
@@ -5790,6 +5947,10 @@ msgstr "Médio"
 #: src/settings/ai/llm/models.tsx
 msgid "Medium reasoning"
 msgstr "Raciocínio médio"
+
+#: src/tasks/index.tsx
+msgid "Meeting"
+msgstr "Reunião"
 
 #: src/stt/meeting-chat-records.ts
 msgid "Meeting app"
@@ -5957,6 +6118,11 @@ msgstr "A migração precisa de atenção"
 msgid "Migration status unavailable"
 msgstr "Status da migração indisponível"
 
+#: src/tasks/index.tsx
+#: src/tasks/task-row.tsx
+msgid "Mine"
+msgstr "Minhas"
+
 #: src/i18n/native-labels.tsx
 #: src/main/windows-window-controls.tsx
 msgid "Minimize"
@@ -6097,6 +6263,14 @@ msgstr "Mover {device} para baixo"
 msgid "Move {device} up"
 msgstr "Mover {device} para cima"
 
+#: src/sidebar/timeline/index.tsx
+msgid "Move {pendingDeleteCount} selected notes to Trash?"
+msgstr "Mover as {pendingDeleteCount} notas selecionadas para a Lixeira?"
+
+#: src/sidebar/timeline/index.tsx
+msgid "Move 1 selected note to Trash?"
+msgstr "Mover a nota selecionada para a Lixeira?"
+
 #: src/templates/sections-editor.tsx
 msgid "Move down"
 msgstr "Mover para baixo"
@@ -6104,6 +6278,10 @@ msgstr "Mover para baixo"
 #: src/settings/automations/workflow-builder.tsx
 msgid "Move the note to a folder"
 msgstr "Mover a nota para uma pasta"
+
+#: src/sidebar/timeline/index.tsx
+msgid "Move to Trash"
+msgstr "Mover para a Lixeira"
 
 #: src/templates/sections-editor.tsx
 msgid "Move up"
@@ -6361,6 +6539,10 @@ msgstr "Próximo slide"
 msgid "next week"
 msgstr "próxima semana"
 
+#: src/tasks/index.tsx
+msgid "No action items yet. They appear here after a meeting summary is generated."
+msgstr "Nenhuma tarefa ainda. Elas aparecem aqui depois que o resumo de uma reunião é gerado."
+
 #: src/session/hooks/useAutoEnhance.ts
 msgid "No AI model configured"
 msgstr "Nenhum modelo de IA configurado"
@@ -6428,6 +6610,10 @@ msgstr "Nenhum ditado corresponde à sua pesquisa."
 #: src/dictation/history/page.tsx
 msgid "No dictations yet. Dictations you make appear here."
 msgstr "Nenhum ditado ainda. Os ditados que você fizer aparecem aqui."
+
+#: src/tasks/index.tsx
+msgid "No due date"
+msgstr "Sem prazo"
 
 #: src/session/components/version-history-dialog.tsx
 msgid "No earlier versions yet."
@@ -6524,6 +6710,10 @@ msgstr "Nenhuma pessoa correspondente"
 #: src/settings/dictionary/meeting-suggestions.tsx
 msgid "No meeting has a transcript yet."
 msgstr "Nenhuma reunião tem transcrição ainda."
+
+#: src/session/follow-up/picker-dialog.tsx
+msgid "No meetings found."
+msgstr "Nenhuma reunião encontrada."
 
 #: src/dictation/history/page.tsx
 msgid "No model"
@@ -6624,6 +6814,10 @@ msgstr "Nenhum idioma falado definido"
 #: src/note-types/picker.tsx
 msgid "No subtype"
 msgstr "Sem subtipo"
+
+#: src/tasks/index.tsx
+msgid "No tasks match these filters."
+msgstr "Nenhuma tarefa corresponde a esses filtros."
 
 #: src/templates/template-sidebar.tsx
 msgid "No templates found"
@@ -7078,6 +7272,7 @@ msgstr "abrir"
 #: src/capture/linux/cards.tsx
 #: src/settings/todo/permission.tsx
 #: src/stt/detect-events.ts
+#: src/tasks/index.tsx
 msgid "Open"
 msgstr "Abrir"
 
@@ -7118,6 +7313,10 @@ msgstr "Abrir em Nova Janela"
 msgid "Open in right panel"
 msgstr "Abrir no painel direito"
 
+#: src/session/follow-up/banner.tsx
+msgid "Open items from the previous meeting"
+msgstr "Pendências da reunião anterior"
+
 #: src/settings/capture-shortcuts.tsx
 msgid "Open Keyboard Settings"
 msgstr "Abrir Ajustes de Teclado"
@@ -7136,6 +7335,10 @@ msgstr "Abra o Librelog pela barra de menus, onde ele continua em execução dep
 msgid "Open permissions"
 msgstr "Abrir permissões"
 
+#: src/chat/components/message/normal.tsx
+msgid "Open source {label}"
+msgstr "Abrir a fonte {label}"
+
 #: src/annotate/lifecycle.tsx
 #: src/capture/lifecycle.tsx
 #: src/settings/annotate.tsx
@@ -7146,6 +7349,22 @@ msgstr "Abrir Ajustes do Sistema"
 #: src/settings/capture.tsx
 msgid "Open the editor right away"
 msgstr "Abrir o editor logo em seguida"
+
+#: src/tasks/task-row.tsx
+msgid "Open the meeting"
+msgstr "Abrir a reunião"
+
+#: src/editor-bridge/source-ref-view.tsx
+msgid "Open the transcript"
+msgstr "Abrir a transcrição"
+
+#: src/editor-bridge/source-ref-view.tsx
+msgid "Open the transcript at {timestamp}"
+msgstr "Abrir a transcrição em {timestamp}"
+
+#: src/editor-bridge/source-ref-view.tsx
+msgid "Open your notes"
+msgstr "Abrir suas notas"
 
 #: src/settings/ai/llm/subscriptions/connect.tsx
 msgid "Opening sign-in…"
@@ -7228,6 +7447,10 @@ msgstr "Versão do outro dispositivo"
 msgid "Output"
 msgstr "Saída"
 
+#: src/tasks/index.tsx
+msgid "Overdue"
+msgstr "Atrasadas"
+
 #: src/meeting-float/labels.ts
 msgid "Overlapping speech"
 msgstr "Fala sobreposta"
@@ -7235,6 +7458,10 @@ msgstr "Fala sobreposta"
 #: src/settings/stats/index.tsx
 msgid "Overview"
 msgstr "Visão geral"
+
+#: src/tasks/task-row.tsx
+msgid "Owner"
+msgstr "Responsável"
 
 #: src/settings/general/timezone.tsx
 msgid "Pacific Time"
@@ -8257,6 +8484,10 @@ msgstr "Exigir Touch ID ou sua senha ao abrir o Librelog."
 msgid "Require Windows Hello face, PIN, or password when opening Librelog."
 msgstr "Exigir rosto, PIN ou senha do Windows Hello ao abrir o Librelog."
 
+#: src/tasks/task-row.tsx
+msgid "Required"
+msgstr "Obrigatório"
+
 #: src/settings/ai/shared/provider-connection.tsx
 #: src/settings/todo/permission.tsx
 msgid "Reset"
@@ -8307,6 +8538,7 @@ msgstr "Reiniciar para Aplicar Atualização"
 #: src/dictation/history/page.tsx
 #: src/main/windows-window-controls.tsx
 #: src/session/components/version-history-dialog.tsx
+#: src/settings/trash.tsx
 msgid "Restore"
 msgstr "Restaurar"
 
@@ -8452,6 +8684,7 @@ msgstr "São Paulo"
 #: src/settings/dictionary/replacements.tsx
 #: src/settings/note-types/index.tsx
 #: src/shared/edit-note-dialog.tsx
+#: src/tasks/task-row.tsx
 #: src/templates/auto-form.tsx
 msgid "Save"
 msgstr "Salvar"
@@ -8634,6 +8867,11 @@ msgstr "Pesquisar"
 msgid "Search automations..."
 msgstr "Pesquisar automações..."
 
+#: src/settings/search-by-meaning.tsx
+#: src/settings/search-index.ts
+msgid "Search by meaning"
+msgstr "Busca pelo sentido"
+
 #: src/contacts/shared.tsx
 msgid "Search contacts..."
 msgstr "Pesquisar contatos..."
@@ -8675,6 +8913,10 @@ msgstr "Pesquisar idioma..."
 #: src/session/components/note-input/transcript/transcribe-options-dialog.tsx
 msgid "Search languages"
 msgstr "Buscar idiomas"
+
+#: src/session/follow-up/picker-dialog.tsx
+msgid "Search meetings"
+msgstr "Pesquisar reuniões"
 
 #: src/shared/open-note-dialog.tsx
 msgid "Search notes and pages..."
@@ -8840,6 +9082,10 @@ msgstr "seleção editar voz IA"
 #: src/settings/ai/stt/shared.tsx
 msgid "Self-hosted"
 msgstr "Auto-hospedado"
+
+#: src/settings/search-index.ts
+msgid "semantic search embeddings find meetings meaning similar"
+msgstr "busca semântica embeddings encontrar reuniões sentido parecido significado"
 
 #: src/settings/dictation-send.tsx
 #: src/settings/search-index.ts
@@ -9283,6 +9529,10 @@ msgstr "Parte do áudio não pôde ser transcrita. As gravações disponíveis f
 msgid "Some audio has not been transcribed yet, so Librelog kept it temporarily. It will be deleted automatically once transcription succeeds."
 msgstr "Parte do áudio ainda não foi transcrita, então o Librelog a manteve temporariamente. Ela será excluída automaticamente quando a transcrição for concluída."
 
+#: src/settings/trash.tsx
+msgid "Some notes could not be deleted. Try again."
+msgstr "Algumas notas não puderam ser excluídas. Tente novamente."
+
 #: src/capture/editor/index.tsx
 #: src/session/components/note-input/transcript/renderer/selection-menu.tsx
 #: src/shared/control.tsx
@@ -9332,6 +9582,7 @@ msgstr "Volume dos sons"
 msgid "sounds beep cue volume"
 msgstr "sons bipe aviso volume"
 
+#: src/editor-bridge/source-ref-view.tsx
 #: src/settings/ai/stt/model-rows.tsx
 msgid "Source"
 msgstr "Origem"
@@ -9873,9 +10124,18 @@ msgstr "Toque"
 msgid "Tap to talk hands-free, tap again to finish"
 msgstr "Toque para falar sem as mãos, toque de novo para terminar"
 
+#: src/tasks/task-row.tsx
+msgid "Task"
+msgstr "Tarefa"
+
 #: src/i18n/component-labels.tsx
 msgid "Task List"
 msgstr "Lista de tarefas"
+
+#: src/sidebar/settings-nav-groups.ts
+#: src/tasks/index.tsx
+msgid "Tasks"
+msgstr "Tarefas"
 
 #: src/settings/developers/skills.tsx
 msgid "Teach coding agents when and how to use the Librelog CLI and MCP"
@@ -9943,6 +10203,10 @@ msgstr "Texto para limpar"
 #: src/settings/recovery.tsx
 msgid "That didn't work. Open the note to check it."
 msgstr "Não deu certo. Abra a nota para conferir."
+
+#: src/settings/trash.tsx
+msgid "That didn't work. Try again."
+msgstr "Não deu certo. Tente novamente."
 
 #: src/settings/dictionary/files.tsx
 msgid "That file could not be read: {message}"
@@ -10132,6 +10396,10 @@ msgstr "Os arquivos do modelo serão removidos deste computador. Você pode baix
 msgid "The model in Settings"
 msgstr "O modelo das Configurações"
 
+#: src/settings/search-by-meaning.tsx
+msgid "The model isn’t downloaded yet."
+msgstr "O modelo ainda não foi baixado."
+
 #: src/settings/ai/llm/index.tsx
 msgid "The model that writes summaries, answers in chat and titles your notes."
 msgstr "O modelo que escreve resumos, responde no chat e dá título às notas."
@@ -10164,6 +10432,10 @@ msgstr "A nova transcrição retornou muito menos texto. Sua transcrição salva
 #: src/settings/capture.tsx
 msgid "The next recording asks which screen to record."
 msgstr "A próxima gravação pergunta qual tela gravar."
+
+#: src/settings/trash.tsx
+msgid "The note and its recording will be deleted. This can't be undone."
+msgstr "A nota e a gravação dela serão excluídas. Não dá para desfazer."
 
 #: src/settings/automations/workflow-builder.tsx
 msgid "The note type this automation applied to was deleted, so it matches no note. Choose another type or clear it."
@@ -10289,6 +10561,10 @@ msgstr "Os sons de início e de parada que o Librelog sempre tocou"
 msgid "The summary is not finished"
 msgstr "O resumo não terminou"
 
+#: src/session/follow-up/picker-dialog.tsx
+msgid "The summary of this meeting will see the previous one and its open action items."
+msgstr "O resumo desta reunião vai considerar a anterior e as pendências dela."
+
 #: src/settings/dictionary/replacements.tsx
 msgid "The text can hold {date}, {time}, {weekday} and {newline}, filled in when you dictate. Import takes a CSV file or a text file with one \"phrase = text\" per line."
 msgstr "O texto pode ter {date}, {time}, {weekday} e {newline}, preenchidos quando você dita. A importação aceita um arquivo CSV ou um arquivo de texto com um \"frase = texto\" por linha."
@@ -10328,6 +10604,10 @@ msgstr "A transcrição não terminou"
 #: src/stt/live-transcript-interrupted.ts
 msgid "the transcription service"
 msgstr "o serviço de transcrição"
+
+#: src/settings/trash.tsx
+msgid "The Trash is empty."
+msgstr "A Lixeira está vazia."
 
 #: src/store/zustand/listener/general-live.ts
 msgid "The unreadable audio was preserved in this note's folder as an audio.recovery-*.wav file. New audio will be recorded separately. Your transcript is unchanged."
@@ -10775,6 +11055,7 @@ msgid "Transcribing…"
 msgstr "Transcrevendo…"
 
 #: src/dictation/history/page.tsx
+#: src/editor-bridge/source-ref-view.tsx
 #: src/session/components/note-input/header-transcript.tsx
 #: src/session/components/outer-header/overflow/export-modal.tsx
 #: src/settings/automations/markdown-export-options.tsx
@@ -10853,6 +11134,11 @@ msgstr "Transcrição: <0/>"
 msgid "Transcriptions and summaries that failed or stopped making progress. Try them again, or dismiss the ones you don't need."
 msgstr "Transcrições e resumos que falharam ou pararam de avançar. Tente de novo, ou dispense os que você não precisa."
 
+#: src/settings/trash.tsx
+#: src/sidebar/settings-nav-groups.ts
+msgid "Trash"
+msgstr "Lixeira"
+
 #: src/templates/template-icon-picker.tsx
 msgid "Travel & Places"
 msgstr "Viagens e Lugares"
@@ -10872,6 +11158,7 @@ msgstr "Palavra de ativação"
 #: src/onboarding/permissions.tsx
 #: src/settings/ai/llm/builtin.tsx
 #: src/settings/recovery.tsx
+#: src/settings/search-by-meaning.tsx
 msgid "Try again"
 msgstr "Tentar novamente"
 
@@ -11034,6 +11321,10 @@ msgstr "Modelo desconhecido"
 msgid "Unknown update error."
 msgstr "Erro de atualização desconhecido."
 
+#: src/session/follow-up/banner.tsx
+msgid "Unlink"
+msgstr "Desligar"
+
 #: src/settings/ai/stt/run-options.tsx
 msgid "Unload the model"
 msgstr "Descarregar o modelo"
@@ -11104,17 +11395,23 @@ msgstr "Desafixar Organização"
 #: src/chat/components/message/tool/search-meetings.tsx
 #: src/chat/context/session-drag.ts
 #: src/services/tray-recording.tsx
+#: src/session/citations/citation-chip.tsx
 #: src/session/components/note-input/raw.tsx
 #: src/session/components/note-input/template-picker.tsx
 #: src/session/components/outer-header/overflow/export-modal.tsx
 #: src/session/components/title-input.tsx
+#: src/session/follow-up/banner.tsx
+#: src/session/follow-up/picker-dialog.tsx
 #: src/session/title-content.ts
 #: src/settings/recovery.tsx
+#: src/settings/trash.tsx
 #: src/shared/note-details-form.tsx
 #: src/shared/open-note-dialog.tsx
 #: src/sidebar/timeline/item.tsx
 #: src/sidebar/toast/undo-delete-toast.tsx
 #: src/store/zustand/live-title.ts
+#: src/tasks/index.tsx
+#: src/tasks/task-row.tsx
 #: src/templates/sections-editor.tsx
 #: src/templates/template-sidebar.tsx
 msgid "Untitled"
@@ -11145,6 +11442,10 @@ msgstr "Nota sem título"
 #: src/settings/automations/workflow-builder.tsx
 msgid "Untitled template"
 msgstr "Modelo sem título"
+
+#: src/tasks/index.tsx
+msgid "Upcoming"
+msgstr "Próximas"
 
 #: src/i18n/native-labels.tsx
 msgid "Update Available"
@@ -11889,8 +12190,8 @@ msgid "You can leave the name empty and add it later."
 msgstr "Você pode deixar o nome em branco e adicioná-lo depois."
 
 #: src/sidebar/timeline/index.tsx
-msgid "You can undo this action for a short time."
-msgstr "Você pode desfazer esta ação por um curto período."
+msgid "You can restore them from Trash in Settings for 30 days."
+msgstr "Você pode restaurá-las pela Lixeira, nas Configurações, por 30 dias."
 
 #: src/templates/auto-format-examples-dialog.tsx
 msgid "You can use up to three example summaries."
@@ -12054,6 +12355,10 @@ msgstr "Seu modelo falhou ({error}), então o ditado digitaria suas palavras com
 #: src/settings/dictation-cleanup.tsx
 msgid "Your model failed, so dictation would type your words as you said them."
 msgstr "Seu modelo falhou, então o ditado digitaria suas palavras como você falou."
+
+#: src/editor-bridge/source-ref-view.tsx
+msgid "Your notes"
+msgstr "Suas notas"
 
 #: src/settings/dictation-spoken.tsx
 msgid "Your own hesitations, words or phrases, one per line, removed in any language and in any case, such as \"tipo\" or \"you know\"."
