@@ -112,6 +112,7 @@ async function getUserPrompt(args: TaskArgsMapTransformed["enhance"]) {
     transcripts,
     preMeetingMemo,
     postMeetingMemo,
+    previousMeeting,
   } = args;
   const template = rawTemplate
     ? {
@@ -131,6 +132,7 @@ async function getUserPrompt(args: TaskArgsMapTransformed["enhance"]) {
       transcripts,
       preMeetingMemo,
       postMeetingMemo,
+      previousMeeting,
     },
   });
 

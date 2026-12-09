@@ -33,6 +33,10 @@ vi.mock("~/shared/notification-policy", () => ({
   shouldShowNotification: vi.fn().mockResolvedValue(true),
 }));
 
+vi.mock("~/tasks/run", () => ({
+  extractSessionActionItems: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock("~/session/content-mutations", () => ({
   persistGeneratedEnhancedNote: mocks.persistGeneratedEnhancedNote,
 }));

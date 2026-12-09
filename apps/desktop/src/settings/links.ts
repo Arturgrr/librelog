@@ -31,6 +31,7 @@ export const SETTINGS_LINK_PAGES: Record<string, TabInput> = {
   dictionary: settings("dictionary"),
   meetings: settings("meetings"),
   folders: { type: "folders" },
+  tasks: { type: "tasks" },
   contacts: { type: "contacts" },
   templates: { type: "templates" },
   automations: { type: "automations" },

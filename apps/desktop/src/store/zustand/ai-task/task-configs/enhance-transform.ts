@@ -24,6 +24,7 @@ import {
   loadSessionContentSnapshot,
   type SessionContentSnapshot,
 } from "~/session/content-queries";
+import { loadPreviousMeetingContext } from "~/session/follow-up/queries";
 import type { AppliedTemplateSnapshot } from "~/session/queries/types";
 import { formatSessionSourceAppsContext } from "~/session/source-apps";
 import { extractSectionHeadings } from "~/session/title-content";
@@ -68,6 +69,7 @@ async function transformArgs(
     throw new Error(`Session ${sessionId} no longer exists`);
   }
 
+  const previous = await loadPreviousMeetingContext(sessionId);
   const meetingChatContext = formatMeetingChatContext(
     await loadMeetingChatRecords(sessionId),
   );
@@ -144,6 +146,7 @@ async function transformArgs(
     preMeetingMemo: sessionContext.preMeetingMemo,
     postMeetingMemo: sessionContext.postMeetingMemo,
     transcripts,
+    previousMeeting: previous?.meeting ?? null,
     imageContext,
     lengthPolicy: policyResult.data,
     dictionaryTerms: parseDictionaryEntries(

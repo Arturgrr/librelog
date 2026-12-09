@@ -19,6 +19,7 @@ import { loadSessionContentSnapshot } from "~/session/content-queries";
 import { requestAppAttention } from "~/shared/app-attention";
 import { playCompletionSound } from "~/shared/completion-sound";
 import { hasLiveSessionTitleDraft } from "~/store/zustand/live-title";
+import { extractSessionActionItems } from "~/tasks/run";
 
 type EnhanceSuccessParams = Parameters<
   NonNullable<TaskConfig<"enhance">["onSuccess"]>
@@ -171,6 +172,17 @@ export const runEnhanceSuccess = async ({
       transcriptSignature: transformedArgs.transcriptSignature,
     }).catch((error) => {
       console.error("[enhance] failed to record the summary's sources", error);
+    });
+    void extractSessionActionItems({
+      model,
+      sessionId: args.sessionId,
+      summary: persistableText,
+      sources,
+    }).catch((error) => {
+      console.error(
+        "[enhance] failed to list the summary's action items",
+        error,
+      );
     });
     void localApiCommands.dispatchEvent("note.enhanced", args.sessionId);
     void runNoteEnhancedAutomations(args.sessionId);

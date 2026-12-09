@@ -14,6 +14,7 @@ import {
   Highlighter,
   Lightning,
   ListBullets,
+  ListChecks,
   type Icon,
   Lock,
   Megaphone,
@@ -40,7 +41,7 @@ type SettingsNavItem =
       icon: Icon;
     }
   | {
-      id: "automations" | "contacts" | "folders" | "templates";
+      id: "automations" | "contacts" | "folders" | "tasks" | "templates";
       label: string;
       icon: Icon;
       destination: TabInput;
@@ -92,6 +93,12 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
           label: t`Folders`,
           icon: FolderSimple,
           destination: { type: "folders" },
+        },
+        {
+          id: "tasks",
+          label: t`Tasks`,
+          icon: ListChecks,
+          destination: { type: "tasks" },
         },
         {
           id: "contacts",

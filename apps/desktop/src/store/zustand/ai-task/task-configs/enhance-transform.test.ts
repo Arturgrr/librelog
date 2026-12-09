@@ -13,6 +13,11 @@ const mocks = vi.hoisted(() => ({
   renderSessionTranscript: vi.fn(),
   dominantLanguage: vi.fn(),
   summaryLengthPolicy: vi.fn(),
+  loadPreviousMeetingContext: vi.fn(),
+}));
+
+vi.mock("~/session/follow-up/queries", () => ({
+  loadPreviousMeetingContext: mocks.loadPreviousMeetingContext,
 }));
 
 vi.mock("./enhance-images", () => ({
@@ -118,6 +123,7 @@ describe("enhanceTransform.transformArgs", () => {
     mocks.getTemplateById.mockResolvedValue(null);
     mocks.formatMeetingChatContext.mockReturnValue("");
     mocks.loadMeetingChatRecords.mockResolvedValue([]);
+    mocks.loadPreviousMeetingContext.mockResolvedValue(null);
     mocks.loadSessionContentSnapshot.mockResolvedValue(createSnapshot());
     mocks.renderSessionTranscript.mockResolvedValue({
       status: "ok",
@@ -185,6 +191,28 @@ describe("enhanceTransform.transformArgs", () => {
     );
 
     expect(result.postMeetingMemo).toContain("Meeting platform: Google Meet");
+  });
+
+  it("gives the summary the previous meeting only for a follow-up", async () => {
+    const args = { sessionId: "session-1", enhancedNoteId: "note-1" };
+    const standalone = await enhanceTransform.transformArgs(
+      args,
+      settingsValues,
+    );
+    expect(standalone.previousMeeting).toBeNull();
+
+    const meeting = {
+      title: "Weekly Review",
+      date: "2026-07-03",
+      summary: "- Agreed on the launch date",
+      openActionItems: ["Alice: send the deck"],
+    };
+    mocks.loadPreviousMeetingContext.mockResolvedValue({
+      meeting,
+      openItemIds: new Map([["p1", "item-1"]]),
+    });
+    const followUp = await enhanceTransform.transformArgs(args, settingsValues);
+    expect(followUp.previousMeeting).toEqual(meeting);
   });
 
   it("keeps the pre-meeting memo when transcript words are omitted", async () => {
