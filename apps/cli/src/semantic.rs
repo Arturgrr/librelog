@@ -10,6 +10,8 @@ use anlg_text_embedding::{Embedder, MULTILINGUAL_E5_SMALL as MODEL};
 
 use crate::{Error, Result};
 
+const OFF: &str =
+    "Search by meaning is off. Turn on Settings > Assistant > Search by meaning in Librelog";
 const NOT_INDEXED: &str = "Search by meaning has no indexed meetings yet. Turn on Settings > Assistant > Search by meaning in Librelog and let it index your meetings";
 
 /// Where the desktop app keeps downloaded models for this database.
@@ -41,6 +43,9 @@ impl QueryEmbedder {
             return Err(Error::InvalidRequest(
                 "search by meaning needs a query".into(),
             ));
+        }
+        if !anlg_agent_access::semantic_search_enabled(pool).await? {
+            return Err(Error::SemanticSearchUnavailable(OFF.into()));
         }
         let index = anlg_agent_access::semantic_index_status(pool, MODEL.id).await?;
         if index.indexed_meetings == 0 {
@@ -80,7 +85,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn reports_a_missing_index_and_then_a_missing_model() {
+    async fn reports_the_setting_off_then_a_missing_index_and_then_a_missing_model() {
         let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
         anlg_db_app::prepare_schema(&db).await.unwrap();
         let models = tempfile::tempdir().unwrap();
@@ -90,6 +95,14 @@ mod tests {
             ..Default::default()
         };
 
+        let error = embedder.search(db.pool(), input.clone()).await.unwrap_err();
+        assert_eq!(error.code(), "semantic_search_unavailable");
+        assert!(error.to_string().contains("is off"));
+
+        sqlx::query("INSERT INTO app_settings (id, value_json) VALUES ('semantic_search', 'true')")
+            .execute(db.pool())
+            .await
+            .unwrap();
         let error = embedder.search(db.pool(), input.clone()).await.unwrap_err();
         assert_eq!(error.code(), "semantic_search_unavailable");
         assert!(error.to_string().contains("no indexed meetings"));

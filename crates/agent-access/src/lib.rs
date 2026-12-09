@@ -12,7 +12,7 @@ pub use semantic::{
     SemanticChunk, SemanticIndexJob, SemanticIndexStatus, SemanticPassage, SemanticSearchInput,
     SemanticSearchPage, SemanticSearchResult, chunk_meeting, clear_semantic_index,
     commit_semantic_index, prepare_semantic_index, semantic_index_backlog, semantic_index_status,
-    semantic_search,
+    semantic_search, semantic_search_enabled,
 };
 mod watched_folder;
 pub use search::{MeetingSearchPage, MeetingSearchResult, SearchMeetingsInput, search_meetings};

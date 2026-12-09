@@ -419,6 +419,16 @@ pub struct SemanticIndexStatus {
     pub total_meetings: u32,
 }
 
+/// Whether the user turned on "Search by meaning"; it is off by default.
+pub async fn semantic_search_enabled(pool: &SqlitePool) -> Result<bool> {
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM app_settings WHERE id = 'semantic_search' AND value_json = 'true')",
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(database("read the search by meaning setting"))
+}
+
 pub async fn semantic_index_status(pool: &SqlitePool, model: &str) -> Result<SemanticIndexStatus> {
     let (indexed, total): (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT

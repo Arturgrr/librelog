@@ -13,7 +13,7 @@ Without `--json`, CLI errors are written to standard error as human-readable tex
 | `3` | Database file not found | Open Librelog once to create it, or provide the correct database path. |
 | `4` | Export output already exists | Choose another path or explicitly pass `--force` to replace the file. |
 | `5` | The desktop app's local transcription API can't be reached (`local_api_unavailable`) | Open Librelog and turn on **Settings → Developers → Local transcription API**. |
-| `6` | `meetings search --meaning` found no search by meaning index or model on this computer (`semantic_search_unavailable`) | Open Librelog, turn on **Settings → Assistant → Search by meaning** and let it finish indexing. |
+| `6` | `meetings search --meaning` found search by meaning turned off, or no index or model on this computer (`semantic_search_unavailable`) | Open Librelog, turn on **Settings → Assistant → Search by meaning** and let it finish indexing. |
 
 An error the running app answers a `dictation` or `transcribe` command with has the code `api_error`, exit code `1`, and the app's own code in `api_code`, such as `dictation_off`, `no_local_model`, `busy`, `no_speech` or `unsupported_audio`.
 
