@@ -157,6 +157,7 @@ mod migrations;
 mod note_types;
 mod replica_migrations;
 mod search_index;
+mod semantic_index;
 mod session_audio;
 mod session_chapters;
 mod session_sensitive;

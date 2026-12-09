@@ -97,6 +97,7 @@ anlg-tcc = { path = "crates/tcc", package = "tcc" }
 anlg-template-app = { path = "crates/template-app", package = "template-app" }
 anlg-template-app-legacy = { path = "crates/template-app-legacy", package = "template-app-legacy" }
 anlg-template-eval = { path = "crates/template-eval", package = "template-eval" }
+anlg-text-embedding = { path = "crates/text-embedding", package = "text-embedding" }
 anlg-tiptap = { path = "crates/tiptap", package = "tiptap" }
 anlg-transcribe-core = { path = "crates/transcribe-core", package = "transcribe-core" }
 anlg-transcribe-gguf = { path = "crates/transcribe-gguf", package = "transcribe-gguf" }

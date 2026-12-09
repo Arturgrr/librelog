@@ -471,6 +471,10 @@ pub const APP_MIGRATION_STEPS: &[anlg_db_migrate::MigrationStep] = &[
         id: "20261209120000_session_trash",
         sql: include_str!("../migrations/20261209120000_session_trash.sql"),
     },
+    anlg_db_migrate::MigrationStep {
+        id: "20261209130000_semantic_index",
+        sql: include_str!("../migrations/20261209130000_semantic_index.sql"),
+    },
 ];
 
 pub fn schema() -> anlg_db_migrate::DbSchema {

@@ -92,25 +92,11 @@ pub async fn search_meetings(
         .map(str::trim)
         .filter(|person| !person.is_empty())
         .map(str::to_lowercase);
-    let from = input
-        .from
-        .as_deref()
-        .map(|value| parse_bound(value, "from"))
-        .transpose()?;
-    let to = input
-        .to
-        .as_deref()
-        .map(|value| parse_bound(value, "to"))
-        .transpose()?;
-    let folder_path = input
-        .folder_path
-        .as_deref()
-        .map(|path| {
-            normalize_folder_path(path)
-                .ok_or_else(|| Error::Invalid(format!("invalid folder path '{path}'")))
-        })
-        .transpose()?
-        .filter(|path| !path.is_empty());
+    let filters = MeetingFilters::parse(
+        input.from.as_deref(),
+        input.to.as_deref(),
+        input.folder_path.as_deref(),
+    )?;
 
     let mut matches = Vec::new();
     let mut skipped = 0u32;
@@ -147,29 +133,7 @@ pub async fn search_meetings(
             query.push(" AND ");
             push_person_match(&mut query, person);
         }
-        if let Some(from) = &from {
-            query.push(" AND COALESCE(NULLIF(s.started_at, ''), s.created_at) >= ");
-            query.push_bind(from.clone());
-        }
-        if let Some(to) = &to {
-            if to.len() == 10 {
-                query.push(" AND COALESCE(NULLIF(s.started_at, ''), s.created_at) < date(");
-                query.push_bind(to.clone());
-                query.push(", '+1 day')");
-            } else {
-                query.push(" AND COALESCE(NULLIF(s.started_at, ''), s.created_at) <= ");
-                query.push_bind(to.clone());
-            }
-        }
-        if let Some(folder_path) = &folder_path {
-            query.push(" AND (s.folder_path = ");
-            query.push_bind(folder_path.clone());
-            query.push(" OR substr(s.folder_path, 1, length(");
-            query.push_bind(folder_path.clone());
-            query.push(") + 1) = ");
-            query.push_bind(format!("{folder_path}/"));
-            query.push(")");
-        }
+        filters.push(&mut query);
         query.push(
             " ORDER BY COALESCE(NULLIF(s.started_at, ''), s.created_at) DESC, s.created_at DESC, s.id DESC LIMIT ",
         );
@@ -251,6 +215,59 @@ fn push_person_match(query: &mut QueryBuilder<Sqlite>, needle: &str) {
     query.push(") > 0 OR instr(lower(sh.email), ");
     query.push_bind(needle.to_string());
     query.push(") > 0)))");
+}
+
+/// Date and folder bounds on meetings aliased `s`.
+pub(crate) struct MeetingFilters {
+    from: Option<String>,
+    to: Option<String>,
+    folder_path: Option<String>,
+}
+
+impl MeetingFilters {
+    pub(crate) fn parse(
+        from: Option<&str>,
+        to: Option<&str>,
+        folder_path: Option<&str>,
+    ) -> Result<Self> {
+        Ok(Self {
+            from: from.map(|value| parse_bound(value, "from")).transpose()?,
+            to: to.map(|value| parse_bound(value, "to")).transpose()?,
+            folder_path: folder_path
+                .map(|path| {
+                    normalize_folder_path(path)
+                        .ok_or_else(|| Error::Invalid(format!("invalid folder path '{path}'")))
+                })
+                .transpose()?
+                .filter(|path| !path.is_empty()),
+        })
+    }
+
+    pub(crate) fn push(&self, query: &mut QueryBuilder<Sqlite>) {
+        if let Some(from) = &self.from {
+            query.push(" AND COALESCE(NULLIF(s.started_at, ''), s.created_at) >= ");
+            query.push_bind(from.clone());
+        }
+        if let Some(to) = &self.to {
+            if to.len() == 10 {
+                query.push(" AND COALESCE(NULLIF(s.started_at, ''), s.created_at) < date(");
+                query.push_bind(to.clone());
+                query.push(", '+1 day')");
+            } else {
+                query.push(" AND COALESCE(NULLIF(s.started_at, ''), s.created_at) <= ");
+                query.push_bind(to.clone());
+            }
+        }
+        if let Some(folder_path) = &self.folder_path {
+            query.push(" AND (s.folder_path = ");
+            query.push_bind(folder_path.clone());
+            query.push(" OR substr(s.folder_path, 1, length(");
+            query.push_bind(folder_path.clone());
+            query.push(") + 1) = ");
+            query.push_bind(format!("{folder_path}/"));
+            query.push(")");
+        }
+    }
 }
 
 fn parse_bound(value: &str, name: &str) -> Result<String> {
