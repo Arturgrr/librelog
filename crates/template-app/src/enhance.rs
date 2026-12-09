@@ -1,5 +1,6 @@
 use crate::{
-    EnhanceTemplate, Error, Participant, Session, Transcript, ValidationError, common_derives,
+    EnhanceTemplate, Error, Participant, PreviousMeeting, Session, Transcript, ValidationError,
+    common_derives,
 };
 use minijinja::{Environment, UndefinedBehavior, context};
 
@@ -104,6 +105,8 @@ common_derives! {
         pub transcripts: Vec<Transcript>,
         pub pre_meeting_memo: String,
         pub post_meeting_memo: String,
+        #[serde(default)]
+        pub previous_meeting: Option<PreviousMeeting>,
     }
 }
 
@@ -289,6 +292,7 @@ End with next steps."#
             }],
             pre_meeting_memo: String::new(),
             post_meeting_memo: String::new(),
+            previous_meeting: None,
         }, @"
     # Context
 
@@ -345,6 +349,7 @@ End with next steps."#
             }],
             pre_meeting_memo: "- follow up on PR review\n- align on priorities".to_string(),
             post_meeting_memo: "- check CI\n- ship before EOD".to_string(),
+            previous_meeting: None,
         }, @"
     # Context
 
@@ -396,11 +401,46 @@ End with next steps."#
             }],
             pre_meeting_memo: String::new(),
             post_meeting_memo: "- check CI".to_string(),
+            previous_meeting: None,
         })
         .unwrap();
 
         assert!(rendered.contains("[s1] Alice: Shipped the feature"));
         assert!(rendered.contains("# Sources"));
         assert!(rendered.contains("The Meeting Notes have the source id [note]."));
+    }
+
+    #[test]
+    fn test_enhance_user_shows_previous_meeting_only_for_follow_ups() {
+        let mut input = EnhanceUser {
+            session: Session {
+                title: Some("Weekly sync".to_string()),
+                started_at: None,
+                ended_at: None,
+                event: None,
+            },
+            participants: vec![],
+            template: None,
+            transcripts: vec![],
+            pre_meeting_memo: String::new(),
+            post_meeting_memo: String::new(),
+            previous_meeting: None,
+        };
+        let standalone = askama::Template::render(&input).unwrap();
+        assert!(!standalone.contains("# Previous Meeting"));
+
+        input.previous_meeting = Some(PreviousMeeting {
+            title: "Weekly sync".to_string(),
+            date: Some("2026-12-02".to_string()),
+            summary: "- Agreed to ship the beta".to_string(),
+            open_action_items: vec!["Ana: send the release notes (due 2026-12-05)".to_string()],
+        });
+        let follow_up = askama::Template::render(&input).unwrap();
+        assert!(follow_up.contains(
+            "# Previous Meeting\n\nThis meeting follows up on \"Weekly sync\" (2026-12-02)."
+        ));
+        assert!(follow_up.contains("- Agreed to ship the beta"));
+        assert!(follow_up.contains("- Ana: send the release notes (due 2026-12-05)"));
+        assert!(follow_up.contains("Say which of these this meeting addressed"));
     }
 }

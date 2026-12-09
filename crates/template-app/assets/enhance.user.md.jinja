@@ -16,6 +16,24 @@
 
 {{ post_meeting_memo }}
 {% endif %}
+{%- if let Some(previous) = previous_meeting %}
+
+# Previous Meeting
+
+This meeting follows up on "{{ previous.title }}"
+{%- if let Some(date) = previous.date %} ({{ date }}){% endif %}. Use it as context only; summarize this meeting.
+
+{{ previous.summary }}
+{%- if !previous.open_action_items.is_empty() %}
+
+Action items still open from that meeting:
+{% for item in previous.open_action_items %}
+- {{ item }}
+{%- endfor %}
+
+Say which of these this meeting addressed and which stay open.
+{%- endif %}
+{% endif %}
 
 # Transcript
 

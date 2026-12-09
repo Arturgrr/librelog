@@ -148,6 +148,7 @@ async fn test_db_without_default_templates() -> Db {
     db
 }
 
+mod action_item_owners_and_follow_ups;
 mod attachments;
 mod capture_lifecycle;
 mod consent;

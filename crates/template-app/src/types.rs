@@ -43,6 +43,16 @@ common_derives! {
 }
 
 common_derives! {
+    /// The meeting a follow-up continues, as the summary prompt shows it.
+    pub struct PreviousMeeting {
+        pub title: String,
+        pub date: Option<String>,
+        pub summary: String,
+        pub open_action_items: Vec<String>,
+    }
+}
+
+common_derives! {
     pub struct TemplateSection {
         pub title: String,
         pub description: Option<String>,

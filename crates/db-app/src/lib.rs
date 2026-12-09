@@ -475,6 +475,10 @@ pub const APP_MIGRATION_STEPS: &[anlg_db_migrate::MigrationStep] = &[
         id: "20261209130000_semantic_index",
         sql: include_str!("../migrations/20261209130000_semantic_index.sql"),
     },
+    anlg_db_migrate::MigrationStep {
+        id: "20261210120000_action_item_owners_and_follow_ups",
+        sql: include_str!("../migrations/20261210120000_action_item_owners_and_follow_ups.sql"),
+    },
 ];
 
 pub fn schema() -> anlg_db_migrate::DbSchema {

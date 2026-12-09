@@ -210,6 +210,7 @@ export const sessions = sqliteTable(
     noteTypeId: text("note_type_id").notNull().default(""),
     noteSubtypeId: text("note_subtype_id").notNull().default(""),
     chaptersJson: text("chapters_json").notNull().default(""),
+    followUpOf: text("follow_up_of").notNull().default(""),
     deletedAt: text("deleted_at"),
   },
   (table) => [
@@ -400,6 +401,8 @@ export const actionItems = sqliteTable(
     createdAt: text("created_at").notNull().default(currentTimestamp),
     updatedAt: text("updated_at").notNull().default(currentTimestamp),
     deletedAt: text("deleted_at"),
+    assigneeName: text("assignee_name").notNull().default(""),
+    sourceMs: integer("source_ms"),
   },
   (table) => [
     index("idx_action_items_session_id").on(table.sessionId),
