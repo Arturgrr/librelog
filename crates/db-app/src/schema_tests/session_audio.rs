@@ -108,3 +108,37 @@ async fn logically_deleted_session_audio_is_listed_until_marked_absent() {
             .unwrap()
     );
 }
+
+#[tokio::test]
+async fn a_meeting_in_the_trash_keeps_its_recording_from_the_deleted_audio_sweep() {
+    let db = test_db().await;
+    let pool = db.pool();
+    insert_sessions(&db).await;
+    let mut conn = pool.acquire().await.unwrap();
+    let tombstone = "2026-01-02T00:00:00.000Z";
+    crate::update_session_child_tombstone(
+        &mut conn,
+        "session_attachments",
+        "idle",
+        tombstone,
+        false,
+    )
+    .await
+    .unwrap();
+    crate::update_sessions_tombstone(&mut conn, "idle", tombstone, false)
+        .await
+        .unwrap();
+    drop(conn);
+
+    assert!(
+        list_logically_deleted_session_audio(pool)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        !session_audio_is_logically_deleted(pool, "idle")
+            .await
+            .unwrap()
+    );
+}
