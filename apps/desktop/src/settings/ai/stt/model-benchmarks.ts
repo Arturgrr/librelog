@@ -22,6 +22,7 @@ const MANDARIN_RECORD = "transcribe.cpp benchmark record 7045d1c";
 const ULTRA_CARD = "transcribe.cpp conversion benchmark 021aa17d";
 // The figures on-device-recommendation.ts ranks Hindi by.
 const CATALOG = "transcribe.cpp v0.4.1 catalog";
+const KB_CARD = "KB-Whisper Medium model card";
 
 const wer = (value: number, dataset: string, source: string) =>
   ({ metric: "wer", value, dataset, source }) as const;
@@ -60,6 +61,16 @@ const RECORDS: Record<string, Record<string, BenchmarkRecord>> = {
     hi: wer(8.6, FLEURS, CATALOG),
   },
   "gguf-parakeet-ultra": { en: wer(1.8, LIBRISPEECH, ULTRA_CARD) },
+  "gguf-kb-whisper-medium": { sv: wer(6.6, FLEURS, KB_CARD) },
+  "gguf-granite-speech-5.0": {
+    en: wer(4.77, FLEURS, HEX_RUN),
+    fr: wer(7.08, FLEURS, HEX_RUN),
+    de: wer(5.51, FLEURS, HEX_RUN),
+    es: wer(4.69, FLEURS, HEX_RUN),
+    pt: wer(8.21, FLEURS, HEX_RUN),
+    it: wer(4.24, FLEURS, HEX_RUN),
+    ja: cer(5.04, FLEURS, HEX_RUN),
+  },
 };
 
 export function benchmarkFor(model: string, language: string | undefined) {
