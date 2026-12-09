@@ -7,6 +7,7 @@ import { cn } from "@anlg/utils";
 import { streamdownComponents } from "../../streamdown";
 
 import { useAITaskTask, useLLMConnection } from "~/ai/hooks";
+import { stripSummaryMarkers } from "~/session/citations/markers";
 import { createTaskId } from "~/store/zustand/ai-task/task-configs";
 import { getPersistableGeneratedTitle } from "~/store/zustand/ai-task/task-configs/title-success";
 import { isLocalModelProviderId } from "~/store/zustand/ai-task/tasks";
@@ -108,7 +109,7 @@ export function StreamingView({
           caret="block"
           isAnimating={isGenerating}
         >
-          {streamedText}
+          {stripSummaryMarkers(streamedText)}
         </Streamdown>
       </div>
     </div>

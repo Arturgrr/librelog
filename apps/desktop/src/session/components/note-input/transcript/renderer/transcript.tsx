@@ -378,21 +378,28 @@ const SegmentsList = memo(
               onBlur={virtual.handleRowBlur}
             >
               <div className={cn([index > 0 && "pt-4"])}>
-                <SegmentRenderer
-                  segment={segment}
-                  offsetMs={offsetMs}
-                  transcriptId={transcriptId}
-                  sessionId={sessionId}
-                  speakerLabel={
-                    speakerLabels.get(segment) ??
-                    SegmentKeyUtils.renderLabel(segment.key)
-                  }
-                  currentMs={currentMs}
-                  seekAndPlay={seekAndPlay}
-                  audioExists={audioExists}
-                  search={transcriptSearch}
-                  editMode={editMode}
-                />
+                <div
+                  className={cn([
+                    "rounded-md transition-colors duration-700",
+                    virtual.jumpedIndex === index && "bg-(--search-match)",
+                  ])}
+                >
+                  <SegmentRenderer
+                    segment={segment}
+                    offsetMs={offsetMs}
+                    transcriptId={transcriptId}
+                    sessionId={sessionId}
+                    speakerLabel={
+                      speakerLabels.get(segment) ??
+                      SegmentKeyUtils.renderLabel(segment.key)
+                    }
+                    currentMs={currentMs}
+                    seekAndPlay={seekAndPlay}
+                    audioExists={audioExists}
+                    search={transcriptSearch}
+                    editMode={editMode}
+                  />
+                </div>
               </div>
             </VirtualSegmentRow>
           );

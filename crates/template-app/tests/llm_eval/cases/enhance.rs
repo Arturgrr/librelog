@@ -57,12 +57,14 @@ pub fn structured_summary(samples: usize) -> Result<EvalCase, Failed> {
                                 speaker: "Alice".to_string(),
                                 text: "Shipped the feature and started rollout.".to_string(),
                                 start_ms: None,
+                                id: None,
                             },
                             Segment {
                                 speaker: "Bob".to_string(),
                                 text: "Need to check CI before release and follow up on the PR review."
                                     .to_string(),
                                 start_ms: None,
+                                id: None,
                             },
                         ],
                         started_at: None,

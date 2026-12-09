@@ -20,6 +20,14 @@
 # Transcript
 
 {{ macros::transcripts(transcripts=transcripts) }}
+{%- if self.cites_transcript() %}
+
+# Sources
+
+Transcript lines start with a source id such as [s1].
+{%- if !post_meeting_memo.is_empty() %} The Meeting Notes have the source id [note].{% endif %}
+End each bullet point or paragraph with the ids of the sources that support it, such as [s4] or [s4][s9]. Use only these ids, never in headings, and leave a point without ids when no source supports it directly.
+{%- endif %}
 {% if template.is_some() %}
 
 # Output Template

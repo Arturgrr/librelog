@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 
 import {
@@ -26,13 +26,26 @@ import type { Part } from "./types";
 
 import { hasRenderableContent } from "~/chat/message-content";
 import type { AnlgUIMessage } from "~/chat/types";
+import {
+  CitationChip,
+  MeetingCitationPreview,
+} from "~/session/citations/citation-chip";
+import {
+  type ChatCitation,
+  citationLabelFromHref,
+  linkChatCitations,
+  stripChatCitations,
+} from "~/session/citations/markers";
+import { openCitedSource } from "~/session/citations/open";
 
 function getMessageText(message: AnlgUIMessage): string {
   return message.parts
     .filter(
       (part): part is Extract<Part, { type: "text" }> => part.type === "text",
     )
-    .map((part) => part.text)
+    .map((part) =>
+      message.role === "user" ? part.text : stripChatCitations(part.text),
+    )
     .join("\n");
 }
 
@@ -271,19 +284,78 @@ const chatComponents = {
   },
 } as const;
 
+function ChatCitationChip({ citation }: { citation: ChatCitation }) {
+  const { t } = useLingui();
+  const label = citation.label;
+
+  return (
+    <CitationChip
+      label={label}
+      ariaLabel={t`Open source ${label}`}
+      preview={
+        <MeetingCitationPreview
+          sessionId={citation.sessionId}
+          ms={citation.ms}
+        />
+      }
+      onOpen={() => openCitedSource(citation.sessionId, { ms: citation.ms })}
+    />
+  );
+}
+
 function Text({ part }: { part: Extract<Part, { type: "text" }> }) {
   const isAnimating = part.state !== "done";
+  const { markdown, citations } = useMemo(
+    () => linkChatCitations(part.text),
+    [part.text],
+  );
+  const components = useMemo(
+    () =>
+      citations.length === 0
+        ? chatComponents
+        : {
+            ...chatComponents,
+            a: ({
+              node: _node,
+              className,
+              ...props
+            }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
+              node?: unknown;
+            }) => {
+              const label = citationLabelFromHref(props.href);
+              const citation = citations.find(
+                (candidate) => candidate.label === label,
+              );
+              if (citation) {
+                return <ChatCitationChip citation={citation} />;
+              }
+              return (
+                <a
+                  {...props}
+                  data-streamdown="link"
+                  rel="noreferrer"
+                  target="_blank"
+                  className={cn([
+                    "text-primary font-medium wrap-anywhere underline",
+                    className,
+                  ])}
+                />
+              );
+            },
+          },
+    [citations],
+  );
 
   return (
     <Streamdown
       icons={streamdownIcons}
-      components={chatComponents}
+      components={components}
       className="overflow-wrap-anywhere min-w-0 px-0.5 py-1"
       caret="block"
       isAnimating={isAnimating}
       linkSafety={{ enabled: false }}
     >
-      {part.text}
+      {markdown}
     </Streamdown>
   );
 }

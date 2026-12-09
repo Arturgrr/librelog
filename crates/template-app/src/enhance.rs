@@ -107,6 +107,15 @@ common_derives! {
     }
 }
 
+impl EnhanceUser {
+    fn cites_transcript(&self) -> bool {
+        self.transcripts
+            .iter()
+            .flat_map(|transcript| &transcript.segments)
+            .any(|segment| segment.id.is_some())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,6 +281,7 @@ End with next steps."#
                     text: "Hello".to_string(),
                     speaker: "John Doe".to_string(),
                     start_ms: None,
+                    id: None,
                 }],
                 started_at: Some(1719859200),
                 ended_at: Some(1719862800),
@@ -327,6 +337,7 @@ End with next steps."#
                     text: "Shipped the feature".to_string(),
                     speaker: "Alice".to_string(),
                     start_ms: None,
+                    id: None,
                 }],
                 started_at: None,
                 ended_at: None,
@@ -360,4 +371,36 @@ End with next steps."#
     Alice: Shipped the feature
     "
     );
+
+    #[test]
+    fn test_enhance_user_asks_to_cite_segment_and_note_ids() {
+        let rendered = askama::Template::render(&EnhanceUser {
+            session: Session {
+                title: None,
+                started_at: None,
+                ended_at: None,
+                event: None,
+            },
+            participants: vec![],
+            template: None,
+            transcripts: vec![Transcript {
+                segments: vec![Segment {
+                    text: "Shipped the feature".to_string(),
+                    speaker: "Alice".to_string(),
+                    start_ms: Some(1_000),
+                    id: Some("s1".to_string()),
+                }],
+                started_at: None,
+                ended_at: None,
+                now_ms: None,
+            }],
+            pre_meeting_memo: String::new(),
+            post_meeting_memo: "- check CI".to_string(),
+        })
+        .unwrap();
+
+        assert!(rendered.contains("[s1] Alice: Shipped the feature"));
+        assert!(rendered.contains("# Sources"));
+        assert!(rendered.contains("The Meeting Notes have the source id [note]."));
+    }
 }

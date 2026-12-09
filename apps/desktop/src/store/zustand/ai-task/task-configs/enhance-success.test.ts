@@ -191,6 +191,53 @@ describe("enhanceSuccess.onSuccess", () => {
     );
   });
 
+  it("stores cited sources on the summary and keeps markers out of the title prompt", async () => {
+    const params = createParams({
+      text: "- Ship Friday [s1]",
+      transformedArgs: {
+        ...createTransformedArgs(),
+        transcripts: [
+          {
+            segments: [
+              {
+                id: "s1",
+                speaker: "Alice",
+                text: "Friday works",
+                startMs: 754_000,
+              },
+            ],
+            startedAt: null,
+            endedAt: null,
+            nowMs: null,
+          },
+        ],
+      },
+    });
+
+    await enhanceSuccess.onSuccess?.(params);
+
+    const persisted = JSON.parse(
+      mocks.persistGeneratedEnhancedNote.mock.calls[0]![0].note.nextContent,
+    );
+    expect(persisted.content[0].content[0].content[0].content).toEqual([
+      { type: "text", text: "Ship Friday" },
+      {
+        type: "sourceRef",
+        attrs: {
+          source: "transcript",
+          startMs: 754_000,
+          excerpt: "Alice: Friday works",
+        },
+      },
+    ]);
+    expect(params.startTask).toHaveBeenCalledWith(
+      "session-1-title",
+      expect.objectContaining({
+        args: expect.objectContaining({ enhancedNote: "- Ship Friday" }),
+      }),
+    );
+  });
+
   it("uses the durable auto-enhance baseline instead of a later user edit", async () => {
     const snapshot = createSnapshot("Meeting title");
     snapshot.enhancedNotes[0].content = "user edit";

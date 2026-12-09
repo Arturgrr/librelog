@@ -1573,8 +1573,18 @@ describe("enhanceTransform.transformArgs", () => {
     expect(result.transcripts).toEqual([
       {
         segments: [
-          { speaker: "Later speaker", text: "later words", startMs: 200 },
-          { speaker: "Earlier speaker", text: "earlier words", startMs: 100 },
+          {
+            id: "s1",
+            speaker: "Later speaker",
+            text: "later words",
+            startMs: 200,
+          },
+          {
+            id: "s2",
+            speaker: "Earlier speaker",
+            text: "earlier words",
+            startMs: 100,
+          },
         ],
         startedAt: 100,
         endedAt: 200,

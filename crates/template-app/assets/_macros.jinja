@@ -12,6 +12,8 @@
 {%- macro transcripts(transcripts) -%}
 {%- for transcript in transcripts %}
 {%- for segment in transcript.segments %}
+{% if let Some(id) = segment.id -%}
+[{{ id }}] {% endif -%}
 {{ segment.speaker }}: {{ segment.text }}
 {%- endfor -%}
 {%- endfor -%}

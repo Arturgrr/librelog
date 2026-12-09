@@ -7,7 +7,6 @@ import type {
   ListMeetingsInput,
   Meeting,
   MeetingPage,
-  TranscriptPage,
 } from "@anlg/plugin-db";
 
 import { buildDraftCalendarEventTool, buildDraftEmailTool } from "./drafts";
@@ -24,6 +23,7 @@ import {
   buildGetMeetingTranscriptTool,
   buildGetRecurringMeetingHistoryTool,
   buildListMeetingsTool,
+  getCitableMeetingTranscript,
 } from "./meetings";
 import { buildMoveMeetingContentsTool } from "./move-meeting-contents";
 import {
@@ -147,7 +147,7 @@ type LocalTools = {
   };
   get_meeting_transcript: {
     input: GetMeetingTranscriptInput;
-    output: TranscriptPage;
+    output: Awaited<ReturnType<typeof getCitableMeetingTranscript>>;
   };
   get_recurring_meeting_history: {
     input: GetRecurringMeetingHistoryInput;

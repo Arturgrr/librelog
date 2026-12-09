@@ -651,7 +651,8 @@ function formatTranscripts(
     return [
       {
         segments: segments.map(
-          (segment): Segment => ({
+          (segment, index): Segment => ({
+            id: `s${index + 1}`,
             speaker: segment.speaker_label,
             text: segment.text,
             startMs: segment.start_ms,
