@@ -2991,6 +2991,7 @@ dependencies = [
  "tauri-plugin-prevent-default",
  "tauri-plugin-process",
  "tauri-plugin-relay",
+ "tauri-plugin-semantic-search",
  "tauri-plugin-session",
  "tauri-plugin-settings",
  "tauri-plugin-sfx",
@@ -13423,6 +13424,26 @@ dependencies = [
  "tower",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "tauri-plugin-semantic-search"
+version = "0.1.0"
+dependencies = [
+ "agent-access",
+ "db-core",
+ "model-downloader",
+ "serde",
+ "specta",
+ "specta-typescript",
+ "sqlx",
+ "tauri",
+ "tauri-plugin",
+ "tauri-plugin-db",
+ "tauri-specta",
+ "text-embedding",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

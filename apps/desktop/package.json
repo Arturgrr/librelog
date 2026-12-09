@@ -53,6 +53,7 @@
     "@anlg/plugin-opener2": "workspace:*",
     "@anlg/plugin-permissions": "workspace:*",
     "@anlg/plugin-relay": "workspace:*",
+    "@anlg/plugin-semantic-search": "workspace:*",
     "@anlg/plugin-session": "workspace:*",
     "@anlg/plugin-settings": "workspace:*",
     "@anlg/plugin-sfx": "workspace:*",

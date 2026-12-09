@@ -397,6 +397,11 @@ export const SETTINGS_INDEX = {
     title: msg`Saved prompts`,
     keywords: msg`slash commands chat templates shortcuts`,
   },
+  "semantic-search": {
+    tab: "assistant",
+    title: msg`Search by meaning`,
+    keywords: msg`semantic search embeddings find meetings meaning similar`,
+  },
   "enable-annotate": {
     tab: "annotate",
     title: msg`Enable Annotate`,

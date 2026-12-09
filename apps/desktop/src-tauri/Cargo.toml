@@ -57,6 +57,7 @@ tauri-plugin-permissions = { workspace = true }
 tauri-plugin-prevent-default = { workspace = true }
 tauri-plugin-process = { workspace = true }
 tauri-plugin-relay = { workspace = true }
+tauri-plugin-semantic-search = { workspace = true }
 tauri-plugin-session = { workspace = true }
 tauri-plugin-settings = { workspace = true }
 tauri-plugin-sfx = { workspace = true }
