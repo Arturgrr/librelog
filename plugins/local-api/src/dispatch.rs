@@ -120,14 +120,17 @@ fn envelope(event: &str, data: serde_json::Value) -> String {
     .to_string()
 }
 
-/// Whether `meeting_id` is marked sensitive: it never leaves the app, so automations skip it.
-pub(crate) async fn is_sensitive(pool: &SqlitePool, meeting_id: &str) -> Result<bool, String> {
-    sqlx::query_scalar::<_, bool>("SELECT sensitive <> 0 FROM sessions WHERE id = ?")
-        .bind(meeting_id)
-        .fetch_optional(pool)
-        .await
-        .map(|sensitive| sensitive.unwrap_or(false))
-        .map_err(|error| error.to_string())
+/// Whether `meeting_id` is marked sensitive or deleted: it never
+/// leaves the app, so automations skip it.
+pub(crate) async fn is_withheld(pool: &SqlitePool, meeting_id: &str) -> Result<bool, String> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT sensitive <> 0 OR deleted_at IS NOT NULL FROM sessions WHERE id = ?",
+    )
+    .bind(meeting_id)
+    .fetch_optional(pool)
+    .await
+    .map(|withheld| withheld.unwrap_or(false))
+    .map_err(|error| error.to_string())
 }
 
 async fn meeting_payload(pool: &SqlitePool, meeting_id: &str) -> Result<serde_json::Value, String> {
@@ -219,7 +222,7 @@ pub async fn dispatch_event(
         );
         endpoints.truncate(MAX_WEBHOOK_ENDPOINTS);
     }
-    if endpoints.is_empty() || is_sensitive(pool, meeting_id).await? {
+    if endpoints.is_empty() || is_withheld(pool, meeting_id).await? {
         return Ok(0);
     }
 

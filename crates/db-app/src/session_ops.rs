@@ -356,8 +356,8 @@ pub async fn get_session_proposal(
         .await
 }
 
-/// Agents' proposals, newest first. Those on a sensitive session are left
-/// out, as agents never see it.
+/// Agents' proposals, newest first. Those on a sensitive or deleted session
+/// are left out, as agents never see it.
 pub async fn list_session_proposals(
     pool: &SqlitePool,
     session_id: Option<&str>,
@@ -366,7 +366,9 @@ pub async fn list_session_proposals(
     offset: u32,
 ) -> Result<Vec<SessionProposalRow>, sqlx::Error> {
     let mut query = QueryBuilder::<Sqlite>::new(SESSION_PROPOSAL_COLUMNS);
-    query.push(" WHERE session_id NOT IN (SELECT id FROM sessions WHERE sensitive <> 0)");
+    query.push(
+        " WHERE session_id NOT IN (SELECT id FROM sessions WHERE sensitive <> 0 OR deleted_at IS NOT NULL)",
+    );
     if let Some(session_id) = session_id {
         query.push(" AND session_id = ");
         query.push_bind(session_id);

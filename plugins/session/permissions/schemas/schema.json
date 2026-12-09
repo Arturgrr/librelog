@@ -379,6 +379,30 @@
           "markdownDescription": "Denies the ensure_folder_catalog command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_expired_trashed_sessions command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-expired-trashed-sessions",
+          "markdownDescription": "Enables the list_expired_trashed_sessions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_expired_trashed_sessions command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-expired-trashed-sessions",
+          "markdownDescription": "Denies the list_expired_trashed_sessions command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_trashed_sessions command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-trashed-sessions",
+          "markdownDescription": "Enables the list_trashed_sessions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_trashed_sessions command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-trashed-sessions",
+          "markdownDescription": "Denies the list_trashed_sessions command without any pre-configured scope."
+        },
+        {
           "description": "Enables the mark_session_audio_absent command without any pre-configured scope.",
           "type": "string",
           "const": "allow-mark-session-audio-absent",
@@ -425,6 +449,18 @@
           "type": "string",
           "const": "deny-persist-chat-session-proposal",
           "markdownDescription": "Denies the persist_chat_session_proposal command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the purge_trashed_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-purge-trashed-session",
+          "markdownDescription": "Enables the purge_trashed_session command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the purge_trashed_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-purge-trashed-session",
+          "markdownDescription": "Denies the purge_trashed_session command without any pre-configured scope."
         },
         {
           "description": "Enables the remove_session_participant command without any pre-configured scope.",
@@ -485,6 +521,18 @@
           "type": "string",
           "const": "deny-restore-deleted-session",
           "markdownDescription": "Denies the restore_deleted_session command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the restore_trashed_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-restore-trashed-session",
+          "markdownDescription": "Enables the restore_trashed_session command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the restore_trashed_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-restore-trashed-session",
+          "markdownDescription": "Denies the restore_trashed_session command without any pre-configured scope."
         },
         {
           "description": "Enables the set_session_proposal_status command without any pre-configured scope.",
@@ -571,10 +619,10 @@
           "markdownDescription": "Denies the update_folder_workspace command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-session`\n- `allow-soft-delete-session`\n- `allow-restore-deleted-session`\n- `allow-add-session-participant`\n- `allow-remove-session-participant`\n- `allow-persist-chat-session-proposal`\n- `allow-set-session-proposal-status`\n- `allow-resolve-session-conflicts`\n- `allow-resolve-session-conflict`\n- `allow-move-session-contents`\n- `allow-catalog-note-attachment`\n- `allow-catalog-session-audio`\n- `allow-mark-session-audio-transcription-complete`\n- `allow-tombstone-session-audio`\n- `allow-mark-session-audio-absent`\n- `allow-catalog-folder-material`\n- `allow-tombstone-folder-material`\n- `allow-ensure-folder-catalog`\n- `allow-rename-folder-catalog`\n- `allow-delete-folder-catalog`\n- `allow-update-folder-instructions`\n- `allow-update-folder-workspace`\n- `allow-update-folder-icon`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-session`\n- `allow-soft-delete-session`\n- `allow-restore-deleted-session`\n- `allow-list-trashed-sessions`\n- `allow-list-expired-trashed-sessions`\n- `allow-restore-trashed-session`\n- `allow-purge-trashed-session`\n- `allow-add-session-participant`\n- `allow-remove-session-participant`\n- `allow-persist-chat-session-proposal`\n- `allow-set-session-proposal-status`\n- `allow-resolve-session-conflicts`\n- `allow-resolve-session-conflict`\n- `allow-move-session-contents`\n- `allow-catalog-note-attachment`\n- `allow-catalog-session-audio`\n- `allow-mark-session-audio-transcription-complete`\n- `allow-tombstone-session-audio`\n- `allow-mark-session-audio-absent`\n- `allow-catalog-folder-material`\n- `allow-tombstone-folder-material`\n- `allow-ensure-folder-catalog`\n- `allow-rename-folder-catalog`\n- `allow-delete-folder-catalog`\n- `allow-update-folder-instructions`\n- `allow-update-folder-workspace`\n- `allow-update-folder-icon`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-session`\n- `allow-soft-delete-session`\n- `allow-restore-deleted-session`\n- `allow-add-session-participant`\n- `allow-remove-session-participant`\n- `allow-persist-chat-session-proposal`\n- `allow-set-session-proposal-status`\n- `allow-resolve-session-conflicts`\n- `allow-resolve-session-conflict`\n- `allow-move-session-contents`\n- `allow-catalog-note-attachment`\n- `allow-catalog-session-audio`\n- `allow-mark-session-audio-transcription-complete`\n- `allow-tombstone-session-audio`\n- `allow-mark-session-audio-absent`\n- `allow-catalog-folder-material`\n- `allow-tombstone-folder-material`\n- `allow-ensure-folder-catalog`\n- `allow-rename-folder-catalog`\n- `allow-delete-folder-catalog`\n- `allow-update-folder-instructions`\n- `allow-update-folder-workspace`\n- `allow-update-folder-icon`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-session`\n- `allow-soft-delete-session`\n- `allow-restore-deleted-session`\n- `allow-list-trashed-sessions`\n- `allow-list-expired-trashed-sessions`\n- `allow-restore-trashed-session`\n- `allow-purge-trashed-session`\n- `allow-add-session-participant`\n- `allow-remove-session-participant`\n- `allow-persist-chat-session-proposal`\n- `allow-set-session-proposal-status`\n- `allow-resolve-session-conflicts`\n- `allow-resolve-session-conflict`\n- `allow-move-session-contents`\n- `allow-catalog-note-attachment`\n- `allow-catalog-session-audio`\n- `allow-mark-session-audio-transcription-complete`\n- `allow-tombstone-session-audio`\n- `allow-mark-session-audio-absent`\n- `allow-catalog-folder-material`\n- `allow-tombstone-folder-material`\n- `allow-ensure-folder-catalog`\n- `allow-rename-folder-catalog`\n- `allow-delete-folder-catalog`\n- `allow-update-folder-instructions`\n- `allow-update-folder-workspace`\n- `allow-update-folder-icon`"
         }
       ]
     }

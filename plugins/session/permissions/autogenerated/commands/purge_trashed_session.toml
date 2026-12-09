@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-purge-trashed-session"
+description = "Enables the purge_trashed_session command without any pre-configured scope."
+commands.allow = ["purge_trashed_session"]
+
+[[permission]]
+identifier = "deny-purge-trashed-session"
+description = "Denies the purge_trashed_session command without any pre-configured scope."
+commands.deny = ["purge_trashed_session"]

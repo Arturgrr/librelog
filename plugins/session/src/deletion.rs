@@ -127,3 +127,84 @@ pub async fn restore_deleted_session(
 
     Ok(outcome)
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct TrashedSessionRequest {
+    pub session_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct TrashedSession {
+    pub id: String,
+    pub title: String,
+    pub created_at: String,
+    pub started_at: String,
+    pub deleted_at: String,
+}
+
+pub async fn list_trashed_sessions(pool: &SqlitePool) -> Result<Vec<TrashedSession>, String> {
+    let rows = anlg_db_app::list_trashed_sessions(pool)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(rows
+        .into_iter()
+        .map(|row| TrashedSession {
+            id: row.id,
+            title: row.title,
+            created_at: row.created_at,
+            started_at: row.started_at,
+            deleted_at: row.deleted_at,
+        })
+        .collect())
+}
+
+pub async fn list_expired_trashed_sessions(pool: &SqlitePool) -> Result<Vec<String>, String> {
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    anlg_db_app::list_expired_trashed_session_ids(pool, &now)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Brings a session back from the Trash; false when it is not there.
+pub async fn restore_trashed_session(
+    pool: &SqlitePool,
+    request: TrashedSessionRequest,
+) -> Result<bool, String> {
+    let mut connection = pool.acquire().await.map_err(|error| error.to_string())?;
+    let tombstone = anlg_db_app::trashed_session_tombstone(&mut connection, &request.session_id)
+        .await
+        .map_err(|error| error.to_string())?;
+    drop(connection);
+    let Some(tombstone) = tombstone else {
+        return Ok(false);
+    };
+    let outcome = restore_deleted_session(
+        pool,
+        TombstoneSessionRequest {
+            session_id: request.session_id,
+            tombstone,
+        },
+    )
+    .await?;
+    Ok(outcome == RestoreDeletedSessionOutcome::Restored)
+}
+
+/// Deletes a session in the Trash for good. The caller removes its files
+/// first, so a failure here leaves it in the Trash to retry.
+pub async fn purge_trashed_session(
+    pool: &SqlitePool,
+    request: TrashedSessionRequest,
+) -> Result<bool, String> {
+    let mut transaction = pool
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(|error| error.to_string())?;
+    let purged = anlg_db_app::purge_trashed_session(&mut transaction, &request.session_id)
+        .await
+        .map_err(|error| error.to_string())?;
+    transaction
+        .commit()
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(purged)
+}

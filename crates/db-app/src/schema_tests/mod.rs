@@ -160,6 +160,7 @@ mod search_index;
 mod session_audio;
 mod session_chapters;
 mod session_sensitive;
+mod session_trash;
 mod shared_session_cache;
 mod transcript_live_deltas;
 mod voiceprints;

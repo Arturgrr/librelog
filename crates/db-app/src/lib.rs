@@ -18,6 +18,7 @@ mod session_participant_ops;
 mod session_purge;
 mod session_review_ops;
 mod session_transcript_ops;
+mod session_trash_ops;
 mod session_types;
 mod summary_ops;
 mod template_ops;
@@ -48,6 +49,7 @@ pub use session_participant_ops::*;
 pub use session_purge::*;
 pub use session_review_ops::*;
 pub use session_transcript_ops::*;
+pub use session_trash_ops::*;
 pub use session_types::*;
 use sha2::{Digest, Sha384};
 pub use summary_ops::*;
@@ -464,6 +466,10 @@ pub const APP_MIGRATION_STEPS: &[anlg_db_migrate::MigrationStep] = &[
     anlg_db_migrate::MigrationStep {
         id: "20261130120500_session_sensitive",
         sql: include_str!("../migrations/20261130120500_session_sensitive.sql"),
+    },
+    anlg_db_migrate::MigrationStep {
+        id: "20261209120000_session_trash",
+        sql: include_str!("../migrations/20261209120000_session_trash.sql"),
     },
 ];
 

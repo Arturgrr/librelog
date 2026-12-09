@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-list-trashed-sessions"
+description = "Enables the list_trashed_sessions command without any pre-configured scope."
+commands.allow = ["list_trashed_sessions"]
+
+[[permission]]
+identifier = "deny-list-trashed-sessions"
+description = "Denies the list_trashed_sessions command without any pre-configured scope."
+commands.deny = ["list_trashed_sessions"]

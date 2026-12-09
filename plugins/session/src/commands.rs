@@ -44,6 +44,43 @@ session_write_command!(
     deletion::RestoreDeletedSessionOutcome
 );
 session_write_command!(
+    restore_trashed_session,
+    deletion,
+    restore_trashed_session,
+    deletion::TrashedSessionRequest,
+    bool
+);
+session_write_command!(
+    purge_trashed_session,
+    deletion,
+    purge_trashed_session,
+    deletion::TrashedSessionRequest,
+    bool
+);
+
+fn session_pool<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<sqlx::SqlitePool, String> {
+    app.try_state::<tauri_plugin_db::ManagedState>()
+        .map(|state| state.inner().pool().clone())
+        .ok_or_else(|| "database is not ready yet".to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn list_trashed_sessions<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<deletion::TrashedSession>, String> {
+    deletion::list_trashed_sessions(&session_pool(&app)?).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn list_expired_trashed_sessions<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<String>, String> {
+    deletion::list_expired_trashed_sessions(&session_pool(&app)?).await
+}
+
+session_write_command!(
     add_session_participant,
     participants,
     add_session_participant,

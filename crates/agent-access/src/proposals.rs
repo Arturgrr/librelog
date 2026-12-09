@@ -304,15 +304,17 @@ async fn load_proposal(pool: &SqlitePool, proposal_id: &str) -> Result<Proposal>
             source,
         })?
         .ok_or_else(not_found)?;
-    let sensitive: Option<i64> = sqlx::query_scalar("SELECT sensitive FROM sessions WHERE id = ?")
-        .bind(&row.session_id)
-        .fetch_optional(pool)
-        .await
-        .map_err(|source| Error::Database {
-            action: "load proposal",
-            source,
-        })?;
-    if sensitive.is_some_and(|sensitive| sensitive != 0) {
+    let withheld: Option<bool> = sqlx::query_scalar(
+        "SELECT sensitive <> 0 OR deleted_at IS NOT NULL FROM sessions WHERE id = ?",
+    )
+    .bind(&row.session_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|source| Error::Database {
+        action: "load proposal",
+        source,
+    })?;
+    if withheld == Some(true) {
         return Err(not_found());
     }
     Ok(Proposal::from(row))

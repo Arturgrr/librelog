@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-restore-trashed-session"
+description = "Enables the restore_trashed_session command without any pre-configured scope."
+commands.allow = ["restore_trashed_session"]
+
+[[permission]]
+identifier = "deny-restore-trashed-session"
+description = "Denies the restore_trashed_session command without any pre-configured scope."
+commands.deny = ["restore_trashed_session"]

@@ -30,6 +30,38 @@ async restoreDeletedSession(request: TombstoneSessionRequest) : Promise<Result<R
     else return { status: "error", error: e  as any };
 }
 },
+async listTrashedSessions() : Promise<Result<TrashedSession[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:session|list_trashed_sessions") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async listExpiredTrashedSessions() : Promise<Result<string[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:session|list_expired_trashed_sessions") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async restoreTrashedSession(request: TrashedSessionRequest) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:session|restore_trashed_session", { request }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async purgeTrashedSession(request: TrashedSessionRequest) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:session|purge_trashed_session", { request }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async addSessionParticipant(request: AddSessionParticipantRequest) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:session|add_session_participant", { request }) };
@@ -221,6 +253,8 @@ export type SessionAudioRequest = { session_id: string }
 export type SetSessionProposalStatusRequest = { proposal_id: string; status: string }
 export type TombstoneFolderMaterialRequest = { folder_path: string; attachment_id: string }
 export type TombstoneSessionRequest = { session_id: string; tombstone: string }
+export type TrashedSession = { id: string; title: string; created_at: string; started_at: string; deleted_at: string }
+export type TrashedSessionRequest = { session_id: string }
 export type UpdateFolderIconRequest = { path: string; icon_json: string }
 export type UpdateFolderInstructionsRequest = { path: string; instructions: string }
 export type UpdateFolderWorkspaceRequest = { path: string; workspace_id: string }
