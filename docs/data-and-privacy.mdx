@@ -24,7 +24,7 @@ Transcription and Intelligence API keys are stored in your operating system's se
 Librelog only contacts these destinations:
 
 - The **Transcription** and **Intelligence** providers you select. A hosted Transcription provider receives the audio needed to create a transcript. A hosted Intelligence provider receives the text and instructions needed to create a summary or chat response.
-- **Hugging Face**, to download on-device transcription models and Built-in language models you choose. No meeting content is sent.
+- **Hugging Face**, to download on-device transcription models, Built-in language models and the [Search by meaning](/meetings#search-by-meaning) model you choose. No meeting content is sent.
 - **GitHub Releases** for `Arturgrr/librelog`, to check for app updates. No meeting content is sent.
 
 These features also send data, but only after you configure them:
@@ -50,6 +50,7 @@ See [Use Librelog offline](/offline) for the full setup.
 To keep a delicate conversation out of agents' reach, open the meeting's **•••** menu and choose **Mark Sensitive**, then confirm. A sensitive meeting:
 
 - is hidden from agents: the CLI, the local MCP server and [webhooks](/reference/webhooks) treat it as missing, and Librelog's [chat](/chat) tools leave it out of their searches;
+- is never indexed for [Search by meaning](/meetings#search-by-meaning), and passages already indexed are removed;
 - keeps no recording: its audio is deleted at once, or as soon as the meeting stops if it is still recording, and later recordings of it are deleted once transcribed, whatever **Audio file retention** says.
 
 Its notes, transcript and summary stay in the app, and you can still open it and search for it yourself. Choose **Unmark Sensitive** to make it visible to agents again; a recording already deleted doesn't come back.

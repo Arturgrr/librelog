@@ -32,6 +32,10 @@ import {
 } from "./note-files";
 import { buildSearchContactsTool } from "./search-contacts";
 import { buildSearchMeetingsTool } from "./search-meetings";
+import {
+  buildSemanticSearchTool,
+  type SemanticSearchToolOutput,
+} from "./semantic-search";
 import { buildApplySessionCorrectionTool } from "./session-correction";
 import type { ContactSearchResult, ToolDependencies } from "./types";
 
@@ -102,6 +106,10 @@ export const buildChatTools = (deps: ToolDependencies) => ({
   search_meetings: withToolLogging(
     "search_meetings",
     buildSearchMeetingsTool(deps),
+  ),
+  semantic_search: withToolLogging(
+    "semantic_search",
+    buildSemanticSearchTool(deps),
   ),
   search_contacts: withToolLogging(
     "search_contacts",
@@ -223,6 +231,10 @@ type LocalTools = {
       }>;
       contextText?: string | null;
     };
+  };
+  semantic_search: {
+    input: { query: string; from?: string; to?: string; limit?: number };
+    output: SemanticSearchToolOutput;
   };
   search_contacts: {
     input: { query: string; limit?: number };

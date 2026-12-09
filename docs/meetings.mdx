@@ -144,3 +144,17 @@ Create or open an empty note, click the **•••** menu, then choose **Upload
 See [Import audio or a transcript](/import-recordings) for supported formats and the complete flow.
 
 For automatic start, meeting detection, and stop controls, see [Automate meeting capture](/automatic-capture).
+
+## Search by meaning
+
+Search by meaning finds meetings by what was discussed, even when your notes, summaries and transcripts use other words or another language, for example “when did we talk about raising prices” finds a meeting where someone said “the plan needs a higher fee”.
+
+Turn on **Search by meaning** in **Settings → Assistant**. Librelog downloads a small multilingual model (about 135 MB) once, then indexes your meetings in the background on your computer; the setting shows the download and how many meetings are indexed. Nothing is sent anywhere, and meetings you change are indexed again shortly after.
+
+Then use it from:
+
+- the search bar (**⌘K** on macOS, **Ctrl+K** on Windows and Linux): type at least three characters and the **By meaning** group lists the closest meetings with their best passage. Choosing a transcript passage opens the meeting's transcript at that moment.
+- [Chat](/chat), which searches by meaning when your question is about a topic rather than exact words.
+- the [CLI](/reference/cli) with `librelog meetings search QUERY --meaning`, and the local [MCP server](/reference/mcp)'s `semantic_search` tool. They use the model and index the app keeps, so the app must have downloaded the model and indexed your meetings first.
+
+[Sensitive meetings](/data-and-privacy#keep-a-meeting-away-from-agents) are never indexed, and marking a meeting sensitive or deleting it removes it from the index. Turning the setting off stops indexing and hides the results; **Delete model and index** removes the model and every stored passage.

@@ -1,4 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useQuery } from "@tanstack/react-query";
 import { Command as CommandPrimitive } from "cmdk";
 import {
   createContext,
@@ -8,10 +9,13 @@ import {
   useState,
 } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
+import { useDebounceValue } from "usehooks-ts";
 
+import type { SemanticSearchResult } from "@anlg/plugin-semantic-search";
 import {
   FileText,
   Gear,
+  Sparkle,
   MagnifyingGlass,
   X,
   type Icon,
@@ -23,12 +27,16 @@ import {
 } from "@anlg/ui/components/ui/dialog";
 import { cn } from "@anlg/utils";
 
+import { searchByMeaning, useSemanticSearchReady } from "~/search/semantic";
+import { jumpTranscriptTo } from "~/session/chapters/jump";
+import { formatTimestamp } from "~/session/chapters/rules";
 import { useSessionSummaries } from "~/session/queries";
 import { useMainContentCenterOffset } from "~/shared/main/content-offset";
 import { useSettingsNavGroups } from "~/sidebar/settings-nav-groups";
 import { type TabInput, useTabs } from "~/store/zustand/tabs";
 
 const MAX_RECENT_DISPLAY = 5;
+const MIN_MEANING_QUERY = 3;
 
 interface OpenNoteDialogProps {
   open: boolean;
@@ -219,10 +227,36 @@ export function OpenNoteDialog({
     );
   }, [otherNotes, query]);
 
+  const semanticReady = useSemanticSearchReady();
+  const [meaningQuery] = useDebounceValue(query.trim(), 300);
+  const meaning = useQuery({
+    queryKey: ["semantic-search", "query", meaningQuery],
+    queryFn: () => searchByMeaning({ query: meaningQuery, limit: 8 }),
+    enabled: open && semanticReady && meaningQuery.length >= MIN_MEANING_QUERY,
+    staleTime: 30_000,
+  });
+  const meaningResults = useMemo(() => {
+    if (!semanticReady || query.trim().length < MIN_MEANING_QUERY) return [];
+    const byTitle = new Set([
+      ...filteredRecentSessions.map((note) => note.id),
+      ...filteredOtherNotes.map((note) => note.id),
+    ]);
+    return (meaning.data?.meetings ?? []).filter(
+      (meeting) => !byTitle.has(meeting.id),
+    );
+  }, [
+    semanticReady,
+    query,
+    meaning.data,
+    filteredRecentSessions,
+    filteredOtherNotes,
+  ]);
+
   const hasAnyResults =
     filteredPages.length > 0 ||
     filteredRecentSessions.length > 0 ||
-    filteredOtherNotes.length > 0;
+    filteredOtherNotes.length > 0 ||
+    meaningResults.length > 0;
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
@@ -244,6 +278,38 @@ export function OpenNoteDialog({
       openCurrent({ type: "sessions", id: note.id });
     },
     [handleOpenChange, openCurrent, query],
+  );
+
+  const handleSelectMeaning = useCallback(
+    (meeting: SemanticSearchResult) => {
+      handleOpenChange(false);
+      const passage = meeting.passages[0];
+      const startMs =
+        passage?.source === "transcript" ? (passage.start_ms ?? null) : null;
+      if (startMs === null) {
+        openCurrent({ type: "sessions", id: meeting.id });
+        return;
+      }
+      openCurrent({
+        type: "sessions",
+        id: meeting.id,
+        state: { view: { type: "transcript" }, autoStart: null },
+      });
+      // An already open meeting keeps its view, so show the transcript too.
+      const { tabs, updateSessionTabState } = useTabs.getState();
+      const tab = tabs.find(
+        (candidate) =>
+          candidate.type === "sessions" && candidate.id === meeting.id,
+      );
+      if (tab?.type === "sessions" && tab.state.view?.type !== "transcript") {
+        updateSessionTabState(tab, {
+          ...tab.state,
+          view: { type: "transcript" },
+        });
+      }
+      jumpTranscriptTo(meeting.id, startMs);
+    },
+    [handleOpenChange, openCurrent],
   );
 
   const handleSelectPage = useCallback(
@@ -445,6 +511,53 @@ export function OpenNoteDialog({
                           <span className="truncate">{note.title}</span>
                         </CommandPrimitive.Item>
                       ))}
+                    </CommandPrimitive.Group>
+                  )}
+
+                  {meaningResults.length > 0 && (
+                    <CommandPrimitive.Group
+                      heading={
+                        <div className="flex flex-col gap-3">
+                          <div className="bg-border-muted mx-2 h-px" />
+                          <div className="text-faint text-small font-ui-medium px-3 py-1.5">
+                            <Trans>By meaning</Trans>
+                          </div>
+                        </div>
+                      }
+                    >
+                      {meaningResults.map((meeting) => {
+                        const passage = meeting.passages[0];
+                        return (
+                          <CommandPrimitive.Item
+                            key={`meaning-${meeting.id}`}
+                            value={`meaning-${meeting.id}`}
+                            onSelect={() => handleSelectMeaning(meeting)}
+                            className={cn([
+                              "flex cursor-pointer flex-col items-start gap-0.5 rounded-sm py-1 pr-1.5 pl-3",
+                              "text-foreground text-sm",
+                              "data-[selected=true]:bg-hover",
+                            ])}
+                          >
+                            <div className="flex w-full min-w-0 items-center gap-2">
+                              <Sparkle className="text-icon-muted h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">
+                                {meeting.title || t`Untitled`}
+                              </span>
+                              {passage?.source === "transcript" &&
+                              passage.start_ms != null ? (
+                                <span className="text-faint text-small font-ui-medium ml-auto shrink-0">
+                                  {formatTimestamp(passage.start_ms)}
+                                </span>
+                              ) : null}
+                            </div>
+                            {passage ? (
+                              <span className="text-muted-foreground line-clamp-1 w-full pl-5.5 text-xs">
+                                {passage.excerpt}
+                              </span>
+                            ) : null}
+                          </CommandPrimitive.Item>
+                        );
+                      })}
                     </CommandPrimitive.Group>
                   )}
                 </>
