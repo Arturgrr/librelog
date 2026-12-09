@@ -5,7 +5,6 @@ import { commands as store2Commands } from "@anlg/plugin-store2";
 import { flushDatabaseWritesWithin } from "~/db/write-queue";
 import { flushAllCanonicalSessionEditors } from "~/session/editor-activity";
 import { flushNoteWindowsWithin } from "~/shared/note-window-flush";
-import { confirmAllPendingDeletions } from "~/store/zustand/undo-delete";
 import { commands } from "~/types/tauri.gen";
 
 const APP_EXIT_REQUESTED_EVENT = "app-exit-requested";
@@ -26,7 +25,6 @@ export async function initializeAppExitFlush(): Promise<void> {
   );
 }
 
-const PENDING_DELETION_EXIT_TIMEOUT_MS = 3000;
 const APPLICATION_STATE_FLUSH_TIMEOUT_MS = 5000;
 // A confirmed quit (Quit Completely, a second ⌘Q, ⌘⇧Q) only saves local edits,
 // so quitting stays prompt.
@@ -72,15 +70,6 @@ async function flushAndExit(quick: boolean): Promise<void> {
       await flushDatabaseWritesWithin(QUICK_EXIT_FLUSH_TIMEOUT_MS);
       return;
     }
-    // Confirm pending undo-deletions first: quitting inside the undo window
-    // must not leave a note soft-deleted with its shared link still live.
-    // Bounded so a slow revoke cannot hang exit.
-    await Promise.race([
-      confirmAllPendingDeletions(),
-      new Promise((resolve) =>
-        setTimeout(resolve, PENDING_DELETION_EXIT_TIMEOUT_MS),
-      ),
-    ]);
     await flushApplicationStateWithin(APPLICATION_STATE_FLUSH_TIMEOUT_MS);
   } catch (error) {
     console.error("Failed to flush application data before exit", error);

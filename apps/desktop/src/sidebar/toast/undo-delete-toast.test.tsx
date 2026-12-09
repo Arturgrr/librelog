@@ -70,7 +70,7 @@ describe("UndoDeleteToast", () => {
     );
 
     expect(mocks.message).toHaveBeenCalledWith(
-      "Design sync deleted",
+      "Design sync moved to Trash",
       expect.objectContaining({
         id: "undo-delete:session-1",
         duration: Infinity,
@@ -139,7 +139,7 @@ describe("UndoDeleteToast", () => {
     });
 
     expect(mocks.message).toHaveBeenLastCalledWith(
-      "1 note deleted",
+      "1 note moved to Trash",
       expect.objectContaining({ id: "undo-delete:batch-1" }),
     );
 
@@ -156,7 +156,7 @@ describe("UndoDeleteToast", () => {
     });
 
     expect(mocks.message).toHaveBeenLastCalledWith(
-      "2 notes deleted",
+      "2 notes moved to Trash",
       expect.objectContaining({ id: "undo-delete:batch-1" }),
     );
 

@@ -313,10 +313,12 @@ describe("TimelineView", () => {
 
       expect(mocks.deleteSession).not.toHaveBeenCalled();
       expect(
-        screen.getByRole("heading", { name: "Delete 2 selected notes?" }),
+        screen.getByRole("heading", {
+          name: "Move 2 selected notes to Trash?",
+        }),
       ).toBeTruthy();
 
-      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
 
       expect(mocks.deleteSession).toHaveBeenCalledWith("selected-note", {
         batchId: expect.any(String),

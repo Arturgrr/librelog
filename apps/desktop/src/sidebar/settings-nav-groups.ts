@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   Sparkle,
   Sun,
+  Trash,
   Users,
   VideoCamera,
   Waveform,
@@ -112,6 +113,7 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
         },
         { id: "note-types", label: t`Note types`, icon: ListBullets },
         { id: "recovery", label: t`Recovery`, icon: Wrench },
+        { id: "trash", label: t`Trash`, icon: Trash },
       ],
     },
     {

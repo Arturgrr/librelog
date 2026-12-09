@@ -7,7 +7,7 @@ import { getCurrentWebviewWindowLabel } from "@anlg/plugin-windows";
 import { toast } from "@anlg/ui/components/ui/toast";
 
 import { trackPendingSoftDelete } from "~/session/pending-soft-deletes";
-import { finalizeSessionDeletion, softDeleteSession } from "~/session/queries";
+import { softDeleteSession } from "~/session/queries";
 import { listenerStore } from "~/store/zustand/listener/instance";
 import { useTabs } from "~/store/zustand/tabs";
 import {
@@ -64,9 +64,8 @@ export function useDeleteSession() {
       },
     ) => {
       const { batchId, title } = options ?? {};
-      // A repeat delete would replace the pending tombstone and its finalize
-      // callback, then no-op in softDeleteSession and clear the undo toast —
-      // leaving the note soft-deleted with no undo and no cleanup.
+      // A repeat delete would replace the pending tombstone, then no-op in
+      // softDeleteSession and clear the undo toast, leaving no undo.
       if (useUndoDelete.getState().pendingDeletions[sessionId]) {
         return;
       }
@@ -100,24 +99,15 @@ export function useDeleteSession() {
         }
       };
 
+      // The note keeps its files in the Trash, so the toast only offers Undo.
       if (isMainWindow) {
-        // Finalize gates on the commit so a failed or no-op delete never
-        // removes the session folder. It returns its promise so app exit can
-        // await it.
-        const finalize = () =>
-          commit
-            .then(async (deletedData) => {
-              if (!deletedData) return;
-              await finalizeSessionDeletion(sessionId);
-            })
-            .catch(() => undefined);
         addDeletion(
           {
             session: { id: sessionId, title: title ?? "" },
             tombstone,
             deletedAt: Date.now(),
           },
-          finalize,
+          undefined,
           batchId,
         );
       }
@@ -149,11 +139,6 @@ export function useDeleteSession() {
                 .openCurrent({ type: "sessions", id: sessionId });
             }
             toast.error(t`Could not delete this note. Please try again.`);
-          } else {
-            // The delete committed but main never learned about it, so its
-            // finalize-time cleanup will not run. Finalize here, at the cost
-            // of the undo window.
-            void finalizeSessionDeletion(sessionId);
           }
         } finally {
           if (didDelete) {
@@ -184,9 +169,7 @@ export function useRemoteSessionDeletionUndoListener(active: boolean) {
       }
 
       invalidateResource("sessions", payload.sessionId);
-      addDeletion(payload.data, async () => {
-        await finalizeSessionDeletion(payload.sessionId);
-      });
+      addDeletion(payload.data);
       void closeSessionNoteWindows(payload.sessionId);
     }).then((fn) => {
       unlisten = fn;

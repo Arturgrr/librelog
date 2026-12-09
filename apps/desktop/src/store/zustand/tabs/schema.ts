@@ -55,6 +55,7 @@ export type SettingsTab =
   | "assistant"
   | "release-notes"
   | "recovery"
+  | "trash"
   | "todo";
 
 const normalizeSettingsTab = (tab: string | null | undefined): SettingsTab => {
@@ -79,6 +80,7 @@ const normalizeSettingsTab = (tab: string | null | undefined): SettingsTab => {
     case "assistant":
     case "release-notes":
     case "recovery":
+    case "trash":
     case "todo":
       return tab;
     case "audio":

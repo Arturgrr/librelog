@@ -36,6 +36,7 @@ export const SETTINGS_LINK_PAGES: Record<string, TabInput> = {
   automations: { type: "automations" },
   "note-types": settings("note-types"),
   recovery: settings("recovery"),
+  trash: settings("trash"),
   privacy: settings("privacy"),
   permissions: settings("permissions"),
   developers: settings("developers"),

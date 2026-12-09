@@ -129,21 +129,15 @@ export async function restoreDeletedSession(
   throw new Error(`Session ${data.session.id} was never soft-deleted`);
 }
 
-export async function finalizeSessionDeletion(
-  sessionId: string,
-): Promise<void> {
-  try {
-    const result = await fsSyncCommands.deleteSessionFolder(sessionId);
-    if (result.status !== "error") return;
-    console.error("[delete-session] failed to delete session folder", {
-      sessionId,
-      error: result.error,
-    });
-  } catch (error) {
-    console.error("[delete-session] failed to delete session folder", {
-      sessionId,
-      error,
-    });
+/** Removes the session's folder: its recording and other files. */
+export async function deleteSessionFiles(sessionId: string): Promise<void> {
+  const result = await fsSyncCommands.deleteSessionFolder(sessionId);
+  // A session whose id is not a UUID never had a folder.
+  if (
+    result.status === "error" &&
+    !String(result.error).includes("session_id_invalid")
+  ) {
+    throw new Error(result.error);
   }
 }
 

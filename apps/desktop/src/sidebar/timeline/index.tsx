@@ -369,11 +369,11 @@ export const TimelineView = memo(function TimelineView({
         }}
         title={
           pendingDeleteCount === 1
-            ? t`Delete 1 selected note?`
-            : t`Delete ${pendingDeleteCount} selected notes?`
+            ? t`Move 1 selected note to Trash?`
+            : t`Move ${pendingDeleteCount} selected notes to Trash?`
         }
-        description={t`You can undo this action for a short time.`}
-        confirmLabel={t`Delete`}
+        description={t`You can restore them from Trash in Settings for 30 days.`}
+        confirmLabel={t`Move to Trash`}
         onConfirm={handleConfirmDeleteSelected}
       />
       <div

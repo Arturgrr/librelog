@@ -18,7 +18,6 @@ const mocks = vi.hoisted(() => {
     clearDeletion: vi.fn(),
     pendingDeletions: {} as Record<string, { data: DeletedSessionData }>,
     emitTo: vi.fn(() => Promise.resolve()),
-    finalizeSessionDeletion: vi.fn(),
     getAllWebviewWindows: vi.fn<
       () => Promise<Array<{ label: string; close: () => Promise<void> }>>
     >(() => Promise.resolve([])),
@@ -55,7 +54,6 @@ vi.mock("@anlg/ui/components/ui/toast", () => ({
 }));
 
 vi.mock("~/session/queries", () => ({
-  finalizeSessionDeletion: mocks.finalizeSessionDeletion,
   softDeleteSession: mocks.softDeleteSession,
 }));
 
@@ -139,7 +137,7 @@ describe("useDeleteSession", () => {
         tombstone: expect.any(String),
         deletedAt: expect.any(Number),
       },
-      expect.any(Function),
+      undefined,
       undefined,
     );
     expect(mocks.softDeleteSession).toHaveBeenCalledWith(
@@ -169,7 +167,6 @@ describe("useDeleteSession", () => {
       expect(mocks.toastError).toHaveBeenCalledOnce();
     });
     expect(mocks.clearDeletion).toHaveBeenCalledWith("session-1");
-    expect(mocks.finalizeSessionDeletion).not.toHaveBeenCalled();
     consoleError.mockRestore();
   });
 
@@ -186,29 +183,6 @@ describe("useDeleteSession", () => {
       expect(mocks.clearDeletion).toHaveBeenCalledWith("session-1");
     });
     expect(mocks.toastError).not.toHaveBeenCalled();
-  });
-
-  it("never finalizes a deletion whose write failed", async () => {
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => undefined);
-    mocks.softDeleteSession.mockRejectedValue(new Error("db locked"));
-    const { result } = renderHook(() => useDeleteSession());
-
-    act(() => {
-      result.current("session-1");
-    });
-
-    const finalize = mocks.addDeletion.mock.calls[0]?.[1] as () => void;
-    act(() => {
-      finalize();
-    });
-
-    await waitFor(() => {
-      expect(mocks.toastError).toHaveBeenCalledOnce();
-    });
-    expect(mocks.finalizeSessionDeletion).not.toHaveBeenCalled();
-    consoleError.mockRestore();
   });
 
   it("stops listening before deleting the active session", async () => {
@@ -347,10 +321,7 @@ describe("useDeleteSession", () => {
       });
     });
 
-    expect(mocks.addDeletion).toHaveBeenCalledWith(
-      mocks.deletedSessionData,
-      expect.any(Function),
-    );
+    expect(mocks.addDeletion).toHaveBeenCalledWith(mocks.deletedSessionData);
     expect(mocks.invalidateResource).toHaveBeenCalledWith(
       "sessions",
       "session-1",

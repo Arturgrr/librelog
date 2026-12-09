@@ -7,7 +7,7 @@ export {
   useSessionDocumentVersions,
 } from "./queries/conflicts";
 export {
-  finalizeSessionDeletion,
+  deleteSessionFiles,
   isSessionDeleted,
   isSessionEmpty,
   restoreDeletedSession,
