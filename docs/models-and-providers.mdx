@@ -59,8 +59,25 @@ If a selected local model or server is unavailable, Librelog reports a connectio
 | NB-Whisper Medium | about 514 MB | Norwegian | Segment | Apache 2.0 |
 | ivrit.ai Whisper large-v3-turbo | about 845 MB | Hebrew | Segment | Apache 2.0 |
 | Nemotron 3.5 ASR | about 716 MB | 27, with language detection | Word | OpenMDW 1.1 |
+| Whisper small | about 257 MB | About 100, with language detection | Segment | Apache 2.0 |
+| Whisper small (English) | about 257 MB | English | Segment | Apache 2.0 |
+| Whisper base | about 81 MB | About 100, with language detection | Segment | Apache 2.0 |
+| Whisper base (English) | about 81 MB | English | Segment | Apache 2.0 |
+| Whisper tiny | about 44 MB | About 100, with language detection | Segment | Apache 2.0 |
+| Whisper tiny (English) | about 44 MB | English | Segment | Apache 2.0 |
+| Distil-Whisper large-v3 PT-BR | about 513 MB | Portuguese | Segment | MIT |
+| KB-Whisper Medium | about 514 MB | Swedish | Segment | Apache 2.0 |
+| Parakeet TDT 0.6B v2 | about 696 MB | English | Word | CC BY 4.0 |
+| Granite Speech 5.0 | about 482 MB | 7, with language detection | None | Apache 2.0 |
+| Moonshine Base | about 74 MB | English | None | MIT |
+| Moonshine Tiny | about 34 MB | English | None | MIT |
+| Canary 1B v2 | about 1.1 GB | 25 European languages | None | CC BY 4.0 |
+| Canary 180M Flash | about 208 MB | English, German, Spanish, French | None | CC BY 4.0 |
+| Voxtral Mini 3B | about 4.7 GB | 8, with language detection | None | Apache 2.0 |
 
-SenseVoice Small and Parakeet Unified English, which transcribe.cpp also runs, are not offered because their licenses restrict how they may be used.
+The small Whisper and Moonshine models suit older or low-memory computers and quick dictation; they are less accurate than the larger models. The English-only Whisper models are a little more accurate in English than the multilingual ones of the same size. Canary transcribes the language you set, or English when it cannot transcribe it. Distil-Whisper PT-BR and KB-Whisper always transcribe Portuguese and Swedish.
+
+SenseVoice Small, Parakeet Unified English and MedASR, which transcribe.cpp also runs, are not offered because their licenses restrict how they may be used, nor are the Moonshine fine-tunes for Japanese, Chinese, Korean, Arabic, Ukrainian and Vietnamese, which come under the Moonshine Community License.
 
 - **Best for your languages** marks the model Librelog recommends for your main and spoken languages, and the list puts the next choices after it. For English and Portuguese, Parakeet TDT 0.6B v3 comes first and Whisper large-v3-turbo second; when two models are about as accurate, the one with word timing comes first. A model that cannot transcribe one of your languages is never recommended.
 - **Compare** puts up to three models side by side for your main spoken language: the one in use first, then the ones that transcribe all your languages, with the recommended one highlighted. It shows each model's measured error rate in that language (the share of words, or of characters for Chinese and Japanese, it gets wrong on a public test set such as FLEURS or LibriSpeech, with the test and its source), whether it transcribes live or after you stop, its languages and its size. Only figures from the same test are compared, and the lowest is in bold; a model with no figure for the language reads **Not measured**. The figures come from Hex's runs of the transcribe.cpp WER harness, transcribe.cpp's published benchmarks and its v0.4.1 catalog.
@@ -68,7 +85,7 @@ SenseVoice Small and Parakeet Unified English, which transcribe.cpp also runs, a
 - **Downloaded only** narrows the list to the on-device models already on this computer, and **Sort models by** orders each provider's models by **Name** or by **Size**, smallest first, instead of the **Recommended** order.
 - **Delete** removes a model's files. It is unavailable for the model in use while a recording, its transcription or a dictation is running, and Librelog refuses to delete a model that a recording or dictation is keeping loaded, so the transcription in progress doesn't break.
 - **Timing** affects speaker labels. Word timing places each word where it was spoken. With segment timing or none, word positions are estimated, so speaker separation after a meeting is less precise.
-- **Dictionary** terms reach the Whisper models and Qwen3-ASR, including a Whisper or Qwen3-ASR file you pick, as context, most important first and as many as the model reads; **Settings → Dictionary** says how many that is and sets their [strength](/dictation#dictionary). If the model only repeats the list back, on silence or before what you said, the repeat is removed. Parakeet, Cohere Transcribe, GigaAM and Nemotron take no context, so they transcribe without your Dictionary.
+- **Dictionary** terms reach the Whisper models and Qwen3-ASR, including a Whisper or Qwen3-ASR file you pick, as context, most important first and as many as the model reads; **Settings → Dictionary** says how many that is and sets their [strength](/dictation#dictionary). If the model only repeats the list back, on silence or before what you said, the repeat is removed. Parakeet, Cohere Transcribe, GigaAM, Nemotron, Canary, Granite Speech, Moonshine and Voxtral take no context, so they transcribe without your Dictionary.
 - Local models work after recording. During a meeting, Librelog transcribes the recording a minute at a time; when you stop, it transcribes the whole recording again if the recording is kept. They do not show live captions, and dictation shows no live preview while you speak.
 
 #### Keep the model loaded

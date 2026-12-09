@@ -25,7 +25,7 @@ The selected Transcription provider and model must support those languages. If a
 
 ## Detect the spoken language
 
-With a model that recognizes the language from the audio, **Detect the spoken language** appears under **Additional spoken languages**. Turn it on to send no language to the model, so you can speak, dictate or switch to any language it knows. It is off by default. These models detect the language: the local Whisper large-v3-turbo, Parakeet TDT 0.6B v3, Parakeet Ultra, Qwen3-ASR 0.6B and Nemotron 3.5 ASR models, Soniqo's Parakeet batch and Qwen3 models, and the OpenAI, Groq, ElevenLabs and Gladia providers. With any other model the switch has no effect, and Settings says so; your main and spoken languages are used as before. A dictation preset always uses its own language.
+With a model that recognizes the language from the audio, **Detect the spoken language** appears under **Additional spoken languages**. Turn it on to send no language to the model, so you can speak, dictate or switch to any language it knows. It is off by default. These models detect the language: the local Whisper large-v3-turbo, Whisper small, base and tiny (not their English versions), Parakeet TDT 0.6B v3, Parakeet Ultra, Qwen3-ASR 0.6B, Nemotron 3.5 ASR, Granite Speech 5.0 and Voxtral Mini 3B models, Soniqo's Parakeet batch and Qwen3 models, and the OpenAI, Groq, ElevenLabs and Gladia providers. With any other model the switch has no effect, and Settings says so; your main and spoken languages are used as before. A dictation preset always uses its own language.
 
 Your main and spoken languages still choose the spoken commands, such as "new line", and the **Rewrite by voice** phrases. Dictation styles use only the rules that hold in every language, since the spoken language isn't known in advance.
 
@@ -39,7 +39,7 @@ Your selected Transcription model can support a subset or a different set:
 
 - **Soniqo** transcribes Bulgarian, Czech, Danish, German, Greek, English, Spanish, Estonian, Finnish, French, Croatian, Hungarian, Italian, Lithuanian, Latvian, Maltese, Dutch, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Swedish, and Ukrainian.
 - **Apple Speech** live transcription uses one supported language at a time: German, English, Spanish, French, Italian, Japanese, Korean, Portuguese, Cantonese, or Chinese. Add that language in macOS System Settings before selecting Apple Speech.
-- **Local models** each list their own languages in Settings, which marks the one that suits your languages best. Whisper large-v3-turbo covers about 100 languages; others cover a region or a single language. See [Local models](/models-and-providers#local-models).
+- **Local models** each list their own languages in Settings, which marks the one that suits your languages best. Whisper large-v3-turbo and the multilingual Whisper small, base and tiny cover about 100 languages; others cover a region or a single language, such as Distil-Whisper PT-BR for Portuguese and KB-Whisper for Swedish. See [Local models](/models-and-providers#local-models).
 - **BYO-model** uses the language list of the `.bin` or `.gguf` model you select.
 - A bring-your-own-key provider uses that provider's language list. See [How can I use on-device models?](/help#use-on-device-models).
 

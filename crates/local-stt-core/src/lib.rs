@@ -16,6 +16,21 @@ pub static SUPPORTED_MODELS: &[LocalModel] = &[
     LocalModel::Gguf(GgufModel::NbWhisperMedium),
     LocalModel::Gguf(GgufModel::IvritWhisperLargeV3Turbo),
     LocalModel::Gguf(GgufModel::Nemotron35Asr),
+    LocalModel::Gguf(GgufModel::WhisperSmall),
+    LocalModel::Gguf(GgufModel::WhisperSmallEn),
+    LocalModel::Gguf(GgufModel::WhisperBase),
+    LocalModel::Gguf(GgufModel::WhisperBaseEn),
+    LocalModel::Gguf(GgufModel::WhisperTiny),
+    LocalModel::Gguf(GgufModel::WhisperTinyEn),
+    LocalModel::Gguf(GgufModel::DistilWhisperPtBr),
+    LocalModel::Gguf(GgufModel::KbWhisperMedium),
+    LocalModel::Gguf(GgufModel::ParakeetTdtV2),
+    LocalModel::Gguf(GgufModel::GraniteSpeech5),
+    LocalModel::Gguf(GgufModel::MoonshineBase),
+    LocalModel::Gguf(GgufModel::MoonshineTiny),
+    LocalModel::Gguf(GgufModel::Canary1bV2),
+    LocalModel::Gguf(GgufModel::Canary180mFlash),
+    LocalModel::Gguf(GgufModel::VoxtralMini3B),
 ];
 
 #[derive(serde::Serialize, serde::Deserialize)]

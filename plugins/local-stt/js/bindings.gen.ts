@@ -257,7 +257,7 @@ fileName: string; sizeBytes: number; format: CustomSttModelFormat;
  * blob's SHA-256: its pinned hash is checked before it is used.
  */
 model: GgufModel | null }
-export type GgufModel = "gguf-whisper-large-v3-turbo" | "gguf-parakeet-tdt-0.6b-v3" | "gguf-parakeet-ultra" | "gguf-qwen3-asr-0.6b" | "gguf-cohere-transcribe" | "gguf-gigaam-v3" | "gguf-nb-whisper-medium" | "gguf-ivrit-whisper-large-v3-turbo" | "gguf-nemotron-3.5-asr"
+export type GgufModel = "gguf-whisper-large-v3-turbo" | "gguf-parakeet-tdt-0.6b-v3" | "gguf-parakeet-ultra" | "gguf-qwen3-asr-0.6b" | "gguf-cohere-transcribe" | "gguf-gigaam-v3" | "gguf-nb-whisper-medium" | "gguf-ivrit-whisper-large-v3-turbo" | "gguf-nemotron-3.5-asr" | "gguf-whisper-small" | "gguf-whisper-small.en" | "gguf-whisper-base" | "gguf-whisper-base.en" | "gguf-whisper-tiny" | "gguf-whisper-tiny.en" | "gguf-distil-whisper-large-v3-ptbr" | "gguf-kb-whisper-medium" | "gguf-parakeet-tdt-0.6b-v2" | "gguf-granite-speech-5.0" | "gguf-moonshine-base" | "gguf-moonshine-tiny" | "gguf-canary-1b-v2" | "gguf-canary-180m-flash" | "gguf-voxtral-mini-3b"
 export type LocalModel = SoniqoModel | AppleSpeechModel | WhisperModel | GgufModel
 export type ServerInfo = { url: string | null; status: ServerStatus; model: LocalModel | null; custom_model_path: string | null }
 export type ServerStatus = "unreachable" | "loading" | "ready"
