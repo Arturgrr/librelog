@@ -139,7 +139,7 @@ pub async fn restore_transcript_version(pool: &SqlitePool, version_id: &str) -> 
         .await
         .map_err(|error| error.to_string())?;
     for transcript in transcripts {
-        insert_restored_transcript(
+        let inserted = insert_restored_transcript(
             &mut transaction,
             &RestoredTranscriptInsert {
                 session_id: version.session_id.clone(),
@@ -156,6 +156,11 @@ pub async fn restore_transcript_version(pool: &SqlitePool, version_id: &str) -> 
         )
         .await
         .map_err(|error| error.to_string())?;
+        // A deleted note takes no transcript; dropping the transaction keeps
+        // the version and the note as they were.
+        if !inserted {
+            return Err("the note was deleted".to_string());
+        }
     }
     transaction
         .commit()
@@ -269,5 +274,20 @@ mod tests {
             .unwrap();
         assert!(current_words(&db).await.is_empty());
         assert_eq!(versions(&db).await.len(), 2);
+
+        // Restoring into a trashed note fails without losing the version.
+        sqlx::query(
+            "UPDATE sessions SET deleted_at = '2026-12-15T00:00:00Z' WHERE id = 'session-1'",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let before = versions(&db).await;
+        assert!(
+            restore_transcript_version(db.pool(), &before[0].0)
+                .await
+                .is_err()
+        );
+        assert_eq!(versions(&db).await, before);
     }
 }
