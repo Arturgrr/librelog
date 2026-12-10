@@ -50,6 +50,7 @@ vi.mock("./meeting-settings", () => ({
   },
 }));
 vi.mock("./meeting-auto-stop", () => ({ MeetingAutoStopSettings: () => null }));
+vi.mock("./meeting-audio", () => ({ MeetingAudioSettings: () => null }));
 vi.mock("./meeting-shortcut", () => ({ MeetingShortcutSetting: () => null }));
 vi.mock("./microphone-priority", () => ({
   MicrophonePrioritySetting: () => null,
