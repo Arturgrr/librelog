@@ -75,6 +75,20 @@ Click the microphone button next to **Stop** in the note header to leave your mi
 
 On macOS, with Accessibility permission, Librelog also leaves your microphone out while you are muted in a supported call app, and brings it back when you unmute there. A mute you set in Librelog is kept even when you unmute in the call app. If the call app muted you, clicking the button keeps your microphone out after you unmute there. The button is in the main window only, not in note windows or the floating bar.
 
+### Pause the recording
+
+Click the pause button next to the microphone button in the note header, or choose **Pause Meeting** in the menu bar or notification area icon's menu, to stop recording for a while without ending the meeting. Librelog stops listening to your microphone and your computer's audio until you click the button again or choose **Resume Meeting**, and carries on in the same note.
+
+The paused time is skipped, not marked: the audio jumps from the moment you paused to the moment you resumed, and the transcript's times follow the audio. A pause counts toward neither **Stop after silence** nor **Stop after**, nor the [12-hour limit](/automatic-capture#12-hour-limit), and the elapsed time next to the menu bar icon stands still. The pause button is in the main window only, not in note windows or the floating bar, and there is no shortcut for it.
+
+### Pause music while you record
+
+Turn on **Pause media while recording** in **Settings → Meetings** to pause music and other players when a meeting starts recording. They resume when you stop, not while the meeting is paused, and only the players Librelog paused resume. It is off by default. On macOS, browser tabs are left playing, since the call itself may run in the browser; on Windows and Linux, a browser tab that reports what it plays is paused like any other player. Which players it reaches, and the access macOS asks for, are otherwise the same as for [dictation's **Pause media**](/dictation#while-dictating). Librelog from the App Store cannot pause other apps, so the setting isn't shown there.
+
+### Dictate during a meeting
+
+A dictation you make while a meeting records is heard by the meeting's microphone too, so it ends up in the meeting transcript. Turn on **Leave dictation out of the meeting** in **Settings → Meetings** to leave your microphone out of the meeting while you dictate, as if you muted it for that time. The call audio keeps recording. It is off by default.
+
 ### Live chapters
 
 Live chapters split a long meeting into topics while you record. Each chapter has a short name, a one-line summary, and the time it starts. They appear at the top of **Transcript** as soon as the first one is found; click one to jump to that point in the transcript, or, after the meeting, to play the recording from there.
@@ -118,6 +132,8 @@ Click **Stop listening**. Librelog saves the recording according to your retenti
 To write summaries only when you ask, turn off **Settings → Meetings → Summarize automatically**. Librelog then stops summarizing finished meetings, imported recordings, and re-transcribed notes on its own, and says so when the transcript is ready, with a **Generate summary** button. You can also open the note's **Summary** tab and choose **Generate summary** at any time. Automations with a **Regenerate summary** step still run.
 
 You can resume a finished meeting from the same top-right control if the conversation continues.
+
+Play the recording from the player under the note. Its speed menu goes from 0.5x to 3x.
 
 The summary's action items also appear in [Tasks](/tasks), with the ones from all your meetings. When a meeting continues an earlier one, choose **Continue from a previous meeting…** in the **•••** menu so its summary picks up the earlier meeting's open items. See [Follow-up meetings](/tasks#follow-up-meetings).
 
