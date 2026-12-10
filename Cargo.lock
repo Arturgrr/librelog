@@ -13431,6 +13431,7 @@ name = "tauri-plugin-semantic-search"
 version = "0.1.0"
 dependencies = [
  "agent-access",
+ "db-app",
  "db-core",
  "model-downloader",
  "serde",

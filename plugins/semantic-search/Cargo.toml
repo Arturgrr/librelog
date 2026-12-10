@@ -12,6 +12,7 @@ description = ""
 tauri-plugin = { workspace = true, features = ["build"] }
 
 [dev-dependencies]
+anlg-db-app = { workspace = true }
 specta-typescript = { workspace = true }
 
 [dependencies]

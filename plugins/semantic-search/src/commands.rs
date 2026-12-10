@@ -79,6 +79,7 @@ pub(crate) async fn delete_model<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<(), String> {
     let state = state(&app);
+    let _indexing = state.index_lock.lock().await;
     state.embedder.unload_if_idle(std::time::Duration::ZERO);
     for part in ModelPart::all() {
         state

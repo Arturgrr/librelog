@@ -107,6 +107,9 @@ pub(crate) struct State {
     embedder: SharedEmbedder,
     wake: Arc<tokio::sync::Notify>,
     indexing: Arc<AtomicBool>,
+    /// Held while vectors are stored and while the model and index are
+    /// deleted, so a meeting embedded meanwhile adds none after the delete.
+    index_lock: tokio::sync::Mutex<()>,
 }
 
 /// Loaded on first use and dropped after a while unused, since it holds
@@ -236,6 +239,7 @@ pub fn init<R: tauri::Runtime>(
                 downloader,
                 wake,
                 indexing: Arc::default(),
+                index_lock: tokio::sync::Mutex::new(()),
             });
             worker::spawn(app.clone());
             Ok(())

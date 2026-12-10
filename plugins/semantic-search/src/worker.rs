@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -121,14 +122,33 @@ async fn index_pass<R: tauri::Runtime>(
             );
         }
         job.fill(vectors).map_err(|error| error.to_string())?;
-        anlg_agent_access::commit_semantic_index(pool, MODEL.id, job)
-            .await
-            .map_err(|error| error.to_string())?;
+        if !commit_unless_deleted(pool, &state.models_base, &state.index_lock, job).await? {
+            break;
+        }
         emit_progress(app, pool, true).await;
     }
     state.indexing.store(false, Ordering::Relaxed);
     emit_progress(app, pool, false).await;
     Ok(())
+}
+
+/// Stores a meeting's vectors, unless the model was deleted while they were
+/// computed: `delete_model` holds `index_lock` while it removes the model and
+/// clears the index. False when the model is gone.
+async fn commit_unless_deleted(
+    pool: &SqlitePool,
+    models_base: &Path,
+    index_lock: &tokio::sync::Mutex<()>,
+    job: anlg_agent_access::SemanticIndexJob,
+) -> Result<bool, String> {
+    let _indexing = index_lock.lock().await;
+    if !MODEL.is_downloaded(models_base) {
+        return Ok(false);
+    }
+    anlg_agent_access::commit_semantic_index(pool, MODEL.id, job)
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(true)
 }
 
 async fn emit_progress<R: tauri::Runtime>(
@@ -138,5 +158,41 @@ async fn emit_progress<R: tauri::Runtime>(
 ) {
     if let Ok(index) = anlg_agent_access::semantic_index_status(pool, MODEL.id).await {
         let _ = SemanticIndexProgress { indexing, index }.emit(app);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_meeting_embedded_while_the_model_was_deleted_adds_no_vectors() {
+        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        anlg_db_app::prepare_schema(&db).await.unwrap();
+        let pool = db.pool();
+        sqlx::query("INSERT INTO sessions (id, title) VALUES ('m', 'Budget review')")
+            .execute(pool)
+            .await
+            .unwrap();
+        let mut job = anlg_agent_access::prepare_semantic_index(pool, MODEL.id, "m")
+            .await
+            .unwrap()
+            .unwrap();
+        let pending = job.pending_passages().len();
+        job.fill(vec![vec![1.0; MODEL.dimensions]; pending])
+            .unwrap();
+        let deleted_models = std::env::temp_dir().join("librelog-no-semantic-model");
+
+        let stored =
+            commit_unless_deleted(pool, &deleted_models, &tokio::sync::Mutex::new(()), job)
+                .await
+                .unwrap();
+
+        assert!(!stored);
+        let indexed: i64 = sqlx::query_scalar("SELECT count(*) FROM semantic_index_state")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        assert_eq!(indexed, 0);
     }
 }
