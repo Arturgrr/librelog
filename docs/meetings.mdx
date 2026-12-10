@@ -67,7 +67,7 @@ If Librelog hears your microphone for a while but none of your computer's audio,
 
 ### When the microphone goes silent
 
-A microphone that stops working is reopened on its own. That includes one that keeps running but delivers only digital silence, as a microphone can after a call app lets go of it: after two seconds of nothing but silence from the moment it opened, Librelog reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. If it stays silent, it is tried again after 4, 8, 16 and 32 seconds, then once a minute, so a headset muted at its own switch isn't reopened over and over. A microphone that has picked up any sound is never taken for silent, however quiet the room.
+A microphone that stops working is reopened on its own. That includes one that keeps running but delivers only digital silence, as a microphone can after a call app lets go of it: after two seconds of nothing but silence from the moment it opened, Librelog reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. On Windows, each reopening switches between Windows' two ways in, the usual one and the shared audio engine directly, and stays with the one that hears. If it stays silent, it is tried again after 4, 8, 16 and 32 seconds, then once a minute, so a headset muted at its own switch isn't reopened over and over. A microphone that has picked up any sound is never taken for silent, however quiet the room.
 
 ### Mute your microphone
 

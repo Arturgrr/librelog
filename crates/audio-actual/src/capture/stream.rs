@@ -72,33 +72,56 @@ pub(crate) fn setup_mic_stream(
 ) -> Result<ChunkStream, Error> {
     let mic = MicInput::new(mic_device).map_err(|_| Error::MicOpenFailed)?;
     if crate::mic::take_renegotiation() {
-        mic.renegotiate_sample_rate();
+        mic.recover_from_silence();
     }
     // A microphone opened on its own (a dictation) keeps recording through
     // digital silence, which may be all there is to hear; the next one opened
     // renegotiates the device instead.
     let mut silence = DigitalSilence::new(sample_rate, digital_silence_window(0));
     let mut reported = false;
-    mic.stream_within(MIC_STARTUP_WAIT)?
+    mic_chunks(&mic, MIC_STARTUP_WAIT, sample_rate, chunk_size).map(|stream| {
+        Box::pin(stream.inspect(move |chunk| {
+            let Ok(samples) = chunk else {
+                return;
+            };
+            if reported {
+                return;
+            }
+            if silence.observe(samples) {
+                reported = true;
+                tracing::warn!("mic_digital_silence");
+                crate::mic::silent_stream();
+            } else if silence.heard() {
+                reported = true;
+                crate::mic::heard_stream();
+            }
+        })) as ChunkStream
+    })
+}
+
+/// The microphone's chunks: through cpal, or on Windows through WASAPI
+/// directly while digital silence switched it there.
+fn mic_chunks(
+    mic: &MicInput,
+    wait: std::time::Duration,
+    sample_rate: u32,
+    chunk_size: usize,
+) -> Result<ChunkStream, Error> {
+    #[cfg(target_os = "windows")]
+    if crate::mic::opens_directly() {
+        match mic.direct_stream() {
+            Ok(stream) => {
+                return stream
+                    .resampled_chunks(sample_rate, chunk_size)
+                    .map(|stream| Box::pin(stream) as ChunkStream)
+                    .map_err(|_| Error::MicStreamSetupFailed);
+            }
+            Err(error) => tracing::warn!(%error, "wasapi_mic_direct_open_failed"),
+        }
+    }
+    mic.stream_within(wait)?
         .resampled_chunks(sample_rate, chunk_size)
-        .map(|stream| {
-            Box::pin(stream.inspect(move |chunk| {
-                let Ok(samples) = chunk else {
-                    return;
-                };
-                if reported {
-                    return;
-                }
-                if silence.observe(samples) {
-                    reported = true;
-                    tracing::warn!("mic_digital_silence");
-                    crate::mic::silent_stream();
-                } else if silence.heard() {
-                    reported = true;
-                    crate::mic::heard_stream();
-                }
-            })) as ChunkStream
-        })
+        .map(|stream| Box::pin(stream) as ChunkStream)
         .map_err(|_| Error::MicStreamSetupFailed)
 }
 
@@ -148,7 +171,7 @@ pub(crate) fn open_recovering(config: CaptureConfig) -> CaptureStream {
                 });
                 let mut input = Some(first?);
                 if renegotiate && let Some(input) = &input {
-                    input.renegotiate_sample_rate();
+                    input.recover_from_silence();
                 }
                 loop {
                     let input = match input.take() {
@@ -156,14 +179,10 @@ pub(crate) fn open_recovering(config: CaptureConfig) -> CaptureStream {
                         None => MicInput::new_excluding(device.clone(), &excluded)?,
                     };
                     let name = input.device_name();
-                    match input.stream() {
+                    match mic_chunks(&input, std::time::Duration::ZERO, rate, size) {
                         Ok(stream) => {
                             return Ok(OpenedChannel {
-                                stream: Box::pin(
-                                    stream
-                                        .resampled_chunks(rate, size)
-                                        .map_err(|_| Error::MicStreamSetupFailed)?,
-                                ),
+                                stream,
                                 device: Some(name),
                             });
                         }
