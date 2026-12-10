@@ -145,6 +145,24 @@ Librelog keeps your microphone and the call's audio on separate channels of the 
 
 If the transcript came out wrong, for example because the meeting was in another language, open the note's **•••** menu, or right-click **Transcript**, and choose **Re-transcribe…**. Pick the **Model to transcribe with** and the **Language to transcribe in** for this run, then **Re-transcribe**. Your settings stay as they are, and the new transcript replaces the old one. An on-device model you pick that is not the selected one is loaded for this run only.
 
+The old transcript is kept as a version. When the note has a single recording, the names you gave its speakers carry over to the new transcript wherever the new words overlap in time with the words you named; a note recorded in several parts starts with unnamed speakers. Corrections you typed into the old text are not merged into the new one, but stay in the version.
+
+### Switch back to an earlier transcript
+
+Right-click **Transcript** and choose **Transcript versions…**, or click **Earlier transcripts** in an empty transcript, to list the note's earlier transcripts with their date, the model that wrote them and why they were kept: before re-transcribing, when the transcript was cleared, or before switching versions. Choose **Switch to this** to bring one back; the transcript it replaces becomes a version in turn. Choose **Delete** to remove a version for good. Librelog keeps the 20 most recent versions of each note.
+
+Search, Chat, citations, exports, the CLI and the MCP server read only the current transcript, never its versions.
+
+### Clear a transcript
+
+To start over without a transcript, right-click **Transcript**, choose **Clear transcript…** and confirm. Every line is removed, the recording stays so you can transcribe it again, and the cleared transcript is kept as a version. The action is there only while Librelog isn't listening.
+
+### Highlight moments in a transcript
+
+Select words or a line in the transcript and choose **Highlight** to mark that moment, with an optional comment. Highlighted words are tinted in the transcript, and a **Highlights** list above it shows each moment's time, its words and your comment: click one to jump there and, when the recording is kept, play from that point. Hover a highlight and click **×** to remove it.
+
+Markdown exports and the CLI and MCP meeting records list the highlights with their times and comments. Like the rest of the meeting, they stay hidden wherever a sensitive meeting is hidden.
+
 ### What Librelog removes from a meeting transcript
 
 Speech models sometimes write text nobody said. When Librelog saves a meeting's transcript after recording, re-transcribing or importing, it removes:
@@ -154,6 +172,8 @@ Speech models sometimes write text nobody said. When Librelog saves a meeting's 
 - A "thanks for watching", "subscribe to the channel" or similar video credit when it ends the recording.
 
 Each of your microphone and your computer's audio is checked on its own. Live captions during the meeting are not changed.
+
+With **Fix misheard spellings in meetings** on, Librelog also writes your Dictionary terms as you spelled them in the saved transcript and in the meeting's summary. See [Dictation](/dictation#dictionary).
 
 ## Use an existing recording
 

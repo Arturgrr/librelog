@@ -78,7 +78,7 @@ Returns `folders` sorted by path, plus `pagination`. Each folder contains `path`
 
 ### `get_meeting`
 
-Accepts required string `meeting_id`. Returns meeting metadata, including `folder_path`, the canonical memo, summaries, participants, action items, and `chapters`. Each chapter has a `title`, a one-line `summary`, and `start_ms` on the transcript timeline; meetings recorded without live chapters return an empty list. Transcript words are intentionally separate.
+Accepts required string `meeting_id`. Returns meeting metadata, including `folder_path`, the canonical memo, summaries, participants, action items, `chapters` and `highlights`. Each chapter has a `title`, a one-line `summary`, and `start_ms` on the transcript timeline; meetings recorded without live chapters return an empty list. Each highlight is a transcript moment the user marked, with `start_ms` and `end_ms` on the transcript timeline, the highlighted `text` and an optional `comment`. Transcript words are intentionally separate.
 
 ### `get_meeting_transcript`
 

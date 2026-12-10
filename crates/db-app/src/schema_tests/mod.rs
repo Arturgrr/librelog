@@ -165,4 +165,5 @@ mod session_sensitive;
 mod session_trash;
 mod shared_session_cache;
 mod transcript_live_deltas;
+mod transcript_versions;
 mod voiceprints;

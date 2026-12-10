@@ -58,6 +58,10 @@ permissions = [
     "allow-refine-batch-transcript",
     "allow-save-batch-transcript",
     "allow-reconcile-refined-speaker-clusters",
+    "allow-clear-session-transcript",
+    "allow-restore-transcript-version",
+    "allow-spell-meeting-words",
+    "allow-spell-meeting-text",
     "allow-extract-voiceprint-candidates",
     "allow-promote-voiceprint-candidates",
 ]

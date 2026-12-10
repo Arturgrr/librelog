@@ -21,6 +21,7 @@ mod session_transcript;
 mod sound_check;
 mod stopped_captures;
 mod storage_usage;
+mod transcript_versions;
 mod voiceprint;
 
 pub use anlg_transcription_core::listener::{
@@ -218,6 +219,10 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             listener2::commands::refine_batch_transcript,
             listener2::commands::save_batch_transcript::<tauri::Wry>,
             listener2::commands::reconcile_refined_speaker_clusters,
+            listener2::commands::clear_session_transcript::<tauri::Wry>,
+            listener2::commands::restore_transcript_version::<tauri::Wry>,
+            listener2::commands::spell_meeting_words,
+            listener2::commands::spell_meeting_text,
             listener2::commands::start_transcription::<tauri::Wry>,
             listener2::commands::stop_transcription::<tauri::Wry>,
             listener2::commands::list_transcription_sessions::<tauri::Wry>,

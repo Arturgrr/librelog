@@ -15,6 +15,7 @@ import { useHotkeys } from "react-hotkeys-hook";
 import { ArrowDown, ArrowUp } from "@anlg/ui/components/icons";
 import { cn } from "@anlg/utils";
 
+import { useRequestTranscriptHighlight } from "../highlights";
 import {
   focusTranscriptSelection,
   getTranscriptContextSelection,
@@ -159,10 +160,18 @@ export function TranscriptViewer({
   const visibleTranscriptIdsRef = useRef(visibleTranscriptIds);
   visibleTranscriptIdsRef.current = visibleTranscriptIds;
 
+  const requestHighlight = useRequestTranscriptHighlight();
   const handleSelectionAction = useCallback(
-    (action: "copy" | "play", selection: TranscriptWordSelection) => {
+    (
+      action: "copy" | "play" | "highlight",
+      selection: TranscriptWordSelection,
+    ) => {
       if (action === "copy") {
         void navigator.clipboard.writeText(selection.text);
+        return;
+      }
+      if (action === "highlight") {
+        requestHighlight(selection);
         return;
       }
 
@@ -171,7 +180,7 @@ export function TranscriptViewer({
         start();
       }
     },
-    [audioExists, seek, start],
+    [audioExists, requestHighlight, seek, start],
   );
   const handleAssignSpeaker = useCallback(
     async (

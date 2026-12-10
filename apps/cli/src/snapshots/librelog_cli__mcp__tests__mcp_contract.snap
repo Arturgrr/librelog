@@ -226,6 +226,34 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
             ],
             "type": "object"
           },
+          "MeetingHighlight": {
+            "description": "A transcript moment the user highlighted, from `start_ms` to `end_ms` on\nthe meeting's transcript timeline, with their comment.",
+            "properties": {
+              "comment": {
+                "type": "string"
+              },
+              "end_ms": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "start_ms": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "start_ms",
+              "end_ms",
+              "text",
+              "comment"
+            ],
+            "type": "object"
+          },
           "Participant": {
             "properties": {
               "display_name": {
@@ -366,6 +394,14 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
               "string",
               "null"
             ]
+          },
+          "highlights": {
+            "default": [],
+            "description": "Transcript moments the user highlighted, in meeting order.",
+            "items": {
+              "$ref": "#/$defs/MeetingHighlight"
+            },
+            "type": "array"
           },
           "id": {
             "type": "string"
@@ -680,7 +716,7 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Get one Librelog meeting with its canonical note, summaries, participants, action items, and chapters (topics with a start offset in milliseconds). Use get_meeting_transcript separately for transcript words.",
+      "description": "Get one Librelog meeting with its canonical note, summaries, participants, action items, chapters (topics with a start offset in milliseconds), and highlights (transcript moments the user marked, with their comments). Use get_meeting_transcript separately for transcript words.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
@@ -792,6 +828,34 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
             ],
             "type": "object"
           },
+          "MeetingHighlight": {
+            "description": "A transcript moment the user highlighted, from `start_ms` to `end_ms` on\nthe meeting's transcript timeline, with their comment.",
+            "properties": {
+              "comment": {
+                "type": "string"
+              },
+              "end_ms": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "start_ms": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "start_ms",
+              "end_ms",
+              "text",
+              "comment"
+            ],
+            "type": "object"
+          },
           "Participant": {
             "properties": {
               "display_name": {
@@ -887,6 +951,14 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
               "string",
               "null"
             ]
+          },
+          "highlights": {
+            "default": [],
+            "description": "Transcript moments the user highlighted, in meeting order.",
+            "items": {
+              "$ref": "#/$defs/MeetingHighlight"
+            },
+            "type": "array"
           },
           "id": {
             "type": "string"

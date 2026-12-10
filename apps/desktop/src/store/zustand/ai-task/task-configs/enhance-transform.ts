@@ -37,6 +37,7 @@ import {
   formatMeetingChatContext,
   loadMeetingChatRecords,
 } from "~/stt/meeting-chat-records";
+import { meetingSpelling } from "~/stt/meeting-spelling";
 import { getTemplateById } from "~/templates/queries";
 
 type TranscriptMeta = {
@@ -163,6 +164,7 @@ async function transformArgs(
       settingsValues.personalization_dictionary_terms,
       settingsValues.personalization_dictionary_sounds_like,
     ),
+    meetingSpelling: meetingSpelling(settingsValues),
     aboutMe: formatAboutMe({
       role: settingsValues.profile_role,
       aboutMe: settingsValues.profile_about_me,

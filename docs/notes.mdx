@@ -38,10 +38,11 @@ The size applies to the main window and every note window, and Librelog remember
 - Select words or a transcript segment and choose **Change speaker** to fix only that selection. In write mode, press Enter at the cursor to open the speaker picker; selected text can become its own speaker block.
 - Select transcript blocks and delete them together. Adjacent blocks assigned to the same speaker merge.
 - Select a speaker label to choose an existing participant or **Create new speaker**. Use **Apply to all** to update every matching speaker segment.
-- Right-click **Transcript** to copy the transcript, resume listening, re-transcribe retained audio, or delete the recording.
+- Right-click **Transcript** to copy the transcript, resume listening, re-transcribe retained audio, delete the recording, [clear the transcript](/meetings#clear-a-transcript) or [switch to an earlier version](/meetings#switch-back-to-an-earlier-transcript).
+- Select words and choose **Highlight** to [mark a moment](/meetings#highlight-moments-in-a-transcript) with an optional comment.
 
 <Warning>
-  Re-transcribing permanently replaces the current transcript with output from your selected Transcription model. Edit or export anything you need before you start it.
+  Re-transcribing replaces the current transcript with output from your selected Transcription model. The old transcript is kept as a [version](/meetings#switch-back-to-an-earlier-transcript), but your typed corrections are not carried into the new one.
 </Warning>
 
 Deleting the recording does not delete the memo, summary, or transcript. It only removes the retained audio file.
@@ -125,6 +126,8 @@ Insights is a desktop view. The CLI and local MCP server do not expose it; use t
 2. Choose **Export**.
 3. Select PDF, text, Markdown, or Org format.
 4. Include any combination of the memo, summary, and transcript.
+
+Markdown exports that include the transcript also list its [highlights](/meetings#highlight-moments-in-a-transcript).
 
 To publish a recording with captions or review it in a video player, choose **SRT** or **WebVTT** instead. These subtitle files hold only the transcript: one cue per speaker turn, timed from the start of the recording, with turns longer than 7 seconds or two lines split at sentence ends. Turn off **Speaker names** to leave the names out of the cues. The CLI writes the same files with `librelog meetings export ID --format srt` or `--format vtt`.
 

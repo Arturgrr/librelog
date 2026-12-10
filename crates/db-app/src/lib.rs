@@ -25,6 +25,7 @@ mod template_ops;
 mod template_types;
 mod transcript_batch_ops;
 mod transcript_live_ops;
+mod transcript_version_ops;
 mod voiceprint_ops;
 mod voiceprint_types;
 mod webhook_ops;
@@ -57,6 +58,7 @@ pub use template_ops::*;
 pub use template_types::*;
 pub use transcript_batch_ops::*;
 pub use transcript_live_ops::*;
+pub use transcript_version_ops::*;
 pub use voiceprint_ops::*;
 pub use voiceprint_types::*;
 pub use webhook_ops::*;
@@ -478,6 +480,14 @@ pub const APP_MIGRATION_STEPS: &[anlg_db_migrate::MigrationStep] = &[
     anlg_db_migrate::MigrationStep {
         id: "20261210120000_action_item_owners_and_follow_ups",
         sql: include_str!("../migrations/20261210120000_action_item_owners_and_follow_ups.sql"),
+    },
+    anlg_db_migrate::MigrationStep {
+        id: "20261214120000_transcript_versions",
+        sql: include_str!("../migrations/20261214120000_transcript_versions.sql"),
+    },
+    anlg_db_migrate::MigrationStep {
+        id: "20261214120100_transcript_highlights",
+        sql: include_str!("../migrations/20261214120100_transcript_highlights.sql"),
     },
 ];
 

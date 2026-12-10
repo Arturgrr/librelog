@@ -21,6 +21,7 @@ import type { ModelParameters } from "~/ai/model-parameters";
 import type { SettingValues } from "~/settings/schema";
 import { StreamTransform } from "~/store/zustand/ai-task/shared/transform_infra";
 import type { TaskState, TaskStepInfo } from "~/store/zustand/ai-task/tasks";
+import type { MeetingSpelling } from "~/stt/meeting-spelling";
 
 export type TaskType = "enhance" | "title";
 
@@ -52,6 +53,7 @@ export interface TaskArgsMapTransformed {
       imageContext: EnhanceImageContext[];
       lengthPolicy: SummaryLengthPolicy | null;
       dictionaryTerms: VocabularyEntry[];
+      meetingSpelling?: MeetingSpelling | null;
       aboutMe: string;
       instruction: string;
       transcriptSignature: string;

@@ -79,6 +79,10 @@ import {
 } from "~/stt/capture-lifecycle-storage";
 import { requestCaptureRecovery } from "~/stt/capture-recovery-requests";
 import {
+  spellLiveTranscript,
+  useMeetingSpelling,
+} from "~/stt/meeting-spelling";
+import {
   appendRecoveredTranscriptWords,
   getTranscriptRecord,
   createLiveTranscript,
@@ -209,6 +213,9 @@ export function useCaptureLifecycle(sessionId: string) {
     (state) => state.setBatchTranscriptionPending,
   );
 
+  const meetingSpelling = useMeetingSpelling();
+  const meetingSpellingRef = useRef(meetingSpelling);
+  meetingSpellingRef.current = meetingSpelling;
   const runBatchRef = useRef(runBatch);
   const canRunBatchRef = useRef(canRunBatchTranscription(conn));
   const speakerRefinementRef = useRef({
@@ -1083,6 +1090,14 @@ export function useCaptureLifecycle(sessionId: string) {
               );
             }
           }
+        }
+        // A saved transcription spells the Dictionary's terms itself; a live
+        // transcript is spelled once the meeting ends, before its summary.
+        const spelling = meetingSpellingRef.current;
+        if (spelling && transcriptTouched && !batchCompleted) {
+          await spellLiveTranscript(transcriptId, spelling).catch((error) => {
+            console.error("[listener] failed to spell the transcript", error);
+          });
         }
         const shouldEnhance =
           hasTranscriptEvidence &&

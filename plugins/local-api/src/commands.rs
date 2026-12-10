@@ -422,6 +422,7 @@ pub(crate) fn write_markdown_export_with_options(
         let mut notes = filtered.clone();
         notes.transcripts.clear();
         notes.meeting.chapters.clear();
+        notes.meeting.highlights.clear();
         filtered.meeting.note = None;
         filtered.meeting.summaries.clear();
         filtered.meeting.action_items.clear();
@@ -482,6 +483,7 @@ pub(crate) fn selected_export_content(
     if !options.include_transcript {
         filtered.transcripts.clear();
         filtered.meeting.chapters.clear();
+        filtered.meeting.highlights.clear();
     }
     if !options.include_action_items {
         filtered.meeting.action_items.clear();

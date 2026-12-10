@@ -61,6 +61,10 @@ Default permissions for the plugin
 - `allow-refine-batch-transcript`
 - `allow-save-batch-transcript`
 - `allow-reconcile-refined-speaker-clusters`
+- `allow-clear-session-transcript`
+- `allow-restore-transcript-version`
+- `allow-spell-meeting-words`
+- `allow-spell-meeting-text`
 - `allow-extract-voiceprint-candidates`
 - `allow-promote-voiceprint-candidates`
 
@@ -277,6 +281,32 @@ Enables the clear_capture_lifecycle_marker command without any pre-configured sc
 <td>
 
 Denies the clear_capture_lifecycle_marker command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-clear-session-transcript`
+
+</td>
+<td>
+
+Enables the clear_session_transcript command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-clear-session-transcript`
+
+</td>
+<td>
+
+Denies the clear_session_transcript command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1194,6 +1224,32 @@ Denies the render_transcript_segments command without any pre-configured scope.
 <tr>
 <td>
 
+`transcription:allow-restore-transcript-version`
+
+</td>
+<td>
+
+Enables the restore_transcript_version command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-restore-transcript-version`
+
+</td>
+<td>
+
+Denies the restore_transcript_version command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `transcription:allow-retry-audio-capture`
 
 </td>
@@ -1343,6 +1399,58 @@ Enables the set_mic_muted command without any pre-configured scope.
 <td>
 
 Denies the set_mic_muted command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-spell-meeting-text`
+
+</td>
+<td>
+
+Enables the spell_meeting_text command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-spell-meeting-text`
+
+</td>
+<td>
+
+Denies the spell_meeting_text command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-spell-meeting-words`
+
+</td>
+<td>
+
+Enables the spell_meeting_words command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-spell-meeting-words`
+
+</td>
+<td>
+
+Denies the spell_meeting_words command without any pre-configured scope.
 
 </td>
 </tr>

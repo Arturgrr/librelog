@@ -73,8 +73,31 @@ pub fn fuzzy_dictionary(
     vocabulary: &[VocabularyEntry],
     sensitivity: FuzzySensitivity,
 ) -> String {
-    if sensitivity == FuzzySensitivity::Off {
+    let spans = fuzzy_spans(text, vocabulary, sensitivity);
+    if spans.is_empty() {
         return text.to_owned();
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for (start, end, term) in spans {
+        out.extend(&chars[at..start]);
+        out.push_str(term);
+        at = end;
+    }
+    out.extend(&chars[at..]);
+    out
+}
+
+/// The runs [`fuzzy_dictionary`] writes as a term, in order, as `(start, end, term)` character
+/// offsets into `text`.
+pub(crate) fn fuzzy_spans<'a>(
+    text: &str,
+    vocabulary: &'a [VocabularyEntry],
+    sensitivity: FuzzySensitivity,
+) -> Vec<(usize, usize, &'a str)> {
+    if sensitivity == FuzzySensitivity::Off {
+        return Vec::new();
     }
     let terms: Vec<Term> = vocabulary
         .iter()
@@ -96,14 +119,13 @@ pub fn fuzzy_dictionary(
         })
         .collect();
     if terms.is_empty() {
-        return text.to_owned();
+        return Vec::new();
     }
 
     let chars: Vec<char> = text.chars().collect();
     let words = word_spans(&chars);
     let longest = terms.iter().map(|t| t.words).max().unwrap_or(1) + MAX_EXTRA_WORDS;
-    let mut out = String::with_capacity(text.len());
-    let mut at = 0;
+    let mut spans = Vec::new();
     let mut index = 0;
     while index < words.len() {
         let found = (1..=longest.min(words.len() - index))
@@ -119,9 +141,7 @@ pub fn fuzzy_dictionary(
             Some((count, Some(term))) => {
                 let (start, _) = words[index];
                 let (_, end) = words[index + count - 1];
-                out.extend(&chars[at..start]);
-                out.push_str(term);
-                at = end;
+                spans.push((start, end, term));
                 index += count;
             }
             // Already a term: its words are not matched again.
@@ -129,8 +149,7 @@ pub fn fuzzy_dictionary(
             None => index += 1,
         }
     }
-    out.extend(&chars[at..]);
-    out
+    spans
 }
 
 /// `Some(Some(term))` when the run should be written as `term`, `Some(None)` when it already is a

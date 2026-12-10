@@ -555,17 +555,18 @@ describe("SessionViewSwitcher", () => {
         "Re-transcribe…",
         "Separate speakers",
         "Delete recording",
+        "Clear transcript…",
       ],
     ],
     [
       "inactive without audio",
       { mode: "inactive", audio: false, resolved: true },
-      ["Copy", "Resume listening"],
+      ["Copy", "Resume listening", "Clear transcript…"],
     ],
     [
       "audio lookup pending",
       { mode: "inactive", audio: true, resolved: false },
-      ["Copy", "Resume listening", "Delete recording"],
+      ["Copy", "Resume listening", "Delete recording", "Clear transcript…"],
     ],
     [
       "batch processing",

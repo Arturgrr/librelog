@@ -780,6 +780,7 @@ mod tests {
                 participants: Vec::new(),
                 action_items: Vec::new(),
                 chapters: Vec::new(),
+                highlights: Vec::new(),
                 tags: Vec::new(),
             },
             transcripts,

@@ -61,6 +61,7 @@ describe("useRegenerateTranscript", () => {
 
     expect(mocks.runBatch).toHaveBeenCalledWith("/tmp/session.wav", {
       promotion: { scope: "whole_session" },
+      keepVersion: true,
     });
     expect(mocks.handleBatchFailed).toHaveBeenCalledWith(
       "session-1",

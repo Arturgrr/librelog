@@ -350,9 +350,15 @@ pub fn refine_batch_transcript(request: BatchRefinementRequest) -> BatchRefineme
     }
 
     let speaker_hints = if !words.is_empty() {
-        refined_source.map_or(hints.clone(), |source| {
-            reconcile_refined_speaker_clusters(source, &words, hints)
-        })
+        match (refined_source, previous_transcripts.as_slice()) {
+            (Some(source), _) => reconcile_refined_speaker_clusters(source, &words, hints),
+            // A re-transcription of a single capture keeps the names the user
+            // gave its speakers: its words share the recording's clock.
+            (None, [source]) if replace_session => {
+                reconcile_refined_speaker_assignments(source, &words, hints)
+            }
+            (None, _) => hints,
+        }
     } else {
         hints
     };
@@ -2678,5 +2684,33 @@ mod tests {
         assert!(replace_session);
         assert_eq!(replace_transcript_id, None);
         assert_eq!(started_at, Some(50.0));
+    }
+
+    #[test]
+    fn retranscribing_a_whole_session_keeps_the_names_given_to_its_speakers() {
+        let previous = source(
+            vec![word("old-a", 0.0, 1_000.0, 1.0)],
+            vec![assignment(serde_json::json!({
+                "scope": "segment",
+                "word_ids": ["old-a"],
+            }))],
+        );
+        let (_, hints, replace_session, ..) =
+            ready(refine_batch_transcript(BatchRefinementRequest {
+                words: vec![word("new-a", 100.0, 900.0, 1.0)],
+                hints: vec![],
+                promotion: BatchTranscriptPromotion::WholeSession,
+                previous_transcripts: vec![previous],
+            }));
+        assert!(replace_session);
+        let assigned = hints
+            .iter()
+            .find(|hint| hint.hint_type == "user_speaker_assignment")
+            .expect("the name is carried over");
+        assert_eq!(speaker_value(assigned)["human_id"], "alice");
+        assert_eq!(
+            speaker_value(assigned)["word_ids"],
+            serde_json::json!(["new-a"])
+        );
     }
 }

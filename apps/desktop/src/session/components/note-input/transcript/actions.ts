@@ -35,6 +35,7 @@ export function useRegenerateTranscript(sessionId: string) {
           runBatch(audioPath, {
             ...options,
             promotion: { scope: "whole_session" },
+            keepVersion: true,
           }),
         );
         await getEnhancerService()?.queueAutoEnhanceIfSummaryEmpty(sessionId);

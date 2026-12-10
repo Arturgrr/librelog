@@ -118,9 +118,10 @@ export function DictionaryInMeetingsSetting() {
       title={<Trans>Fix misheard spellings in meetings</Trans>}
       description={
         <Trans>
-          Meetings always hear these terms. This also writes each misheard
-          spelling as its term in the transcript saved after a meeting, a
-          re-transcription or an imported recording.
+          Meetings always hear these terms. This also spells each term exactly
+          as written here, misheard spellings and close matches included, in the
+          transcript saved after a meeting, a re-transcription or an imported
+          recording, and in the meeting's summary.
         </Trans>
       }
       checked={checked}

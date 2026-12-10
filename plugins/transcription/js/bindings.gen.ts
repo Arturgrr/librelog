@@ -347,6 +347,46 @@ async reconcileRefinedSpeakerClusters(request: SpeakerClusterReconciliationReque
     else return { status: "error", error: e  as any };
 }
 },
+async clearSessionTranscript(sessionId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|clear_session_transcript", { sessionId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async restoreTranscriptVersion(versionId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|restore_transcript_version", { versionId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * A meeting transcript's words with the Dictionary's terms spelled exactly,
+ * as a saved transcription writes them.
+ */
+async spellMeetingWords(transcript: MeetingWords, vocabulary: VocabularyEntry[], fuzzy: FuzzySensitivity) : Promise<Result<MeetingWords, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|spell_meeting_words", { transcript, vocabulary, fuzzy }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Each text written from a meeting with the Dictionary's terms spelled
+ * exactly.
+ */
+async spellMeetingText(texts: string[], vocabulary: VocabularyEntry[], fuzzy: FuzzySensitivity) : Promise<Result<string[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|spell_meeting_text", { texts, vocabulary, fuzzy }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async startTranscription(params: TranscriptionParams) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|start_transcription", { params }) };
@@ -565,6 +605,26 @@ export type ChannelProfile = "DirectMic" | "RemoteParty" | "MixedCapture"
 export type CompletedTranscription = { session_id: string; response: BatchResponse }
 export type DegradedError = { type: "authentication_failed"; provider: string } | { type: "upstream_unavailable"; message: string } | { type: "connection_timeout" } | { type: "provider_configuration"; provider: string; message: string } | { type: "stream_error"; message: string }
 export type FinalizedWord = { id: string; text: string; start_ms: number; end_ms: number; channel: number; state: WordState; speaker_index?: number | null }
+/**
+ * How close a word must be to a Dictionary term to be written as it.
+ */
+export type FuzzySensitivity = 
+/**
+ * Only exact terms and their misheard spellings.
+ */
+"off" | 
+/**
+ * One letter off in a term of seven letters or more.
+ */
+"low" | 
+/**
+ * A letter off in five, two in ten, or the same sound.
+ */
+"medium" | 
+/**
+ * A letter off in four, more in longer terms, or nearly the same sound.
+ */
+"high"
 export type IdentityAssignment = { human_id: string; scope: IdentityScope }
 export type IdentityScope = { kind: "channel"; channel: ChannelProfile } | { kind: "channel_speaker"; channel: ChannelProfile; speaker_index: number } | { kind: "words"; word_ids: string[] }
 export type InheritedCapture = { transcriptId: string; startedAt: number; createdAt: string; ownerUserId: string; memo: string; retainAudio?: boolean | null; provider?: string | null; model?: string | null }
@@ -593,6 +653,7 @@ export type LiveTranscriptPersistenceEvent = { status: LiveTranscriptPersistence
 export type LiveTranscriptSegment = { id: string; key: SegmentKey; start_ms: number; end_ms: number; text: string; words: SegmentWord[] }
 export type LiveTranscriptSegmentDelta = { upserts: LiveTranscriptSegment[]; removed_ids: string[] }
 export type LiveTranscriptTarget = { transcript_id: string; owner_user_id: string; created_at: string; started_at_ms: number; memo: string; provider: string | null; model: string | null }
+export type MeetingWords = { words: StoredTranscriptWord[]; hints: StoredSpeakerHint[] }
 export type MicrophoneCheck = { 
 /**
  * The loudest moment, in dBFS.
@@ -611,10 +672,20 @@ export type RenderedTranscriptSegment = { provisional_speaker?: ProvisionalSpeak
 export type SaveBatchTranscriptOutcome = { status: "saved"; transcript_id: string | null } | { status: "empty_current_capture" } | { status: "truncated" }
 export type SaveBatchTranscriptRequest = { session_id: string; transcript_id: string | null; owner_user_id: string; created_at: string; started_at: number; memo: string; provider: string; model: string; words: StoredTranscriptWord[]; hints: StoredSpeakerHint[]; promotion: BatchTranscriptPromotion; mark_audio_complete: boolean; 
 /**
- * Dictionary entries whose misheard spellings are written as their
- * terms in the saved words; empty leaves the words as transcribed.
+ * Dictionary entries spelled exactly in the saved words: misheard
+ * spellings and terms in another case are written as the terms; empty
+ * leaves the words as transcribed.
  */
-vocabulary?: VocabularyEntry[] }
+vocabulary?: VocabularyEntry[]; 
+/**
+ * How close a word must be to a Dictionary term to be written as it.
+ */
+fuzzy?: FuzzySensitivity; 
+/**
+ * Keeps the note's transcripts as a version before a whole-session
+ * transcription replaces them, so the user can switch back.
+ */
+keep_version?: boolean }
 export type SegmentKey = { channel: ChannelProfile; speaker_index?: number | null; speaker_human_id?: string | null }
 export type SegmentWord = { text: string; start_ms: number; end_ms: number; channel: ChannelProfile; is_final: boolean; id?: string | null }
 export type SessionAudioRetentionEvent = { session_id: string; phase: SessionAudioRetentionPhase }

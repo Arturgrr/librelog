@@ -10,7 +10,9 @@
 //! ([`crate::credits`]) when they end the channel.
 
 use crate::credits;
-use crate::vocabulary::{VocabularyEntry, misheard};
+use crate::fuzzy::{FuzzySensitivity, fuzzy_dictionary, fuzzy_spans};
+use crate::text::char_len;
+use crate::vocabulary::{MAX_ENTRIES, MAX_TERM_CHARS, VocabularyEntry, exact_terms, misheard};
 
 /// Longest run of words a loop repeats.
 const MAX_LOOP_WORDS: usize = 12;
@@ -150,19 +152,91 @@ fn mark_credits(words: &[&str], invented: &mut [bool]) {
 }
 
 /// How each of `words`, in the order said on one channel, reads with the
-/// Dictionary's misheard spellings written as their terms: `None` keeps a
+/// Dictionary's terms spelled exactly: a misheard spelling or a term said in
+/// another case is written as the term and, unless `fuzzy` is off, so is a
+/// run of words close enough to one ([`fuzzy_dictionary`]). `None` keeps a
 /// word, `Some(text)` rewrites it, and `Some("")` folds it into the word
-/// before, whose rewrite already holds it. A spelling is matched whole words
-/// in any case, so "next" never rewrites the "Next" of "Next.js".
-pub fn misheard_words(words: &[&str], vocabulary: &[VocabularyEntry]) -> Vec<Option<String>> {
+/// before, whose rewrite already holds it. Spellings and terms are matched
+/// whole words in any case, so "next" never rewrites the "Next" of "Next.js".
+pub fn dictionary_words(
+    words: &[&str],
+    vocabulary: &[VocabularyEntry],
+    fuzzy: FuzzySensitivity,
+) -> Vec<Option<String>> {
+    let mut fixed = spelled_words(words, vocabulary);
+    if fuzzy == FuzzySensitivity::Off {
+        return fixed;
+    }
+
+    let current: Vec<(usize, String)> = words
+        .iter()
+        .enumerate()
+        .filter_map(|(index, word)| match &fixed[index] {
+            Some(text) if text.is_empty() => None,
+            Some(text) => Some((index, text.clone())),
+            None => Some((index, (*word).to_owned())),
+        })
+        .collect();
+    let mut joined = String::new();
+    let mut bounds = Vec::with_capacity(current.len());
+    let mut at = 0;
+    for (position, (_, text)) in current.iter().enumerate() {
+        if position > 0 {
+            joined.push(' ');
+            at += 1;
+        }
+        let trimmed = text.trim();
+        joined.push_str(trimmed);
+        bounds.push((at, at + trimmed.chars().count()));
+        at += trimmed.chars().count();
+    }
+
+    for (start, end, term) in fuzzy_spans(&joined, vocabulary, fuzzy) {
+        let Some(first) = bounds.iter().position(|(s, e)| *s <= start && start < *e) else {
+            continue;
+        };
+        let Some(last) = bounds.iter().position(|(s, e)| *s < end && end <= *e) else {
+            continue;
+        };
+        let (index, text) = &current[first];
+        let lead: String = text.chars().take_while(|c| c.is_whitespace()).collect();
+        let prefix: String = text.trim().chars().take(start - bounds[first].0).collect();
+        let suffix: String = current[last]
+            .1
+            .trim()
+            .chars()
+            .skip(end - bounds[last].0)
+            .collect();
+        fixed[*index] = Some(format!("{lead}{prefix}{term}{suffix}"));
+        for (folded, _) in &current[first + 1..=last] {
+            fixed[*folded] = Some(String::new());
+        }
+    }
+    fixed
+}
+
+/// Text written from a meeting, such as its summary, with each misheard
+/// Dictionary spelling and each term said in another case written exactly as
+/// the term, and, unless `fuzzy` is off, words close to a term written as it.
+pub fn dictionary_text(
+    text: &str,
+    vocabulary: &[VocabularyEntry],
+    fuzzy: FuzzySensitivity,
+) -> String {
+    fuzzy_dictionary(&exact_terms(text, vocabulary), vocabulary, fuzzy)
+}
+
+fn spelled_words(words: &[&str], vocabulary: &[VocabularyEntry]) -> Vec<Option<String>> {
     let mut fixed = vec![None; words.len()];
+    let terms = vocabulary.iter().take(MAX_ENTRIES).filter_map(|entry| {
+        let term = entry.term.trim();
+        (!term.is_empty() && char_len(term) <= MAX_TERM_CHARS).then_some((term, term))
+    });
     let mut spellings: Vec<(&str, Vec<String>)> = misheard(vocabulary)
         .into_iter()
-        .flat_map(|(term, spellings)| {
-            spellings
-                .into_iter()
-                .map(move |spelling| (term, credits::tokens_of(spelling)))
-        })
+        .flat_map(|(term, spellings)| spellings.into_iter().map(move |spelling| (term, spelling)))
+        .chain(terms)
+        .map(|(term, spelling)| (term, credits::tokens_of(spelling)))
         .filter(|(_, tokens)| !tokens.is_empty())
         .collect();
     if spellings.is_empty() {
@@ -182,6 +256,20 @@ pub fn misheard_words(words: &[&str], vocabulary: &[VocabularyEntry]) -> Vec<Opt
         };
         let first = tokens[at].0;
         let last = tokens[at + spelling.len() - 1].0;
+        at += spelling.len();
+        let said: String = words[first..=last]
+            .iter()
+            .flat_map(|word| word.chars())
+            .filter(|c| c.is_alphanumeric())
+            .collect();
+        if said
+            == term
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .collect::<String>()
+        {
+            continue;
+        }
         let start = words[first]
             .char_indices()
             .find(|(_, c)| c.is_alphanumeric())
@@ -200,7 +288,6 @@ pub fn misheard_words(words: &[&str], vocabulary: &[VocabularyEntry]) -> Vec<Opt
         for word in fixed.iter_mut().take(last + 1).skip(first + 1) {
             *word = Some(String::new());
         }
-        at += spelling.len();
     }
     fixed
 }
@@ -294,7 +381,7 @@ mod tests {
             " next.",
         ];
         assert_eq!(
-            misheard_words(&words, &vocabulary),
+            dictionary_words(&words, &vocabulary, FuzzySensitivity::Off),
             vec![
                 None,
                 None,
@@ -307,6 +394,60 @@ mod tests {
                 None,
                 None,
             ]
+        );
+    }
+
+    #[test]
+    fn terms_said_in_another_case_or_close_to_one_keep_the_word_timings_of_the_rest() {
+        let vocabulary = [
+            VocabularyEntry {
+                term: "Librelog".into(),
+                sounds_like: vec![],
+            },
+            VocabularyEntry {
+                term: "Kubernetes".into(),
+                sounds_like: vec![],
+            },
+        ];
+        let words = [
+            " We",
+            " ship",
+            " librelog",
+            " on",
+            " Kubernetis,",
+            " Librelog.",
+        ];
+        assert_eq!(
+            dictionary_words(&words, &vocabulary, FuzzySensitivity::Off),
+            vec![None, None, Some(" Librelog".into()), None, None, None]
+        );
+        assert_eq!(
+            dictionary_words(&words, &vocabulary, FuzzySensitivity::Medium),
+            vec![
+                None,
+                None,
+                Some(" Librelog".into()),
+                None,
+                Some(" Kubernetes,".into()),
+                None,
+            ]
+        );
+    }
+
+    #[test]
+    fn meeting_text_spells_terms_exactly_and_close_matches_only_when_asked() {
+        let vocabulary = [VocabularyEntry {
+            term: "Kubernetes".into(),
+            sounds_like: vec!["cooper netties".into()],
+        }];
+        let text = "Move to KUBERNETES, then Cooper Netties and Kubernetis.";
+        assert_eq!(
+            dictionary_text(text, &vocabulary, FuzzySensitivity::Off),
+            "Move to Kubernetes, then Kubernetes and Kubernetis."
+        );
+        assert_eq!(
+            dictionary_text(text, &vocabulary, FuzzySensitivity::Medium),
+            "Move to Kubernetes, then Kubernetes and Kubernetes."
         );
     }
 }

@@ -26,10 +26,18 @@ pub struct SaveBatchTranscriptRequest {
     pub hints: Vec<StoredSpeakerHint>,
     pub promotion: BatchTranscriptPromotion,
     pub mark_audio_complete: bool,
-    /// Dictionary entries whose misheard spellings are written as their
-    /// terms in the saved words; empty leaves the words as transcribed.
+    /// Dictionary entries spelled exactly in the saved words: misheard
+    /// spellings and terms in another case are written as the terms; empty
+    /// leaves the words as transcribed.
     #[serde(default)]
     pub vocabulary: Vec<anlg_dictation_core::VocabularyEntry>,
+    /// How close a word must be to a Dictionary term to be written as it.
+    #[serde(default)]
+    pub fuzzy: anlg_dictation_core::FuzzySensitivity,
+    /// Keeps the note's transcripts as a version before a whole-session
+    /// transcription replaces them, so the user can switch back.
+    #[serde(default)]
+    pub keep_version: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, specta::Type)]
@@ -58,8 +66,12 @@ pub async fn save_batch_transcript(
         promotion,
         mark_audio_complete,
         vocabulary,
+        fuzzy,
+        keep_version,
     } = request;
-    let (words, hints) = clean_meeting_words(words, hints, &vocabulary);
+    let keep_version = keep_version && matches!(promotion, BatchTranscriptPromotion::WholeSession);
+    let (words, hints) = drop_invented_words(words, hints);
+    let (words, hints) = spell_dictionary_terms(words, hints, &vocabulary, fuzzy);
     let mut transaction = pool
         .begin_with("BEGIN IMMEDIATE")
         .await
@@ -130,6 +142,14 @@ pub async fn save_batch_transcript(
 
     let inserted_transcript_id =
         if let Some(transcript_id) = transcript_id.filter(|_| !words.is_empty()) {
+            if keep_version {
+                crate::transcript_versions::save_session_version(
+                    &mut transaction,
+                    &session_id,
+                    "retranscribed",
+                )
+                .await?;
+            }
             let insert = BatchTranscriptInsert {
                 id: transcript_id.clone(),
                 session_id: session_id.clone(),
@@ -180,56 +200,55 @@ pub async fn save_batch_transcript(
 }
 
 /// The words without what the model invented (decoder loops, subtitle
-/// credits) and with misheard Dictionary spellings written as their terms,
-/// each channel read in the order it was said; hints of dropped words go too.
-fn clean_meeting_words(
-    mut words: Vec<StoredTranscriptWord>,
+/// credits), each channel read in the order it was said; hints of dropped
+/// words go too.
+fn drop_invented_words(
+    words: Vec<StoredTranscriptWord>,
     hints: Vec<StoredSpeakerHint>,
-    vocabulary: &[anlg_dictation_core::VocabularyEntry],
 ) -> (Vec<StoredTranscriptWord>, Vec<StoredSpeakerHint>) {
-    let mut channels: Vec<(Option<u64>, Vec<usize>)> = Vec::new();
-    for (index, word) in words.iter().enumerate() {
-        let channel = word.channel.map(f64::to_bits);
-        match channels.iter_mut().find(|(key, _)| *key == channel) {
-            Some((_, indices)) => indices.push(index),
-            None => channels.push((channel, vec![index])),
-        }
-    }
-
     let mut dropped = vec![false; words.len()];
-    for (_, mut indices) in channels {
-        indices.sort_by(|a, b| {
-            let start = |index: &usize| words[*index].start_ms.unwrap_or(f64::MAX);
-            start(a).total_cmp(&start(b))
-        });
+    for indices in channel_order(&words) {
         let texts: Vec<String> = indices
             .iter()
             .map(|index| words[*index].text.clone().unwrap_or_default())
             .collect();
         let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
-        let invented = anlg_dictation_core::meeting::invented_words(&texts);
-        let kept: Vec<usize> = indices
+        for (index, invented) in indices
             .iter()
-            .zip(&invented)
-            .filter_map(|(index, invented)| (!invented).then_some(*index))
-            .collect();
-        for (index, invented) in indices.iter().zip(invented) {
+            .zip(anlg_dictation_core::meeting::invented_words(&texts))
+        {
             dropped[*index] = invented;
         }
-        if vocabulary.is_empty() {
-            continue;
-        }
+    }
+    without_dropped(words, hints, &dropped)
+}
 
-        let texts: Vec<String> = kept
+/// The words with the Dictionary's terms spelled exactly
+/// ([`anlg_dictation_core::meeting::dictionary_words`]), each channel read in
+/// the order it was said. A run of words written as one term becomes its
+/// first word, which ends where the run ended; the other words and their
+/// hints go. Every other word keeps its timing.
+pub(crate) fn spell_dictionary_terms(
+    mut words: Vec<StoredTranscriptWord>,
+    hints: Vec<StoredSpeakerHint>,
+    vocabulary: &[anlg_dictation_core::VocabularyEntry],
+    fuzzy: anlg_dictation_core::FuzzySensitivity,
+) -> (Vec<StoredTranscriptWord>, Vec<StoredSpeakerHint>) {
+    if vocabulary.is_empty() {
+        return (words, hints);
+    }
+    let mut dropped = vec![false; words.len()];
+    for indices in channel_order(&words) {
+        let texts: Vec<String> = indices
             .iter()
             .map(|index| words[*index].text.clone().unwrap_or_default())
             .collect();
         let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
         let mut into: Option<usize> = None;
-        for (index, fixed) in kept
+        for (index, fixed) in indices
             .iter()
-            .zip(anlg_dictation_core::meeting::misheard_words(
-                &texts, vocabulary,
+            .zip(anlg_dictation_core::meeting::dictionary_words(
+                &texts, vocabulary, fuzzy,
             ))
         {
             match fixed {
@@ -247,10 +266,39 @@ fn clean_meeting_words(
             }
         }
     }
+    without_dropped(words, hints, &dropped)
+}
 
+/// Indices of `words` per channel, each in the order said.
+fn channel_order(words: &[StoredTranscriptWord]) -> Vec<Vec<usize>> {
+    let mut channels: Vec<(Option<u64>, Vec<usize>)> = Vec::new();
+    for (index, word) in words.iter().enumerate() {
+        let channel = word.channel.map(f64::to_bits);
+        match channels.iter_mut().find(|(key, _)| *key == channel) {
+            Some((_, indices)) => indices.push(index),
+            None => channels.push((channel, vec![index])),
+        }
+    }
+    channels
+        .into_iter()
+        .map(|(_, mut indices)| {
+            indices.sort_by(|a, b| {
+                let start = |index: &usize| words[*index].start_ms.unwrap_or(f64::MAX);
+                start(a).total_cmp(&start(b))
+            });
+            indices
+        })
+        .collect()
+}
+
+fn without_dropped(
+    words: Vec<StoredTranscriptWord>,
+    hints: Vec<StoredSpeakerHint>,
+    dropped: &[bool],
+) -> (Vec<StoredTranscriptWord>, Vec<StoredSpeakerHint>) {
     let dropped_ids: std::collections::HashSet<String> = words
         .iter()
-        .zip(&dropped)
+        .zip(dropped)
         .filter(|(_, dropped)| **dropped)
         .map(|(word, _)| word.id.clone())
         .collect();
@@ -367,6 +415,8 @@ mod tests {
             promotion,
             mark_audio_complete: true,
             vocabulary: vec![],
+            fuzzy: Default::default(),
+            keep_version: false,
         }
     }
 

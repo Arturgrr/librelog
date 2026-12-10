@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-spell-meeting-words"
+description = "Enables the spell_meeting_words command without any pre-configured scope."
+commands.allow = ["spell_meeting_words"]
+
+[[permission]]
+identifier = "deny-spell-meeting-words"
+description = "Denies the spell_meeting_words command without any pre-configured scope."
+commands.deny = ["spell_meeting_words"]

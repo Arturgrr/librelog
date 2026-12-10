@@ -22,6 +22,7 @@ import { createPortal } from "react-dom";
 import {
   ArrowsMerge,
   Copy,
+  Highlighter,
   Pencil,
   Play,
   Trash,
@@ -83,7 +84,7 @@ export function SelectionMenu({
   audioExists: boolean;
   onContextClose: () => void;
   onAction?: (
-    action: "copy" | "play",
+    action: "copy" | "play" | "highlight",
     selection: TranscriptWordSelection,
   ) => void;
   onEdit?: (selection: TranscriptWordSelection) => void;
@@ -258,7 +259,7 @@ function TextSelectionMenu({
   suspended: boolean;
   audioExists: boolean;
   onAction?: (
-    action: "copy" | "play",
+    action: "copy" | "play" | "highlight",
     selection: TranscriptWordSelection,
   ) => void;
   onEdit?: (selection: TranscriptWordSelection) => void;
@@ -316,7 +317,7 @@ function ContextSelectionMenu({
   audioExists: boolean;
   onClose: () => void;
   onAction?: (
-    action: "copy" | "play",
+    action: "copy" | "play" | "highlight",
     selection: TranscriptWordSelection,
   ) => void;
   onEdit?: (selection: TranscriptWordSelection) => void;
@@ -392,14 +393,14 @@ function SelectionFloatingMenu({
   audioExists: boolean;
   onClose: () => void;
   onAction?: (
-    action: "copy" | "play",
+    action: "copy" | "play" | "highlight",
     selection: TranscriptWordSelection,
   ) => void;
   onEdit?: (selection: TranscriptWordSelection) => void;
   onChangeSpeaker?: (selection: TranscriptWordSelection) => void;
 }) {
   const handleAction = useCallback(
-    (action: "copy" | "play") => {
+    (action: "copy" | "play" | "highlight") => {
       onAction?.(action, selection);
       onClose();
     },
@@ -458,6 +459,16 @@ function SelectionFloatingMenu({
               >
                 <Play className="size-3.5" />
                 <Trans>Play from here</Trans>
+              </button>
+            )}
+            {selection.sessionId && (
+              <button
+                type="button"
+                className={cn(MENU_BUTTON_CLASSES)}
+                onClick={() => handleAction("highlight")}
+              >
+                <Highlighter className="size-3.5 shrink-0" />
+                <Trans>Highlight</Trans>
               </button>
             )}
             <button
