@@ -2689,6 +2689,10 @@ msgstr "Não foi possível excluir a automação"
 msgid "Could not delete the dictation. Please try again."
 msgstr "Não foi possível excluir o ditado. Tente novamente."
 
+#: src/settings/search-by-meaning.tsx
+msgid "Could not delete the model and index."
+msgstr "Não foi possível excluir o modelo e o índice."
+
 #: src/tasks/task-row.tsx
 msgid "Could not delete the task."
 msgstr "Não foi possível excluir a tarefa."
@@ -2696,6 +2700,10 @@ msgstr "Não foi possível excluir a tarefa."
 #: src/session/hooks/useDeleteSession.ts
 msgid "Could not delete this note. Please try again."
 msgstr "Não foi possível excluir esta nota. Tente novamente."
+
+#: src/session/follow-up/banner.tsx
+msgid "Could not dismiss the suggestion."
+msgstr "Não foi possível dispensar a sugestão."
 
 #: src/dictation/refine.ts
 msgid "Could not edit the selected text with your AI model. It was left unchanged."
@@ -3549,6 +3557,7 @@ msgid "Don't save"
 msgstr "Não salvar"
 
 #: src/tasks/index.tsx
+msgctxt "task status"
 msgid "Done"
 msgstr "Concluídas"
 
@@ -7272,9 +7281,13 @@ msgstr "abrir"
 #: src/capture/linux/cards.tsx
 #: src/settings/todo/permission.tsx
 #: src/stt/detect-events.ts
-#: src/tasks/index.tsx
 msgid "Open"
 msgstr "Abrir"
+
+#: src/tasks/index.tsx
+msgctxt "task status"
+msgid "Open"
+msgstr "Abertas"
 
 #. placeholder {0}: permissionName.toLowerCase()
 #. placeholder {0}: title.toLowerCase()

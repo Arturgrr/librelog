@@ -2676,12 +2676,20 @@ msgstr ""
 msgid "Could not delete the dictation. Please try again."
 msgstr ""
 
+#: src/settings/search-by-meaning.tsx
+msgid "Could not delete the model and index."
+msgstr ""
+
 #: src/tasks/task-row.tsx
 msgid "Could not delete the task."
 msgstr ""
 
 #: src/session/hooks/useDeleteSession.ts
 msgid "Could not delete this note. Please try again."
+msgstr ""
+
+#: src/session/follow-up/banner.tsx
+msgid "Could not dismiss the suggestion."
 msgstr ""
 
 #: src/dictation/refine.ts
@@ -3536,6 +3544,7 @@ msgid "Don't save"
 msgstr ""
 
 #: src/tasks/index.tsx
+msgctxt "task status"
 msgid "Done"
 msgstr ""
 
@@ -7259,7 +7268,11 @@ msgstr ""
 #: src/capture/linux/cards.tsx
 #: src/settings/todo/permission.tsx
 #: src/stt/detect-events.ts
+msgid "Open"
+msgstr ""
+
 #: src/tasks/index.tsx
+msgctxt "task status"
 msgid "Open"
 msgstr ""
 

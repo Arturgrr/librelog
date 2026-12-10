@@ -2689,6 +2689,10 @@ msgstr "Could not delete the automation"
 msgid "Could not delete the dictation. Please try again."
 msgstr "Could not delete the dictation. Please try again."
 
+#: src/settings/search-by-meaning.tsx
+msgid "Could not delete the model and index."
+msgstr "Could not delete the model and index."
+
 #: src/tasks/task-row.tsx
 msgid "Could not delete the task."
 msgstr "Could not delete the task."
@@ -2696,6 +2700,10 @@ msgstr "Could not delete the task."
 #: src/session/hooks/useDeleteSession.ts
 msgid "Could not delete this note. Please try again."
 msgstr "Could not delete this note. Please try again."
+
+#: src/session/follow-up/banner.tsx
+msgid "Could not dismiss the suggestion."
+msgstr "Could not dismiss the suggestion."
 
 #: src/dictation/refine.ts
 msgid "Could not edit the selected text with your AI model. It was left unchanged."
@@ -3549,6 +3557,7 @@ msgid "Don't save"
 msgstr "Don't save"
 
 #: src/tasks/index.tsx
+msgctxt "task status"
 msgid "Done"
 msgstr "Done"
 
@@ -7272,7 +7281,11 @@ msgstr "open"
 #: src/capture/linux/cards.tsx
 #: src/settings/todo/permission.tsx
 #: src/stt/detect-events.ts
+msgid "Open"
+msgstr "Open"
+
 #: src/tasks/index.tsx
+msgctxt "task status"
 msgid "Open"
 msgstr "Open"
 
