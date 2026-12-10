@@ -1,0 +1,32 @@
+[package]
+name = "tauri-plugin-semantic-search"
+version = "0.1.0"
+authors = ["You"]
+edition = "2024"
+exclude = ["/js", "/node_modules"]
+license.workspace = true
+links = "tauri-plugin-semantic-search"
+description = ""
+
+[build-dependencies]
+tauri-plugin = { workspace = true, features = ["build"] }
+
+[dev-dependencies]
+anlg-db-app = { workspace = true }
+specta-typescript = { workspace = true }
+
+[dependencies]
+anlg-agent-access = { workspace = true }
+anlg-db-core = { workspace = true }
+anlg-model-downloader = { workspace = true, features = ["specta"] }
+anlg-text-embedding = { workspace = true }
+
+tauri = { workspace = true, features = ["test"] }
+tauri-plugin-db = { workspace = true }
+tauri-specta = { workspace = true, features = ["derive", "typescript"] }
+
+serde = { workspace = true }
+specta = { workspace = true }
+sqlx = { workspace = true, features = ["sqlite"] }
+tokio = { workspace = true, features = ["rt", "macros", "sync", "time"] }
+tracing = { workspace = true }

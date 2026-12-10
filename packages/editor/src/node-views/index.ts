@@ -24,6 +24,7 @@ export {
 } from "./image-view";
 export { mentionNodeSpec, MentionNodeView } from "./mention-view";
 export { sessionNodeSpec } from "./session-spec";
+export { sourceRefNodeSpec } from "./source-ref-spec";
 export { TaskCheckbox } from "./task-checkbox";
 export {
   taskItemNodeSpec,

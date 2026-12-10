@@ -16,6 +16,7 @@ struct LibrelogMcpServer {
     db: Arc<anlg_db_core::Db>,
     /// The desktop app's annotations folder.
     annotations: std::path::PathBuf,
+    semantic: crate::semantic::QueryEmbedder,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -40,7 +41,15 @@ impl LibrelogMcpServer {
     }
 
     fn with_annotations(db: Arc<anlg_db_core::Db>, annotations: std::path::PathBuf) -> Self {
-        Self { db, annotations }
+        Self {
+            db,
+            annotations,
+            semantic: crate::semantic::QueryEmbedder::new("models".into()),
+        }
+    }
+
+    fn with_semantic(self, semantic: crate::semantic::QueryEmbedder) -> Self {
+        Self { semantic, ..self }
     }
 }
 
@@ -166,6 +175,34 @@ impl LibrelogMcpServer {
         let page = access::search_meetings(self.db.pool(), input)
             .await
             .map_err(command_error)?;
+        structured(&page)
+    }
+
+    #[tool(
+        title = "Search meetings by meaning",
+        description = "Find Librelog meetings by meaning rather than exact words: notes, summaries and transcript passages close to query in meaning, in any language, best first. Each result lists its closest passages with source (note, summary or transcript), start_ms on the meeting's transcript timeline for transcript passages, an excerpt and a score. Narrow with from and to (YYYY-MM-DD in UTC; to includes the whole day) and folder_path. Works once Search by meaning is turned on in the desktop app; index says how many meetings were searched. Use search_meetings for exact words, people or dates alone.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::SemanticSearchPage>(),
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn semantic_search(
+        &self,
+        Parameters(input): Parameters<access::SemanticSearchInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let page =
+            self.semantic
+                .search(self.db.pool(), input)
+                .await
+                .map_err(|error| match error {
+                    Error::InvalidRequest(reason) | Error::SemanticSearchUnavailable(reason) => {
+                        McpError::invalid_params(reason, None)
+                    }
+                    other => internal_error(other),
+                })?;
         structured(&page)
     }
 
@@ -428,7 +465,7 @@ impl ServerHandler for LibrelogMcpServer {
         .with_protocol_version(ProtocolVersion::V_2026_07_28)
         .with_server_info(Implementation::new("librelog", crate::VERSION))
         .with_instructions(
-            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
         )
     }
 
@@ -574,8 +611,10 @@ impl ServerHandler for LibrelogMcpServer {
 pub async fn serve(
     db: Arc<anlg_db_core::Db>,
     annotations: std::path::PathBuf,
+    models_base: std::path::PathBuf,
 ) -> crate::Result<()> {
     let running = LibrelogMcpServer::with_annotations(db, annotations)
+        .with_semantic(crate::semantic::QueryEmbedder::new(models_base))
         .serve(rmcp::transport::stdio())
         .await
         .map_err(|error| Error::operation("start MCP server", error.to_string()))?;
@@ -908,6 +947,7 @@ mod tests {
                 "propose_memo_edit",
                 "propose_summary_edit",
                 "search_meetings",
+                "semantic_search",
             ]
         );
         let mcp_docs = include_str!("../../../docs/reference/mcp.mdx");
@@ -1048,7 +1088,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 16);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 17);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

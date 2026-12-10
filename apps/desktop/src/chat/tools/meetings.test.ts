@@ -8,9 +8,13 @@ const mocks = vi.hoisted(() => ({
   getMeeting: vi.fn(),
   getMeetingTranscript: vi.fn(),
   getRecurringMeetingHistory: vi.fn(),
+  renderSessionTranscript: vi.fn(),
 }));
 
 vi.mock("@anlg/plugin-db", () => mocks);
+vi.mock("@anlg/plugin-transcription", () => ({
+  commands: { renderSessionTranscript: mocks.renderSessionTranscript },
+}));
 
 import {
   buildGetMeetingTool,
@@ -73,6 +77,44 @@ describe("canonical meeting chat tools", () => {
       meeting_id: "meeting-1",
       limit: 20,
       offset: 0,
+    });
+  });
+
+  it("returns transcript pages as timestamped lines the chat can cite", async () => {
+    mocks.getMeetingTranscript.mockResolvedValue({
+      meeting_id: "meeting-1",
+      text: "Friday works",
+      words: [{ id: "w2", text: "Friday" }],
+      pagination: { next_offset: null },
+    });
+    mocks.renderSessionTranscript.mockResolvedValue({
+      status: "ok",
+      data: {
+        segments: [
+          {
+            start_ms: 0,
+            speaker_label: "Bob",
+            text: "Hi",
+            words: [{ id: "w1" }],
+          },
+          {
+            start_ms: 754_000,
+            speaker_label: "Alice",
+            text: "Friday works",
+            words: [{ id: "w2" }],
+          },
+        ],
+      },
+    });
+
+    const result = await (buildGetMeetingTranscriptTool() as any).execute({
+      meeting_id: "meeting-1",
+    });
+
+    expect(result).toEqual({
+      meeting_id: "meeting-1",
+      lines: ["[12:34] Alice: Friday works"],
+      pagination: { next_offset: null },
     });
   });
 

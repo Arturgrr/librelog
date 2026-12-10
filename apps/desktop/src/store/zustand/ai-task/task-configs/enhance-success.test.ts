@@ -33,6 +33,10 @@ vi.mock("~/shared/notification-policy", () => ({
   shouldShowNotification: vi.fn().mockResolvedValue(true),
 }));
 
+vi.mock("~/tasks/run", () => ({
+  extractSessionActionItems: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock("~/session/content-mutations", () => ({
   persistGeneratedEnhancedNote: mocks.persistGeneratedEnhancedNote,
 }));
@@ -187,6 +191,53 @@ describe("enhanceSuccess.onSuccess", () => {
         args: expect.objectContaining({
           enhancedNote: "# Summary\n\nDiscussed #Launch.\n\n#launch #prep",
         }),
+      }),
+    );
+  });
+
+  it("stores cited sources on the summary and keeps markers out of the title prompt", async () => {
+    const params = createParams({
+      text: "- Ship Friday [s1]",
+      transformedArgs: {
+        ...createTransformedArgs(),
+        transcripts: [
+          {
+            segments: [
+              {
+                id: "s1",
+                speaker: "Alice",
+                text: "Friday works",
+                startMs: 754_000,
+              },
+            ],
+            startedAt: null,
+            endedAt: null,
+            nowMs: null,
+          },
+        ],
+      },
+    });
+
+    await enhanceSuccess.onSuccess?.(params);
+
+    const persisted = JSON.parse(
+      mocks.persistGeneratedEnhancedNote.mock.calls[0]![0].note.nextContent,
+    );
+    expect(persisted.content[0].content[0].content[0].content).toEqual([
+      { type: "text", text: "Ship Friday" },
+      {
+        type: "sourceRef",
+        attrs: {
+          source: "transcript",
+          startMs: 754_000,
+          excerpt: "Alice: Friday works",
+        },
+      },
+    ]);
+    expect(params.startTask).toHaveBeenCalledWith(
+      "session-1-title",
+      expect.objectContaining({
+        args: expect.objectContaining({ enhancedNote: "- Ship Friday" }),
       }),
     );
   });

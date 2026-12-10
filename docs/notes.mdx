@@ -99,6 +99,12 @@ Use the template picker beside **Summary** to change its structure. You can also
 
 See [Customize meeting summaries](/customize-summaries) for the complete setup.
 
+### See where each point comes from
+
+A generated summary marks each point with its sources: the time of the transcript line it comes from, or a note icon when it comes from what you wrote. Hover a source to read the transcript line. Click it to open the transcript at that moment, or your notes for a note source.
+
+Sources stay out of copied text, Markdown and other exports, and the CLI and local MCP server. Summaries made before Librelog 0.16, and points the model did not attribute, show no sources.
+
 ## Continue an existing note
 
 Right-click **Transcript** and choose **Resume listening** to add another recording to the same meeting note. This is useful when a call resumes after a break or when you want several related conversations in one place.
@@ -123,3 +129,15 @@ Insights is a desktop view. The CLI and local MCP server do not expose it; use t
 To publish a recording with captions or review it in a video player, choose **SRT** or **WebVTT** instead. These subtitle files hold only the transcript: one cue per speaker turn, timed from the start of the recording, with turns longer than 7 seconds or two lines split at sentence ends. Turn off **Speaker names** to leave the names out of the cues. The CLI writes the same files with `librelog meetings export ID --format srt` or `--format vtt`.
 
 Librelog writes the export to your default export folder and reveals it when ready. Change the destination under **Settings → General**.
+
+## Delete a note and restore it from Trash
+
+Choose **Delete** in a note's **•••** menu, or right-click it in the sidebar and choose **Delete Note**. To delete several, select them in the sidebar, press Delete or Backspace and choose **Move to Trash**. A message at the bottom of the window says the note moved to Trash; choose **Undo** there to bring it back right away.
+
+Deleted notes go to **Settings → Trash** with their recordings and other files. There each note shows when it was deleted and how many days it has left:
+
+- **Restore** puts the note back where it was, with its memo, summary, transcript and recording.
+- **Delete forever** deletes the note and its recording now, after you confirm.
+- **Empty Trash** deletes every note in Trash for good, after you confirm.
+
+Librelog deletes a note for good 30 days after it went to Trash, checking when it starts and every hour while it runs. A note in Trash is hidden from the sidebar, search, chat, the CLI, the local MCP server, webhooks and automations. Its recording still takes space under **Space used** until it leaves Trash.

@@ -29,6 +29,7 @@ describe("chat tool registration", () => {
     expect(tools).toHaveProperty("get_recurring_meeting_history");
     expect(tools).toHaveProperty("search_meetings");
     expect(tools).toHaveProperty("search_meeting_content");
+    expect(tools).toHaveProperty("semantic_search");
     expect(tools).toHaveProperty("read_folder_material");
     expect(tools).toHaveProperty("list_folders");
     expect(tools).toHaveProperty("create_folder");

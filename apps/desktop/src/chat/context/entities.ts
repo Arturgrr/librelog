@@ -176,6 +176,7 @@ const toolEntityExtractors: Record<
   search_meetings: parseSearchMeetingsOutput,
   search_sessions: parseSearchMeetingsOutput,
   search_meeting_content: parseSearchMeetingsOutput,
+  semantic_search: parseSearchMeetingsOutput,
   find_related_meetings: parseSearchMeetingsOutput,
   search_contacts: parseSearchContactsOutput,
 };

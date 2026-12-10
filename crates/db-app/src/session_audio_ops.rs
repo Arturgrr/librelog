@@ -84,12 +84,20 @@ pub async fn get_session_audio_retention_candidate(
     .await
 }
 
+// A meeting in the Trash keeps its recording until it is purged.
+const NOT_IN_TRASH: &str = "NOT EXISTS(
+           SELECT 1 FROM sessions AS session
+           WHERE session.id = attachment.session_id
+             AND session.deleted_at IS NOT NULL
+             AND session.trashed_at = session.deleted_at
+         )";
+
 /// Sessions whose primary audio attachment is tombstoned but may still exist
-/// on this device.
+/// on this device, other than those in the Trash.
 pub async fn list_logically_deleted_session_audio(
     pool: &SqlitePool,
 ) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT attachment.session_id
          FROM session_attachments AS attachment
          LEFT JOIN attachment_local_state AS local
@@ -98,8 +106,9 @@ pub async fn list_logically_deleted_session_audio(
            AND attachment.source_id = 'primary'
            AND attachment.deleted_at IS NOT NULL
            AND COALESCE(local.availability, 'present') != 'absent'
-         ORDER BY attachment.session_id",
-    )
+           AND {NOT_IN_TRASH}
+         ORDER BY attachment.session_id"
+    )))
     .fetch_all(pool)
     .await
 }
@@ -108,7 +117,7 @@ pub async fn session_audio_is_logically_deleted(
     pool: &SqlitePool,
     session_id: &str,
 ) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS(
            SELECT 1
            FROM session_attachments AS attachment
@@ -121,8 +130,9 @@ pub async fn session_audio_is_logically_deleted(
                WHERE local.attachment_id = attachment.id
                  AND local.availability = 'absent'
              )
-         )",
-    )
+             AND {NOT_IN_TRASH}
+         )"
+    )))
     .bind(session_audio_attachment_id(session_id))
     .bind(session_id)
     .fetch_one(pool)

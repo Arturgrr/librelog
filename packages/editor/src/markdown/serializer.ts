@@ -269,6 +269,8 @@ export function getSerializer(): MarkdownSerializer {
         state.closeBlock(node);
       },
 
+      sourceRef() {},
+
       "mention-@"(state, node) {
         const id = node.attrs.id ?? "";
         const type = node.attrs.type ?? "";

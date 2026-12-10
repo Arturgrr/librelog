@@ -1,0 +1,35 @@
+---
+title: "Tasks and follow-up meetings"
+description: "See the action items of all your meetings in one list, and carry them into the next meeting."
+---
+
+## Tasks
+
+After Librelog writes a meeting summary, it asks your Intelligence model for the meeting's action items: what to do, who owns it, and the due date when the summary states one. Each item keeps the moment of the transcript it comes from.
+
+Open **Tasks** from the settings sidebar, under **Workspace**. The list shows the action items of all your meetings:
+
+- **Open** groups items under **Overdue**, **Due today**, **Upcoming** and **No due date**. **Done** lists what you finished.
+- **Mine** shows only the items you own.
+- Pick a meeting to see only its items.
+
+Tick an item to mark it done. Click it to open its meeting on the transcript at the moment it was agreed. Hover over it to **Edit task**, where you change the text, the owner, **Mine** and the due date, or to **Delete task**.
+
+When you regenerate a summary, Librelog lists its action items again without duplicating them. Items you marked done, edited or deleted stay that way, and open items the new summary no longer mentions go away.
+
+Owners match the meeting's participants by name. An owner who is not a participant keeps the name the summary gave.
+
+Action items of [sensitive meetings](/data-and-privacy#keep-a-meeting-away-from-agents) and of deleted meetings are not shown. Listing action items sends the summary, the participant names and the meeting date to your Intelligence model, as the summary itself does. Checkboxes you write in your own notes are not part of this list.
+
+## Follow-up meetings
+
+Link a meeting to the earlier one it continues, such as the next session of a weekly sync:
+
+1. Open the meeting's **•••** menu and choose **Continue from a previous meeting…**.
+2. Search for the earlier meeting and click it.
+
+When a meeting shares its calendar series, its title or its participants with a meeting from the previous 60 days, Librelog suggests that meeting above the note. Click **Link**, or **Dismiss** to stop the suggestion.
+
+A linked meeting shows **Follows up on** with the earlier meeting and its open action items, which you can tick off there. The earlier meeting shows **Continued in** with its follow-ups. Click **Unlink** to remove the link.
+
+When Librelog writes a follow-up's summary, it also gives your Intelligence model a short version of the earlier summary and its open action items, and asks it to say which were addressed. Items the new meeting settled are marked done in the earlier meeting. A sensitive earlier meeting is used only when the follow-up is sensitive too.

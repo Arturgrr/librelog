@@ -70,7 +70,7 @@ function useRestoreGroup() {
         .map((sessionId) => pendingDeletions[sessionId])
         .filter((pending) => pending !== undefined);
 
-      // Optimistic: dismiss the toast (also cancelling the finalize timers)
+      // Optimistic: dismiss the toast (also cancelling its timers)
       // and reopen the tab before the restore writes commit.
       if (group.isBatch) {
         clearBatch(group.key);
@@ -99,8 +99,8 @@ function useRestoreGroup() {
         } catch (error) {
           console.error("[undo-delete] failed to restore session", error);
           toast.error(t`Could not restore deleted note`);
-          // Re-add the unrestored deletions so their undo toast (and the
-          // finalize path) comes back instead of leaving them tombstoned,
+          // Re-add the unrestored deletions so their undo toast comes back
+          // instead of leaving them in the Trash without one,
           // and close the optimistically reopened tab — it still points at
           // a tombstoned note.
           for (const pending of remaining) {
@@ -144,10 +144,10 @@ function UndoDeleteNotificationToast({ group }: { group: ToastGroup }) {
     pendingDeletions[group.sessionIds[0]]?.data.session.title || t`Untitled`;
   const label = group.isBatch
     ? plural(group.sessionIds.length, {
-        one: "# note deleted",
-        other: "# notes deleted",
+        one: "# note moved to Trash",
+        other: "# notes moved to Trash",
       })
-    : t`${title} deleted`;
+    : t`${title} moved to Trash`;
   const remainingDuration = Math.max(
     0,
     group.addedAt + UNDO_TIMEOUT_MS - Date.now(),

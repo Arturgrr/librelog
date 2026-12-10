@@ -20,13 +20,17 @@ import {
   type TranscriptSearchSource,
 } from "../../search/matching";
 
-import { onTranscriptJump } from "~/session/chapters/jump";
+import {
+  onTranscriptJump,
+  takePendingTranscriptJump,
+} from "~/session/chapters/jump";
 import type { Segment } from "~/stt/live-segment";
 
 const ESTIMATED_LINE_HEIGHT = 22;
 const ESTIMATED_ROW_CHARS = 90;
 const ESTIMATED_ROW_CHROME = 36;
 const SEGMENT_GAP = 16;
+const JUMP_HIGHLIGHT_MS = 2_000;
 const OVERSCAN_PX = 800;
 const FALLBACK_VIEWPORT_HEIGHT = 800;
 
@@ -67,6 +71,7 @@ export function useVirtualSegments({
 }) {
   const [listElement, setListElement] = useState<HTMLDivElement | null>(null);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
+  const [jumpedIndex, setJumpedIndex] = useState<number | null>(null);
   const [measuredHeights, setMeasuredHeights] = useState<
     ReadonlyMap<string, number>
   >(() => new Map());
@@ -153,6 +158,7 @@ export function useVirtualSegments({
     if (activeMatchIndex !== null) indexes.add(activeMatchIndex);
     if (playbackIndex !== null) indexes.add(playbackIndex);
     if (focusedIndex !== null) indexes.add(focusedIndex);
+    if (jumpedIndex !== null) indexes.add(jumpedIndex);
     for (const index of selectedIndexes) indexes.add(index);
 
     return Array.from(indexes)
@@ -165,6 +171,7 @@ export function useVirtualSegments({
   }, [
     activeMatchIndex,
     focusedIndex,
+    jumpedIndex,
     offsets,
     playbackIndex,
     scrollElement,
@@ -237,17 +244,34 @@ export function useVirtualSegments({
   );
   scrollToIndexRef.current = scrollToIndex;
 
-  const jumpTargetRef = useRef<(ms: number) => number | null>(() => null);
-  jumpTargetRef.current = (ms) =>
-    findJumpSegmentIndex(segmentIndex, ms - offsetMs);
+  const jumpToRef = useRef<(ms: number) => boolean>(() => false);
+  jumpToRef.current = (ms) => {
+    if (!scrollElement || !listElement) return false;
+    const index = findJumpSegmentIndex(segmentIndex, ms - offsetMs);
+    if (index === null) return false;
+    scrollToIndex(index, "smooth");
+    setJumpedIndex(index);
+    return true;
+  };
   useEffect(() => {
     if (!sessionId) return;
-    return onTranscriptJump((request) => {
-      if (request.sessionId !== sessionId) return;
-      const index = jumpTargetRef.current(request.ms);
-      if (index !== null) scrollToIndexRef.current(index, "smooth");
-    });
+    return onTranscriptJump((request) =>
+      request.sessionId === sessionId ? jumpToRef.current(request.ms) : false,
+    );
   }, [sessionId]);
+  useEffect(() => {
+    if (sessionId) {
+      takePendingTranscriptJump(sessionId, (ms) => jumpToRef.current(ms));
+    }
+  }, [sessionId, segmentIndex, scrollElement, listElement]);
+  useEffect(() => {
+    if (jumpedIndex === null) return;
+    const timeout = window.setTimeout(
+      () => setJumpedIndex(null),
+      JUMP_HIGHLIGHT_MS,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [jumpedIndex]);
 
   const previousActiveMatchRef = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -319,6 +343,7 @@ export function useVirtualSegments({
   return {
     handleRowBlur,
     handleRowFocus,
+    jumpedIndex,
     listRef,
     measureRow,
     totalHeight,

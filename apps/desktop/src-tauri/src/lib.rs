@@ -197,6 +197,13 @@ pub fn main() {
     }
 
     builder = builder.plugin(tauri_plugin_db::init(db.clone()));
+    // Beside the database, where the CLI finds the model too.
+    if let Some(dir) = db::desktop_db_dir(&identifier) {
+        builder = builder.plugin(tauri_plugin_semantic_search::init(
+            db.clone(),
+            dir.join("models"),
+        ));
+    }
 
     builder = builder
         .plugin(tauri_plugin_contacts::init())

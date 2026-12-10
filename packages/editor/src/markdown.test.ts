@@ -32,6 +32,27 @@ describe("json2md", () => {
     expect(markdown).toBe("<u>underlined</u>");
   });
 
+  test("leaves summary source references out of markdown", () => {
+    const markdown = json2md({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Ship on Friday" },
+            {
+              type: "sourceRef",
+              attrs: { source: "transcript", startMs: 754000, excerpt: "x" },
+            },
+            { type: "sourceRef", attrs: { source: "note" } },
+          ],
+        },
+      ],
+    });
+
+    expect(markdown).toBe("Ship on Friday");
+  });
+
   test("renders task items without escaping brackets", () => {
     const markdown = json2md({
       type: "doc",

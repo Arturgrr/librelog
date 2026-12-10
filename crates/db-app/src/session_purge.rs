@@ -21,6 +21,20 @@ pub async fn purge_local_session(
     id: &str,
 ) -> Result<(), sqlx::Error> {
     let cloud_disabled: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM app_settings WHERE id='cloud_sync_enabled' AND value_json='false')").fetch_one(&mut **tx).await?;
+    if !cloud_disabled || has_synced_content(tx, id).await? {
+        return Err(sqlx::Error::Protocol(
+            "local purge requires unsynced local content".into(),
+        ));
+    }
+    delete_session_rows(tx, id).await
+}
+
+/// Whether the session has content a share or another device owns, which a
+/// local purge must leave to the owning sync protocol.
+pub(crate) async fn has_synced_content(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: &str,
+) -> Result<bool, sqlx::Error> {
     let cloud_attachment: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM session_attachments WHERE session_id=? AND cloud_object_key<>'')").bind(id).fetch_one(&mut **tx).await?;
     let shared: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM shared_session_cache WHERE session_id=?)")
@@ -29,11 +43,13 @@ pub async fn purge_local_session(
             .await?;
     let replicas: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM e2ee_local_state WHERE (table_name='sessions' AND row_id=?) OR (table_name='transcripts' AND row_id IN (SELECT id FROM transcripts WHERE session_id=?)) OR (table_name='session_documents' AND row_id IN (SELECT id FROM session_documents WHERE session_id=?)) OR (table_name='session_attachments' AND row_id IN (SELECT id FROM session_attachments WHERE session_id=?)))")
         .bind(id).bind(id).bind(id).bind(id).fetch_one(&mut **tx).await?;
-    if !cloud_disabled || cloud_attachment || shared || replicas {
-        return Err(sqlx::Error::Protocol(
-            "local purge requires unsynced local content".into(),
-        ));
-    }
+    Ok(cloud_attachment || shared || replicas)
+}
+
+pub(crate) async fn delete_session_rows(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: &str,
+) -> Result<(), sqlx::Error> {
     // Resolve exact owners while transcript rows still exist. Prefix matching
     // would include another session whose ID contains this ID plus a colon.
     sqlx::query(sqlx::AssertSqlSafe(format!(

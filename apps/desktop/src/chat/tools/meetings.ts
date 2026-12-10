@@ -4,9 +4,14 @@ import { z } from "zod";
 import {
   getMeeting,
   getMeetingTranscript,
+  type GetMeetingTranscriptInput,
   getRecurringMeetingHistory,
   listMeetings,
+  type TranscriptPage,
 } from "@anlg/plugin-db";
+import { commands as transcriptionCommands } from "@anlg/plugin-transcription";
+
+import { formatCitationTime } from "~/session/citations/markers";
 
 const listLimitSchema = z
   .number()
@@ -90,8 +95,51 @@ export const buildGetMeetingTranscriptTool = () =>
         .optional()
         .describe("Maximum words; defaults to 200 and is capped at 500"),
     }),
-    execute: getMeetingTranscript,
+    execute: getCitableMeetingTranscript,
   });
+
+/**
+ * The shared page as timestamped speaker lines, so the chat can cite
+ * `[m:<meeting id>@<mm:ss>]`. Falls back to the plain page when the words
+ * cannot be placed on the rendered transcript.
+ */
+export async function getCitableMeetingTranscript(
+  input: GetMeetingTranscriptInput,
+): Promise<
+  | TranscriptPage
+  | (Omit<TranscriptPage, "words" | "text"> & { lines: string[] })
+> {
+  const page = await getMeetingTranscript(input);
+  const wordIds = new Set(
+    page.words.flatMap((word) => {
+      const id = (word as { id?: unknown } | null)?.id;
+      return typeof id === "string" ? [id] : [];
+    }),
+  );
+  if (wordIds.size === 0) return page;
+
+  const rendered = await transcriptionCommands.renderSessionTranscript({
+    session_id: page.meeting_id,
+    self_human_id: null,
+  });
+  if (rendered.status === "error" || !rendered.data) return page;
+
+  const lines = rendered.data.segments
+    .filter((segment) =>
+      segment.words.some((word) => word.id && wordIds.has(word.id)),
+    )
+    .map(
+      (segment) =>
+        `[${formatCitationTime(segment.start_ms)}] ${segment.speaker_label}: ${segment.text}`,
+    );
+  if (lines.length === 0) return page;
+
+  return {
+    meeting_id: page.meeting_id,
+    lines,
+    pagination: page.pagination,
+  };
+}
 
 export const buildGetRecurringMeetingHistoryTool = () =>
   tool({

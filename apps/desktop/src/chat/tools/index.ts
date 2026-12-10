@@ -7,7 +7,6 @@ import type {
   ListMeetingsInput,
   Meeting,
   MeetingPage,
-  TranscriptPage,
 } from "@anlg/plugin-db";
 
 import { buildDraftCalendarEventTool, buildDraftEmailTool } from "./drafts";
@@ -24,6 +23,7 @@ import {
   buildGetMeetingTranscriptTool,
   buildGetRecurringMeetingHistoryTool,
   buildListMeetingsTool,
+  getCitableMeetingTranscript,
 } from "./meetings";
 import { buildMoveMeetingContentsTool } from "./move-meeting-contents";
 import {
@@ -32,6 +32,10 @@ import {
 } from "./note-files";
 import { buildSearchContactsTool } from "./search-contacts";
 import { buildSearchMeetingsTool } from "./search-meetings";
+import {
+  buildSemanticSearchTool,
+  type SemanticSearchToolOutput,
+} from "./semantic-search";
 import { buildApplySessionCorrectionTool } from "./session-correction";
 import type { ContactSearchResult, ToolDependencies } from "./types";
 
@@ -103,6 +107,10 @@ export const buildChatTools = (deps: ToolDependencies) => ({
     "search_meetings",
     buildSearchMeetingsTool(deps),
   ),
+  semantic_search: withToolLogging(
+    "semantic_search",
+    buildSemanticSearchTool(deps),
+  ),
   search_contacts: withToolLogging(
     "search_contacts",
     buildSearchContactsTool(deps),
@@ -147,7 +155,7 @@ type LocalTools = {
   };
   get_meeting_transcript: {
     input: GetMeetingTranscriptInput;
-    output: TranscriptPage;
+    output: Awaited<ReturnType<typeof getCitableMeetingTranscript>>;
   };
   get_recurring_meeting_history: {
     input: GetRecurringMeetingHistoryInput;
@@ -223,6 +231,10 @@ type LocalTools = {
       }>;
       contextText?: string | null;
     };
+  };
+  semantic_search: {
+    input: { query: string; from?: string; to?: string; limit?: number };
+    output: SemanticSearchToolOutput;
   };
   search_contacts: {
     input: { query: string; limit?: number };

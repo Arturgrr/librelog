@@ -16,10 +16,37 @@
 
 {{ post_meeting_memo }}
 {% endif %}
+{%- if let Some(previous) = previous_meeting %}
+
+# Previous Meeting
+
+This meeting follows up on "{{ previous.title }}"
+{%- if let Some(date) = previous.date %} ({{ date }}){% endif %}. Use it as context only; summarize this meeting.
+
+{{ previous.summary }}
+{%- if !previous.open_action_items.is_empty() %}
+
+Action items still open from that meeting:
+{%- for item in previous.open_action_items %}
+
+- {{ item }}
+  {%- endfor %}
+
+Say which of these this meeting addressed and which stay open.
+{%- endif %}
+{% endif %}
 
 # Transcript
 
 {{ macros::transcripts(transcripts=transcripts) }}
+{%- if self.cites_transcript() %}
+
+# Sources
+
+Transcript lines start with a source id such as [s1].
+{%- if !post_meeting_memo.is_empty() %} The Meeting Notes have the source id [note].{% endif %}
+End each bullet point or paragraph with the ids of the sources that support it, such as [s4] or [s4][s9]. Use only these ids, never in headings, and leave a point without ids when no source supports it directly.
+{%- endif %}
 {% if template.is_some() %}
 
 # Output Template

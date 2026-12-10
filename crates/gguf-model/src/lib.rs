@@ -5,7 +5,10 @@
 //!
 //! The pins, language lists and language-hint rules come from Hex's catalog
 //! (anomalyco/hex at 3dc7f538, `src/transcription/{artifacts,models}.rs`, MIT,
-//! Copyright (c) 2026 Christopher Langton). The licences were read from each
+//! Copyright (c) 2026 Christopher Langton), and at 96d8ed31 for KB-Whisper
+//! Medium, Granite Speech 5.0 and Parakeet TDT 0.6B v2. The other pins were
+//! read from each file's Hugging Face repository, and its GGUF header for the
+//! architecture and variant. The licences were read from each
 //! file's repository at the pinned revision and from the model it converts.
 
 mod catalog;
@@ -34,6 +37,36 @@ pub enum GgufModel {
     IvritWhisperLargeV3Turbo,
     #[serde(rename = "gguf-nemotron-3.5-asr")]
     Nemotron35Asr,
+    #[serde(rename = "gguf-whisper-small")]
+    WhisperSmall,
+    #[serde(rename = "gguf-whisper-small.en")]
+    WhisperSmallEn,
+    #[serde(rename = "gguf-whisper-base")]
+    WhisperBase,
+    #[serde(rename = "gguf-whisper-base.en")]
+    WhisperBaseEn,
+    #[serde(rename = "gguf-whisper-tiny")]
+    WhisperTiny,
+    #[serde(rename = "gguf-whisper-tiny.en")]
+    WhisperTinyEn,
+    #[serde(rename = "gguf-distil-whisper-large-v3-ptbr")]
+    DistilWhisperPtBr,
+    #[serde(rename = "gguf-kb-whisper-medium")]
+    KbWhisperMedium,
+    #[serde(rename = "gguf-parakeet-tdt-0.6b-v2")]
+    ParakeetTdtV2,
+    #[serde(rename = "gguf-granite-speech-5.0")]
+    GraniteSpeech5,
+    #[serde(rename = "gguf-moonshine-base")]
+    MoonshineBase,
+    #[serde(rename = "gguf-moonshine-tiny")]
+    MoonshineTiny,
+    #[serde(rename = "gguf-canary-1b-v2")]
+    Canary1bV2,
+    #[serde(rename = "gguf-canary-180m-flash")]
+    Canary180mFlash,
+    #[serde(rename = "gguf-voxtral-mini-3b")]
+    VoxtralMini3B,
 }
 
 /// One downloadable model file.
@@ -42,6 +75,9 @@ pub struct GgufArtifact {
     pub repository: &'static str,
     pub revision: &'static str,
     pub filename: &'static str,
+    /// The name Librelog keeps the file under, when another catalog file
+    /// has the same name.
+    pub stored_as: Option<&'static str>,
     pub bytes: u64,
     pub sha256: &'static str,
     /// What transcribe.cpp reports for the file (`Model::arch`, `Model::variant`).
@@ -50,6 +86,10 @@ pub struct GgufArtifact {
 }
 
 impl GgufArtifact {
+    pub fn stored_filename(&self) -> &'static str {
+        self.stored_as.unwrap_or(self.filename)
+    }
+
     pub fn download_url(&self) -> String {
         format!(
             "https://huggingface.co/{}/resolve/{}/{}",
@@ -193,6 +233,21 @@ impl GgufModel {
         GgufModel::NbWhisperMedium,
         GgufModel::IvritWhisperLargeV3Turbo,
         GgufModel::Nemotron35Asr,
+        GgufModel::WhisperSmall,
+        GgufModel::WhisperSmallEn,
+        GgufModel::WhisperBase,
+        GgufModel::WhisperBaseEn,
+        GgufModel::WhisperTiny,
+        GgufModel::WhisperTinyEn,
+        GgufModel::DistilWhisperPtBr,
+        GgufModel::KbWhisperMedium,
+        GgufModel::ParakeetTdtV2,
+        GgufModel::GraniteSpeech5,
+        GgufModel::MoonshineBase,
+        GgufModel::MoonshineTiny,
+        GgufModel::Canary1bV2,
+        GgufModel::Canary180mFlash,
+        GgufModel::VoxtralMini3B,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -206,6 +261,21 @@ impl GgufModel {
             GgufModel::NbWhisperMedium => "gguf-nb-whisper-medium",
             GgufModel::IvritWhisperLargeV3Turbo => "gguf-ivrit-whisper-large-v3-turbo",
             GgufModel::Nemotron35Asr => "gguf-nemotron-3.5-asr",
+            GgufModel::WhisperSmall => "gguf-whisper-small",
+            GgufModel::WhisperSmallEn => "gguf-whisper-small.en",
+            GgufModel::WhisperBase => "gguf-whisper-base",
+            GgufModel::WhisperBaseEn => "gguf-whisper-base.en",
+            GgufModel::WhisperTiny => "gguf-whisper-tiny",
+            GgufModel::WhisperTinyEn => "gguf-whisper-tiny.en",
+            GgufModel::DistilWhisperPtBr => "gguf-distil-whisper-large-v3-ptbr",
+            GgufModel::KbWhisperMedium => "gguf-kb-whisper-medium",
+            GgufModel::ParakeetTdtV2 => "gguf-parakeet-tdt-0.6b-v2",
+            GgufModel::GraniteSpeech5 => "gguf-granite-speech-5.0",
+            GgufModel::MoonshineBase => "gguf-moonshine-base",
+            GgufModel::MoonshineTiny => "gguf-moonshine-tiny",
+            GgufModel::Canary1bV2 => "gguf-canary-1b-v2",
+            GgufModel::Canary180mFlash => "gguf-canary-180m-flash",
+            GgufModel::VoxtralMini3B => "gguf-voxtral-mini-3b",
         }
     }
 
@@ -221,7 +291,7 @@ impl GgufModel {
     pub fn relative_path(self) -> std::path::PathBuf {
         std::path::Path::new("stt")
             .join("gguf")
-            .join(self.artifact().filename)
+            .join(self.artifact().stored_filename())
     }
 
     /// Whether the model transcribes `language` (any BCP-47 tag; only its
@@ -261,7 +331,7 @@ impl GgufModel {
 
     fn runtime_code(self, code: &str) -> String {
         match self {
-            GgufModel::WhisperLargeV3Turbo if code == "fil" => "tl".to_string(),
+            _ if code == "fil" && self.artifact().architecture == "whisper" => "tl".to_string(),
             // Its prompt takes locales such as `pt-BR`.
             GgufModel::Nemotron35Asr => catalog::NEMOTRON_3_5_LOCALES
                 .iter()
@@ -277,7 +347,7 @@ impl GgufModel {
         Self::ALL
             .iter()
             .copied()
-            .find(|model| model.artifact().filename == filename)
+            .find(|model| model.artifact().stored_filename() == filename)
     }
 }
 
@@ -310,7 +380,7 @@ mod tests {
             let info = model.info();
             let artifact = info.artifact;
             assert!(ids.insert(model.as_str()), "{model}");
-            assert!(files.insert(artifact.filename), "{model}");
+            assert!(files.insert(artifact.stored_filename()), "{model}");
             assert_eq!(
                 serde_json::to_string(&model).unwrap(),
                 format!("\"{}\"", model.as_str())
@@ -334,6 +404,14 @@ mod tests {
             assert!(info.license.url.starts_with("https://"), "{model}");
             assert!(!info.license.attribution.is_empty(), "{model}");
             assert!(!info.languages.is_empty(), "{model}");
+            let languages = info
+                .languages
+                .iter()
+                .collect::<std::collections::HashSet<_>>();
+            assert_eq!(languages.len(), info.languages.len(), "{model}");
+            if let Some(language) = info.forced_language {
+                assert!(model.supports_language(language), "{model}");
+            }
             assert!(artifact.download_url().ends_with(&format!(
                 "/resolve/{}/{}",
                 artifact.revision, artifact.filename
@@ -360,6 +438,17 @@ mod tests {
             (GgufModel::CohereTranscribe, &["he", "pt"], Some("pt")),
             (GgufModel::CohereTranscribe, &["he"], Some("en")),
             (GgufModel::Qwen3Asr06B, &["he"], None),
+            (GgufModel::WhisperSmall, &["tl"], Some("tl")),
+            // Only large-v3 knows Cantonese; the smaller ones would refuse it.
+            (GgufModel::WhisperSmall, &["yue"], None),
+            (GgufModel::WhisperTinyEn, &["pt"], Some("en")),
+            (GgufModel::DistilWhisperPtBr, &["en"], Some("pt")),
+            (GgufModel::KbWhisperMedium, &[], Some("sv")),
+            (GgufModel::Canary1bV2, &["pt-BR"], Some("pt")),
+            (GgufModel::Canary180mFlash, &["ja"], Some("en")),
+            (GgufModel::MoonshineTiny, &["en"], None),
+            (GgufModel::VoxtralMini3B, &["ja", "pt"], Some("pt")),
+            (GgufModel::VoxtralMini3B, &["ja"], None),
         ];
         for (model, requested, expected) in cases {
             assert_eq!(

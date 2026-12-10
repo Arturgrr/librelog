@@ -57,6 +57,7 @@
     "icon:default",
     "transcription:default",
     "template:default",
+    "semantic-search:default",
     "session:default",
     "todo:default",
     "notification:default",

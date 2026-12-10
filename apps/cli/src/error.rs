@@ -19,6 +19,9 @@ pub enum Error {
     /// The running app answered with an error.
     #[error("{message}")]
     Api { code: String, message: String },
+    /// Search by meaning has no index or model on this computer.
+    #[error("{0}")]
+    SemanticSearchUnavailable(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -55,6 +58,7 @@ impl Error {
             Self::Operation { .. } => 1,
             Self::LocalApiUnavailable(_) => 5,
             Self::Api { .. } => 1,
+            Self::SemanticSearchUnavailable(_) => 6,
         }
     }
 
@@ -67,6 +71,7 @@ impl Error {
             Self::Operation { .. } => "operation_failed",
             Self::LocalApiUnavailable(_) => "local_api_unavailable",
             Self::Api { .. } => "api_error",
+            Self::SemanticSearchUnavailable(_) => "semantic_search_unavailable",
         }
     }
 

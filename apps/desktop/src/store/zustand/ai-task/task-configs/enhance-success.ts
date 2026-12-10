@@ -9,11 +9,17 @@ import { runNoteEnhancedAutomations } from "~/automations/engine";
 import { retryDatabaseLock } from "~/db/retry";
 import { recordSummaryGeneration } from "~/services/enhancer/generation-record";
 import { showSummaryReadyNotification } from "~/services/enhancer/summary-notification";
+import {
+  attachSummarySources,
+  collectSummarySources,
+  stripSummaryMarkers,
+} from "~/session/citations/markers";
 import { persistGeneratedEnhancedNote } from "~/session/content-mutations";
 import { loadSessionContentSnapshot } from "~/session/content-queries";
 import { requestAppAttention } from "~/shared/app-attention";
 import { playCompletionSound } from "~/shared/completion-sound";
 import { hasLiveSessionTitleDraft } from "~/store/zustand/live-title";
+import { extractSessionActionItems } from "~/tasks/run";
 
 type EnhanceSuccessParams = Parameters<
   NonNullable<TaskConfig<"enhance">["onSuccess"]>
@@ -73,7 +79,7 @@ export const runEnhanceSuccess = async ({
         taskType: "title",
         args: {
           sessionId: args.sessionId,
-          enhancedNote: textWithTags,
+          enhancedNote: stripSummaryMarkers(textWithTags),
           skipPersist: true,
         },
         onComplete: (title) => {
@@ -123,6 +129,10 @@ export const runEnhanceSuccess = async ({
   }
 
   const persistableText = composedResult.data;
+  const sources = collectSummarySources(
+    transformedArgs.transcripts,
+    transformedArgs.postMeetingMemo.length > 0,
+  );
   await retryDatabaseLock(() => {
     if (signal.aborted) {
       return Promise.resolve();
@@ -136,7 +146,9 @@ export const runEnhanceSuccess = async ({
         currentContent: args.pendingAutoEnhance?.expectedBody ?? note.content,
         currentContentFormat:
           args.pendingAutoEnhance?.expectedContentFormat ?? note.contentFormat,
-        nextContent: JSON.stringify(md2json(persistableText)),
+        nextContent: JSON.stringify(
+          attachSummarySources(md2json(persistableText), sources),
+        ),
       },
       tagNames,
       ...(shouldPersistGeneratedTitle
@@ -160,6 +172,17 @@ export const runEnhanceSuccess = async ({
       transcriptSignature: transformedArgs.transcriptSignature,
     }).catch((error) => {
       console.error("[enhance] failed to record the summary's sources", error);
+    });
+    void extractSessionActionItems({
+      model,
+      sessionId: args.sessionId,
+      summary: persistableText,
+      sources,
+    }).catch((error) => {
+      console.error(
+        "[enhance] failed to list the summary's action items",
+        error,
+      );
     });
     void localApiCommands.dispatchEvent("note.enhanced", args.sessionId);
     void runNoteEnhancedAutomations(args.sessionId);

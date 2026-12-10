@@ -23,7 +23,9 @@ on:
       - crates/db-reactive/**
       - crates/language/**
       - crates/owhisper-interface/**
+      - crates/onnx/**
       - crates/template-app/**
+      - crates/text-embedding/**
       - crates/tiptap/**
       - crates/transcript/**
       - crates/whisper/**
@@ -53,7 +55,9 @@ on:
       - crates/db-reactive/**
       - crates/language/**
       - crates/owhisper-interface/**
+      - crates/onnx/**
       - crates/template-app/**
+      - crates/text-embedding/**
       - crates/tiptap/**
       - crates/transcript/**
       - crates/whisper/**

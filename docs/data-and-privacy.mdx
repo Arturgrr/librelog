@@ -11,7 +11,7 @@ Your notes, local transcripts, settings, recordings you choose to keep, and down
 
 **Settings → General → Storage** shows where: **Data location** is the folder that holds them, and **Open folder** opens it, for example to check what a backup should include. The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share/librelog` on Linux and `%APPDATA%\librelog` on Windows. Nightly keeps its own settings in a separate folder but opens the same notes as the stable app, so it also lists that folder as **Notes database**.
 
-**Space used** under **Storage** shows how much room recordings, speech models, AI models and the notes database take. **Manage** opens the models' settings, where you can delete models you don't use. To free space taken by recordings, choose an age under **Delete recordings older than** and confirm: Librelog deletes the recordings of older notes whose transcript is saved and keeps the notes and transcripts. You can no longer play, re-transcribe or export those recordings.
+**Space used** under **Storage** shows how much room recordings, speech models, AI models and the notes database take. **Manage** opens the models' settings, where you can delete models you don't use. To free space taken by recordings, choose an age under **Delete recordings older than** and confirm: Librelog deletes the recordings of older notes whose transcript is saved and keeps the notes and transcripts. You can no longer play, re-transcribe or export those recordings. Deleted notes keep their recordings in [Trash](/notes#delete-a-note-and-restore-it-from-trash) for 30 days; choose **Empty Trash** there to free that space sooner.
 
 Transcription and Intelligence API keys are stored in your operating system's secure credential store, not in the app database.
 
@@ -24,7 +24,7 @@ Transcription and Intelligence API keys are stored in your operating system's se
 Librelog only contacts these destinations:
 
 - The **Transcription** and **Intelligence** providers you select. A hosted Transcription provider receives the audio needed to create a transcript. A hosted Intelligence provider receives the text and instructions needed to create a summary or chat response.
-- **Hugging Face**, to download on-device transcription models and Built-in language models you choose. No meeting content is sent.
+- **Hugging Face**, to download on-device transcription models, Built-in language models and the [Search by meaning](/meetings#search-by-meaning) model you choose. No meeting content is sent.
 - **GitHub Releases** for `Arturgrr/librelog`, to check for app updates. No meeting content is sent.
 
 These features also send data, but only after you configure them:
@@ -50,6 +50,7 @@ See [Use Librelog offline](/offline) for the full setup.
 To keep a delicate conversation out of agents' reach, open the meeting's **•••** menu and choose **Mark Sensitive**, then confirm. A sensitive meeting:
 
 - is hidden from agents: the CLI, the local MCP server and [webhooks](/reference/webhooks) treat it as missing, and Librelog's [chat](/chat) tools leave it out of their searches;
+- is never indexed for [Search by meaning](/meetings#search-by-meaning), and passages already indexed are removed;
 - keeps no recording: its audio is deleted at once, or as soon as the meeting stops if it is still recording, and later recordings of it are deleted once transcribed, whatever **Audio file retention** says.
 
 Its notes, transcript and summary stay in the app, and you can still open it and search for it yourself. Choose **Unmark Sensitive** to make it visible to agents again; a recording already deleted doesn't come back.

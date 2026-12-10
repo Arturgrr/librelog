@@ -41,6 +41,7 @@ const GIGAAM = "gguf-gigaam-v3";
 const NB_WHISPER = "gguf-nb-whisper-medium";
 const IVRIT_WHISPER = "gguf-ivrit-whisper-large-v3-turbo";
 const NEMOTRON = "gguf-nemotron-3.5-asr";
+const KB_WHISPER = "gguf-kb-whisper-medium";
 
 // Hex's picks per spoken language (src/transcription/models.rs), best first,
 // without the models Librelog does not offer (Parakeet Unified English and
@@ -51,6 +52,8 @@ const NEMOTRON = "gguf-nemotron-3.5-asr";
 // accurate model stays first. That puts Parakeet TDT v3 first for English
 // (4.8% WER against Cohere's 5.1%) and Nemotron 3.5 for Hindi (8.6% against
 // Qwen3-ASR's 12.7%); Chinese, Korean, Vietnamese and Greek keep their picks.
+// Swedish leads with KB-Whisper Medium, at 6.6% WER on FLEURS Swedish in
+// KBLab's model card.
 const GGUF_CHOICES_BY_LANGUAGE = new Map<string, readonly string[]>([
   ["en", [PARAKEET_V3, WHISPER_TURBO]],
   ["zh", [QWEN3_ASR, WHISPER_TURBO]],
@@ -59,7 +62,7 @@ const GGUF_CHOICES_BY_LANGUAGE = new Map<string, readonly string[]>([
   ["ja", [WHISPER_TURBO]],
   ["el", [COHERE, WHISPER_TURBO]],
   ["fi", [WHISPER_TURBO, PARAKEET_V3]],
-  ["sv", [WHISPER_TURBO, PARAKEET_V3]],
+  ["sv", [KB_WHISPER, WHISPER_TURBO, PARAKEET_V3]],
   ["da", [WHISPER_TURBO, PARAKEET_V3]],
   ["mt", [PARAKEET_V3]],
   ["ar", [WHISPER_TURBO, COHERE]],

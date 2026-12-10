@@ -8,6 +8,9 @@ const TabContentAutomations = lazy(async () => ({
 const TabContentFolders = lazy(async () => ({
   default: (await import("~/folders")).TabContentFolders,
 }));
+const TabContentTasks = lazy(async () => ({
+  default: (await import("~/tasks")).TabContentTasks,
+}));
 const TabContentChangelog = lazy(async () => ({
   default: (await import("~/changelog")).TabContentChangelog,
 }));
@@ -47,6 +50,9 @@ function LazyTabContent({ tab }: { tab: Tab }) {
   }
   if (tab.type === "folders") {
     return <TabContentFolders />;
+  }
+  if (tab.type === "tasks") {
+    return <TabContentTasks />;
   }
   if (tab.type === "sessions") {
     return <TabContentNote tab={tab} />;

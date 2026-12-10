@@ -112,7 +112,7 @@ export type DominantLanguageRequest = { texts: string[]; candidates: string[] }
 export type EditableTemplate = "enhanceFormat" | "enhanceUser" | "titleUser"
 export type EnhanceSystem = { language: string | null; formatOverride: string }
 export type EnhanceTemplate = { title: string; description: string | null; sections: TemplateSection[] }
-export type EnhanceUser = { session: Session; participants: Participant[]; template: EnhanceTemplate | null; transcripts: Transcript[]; preMeetingMemo: string; postMeetingMemo: string }
+export type EnhanceUser = { session: Session; participants: Participant[]; template: EnhanceTemplate | null; transcripts: Transcript[]; preMeetingMemo: string; postMeetingMemo: string; previousMeeting?: PreviousMeeting | null }
 export type Event = { name: string }
 export type Grammar = { task: "enhance"; sections: string[] | null } | { task: "title" } | { task: "tags" } | { task: "email-to-name" }
 export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
@@ -120,9 +120,17 @@ export type Participant = { name: string; jobTitle: string | null }
 export type PendingAutoEnhanceGuard = { generation: string; expected_body: string; expected_body_format: string }
 export type PrepareGeneratedSummaryRequest = { text: string; tag_sources: string[] }
 export type PreparedGeneratedSummary = { text: string; tag_names: string[]; text_with_tags: string }
+/**
+ * The meeting a follow-up continues, as the summary prompt shows it.
+ */
+export type PreviousMeeting = { title: string; date: string | null; summary: string; openActionItems: string[] }
 export type SaveGeneratedSummaryRequest = { session_id: string; owner_user_id: string; note_id: string; current_body: string; current_body_format: string; next_body: string; tag_names: string[]; title: TitleCorrection | null; pending_auto_enhance: PendingAutoEnhanceGuard | null }
 export type SaveGeneratedTitleRequest = { session_id: string; current_title: string; next_title: string; documents: SessionDocumentUpdate[] }
-export type Segment = { text: string; speaker: string; startMs: number | null }
+export type Segment = { text: string; speaker: string; startMs: number | null; 
+/**
+ * Source id the summary prompt shows so the model can cite this segment.
+ */
+id?: string | null }
 export type Session = { title: string | null; startedAt: string | null; endedAt: string | null; event: Event | null }
 export type SessionContentCorrectionsRequest = { session_id: string; summaries: SessionDocumentUpdate[]; transcripts: TranscriptCorrection[]; title: TitleCorrection | null }
 export type SessionContext = { sessionId: string | null; title: string | null; date: string | null; rawContent: string | null; enhancedContent: string | null; meetingChat: string | null; transcript: Transcript | null; participants: Participant[]; event: Event | null }

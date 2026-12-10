@@ -17,6 +17,7 @@ import {
 } from "~/chat/saved-prompts";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
+import { SearchByMeaning } from "~/settings/search-by-meaning";
 import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
 import { useConfigValues } from "~/shared/config";
 import { id } from "~/shared/utils";
@@ -27,6 +28,7 @@ export function SettingsAssistant() {
       <SettingsPageTitle title={<Trans>Assistant</Trans>} />
       <AboutYou />
       <SavedPrompts />
+      <SearchByMeaning />
     </div>
   );
 }

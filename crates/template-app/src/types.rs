@@ -14,6 +14,9 @@ common_derives! {
         pub text: String,
         pub speaker: String,
         pub start_ms: Option<i64>,
+        /// Source id the summary prompt shows so the model can cite this segment.
+        #[serde(default)]
+        pub id: Option<String>,
     }
 }
 
@@ -36,6 +39,16 @@ common_derives! {
     pub struct Participant {
         pub name: String,
         pub job_title: Option<String>,
+    }
+}
+
+common_derives! {
+    /// The meeting a follow-up continues, as the summary prompt shows it.
+    pub struct PreviousMeeting {
+        pub title: String,
+        pub date: Option<String>,
+        pub summary: String,
+        pub open_action_items: Vec<String>,
     }
 }
 
@@ -74,13 +87,13 @@ mod tests {
         TestTranscripts {
             transcripts: vec![
                 Transcript {
-                    segments: vec![Segment { speaker: "Alice".to_string(), text: "First meeting".to_string(), start_ms: None }],
+                    segments: vec![Segment { speaker: "Alice".to_string(), text: "First meeting".to_string(), start_ms: None, id: None }],
                     started_at: None,
                     ended_at: None,
                     now_ms: None,
                 },
                 Transcript {
-                    segments: vec![Segment { speaker: "Bob".to_string(), text: "Second meeting".to_string(), start_ms: None }],
+                    segments: vec![Segment { speaker: "Bob".to_string(), text: "Second meeting".to_string(), start_ms: None, id: None }],
                     started_at: None,
                     ended_at: None,
                     now_ms: None,

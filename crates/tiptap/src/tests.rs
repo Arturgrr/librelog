@@ -1059,6 +1059,36 @@ fn test_mention_to_markdown() {
 }
 
 #[test]
+fn test_summary_source_refs_are_valid_and_left_out_of_markdown() {
+    let json = serde_json::json!({
+        "type": "doc",
+        "content": [{
+            "type": "bulletList",
+            "content": [{
+                "type": "listItem",
+                "content": [{
+                    "type": "paragraph",
+                    "content": [
+                        { "type": "text", "text": "Ship on Friday" },
+                        {
+                            "type": "sourceRef",
+                            "attrs": { "source": "transcript", "startMs": 754000, "excerpt": "Alice: Friday works" }
+                        },
+                        {
+                            "type": "sourceRef",
+                            "attrs": { "source": "note", "startMs": null, "excerpt": null }
+                        }
+                    ]
+                }]
+            }]
+        }]
+    });
+
+    assert!(crate::validate_tiptap_json(&json).is_empty());
+    assert_eq!(to_md(json).trim(), "- Ship on Friday");
+}
+
+#[test]
 fn test_mention_from_markdown() {
     let md = r#"Talk to <mention data-id="human-1" data-type="human" data-label="Alice"></mention> about the project"#;
     let json = md_to_tiptap_json(md).unwrap();

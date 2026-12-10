@@ -5,8 +5,9 @@ use crate::{
     conflicts::{resolve_session_conflict, resolve_session_conflicts},
     creation::{CreateSessionRequest, create_session},
     deletion::{
-        RestoreDeletedSessionOutcome, TombstoneSessionRequest, restore_deleted_session,
-        soft_delete_session,
+        RestoreDeletedSessionOutcome, TombstoneSessionRequest, TrashedSessionRequest,
+        list_trashed_sessions, purge_trashed_session, restore_deleted_session,
+        restore_trashed_session, soft_delete_session,
     },
     move_contents::{MoveSessionContentsRequest, move_session_contents},
     participants::{
@@ -263,6 +264,47 @@ async fn restore_deleted_session_restores_only_matching_tombstone() {
     assert_eq!(session_deleted, None);
     assert_eq!(transcript_deleted, None);
     assert_eq!(other_deleted.as_deref(), Some("2026-01-01"));
+}
+
+#[tokio::test]
+async fn a_deleted_note_is_restored_from_the_trash_with_its_transcript() {
+    let db = test_db().await;
+    insert_session(db.pool(), "session-1", "user-1").await;
+    sqlx::query("INSERT INTO transcripts (id, session_id) VALUES ('t-1', 'session-1')")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    soft_delete_session(
+        db.pool(),
+        TombstoneSessionRequest {
+            session_id: "session-1".to_string(),
+            tombstone: "2026-07-10T12:00:00.000Z".to_string(),
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let trash = list_trashed_sessions(db.pool()).await.unwrap();
+    assert_eq!(trash.len(), 1);
+
+    let request = TrashedSessionRequest {
+        session_id: "session-1".to_string(),
+    };
+    assert!(
+        restore_trashed_session(db.pool(), request.clone())
+            .await
+            .unwrap()
+    );
+
+    assert!(list_trashed_sessions(db.pool()).await.unwrap().is_empty());
+    assert_eq!(
+        anlg_db_app::list_session_transcripts(db.pool(), "session-1")
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(!purge_trashed_session(db.pool(), request).await.unwrap());
 }
 
 #[tokio::test]

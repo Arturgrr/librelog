@@ -1066,6 +1066,14 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "auto_summary"],
     default: true as boolean,
   },
+  // Indexes meetings with a local sentence model, downloaded when turned
+  // on, for search by meaning in the app, the chat, the CLI and MCP. The
+  // plugin's indexer reads this row natively.
+  semantic_search: {
+    type: "boolean",
+    path: ["ai", "semantic_search"],
+    default: false as boolean,
+  },
   // Who the user is, added to every summary and chat prompt.
   profile_role: {
     type: "string",

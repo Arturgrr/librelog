@@ -22,6 +22,7 @@ import { OuterHeader } from "./components/outer-header";
 import { PendingProposalsBanner } from "./components/pending-proposals-banner";
 import { SessionSurface } from "./components/session-surface";
 import { getCanShowTranscript, useHasTranscript } from "./components/shared";
+import { FollowUpBanner } from "./follow-up/banner";
 import { useAutoEnhance } from "./hooks/useAutoEnhance";
 import { useEnhancedNotes } from "./hooks/useEnhancedNotes";
 import { shouldShowSessionTopAudioPlayer } from "./top-audio-player";
@@ -291,6 +292,7 @@ function TabContentNoteInner({
             <>
               <NoteConflictBanner sessionId={sessionId} />
               <PendingProposalsBanner sessionId={sessionId} />
+              <FollowUpBanner sessionId={sessionId} />
             </>
           ) : null}
           {showTopAudioPlayer && !lockOverlay ? (

@@ -148,6 +148,7 @@ async fn test_db_without_default_templates() -> Db {
     db
 }
 
+mod action_item_owners_and_follow_ups;
 mod attachments;
 mod capture_lifecycle;
 mod consent;
@@ -157,9 +158,11 @@ mod migrations;
 mod note_types;
 mod replica_migrations;
 mod search_index;
+mod semantic_index;
 mod session_audio;
 mod session_chapters;
 mod session_sensitive;
+mod session_trash;
 mod shared_session_cache;
 mod transcript_live_deltas;
 mod voiceprints;

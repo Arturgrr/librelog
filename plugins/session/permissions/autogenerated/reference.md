@@ -7,6 +7,10 @@ Default permissions for the plugin
 - `allow-create-session`
 - `allow-soft-delete-session`
 - `allow-restore-deleted-session`
+- `allow-list-trashed-sessions`
+- `allow-list-expired-trashed-sessions`
+- `allow-restore-trashed-session`
+- `allow-purge-trashed-session`
 - `allow-add-session-participant`
 - `allow-remove-session-participant`
 - `allow-persist-chat-session-proposal`
@@ -222,6 +226,58 @@ Denies the ensure_folder_catalog command without any pre-configured scope.
 <tr>
 <td>
 
+`session:allow-list-expired-trashed-sessions`
+
+</td>
+<td>
+
+Enables the list_expired_trashed_sessions command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`session:deny-list-expired-trashed-sessions`
+
+</td>
+<td>
+
+Denies the list_expired_trashed_sessions command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`session:allow-list-trashed-sessions`
+
+</td>
+<td>
+
+Enables the list_trashed_sessions command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`session:deny-list-trashed-sessions`
+
+</td>
+<td>
+
+Denies the list_trashed_sessions command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `session:allow-mark-session-audio-absent`
 
 </td>
@@ -319,6 +375,32 @@ Enables the persist_chat_session_proposal command without any pre-configured sco
 <td>
 
 Denies the persist_chat_session_proposal command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`session:allow-purge-trashed-session`
+
+</td>
+<td>
+
+Enables the purge_trashed_session command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`session:deny-purge-trashed-session`
+
+</td>
+<td>
+
+Denies the purge_trashed_session command without any pre-configured scope.
 
 </td>
 </tr>
@@ -449,6 +531,32 @@ Enables the restore_deleted_session command without any pre-configured scope.
 <td>
 
 Denies the restore_deleted_session command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`session:allow-restore-trashed-session`
+
+</td>
+<td>
+
+Enables the restore_trashed_session command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`session:deny-restore-trashed-session`
+
+</td>
+<td>
+
+Denies the restore_trashed_session command without any pre-configured scope.
 
 </td>
 </tr>

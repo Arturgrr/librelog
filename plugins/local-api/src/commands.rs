@@ -115,7 +115,7 @@ pub(crate) async fn run_markdown_export_automation(pool: &sqlx::SqlitePool, meet
         .unwrap_or_default();
     if !enabled
         || directory.is_empty()
-        || dispatch::is_sensitive(pool, meeting_id)
+        || dispatch::is_withheld(pool, meeting_id)
             .await
             .unwrap_or(false)
     {

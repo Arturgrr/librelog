@@ -17,6 +17,10 @@ import { useMentionConfig } from "~/editor-bridge/mention-config";
 import { openEditorLink } from "~/editor-bridge/open-editor-link";
 import { sessionMentionDropConfig } from "~/editor-bridge/session-mention-drop";
 import { SessionNodeView } from "~/editor-bridge/session-view";
+import {
+  SourceRefSessionContext,
+  SourceRefView,
+} from "~/editor-bridge/source-ref-view";
 import { hasStoredNoteContent } from "~/session/components/shared";
 import { useAttachmentResolver } from "~/session/hooks/useAttachmentResolver";
 import { useUpdateEnhancedNoteContent } from "~/session/queries";
@@ -26,7 +30,11 @@ import {
   documentTitlePlaceholder,
 } from "~/session/title-content";
 
-const extraNodeViews = { appLink: AppLinkView, session: SessionNodeView };
+const extraNodeViews = {
+  appLink: AppLinkView,
+  session: SessionNodeView,
+  sourceRef: SourceRefView,
+};
 
 function isCanonicalEmptyDocument(
   content: JSONContent,
@@ -142,26 +150,28 @@ const EnhancedEditorInner = forwardRef<
         isActive={isAudioDragActive}
       >
         <div className="relative min-h-full">
-          <NoteEditor
-            ref={ref}
-            className="session-note-editor enhanced-summary-editor"
-            key={editorKey}
-            initialContent={initialContent}
-            scrollBottomInset={80}
-            resolveAttachment={resolveAttachment}
-            handleChange={persistChanges ? handleChange : undefined}
-            placeholderComponent={documentTitlePlaceholder}
-            mentionConfig={mentionConfig}
-            sessionMentionDropConfig={sessionMentionDropConfig}
-            onNavigateToTitle={onNavigateToTitle}
-            onLinkOpen={openEditorLink}
-            fileHandlerConfig={fileHandlerConfig}
-            taskSource={taskSource}
-            extraNodeViews={extraNodeViews}
-            onViewReady={onViewReady}
-            onViewDisposed={onViewDisposed}
-            syncContentWhenFocused={!persistChanges}
-          />
+          <SourceRefSessionContext.Provider value={sessionId}>
+            <NoteEditor
+              ref={ref}
+              className="session-note-editor enhanced-summary-editor"
+              key={editorKey}
+              initialContent={initialContent}
+              scrollBottomInset={80}
+              resolveAttachment={resolveAttachment}
+              handleChange={persistChanges ? handleChange : undefined}
+              placeholderComponent={documentTitlePlaceholder}
+              mentionConfig={mentionConfig}
+              sessionMentionDropConfig={sessionMentionDropConfig}
+              onNavigateToTitle={onNavigateToTitle}
+              onLinkOpen={openEditorLink}
+              fileHandlerConfig={fileHandlerConfig}
+              taskSource={taskSource}
+              extraNodeViews={extraNodeViews}
+              onViewReady={onViewReady}
+              onViewDisposed={onViewDisposed}
+              syncContentWhenFocused={!persistChanges}
+            />
+          </SourceRefSessionContext.Provider>
         </div>
       </AudioDropTarget>
     );

@@ -8,6 +8,7 @@ Linux Flatpak installs this command as `librelog-cli`; use that name instead of 
 librelog --json doctor
 librelog --json meetings list --query "planning" --limit 20 --offset 0
 librelog --json meetings search "pricing timeline" --person maria --from 2026-01-01 --to 2026-03-31
+librelog --json meetings search "when did we agree to delay the launch" --meaning --limit 5
 librelog --json meetings folders --query "clients"
 librelog --json meetings list --folder "Clients/ACME" --limit 20
 librelog --json meetings get MEETING_ID
@@ -25,6 +26,8 @@ librelog --json proposals decline PROPOSAL_ID
 Meeting commands read the local database. Meetings include `folder_path`, or `null` outside a folder.
 
 `meetings search` finds meetings whose title, memo, summaries, transcript or people contain every word of the query, optionally narrowed by `--person` (participant or speaker name or email), `--from` and `--to` (`YYYY-MM-DD`, UTC; `--to` includes the whole day) and `--folder`. Each result adds `matched_in` and an `excerpt`. Use it when the user remembers what was said, who was there, or roughly when, rather than the title.
+
+`meetings search QUERY --meaning` finds meetings by meaning instead of exact words, in any language, best match first, also narrowed by `--from`, `--to` and `--folder`. Each result adds `score` and up to three `passages` with `source` (`note`, `summary`, `transcript`), `start_ms` for transcript passages and an `excerpt`; `data.index` says how many meetings were searched. Use it when the user describes a topic but not its words. It needs Search by meaning turned on in the desktop app and exits with `semantic_search_unavailable` (exit code 6) otherwise; then fall back to word search.
 
 `doctor` exits with status 1 when its response contains `ready: false`.
 

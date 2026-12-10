@@ -230,17 +230,15 @@ pub async fn update_sessions_tombstone(
     } else {
         "deleted_at IS NULL"
     };
+    // A deleted session goes to the Trash; see `list_trashed_sessions`.
     let sql = format!(
         "UPDATE sessions
-        SET deleted_at = ?, updated_at = ?
+        SET deleted_at = ?, trashed_at = ?, updated_at = ?
         WHERE id = ? AND {predicate}"
     );
     let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
-    if restore {
-        query = query.bind(Option::<&str>::None);
-    } else {
-        query = query.bind(tombstone);
-    }
+    let deleted_at = (!restore).then_some(tombstone);
+    query = query.bind(deleted_at).bind(deleted_at);
     let mut query = query.bind(tombstone).bind(session_id);
     if restore {
         query = query.bind(tombstone);

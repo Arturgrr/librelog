@@ -5,6 +5,7 @@ import {
   imageNodeSpec,
   mentionNodeSpec,
   sessionNodeSpec,
+  sourceRefNodeSpec,
   taskItemNodeSpec,
   taskListNodeSpec,
   fileAttachmentNodeSpec,
@@ -210,6 +211,7 @@ const nodes: Record<string, NodeSpec> = {
   appLink: appLinkNodeSpec,
   "mention-@": mentionNodeSpec,
   session: sessionNodeSpec,
+  sourceRef: sourceRefNodeSpec,
   clip: clipNodeSpec,
 };
 

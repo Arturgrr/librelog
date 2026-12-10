@@ -3,7 +3,7 @@ source: apps/cli/src/mcp.rs
 expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": info.protocol_version, \"instructions\":\n    info.instructions, \"tools\": tools, \"resource_templates\": templates,\n}))"
 ---
 {
-  "instructions": "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+  "instructions": "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
   "protocol_version": "2026-07-28",
   "resource_templates": [
     {
@@ -2289,6 +2289,204 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "Search meetings"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Find Librelog meetings by meaning rather than exact words: notes, summaries and transcript passages close to query in meaning, in any language, best first. Each result lists its closest passages with source (note, summary or transcript), start_ms on the meeting's transcript timeline for transcript passages, an excerpt and a score. Narrow with from and to (YYYY-MM-DD in UTC; to includes the whole day) and folder_path. Works once Search by meaning is turned on in the desktop app; index says how many meetings were searched. Use search_meetings for exact words, people or dates alone.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "folder_path": {
+            "default": null,
+            "description": "Folder path from list_folders; includes its subfolders",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "from": {
+            "default": null,
+            "description": "Earliest meeting date, YYYY-MM-DD or an RFC 3339 time; dates are compared in UTC",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "default": null,
+            "description": "Maximum meetings; defaults to 10 and is capped at 50",
+            "format": "uint32",
+            "maximum": 50,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "query": {
+            "description": "What to look for, in any words or language: meetings are found by meaning, not by exact words",
+            "type": "string"
+          },
+          "to": {
+            "default": null,
+            "description": "Latest meeting date, YYYY-MM-DD (the whole day is included) or an RFC 3339 time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "semantic_search",
+      "outputSchema": {
+        "$defs": {
+          "SemanticIndexStatus": {
+            "properties": {
+              "indexed_meetings": {
+                "description": "Meetings whose current content has vectors.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total_meetings": {
+                "description": "Meetings search by meaning can find once indexed.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "indexed_meetings",
+              "total_meetings"
+            ],
+            "type": "object"
+          },
+          "SemanticPassage": {
+            "properties": {
+              "excerpt": {
+                "type": "string"
+              },
+              "score": {
+                "description": "Cosine similarity to the query, from -1 to 1.",
+                "format": "float",
+                "type": "number"
+              },
+              "source": {
+                "description": "`note`, `summary` or `transcript`.",
+                "type": "string"
+              },
+              "start_ms": {
+                "description": "Where a transcript passage starts, in milliseconds from the start of\nthe meeting's transcript.",
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "source",
+              "excerpt",
+              "score"
+            ],
+            "type": "object"
+          },
+          "SemanticSearchResult": {
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "ended_at": {
+                "type": "string"
+              },
+              "folder_path": {
+                "default": null,
+                "description": "Folder path such as `Projects/Launch`; null when the meeting is not in a folder.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "passages": {
+                "description": "The meeting's closest passages, best first.",
+                "items": {
+                  "$ref": "#/$defs/SemanticPassage"
+                },
+                "type": "array"
+              },
+              "score": {
+                "description": "The best passage's score.",
+                "format": "float",
+                "type": "number"
+              },
+              "series_id": {
+                "type": "string"
+              },
+              "started_at": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "kind",
+              "status",
+              "created_at",
+              "updated_at",
+              "started_at",
+              "ended_at",
+              "series_id",
+              "score",
+              "passages"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "index": {
+            "$ref": "#/$defs/SemanticIndexStatus",
+            "description": "How much of the library the search covered: meetings indexed since\ntheir last change are found, others not yet."
+          },
+          "meetings": {
+            "items": {
+              "$ref": "#/$defs/SemanticSearchResult"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "meetings",
+          "index"
+        ],
+        "title": "SemanticSearchPage",
+        "type": "object"
+      },
+      "title": "Search meetings by meaning"
     }
   ]
 }

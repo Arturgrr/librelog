@@ -27,6 +27,7 @@ import { SettingsPrivacy } from "~/settings/privacy";
 import { SettingsRecovery } from "~/settings/recovery";
 import { SettingsReleaseNotes } from "~/settings/release-notes";
 import { SettingsInsights } from "~/settings/stats";
+import { SettingsTrash } from "~/settings/trash";
 import { StandardContentWrapper } from "~/shared/main";
 import { type Tab } from "~/store/zustand/tabs";
 
@@ -126,6 +127,8 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
         return <SettingsReleaseNotes />;
       case "recovery":
         return <SettingsRecovery />;
+      case "trash":
+        return <SettingsTrash />;
       case "todo":
         return <SettingsTodo />;
       default:

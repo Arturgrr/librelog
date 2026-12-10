@@ -14,6 +14,7 @@ import {
   Highlighter,
   Lightning,
   ListBullets,
+  ListChecks,
   type Icon,
   Lock,
   Megaphone,
@@ -21,6 +22,7 @@ import {
   ShieldCheck,
   Sparkle,
   Sun,
+  Trash,
   Users,
   VideoCamera,
   Waveform,
@@ -39,7 +41,7 @@ type SettingsNavItem =
       icon: Icon;
     }
   | {
-      id: "automations" | "contacts" | "folders" | "templates";
+      id: "automations" | "contacts" | "folders" | "tasks" | "templates";
       label: string;
       icon: Icon;
       destination: TabInput;
@@ -93,6 +95,12 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
           destination: { type: "folders" },
         },
         {
+          id: "tasks",
+          label: t`Tasks`,
+          icon: ListChecks,
+          destination: { type: "tasks" },
+        },
+        {
           id: "contacts",
           label: t`Contacts`,
           icon: Users,
@@ -112,6 +120,7 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
         },
         { id: "note-types", label: t`Note types`, icon: ListBullets },
         { id: "recovery", label: t`Recovery`, icon: Wrench },
+        { id: "trash", label: t`Trash`, icon: Trash },
       ],
     },
     {

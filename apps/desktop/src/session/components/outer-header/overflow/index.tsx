@@ -15,6 +15,7 @@ import {
   FileArrowDown,
   FileText,
   FolderOpen,
+  Link,
   MusicNote,
   PictureInPicture,
   UsersThree,
@@ -56,6 +57,7 @@ import {
   useHasTranscript,
 } from "~/session/components/shared";
 import { VersionHistoryDialog } from "~/session/components/version-history-dialog";
+import { FollowUpPickerDialog } from "~/session/follow-up/picker-dialog";
 import { useSession } from "~/session/queries";
 import { openStandaloneNoteWindow } from "~/session/window";
 import { useSetSettingValue } from "~/settings/queries";
@@ -84,6 +86,8 @@ export function OverflowButton({
   const [assignSpeakersOpenCount, setAssignSpeakersOpenCount] = useState(0);
   const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
   const [hasOpenedVersionHistory, setHasOpenedVersionHistory] = useState(false);
+  const [isFollowUpPickerOpen, setIsFollowUpPickerOpen] = useState(false);
+  const [followUpPickerOpenCount, setFollowUpPickerOpenCount] = useState(0);
   const hasTranscript = useHasTranscript(sessionId);
   const currentNoteHasContent = useCurrentNoteHasContent(
     sessionId,
@@ -138,6 +142,11 @@ export function OverflowButton({
     setOpen(false);
     setHasOpenedVersionHistory(true);
     requestAnimationFrame(() => setIsVersionHistoryOpen(true));
+  };
+  const openFollowUpPicker = () => {
+    setOpen(false);
+    setFollowUpPickerOpenCount((count) => count + 1);
+    requestAnimationFrame(() => setIsFollowUpPickerOpen(true));
   };
   const handleUploadAudio = () => {
     setOpen(false);
@@ -254,6 +263,15 @@ export function OverflowButton({
               <ClockCounterClockwise />
               <span>
                 <Trans>Version history</Trans>
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={openFollowUpPicker}
+              className="cursor-pointer"
+            >
+              <Link />
+              <span>
+                <Trans>Continue from a previous meeting…</Trans>
               </span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -390,6 +408,14 @@ export function OverflowButton({
           sessionId={sessionId}
           open={isAssignSpeakersOpen}
           onOpenChange={setIsAssignSpeakersOpen}
+        />
+      )}
+      {followUpPickerOpenCount > 0 && (
+        <FollowUpPickerDialog
+          key={followUpPickerOpenCount}
+          sessionId={sessionId}
+          open={isFollowUpPickerOpen}
+          onOpenChange={setIsFollowUpPickerOpen}
         />
       )}
       {hasOpenedVersionHistory && (

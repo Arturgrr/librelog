@@ -6,6 +6,7 @@ import {
 } from "prosemirror-model";
 
 import { DEFAULT_EDITOR_WIDTH } from "../image-markdown";
+import { sourceRefNodeSpec } from "../node-views/source-ref-spec";
 
 // ---------------------------------------------------------------------------
 
@@ -318,6 +319,8 @@ const nodes: Record<string, NodeSpec> = {
       return ["div", attrs];
     },
   },
+
+  sourceRef: sourceRefNodeSpec,
 
   "mention-@": {
     group: "inline",
