@@ -120,6 +120,7 @@ function Suggestion({
   });
   const dismiss = useMutation({
     mutationFn: () => dismissFollowUpSuggestion(sessionId, suggestion.id),
+    onError: () => toast.error(t`Could not dismiss the suggestion.`),
   });
 
   return (

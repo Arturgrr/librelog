@@ -69,8 +69,8 @@ function TasksPage() {
         <div className="bg-muted flex rounded-md p-0.5" role="group">
           {(
             [
-              ["open", t`Open`],
-              ["done", t`Done`],
+              ["open", t({ message: "Open", context: "task status" })],
+              ["done", t({ message: "Done", context: "task status" })],
             ] as const
           ).map(([status, label]) => (
             <button
