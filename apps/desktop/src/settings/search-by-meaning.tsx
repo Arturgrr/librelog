@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { commands } from "@anlg/plugin-semantic-search";
 import { Button } from "@anlg/ui/components/ui/button";
+import { toast } from "@anlg/ui/components/ui/toast";
 
 import {
   SEMANTIC_STATUS_KEY,
@@ -35,6 +36,7 @@ export function SearchByMeaning() {
       if (result.status === "error") throw new Error(result.error);
     },
     onSuccess: () => setEnabled(false),
+    onError: () => toast.error(t`Could not delete the model and index.`),
     onSettled: refresh,
   });
 
