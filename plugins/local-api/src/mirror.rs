@@ -159,11 +159,14 @@ impl Mirror {
             .iter()
             .map(|session| session.id.as_str())
             .collect::<std::collections::HashSet<_>>();
+        // Only files this run wrote: one found in the folder for a meeting
+        // this database never had, such as an export from another computer,
+        // is someone else's.
         let purged = self
             .files
-            .keys()
-            .filter(|id| !present.contains(id.as_str()))
-            .cloned()
+            .iter()
+            .filter(|(id, file)| file.fingerprint.is_some() && !present.contains(id.as_str()))
+            .map(|(id, _)| id.clone())
             .collect::<Vec<_>>();
         for id in purged {
             match self.remove(&id) {
@@ -570,6 +573,20 @@ mod tests {
             markdown_files(folder.path()),
             ["2026-07-13 Roadmap [meeting-].md"]
         );
+    }
+
+    #[tokio::test]
+    async fn a_file_for_a_meeting_this_database_never_had_is_left_in_the_folder() {
+        let (db, folder) = pool().await;
+        let foreign = folder.path().join("2026-01-02 Other computer.md");
+        std::fs::write(
+            &foreign,
+            "# Other computer\n\n- ID: `from-another-database`\n- Date: 2026-01-02\n",
+        )
+        .unwrap();
+        Mirror::default().sync(db.pool()).await;
+        assert!(foreign.exists());
+        assert_eq!(markdown_files(folder.path()).len(), 2);
     }
 
     #[tokio::test]
