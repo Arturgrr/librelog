@@ -7,6 +7,8 @@ import { liveQueryClient } from "~/db";
 import type { SummarySource } from "~/session/citations/markers";
 import { loadPreviousMeetingContext } from "~/session/follow-up/queries";
 
+const latestRuns = new Map<string, symbol>();
+
 type SessionRow = {
   owner_user_id: string;
   date: string;
@@ -30,6 +32,8 @@ export async function extractSessionActionItems({
   sources: Map<string, SummarySource>;
   signal?: AbortSignal;
 }) {
+  const run = Symbol(sessionId);
+  latestRuns.set(sessionId, run);
   const [session] = await liveQueryClient.execute<SessionRow>(
     `SELECT session.owner_user_id,
        COALESCE(NULLIF(session.started_at, ''), session.created_at) AS date,
@@ -92,7 +96,9 @@ export async function extractSessionActionItems({
     sources,
     signal,
   });
-  if (signal?.aborted) return;
+  // A regenerated summary started a newer run; this one's items are stale.
+  if (signal?.aborted || latestRuns.get(sessionId) !== run) return;
+  latestRuns.delete(sessionId);
   await saveExtractedActionItems({
     sessionId,
     items,
