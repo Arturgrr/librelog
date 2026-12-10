@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { matchesInAppShortcut } from "./shortcut";
+import { matchesInAppShortcut, opensCommandPalette } from "./shortcut";
 
 const press = (
   code: string,
@@ -36,5 +36,31 @@ describe("matchesInAppShortcut", () => {
       ),
     ).toBe(false);
     expect(matchesInAppShortcut(press("KeyK"), "")).toBe(false);
+  });
+});
+
+describe("opensCommandPalette", () => {
+  it("lets a shortcut without Ctrl or Command type into a text field", () => {
+    const input = document.createElement("input");
+    document.body.append(input);
+    const shiftA = { ...press("KeyA", { shiftKey: true }), repeat: false };
+
+    expect(
+      opensCommandPalette({ ...shiftA, target: input }, "Shift+KeyA"),
+    ).toBe(false);
+    expect(
+      opensCommandPalette({ ...shiftA, target: document.body }, "Shift+KeyA"),
+    ).toBe(true);
+    expect(
+      opensCommandPalette(
+        {
+          ...press("KeyK", { ctrlKey: true, shiftKey: true }),
+          repeat: false,
+          target: input,
+        },
+        "Control+Shift+KeyK",
+      ),
+    ).toBe(true);
+    input.remove();
   });
 });

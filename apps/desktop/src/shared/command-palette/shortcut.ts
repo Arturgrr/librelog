@@ -47,3 +47,21 @@ export function matchesInAppShortcut(
     (flag) => event[flag] === parsed.flags.has(flag),
   );
 }
+
+/**
+ * Whether `event` should open the palette: a shortcut without Ctrl or ⌘,
+ * such as Shift+A, still types its character into a text field.
+ */
+export function opensCommandPalette(
+  event: Pick<KeyboardEvent, "code" | "repeat" | "target" | ModifierFlag>,
+  shortcut: string,
+) {
+  if (event.repeat || !matchesInAppShortcut(event, shortcut)) return false;
+  if (event.ctrlKey || event.metaKey) return true;
+  const target = event.target;
+  return !(
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.closest("input, textarea, select, [contenteditable]") !== null)
+  );
+}

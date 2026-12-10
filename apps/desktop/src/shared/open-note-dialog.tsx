@@ -39,7 +39,7 @@ import {
   filterActions,
   useCommandActions,
 } from "~/shared/command-palette/actions";
-import { matchesInAppShortcut } from "~/shared/command-palette/shortcut";
+import { opensCommandPalette } from "~/shared/command-palette/shortcut";
 import { useConfigValue } from "~/shared/config";
 import { useMainContentCenterOffset } from "~/shared/main/content-offset";
 import { useSettingsNavGroups } from "~/sidebar/settings-nav-groups";
@@ -117,7 +117,7 @@ export function OpenNoteDialogProvider({
   useEffect(() => {
     if (!paletteShortcut) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.repeat || !matchesInAppShortcut(event, paletteShortcut)) return;
+      if (!opensCommandPalette(event, paletteShortcut)) return;
       event.preventDefault();
       setMode("commands");
     };
