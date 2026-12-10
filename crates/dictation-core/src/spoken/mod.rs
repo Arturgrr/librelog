@@ -6,6 +6,7 @@
 //! left as heard, but for the person's own hesitations and symbols. Ported from Hex; see
 //! THIRD_PARTY_NOTICES.md.
 
+mod code;
 mod fillers;
 mod formatting;
 mod symbols;
@@ -33,6 +34,10 @@ pub struct SpokenRules {
     /// that is off.
     #[serde(default)]
     pub symbol_trigger: Option<SymbolTrigger>,
+    /// "slash compact" at the start becomes "/compact", and "at main dot rs" becomes
+    /// "@main.rs", in any language; set only where the person codes.
+    #[serde(default)]
+    pub code: bool,
 }
 
 /// Symbols said after a trigger word: the built-in names of the dictated languages and the
@@ -106,6 +111,7 @@ impl SpokenRules {
     pub(crate) fn writes_marks(&self) -> bool {
         ((self.formatting || self.symbols) && !self.languages().is_empty())
             || self.symbol_trigger.is_some()
+            || self.code
     }
 }
 
@@ -116,13 +122,17 @@ fn ordinary_in(languages: &[Language], word: &str) -> bool {
         .any(|language| language.ordinary().contains(&word))
 }
 
-/// `text` with the spoken commands `rules` asks for applied: hesitations first, then symbols
-/// named after the trigger word, then line breaks, quotes and parentheses, then symbols.
+/// `text` with the spoken commands `rules` asks for applied: hesitations first, then slash
+/// commands and file mentions, then symbols named after the trigger word, then line breaks,
+/// quotes and parentheses, then symbols.
 pub fn apply_spoken_rules(text: &str, rules: &SpokenRules) -> String {
     let languages = rules.languages();
     let mut text = text.to_owned();
     if rules.fillers {
         text = fillers::apply(&text, &rules.languages, &rules.filler_words);
+    }
+    if rules.code {
+        text = code::apply(&text);
     }
     if let Some(trigger) = &rules.symbol_trigger {
         text = trigger::apply(&text, &languages, trigger);
