@@ -422,6 +422,49 @@ export const commands = {
     }
   },
   /**
+   * Registers the action shortcuts, replacing the previous ones; an empty
+   * list unregisters them. Each needs a key with modifiers, gives way to every
+   * other Librelog shortcut, and fires once released, as
+   * [`ActionShortcutEvent`] with its `id`. One that can't be registered is left
+   * out, and the error says why.
+   */
+  async configureActions(
+    shortcuts: ActionShortcut[],
+  ): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:shortcut|configure_actions", {
+          shortcuts,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
+   * Checks an action shortcut: a key with modifiers that none of `taken` (the
+   * other Librelog shortcuts) uses.
+   */
+  async validateAction(
+    shortcut: string,
+    taken: string[],
+  ): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:shortcut|validate_action", {
+          shortcut,
+          taken,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
    * What the desktop did with the shortcuts on Wayland. `unused` elsewhere,
    * and while no shortcut is set.
    */
@@ -446,6 +489,7 @@ export const commands = {
 /** user-defined events **/
 
 export const events = __makeEvents__<{
+  actionShortcutEvent: ActionShortcutEvent;
   annotateShortcutEvent: AnnotateShortcutEvent;
   captureShortcutEvent: CaptureShortcutEvent;
   desktopShortcutsEvent: DesktopShortcutsEvent;
@@ -457,6 +501,7 @@ export const events = __makeEvents__<{
   shortcutsPausedEvent: ShortcutsPausedEvent;
   typedTextEvent: TypedTextEvent;
 }>({
+  actionShortcutEvent: "plugin:shortcut:action-shortcut-event",
   annotateShortcutEvent: "plugin:shortcut:annotate-shortcut-event",
   captureShortcutEvent: "plugin:shortcut:capture-shortcut-event",
   desktopShortcutsEvent: "plugin:shortcut:desktop-shortcuts-event",
@@ -473,6 +518,16 @@ export const events = __makeEvents__<{
 
 /** user-defined types **/
 
+/**
+ * A shortcut that does one thing in the app, such as pasting the last
+ * dictation as heard, named by the app's own `id`.
+ */
+export type ActionShortcut = { id: string; shortcut: string };
+/**
+ * An action shortcut was pressed and released: `id` is the one it was
+ * configured with.
+ */
+export type ActionShortcutEvent = { id: string };
 /**
  * What the Annotate shortcut asks for, decided by its taps and holds.
  */

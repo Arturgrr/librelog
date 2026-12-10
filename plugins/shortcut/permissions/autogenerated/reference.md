@@ -21,6 +21,8 @@ Default permissions for the plugin
 - `allow-validate-typed-text`
 - `allow-configure-meeting`
 - `allow-validate-meeting`
+- `allow-configure-actions`
+- `allow-validate-action`
 - `allow-desktop-shortcuts`
 - `allow-ask-desktop-again`
 - `allow-shortcuts-paused`
@@ -85,6 +87,32 @@ Enables the configure command without any pre-configured scope.
 <td>
 
 Denies the configure command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-configure-actions`
+
+</td>
+<td>
+
+Enables the configure_actions command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-configure-actions`
+
+</td>
+<td>
+
+Denies the configure_actions command without any pre-configured scope.
 
 </td>
 </tr>
@@ -449,6 +477,32 @@ Enables the validate command without any pre-configured scope.
 <td>
 
 Denies the validate command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-validate-action`
+
+</td>
+<td>
+
+Enables the validate_action command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-validate-action`
+
+</td>
+<td>
+
+Denies the validate_action command without any pre-configured scope.
 
 </td>
 </tr>

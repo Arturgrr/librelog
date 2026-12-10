@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-configure-actions"
+description = "Enables the configure_actions command without any pre-configured scope."
+commands.allow = ["configure_actions"]
+
+[[permission]]
+identifier = "deny-configure-actions"
+description = "Denies the configure_actions command without any pre-configured scope."
+commands.deny = ["configure_actions"]

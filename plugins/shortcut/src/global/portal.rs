@@ -15,8 +15,9 @@ use super::Action;
 use super::bindings::{Binding, Does, RELEASE_WAIT, ReleaseGate, stale};
 
 use crate::{
-    AnnotateShortcutEvent, CaptureShortcutEvent, DictationPresetEvent, MeetingShortcutEvent,
-    PasteLastAnnotationEvent, PasteLastEvent, TypedTextEvent, annotate, press,
+    ActionShortcutEvent, AnnotateShortcutEvent, CaptureShortcutEvent, DictationPresetEvent,
+    MeetingShortcutEvent, PasteLastAnnotationEvent, PasteLastEvent, TypedTextEvent, annotate,
+    press,
 };
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -339,10 +340,16 @@ impl Handler {
             Action::ToggleMeeting if pressed => {
                 let _ = MeetingShortcutEvent {}.emit(app);
             }
+            Action::Run(index) if !pressed => {
+                if let Some(id) = app.state::<super::GlobalState>().action_id(index) {
+                    let _ = ActionShortcutEvent { id }.emit(app);
+                }
+            }
             Action::Capture(_)
             | Action::SwitchPreset
             | Action::TransformTypedText
             | Action::ToggleMeeting
+            | Action::Run(_)
             | Action::Cancel
             | Action::AnnotatePen => {}
         }

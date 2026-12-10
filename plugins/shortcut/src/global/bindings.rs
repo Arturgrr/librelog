@@ -76,6 +76,7 @@ const BASES: &[&str] = &[
     "switch-dictation-preset",
     "transform-typed-text",
     "toggle-meeting",
+    "dictation-action",
 ];
 
 /// The ids among `known` (what the desktop keeps for Librelog) that Librelog
@@ -162,6 +163,10 @@ impl Held {
                     "toggle-meeting".into(),
                     "Start or stop a Librelog meeting recording".into(),
                 ),
+                Action::Run(index) => (
+                    "dictation-action".into(),
+                    format!("Librelog dictation shortcut ({})", index + 1),
+                ),
                 Action::Cancel | Action::AnnotatePen => continue,
             };
             let trigger = trigger_for(*key, kde)?;
@@ -208,6 +213,7 @@ fn order(action: Action) -> (u8, usize) {
         Action::TransformTypedText => (7, 0),
         Action::ToggleMeeting => (8, 0),
         Action::AnnotatePen => (9, 0),
+        Action::Run(index) => (10, index),
     }
 }
 

@@ -8,9 +8,10 @@ use tauri_plugin_global_shortcut::{Code, Shortcut, ShortcutState};
 use tauri_specta::Event;
 
 use crate::{
-    AnnotateShortcutEvent, CaptureAction, CaptureShortcutEvent, CaptureShortcuts,
-    DictationPresetEvent, DictationShortcut, MeetingShortcutEvent, PasteLastAnnotationEvent,
-    ShortcutMode, ShortcutPluginExt, TypedTextEvent, annotate,
+    ActionShortcut, ActionShortcutEvent, AnnotateShortcutEvent, CaptureAction,
+    CaptureShortcutEvent, CaptureShortcuts, DictationPresetEvent, DictationShortcut,
+    MeetingShortcutEvent, PasteLastAnnotationEvent, ShortcutMode, ShortcutPluginExt,
+    TypedTextEvent, annotate,
     chord::{self, Chord},
     press,
 };
@@ -41,6 +42,24 @@ pub struct GlobalState {
     cancel_code: Arc<std::sync::Mutex<Option<Code>>>,
     /// Escape turns Annotate's ink off while this is set.
     annotate_escape: Arc<AtomicBool>,
+    /// The ids of the action shortcuts, by their position in the configured
+    /// list.
+    action_ids: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+#[cfg(target_os = "linux")]
+impl GlobalState {
+    /// The id of the action shortcut at `index`, as last configured.
+    fn action_id(&self, index: usize) -> Option<String> {
+        action_id(&self.action_ids, index)
+    }
+}
+
+fn action_id(ids: &std::sync::Mutex<Vec<String>>, index: usize) -> Option<String> {
+    ids.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(index)
+        .cloned()
 }
 
 #[derive(Default)]
@@ -167,6 +186,9 @@ struct Keys {
     /// Starts or stops the meeting recording; gives way as the preset one
     /// does.
     meeting: Option<Shortcut>,
+    /// The action shortcuts, each with its position in the configured list;
+    /// they give way to every other Librelog shortcut.
+    actions: Vec<(usize, Shortcut)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,6 +210,8 @@ enum Action {
     TransformTypedText,
     /// Starts or stops the meeting recording.
     ToggleMeeting,
+    /// An action shortcut; its position in the configured list.
+    Run(usize),
 }
 
 trait Backend {
@@ -266,9 +290,21 @@ impl Keys {
         Ok(())
     }
 
-    /// The preset, typed-text and meeting shortcuts never keep a key another
-    /// Librelog shortcut asks for, as Capture's.
+    /// The action shortcuts never keep a key another Librelog shortcut asks
+    /// for: the one holding it lets it go.
+    fn yield_actions(&mut self, backend: &impl Backend, key: Shortcut) -> Result<(), String> {
+        if let Some(index) = self.actions.iter().position(|(_, held)| *held == key) {
+            backend.unregister(key)?;
+            self.actions.remove(index);
+            tracing::warn!("an action shortcut gave way to another Librelog shortcut");
+        }
+        Ok(())
+    }
+
+    /// The preset, typed-text, meeting and action shortcuts never keep a key
+    /// another Librelog shortcut asks for, as Capture's.
     fn yield_preset(&mut self, backend: &impl Backend, key: Shortcut) -> Result<(), String> {
+        self.yield_actions(backend, key)?;
         if self.preset == Some(key) {
             backend.unregister(key)?;
             self.preset = None;
@@ -583,6 +619,7 @@ impl Keys {
         if self.typed_text == Some(key) || self.meeting == Some(key) || self.cancel == Some(key) {
             return Err(TAKEN.into());
         }
+        self.yield_actions(backend, key)?;
         let previous = self.preset;
         if let Some(current) = previous {
             backend.unregister(current)?;
@@ -639,6 +676,7 @@ impl Keys {
         if self.cancel == Some(key) || self.meeting == Some(key) {
             return Err(TAKEN.into());
         }
+        self.yield_actions(backend, key)?;
         let previous = self.typed_text.take();
         if let Some(current) = previous {
             backend.unregister(current)?;
@@ -691,6 +729,7 @@ impl Keys {
         if self.typed_text == Some(key) || self.cancel == Some(key) {
             return Err(TAKEN.into());
         }
+        self.yield_actions(backend, key)?;
         let previous = self.meeting.take();
         if let Some(current) = previous {
             backend.unregister(current)?;
@@ -707,6 +746,59 @@ impl Keys {
         }
         self.meeting = Some(key);
         Ok(())
+    }
+
+    /// Replaces the action shortcuts. Each registers on its own, after every
+    /// other Librelog shortcut: one another shortcut holds, that an earlier
+    /// one in `keys` took, that did not parse (`Err`), or that the system
+    /// refused is left out, and the error names every one left out.
+    fn set_actions(
+        &mut self,
+        backend: &impl Backend,
+        keys: Vec<(usize, Result<Shortcut, String>)>,
+    ) -> Result<(), String> {
+        while let Some((_, key)) = self.actions.last().copied() {
+            backend.unregister(key)?;
+            self.actions.pop();
+        }
+        let mut failed = Vec::new();
+        for (index, key) in keys {
+            let registered = key.and_then(|key| {
+                if self.dictation.contains(&key) {
+                    return Err(TAKEN_BY_DICTATION.to_string());
+                }
+                if self.paste_last == Some(key) {
+                    return Err(TAKEN_BY_PASTE_LAST.to_string());
+                }
+                if [self.annotate, self.annotate_paste, self.annotate_pen].contains(&Some(key)) {
+                    return Err(TAKEN_BY_ANNOTATE.to_string());
+                }
+                if self.capture.iter().any(|(_, held)| *held == key) {
+                    return Err(TAKEN_BY_CAPTURE.to_string());
+                }
+                if self.preset == Some(key) {
+                    return Err(TAKEN_BY_PRESET.to_string());
+                }
+                if [self.typed_text, self.meeting, self.cancel].contains(&Some(key))
+                    || self.actions.iter().any(|(_, held)| *held == key)
+                {
+                    return Err(TAKEN.to_string());
+                }
+                backend
+                    .register(key, Action::Run(index))
+                    .map_err(|e| format!("It may be used by another app: {e}"))?;
+                self.actions.push((index, key));
+                Ok(())
+            });
+            if let Err(error) = registered {
+                failed.push(format!("Could not register a dictation shortcut. {error}"));
+            }
+        }
+        if failed.is_empty() {
+            Ok(())
+        } else {
+            Err(failed.join("\n"))
+        }
     }
 }
 
@@ -740,6 +832,7 @@ struct Global<'a> {
     active: &'a Arc<AtomicBool>,
     annotate_escape: &'a Arc<AtomicBool>,
     cancel_code: &'a Arc<std::sync::Mutex<Option<Code>>>,
+    action_ids: &'a Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 impl Backend for Global<'_> {
@@ -822,6 +915,18 @@ impl Backend for Global<'_> {
                     let _ = MeetingShortcutEvent {}.emit(app);
                 }
             }),
+            // On release, so what it types doesn't go in with the shortcut's
+            // modifiers held.
+            Action::Run(index) => {
+                let ids = self.action_ids.clone();
+                self.shortcuts.on_shortcut(key, move |app, _, event| {
+                    if event.state == ShortcutState::Released
+                        && let Some(id) = action_id(&ids, index)
+                    {
+                        let _ = ActionShortcutEvent { id }.emit(app);
+                    }
+                })
+            }
         };
         registered.map_err(|e| e.to_string())
     }
@@ -839,6 +944,7 @@ fn global<'a>(app: &'a tauri::AppHandle, state: &'a GlobalState) -> Option<Globa
         active: &state.active,
         annotate_escape: &state.annotate_escape,
         cancel_code: &state.cancel_code,
+        action_ids: &state.action_ids,
     })
 }
 
@@ -1397,6 +1503,73 @@ pub async fn configure_meeting(
 #[tauri::command]
 #[specta::specta]
 pub fn validate_meeting(
+    app: tauri::AppHandle,
+    shortcut: String,
+    taken: Vec<String>,
+) -> Result<(), String> {
+    validate_annotate_shortcut(
+        &shortcut,
+        &taken,
+        app.try_state::<GlobalShortcut>().is_some(),
+    )
+}
+
+/// Registers the action shortcuts, replacing the previous ones; an empty
+/// list unregisters them. Each needs a key with modifiers, gives way to every
+/// other Librelog shortcut, and fires once released, as
+/// [`ActionShortcutEvent`] with its `id`. One that can't be registered is left
+/// out, and the error says why.
+#[tauri::command]
+#[specta::specta]
+pub async fn configure_actions(
+    app: tauri::AppHandle,
+    shortcuts: Vec<ActionShortcut>,
+) -> Result<(), String> {
+    let global_available = app.try_state::<GlobalShortcut>().is_some();
+    let shortcuts: Vec<ActionShortcut> = shortcuts
+        .into_iter()
+        .filter(|entry| !entry.shortcut.trim().is_empty())
+        .collect();
+    let keys: Vec<_> = shortcuts
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            let key = paste_last_key(&entry.shortcut, global_available);
+            #[cfg(target_os = "linux")]
+            if let Ok(key) = key {
+                label(&app, key, &entry.shortcut);
+            }
+            (index, key)
+        })
+        .collect();
+    let state = app.state::<GlobalState>();
+    let mut guard = state.registration.lock().await;
+    let registration = &mut *guard;
+    *state.action_ids.lock().unwrap_or_else(|e| e.into_inner()) =
+        shortcuts.into_iter().map(|entry| entry.id).collect();
+    #[cfg(target_os = "linux")]
+    if uses_portal() {
+        let result = registration
+            .keys
+            .set_actions(&registration.portal.held, keys);
+        wanted_changed(&app);
+        return result;
+    }
+    let Some(global) = global(&app, &state) else {
+        return if keys.is_empty() {
+            Ok(())
+        } else {
+            Err(UNAVAILABLE.into())
+        };
+    };
+    registration.keys.set_actions(&global, keys)
+}
+
+/// Checks an action shortcut: a key with modifiers that none of `taken` (the
+/// other Librelog shortcuts) uses.
+#[tauri::command]
+#[specta::specta]
+pub fn validate_action(
     app: tauri::AppHandle,
     shortcut: String,
     taken: Vec<String>,
@@ -2377,5 +2550,35 @@ mod registration_tests {
             .unwrap();
         assert_eq!(keys.meeting, None);
         assert_eq!(keys.paste_last, Some(key("Alt+Shift+KeyM")));
+    }
+
+    #[test]
+    fn action_shortcuts_register_on_their_own_and_give_their_keys_up() {
+        let key = |shortcut: &str| parse_shortcut(shortcut).unwrap();
+        let os = Os::default();
+        let mut keys = Keys::default();
+        keys.add_dictation(&os, vec![(0, key("Control+Alt+Space"))])
+            .unwrap();
+        let failed = keys
+            .set_actions(
+                &os,
+                vec![
+                    (0, Ok(key("Alt+Shift+KeyR"))),
+                    (1, Ok(key("Alt+Control+Space"))),
+                    (2, Ok(key("Shift+Alt+KeyR"))),
+                    (3, Ok(key("Alt+Shift+KeyE"))),
+                ],
+            )
+            .unwrap_err();
+        assert_eq!(failed.lines().count(), 2);
+        assert_eq!(
+            keys.actions,
+            [(0, key("Alt+Shift+KeyR")), (3, key("Alt+Shift+KeyE"))]
+        );
+        keys.set_typed_text(&os, Some(key("Alt+Shift+KeyR")))
+            .unwrap();
+        keys.set_paste_last(&os, Some(key("Alt+Shift+KeyE")))
+            .unwrap();
+        assert!(keys.actions.is_empty());
     }
 }

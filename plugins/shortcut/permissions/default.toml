@@ -18,6 +18,8 @@ permissions = [
   "allow-validate-typed-text",
   "allow-configure-meeting",
   "allow-validate-meeting",
+  "allow-configure-actions",
+  "allow-validate-action",
   "allow-desktop-shortcuts",
   "allow-ask-desktop-again",
   "allow-shortcuts-paused",

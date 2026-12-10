@@ -145,6 +145,22 @@ common_event_derives! {
     pub struct TypedTextEvent {}
 }
 
+/// A shortcut that does one thing in the app, such as pasting the last
+/// dictation as heard, named by the app's own `id`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct ActionShortcut {
+    pub id: String,
+    pub shortcut: String,
+}
+
+common_event_derives! {
+    /// An action shortcut was pressed and released: `id` is the one it was
+    /// configured with.
+    pub struct ActionShortcutEvent {
+        pub id: String,
+    }
+}
+
 common_event_derives! {
     /// Start a meeting recording, or stop the one recording: its shortcut was
     /// pressed.
