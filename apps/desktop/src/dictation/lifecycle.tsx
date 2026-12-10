@@ -613,6 +613,9 @@ function ActiveDictation() {
     // starting: it records hands-free once it does.
     let lockedHandsFree = false;
     let hudShown = false;
+    // A window reloaded mid-dictation never cleared the native flag, and a
+    // meeting would keep hearing silence from the microphone.
+    void transcription.setMicExcludedForDictation(false).catch(console.error);
     // When the last stop sound played; null while one is still to play.
     let stoppedAt: number | null = null;
     // Keeps the local model loaded while a dictation records; its job lets
