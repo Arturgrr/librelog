@@ -11,6 +11,7 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `get_meeting`                   | Read metadata, canonical note, summaries, participants, and action items.                                                  |
 | `get_meeting_transcript`        | Read a transcript page. Start with `limit: 200`; continue from `pagination.next_offset` only as needed.                    |
 | `get_recurring_meeting_history` | Find meetings from the same recurring series as a known meeting.                                                           |
+| `get_live_transcript`           | Read the last `minutes` (default 5) of the meeting being recorded now. Errors when none is being recorded.                 |
 | `export_meeting`                | Read the complete meeting record including transcripts. Use only when smaller reads are insufficient.                      |
 | `propose_summary_edit`          | Stage a complete summary replacement. Pass `target_id` when multiple summaries exist.                                      |
 | `propose_memo_edit`             | Stage a complete memo replacement.                                                                                         |

@@ -14,6 +14,11 @@ pub use semantic::{
     commit_semantic_index, prepare_semantic_index, semantic_index_backlog, semantic_index_status,
     semantic_search, semantic_search_enabled,
 };
+mod live;
+pub use live::{
+    DEFAULT_LIVE_MINUTES, LiveTranscript, LiveTranscriptInput, LiveTurn, MAX_LIVE_MINUTES,
+    live_transcript, live_transcript_since, render_turns,
+};
 mod watched_folder;
 pub use search::{MeetingSearchPage, MeetingSearchResult, SearchMeetingsInput, search_meetings};
 pub use watched_folder::{

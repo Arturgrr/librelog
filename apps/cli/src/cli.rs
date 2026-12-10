@@ -463,6 +463,19 @@ pub enum MeetingCommand {
         #[arg(long, default_value_t = 0, help = "Number of meetings to skip")]
         offset: u32,
     },
+    /// Show the last minutes of the meeting Librelog is recording now, or follow it as it goes
+    Live {
+        #[arg(long, default_value_t = anlg_agent_access::DEFAULT_LIVE_MINUTES, value_parser = clap::value_parser!(u32).range(1..=anlg_agent_access::MAX_LIVE_MINUTES as i64), help = "Minutes back from the last word heard (1-240)")]
+        minutes: u32,
+        #[arg(
+            short,
+            long,
+            help = "Keep printing new words until the recording stops"
+        )]
+        follow: bool,
+        #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u64).range(1..=60), requires = "follow", help = "Seconds between checks while following (1-60)")]
+        interval: u64,
+    },
     /// Export a meeting to Markdown or JSON, or its transcript as SRT or WebVTT subtitles
     Export {
         id: String,

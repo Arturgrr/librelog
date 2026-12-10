@@ -546,6 +546,41 @@ expression: canonicalize_json(contract)
           "synopsis": "librelog meetings history [--limit] [--offset] [-h] <id>"
         },
         {
+          "about": "Show the last minutes of the meeting Librelog is recording now, or follow it as it goes",
+          "name": "librelog meetings live",
+          "options": [
+            {
+              "default": "5",
+              "flags": "--minutes",
+              "help": "Minutes back from the last word heard (1-240)",
+              "is_flag": false,
+              "required": false,
+              "value_name": "MINUTES"
+            },
+            {
+              "flags": "-f, --follow",
+              "help": "Keep printing new words until the recording stops",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "default": "2",
+              "flags": "--interval",
+              "help": "Seconds between checks while following (1-60)",
+              "is_flag": false,
+              "required": false,
+              "value_name": "INTERVAL"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog meetings live [--minutes] [-f] [--interval] [-h]"
+        },
+        {
           "about": "Export a meeting to Markdown or JSON, or its transcript as SRT or WebVTT subtitles",
           "arguments": [
             {

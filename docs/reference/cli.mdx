@@ -36,6 +36,7 @@ A meeting [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) 
 | `meetings get ID` | — | Metadata, canonical memo, summaries, participants, and action items. |
 | `meetings note ID` | `--kind note\|summary\|all` | The selected note documents. Defaults to `note`. |
 | `meetings transcript ID` | `--limit 1..500`, `--offset NUMBER` | A bounded transcript word page. Defaults to 200 words from offset 0. |
+| `meetings live` | `--minutes 1..240`, `-f, --follow`, `--interval 1..60` | The last minutes of the meeting Librelog is recording now, as `Speaker: text` paragraphs, read from what the app has saved so far, with no need for the app's local API. Defaults to the last 5 minutes, counted back from the last word heard. `--follow` prints those minutes and then each new turn every `--interval` seconds (default 2) until the recording stops, and waits for a recording to start when none is under way; with `--json` it prints one turn per line (`meeting_id`, `speaker`, `text`, `start_ms`, `end_ms`). Without `--follow`, no meeting being recorded exits with `not_found` (status 2). A sensitive meeting is never shown. |
 | `meetings history ID` | `--limit 1..200`, `--offset NUMBER` | A page of meetings from the same recurring series. Defaults to 20 from offset 0. |
 | `meetings export ID` | `--format markdown\|json\|srt\|vtt`, `-o, --output FILE`, `--force`, `--no-frontmatter` | A complete meeting export, including transcripts, or the transcript alone as SRT or WebVTT subtitles. Defaults to Markdown on stdout. Existing files require `--force`. |
 

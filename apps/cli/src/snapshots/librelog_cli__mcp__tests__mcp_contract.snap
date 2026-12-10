@@ -3,7 +3,7 @@ source: apps/cli/src/mcp.rs
 expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": info.protocol_version, \"instructions\":\n    info.instructions, \"tools\": tools, \"resource_templates\": templates,\n}))"
 ---
 {
-  "instructions": "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+  "instructions": "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
   "protocol_version": "2026-07-28",
   "resource_templates": [
     {
@@ -566,6 +566,112 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "Get annotation"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Get the last minutes (default 5) of the meeting Librelog is recording right now, as speaker turns with Unix millisecond times, read from what the app has saved so far. Errors when no meeting is being recorded; sensitive meetings are never returned. Call again to see newer words; last_word_end_ms says how fresh it is.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "minutes": {
+            "description": "Minutes of transcript to return, counted back from the last word heard; defaults to 5 and is capped at 240",
+            "format": "uint32",
+            "maximum": 240,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "get_live_transcript",
+      "outputSchema": {
+        "$defs": {
+          "LiveTurn": {
+            "properties": {
+              "end_ms": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "speaker": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start_ms": {
+                "description": "Unix milliseconds.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "start_ms",
+              "end_ms"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "last_word_end_ms": {
+            "description": "The end of the last word heard, in Unix milliseconds; `None` before\nanyone has spoken.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "meeting_id": {
+            "type": "string"
+          },
+          "minutes": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "recording_started_at_ms": {
+            "description": "When the recording started, in Unix milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "description": "The turns as `Speaker: text` paragraphs.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/$defs/LiveTurn"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "title",
+          "recording_started_at_ms",
+          "minutes",
+          "text",
+          "turns"
+        ],
+        "title": "LiveTranscript",
+        "type": "object"
+      },
+      "title": "Get live transcript"
     },
     {
       "annotations": {

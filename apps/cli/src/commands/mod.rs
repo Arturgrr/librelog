@@ -9,4 +9,5 @@ pub mod vocabulary;
 
 pub mod meeting_delete;
 pub mod meeting_hold;
+pub mod meeting_live;
 pub mod meeting_pilot;

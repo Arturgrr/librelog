@@ -37,6 +37,15 @@ Read transcripts in bounded word pages:
 librelog --json meetings transcript MEETING_ID --limit 200 --offset 0
 ```
 
+Read the meeting being recorded right now (the last 5 minutes by default), or follow it as it goes:
+
+```bash
+librelog --json meetings live --minutes 5
+librelog meetings live --follow
+```
+
+`meetings live` exits with `not_found` (exit code 2) when no meeting is being recorded. With `--follow --json` it prints one turn per line until the recording stops.
+
 JSON success responses contain `schema_version`, `command`, `data`, and optional `pagination`. Continue from `pagination.next_offset` only when more context is necessary.
 
 Export is intended for an explicit user request to save or transfer a complete meeting:

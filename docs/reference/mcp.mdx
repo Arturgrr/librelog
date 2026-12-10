@@ -90,6 +90,14 @@ Accepts required string `meeting_id`. Returns meeting metadata, including `folde
 
 The result includes `meeting_id`, `text`, `words`, and a `pagination` object. Pagination contains `offset`, `limit`, `returned`, `total`, and `next_offset`. A missing `pagination.next_offset` means the page reached the end.
 
+### `get_live_transcript`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `minutes` | integer | `5` | Minutes back from the last word heard. Clamped to `1..240`. |
+
+Reads the meeting Librelog is recording right now, from what the desktop app has saved so far (it saves the words as they are heard), without its local API. The result includes `meeting_id`, `title`, `recording_started_at_ms`, `minutes`, `last_word_end_ms`, `text` (`Speaker: text` paragraphs) and `turns` (`speaker`, `text`, `start_ms`, `end_ms`, all times in Unix milliseconds). Call it again to see newer words. When no meeting is being recorded, it returns an invalid-parameters error saying the meeting being recorded was not found. A [sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) meeting is never returned.
+
 ### `get_recurring_meeting_history`
 
 Accepts required string `meeting_id` plus optional integer `limit` and `offset`. The limit defaults to 20 and is clamped to `1..200`; the offset defaults to 0. Results are newest first. When the meeting has no recurring series, `meetings` is empty.
