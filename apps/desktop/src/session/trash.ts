@@ -1,6 +1,7 @@
 import { commands } from "@anlg/plugin-session";
 
-import { deleteSessionFiles } from "~/session/queries";
+import { deleteSessionFiles, isSessionDeleted } from "~/session/queries";
+import { useUndoDelete } from "~/store/zustand/undo-delete";
 
 export const TRASH_QUERY_KEY = ["trash"] as const;
 export const TRASH_RETENTION_DAYS = 30;
@@ -18,13 +19,19 @@ export async function listTrashedSessions() {
 }
 
 export async function restoreTrashedSession(sessionId: string) {
+  useUndoDelete.getState().clearDeletion(sessionId);
   return unwrap(
     await commands.restoreTrashedSession({ session_id: sessionId }),
   );
 }
 
-/** Deletes a note in the Trash for good: its files first, then its rows. */
+/**
+ * Deletes a note in the Trash for good: its files first, then its rows. A
+ * note restored since the list loaded keeps its files.
+ */
 export async function deleteTrashedSessionForever(sessionId: string) {
+  useUndoDelete.getState().clearDeletion(sessionId);
+  if (!(await isSessionDeleted(sessionId))) return;
   await deleteSessionFiles(sessionId);
   unwrap(await commands.purgeTrashedSession({ session_id: sessionId }));
 }
