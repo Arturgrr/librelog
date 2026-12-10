@@ -44,6 +44,7 @@ chrono = { workspace = true }
 futures-util = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
+sysinfo = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
 
 tauri = { workspace = true, features = ["specta", "test"] }

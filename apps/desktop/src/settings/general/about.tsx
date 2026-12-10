@@ -8,6 +8,7 @@ import { Badge } from "@anlg/ui/components/ui/badge";
 import { Button } from "@anlg/ui/components/ui/button";
 
 import { isBetaVersion, issueFormUrl } from "./feedback";
+import { RollBackSetting } from "./roll-back";
 
 import { useTabs } from "~/store/zustand/tabs";
 
@@ -103,7 +104,16 @@ export function AboutSettingsView() {
           >
             <Trans>Show release notes</Trans>
           </Button>
+          <Button
+            variant="outline"
+            onClick={() =>
+              openNew({ type: "settings", state: { tab: "diagnostics" } })
+            }
+          >
+            <Trans>Run diagnostics</Trans>
+          </Button>
         </div>
+        <RollBackSetting />
         {(openIssueForm.isError || showLogs.isError) && (
           <p className="text-danger text-xs" role="alert">
             <Trans>Librelog could not open that. Try again.</Trans>

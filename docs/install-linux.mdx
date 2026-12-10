@@ -73,6 +73,8 @@ Librelog checks GitHub Releases for new versions on every package type. What hap
 - **AppImage**: Librelog downloads and installs the new version in place, then restarts, as it does on macOS. **Settings → General → Automatically install updates** controls whether it does this on its own.
 - **RPM and deb**: the system package manager owns these installs, so Librelog does not replace itself. It shows that a new version is available, and **Download** opens that version's release page. Install the new package the same way as the first one: `sudo dnf install ./Librelog-*.x86_64.rpm` or `sudo apt install ./Librelog_*_amd64.deb` upgrades the installed version.
 
+The AppImage can also go back to the version it updated from: **Settings → General → About → Go back to …**. With the RPM or deb, install the earlier package from its release page instead; `sudo dnf downgrade ./Librelog-*.x86_64.rpm` or `sudo apt install --allow-downgrades ./Librelog_*_amd64.deb` does it.
+
 ## Verify the download
 
 Every release lists SHA-256 checksums in `SHA256SUMS.txt`. Download it next to the package, then run in that folder:

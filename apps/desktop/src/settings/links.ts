@@ -37,19 +37,27 @@ export const SETTINGS_LINK_PAGES: Record<string, TabInput> = {
   automations: { type: "automations" },
   "note-types": settings("note-types"),
   recovery: settings("recovery"),
+  diagnostics: settings("diagnostics"),
   trash: settings("trash"),
   privacy: settings("privacy"),
   permissions: settings("permissions"),
   developers: settings("developers"),
 };
 
-/** The setting a settings page scrolls to and highlights once it shows it. */
-export const useSettingTarget = create<{ target: string | null }>(() => ({
-  target: null,
-}));
+/**
+ * The setting a settings page scrolls to and highlights once it shows it;
+ * with `record`, a shortcut row's recorder starts listening too.
+ */
+export const useSettingTarget = create<{
+  target: string | null;
+  record: boolean;
+}>(() => ({ target: null, record: false }));
 
-export function revealSetting(id: string | null) {
-  useSettingTarget.setState({ target: id });
+export function revealSetting(
+  id: string | null,
+  { record = false }: { record?: boolean } = {},
+) {
+  useSettingTarget.setState({ target: id, record: id !== null && record });
 }
 
 /** An unknown page opens General, as an unknown setting highlights nothing. */

@@ -47,6 +47,8 @@ Librelog checks GitHub Releases for new versions. With **Settings → General �
 
 To see what changed, open **Settings → What's new**. It shows the release notes of the version you have installed, in your interface language when they are translated, and its menu lists earlier versions.
 
+To go back after an update, open **Settings → General → About** and click **Go back to …**. Librelog downloads the version it replaced from its GitHub release, checks its signature like any update, installs it and restarts. It offers this only for the version you updated from, only when that version can still open your database (a newer version that changed it in a way older ones cannot read keeps the button off and says why), and not while a meeting records. The App Store version, and the RPM and deb packages on Linux, don't show it, because they don't install their own updates.
+
 Because the builds are not notarized, macOS may ask again for microphone, screen and system audio recording, accessibility, or keychain access after an update.
 
 ### Uninstall or reset

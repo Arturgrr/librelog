@@ -637,7 +637,11 @@ audio_bytes: number; database_bytes: number;
 /**
  * The size of each folder asked for, in the same order.
  */
-folder_bytes: number[] }
+folder_bytes: number[]; 
+/**
+ * Free space on the disk that holds the notes, when it can be read.
+ */
+free_bytes: number | null }
 export type StoredSpeakerHint = { id: string; word_id?: string | null; type: string; value?: JsonValue }
 export type StoredTranscriptWord = { id: string; text?: string | null; start_ms?: number | null; end_ms?: number | null; channel?: number | null; speaker?: string | null; metadata?: JsonValue | null }
 export type StreamAlternatives = { transcript: string; words: StreamWord[]; confidence: number; languages?: string[] }
