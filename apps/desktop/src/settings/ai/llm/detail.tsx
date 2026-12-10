@@ -4,6 +4,7 @@ import { Button } from "@anlg/ui/components/ui/button";
 
 import type { LlmEntry } from "./browse";
 import { BuiltinModels } from "./builtin";
+import { ModelParametersControl } from "./model-parameters";
 import { LlmModels, ReasoningEffortControl } from "./models";
 import { OllamaPull } from "./ollama-pull";
 import { LLM_PROVIDER_CONTEXT } from "./provider-context";
@@ -124,10 +125,16 @@ export function LlmProviderDetail({
       )}
 
       {checkedModel ? (
-        <ReasoningEffortControl
-          providerId={provider.id}
-          modelId={checkedModel}
-        />
+        <>
+          <ReasoningEffortControl
+            providerId={provider.id}
+            modelId={checkedModel}
+          />
+          <ModelParametersControl
+            providerId={provider.id}
+            modelId={checkedModel}
+          />
+        </>
       ) : null}
     </>
   );

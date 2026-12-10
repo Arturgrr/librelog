@@ -146,6 +146,16 @@ For a note recorded before this worked, right-click **Transcript** and choose **
 
 **Settings → Transcription → Fallback model** picks a second model for when a transcription fails, for example because a provider is down or a key expired. Librelog then tries the recording again with it once, shows **Trying your fallback model**, and saves what it transcribes. It applies to dictation, meetings transcribed after recording, re-transcription and imports; live captions during a meeting do not switch. A recording with no speech, or a transcription you stopped, is not tried again. You can choose the on-device models you downloaded or the default model of a provider you set up with a key. **None** (the default) turns it off.
 
+## Advanced model settings
+
+In **Settings → Intelligence**, open the provider of the model you use and expand **Advanced** below it to set, for that model:
+
+- **Temperature** (0 to 2) and **Top-p** (0 to 1), for how varied the wording is.
+- **Max tokens**, the longest summary the model may write.
+- **Context window**, how many tokens the model reads at once. Librelog uses it to decide when a meeting is too long to summarize in one pass; see [Long meetings](/customize-summaries#long-meetings).
+
+Leave a field empty, or choose **Reset to defaults**, to keep the provider's own default. These settings apply to summaries only; Chat, titles and dictation cleanup keep the provider's defaults. Some reasoning models ignore temperature and top-p.
+
 ## Other model-backed features
 
 Not every AI-adjacent feature is controlled by AI Settings:
