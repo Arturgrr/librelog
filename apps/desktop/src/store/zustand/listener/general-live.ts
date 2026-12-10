@@ -34,6 +34,7 @@ import {
   markLiveStartFailed,
   noteLiveTranscriptActivity,
   releaseLiveCaptureGeneration,
+  setLivePaused,
   setLiveState,
   tickTranscriptionStallWatchdog,
   updateLiveAmplitude,
@@ -224,7 +225,7 @@ const createLiveSecondsInterval = <T extends GeneralState>(
   setInterval(() => {
     let stalled = false;
     setLiveState(set, (live) => {
-      if (guard && !guard(live)) {
+      if ((guard && !guard(live)) || live.paused) {
         return;
       }
       live.seconds += 1;
@@ -645,6 +646,17 @@ const createSessionEventHandlers = <T extends LiveStore>(
       return;
     }
 
+    if (payload.type === "capture_paused") {
+      if (get().live.sessionId !== targetSessionId) {
+        return;
+      }
+
+      setLiveState(set, (live) => {
+        setLivePaused(live, payload.value);
+      });
+      return;
+    }
+
     if (payload.type === "mic_muted") {
       if (get().live.sessionId !== targetSessionId) {
         return;
@@ -1012,8 +1024,13 @@ function applyCaptureSnapshot<T extends LiveStore>(
         snapshot.liveTranscriptionActive ?? true,
         snapshot.degraded ?? null,
       );
+      live.pausedMs = snapshot.pausedMs ?? 0;
+      live.pausedAtMs = null;
+      setLivePaused(live, snapshot.paused === true);
       if (snapshot.startedAtMs != null) {
-        live.seconds = elapsedSecondsSince(snapshot.startedAtMs);
+        live.seconds = elapsedSecondsSince(
+          snapshot.startedAtMs + live.pausedMs,
+        );
       }
       if (snapshot.captureHealth != null) {
         live.captureHealth = snapshot.captureHealth;

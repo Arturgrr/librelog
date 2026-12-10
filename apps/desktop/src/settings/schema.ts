@@ -1025,6 +1025,20 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "live_chapters"],
     default: false as boolean,
   },
+  // Pauses media players while a meeting records, as "Pause media" does for
+  // dictation.
+  meeting_pause_media: {
+    type: "boolean",
+    path: ["general", "meeting_pause_media"],
+    default: false as boolean,
+  },
+  // Silences the microphone in the meeting recording while you dictate into
+  // another app.
+  meeting_exclude_dictation: {
+    type: "boolean",
+    path: ["general", "meeting_exclude_dictation"],
+    default: false as boolean,
+  },
   ai_language: {
     type: "string",
     path: ["language", "ai_language"],

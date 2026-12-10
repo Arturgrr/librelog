@@ -9,6 +9,7 @@ pub(crate) mod tray_dictation_presets;
 mod tray_hide;
 mod tray_open;
 mod tray_paste_last;
+mod tray_pause_meeting;
 mod tray_pause_shortcuts;
 mod tray_quit;
 mod tray_quit_completely;
@@ -31,6 +32,7 @@ pub use tray_dictation_presets::{
 pub use tray_hide::TrayHide;
 pub use tray_open::TrayOpen;
 pub use tray_paste_last::{TrayPasteLast, TrayPastePicker};
+pub use tray_pause_meeting::{TrayPauseMeeting, set_meeting_pause_handler};
 pub use tray_pause_shortcuts::TrayPauseShortcuts;
 pub use tray_quit::TrayQuit;
 pub use tray_quit_completely::{TrayQuitCompletely, quit_completely};
@@ -91,6 +93,7 @@ macro_rules! menu_items {
 menu_items! {
     TrayOpen => TrayOpen,
     TrayStart => TrayStart,
+    TrayPauseMeeting => TrayPauseMeeting,
     TrayPasteLast => TrayPasteLast,
     TrayAddToDictionary => TrayAddToDictionary,
     TrayPastePicker => TrayPastePicker,

@@ -130,11 +130,21 @@ impl ListenerRuntime for TauriRuntime {
                     })
                     .unwrap_or((None, None));
                 let stopped_at_ms = crate::capture_gaps::unix_now_ms();
+                if let Some(media) = self.app.try_state::<crate::MeetingMediaPause>() {
+                    media.end(&session_id);
+                }
                 self.capture_gap_registry
                     .stopped(&session_id, stopped_at_ms);
+                let paused_ms = snapshot
+                    .as_ref()
+                    .map_or(0, |state| state.pause.paused_ms(stopped_at_ms));
                 let duration_seconds = started_at_ms
                     .map(|started_at_ms| {
-                        stopped_at_ms.saturating_sub(started_at_ms).max(0) as f64 / 1_000.0
+                        stopped_at_ms
+                            .saturating_sub(started_at_ms)
+                            .saturating_sub(paused_ms)
+                            .max(0) as f64
+                            / 1_000.0
                     })
                     .unwrap_or_default();
                 let (requested_live_transcription, live_transcription_active) = snapshot
@@ -247,6 +257,23 @@ impl ListenerRuntime for TauriRuntime {
                         .or_insert_with(SessionStateSnapshot::default);
                     apply_segment_delta(&mut state.live_segments, delta);
                 }
+            }
+            anlg_transcription_core::listener::SessionDataEvent::CapturePaused {
+                session_id,
+                value,
+            } => {
+                use tauri_plugin_tray::TrayPluginExt;
+                let now_ms = crate::capture_gaps::unix_now_ms();
+                if let Ok(mut cache) = self.session_state_cache.lock() {
+                    cache
+                        .entry(session_id.clone())
+                        .or_insert_with(SessionStateSnapshot::default)
+                        .pause
+                        .set(*value, now_ms);
+                }
+                self.capture_gap_registry
+                    .set_paused(session_id, *value, now_ms);
+                let _ = self.app.tray().set_recording_paused(*value);
             }
             anlg_transcription_core::listener::SessionDataEvent::MicIsolated {
                 session_id,

@@ -5,6 +5,8 @@ const COMMANDS: &[&str] = &[
     "get_current_microphone_device",
     "get_mic_muted",
     "set_mic_muted",
+    "set_capture_paused",
+    "set_mic_excluded_for_dictation",
     "start_capture",
     "retry_audio_capture",
     "flush_live_transcript",

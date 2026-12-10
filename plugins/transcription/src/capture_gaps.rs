@@ -19,6 +19,7 @@ struct Ledger {
     awaiting_connection: bool,
     storage_failed: bool,
     confirmed_through_ms: Option<i64>,
+    pause: crate::PauseClock,
 }
 
 impl Ledger {
@@ -30,7 +31,15 @@ impl Ledger {
             awaiting_connection: false,
             storage_failed: false,
             confirmed_through_ms: None,
+            pause: crate::PauseClock::default(),
         }
+    }
+
+    // Gaps are kept on the recording's own clock, which stands still while it is paused, as
+    // its audio and transcript do.
+    fn close_gap_at(&mut self, now_ms: i64) {
+        let end_ms = now_ms.saturating_sub(self.pause.paused_ms(now_ms));
+        self.close_gap(end_ms);
     }
 
     fn open_gap(&mut self) {
@@ -105,7 +114,7 @@ impl CaptureGapRegistry {
             return;
         };
         if live_active {
-            ledger.close_gap(now_ms);
+            ledger.close_gap_at(now_ms);
             ledger.awaiting_connection = false;
         } else if requested_live {
             ledger.open_gap();
@@ -125,7 +134,7 @@ impl CaptureGapRegistry {
 
     pub fn connected(&self, session_id: &str, now_ms: i64) {
         if let Some(ledger) = self.ledgers().get_mut(session_id) {
-            ledger.close_gap(now_ms);
+            ledger.close_gap_at(now_ms);
             ledger.awaiting_connection = false;
         }
     }
@@ -150,13 +159,19 @@ impl CaptureGapRegistry {
     pub fn persistence_failed(&self, session_id: &str, now_ms: i64) {
         if let Some(ledger) = self.ledgers().get_mut(session_id) {
             ledger.open_gap();
-            ledger.close_gap(now_ms);
+            ledger.close_gap_at(now_ms);
         }
     }
 
     pub fn stopped(&self, session_id: &str, now_ms: i64) {
         if let Some(ledger) = self.ledgers().get_mut(session_id) {
-            ledger.close_gap(now_ms);
+            ledger.close_gap_at(now_ms);
+        }
+    }
+
+    pub fn set_paused(&self, session_id: &str, paused: bool, now_ms: i64) {
+        if let Some(ledger) = self.ledgers().get_mut(session_id) {
+            ledger.pause.set(paused, now_ms);
         }
     }
 
@@ -260,6 +275,26 @@ mod tests {
             vec![CaptureAudioGap {
                 start_ms: 1_000,
                 end_ms: 5_000,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_pause_is_left_out_of_the_gaps_after_it() {
+        let registry = CaptureGapRegistry::default();
+        registry.start("session", 1_000_000, true, true, true);
+        registry.persisted_through("session", 11_000);
+
+        registry.set_paused("session", true, 1_020_000);
+        registry.set_paused("session", false, 1_080_000);
+        registry.interrupted("session", 1_090_000);
+        registry.connected("session", 1_100_000);
+
+        assert_eq!(
+            registry.get("session").unwrap().gaps,
+            vec![CaptureAudioGap {
+                start_ms: 1_010_000,
+                end_ms: 1_040_000,
             }]
         );
     }

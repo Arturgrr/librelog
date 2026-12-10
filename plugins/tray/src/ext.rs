@@ -28,12 +28,14 @@ use crate::menu_items::{
 };
 use crate::menu_items::{
     MenuItemHandler, TrayAddToDictionary, TrayCaptureArea, TrayCheckUpdate, TrayHide, TrayOpen,
-    TrayPauseShortcuts, TrayQuitCompletely, TrayRecordScreen, TraySettings, TrayStart, TrayVersion,
+    TrayPauseMeeting, TrayPauseShortcuts, TrayQuitCompletely, TrayRecordScreen, TraySettings,
+    TrayStart, TrayVersion,
 };
 
 const TRAY_ID: &str = "anlg-tray";
 
 static IS_RECORDING: AtomicBool = AtomicBool::new(false);
+static IS_PAUSED: AtomicBool = AtomicBool::new(false);
 static IS_DEGRADED: AtomicBool = AtomicBool::new(false);
 static IS_UPDATE_AVAILABLE: AtomicBool = AtomicBool::new(false);
 static START_DISABLED: AtomicBool = AtomicBool::new(false);
@@ -464,6 +466,12 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
             app,
             START_DISABLED.load(Ordering::SeqCst),
         )?)?;
+        if IS_RECORDING.load(Ordering::SeqCst) {
+            menu.append(&TrayPauseMeeting::build_with_paused(
+                app,
+                IS_PAUSED.load(Ordering::SeqCst),
+            )?)?;
+        }
         // Clicking the notification area on Windows and Linux takes focus from
         // the app being pasted into; a menu bar extra on macOS does not.
         #[cfg(target_os = "macos")]
@@ -542,8 +550,25 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         self.update_recording(true, Some(session_id))
     }
 
+    /// The recording is paused: the menu offers to resume it, and its time stands still.
+    pub fn set_recording_paused(&self, paused: bool) -> Result<()> {
+        if IS_PAUSED.swap(paused, Ordering::SeqCst) == paused {
+            return Ok(());
+        }
+        RECORDING_CLOCK
+            .lock()
+            .unwrap()
+            .set_paused(paused, std::time::Instant::now());
+        let app = self.manager.app_handle();
+        Self::refresh_menu_bar_title(app)?;
+        Self::rebuild_menu(app)
+    }
+
     fn update_recording(&self, recording: bool, session_id: Option<&str>) -> Result<()> {
-        IS_RECORDING.store(recording, Ordering::SeqCst);
+        let was_recording = IS_RECORDING.swap(recording, Ordering::SeqCst);
+        if !recording {
+            IS_PAUSED.store(false, Ordering::SeqCst);
+        }
         if recording {
             RECORDING_CLOCK
                 .lock()
@@ -557,6 +582,9 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         let app = self.manager.app_handle();
         Self::refresh_menu_bar_title(app)?;
         Self::refresh_title_timer(app);
+        if was_recording != recording {
+            Self::rebuild_menu(app)?;
+        }
         Self::refresh_icon(app)
     }
 

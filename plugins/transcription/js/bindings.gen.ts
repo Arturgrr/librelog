@@ -63,6 +63,26 @@ async setMicMuted(muted: boolean) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async setCapturePaused(sessionId: string, paused: boolean) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|set_capture_paused", { sessionId, paused }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Leaves the microphone out of the meeting being recorded while a dictation uses it. The
+ * computer's audio keeps recording.
+ */
+async setMicExcludedForDictation(excluded: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|set_mic_excluded_for_dictation", { excluded }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async startCapture(params: CaptureParams) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|start_capture", { params }) };
@@ -522,14 +542,23 @@ export type BatchWord = { word: string; start: number; end: number; confidence: 
 export type CaptureAudioGap = { start_ms: number; end_ms: number }
 export type CaptureAudioGaps = { capture_started_at_ms: number; gaps: CaptureAudioGap[]; open_gap_started_at_ms?: number | null; awaiting_connection: boolean; storage_failed: boolean; confirmed_through_ms?: number | null }
 export type CaptureConfigUpdate = { session_id: string; languages: string[]; participant_human_ids?: string[]; self_human_id?: string | null; speaker_assignments?: IdentityAssignment[] }
-export type CaptureDataEvent = { type: "audio_amplitude"; session_id: string; mic: number; speaker: number } | { type: "mic_muted"; session_id: string; value: boolean } | { type: "mic_isolated"; session_id: string; value: boolean } | { type: "mic_dropouts"; session_id: string; ratio: number } | { type: "transcript_delta"; session_id: string; delta: LiveTranscriptDelta } | { type: "transcript_segment_delta"; session_id: string; delta: LiveTranscriptSegmentDelta }
+export type CaptureDataEvent = { type: "audio_amplitude"; session_id: string; mic: number; speaker: number } | { type: "mic_muted"; session_id: string; value: boolean } | { type: "capture_paused"; session_id: string; value: boolean } | { type: "mic_isolated"; session_id: string; value: boolean } | { type: "mic_dropouts"; session_id: string; ratio: number } | { type: "transcript_delta"; session_id: string; delta: LiveTranscriptDelta } | { type: "transcript_segment_delta"; session_id: string; delta: LiveTranscriptSegmentDelta }
 export type CaptureHealth = { mic: boolean | null; speaker: boolean | null; unavailable: boolean }
 export type CaptureLifecycleEvent = { type: "started"; session_id: string; requested_live_transcription: boolean; live_transcription_active: boolean; degraded: DegradedError | null } | { type: "finalizing"; session_id: string } | { type: "stopped"; session_id: string; stopped_at_ms: number; chunked_audio?: boolean; audio_path: string | null; requested_live_transcription: boolean; live_transcription_active: boolean; error: string | null }
 export type CaptureLifecycleMarker = { version: number; chunkedAudio?: boolean | null; retainAudio?: boolean | null; postStopBatch?: boolean | null; phase?: CapturePhase | null; sessionId: string; transcriptId: string; startedAt: number; createdAt: string; audioOffsetMs: number; preserveExistingTranscript: boolean; automatic?: boolean | null; preserveExistingAudio?: boolean | null; initialTitle?: string | null; ownerUserId: string; memo: string; provider?: string | null; model?: string | null; summaryMode?: SummaryMode | null; refreshSummaryAfterRepair?: boolean | null; inheritedCaptures?: InheritedCapture[] | null; inheritedOnly?: boolean | null }
-export type CaptureParams = { session_id: string; live_transcript?: LiveTranscriptTarget | null; retain_audio?: boolean | null; languages: string[]; onboarding: boolean; model: string; base_url: string; api_key: string; keywords: string[]; keyword_boost?: KeywordBoost; mic_device?: string | null; transcription_mode?: TranscriptionMode | null; participant_human_ids?: string[]; self_human_id?: string | null }
+export type CaptureParams = { session_id: string; live_transcript?: LiveTranscriptTarget | null; retain_audio?: boolean | null; languages: string[]; onboarding: boolean; model: string; base_url: string; api_key: string; keywords: string[]; keyword_boost?: KeywordBoost; mic_device?: string | null; transcription_mode?: TranscriptionMode | null; participant_human_ids?: string[]; self_human_id?: string | null; 
+/**
+ * Pauses playing media while the meeting records and resumes it when it stops.
+ */
+pause_media?: boolean | null }
 export type CapturePhase = "capturing" | "finalizing"
 export type CaptureRecovery = { session_id: string; process_stopped: boolean }
-export type CaptureSnapshot = { state: CaptureState; activeSessionId: string | null; finalizingSessionIds: string[]; requestedLiveTranscription: boolean | null; liveTranscriptionActive: boolean | null; liveSegmentsSessionId?: string | null; liveSegments?: LiveTranscriptSegment[] | null; startedAtMs?: number | null; micMuted?: boolean | null; degraded?: DegradedError | null; captureHealth?: CaptureHealth | null }
+export type CaptureSnapshot = { state: CaptureState; activeSessionId: string | null; finalizingSessionIds: string[]; requestedLiveTranscription: boolean | null; liveTranscriptionActive: boolean | null; liveSegmentsSessionId?: string | null; liveSegments?: LiveTranscriptSegment[] | null; startedAtMs?: number | null; micMuted?: boolean | null; 
+/**
+ * Whether the recording is paused, and how long it has been paused in all, the current
+ * pause included: the recording's own time is the time since `started_at_ms` less this.
+ */
+paused?: boolean | null; pausedMs?: number | null; degraded?: DegradedError | null; captureHealth?: CaptureHealth | null }
 export type CaptureState = "active" | "finalizing" | "inactive"
 export type CaptureStatusEvent = { type: "audio_initializing"; session_id: string } | { type: "audio_ready"; session_id: string; device: string | null } | { type: "connecting"; session_id: string } | { type: "connected"; session_id: string; adapter: string } | { type: "audio_error"; session_id: string; error: string; device: string | null; is_fatal: boolean } | { type: "connection_error"; session_id: string; error: string }
 export type ChannelProfile = "DirectMic" | "RemoteParty" | "MixedCapture"

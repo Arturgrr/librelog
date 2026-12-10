@@ -58,6 +58,7 @@ import {
 import { playCompletionSound } from "~/shared/completion-sound";
 import { useConfigValue } from "~/shared/config";
 import { id } from "~/shared/utils";
+import { livePausedMs } from "~/store/zustand/listener/general-shared";
 import { listenerStore } from "~/store/zustand/listener/instance";
 import type {
   LiveTranscriptPersistCallback,
@@ -440,6 +441,13 @@ export function useCaptureLifecycle(sessionId: string) {
       };
       const audioRecovery = createCaptureAudioRecovery({
         startedAt,
+        // The recorded audio leaves pauses out; so does this clock.
+        now: () => {
+          const { live } = listenerStore.getState();
+          return (
+            Date.now() - (live.sessionId === sessionId ? livePausedMs(live) : 0)
+          );
+        },
         list: listRecoveryChunks,
         inherited: (chunk) => inheritedCaptureFor(chunk) !== undefined,
         acknowledge: async (chunk) => {

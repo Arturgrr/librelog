@@ -22,6 +22,7 @@ type LiveSnapshot = {
   status: string;
   sessionId: string | null;
   seconds: number;
+  paused?: boolean;
 };
 
 // Measured on the wall clock from when the recording started, so a hidden
@@ -35,7 +36,9 @@ export function createRecordingTimeLimit(now: () => number = Date.now) {
   } | null = null;
 
   return (live: LiveSnapshot): { sessionId: string; first: boolean } | null => {
-    if (live.status !== "active" || !live.sessionId) {
+    // `seconds` leaves pauses out, so tracking again from it once a pause
+    // ends counts only the time recorded.
+    if (live.status !== "active" || !live.sessionId || live.paused) {
       tracked = null;
       return null;
     }

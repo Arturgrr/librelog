@@ -421,6 +421,7 @@ function ActiveDictation() {
   const meetingActive = useListener(
     (state) => state.live.status !== "inactive" || state.live.loading,
   );
+  const excludeFromMeeting = useConfigValue("meeting_exclude_dictation");
   const { conn } = useSTTConnection();
   const current = useRef({
     runBatch,
@@ -459,6 +460,7 @@ function ActiveDictation() {
     hudBottomGap,
     audio,
     meetingActive,
+    excludeFromMeeting,
     conn,
     outputMode,
     returnToApp,
@@ -505,6 +507,7 @@ function ActiveDictation() {
     hudBottomGap,
     audio,
     meetingActive,
+    excludeFromMeeting,
     conn,
     outputMode,
     returnToApp,
@@ -1438,6 +1441,13 @@ function ActiveDictation() {
         }
         // Escape is only taken from other apps while a capture is in progress.
         if (next.capturing === previous.capturing) return;
+        // A meeting recording meanwhile hears silence from the microphone the
+        // dictation uses, and keeps the call audio.
+        void transcription
+          .setMicExcludedForDictation(
+            next.capturing && current.current.excludeFromMeeting,
+          )
+          .catch(console.error);
         const shortcut = byShortcut;
         presentation = presentation
           .then(async () => {

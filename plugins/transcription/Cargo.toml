@@ -23,6 +23,7 @@ anlg-db-app = { workspace = true }
 anlg-dictation-core = { workspace = true }
 anlg-embedding = { workspace = true }
 anlg-language = { workspace = true }
+anlg-recording-environment = { workspace = true }
 anlg-storage = { workspace = true }
 anlg-transcript = { workspace = true }
 anlg-transcription-core = { workspace = true, features = ["specta", "tauri-event"] }

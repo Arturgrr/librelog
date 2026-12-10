@@ -13710,6 +13710,7 @@ dependencies = [
  "owhisper-client",
  "owhisper-interface",
  "ractor",
+ "recording-environment",
  "rodio",
  "serde",
  "serde_json",

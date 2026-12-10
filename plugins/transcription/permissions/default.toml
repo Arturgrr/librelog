@@ -24,6 +24,8 @@ permissions = [
     "allow-stop-capture-for-session",
     "allow-get-mic-muted",
     "allow-set-mic-muted",
+    "allow-set-capture-paused",
+    "allow-set-mic-excluded-for-dictation",
     "allow-get-capture-state",
     "allow-get-capture-snapshot",
     "allow-list-capture-audio-chunks",

@@ -8,6 +8,10 @@ pub struct TrayLabels {
     /// Contains `{app}`, like the other `*_app` and `quit_completely_*` labels.
     pub open_app: String,
     pub start_meeting: String,
+    #[serde(default = "english_pause_meeting")]
+    pub pause_meeting: String,
+    #[serde(default = "english_resume_meeting")]
+    pub resume_meeting: String,
     pub paste_last_dictation: String,
     #[serde(default = "english_paste_a_dictation")]
     pub paste_a_dictation: String,
@@ -78,6 +82,14 @@ pub struct TrayLabels {
     pub check_failed_message: String,
 }
 
+fn english_pause_meeting() -> String {
+    "Pause Meeting".into()
+}
+
+fn english_resume_meeting() -> String {
+    "Resume Meeting".into()
+}
+
 fn english_capture_area() -> String {
     "Capture Area".into()
 }
@@ -111,6 +123,8 @@ impl Default for TrayLabels {
         Self {
             open_app: "Open {app}".into(),
             start_meeting: "Start a new meeting".into(),
+            pause_meeting: english_pause_meeting(),
+            resume_meeting: english_resume_meeting(),
             paste_last_dictation: "Paste last dictation".into(),
             paste_a_dictation: english_paste_a_dictation(),
             capture_area: english_capture_area(),

@@ -24,6 +24,12 @@ pub struct CaptureSnapshot {
     pub started_at_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mic_muted: Option<bool>,
+    /// Whether the recording is paused, and how long it has been paused in all, the current
+    /// pause included: the recording's own time is the time since `started_at_ms` less this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub degraded: Option<listener::DegradedError>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -111,6 +117,9 @@ pub struct CaptureParams {
     pub participant_human_ids: Vec<String>,
     #[serde(default)]
     pub self_human_id: Option<String>,
+    /// Pauses playing media while the meeting records and resumes it when it stops.
+    #[serde(default)]
+    pub pause_media: Option<bool>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -186,6 +195,8 @@ pub enum CaptureDataEvent {
     },
     #[serde(rename = "mic_muted")]
     MicMuted { session_id: String, value: bool },
+    #[serde(rename = "capture_paused")]
+    CapturePaused { session_id: String, value: bool },
     #[serde(rename = "mic_isolated")]
     MicIsolated { session_id: String, value: bool },
     #[serde(rename = "mic_dropouts")]
@@ -352,6 +363,8 @@ impl From<listener::Snapshot> for CaptureSnapshot {
             live_segments: None,
             started_at_ms: None,
             mic_muted: None,
+            paused: None,
+            paused_ms: None,
             degraded: None,
             capture_health: None,
         }
@@ -416,6 +429,9 @@ impl From<listener::SessionDataEvent> for CaptureDataEvent {
             },
             listener::SessionDataEvent::MicMuted { session_id, value } => {
                 Self::MicMuted { session_id, value }
+            }
+            listener::SessionDataEvent::CapturePaused { session_id, value } => {
+                Self::CapturePaused { session_id, value }
             }
             listener::SessionDataEvent::MicIsolated { session_id, value } => {
                 Self::MicIsolated { session_id, value }
@@ -517,6 +533,7 @@ mod tests {
             transcription_mode,
             participant_human_ids: vec![],
             self_human_id: None,
+            pause_media: None,
         }
     }
 

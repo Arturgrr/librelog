@@ -382,6 +382,16 @@ export const SETTINGS_INDEX = {
     title: msg`Show floating bar`,
     keywords: msg`floating bar widget controls`,
   },
+  "meeting-pause-media": {
+    tab: "meetings",
+    title: msg`Pause media while recording`,
+    keywords: msg`music spotify pause media playback`,
+  },
+  "meeting-exclude-dictation": {
+    tab: "meetings",
+    title: msg`Leave dictation out of the meeting`,
+    keywords: msg`dictation microphone transcript exclude`,
+  },
   "microphone-priority": {
     tab: "meetings",
     title: msg`Microphone order`,

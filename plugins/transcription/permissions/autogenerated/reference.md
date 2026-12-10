@@ -27,6 +27,8 @@ Default permissions for the plugin
 - `allow-stop-capture-for-session`
 - `allow-get-mic-muted`
 - `allow-set-mic-muted`
+- `allow-set-capture-paused`
+- `allow-set-mic-excluded-for-dictation`
 - `allow-get-capture-state`
 - `allow-get-capture-snapshot`
 - `allow-list-capture-audio-chunks`
@@ -1263,6 +1265,58 @@ Enables the save_capture_lifecycle_marker command without any pre-configured sco
 <td>
 
 Denies the save_capture_lifecycle_marker command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-set-capture-paused`
+
+</td>
+<td>
+
+Enables the set_capture_paused command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-set-capture-paused`
+
+</td>
+<td>
+
+Denies the set_capture_paused command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-set-mic-excluded-for-dictation`
+
+</td>
+<td>
+
+Enables the set_mic_excluded_for_dictation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-set-mic-excluded-for-dictation`
+
+</td>
+<td>
+
+Denies the set_mic_excluded_for_dictation command without any pre-configured scope.
 
 </td>
 </tr>

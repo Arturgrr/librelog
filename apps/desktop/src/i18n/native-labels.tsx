@@ -17,6 +17,8 @@ export function NativeLabelsSync() {
     const labels: TrayLabels = {
       openApp: t`Open ${app}`,
       startMeeting: t`Start a new meeting`,
+      pauseMeeting: t`Pause Meeting`,
+      resumeMeeting: t`Resume Meeting`,
       pasteLastDictation: t`Paste last dictation`,
       pasteADictation: t`Paste a Dictation…`,
       captureArea: t`Capture Area`,

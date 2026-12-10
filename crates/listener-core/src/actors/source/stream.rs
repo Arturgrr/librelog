@@ -276,7 +276,8 @@ async fn handle_capture_item(
             let frame = SourceFrame {
                 capture: frame,
                 captured,
-                mic_muted: ctx.mic_muted.load(std::sync::atomic::Ordering::Relaxed),
+                mic_muted: ctx.mic_muted.load(std::sync::atomic::Ordering::Relaxed)
+                    || super::mic_excluded_for_dictation(),
             };
 
             let send_result = tokio::select! {

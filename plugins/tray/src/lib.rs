@@ -15,7 +15,7 @@ pub use ext::*;
 pub use menu_items::{
     AddToDictionaryEvent, AnlgMenuItem, CopyRecentDictationEvent, TrayDictationPresets,
     TrayRecentDictation, TrayRecentDictations, UpdateMenuState, handle_dictation_preset_menu_event,
-    quit_completely,
+    quit_completely, set_meeting_pause_handler,
 };
 
 const PLUGIN_NAME: &str = "anlg-tray";

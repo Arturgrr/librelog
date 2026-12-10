@@ -16,6 +16,7 @@ import {
   getAdditionalSpokenLanguages,
 } from "./language";
 import { MainLanguageView } from "./main-language";
+import { MeetingAudioSettings } from "./meeting-audio";
 import { MeetingAutoStopSettings } from "./meeting-auto-stop";
 import { MeetingSettingsView } from "./meeting-settings";
 import { MeetingShortcutSetting } from "./meeting-shortcut";
@@ -392,6 +393,7 @@ function SettingsSectionContent({
           <div className="flex flex-col gap-4">
             <MeetingShortcutSetting />
             <MeetingAutoStopSettings />
+            <MeetingAudioSettings />
           </div>
 
           <div>
