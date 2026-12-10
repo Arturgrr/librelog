@@ -52,6 +52,7 @@ import { prepareSessionPeaks } from "~/audio-player/waveform";
 import { runMeetingCompletedAutomations } from "~/automations/engine";
 import { getSessionResourcePath } from "~/session/resource-path";
 import { isAppStoreBuild } from "~/shared/app-store";
+import { runUserHook } from "~/shared/user-hooks";
 import { fromResult } from "~/stt/fromResult";
 import { recordDetectedMeetingApps } from "~/stt/meeting-source-apps";
 import {
@@ -423,6 +424,7 @@ const createSessionEventHandlers = <T extends LiveStore>(
     const dispatchMeetingCompleted = () => {
       void localApiCommands.dispatchEvent("meeting.completed", targetSessionId);
       void runMeetingCompletedAutomations(targetSessionId);
+      runUserHook("after_meeting", { meeting_id: targetSessionId });
     };
 
     const acknowledgeStoppedCapture = () => {
@@ -742,6 +744,7 @@ export const startLiveSession = <T extends LiveStore>(
       });
     }
 
+    runUserHook("before_meeting", { meeting_id: targetSessionId });
     yield* startSessionEffect(params);
 
     setLiveState(set, (live) => {

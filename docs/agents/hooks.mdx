@@ -1,0 +1,63 @@
+---
+title: "Hooks"
+description: "Run your own commands when a meeting or a dictation starts or ends, or hand the dictation's text to a script."
+---
+
+Hooks run a command you choose on your computer when Librelog starts or stops recording a meeting, or when a dictation starts or ends. Use them to pause music, set a status, log the time, or pass each dictation's text to a script.
+
+<Warning>
+Hook commands run on your computer with your user's permissions. They can read, change or send anything you can. Only add commands you wrote or trust.
+</Warning>
+
+Hooks are off until you turn them on in **Settings → Developers → Hooks**. They are not in the Mac App Store build, whose sandbox doesn't let it run other programs.
+
+## Events
+
+| Field | Runs | Standard input |
+| --- | --- | --- |
+| **When a meeting starts recording** | Just before Librelog starts recording. | Nothing |
+| **When a meeting stops recording** | Once the meeting is saved, after recording stops. | Nothing |
+| **When a dictation starts** | As you press the dictation shortcut. | Nothing |
+| **When a dictation ends** | After the text is typed, copied or saved, with the text Librelog produced. | The dictation's text |
+
+Leave a field empty to run nothing for that event. A cancelled or failed dictation runs nothing.
+
+Every command gets these environment variables:
+
+| Variable | Value |
+| --- | --- |
+| `LIBRELOG_EVENT` | `before_meeting`, `after_meeting`, `before_dictation` or `after_dictation`. |
+| `LIBRELOG_MEETING_ID` | The meeting's ID, for meeting events. Use it with the [CLI](/agents/cli). |
+| `LIBRELOG_MEETING_TITLE` | The meeting's title when the event ran, for meeting events. |
+| `LIBRELOG_APP` | The app the dictation went into, for dictation events, when Librelog can tell. |
+
+A meeting [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) runs no hooks.
+
+## How commands run
+
+- Each command runs in the system shell (`/bin/sh -c` on macOS and Linux, `cmd /C` on Windows), from your home folder. An app opened from the Dock or Start menu may have a shorter `PATH` than your terminal, so use full paths, such as `/opt/homebrew/bin/jq`.
+- Librelog starts the command and goes on without waiting for it, so a slow command never delays a recording or a dictation.
+- A command that runs longer than **Time limit** (30 seconds unless you change it, at most 600) is stopped, together with every process it started.
+- The line under the fields shows the last run. A command that fails, or exits with a status other than 0, is shown there with the last line it wrote to standard error, and written to the app's log.
+
+## Examples
+
+Append each dictation to a daily file on macOS or Linux:
+
+```bash
+f="$HOME/Dictations/$(date +%F).md"; cat >> "$f"; echo >> "$f"
+```
+
+Export each meeting as Markdown once it is saved:
+
+```bash
+/usr/local/bin/librelog meetings export "$LIBRELOG_MEETING_ID" --output "$HOME/Meetings/$LIBRELOG_MEETING_ID.md" --force
+```
+
+Pause music when a meeting starts on macOS:
+
+```bash
+osascript -e 'tell application "Music" to pause'
+```
+
+For changes that should reach another service over the network, [webhooks](/reference/webhooks) send signed requests without running anything on your computer.

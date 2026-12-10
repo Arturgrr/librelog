@@ -60,6 +60,7 @@ vi.mock("@anlg/plugin-detect", () => ({
 vi.mock("@anlg/plugin-hooks", () => ({
   commands: {
     runEventHooks: runEventHooksMock,
+    runHook: vi.fn().mockResolvedValue({ status: "ok", data: null }),
   },
 }));
 

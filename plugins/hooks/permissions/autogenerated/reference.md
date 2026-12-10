@@ -5,6 +5,7 @@ Default permissions for the plugin
 #### This default permission set includes the following:
 
 - `allow-run-event-hooks`
+- `allow-run-hook`
 
 ## Permission Table
 
@@ -37,6 +38,32 @@ Enables the run_event_hooks command without any pre-configured scope.
 <td>
 
 Denies the run_event_hooks command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`hooks:allow-run-hook`
+
+</td>
+<td>
+
+Enables the run_hook command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`hooks:deny-run-hook`
+
+</td>
+<td>
+
+Denies the run_hook command without any pre-configured scope.
 
 </td>
 </tr>

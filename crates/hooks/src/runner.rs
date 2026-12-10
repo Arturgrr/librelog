@@ -69,6 +69,8 @@ async fn execute_hook(command: &str, args: &[OsString]) -> HookResult {
     }
 
     cmd.args(args);
+    #[cfg(unix)]
+    cmd.process_group(0);
 
     let mut child = match cmd
         .stdout(std::process::Stdio::piped())
@@ -104,8 +106,7 @@ async fn execute_hook(command: &str, args: &[OsString]) -> HookResult {
             }
         }
         Ok(Err(e)) => {
-            let _ = child.kill().await;
-            let _ = child.wait().await;
+            crate::shell::stop_tree(&mut child).await;
             let _ = collect_output(stdout_task).await;
             let _ = collect_output(stderr_task).await;
             HookResult {
@@ -117,8 +118,7 @@ async fn execute_hook(command: &str, args: &[OsString]) -> HookResult {
             }
         }
         Err(_) => {
-            let _ = child.kill().await;
-            let _ = child.wait().await;
+            crate::shell::stop_tree(&mut child).await;
             let _ = collect_output(stdout_task).await;
             let _ = collect_output(stderr_task).await;
             HookResult {
@@ -132,13 +132,13 @@ async fn execute_hook(command: &str, args: &[OsString]) -> HookResult {
     }
 }
 
-fn spawn_output_reader(
+pub(crate) fn spawn_output_reader(
     reader: impl AsyncRead + Unpin + Send + 'static,
 ) -> tokio::task::JoinHandle<String> {
     tokio::spawn(read_output_prefix(reader, MAX_HOOK_OUTPUT_BYTES))
 }
 
-async fn collect_output(task: Option<tokio::task::JoinHandle<String>>) -> String {
+pub(crate) async fn collect_output(task: Option<tokio::task::JoinHandle<String>>) -> String {
     let Some(mut task) = task else {
         return String::new();
     };

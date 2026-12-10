@@ -1297,6 +1297,44 @@ export const SETTING_DEFINITIONS = {
     path: ["automations", "markdown_export_files"],
     default: "" as string,
   },
+  // Commands run on this computer before or after a meeting or a dictation;
+  // the hooks plugin reads them natively. Off by default.
+  external_hooks_enabled: {
+    type: "boolean",
+    path: ["hooks", "enabled"],
+    default: false as boolean,
+  },
+  hook_before_meeting: {
+    type: "string",
+    path: ["hooks", "before_meeting"],
+    default: "" as string,
+  },
+  hook_after_meeting: {
+    type: "string",
+    path: ["hooks", "after_meeting"],
+    default: "" as string,
+  },
+  hook_before_dictation: {
+    type: "string",
+    path: ["hooks", "before_dictation"],
+    default: "" as string,
+  },
+  // Gets the dictation's text on standard input.
+  hook_after_dictation: {
+    type: "string",
+    path: ["hooks", "after_dictation"],
+    default: "" as string,
+  },
+  hook_timeout_seconds: {
+    type: "number",
+    path: ["hooks", "timeout_seconds"],
+    default: 30 as number,
+  },
+  external_hooks_last_run: {
+    type: "string",
+    path: ["hooks", "last_run"],
+    default: "" as string,
+  },
   // Off by default: other apps reach the on-device model only once turned on.
   local_transcription_api_enabled: {
     type: "boolean",

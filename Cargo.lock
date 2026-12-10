@@ -5602,10 +5602,12 @@ name = "hooks"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "libc",
  "serde",
  "serde_json",
  "shellexpand",
  "specta",
+ "tempfile",
  "thiserror 2.0.18",
  "tokio",
 ]
@@ -13079,15 +13081,22 @@ dependencies = [
 name = "tauri-plugin-hooks"
 version = "0.1.0"
 dependencies = [
+ "db-app",
+ "db-core",
  "hooks",
  "serde",
+ "serde_json",
  "specta",
  "specta-typescript",
+ "sqlx",
  "tauri",
  "tauri-plugin",
+ "tauri-plugin-db",
  "tauri-plugin-settings",
  "tauri-specta",
  "thiserror 2.0.18",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

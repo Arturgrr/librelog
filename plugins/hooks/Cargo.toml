@@ -12,14 +12,21 @@ description = ""
 tauri-plugin = { workspace = true, features = ["build"] }
 
 [dev-dependencies]
+anlg-db-app = { workspace = true }
+anlg-db-core = { workspace = true }
 specta-typescript = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
 
 [dependencies]
 anlg-hooks = { workspace = true }
+tauri-plugin-db = { workspace = true }
 
 serde = { workspace = true }
+serde_json = { workspace = true }
 specta = { workspace = true }
+sqlx = { workspace = true, features = ["runtime-tokio", "sqlite"] }
 tauri = { workspace = true, features = ["test"] }
 tauri-plugin-settings = { workspace = true }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 thiserror = { workspace = true }
+tracing = { workspace = true }

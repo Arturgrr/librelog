@@ -5,6 +5,7 @@ import { ArrowSquareOut } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 
 import { CliSettingsSections } from "./cli";
+import { HooksSection } from "./hooks";
 import { TranscriptionApiSection } from "./transcription-api";
 import { WebhooksSection } from "./webhooks";
 
@@ -35,6 +36,7 @@ export function SettingsDevelopers() {
       <CliSettingsSections />
       <TranscriptionApiSection />
       <WebhooksSection />
+      <HooksSection />
     </div>
   );
 }

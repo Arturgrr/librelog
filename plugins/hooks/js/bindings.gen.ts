@@ -13,6 +13,18 @@ async runEventHooks(event: HookEvent) : Promise<Result<HookResult[], string>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Runs the command set in Settings for `trigger`, if hooks are on. `None`
+ * when nothing ran.
+ */
+async runHook(trigger: HookTrigger, context: HookContext) : Promise<Result<HookResult | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:hooks|run_hook", { trigger, context }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -28,9 +40,19 @@ async runEventHooks(event: HookEvent) : Promise<Result<HookResult[], string>> {
 
 export type AfterListeningStoppedArgs = { resource_dir: string; app_librelog: string; app_meeting?: string | null }
 export type BeforeListeningStartedArgs = { resource_dir: string; app_librelog: string; app_meeting?: string | null }
+export type HookContext = { meeting_id?: string | null; 
+/**
+ * The dictation's text, written to the command's standard input.
+ */
+text?: string | null; 
+/**
+ * The app the dictation was typed into.
+ */
+app?: string | null }
 export type HookDefinition = { command: string }
 export type HookEvent = { afterListeningStopped: { args: AfterListeningStoppedArgs } } | { beforeListeningStarted: { args: BeforeListeningStartedArgs } }
 export type HookResult = { command: string; success: boolean; exit_code: number | null; stdout: string; stderr: string }
+export type HookTrigger = "before_meeting" | "after_meeting" | "before_dictation" | "after_dictation"
 export type HooksConfig = { version: number; on?: Partial<{ [key in string]: HookDefinition[] }> }
 
 /** tauri-specta globals **/

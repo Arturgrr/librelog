@@ -96,6 +96,7 @@ import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSettingsReady } from "~/settings/queries";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
+import { runUserHook } from "~/shared/user-hooks";
 import { useListener } from "~/stt/contexts";
 import { dictionaryKeywordBoost, heardDictionaryTerms } from "~/stt/keywords";
 import { holdLocalModelUntilReleased } from "~/stt/local-model-hold";
@@ -744,6 +745,9 @@ function ActiveDictation() {
         const pressedAtMs = Date.now();
         // First, while the app being dictated into is still in front.
         const app = frontmostApp().catch(() => null);
+        void app.then((front) =>
+          runUserHook("before_dictation", { app: front?.name ?? null }),
+        );
         const { modes, modeRestore } = current.current;
         const rules = modeRules(modes);
         // The mode the app or website in front chooses; none keeps yours.
@@ -1345,6 +1349,17 @@ function ActiveDictation() {
               console.error("[dictation] history", error);
               return { claimedAudio: false };
             });
+        }
+        if (
+          job.error === null &&
+          job.finalText &&
+          !failedEdits.has(job.context)
+        ) {
+          const front = job.context.memo ? null : await job.context.app;
+          runUserHook("after_dictation", {
+            text: job.finalText,
+            app: front?.name ?? null,
+          });
         }
         if (job.inserted && !print) {
           if (donePlays(stoppedAt, Date.now())) void cue("done");
