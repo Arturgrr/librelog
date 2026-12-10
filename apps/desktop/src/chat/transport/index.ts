@@ -120,8 +120,11 @@ export class CustomChatTransport implements ChatTransport<AnlgUIMessage> {
   private async hydrateMeetingSearchOutput(
     output: unknown,
     cache: Map<string, string | null>,
+    allowed: Set<string> | null = null,
   ): Promise<unknown> {
-    const sessionIds = getMeetingIdsFromSearchOutput(output);
+    const sessionIds = getMeetingIdsFromSearchOutput(output).filter(
+      (sessionId) => !allowed || allowed.has(sessionId),
+    );
     if (sessionIds.length === 0) return output;
 
     const refs: ContextRef[] = sessionIds.map((sessionId) => ({
@@ -143,12 +146,21 @@ export class CustomChatTransport implements ChatTransport<AnlgUIMessage> {
   private async expandSearchMeetingsOutput(
     part: ToolOutputPart,
     cache: Map<string, string | null>,
+    allowed: Set<string> | null,
   ): Promise<ToolOutputPart> {
-    if (hasContextText(part.output)) {
-      return part;
+    let base = part.output;
+    if (hasContextText(base)) {
+      if (!allowed) return part;
+      // Rendered before the question was scoped, so it may hold other
+      // meetings.
+      const { [CONTEXT_TEXT_FIELD]: _contextText, ...rest } = base as Record<
+        string,
+        unknown
+      >;
+      base = rest;
     }
 
-    const output = await this.hydrateMeetingSearchOutput(part.output, cache);
+    const output = await this.hydrateMeetingSearchOutput(base, cache, allowed);
     if (output === part.output) return part;
 
     return {
@@ -322,7 +334,7 @@ export class CustomChatTransport implements ChatTransport<AnlgUIMessage> {
               (part.type === "tool-search_meetings" ||
                 part.type === "tool-search_sessions")
             ) {
-              return this.expandSearchMeetingsOutput(part, cache);
+              return this.expandSearchMeetingsOutput(part, cache, allowed);
             }
             return part;
           }),
