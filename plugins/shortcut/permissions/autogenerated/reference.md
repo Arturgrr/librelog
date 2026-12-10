@@ -23,6 +23,8 @@ Default permissions for the plugin
 - `allow-validate-meeting`
 - `allow-configure-actions`
 - `allow-validate-action`
+- `allow-configure-mute`
+- `allow-validate-mute`
 - `allow-desktop-shortcuts`
 - `allow-ask-desktop-again`
 - `allow-shortcuts-paused`
@@ -217,6 +219,32 @@ Enables the configure_meeting command without any pre-configured scope.
 <td>
 
 Denies the configure_meeting command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-configure-mute`
+
+</td>
+<td>
+
+Enables the configure_mute command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-configure-mute`
+
+</td>
+<td>
+
+Denies the configure_mute command without any pre-configured scope.
 
 </td>
 </tr>
@@ -633,6 +661,32 @@ Enables the validate_meeting command without any pre-configured scope.
 <td>
 
 Denies the validate_meeting command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-validate-mute`
+
+</td>
+<td>
+
+Enables the validate_mute command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-validate-mute`
+
+</td>
+<td>
+
+Denies the validate_mute command without any pre-configured scope.
 
 </td>
 </tr>

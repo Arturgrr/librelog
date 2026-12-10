@@ -20,6 +20,8 @@ permissions = [
   "allow-validate-meeting",
   "allow-configure-actions",
   "allow-validate-action",
+  "allow-configure-mute",
+  "allow-validate-mute",
   "allow-desktop-shortcuts",
   "allow-ask-desktop-again",
   "allow-shortcuts-paused",

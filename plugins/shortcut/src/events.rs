@@ -162,6 +162,13 @@ common_event_derives! {
 }
 
 common_event_derives! {
+    /// The mute key went down (`muted`) or up while a dictation records.
+    pub struct MuteShortcutEvent {
+        pub muted: bool,
+    }
+}
+
+common_event_derives! {
     /// Start a meeting recording, or stop the one recording: its shortcut was
     /// pressed.
     pub struct MeetingShortcutEvent {}

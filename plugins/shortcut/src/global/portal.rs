@@ -351,7 +351,8 @@ impl Handler {
             | Action::ToggleMeeting
             | Action::Run(_)
             | Action::Cancel
-            | Action::AnnotatePen => {}
+            | Action::AnnotatePen
+            | Action::Mute => {}
         }
     }
 

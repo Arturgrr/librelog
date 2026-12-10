@@ -122,7 +122,9 @@ impl Held {
             .borrow()
             .iter()
             .copied()
-            .filter(|(_, action)| !matches!(action, Action::Cancel | Action::AnnotatePen))
+            .filter(|(_, action)| {
+                !matches!(action, Action::Cancel | Action::AnnotatePen | Action::Mute)
+            })
             .collect();
         held.sort_by_key(|(_, action)| order(*action));
         let mut bindings = Vec::new();
@@ -167,7 +169,7 @@ impl Held {
                     "dictation-action".into(),
                     format!("Librelog dictation shortcut ({})", index + 1),
                 ),
-                Action::Cancel | Action::AnnotatePen => continue,
+                Action::Cancel | Action::AnnotatePen | Action::Mute => continue,
             };
             let trigger = trigger_for(*key, kde)?;
             bindings.push(Binding {
@@ -214,6 +216,7 @@ fn order(action: Action) -> (u8, usize) {
         Action::ToggleMeeting => (8, 0),
         Action::AnnotatePen => (9, 0),
         Action::Run(index) => (10, index),
+        Action::Mute => (11, 0),
     }
 }
 

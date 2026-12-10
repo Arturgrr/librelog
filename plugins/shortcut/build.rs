@@ -20,6 +20,8 @@ const COMMANDS: &[&str] = &[
     "validate_meeting",
     "configure_actions",
     "validate_action",
+    "configure_mute",
+    "validate_mute",
     "desktop_shortcuts",
     "ask_desktop_again",
     "shortcuts_paused",
