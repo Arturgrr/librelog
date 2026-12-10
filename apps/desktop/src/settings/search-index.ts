@@ -167,11 +167,13 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Paste last dictation as heard`,
     keywords: msg`paste raw original unprocessed shortcut`,
+    shortcut: true,
   },
   "repeat-dictation-shortcut": {
     tab: "dictation",
     title: msg`Repeat last dictation`,
     keywords: msg`repeat again reprocess redo shortcut`,
+    shortcut: true,
   },
   "keep-last-on-clipboard": {
     tab: "dictation",
