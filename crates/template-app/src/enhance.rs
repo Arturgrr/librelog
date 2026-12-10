@@ -107,6 +107,21 @@ common_derives! {
         pub post_meeting_memo: String,
         #[serde(default)]
         pub previous_meeting: Option<PreviousMeeting>,
+        /// Set when a long meeting is summarized in parts: this prompt covers
+        /// one of them, and its answer is merged with the others later.
+        #[serde(default)]
+        pub part: Option<SummaryPart>,
+        /// Summaries of a long meeting's consecutive parts, in place of the
+        /// transcript, to combine into one.
+        #[serde(default)]
+        pub partial_summaries: Vec<String>,
+    }
+}
+
+common_derives! {
+    pub struct SummaryPart {
+        pub index: u32,
+        pub total: u32,
     }
 }
 
@@ -116,6 +131,12 @@ impl EnhanceUser {
             .iter()
             .flat_map(|transcript| &transcript.segments)
             .any(|segment| segment.id.is_some())
+    }
+
+    fn cites_partial_summaries(&self) -> bool {
+        self.partial_summaries
+            .iter()
+            .any(|summary| summary.contains("[s"))
     }
 }
 
@@ -293,6 +314,8 @@ End with next steps."#
             pre_meeting_memo: String::new(),
             post_meeting_memo: String::new(),
             previous_meeting: None,
+            part: None,
+            partial_summaries: vec![],
         }, @"
     # Context
 
@@ -350,6 +373,8 @@ End with next steps."#
             pre_meeting_memo: "- follow up on PR review\n- align on priorities".to_string(),
             post_meeting_memo: "- check CI\n- ship before EOD".to_string(),
             previous_meeting: None,
+            part: None,
+            partial_summaries: vec![],
         }, @"
     # Context
 
@@ -402,12 +427,59 @@ End with next steps."#
             pre_meeting_memo: String::new(),
             post_meeting_memo: "- check CI".to_string(),
             previous_meeting: None,
+            part: None,
+            partial_summaries: vec![],
         })
         .unwrap();
 
         assert!(rendered.contains("[s1] Alice: Shipped the feature"));
         assert!(rendered.contains("# Sources"));
         assert!(rendered.contains("The Meeting Notes have the source id [note]."));
+    }
+
+    #[test]
+    fn test_enhance_user_merges_partial_summaries_and_keeps_their_citations() {
+        let mut input = EnhanceUser {
+            session: Session {
+                title: None,
+                started_at: None,
+                ended_at: None,
+                event: None,
+            },
+            participants: vec![],
+            template: None,
+            transcripts: vec![Transcript {
+                segments: vec![Segment {
+                    text: "Shipped the feature".to_string(),
+                    speaker: "Alice".to_string(),
+                    start_ms: None,
+                    id: Some("s1".to_string()),
+                }],
+                started_at: None,
+                ended_at: None,
+                now_ms: None,
+            }],
+            pre_meeting_memo: String::new(),
+            post_meeting_memo: String::new(),
+            previous_meeting: None,
+            part: Some(SummaryPart { index: 2, total: 3 }),
+            partial_summaries: vec![],
+        };
+        let part = askama::Template::render(&input).unwrap();
+        assert!(part.contains("[s1] Alice: Shipped the feature"));
+        assert!(part.contains("This is part 2 of 3 of a long meeting."));
+
+        input.part = None;
+        input.transcripts = vec![];
+        input.partial_summaries = vec![
+            "- Shipped the feature [s1]".to_string(),
+            "- Ana sends the notes [s7]".to_string(),
+        ];
+        let merge = askama::Template::render(&input).unwrap();
+        assert!(!merge.contains("# Transcript"));
+        assert!(merge.contains("its 2 consecutive parts were summarized separately"));
+        assert!(merge.contains("## Part 2\n\n- Ana sends the notes [s7]"));
+        assert!(merge.contains("The partial summaries cite transcript lines"));
     }
 
     #[test]
@@ -425,6 +497,8 @@ End with next steps."#
             pre_meeting_memo: String::new(),
             post_meeting_memo: String::new(),
             previous_meeting: None,
+            part: None,
+            partial_summaries: vec![],
         };
         let standalone = askama::Template::render(&input).unwrap();
         assert!(!standalone.contains("# Previous Meeting"));

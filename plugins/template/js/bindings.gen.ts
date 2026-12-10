@@ -112,7 +112,17 @@ export type DominantLanguageRequest = { texts: string[]; candidates: string[] }
 export type EditableTemplate = "enhanceFormat" | "enhanceUser" | "titleUser"
 export type EnhanceSystem = { language: string | null; formatOverride: string }
 export type EnhanceTemplate = { title: string; description: string | null; sections: TemplateSection[] }
-export type EnhanceUser = { session: Session; participants: Participant[]; template: EnhanceTemplate | null; transcripts: Transcript[]; preMeetingMemo: string; postMeetingMemo: string; previousMeeting?: PreviousMeeting | null }
+export type EnhanceUser = { session: Session; participants: Participant[]; template: EnhanceTemplate | null; transcripts: Transcript[]; preMeetingMemo: string; postMeetingMemo: string; previousMeeting?: PreviousMeeting | null; 
+/**
+ * Set when a long meeting is summarized in parts: this prompt covers
+ * one of them, and its answer is merged with the others later.
+ */
+part?: SummaryPart | null; 
+/**
+ * Summaries of a long meeting's consecutive parts, in place of the
+ * transcript, to combine into one.
+ */
+partialSummaries?: string[] }
 export type Event = { name: string }
 export type Grammar = { task: "enhance"; sections: string[] | null } | { task: "title" } | { task: "tags" } | { task: "email-to-name" }
 export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
@@ -138,6 +148,7 @@ export type SessionDocumentUpdate = { id: string; current_body: string; current_
 export type SummaryLengthGuidance = { max_characters: number; min_sections: number; max_sections: number }
 export type SummaryLengthPolicy = { transcript_characters: number; guidance: SummaryLengthGuidance | null }
 export type SummaryLengthPolicyRequest = { transcript_texts: string[]; template_section_count: number }
+export type SummaryPart = { index: number; total: number }
 export type Template = { activityCaptureSystem: ActivityCaptureSystem } | { activityCaptureUser: ActivityCaptureUser } | { dailySummarySystem: DailySummarySystem } | { dailySummaryUser: DailySummaryUser } | { enhanceSystem: EnhanceSystem } | { enhanceUser: EnhanceUser } | { titleSystem: TitleSystem } | { titleUser: TitleUser } | { chatSystem: ChatSystem } | { contextBlock: ContextBlock } | { toolSearchSessions: ToolSearchSessions } | { transcriptPatchSystem: TranscriptPatchSystem } | { transcriptPatchUser: TranscriptPatchUser }
 export type TemplateSection = { title: string; description: string | null }
 export type TitleCorrection = { current_title: string; next_title: string }

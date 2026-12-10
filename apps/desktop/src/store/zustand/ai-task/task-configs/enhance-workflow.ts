@@ -4,9 +4,14 @@ import {
   smoothStream,
   streamText,
   type TextPart,
+  type TextStreamPart,
+  type ToolSet,
 } from "ai";
 
-import { commands as templateCommands } from "@anlg/plugin-template";
+import {
+  type EnhanceUser,
+  commands as templateCommands,
+} from "@anlg/plugin-template";
 
 import type { TaskArgsMapTransformed, TaskConfig } from ".";
 import type { EnhanceImageContext } from "./enhance-images";
@@ -14,10 +19,19 @@ import { createEnhanceValidator } from "./enhance-validator";
 import { appendPreferredNamesGuidance } from "./preferred-names";
 
 import { appendAboutMe } from "~/ai/about-me";
+import type { ModelParameters } from "~/ai/model-parameters";
 import {
   formatSummaryDetailGuidance,
   formatSummaryLengthGuidance,
 } from "~/services/enhancer/summary-length";
+import {
+  estimateTokens,
+  groupByBudget,
+  MIN_PART_TOKENS,
+  outputReserveTokens,
+  resolveContextWindow,
+  splitTranscripts,
+} from "~/services/enhancer/summary-parts";
 import { normalizeBulletPoints } from "~/store/zustand/ai-task/shared/transform_impl";
 import { withEarlyValidationRetry } from "~/store/zustand/ai-task/shared/validate";
 import { assertCanonicalTemplateSections } from "~/templates/codec";
@@ -55,24 +69,167 @@ async function* executeWorkflow(params: {
   const { model, args, onProgress, signal } = params;
 
   const system = await getSystemPrompt(args);
-  const prompt = withInstruction(
+  const userPrompt = await renderUserPrompt(args);
+  const contextWindow = await resolveContextWindow(
+    args.llm,
+    args.modelParameters,
+  );
+  const reserve = outputReserveTokens(
+    contextWindow,
+    args.modelParameters?.maxTokens,
+  );
+  const available = contextWindow - reserve - estimateTokens(system);
+
+  if (estimateTokens(userPrompt) <= available) {
+    yield* generateSummary({
+      model,
+      args,
+      system,
+      prompt: finishUserPrompt(userPrompt, args),
+      onProgress,
+      signal,
+    });
+    return;
+  }
+
+  // Small local models fail or silently drop the start of a long meeting, so
+  // its parts are summarized one by one and the summaries merged.
+  const partBase: EnhanceUser = {
+    session: args.session,
+    participants: args.participants,
+    template: null,
+    transcripts: [],
+    preMeetingMemo: "",
+    postMeetingMemo: "",
+    previousMeeting: null,
+  };
+  const partOverhead = estimateTokens(
+    await renderUserPrompt({ ...partBase, part: { index: 1, total: 1 } }),
+  );
+  const parts = splitTranscripts(args.transcripts, available - partOverhead);
+  let summaries: string[] = [];
+  for (const [index, transcripts] of parts.entries()) {
+    onProgress({
+      type: "summarizing-part",
+      part: index + 1,
+      total: parts.length,
+    });
+    summaries.push(
+      yield* generatePart({
+        model,
+        system,
+        prompt: await renderUserPrompt({
+          ...partBase,
+          transcripts,
+          part: { index: index + 1, total: parts.length },
+        }),
+        parameters: args.modelParameters,
+        reserve,
+        signal,
+      }),
+    );
+  }
+
+  const mergeBudget = Math.max(
+    MIN_PART_TOKENS,
+    available -
+      estimateTokens(
+        finishUserPrompt(
+          await renderUserPrompt({ ...args, transcripts: [] }),
+          args,
+        ),
+      ),
+  );
+  while (
+    summaries.length > 1 &&
+    estimateTokens(summaries.join("\n\n")) > mergeBudget
+  ) {
+    const groups = groupByBudget(summaries, mergeBudget);
+    if (groups.length >= summaries.length) break;
+    onProgress({ type: "combining-parts", total: summaries.length });
+    const condensed: string[] = [];
+    for (const [index, group] of groups.entries()) {
+      condensed.push(
+        group.length === 1
+          ? group[0]
+          : yield* generatePart({
+              model,
+              system,
+              prompt: await renderUserPrompt({
+                ...partBase,
+                partialSummaries: group,
+                part: { index: index + 1, total: groups.length },
+              }),
+              parameters: args.modelParameters,
+              reserve,
+              signal,
+            }),
+      );
+    }
+    summaries = condensed;
+  }
+
+  yield* generateSummary({
+    model,
+    args,
+    system,
+    prompt: finishUserPrompt(
+      await renderUserPrompt({
+        ...args,
+        transcripts: [],
+        partialSummaries: summaries,
+      }),
+      args,
+    ),
+    initialStep: { type: "combining-parts", total: parts.length },
+    onProgress,
+    signal,
+  });
+}
+
+function finishUserPrompt(
+  prompt: string,
+  args: TaskArgsMapTransformed["enhance"],
+) {
+  return withInstruction(
     withLengthGuidance(
-      withImageContextNote(await getUserPrompt(args), args.imageContext.length),
+      withImageContextNote(prompt, args.imageContext.length),
       args.lengthPolicy,
       args.template?.sections.length ?? 0,
       Boolean(args.formatOverride.trim()),
     ),
     args.instruction,
   );
+}
 
-  yield* generateSummary({
+// A part's summary is collected rather than shown; its stream still reports
+// activity so the task's stall timeout doesn't fire during long meetings.
+async function* generatePart(params: {
+  model: LanguageModel;
+  system: string;
+  prompt: string;
+  parameters: ModelParameters | undefined;
+  reserve: number;
+  signal: AbortSignal;
+}): AsyncGenerator<TextStreamPart<ToolSet>, string> {
+  const { model, system, prompt, parameters, reserve, signal } = params;
+  const result = streamText({
     model,
-    args,
     system,
     prompt,
-    onProgress,
-    signal,
+    abortSignal: signal,
+    maxRetries: AI_GENERATION_MAX_RETRIES,
+    temperature: parameters?.temperature,
+    topP: parameters?.topP,
+    maxOutputTokens: parameters?.maxTokens ?? reserve,
   });
+  let text = "";
+  for await (const chunk of result.fullStream) {
+    if (chunk.type === "error") throw chunk.error;
+    if (chunk.type === "text-delta") text += chunk.text;
+    yield { type: "raw", rawValue: null };
+  }
+  return text.trim();
 }
 
 async function getSystemPrompt(args: TaskArgsMapTransformed["enhance"]) {
@@ -104,21 +261,12 @@ ${detailGuidance}`,
   );
 }
 
-async function getUserPrompt(args: TaskArgsMapTransformed["enhance"]) {
-  const {
-    session,
-    participants,
-    template: rawTemplate,
-    transcripts,
-    preMeetingMemo,
-    postMeetingMemo,
-    previousMeeting,
-  } = args;
-  const template = rawTemplate
+async function renderUserPrompt(input: EnhanceUser) {
+  const template = input.template
     ? {
-        ...rawTemplate,
+        ...input.template,
         sections: assertCanonicalTemplateSections(
-          rawTemplate.sections,
+          input.template.sections,
           "enhance render template.sections",
         ),
       }
@@ -126,13 +274,15 @@ async function getUserPrompt(args: TaskArgsMapTransformed["enhance"]) {
 
   const result = await templateCommands.render({
     enhanceUser: {
-      session,
-      participants,
+      session: input.session,
+      participants: input.participants,
       template,
-      transcripts,
-      preMeetingMemo,
-      postMeetingMemo,
-      previousMeeting,
+      transcripts: input.transcripts,
+      preMeetingMemo: input.preMeetingMemo,
+      postMeetingMemo: input.postMeetingMemo,
+      previousMeeting: input.previousMeeting,
+      part: input.part ?? null,
+      partialSummaries: input.partialSummaries ?? [],
     },
   });
 
@@ -148,12 +298,15 @@ async function* generateSummary(params: {
   args: TaskArgsMapTransformed["enhance"];
   system: string;
   prompt: string;
+  initialStep?: { type: "combining-parts"; total: number };
   onProgress: (step: any) => void;
   signal: AbortSignal;
 }) {
-  const { model, args, system, prompt, onProgress, signal } = params;
+  const { model, args, system, prompt, initialStep, onProgress, signal } =
+    params;
+  const generatingStep = initialStep ?? { type: "generating" };
 
-  onProgress({ type: "generating" });
+  onProgress(generatingStep);
 
   // A one-off instruction may rename or translate the template's sections.
   const validator = createEnhanceValidator(
@@ -185,7 +338,10 @@ IMPORTANT: Previous attempt failed. ${previousFeedback}`;
         ...createPromptInput(enhancedPrompt, args.imageContext),
         abortSignal: combinedController.signal,
         maxRetries: AI_GENERATION_MAX_RETRIES,
-        maxOutputTokens: getSummaryMaxOutputTokens(model),
+        temperature: args.modelParameters?.temperature,
+        topP: args.modelParameters?.topP,
+        maxOutputTokens:
+          args.modelParameters?.maxTokens ?? getSummaryMaxOutputTokens(model),
       });
       return withCleanup(result.fullStream, () => {
         signal.removeEventListener("abort", abortFromOuter);
@@ -201,10 +357,10 @@ IMPORTANT: Previous attempt failed. ${previousFeedback}`;
         onProgress({ type: "retrying", attempt, reason: feedback });
       },
       onRetrySuccess: () => {
-        onProgress({ type: "generating" });
+        onProgress(generatingStep);
       },
       onGiveUp: () => {
-        onProgress({ type: "generating" });
+        onProgress(generatingStep);
       },
     },
   );

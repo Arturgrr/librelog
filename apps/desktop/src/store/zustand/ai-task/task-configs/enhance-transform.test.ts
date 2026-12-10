@@ -14,6 +14,11 @@ const mocks = vi.hoisted(() => ({
   dominantLanguage: vi.fn(),
   summaryLengthPolicy: vi.fn(),
   loadPreviousMeetingContext: vi.fn(),
+  loadSessionSummaryLanguage: vi.fn(),
+}));
+
+vi.mock("~/session/summary-language", () => ({
+  loadSessionSummaryLanguage: mocks.loadSessionSummaryLanguage,
 }));
 
 vi.mock("~/session/follow-up/queries", () => ({
@@ -124,6 +129,7 @@ describe("enhanceTransform.transformArgs", () => {
     mocks.formatMeetingChatContext.mockReturnValue("");
     mocks.loadMeetingChatRecords.mockResolvedValue([]);
     mocks.loadPreviousMeetingContext.mockResolvedValue(null);
+    mocks.loadSessionSummaryLanguage.mockResolvedValue("");
     mocks.loadSessionContentSnapshot.mockResolvedValue(createSnapshot());
     mocks.renderSessionTranscript.mockResolvedValue({
       status: "ok",
@@ -1481,6 +1487,18 @@ describe("enhanceTransform.transformArgs", () => {
       expect(result.language).toBe(expected);
     },
   );
+
+  it("uses the language chosen for the meeting over the settings", async () => {
+    mocks.loadSessionSummaryLanguage.mockResolvedValue("pt");
+    mocks.dominantLanguage.mockResolvedValue({ status: "ok", data: "ko" });
+
+    const result = await enhanceTransform.transformArgs(
+      { sessionId: "session-1", enhancedNoteId: "note-1" },
+      { ...settingsValues, spoken_languages: '["ko"]' },
+    );
+
+    expect(result.language).toBe("pt");
+  });
 
   it("keeps the main language when no additional spoken languages are set", async () => {
     const result = await enhanceTransform.transformArgs(

@@ -193,3 +193,91 @@ it("sends the regenerate instruction and the user's About me to the model", asyn
   // A translated section heading is not retried as a template mismatch.
   expect(mocks.streamText).toHaveBeenCalledTimes(1);
 });
+
+it("summarizes a meeting too long for the model's context in parts and merges them", async () => {
+  mocks.render.mockImplementation(async (input) => {
+    if (input.enhanceSystem) return { status: "ok", data: "System" };
+    const user = input.enhanceUser;
+    const lines = user.transcripts.flatMap(
+      (transcript: { segments: Array<{ id: string; text: string }> }) =>
+        transcript.segments.map((segment) => `[${segment.id}] ${segment.text}`),
+    );
+    return {
+      status: "ok",
+      data: [
+        user.part ? `PART ${user.part.index}/${user.part.total}` : "",
+        ...lines,
+        ...(user.partialSummaries ?? []).map((text: string) => `> ${text}`),
+      ].join("\n"),
+    };
+  });
+  let call = 0;
+  mocks.streamText.mockImplementation(() => {
+    call += 1;
+    const text = `# Notes ${call} [s${call}]`;
+    return {
+      fullStream: (async function* () {
+        yield { type: "text-delta", id: "1", text };
+      })(),
+    };
+  });
+  const args: TaskArgsMapTransformed["enhance"] = {
+    language: "en",
+    formatOverride: "",
+    session: { title: "Offsite", startedAt: null, endedAt: null, event: null },
+    participants: [],
+    template: null,
+    preMeetingMemo: "",
+    postMeetingMemo: "",
+    transcripts: [
+      {
+        startedAt: null,
+        endedAt: null,
+        nowMs: null,
+        segments: Array.from({ length: 12 }, (_, index) => ({
+          id: `s${index + 1}`,
+          speaker: "Ana",
+          text: "word ".repeat(400),
+          startMs: null,
+        })),
+      },
+    ],
+    imageContext: [],
+    lengthPolicy: null,
+    dictionaryTerms: [],
+    aboutMe: "",
+    instruction: "",
+    transcriptSignature: "",
+    llm: { provider: "ollama", model: "small" },
+    modelParameters: { temperature: 0.2 },
+  };
+  const onProgress = vi.fn();
+  const texts: string[] = [];
+  for await (const chunk of enhanceWorkflow.executeWorkflow!({
+    model: { provider: "ollama.chat" } as LanguageModel,
+    args,
+    onProgress,
+    signal: new AbortController().signal,
+  })) {
+    if (chunk.type === "text-delta") texts.push(chunk.text);
+  }
+
+  const requests = mocks.streamText.mock.calls.map(([request]) => request);
+  const partCount = requests.length - 1;
+  expect(partCount).toBeGreaterThan(1);
+  expect(requests[0].prompt).toContain(`PART 1/${partCount}`);
+  expect(requests[0].prompt).toContain("[s1]");
+  expect(requests[0].prompt).not.toContain("[s12]");
+  expect(onProgress).toHaveBeenCalledWith({
+    type: "summarizing-part",
+    part: partCount,
+    total: partCount,
+  });
+  const merge = requests[partCount].prompt;
+  expect(merge).not.toContain("word word");
+  expect(merge).toContain("> # Notes 1 [s1]");
+  expect(merge).toContain(`> # Notes ${partCount} [s${partCount}]`);
+  expect(requests.every((request) => request.temperature === 0.2)).toBe(true);
+  // Only the merged summary reaches the note.
+  expect(texts.join("")).toBe(`# Notes ${partCount + 1} [s${partCount + 1}]`);
+});

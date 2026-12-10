@@ -1119,6 +1119,13 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "current_llm_reasoning_effort"],
     default: "default" as string,
   },
+  // JSON `{ "provider:model": { temperature, topP, maxTokens, contextWindow } }`
+  // for summaries; a model without an entry keeps the provider's defaults.
+  llm_model_parameters: {
+    type: "string",
+    path: ["ai", "model_parameters"],
+    default: "{}" as string,
+  },
   current_stt_provider: {
     type: "string",
     path: ["ai", "current_stt_provider"],

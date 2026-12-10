@@ -607,6 +607,7 @@ export class EnhancerService {
           ...(opts?.instruction?.trim()
             ? { instruction: opts.instruction.trim() }
             : {}),
+          ...(opts?.model ? { llm: opts.model } : {}),
           ...(opts?.pendingAutoEnhance
             ? {
                 pendingAutoEnhance: {
