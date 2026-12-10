@@ -444,7 +444,7 @@ export function DictationShortcuts({
   );
 
   return (
-    <div className="flex flex-col gap-3">
+    <div data-setting-id="dictation-shortcuts" className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <h3 id={titleId} className="mb-1 text-sm font-medium">
@@ -478,6 +478,7 @@ export function DictationShortcuts({
                     variant="outline"
                     aria-label={t`Change shortcut ${keys}`}
                     disabled={busy}
+                    data-shortcut-record={index === 0 || undefined}
                     onClick={() => start(index)}
                   >
                     <ShortcutKeys keys={shortcutKeys(shortcut)} />

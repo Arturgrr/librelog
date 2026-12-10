@@ -333,6 +333,7 @@ function PresetShortcutSetting() {
                   shortcut ? t`Change shortcut ${keys}` : t`Set a shortcut`
                 }
                 disabled={busy}
+                data-shortcut-record
                 onClick={() => {
                   clear.reset();
                   recorder.start("preset");

@@ -104,6 +104,7 @@ export function DictationPasteLastSettings() {
                     variant="outline"
                     aria-label={t`Change shortcut ${keys}`}
                     disabled={recorder.saving}
+                    data-shortcut-record
                     onClick={() => recorder.start("paste-last")}
                   >
                     <ShortcutKeys keys={parts} />

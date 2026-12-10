@@ -157,6 +157,7 @@ export function CaptureShortcutRows({
         return (
           <SettingRow
             key={action}
+            id={`capture-${action}-shortcut`}
             title={row.title}
             description={row.description}
             controlWidth="content"
@@ -181,6 +182,7 @@ export function CaptureShortcutRows({
                       value ? t`Change shortcut ${keys}` : t`Set a shortcut`
                     }
                     disabled={busy || recorder.editing !== null}
+                    data-shortcut-record
                     onClick={() => {
                       clear.reset();
                       recorder.start(action);

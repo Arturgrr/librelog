@@ -373,6 +373,7 @@ export function DictationTypedTextSettings() {
   return (
     <div className="flex flex-col gap-3">
       <SettingRow
+        id="typed-text-shortcut"
         title={<Trans>Clean up typed text shortcut</Trans>}
         description={
           available ? (
@@ -410,6 +411,7 @@ export function DictationTypedTextSettings() {
                   shortcut ? t`Change shortcut ${keys}` : t`Set a shortcut`
                 }
                 disabled={busy || !available}
+                data-shortcut-record
                 onClick={() => {
                   clear.reset();
                   recorder.start("typed-text");

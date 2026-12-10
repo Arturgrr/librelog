@@ -41,6 +41,7 @@ import {
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { setSettingValue, useSetSettingValue } from "~/settings/queries";
+import type { SettingId } from "~/settings/search-index";
 import {
   SETTING_CONTROL_CLASS,
   SettingRow,
@@ -310,6 +311,7 @@ function AnnotateShortcutSettings() {
   });
   const rows: {
     slot: Slot;
+    id: SettingId;
     value: string;
     title: ReactNode;
     description: ReactNode;
@@ -317,6 +319,7 @@ function AnnotateShortcutSettings() {
   }[] = [
     {
       slot: "annotate",
+      id: "annotate-shortcut",
       value: shortcut,
       title: <Trans>Annotate shortcut</Trans>,
       description: annotateOnLinux() ? (
@@ -336,6 +339,7 @@ function AnnotateShortcutSettings() {
     },
     {
       slot: "paste",
+      id: "annotate-paste-shortcut",
       value: paste,
       title: <Trans>Paste last annotation shortcut</Trans>,
       description: (
@@ -349,6 +353,7 @@ function AnnotateShortcutSettings() {
     },
     {
       slot: "pen",
+      id: "annotate-pen-shortcut",
       value: pen,
       title: <Trans>Pen shortcut</Trans>,
       description: annotateOnLinux() ? (
@@ -377,6 +382,7 @@ function AnnotateShortcutSettings() {
         return (
           <SettingRow
             key={row.slot}
+            id={row.id}
             title={row.title}
             description={row.description}
             controlWidth="content"
@@ -398,6 +404,7 @@ function AnnotateShortcutSettings() {
                   variant="outline"
                   aria-label={t`Change shortcut ${keys}`}
                   disabled={recorder.saving || recorder.editing !== null}
+                  data-shortcut-record
                   onClick={() => recorder.start(row.slot)}
                 >
                   <ShortcutKeys keys={parts} />

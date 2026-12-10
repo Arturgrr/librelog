@@ -89,6 +89,7 @@ export function ShortcutSettingRow({
               type="button"
               variant="outline"
               disabled={busy}
+              data-shortcut-record
               onClick={() => {
                 clear.reset();
                 recorder.start(true);
@@ -141,6 +142,7 @@ export function DictationCancelShortcut() {
   const actions = useActionShortcutKeys();
   return (
     <ShortcutSettingRow
+      id="cancel-shortcut"
       title={<Trans>Cancel shortcut</Trans>}
       description={
         platform() === "linux" ? (
@@ -188,12 +190,14 @@ type ExtraShortcutSetting =
  * else: as heard, always cleaned up with AI, or into a new note.
  */
 function ExtraDictationShortcut({
+  id,
   setting,
   entries,
   title,
   description,
   captureLabel,
 }: {
+  id: SettingId;
   setting: ExtraShortcutSetting;
   entries: DictationShortcut[];
   title: React.ReactNode;
@@ -223,6 +227,7 @@ function ExtraDictationShortcut({
   );
   return (
     <ShortcutSettingRow
+      id={id}
       title={title}
       description={description}
       value={value}
@@ -345,6 +350,7 @@ export function DictationRawShortcut({
   const first = entries[0]?.mode ?? "tap";
   return (
     <ExtraDictationShortcut
+      id="raw-dictation-shortcut"
       setting="dictation_raw_shortcut"
       entries={entries}
       title={<Trans>Dictate without processing</Trans>}
@@ -377,6 +383,7 @@ export function DictationCleanupShortcut({
   const { t } = useLingui();
   return (
     <ExtraDictationShortcut
+      id="cleanup-dictation-shortcut"
       setting="dictation_cleanup_shortcut"
       entries={entries}
       title={<Trans>Dictate with AI cleanup</Trans>}
@@ -401,6 +408,7 @@ export function DictationMemoShortcut({
   const { t } = useLingui();
   return (
     <ExtraDictationShortcut
+      id="memo-shortcut"
       setting="dictation_memo_shortcut"
       entries={entries}
       title={<Trans>Voice memo</Trans>}

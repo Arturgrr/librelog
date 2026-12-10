@@ -15,6 +15,11 @@ const DEFAULT_PASTE_LAST_SHORTCUT =
         ? "Control+Alt+Shift+KeyV"
         : "Control+Alt+KeyV";
 
+const DEFAULT_COMMAND_PALETTE_SHORTCUT =
+  typeof navigator !== "undefined" && navigator.userAgent.includes("Macintosh")
+    ? "Shift+Super+KeyK"
+    : "Control+Shift+KeyK";
+
 export const SETTING_DEFINITIONS = {
   intelligence_disabled: {
     type: "boolean",
@@ -974,6 +979,12 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["general", "hide_windows_from_screen_share"],
     default: false as boolean,
+  },
+  // Opens the command palette inside Librelog; empty turns it off.
+  command_palette_shortcut: {
+    type: "string",
+    path: ["general", "command_palette_shortcut"],
+    default: DEFAULT_COMMAND_PALETTE_SHORTCUT as string,
   },
   // Starts or stops the meeting recording from any app; empty leaves it
   // unbound.

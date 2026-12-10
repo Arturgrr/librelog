@@ -57,6 +57,9 @@ vi.mock("./microphone-priority", () => ({
 vi.mock("./notification", () => ({ NotificationSettingsView: () => null }));
 vi.mock("./permissions", () => ({ Permissions: () => null }));
 vi.mock("./sound-check", () => ({ SoundCheckSetting: () => null }));
+vi.mock("./command-palette-shortcut", () => ({
+  CommandPaletteShortcutSetting: () => null,
+}));
 vi.mock("./spoken-languages", () => ({ SpokenLanguagesView: () => null }));
 vi.mock("./storage", () => ({ StorageSettingsView: () => null }));
 vi.mock("./timezone", () => ({ TimezoneSelector: () => null }));

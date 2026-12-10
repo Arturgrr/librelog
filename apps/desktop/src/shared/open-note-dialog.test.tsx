@@ -19,6 +19,23 @@ const mocks = vi.hoisted(() => ({
   }>,
   semanticReady: false,
   searchByMeaning: vi.fn(),
+  changeShortcut: vi.fn(),
+}));
+
+vi.mock("~/shared/command-palette/actions", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("~/shared/command-palette/actions")
+  >()),
+  useCommandActions: () => [
+    {
+      id: "shortcut:meeting-shortcut",
+      label: "Change shortcut: Meeting shortcut",
+      keywords: "keyboard hotkey",
+      icon: () => null,
+      hint: "Meetings",
+      run: mocks.changeShortcut,
+    },
+  ],
 }));
 
 vi.mock("~/search/semantic", () => ({
@@ -58,10 +75,10 @@ import { OpenNoteDialog } from "./open-note-dialog";
 
 import { takePendingTranscriptJump } from "~/session/chapters/jump";
 
-function renderDialog() {
+function renderDialog(mode: "search" | "commands" = "search") {
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <OpenNoteDialog open onOpenChange={mocks.onOpenChange} />
+      <OpenNoteDialog open mode={mode} onOpenChange={mocks.onOpenChange} />
     </QueryClientProvider>,
   );
 }
@@ -152,6 +169,21 @@ describe("OpenNoteDialog", () => {
       type: "settings",
       state: { tab: "transcription" },
     });
+  });
+
+  it("runs an app action from the command palette", () => {
+    renderDialog("commands");
+
+    fireEvent.change(
+      screen.getByPlaceholderText("Search actions, notes and pages..."),
+      { target: { value: "meeting shortcut" } },
+    );
+    fireEvent.click(
+      screen.getByRole("option", { name: /Change shortcut: Meeting shortcut/ }),
+    );
+
+    expect(mocks.changeShortcut).toHaveBeenCalled();
+    expect(mocks.onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("shows an empty state when no pages or notes match", () => {
