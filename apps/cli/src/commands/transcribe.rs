@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 
-use crate::cli::{Processing, TranscriptFormat};
-use crate::local_api::LocalApi;
-use crate::{Error, Result, output};
+use super::local_transcribe;
+use crate::cli::{Engine, EngineArgs, Processing, TranscriptFormat};
+use crate::local_api::{self, LocalApi};
+use crate::{Args, Error, Result, output};
 
 pub struct Request {
     pub file: PathBuf,
@@ -47,8 +48,50 @@ fn fields(request: &Request, format: TranscriptFormat) -> Vec<(&'static str, Str
     fields
 }
 
-pub async fn run(api: &LocalApi, request: Request, json: bool) -> Result<()> {
+pub async fn run(args: &Args, engine: &EngineArgs, request: Request, json: bool) -> Result<()> {
     let format = response_format(&request, json)?;
+    let body = transcript(args, engine, &request, format).await?;
+    render_output(&body, format, &request, json)
+}
+
+/// The transcript in `format`, from the running app or this computer.
+pub async fn transcript(
+    args: &Args,
+    engine: &EngineArgs,
+    request: &Request,
+    format: TranscriptFormat,
+) -> Result<String> {
+    if let Some(api) = app_or_local(args, engine)? {
+        return transcribe_with_app(&api, request, format).await;
+    }
+    if request.processing != Processing::None {
+        return Err(Error::InvalidRequest(
+            "--processing rules and cleanup need the app; open Librelog or leave --processing out"
+                .into(),
+        ));
+    }
+    let model = local_transcribe::resolve_model(args, engine.model.as_deref()).await?;
+    let transcript =
+        local_transcribe::transcribe(model, request.file.clone(), request.language.clone()).await?;
+    Ok(local_transcribe::render(&transcript, format, request.words))
+}
+
+/// The app's local API, or `None` to transcribe on this computer: `auto`
+/// prefers the running app unless a model file was named.
+fn app_or_local(args: &Args, engine: &EngineArgs) -> Result<Option<LocalApi>> {
+    match engine.engine {
+        Engine::App => local_api::connect(args).map(Some),
+        Engine::Local => Ok(None),
+        Engine::Auto if engine.model.is_some() => Ok(None),
+        Engine::Auto => Ok(local_api::connect(args).ok()),
+    }
+}
+
+async fn transcribe_with_app(
+    api: &LocalApi,
+    request: &Request,
+    format: TranscriptFormat,
+) -> Result<String> {
     let audio = std::fs::read(&request.file).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             Error::NotFound(format!("audio file {}", request.file.display()))
@@ -67,15 +110,20 @@ pub async fn run(api: &LocalApi, request: Request, json: bool) -> Result<()> {
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_else(|| "audio".into());
-    let body = api
-        .transcribe(&file_name, audio, &fields(&request, format))
-        .await?;
+    api.transcribe(&file_name, audio, &fields(request, format))
+        .await
+}
+
+fn render_output(
+    body: &str,
+    format: TranscriptFormat,
+    request: &Request,
+    json: bool,
+) -> Result<()> {
     let rendered = if json {
         let data = match format {
-            TranscriptFormat::Json | TranscriptFormat::VerboseJson => serde_json::from_str(&body)
-                .map_err(|error| {
-                Error::operation("read the transcription", error.to_string())
-            })?,
+            TranscriptFormat::Json | TranscriptFormat::VerboseJson => serde_json::from_str(body)
+                .map_err(|error| Error::operation("read the transcription", error.to_string()))?,
             _ => serde_json::json!({ "format": format.as_str(), "content": body }),
         };
         output::json("transcribe", &data, None)?
@@ -138,21 +186,19 @@ mod tests {
         std::fs::write(&audio, b"RIFF-audio").unwrap();
         let out = dir.path().join("clip.vtt");
 
-        run(
-            &api,
-            Request {
-                file: audio,
-                language: Some("pt-BR".into()),
-                format: Some(TranscriptFormat::Vtt),
-                words: false,
-                processing: Processing::Rules,
-                out: Some(out.clone()),
-                force: false,
-            },
-            false,
-        )
-        .await
-        .unwrap();
+        let request = Request {
+            file: audio,
+            language: Some("pt-BR".into()),
+            format: Some(TranscriptFormat::Vtt),
+            words: false,
+            processing: Processing::Rules,
+            out: Some(out.clone()),
+            force: false,
+        };
+        let body = transcribe_with_app(&api, &request, TranscriptFormat::Vtt)
+            .await
+            .unwrap();
+        render_output(&body, TranscriptFormat::Vtt, &request, false).unwrap();
 
         assert_eq!(
             std::fs::read_to_string(&out).unwrap(),

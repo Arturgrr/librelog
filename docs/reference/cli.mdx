@@ -21,7 +21,7 @@ The installed command is `librelog`.
 
 ## Meeting data
 
-Every command reads and writes Librelog's database on this computer. There is no hosted service or account. The only network requests the CLI makes are the `dictation`, `transcribe`, vocabulary and note commands' requests to the running desktop app on `127.0.0.1`.
+Every command reads and writes Librelog's database on this computer. There is no hosted service or account. The CLI's network requests are the `dictation`, `transcribe`, vocabulary and note commands' requests to the running desktop app on `127.0.0.1`, and `summarize`'s request to the AI provider it uses.
 
 A meeting [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) in the desktop app is never listed, and reading, exporting or deleting it by ID reports that it wasn't found. Proposals on it are hidden too.
 
@@ -87,7 +87,8 @@ These commands talk to the desktop app while it runs, through its [local transcr
 | `dictation cancel` | — | Discards the dictation being recorded. Dictations already transcribing finish. |
 | `dictation status` | — | Whether dictation is on (`enabled`), registered (`ready`), its `phase` (`idle`, `starting`, `recording` or `transcribing`), `pending` dictations and the last `error`. |
 | `dictation history` | `-q, --query TEXT`, `--app NAME`, `--limit 1..200`, `--offset NUMBER` | Recent dictations from the database, newest first, within the History retention set in Settings: time, app, text, words as heard, model and language. Works with the app closed. |
-| `transcribe FILE` | `--language CODE`, `--format text\|json\|srt\|vtt\|verbose_json`, `--words`, `--processing none\|rules\|cleanup`, `-o, --out FILE`, `--force` | Sends an audio file to the app's on-device model and prints the transcript. Defaults to plain text. `--words` adds word timestamps and needs `verbose_json`, which it selects when `--format` is not given. `--processing` applies dictation's rules or AI cleanup. `--out` writes a file instead of printing; an existing file needs `--force`. |
+| `transcribe FILE` | `--language CODE`, `--format text\|json\|srt\|vtt\|verbose_json`, `--words`, `--processing none\|rules\|cleanup`, `--engine auto\|app\|local`, `--model FILE`, `-o, --out FILE`, `--force` | Transcribes an audio file on this computer and prints the transcript. Defaults to plain text. `--words` adds word timestamps and needs `verbose_json`, which it selects when `--format` is not given. `--processing` applies dictation's rules or AI cleanup, and needs the app. `--out` writes a file instead of printing; an existing file needs `--force`. See [Transcribe and summarize without the app](#transcribe-and-summarize-without-the-app) for `--engine` and `--model`. |
+| `summarize FILE` | `--language CODE`, `--engine auto\|app\|local`, `--model FILE`, `--provider ID`, `--llm-model ID`, `--base-url URL`, `-o, --out FILE`, `--force` | Transcribes an audio file, or reads a `.txt`, `.md`, `.srt` or `.vtt` transcript, and prints a Markdown summary with key points, decisions and action items from an AI provider. With `--json`, the result also has the `transcript`, `provider` and `model`. |
 
 An error the app answers with has the JSON error code `api_error`, exit status 1 and the app's own code in `api_code`. Commands that start, stop, toggle or cancel answer with `changed: false` when they leave dictation as it was, such as `dictation stop` while nothing records. They fail with `api_code` `dictation_off` while dictation is off. `dictation start --print` fails with `busy` while another dictation records, `no_speech` when nothing was heard and `cancelled` when the dictation is cancelled. Interrupting the command (Ctrl-C) cancels a printing dictation that is still recording. A printed dictation is kept in History but is not typed, copied or used to learn your corrections.
 
@@ -95,6 +96,20 @@ An error the app answers with has the JSON error code `api_error`, exit status 1
 librelog dictation start --print > note.txt
 librelog --json dictation history --query "launch" --limit 5
 librelog transcribe meeting.wav --format srt --out meeting.srt
+```
+
+### Transcribe and summarize without the app
+
+`transcribe` and `summarize` work with the desktop app closed. `--engine auto`, the default, sends the audio to the running app when its local transcription API is on, and otherwise transcribes in the CLI with an on-device model; `--engine app` always uses the app, and `--engine local` never does.
+
+The CLI runs the on-device model selected in **Settings → Transcription** when it is a downloaded on-device model or a model file you chose, and otherwise the first on-device model Librelog downloaded. `--model FILE`, or the `LIBRELOG_STT_MODEL` environment variable, runs a GGUF or whisper.cpp model file instead, which needs no Librelog install at all. It uses the GPU setting from Settings; it runs on Apple silicon Macs, Windows on x64, and Linux on x64 or Arm. `--processing rules` and `cleanup` need the app.
+
+`summarize` uses the AI provider and model selected in **Settings → AI**, with the base URL saved there. `--provider`, `--llm-model` and `--base-url`, or `LIBRELOG_LLM_PROVIDER`, `LIBRELOG_LLM_MODEL` and `LIBRELOG_LLM_BASE_URL`, choose another one. Librelog keeps API keys in the system keychain, which the CLI doesn't read, so set `LIBRELOG_LLM_API_KEY` for a provider that needs a key; Ollama, LM Studio, Unsloth and custom providers don't. Anthropic uses its Messages API and every other provider its OpenAI-compatible chat API. Providers you sign in to in the app, such as Claude, ChatGPT and GitHub Copilot, and the built-in and Apple models, work only inside Librelog. The transcript is sent to that provider.
+
+```bash
+librelog transcribe interview.m4a --engine local --language en --format vtt --out interview.vtt
+LIBRELOG_LLM_API_KEY=sk-... librelog summarize standup.m4a --provider openai --llm-model gpt-4.1-mini
+librelog summarize notes.txt --provider ollama --llm-model llama3.2 --out summary.md
 ```
 
 ## Vocabulary commands

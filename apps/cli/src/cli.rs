@@ -90,7 +90,7 @@ pub enum Command {
         #[command(subcommand)]
         command: VocabularyCommand,
     },
-    /// Transcribe an audio file with the running app's on-device model
+    /// Transcribe an audio file on this computer, through the app when it runs
     Transcribe {
         file: PathBuf,
         #[arg(long, help = "Language code such as en or pt-BR")]
@@ -101,11 +101,74 @@ pub enum Command {
         words: bool,
         #[arg(long, value_enum, default_value_t = Processing::None)]
         processing: Processing,
+        #[command(flatten)]
+        engine: EngineArgs,
         #[arg(short, long, value_name = "FILE")]
         out: Option<PathBuf>,
         #[arg(long, requires = "out", help = "Replace an existing output file")]
         force: bool,
     },
+    /// Summarize an audio file or a transcript with the configured AI provider
+    Summarize {
+        #[arg(help = "Audio, or a .txt, .md, .srt or .vtt transcript")]
+        file: PathBuf,
+        #[arg(long, help = "Language code of the audio, such as en or pt-BR")]
+        language: Option<String>,
+        #[command(flatten)]
+        engine: EngineArgs,
+        #[command(flatten)]
+        llm: LlmArgs,
+        #[arg(short, long, value_name = "FILE")]
+        out: Option<PathBuf>,
+        #[arg(long, requires = "out", help = "Replace an existing output file")]
+        force: bool,
+    },
+}
+
+#[derive(Debug, Clone, clap::Args)]
+pub struct EngineArgs {
+    #[arg(long, value_enum, default_value_t = Engine::Auto)]
+    pub engine: Engine,
+    #[arg(
+        long,
+        env = "LIBRELOG_STT_MODEL",
+        value_name = "FILE",
+        help = "A GGUF or whisper.cpp model file to run on this computer"
+    )]
+    pub model: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, ValueEnum)]
+pub enum Engine {
+    /// The running app when its local API is on, else this computer
+    #[default]
+    Auto,
+    /// The running app's local API
+    App,
+    /// A downloaded on-device model, without the app
+    Local,
+}
+
+#[derive(Debug, Clone, clap::Args)]
+pub struct LlmArgs {
+    #[arg(
+        long,
+        env = "LIBRELOG_LLM_PROVIDER",
+        help = "Provider ID such as openai, anthropic or ollama (default: the app's)"
+    )]
+    pub provider: Option<String>,
+    #[arg(
+        long = "llm-model",
+        env = "LIBRELOG_LLM_MODEL",
+        help = "Model ID (default: the app's)"
+    )]
+    pub llm_model: Option<String>,
+    #[arg(
+        long,
+        env = "LIBRELOG_LLM_BASE_URL",
+        help = "API base URL, such as http://127.0.0.1:11434/v1"
+    )]
+    pub base_url: Option<String>,
 }
 
 #[derive(Debug, Subcommand)]
