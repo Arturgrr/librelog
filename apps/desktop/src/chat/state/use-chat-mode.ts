@@ -9,10 +9,15 @@ import { useTabs } from "~/store/zustand/tabs";
 export function useChatMode() {
   const mode = useTabs((state) => state.chatMode);
   const transitionChatMode = useTabs((state) => state.transitionChatMode);
-  const scope = useTabs(
-    (state): ChatScope =>
-      state.currentTab?.type === "automations" ? "automations" : "general",
+  const help = useChatContext((state) => state.help);
+  const automations = useTabs(
+    (state) => state.currentTab?.type === "automations",
   );
+  const scope: ChatScope = help
+    ? "help"
+    : automations
+      ? "automations"
+      : "general";
 
   const selection = useChatContext((state) => state.chatByScope[scope]);
   const setScopedGroupId = useChatContext((state) => state.setGroupId);

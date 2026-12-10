@@ -16,9 +16,16 @@ import {
 import type { ContextRef } from "../context/entities";
 import {
   extractContextRefsFromMessages,
+  findLastUserMessage,
   getCurrentSessionIdFromMessages,
   orderPromptContextRefs,
 } from "../context/refs";
+import {
+  describeScope,
+  isScopeEmpty,
+  loadScopeMeetingIds,
+  restrictToolsToScope,
+} from "../scope/scope";
 import { CONTEXT_TEXT_FIELD } from "../tools/context-text";
 import type { ChatToolContext } from "../tools/current-session";
 import type { AnlgUIMessage } from "../types";
@@ -45,6 +52,8 @@ export class CustomChatTransport implements ChatTransport<AnlgUIMessage> {
     private resolveContextRef?: (
       ref: ContextRef,
     ) => Promise<ResolvedChatContext | null>,
+    /** Text sent before the question that answers it, such as help's docs. */
+    private questionContext?: (question: string) => Promise<string | null>,
   ) {}
 
   private async renderContextBlock(
@@ -148,10 +157,13 @@ export class CustomChatTransport implements ChatTransport<AnlgUIMessage> {
     };
   }
 
-  private buildHydratingToolSet(cache: Map<string, string | null>): ToolSet {
-    const meetingSearchTool = this.tools.search_meetings;
+  private buildHydratingToolSet(
+    cache: Map<string, string | null>,
+    baseTools: ToolSet,
+  ): ToolSet {
+    const meetingSearchTool = baseTools.search_meetings;
     if (!meetingSearchTool || typeof meetingSearchTool !== "object") {
-      return this.tools;
+      return baseTools;
     }
 
     const execute = (
@@ -160,11 +172,11 @@ export class CustomChatTransport implements ChatTransport<AnlgUIMessage> {
       }
     ).execute;
     if (typeof execute !== "function") {
-      return this.tools;
+      return baseTools;
     }
 
     return {
-      ...this.tools,
+      ...baseTools,
       search_meetings: {
         ...meetingSearchTool,
         execute: async (...args: unknown[]) => {
@@ -182,14 +194,28 @@ export class CustomChatTransport implements ChatTransport<AnlgUIMessage> {
     options,
   ) => {
     const cache = new Map<string, string | null>();
-    const tools = this.buildHydratingToolSet(cache);
+    const scope = findLastUserMessage(options.messages)?.metadata
+      ?.questionScope;
+    const allowed =
+      scope && !isScopeEmpty(scope) ? await loadScopeMeetingIds(scope) : null;
+    const tools = this.buildHydratingToolSet(
+      cache,
+      allowed ? restrictToolsToScope(this.tools, allowed) : this.tools,
+    );
 
-    const currentSessionId = getCurrentSessionIdFromMessages(options.messages);
+    const sessionInScope = (sessionId: string | undefined) =>
+      sessionId !== undefined && (!allowed || allowed.has(sessionId));
+    const lastSessionId = getCurrentSessionIdFromMessages(options.messages);
+    const currentSessionId = sessionInScope(lastSessionId)
+      ? lastSessionId
+      : undefined;
     const effectiveContextRefs = orderPromptContextRefs(
-      extractContextRefsFromMessages(options.messages),
+      extractContextRefsFromMessages(options.messages).filter(
+        (ref) => ref.kind !== "session" || sessionInScope(ref.sessionId),
+      ),
       currentSessionId,
     );
-    const effectiveContextBlock = await this.renderContextBlock(
+    const renderedContextBlock = await this.renderContextBlock(
       effectiveContextRefs,
       cache,
       currentSessionId,
@@ -207,6 +233,19 @@ export class CustomChatTransport implements ChatTransport<AnlgUIMessage> {
       lastUserMessageIndex >= 0
         ? options.messages[lastUserMessageIndex]
         : undefined;
+    const question = (lastUserMessage?.parts ?? [])
+      .flatMap((part) => (part.type === "text" ? [part.text] : []))
+      .join("\n");
+    const answerContext =
+      this.questionContext && question.trim()
+        ? await this.questionContext(question)
+        : null;
+    const scopeBlock =
+      scope && allowed ? describeScope(scope, allowed.size) : null;
+    const effectiveContextBlock =
+      [scopeBlock, renderedContextBlock, answerContext]
+        .filter(Boolean)
+        .join("\n\n") || null;
     const mentionedFolderPaths = [
       ...new Set(
         (lastUserMessage?.metadata?.contextRefs ?? []).flatMap((ref) =>

@@ -26,6 +26,8 @@ import { useDictation } from "./use-dictation";
 import type { ContextRef } from "~/chat/context/entities";
 import { useChatAppearance } from "~/chat/hooks/use-chat-appearance";
 import { useSavedPrompts } from "~/chat/saved-prompts";
+import { QuestionScopeBar } from "~/chat/scope/scope-bar";
+import { useChatContext } from "~/chat/state/chat-context";
 import { useShell } from "~/contexts/shell";
 import { useMentionConfig } from "~/editor-bridge/mention-config";
 import { localizeExternalMessage } from "~/i18n/external-messages";
@@ -55,6 +57,7 @@ export function ChatMessageInput({
 }) {
   const { t } = useLingui();
   const { chat } = useShell();
+  const help = useChatContext((state) => state.help);
   const { elevatedSurfaceClassName } = useChatAppearance();
   const editorRef = useRef<ChatEditorHandle>(null);
   const disabled =
@@ -106,17 +109,20 @@ export function ChatMessageInput({
       isRightPanel={isRightPanel}
       hasVoiceStatus={hasVoiceStatus}
       indicator={
-        history.position !== null && (
-          <div
-            data-chat-history-indicator
-            className={cn([
-              "text-muted-foreground/80 pb-1 text-[11px] leading-none",
-              isFloating ? "px-4" : "px-2",
-            ])}
-          >
-            {t`History ${history.position}/${history.total}`}
-          </div>
-        )
+        <>
+          {history.position !== null && (
+            <div
+              data-chat-history-indicator
+              className={cn([
+                "text-muted-foreground/80 pb-1 text-[11px] leading-none",
+                isFloating ? "px-4" : "px-2",
+              ])}
+            >
+              {t`History ${history.position}/${history.total}`}
+            </div>
+          )}
+          {help ? null : <QuestionScopeBar />}
+        </>
       }
     >
       <div

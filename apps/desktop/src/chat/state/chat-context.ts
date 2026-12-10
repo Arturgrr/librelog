@@ -10,6 +10,8 @@ type ChatSelection = {
 
 interface ChatContextState {
   chatByScope: Record<ChatScope, ChatSelection>;
+  /** The chat answers questions about Librelog from its docs. */
+  help: boolean;
 }
 
 interface ChatContextActions {
@@ -17,6 +19,7 @@ interface ChatContextActions {
   rollbackFailedGroup: (scope: ChatScope, failedGroupId: string) => void;
   startNewChat: (scope: ChatScope) => void;
   selectChat: (scope: ChatScope, groupId: string) => void;
+  setHelp: (help: boolean) => void;
 }
 
 export const useChatContext = create<ChatContextState & ChatContextActions>(
@@ -24,7 +27,10 @@ export const useChatContext = create<ChatContextState & ChatContextActions>(
     chatByScope: {
       general: createChatSelection(),
       automations: createChatSelection(),
+      help: createChatSelection(),
     },
+    help: false,
+    setHelp: (help) => set({ help }),
     setGroupId: (scope, groupId) =>
       set((state) => ({
         chatByScope: {

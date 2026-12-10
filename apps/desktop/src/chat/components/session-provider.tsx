@@ -79,6 +79,8 @@ interface ChatSessionProps {
   modelOverride?: LanguageModel;
   extraTools?: ToolSet;
   systemPromptOverride?: string;
+  /** Help: no tools, and this adds what answers each question. */
+  questionContext?: (question: string) => Promise<string | null>;
   unstyled?: boolean;
   children: (props: ChatSessionRenderProps) => ReactNode;
 }
@@ -114,6 +116,7 @@ function ChatSessionLifecycle({
   modelOverride,
   extraTools,
   systemPromptOverride,
+  questionContext,
   unstyled = false,
   children,
 }: ChatSessionProps) {
@@ -191,6 +194,7 @@ function ChatSessionLifecycle({
     extraTools,
     systemPromptOverride,
     ownerUserId || undefined,
+    questionContext,
   );
 
   const persistedVisibleMessages = useMemo(
