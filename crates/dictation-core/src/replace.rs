@@ -14,8 +14,32 @@ pub struct Replacement {
     pub to: String,
 }
 
+/// A part of a replacement's phrase that stands for what was said there: `{num}` a number such as
+/// `42`, `1,250` or `12-34`, `{word}` one word. Its text can say where each goes back in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wildcard {
+    Num,
+    Word,
+}
+
+impl Wildcard {
+    const ALL: [(Self, &'static str); 2] = [(Self::Num, "{num}"), (Self::Word, "{word}")];
+
+    fn parse(word: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .find(|(_, name)| word.eq_ignore_ascii_case(name))
+            .map(|(wildcard, _)| *wildcard)
+    }
+}
+
+enum Token {
+    Text(Vec<char>),
+    Wild(Wildcard),
+}
+
 pub(crate) struct Phrase<'a> {
-    words: Vec<Vec<char>>,
+    words: Vec<Token>,
     // Korean, Japanese and Chinese attach particles straight to a word, so a phrase starting or
     // ending in those scripts still matches with more letters next to it.
     bounded_start: bool,
@@ -32,7 +56,7 @@ impl<'a> Phrase<'a> {
         Phrase {
             words: from
                 .split_whitespace()
-                .map(|w| w.chars().collect())
+                .map(|w| Token::Text(w.chars().collect()))
                 .collect(),
             bounded_start: !from.chars().next().is_some_and(is_unspaced),
             bounded_end: !from.chars().last().is_some_and(is_unspaced),
@@ -40,6 +64,29 @@ impl<'a> Phrase<'a> {
             drops_period,
         }
     }
+
+    /// A saved replacement, whose `{num}` and `{word}` match what was said there when the
+    /// phrase has a word of its own too; otherwise every word is matched as written.
+    fn saved(from: &str, to: &'a str) -> Self {
+        let mut phrase = Self::new(from, Some(to), true);
+        if has_wildcard(from) {
+            for (token, word) in phrase.words.iter_mut().zip(from.split_whitespace()) {
+                if let Some(wildcard) = Wildcard::parse(word) {
+                    *token = Token::Wild(wildcard);
+                }
+            }
+            phrase.bounded_start |= matches!(phrase.words.first(), Some(Token::Wild(_)));
+            phrase.bounded_end |= matches!(phrase.words.last(), Some(Token::Wild(_)));
+        }
+        phrase
+    }
+}
+
+/// Whether a replacement's phrase holds `{num}` or `{word}` and a word of its own, so it is a
+/// pattern rather than words speech-to-text could listen for.
+pub(crate) fn has_wildcard(from: &str) -> bool {
+    let words: Vec<_> = from.split_whitespace().map(Wildcard::parse).collect();
+    words.iter().any(Option::is_some) && words.iter().any(Option::is_none)
 }
 
 pub(crate) fn replacement_phrases(replacements: &[Replacement]) -> Vec<Phrase<'_>> {
@@ -53,13 +100,15 @@ pub(crate) fn replacement_phrases(replacements: &[Replacement]) -> Vec<Phrase<'_
                 && char_len(from) <= MAX_REPLACEMENT_FROM_LENGTH
                 && char_len(&r.to) <= MAX_REPLACEMENT_TO_LENGTH
         })
-        .map(|r| Phrase::new(&r.from, Some(&r.to), true))
+        .map(|r| Phrase::saved(&r.from, &r.to))
         .collect()
 }
 
 /// `text` with each phrase said swapped for what the person saved, in any case and spacing.
 /// Longer phrases go first, and text put in is never replaced again. When the phrase is all that
 /// was said, the period cleanup ended it with goes too, so "Work mail." types just the address.
+/// A phrase's `{num}` or `{word}` matches a number or a word said there, which goes where its
+/// text has the same wildcard: "order {num}" saved as "Order #{num}" types "Order #4521".
 pub fn apply_replacements(text: &str, replacements: &[Replacement]) -> String {
     apply_phrases(text, replacement_phrases(replacements))
 }
@@ -88,7 +137,8 @@ pub(crate) fn substitute(
         .unwrap_or(trimmed);
     let unended_chars: Vec<char> = unended.chars().collect();
     let alone = phrases.iter().any(|phrase| {
-        phrase.drops_period && match_at(&unended_chars, 0, phrase) == Some(unended_chars.len())
+        phrase.drops_period
+            && match_at(&unended_chars, 0, phrase).map(|(end, _)| end) == Some(unended_chars.len())
     });
     let chars: Vec<char> = if alone {
         unended_chars
@@ -99,15 +149,15 @@ pub(crate) fn substitute(
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     while i < chars.len() {
-        let found = phrases
-            .iter()
-            .find_map(|phrase| match_at(&chars, i, phrase).map(|end| (end, phrase.to)));
+        let found = phrases.iter().find_map(|phrase| {
+            match_at(&chars, i, phrase).map(|(end, said)| (end, phrase.to, said))
+        });
         match found {
-            Some((end, Some(to))) if end > i => {
-                out.push_str(&put(to));
+            Some((end, Some(to), said)) if end > i => {
+                out.push_str(&put(&fill(to, &said)));
                 i = end;
             }
-            Some((end, None)) if end > i => {
+            Some((end, None, _)) if end > i => {
                 out.push_str(&put(&chars[i..end].iter().collect::<String>()));
                 i = end;
             }
@@ -121,16 +171,103 @@ pub(crate) fn substitute(
 }
 
 fn phrase_len(phrase: &Phrase) -> usize {
-    phrase.words.iter().map(Vec::len).sum::<usize>() + phrase.words.len().saturating_sub(1)
+    phrase
+        .words
+        .iter()
+        .map(|token| match token {
+            Token::Text(word) => word.len(),
+            Token::Wild(_) => 1,
+        })
+        .sum::<usize>()
+        + phrase.words.len().saturating_sub(1)
 }
 
-/// Where `phrase` said at `start` ends, with any run of whitespace between its words.
-fn match_at(text: &[char], start: usize, phrase: &Phrase) -> Option<usize> {
-    if phrase.bounded_start && start > 0 && is_word_char(text[start - 1]) {
+/// `to` with each `{num}` and `{word}` replaced by what was said for the same wildcard, in
+/// order; one with nothing said for it is typed as written.
+fn fill(to: &str, said: &[(Wildcard, String)]) -> String {
+    if said.is_empty() {
+        return to.to_owned();
+    }
+    let mut used = [0usize; 2];
+    let mut out = String::with_capacity(to.len());
+    let mut rest = to;
+    while let Some(at) = rest.find('{') {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        let value = Wildcard::ALL.iter().find_map(|(wildcard, name)| {
+            let head = tail.get(..name.len())?;
+            if !head.eq_ignore_ascii_case(name) {
+                return None;
+            }
+            let index = *wildcard as usize;
+            let (_, value) = said
+                .iter()
+                .filter(|(kind, _)| kind == wildcard)
+                .nth(used[index])?;
+            used[index] += 1;
+            Some((value.as_str(), name.len()))
+        });
+        match value {
+            Some((value, len)) => {
+                out.push_str(value);
+                rest = &tail[len..];
+            }
+            None => {
+                out.push('{');
+                rest = &tail[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Where a number said at `start` ends: digits, with a single `.`, `,`, `:`, `/` or `-` between
+/// them, and no letter after.
+fn number_end(text: &[char], start: usize) -> Option<usize> {
+    let digit = |i: usize| text.get(i).is_some_and(char::is_ascii_digit);
+    if !digit(start) {
         return None;
     }
     let mut i = start;
-    for (n, word) in phrase.words.iter().enumerate() {
+    while digit(i) {
+        i += 1;
+        if text.get(i).is_some_and(|c| ".,:/-".contains(*c)) && digit(i + 1) {
+            i += 1;
+        }
+    }
+    (!text.get(i).is_some_and(|c| is_word_char(*c))).then_some(i)
+}
+
+/// Where a word said at `start` ends: letters and digits, with an apostrophe or hyphen inside.
+fn word_end(text: &[char], start: usize) -> Option<usize> {
+    let letter = |i: usize| text.get(i).is_some_and(|c| is_word_char(*c));
+    if !letter(start) {
+        return None;
+    }
+    let mut i = start;
+    while letter(i) {
+        i += 1;
+        if text.get(i).is_some_and(|c| "'’-".contains(*c)) && letter(i + 1) {
+            i += 1;
+        }
+    }
+    Some(i)
+}
+
+/// Where `phrase` said at `start` ends, with any run of whitespace between its words, and what
+/// was said for each of its wildcards.
+fn match_at(
+    text: &[char],
+    start: usize,
+    phrase: &Phrase,
+) -> Option<(usize, Vec<(Wildcard, String)>)> {
+    if phrase.bounded_start && start > 0 && is_word_char(text[start - 1]) {
+        return None;
+    }
+    let mut said = Vec::new();
+    let mut i = start;
+    for (n, token) in phrase.words.iter().enumerate() {
         if n > 0 {
             let gap = i;
             while i < text.len() && text[i].is_whitespace() {
@@ -140,17 +277,29 @@ fn match_at(text: &[char], start: usize, phrase: &Phrase) -> Option<usize> {
                 return None;
             }
         }
-        for &expected in word {
-            if i >= text.len() || !same_char(expected, text[i]) {
-                return None;
+        match token {
+            Token::Text(word) => {
+                for &expected in word {
+                    if i >= text.len() || !same_char(expected, text[i]) {
+                        return None;
+                    }
+                    i += 1;
+                }
             }
-            i += 1;
+            Token::Wild(wildcard) => {
+                let end = match wildcard {
+                    Wildcard::Num => number_end(text, i)?,
+                    Wildcard::Word => word_end(text, i)?,
+                };
+                said.push((*wildcard, text[i..end].iter().collect()));
+                i = end;
+            }
         }
     }
     if phrase.bounded_end && i < text.len() && is_word_char(text[i]) {
         return None;
     }
-    Some(i)
+    Some((i, said))
 }
 
 #[cfg(test)]
@@ -224,6 +373,27 @@ mod tests {
         assert_eq!(
             apply_replacements("ÉCOLE et école", &saved(&[("école", "school")])),
             "school et school"
+        );
+    }
+
+    #[test]
+    fn wildcards_take_the_number_or_word_said_and_leave_exact_phrases_as_before() {
+        let list = saved(&[
+            ("order {num}", "Order #{num}"),
+            ("ticket {word} {num}", "{WORD}-{num}"),
+            ("{num} percent", "{num}%"),
+            ("{num}", "number"),
+        ]);
+        assert_eq!(
+            apply_replacements("Check order 4,521 today and ticket abc 12.", &list),
+            "Check Order #4,521 today and abc-12."
+        );
+        assert_eq!(apply_replacements("Up 12.5 percent.", &list), "Up 12.5%.");
+        assert_eq!(apply_replacements("Order 77.", &list), "Order #77");
+        // No number said, a number run into letters, and a lone wildcard match only as written.
+        assert_eq!(
+            apply_replacements("order now, order 12b, {num} and 3", &list),
+            "order now, order 12b, number and 3"
         );
     }
 
