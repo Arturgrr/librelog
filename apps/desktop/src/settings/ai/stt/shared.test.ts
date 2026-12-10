@@ -25,6 +25,8 @@ describe("STT model deprecation", () => {
     const nari = PROVIDERS.find(({ id }) => id === "nari")!;
 
     expect(assemblyai?.models).toEqual([
+      "assemblyai-stt-3-7",
+      "assemblyai-stt-3-7-realtime",
       "universal-3-5-pro",
       "universal-3-5-pro-realtime",
     ]);

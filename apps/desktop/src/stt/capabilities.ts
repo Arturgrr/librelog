@@ -86,9 +86,12 @@ export function requiresRetainedBatchAudio(
   model?: string | null,
 ) {
   return (
-    (provider === "elevenlabs" && model === "scribe_v2") ||
+    (provider === "elevenlabs" &&
+      (model === "scribe_v3" || model === "scribe_v2")) ||
     (provider === "assemblyai" &&
-      (model === "universal-3-5-pro" || model === "universal-3-pro"))
+      (model === "assemblyai-stt-3-7" ||
+        model === "universal-3-5-pro" ||
+        model === "universal-3-pro"))
   );
 }
 
@@ -355,17 +358,27 @@ export function getSttModelTranscriptionMode(
   }
 
   if (provider === "assemblyai") {
-    if (model === "universal-3-pro" || model === "universal-3-5-pro") {
+    if (
+      model === "assemblyai-stt-3-7" ||
+      model === "universal-3-5-pro" ||
+      model === "universal-3-pro"
+    ) {
       return "batch";
     }
-    if (model === "u3-rt-pro" || model === "universal-3-5-pro-realtime") {
+    if (
+      model === "assemblyai-stt-3-7-realtime" ||
+      model === "universal-3-5-pro-realtime" ||
+      model === "u3-rt-pro"
+    ) {
       return "live";
     }
   }
 
   if (provider === "elevenlabs") {
-    if (model === "scribe_v2") return "batch";
-    if (model === "scribe_v2_realtime") return "live";
+    if (model === "scribe_v3" || model === "scribe_v2") return "batch";
+    if (model === "scribe_v3_live" || model === "scribe_v2_realtime") {
+      return "live";
+    }
   }
 
   if (provider === "mistral") {

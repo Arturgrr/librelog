@@ -38,6 +38,13 @@ describe("normalizeStoredSttModel", () => {
     expect(normalizeStoredSttModel("nari", "qwen3-asr:free")).toBe("qwen3-asr");
     expect(normalizeStoredSttModel("nari", "qwen3-asr")).toBe("qwen3-asr");
     expect(normalizeStoredSttModel("openai", "whisper-1")).toBe("whisper-1");
+    for (const [provider, model] of [
+      ["assemblyai", "universal-3-5-pro"],
+      ["elevenlabs", "scribe_v2"],
+      ["cohere", "cohere-transcribe-03-2026"],
+    ]) {
+      expect(normalizeStoredSttModel(provider, model)).toBe(model);
+    }
     expect(normalizeStoredSttModel("deepgram", "nova-3-general")).toBe(
       "nova-3-general",
     );
@@ -48,7 +55,9 @@ describe("getDefaultSttModel", () => {
   test.each([
     ["local_file", "local-file"],
     ["deepgram", "nova-3-general"],
-    ["assemblyai", "universal-3-5-pro"],
+    ["assemblyai", "assemblyai-stt-3-7"],
+    ["elevenlabs", "scribe_v3"],
+    ["cohere", "cohere-transcribe-2.0"],
     ["custom", undefined],
     ["anarlog", undefined],
   ])("defaults %s to %s", (provider, model) => {

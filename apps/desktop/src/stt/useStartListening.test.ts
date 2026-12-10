@@ -822,7 +822,14 @@ describe("useStartListening", () => {
   });
 
   test.each([
+    ["Scribe V3", "elevenlabs", "scribe_v3", "https://api.elevenlabs.io/v1"],
     ["Scribe V2", "elevenlabs", "scribe_v2", "https://api.elevenlabs.io/v1"],
+    [
+      "AssemblyAI-STT-3.7",
+      "assemblyai",
+      "assemblyai-stt-3-7",
+      "https://api.assemblyai.com",
+    ],
     [
       "AssemblyAI Universal-3.5 Pro",
       "assemblyai",
