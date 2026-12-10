@@ -126,6 +126,7 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Mute key`,
     keywords: msg`mute microphone hold space key shortcut`,
+    shortcut: true,
   },
   "avoid-bluetooth-microphone": {
     tab: "dictation",

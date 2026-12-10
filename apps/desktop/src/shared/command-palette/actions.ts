@@ -44,6 +44,7 @@ const TOGGLES = [
   ["meeting_live_chapters", "live-chapters"],
   ["show_floating_bar", "floating-bar"],
   ["hide_windows_from_screen_share", "hide-windows-from-screen-share"],
+  ["privacy_mode", "privacy-mode"],
 ] as const satisfies ReadonlyArray<
   readonly [SettingKey, keyof typeof SETTINGS_INDEX]
 >;
