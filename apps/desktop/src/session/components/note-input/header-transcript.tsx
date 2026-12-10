@@ -306,7 +306,9 @@ function HeaderViewTranscriptActive({
       }
     }
 
-    if (hasVersions) {
+    // Switching replaces the transcript a recording or transcription may
+    // still be writing to.
+    if (hasVersions && sessionMode === "inactive") {
       items.push({
         id: `transcript-versions-${sessionId}`,
         text: t`Transcript versions…`,

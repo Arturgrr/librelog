@@ -45,6 +45,7 @@ const hoisted = vi.hoisted(() => ({
   liveDegraded: null as unknown,
   liveMuted: false,
   sessionMode: "inactive",
+  transcriptVersions: [] as Array<{ id: string }>,
   transcriptMetadata: [] as Array<{
     id: string;
     sessionId: string;
@@ -209,6 +210,12 @@ vi.mock("~/session/queries", () => ({
     title: hoisted.sessionTitle,
   }),
   useUpdateSession: () => hoisted.updateSession,
+}));
+
+vi.mock("~/session/components/note-input/transcript/versions", () => ({
+  useTranscriptVersions: () => hoisted.transcriptVersions,
+  ClearTranscriptDialog: () => null,
+  TranscriptVersionsDialog: () => null,
 }));
 
 vi.mock("~/session/components/note-input/transcript/actions", () => ({
@@ -395,6 +402,7 @@ describe("SessionViewSwitcher", () => {
     hoisted.liveDegraded = null;
     hoisted.liveMuted = false;
     hoisted.sessionMode = "inactive";
+    hoisted.transcriptVersions = [];
     hoisted.transcriptMetadata = [
       {
         id: "transcript-1",
@@ -587,6 +595,23 @@ describe("SessionViewSwitcher", () => {
       renderSwitcher({ currentTab: { type: "transcript" } });
 
       expect(transcriptMenu().map((item) => item.text)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    ["inactive", true],
+    ["active", false],
+    ["running_batch", false],
+  ])(
+    "offers switching transcript versions only while nothing writes the transcript (%s)",
+    (mode, offered) => {
+      hoisted.sessionMode = mode;
+      hoisted.transcriptVersions = [{ id: "version-1" }];
+      renderSwitcher({ currentTab: { type: "transcript" } });
+
+      expect(
+        transcriptMenu().some((item) => item.text === "Transcript versions…"),
+      ).toBe(offered);
     },
   );
 
