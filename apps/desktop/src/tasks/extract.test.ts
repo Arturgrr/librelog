@@ -19,12 +19,12 @@ const sources = new Map<string, SummarySource>([
 ]);
 
 describe("parseExtraction", () => {
-  it("matches owners to participants, keeps stated dates and finds the source time", () => {
+  it("matches owners to participants, keeps stated dates, finds the source time and drops copied source markers", () => {
     const result = parseExtraction(
       {
         items: [
           {
-            text: " Send the deck ",
+            text: " Send the deck [s4] ",
             owner: "Ana",
             due: "2026-12-12",
             sources: ["note", "s4"],

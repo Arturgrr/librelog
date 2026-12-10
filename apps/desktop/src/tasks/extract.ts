@@ -1,7 +1,10 @@
 import { generateText, type LanguageModel, Output } from "ai";
 import { z } from "zod";
 
-import type { SummarySource } from "~/session/citations/markers";
+import {
+  stripSummaryMarkers,
+  type SummarySource,
+} from "~/session/citations/markers";
 
 const MAX_OUTPUT_TOKENS = 4_096;
 const GENERATION_TIMEOUT_MS = 90_000;
@@ -97,7 +100,9 @@ export function parseExtraction(
   const seen = new Set<string>();
   const items: ExtractedActionItem[] = [];
   for (const item of raw.items ?? []) {
-    const text = item.text?.replace(/\s+/g, " ").trim() ?? "";
+    const text = stripSummaryMarkers(item.text ?? "")
+      .replace(/\s+/g, " ")
+      .trim();
     const key = actionItemKey(text);
     if (!key || seen.has(key)) continue;
     seen.add(key);
