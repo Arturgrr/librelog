@@ -35,6 +35,8 @@ export function DictationSpokenSettings() {
   const setTrigger = useSetSettingValue("dictation_symbol_trigger");
   const paragraphs = useConfigValue("dictation_paragraphs");
   const setParagraphs = useSetSettingValue("dictation_paragraphs");
+  const codeCommands = useConfigValue("dictation_code_commands");
+  const setCodeCommands = useSetSettingValue("dictation_code_commands");
 
   return (
     <div className="flex flex-col gap-6">
@@ -118,6 +120,21 @@ export function DictationSpokenSettings() {
         }
         checked={paragraphs}
         onChange={setParagraphs}
+      />
+      <SettingSwitchRow
+        id="code-commands"
+        title={<Trans>Slash commands and file mentions</Trans>}
+        description={
+          <Trans>
+            In code editors and terminals, a dictation that starts with "slash"
+            and a word types a command, such as "slash compact" for /compact,
+            and "at" before a file name with a known extension types a mention,
+            such as "at main dot rs" for @main.rs. A mode can turn this on or
+            off in its apps.
+          </Trans>
+        }
+        checked={codeCommands}
+        onChange={setCodeCommands}
       />
       <DictationStyleSetting />
     </div>

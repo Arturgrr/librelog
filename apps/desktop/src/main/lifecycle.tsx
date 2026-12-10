@@ -8,6 +8,7 @@ import { useSessionTab } from "~/chat/components/use-session-tab";
 import { buildChatTools } from "~/chat/tools";
 import { searchContacts } from "~/contacts/queries";
 import { useRegisterTools } from "~/contexts/tool";
+import { ActionShortcutsLifecycle } from "~/dictation/action-shortcuts";
 import { AddToDictionaryLifecycle } from "~/dictation/add-to-dictionary";
 import { DictationHistoryRetention } from "~/dictation/history/retention";
 import { DictationLifecycle } from "~/dictation/lifecycle";
@@ -70,6 +71,7 @@ export function ClassicMainServices() {
       <TypedTextLifecycle />
       <MeetingShortcutLifecycle />
       <DictationPresetLifecycle />
+      <ActionShortcutsLifecycle />
       <RecentDictationsTray />
       <AddToDictionaryLifecycle />
       <DictationHistoryRetention />

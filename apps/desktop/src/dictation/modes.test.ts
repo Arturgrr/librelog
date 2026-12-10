@@ -36,6 +36,8 @@ function mode(presetId: string | null): DictationMode {
     style: null,
     voicePrompt: null,
     presetId,
+    promptId: null,
+    codeCommands: null,
   };
 }
 

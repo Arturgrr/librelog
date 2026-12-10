@@ -5,6 +5,7 @@ import type {
   DictationField,
   DictationStyle,
   ExtraContext,
+  FuzzySensitivity,
   RefineOutcome,
   RefineReason,
   RefineRequest,
@@ -89,6 +90,19 @@ export function parseSpokenSymbols(lines: string[]): SpokenSymbol[] {
     const write = line.slice(split + 1).trim();
     return say && write ? [{ say, write }] : [];
   });
+}
+
+/** How close a word must be to a Dictionary term to be written as it. */
+export const FUZZY_SENSITIVITIES = [
+  "off",
+  "low",
+  "medium",
+  "high",
+] as const satisfies readonly FuzzySensitivity[];
+
+/** One of {@link FUZZY_SENSITIVITIES}: anything else stored reads as off. */
+export function fuzzySensitivity(stored: unknown): FuzzySensitivity {
+  return FUZZY_SENSITIVITIES.find((level) => level === stored) ?? "off";
 }
 
 /** The numbers of words offered for skipping AI cleanup; 0 never skips. */
@@ -244,6 +258,10 @@ export type RefineOptions = {
   /** Fewer words than this skip cleanup and Neutral voice; 0 or unset never. */
   skipAiBelowWords?: number;
   moreContext?: MoreContext;
+  /** The chosen cleanup prompt's text, which rewrites in place of cleanup. */
+  prompt?: string | null;
+  /** How close a word must be to a Dictionary term to be written as it. */
+  fuzzy?: FuzzySensitivity;
 };
 
 /**
@@ -337,6 +355,8 @@ export function refineOutcome({
       stopPhrase,
       assistantName: options.assistantName.trim() || null,
       extraContext,
+      fuzzy: options.fuzzy ?? "off",
+      prompt: options.prompt?.trim() || null,
     },
   });
 }
@@ -381,6 +401,7 @@ export function typedTextRequest({
     voicePrompt: null,
     style: { style: options.style, languages: options.spoken.languages },
     stopPhrase: null,
+    fuzzy: options.fuzzy ?? "off",
   };
 }
 

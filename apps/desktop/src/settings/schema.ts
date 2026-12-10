@@ -130,6 +130,20 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "memo_shortcut"],
     default: "" as string,
   },
+  // Pastes the last dictation as it was heard, before cleanup; empty leaves
+  // it unbound.
+  dictation_paste_raw_shortcut: {
+    type: "string",
+    path: ["dictation", "paste_raw_shortcut"],
+    default: "" as string,
+  },
+  // Processes the last dictation's words again with the current settings and
+  // types the result; empty leaves it unbound.
+  dictation_repeat_shortcut: {
+    type: "string",
+    path: ["dictation", "repeat_shortcut"],
+    default: "" as string,
+  },
   // Seconds of quiet after speech that end a hands-free dictation; 0 never.
   dictation_silence_stop_seconds: {
     type: "number",
@@ -335,6 +349,27 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "cleanup_instructions"],
     default: "" as string,
+  },
+  // JSON `[{ id, name, prompt, shortcut }]`: named prompts a dictation can be
+  // rewritten with in place of cleanup; see `parseCleanupPrompts`.
+  dictation_cleanup_prompts: {
+    type: "string",
+    path: ["dictation", "cleanup_prompts"],
+    default: "[]" as string,
+  },
+  // The id of the prompt every dictation uses where no mode sets one; empty
+  // for none, which cleans up as before.
+  dictation_cleanup_prompt: {
+    type: "string",
+    path: ["dictation", "cleanup_prompt"],
+    default: "" as string,
+  },
+  // "slash compact" types "/compact" and "at main dot rs" types "@main.rs" in
+  // code editors and terminals, and in modes that turn it on.
+  dictation_code_commands: {
+    type: "boolean",
+    path: ["dictation", "code_commands"],
+    default: false as boolean,
   },
   // A model just for cleanup; both empty uses the selected AI model.
   dictation_cleanup_provider: {
@@ -1037,6 +1072,13 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["personalization", "dictionary_strength"],
     default: "normal" as string,
+  },
+  // How close a word must be to a Dictionary term to be written as it:
+  // "off", "low", "medium" or "high" (dictation-core's `FuzzySensitivity`).
+  personalization_dictionary_fuzzy: {
+    type: "string",
+    path: ["personalization", "dictionary_fuzzy"],
+    default: "off" as string,
   },
   // Writes misheard spellings as their terms in transcripts saved after a meeting.
   personalization_dictionary_meetings: {

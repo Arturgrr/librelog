@@ -247,7 +247,7 @@ export function recordDictation(entry: {
  */
 export function recentDictations(
   limit: number,
-): Promise<{ id: string; text: string }[]> {
+): Promise<{ id: string; text: string; rawText: string }[]> {
   return enqueueDatabaseWrite(WRITES, async () => {
     const { retention } = await loadSettings();
     if (retention === "off") return [];
@@ -288,10 +288,11 @@ export function dictationsSince(
   });
 }
 
-/** The newest dictation's current text, while history is on. */
+/** The newest dictation's current text and what was heard, while history is on. */
 export async function latestDictation(): Promise<{
   id: string;
   text: string;
+  rawText: string;
 } | null> {
   const [latest] = await recentDictations(1);
   return latest ?? null;
@@ -318,6 +319,7 @@ export function mapRecentDictations(rows: RecentDictationRow[]) {
   return rows.map((row) => ({
     id: row.id,
     text: row.final_text.trim() ? row.final_text : row.raw_text,
+    rawText: row.raw_text,
   }));
 }
 

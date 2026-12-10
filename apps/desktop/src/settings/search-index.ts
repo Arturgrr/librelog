@@ -162,6 +162,16 @@ export const SETTINGS_INDEX = {
     title: msg`Paste last dictation shortcut`,
     keywords: msg`paste again repeat shortcut`,
   },
+  "paste-raw-shortcut": {
+    tab: "dictation",
+    title: msg`Paste last dictation as heard`,
+    keywords: msg`paste raw original unprocessed shortcut`,
+  },
+  "repeat-dictation-shortcut": {
+    tab: "dictation",
+    title: msg`Repeat last dictation`,
+    keywords: msg`repeat again reprocess redo shortcut`,
+  },
   "keep-last-on-clipboard": {
     tab: "dictation",
     title: msg`Keep last dictation on the clipboard`,
@@ -217,6 +227,11 @@ export const SETTINGS_INDEX = {
     title: msg`Symbols after a trigger word`,
     keywords: msg`symbol trigger punctuation code comma colon custom`,
   },
+  "code-commands": {
+    tab: "dictation",
+    title: msg`Slash commands and file mentions`,
+    keywords: msg`slash command mention file code terminal editor agent`,
+  },
   paragraphs: {
     tab: "dictation",
     title: msg`Paragraphs`,
@@ -247,6 +262,11 @@ export const SETTINGS_INDEX = {
     title: msg`Clean up with AI`,
     keywords: msg`cleanup grammar AI rewrite`,
   },
+  "cleanup-prompts": {
+    tab: "dictation",
+    title: msg`Cleanup prompts`,
+    keywords: msg`prompt email summarize summary agent rewrite custom`,
+  },
   "neutral-voice": {
     tab: "dictation",
     title: msg`Neutral voice`,
@@ -276,6 +296,11 @@ export const SETTINGS_INDEX = {
     tab: "dictionary",
     title: msg`Strength`,
     keywords: msg`vocabulary boost weight terms keywords`,
+  },
+  "dictionary-close-matches": {
+    tab: "dictionary",
+    title: msg`Close matches in dictation`,
+    keywords: msg`fuzzy similar sounds like misspelled spelling phonetic`,
   },
   "dictation-retention": {
     tab: "dictation-history",

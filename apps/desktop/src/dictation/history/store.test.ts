@@ -127,6 +127,7 @@ describe("dictation history store", () => {
     await expect(latestDictation()).resolves.toEqual({
       id: "failed",
       text: "failed.",
+      rawText: "um failed",
     });
   });
 
@@ -161,7 +162,7 @@ describe("dictation history store", () => {
     );
 
     expect(rows().map((row) => row.id)).toEqual(["typed", "edit"]);
-    await expect(latestDictation()).resolves.toEqual({
+    await expect(latestDictation()).resolves.toMatchObject({
       id: "typed",
       text: "typed.",
     });
@@ -191,7 +192,11 @@ describe("dictation history store", () => {
     );
 
     await expect(recentDictations(5)).resolves.toEqual(
-      ["d6", "d5", "d4", "d3", "d2"].map((id) => ({ id, text: `${id}.` })),
+      ["d6", "d5", "d4", "d3", "d2"].map((id) => ({
+        id,
+        text: `${id}.`,
+        rawText: `um ${id}`,
+      })),
     );
   });
 
@@ -221,7 +226,7 @@ describe("dictation history store", () => {
       versions_json: "[]",
     });
     expect(mocks.deleteHistoryAudio).toHaveBeenCalledWith(["retried.wav"]);
-    await expect(latestDictation()).resolves.toEqual({
+    await expect(latestDictation()).resolves.toMatchObject({
       id: "retried",
       text: "Recovered words",
     });

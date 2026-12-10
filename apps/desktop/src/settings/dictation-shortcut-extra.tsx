@@ -20,9 +20,11 @@ import {
 
 import { useAnnotateShortcuts } from "~/annotate/system";
 import { useCaptureShortcuts } from "~/capture/system";
+import { useActionShortcutsStatus } from "~/dictation/action-shortcuts";
 import { useDictationPresetShortcut } from "~/dictation/presets";
 import {
   isHandsFree,
+  useActionShortcutKeys,
   useExtraDictationShortcuts,
   useTakenDictationShortcuts,
 } from "~/dictation/shortcut-modes";
@@ -136,6 +138,7 @@ export function DictationCancelShortcut() {
   const annotate = useAnnotateShortcuts();
   const capture = useCaptureShortcuts();
   const preset = useDictationPresetShortcut();
+  const actions = useActionShortcutKeys();
   return (
     <ShortcutSettingRow
       title={<Trans>Cancel shortcut</Trans>}
@@ -163,6 +166,7 @@ export function DictationCancelShortcut() {
           ...(preset ? [preset] : []),
           ...(typedText ? [typedText] : []),
           ...(meeting ? [meeting] : []),
+          ...actions,
         ]);
         return result.status === "error"
           ? localizeExternalMessage(result.error)
@@ -207,6 +211,7 @@ function ExtraDictationShortcut({
   const annotate = useAnnotateShortcuts();
   const capture = useCaptureShortcuts();
   const preset = useDictationPresetShortcut();
+  const actions = useActionShortcutKeys();
   const others = (
     [
       ["dictation_raw_shortcut", extras.raw],
@@ -237,6 +242,8 @@ function ExtraDictationShortcut({
           return t`This shortcut already starts and stops meetings. Choose another one.`;
         if (shortcutIdentity(cancel) === identity)
           return t`This shortcut already cancels dictation. Choose another one.`;
+        if (actions.some((action) => shortcutIdentity(action) === identity))
+          return t`This shortcut is already used by another Librelog shortcut. Choose another one.`;
         const result = await shortcutCommands.validate(
           next,
           pasteLastEnabled ? pasteLast : null,
@@ -250,6 +257,77 @@ function ExtraDictationShortcut({
       }}
       save={(next) => setSettingValue(setting, next)}
       reset={value ? { label: <Trans>Remove</Trans>, value: "" } : null}
+    />
+  );
+}
+
+/**
+ * Every shortcut but `own`, for an action shortcut to keep off: the ones
+ * that dictate, paste, annotate, capture, switch, clean up typed text, start
+ * meetings, cancel, and the other action shortcuts.
+ */
+export function useShortcutsTakenFromActions(own: string) {
+  const dictation = useTakenDictationShortcuts();
+  const pasteLastEnabled = useConfigValue("dictation_paste_last_enabled");
+  const pasteLast = useConfigValue("dictation_paste_last_shortcut");
+  const typedText = useConfigValue("dictation_typed_text_shortcut");
+  const meeting = useConfigValue("meeting_shortcut");
+  const cancel = useConfigValue("dictation_cancel_shortcut") || "Escape";
+  const annotate = useAnnotateShortcuts();
+  const capture = useCaptureShortcuts();
+  const preset = useDictationPresetShortcut();
+  const actions = useActionShortcutKeys();
+  const ownIdentity = own ? shortcutIdentity(own) : null;
+  return [
+    ...dictation,
+    ...(pasteLastEnabled ? [pasteLast] : []),
+    ...annotate,
+    ...capture,
+    ...(preset ? [preset] : []),
+    typedText,
+    meeting,
+    cancel,
+    ...actions.filter((action) => shortcutIdentity(action) !== ownIdentity),
+  ].filter(Boolean);
+}
+
+/**
+ * An optional shortcut that pastes the last dictation as it was heard, or
+ * repeats it with the choices made now.
+ */
+export function DictationActionShortcut({
+  setting,
+  id,
+  title,
+  description,
+  captureLabel,
+}: {
+  setting: "dictation_paste_raw_shortcut" | "dictation_repeat_shortcut";
+  id: SettingId;
+  title: React.ReactNode;
+  description: React.ReactNode;
+  captureLabel: string;
+}) {
+  const value = useConfigValue(setting);
+  const taken = useShortcutsTakenFromActions(value);
+  const status = useActionShortcutsStatus((state) => state.error);
+  return (
+    <ShortcutSettingRow
+      id={id}
+      title={title}
+      description={description}
+      value={value}
+      emptyLabel={<Trans>Add shortcut</Trans>}
+      captureLabel={captureLabel}
+      validate={async (next) => {
+        const result = await shortcutCommands.validateAction(next, taken);
+        return result.status === "error"
+          ? localizeExternalMessage(result.error)
+          : null;
+      }}
+      save={(next) => setSettingValue(setting, next)}
+      reset={value ? { label: <Trans>Remove</Trans>, value: "" } : null}
+      status={value ? status : null}
     />
   );
 }

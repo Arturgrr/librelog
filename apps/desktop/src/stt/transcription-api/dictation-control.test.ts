@@ -15,6 +15,7 @@ function status(overrides: Partial<Status> = {}): Status {
     pending: 0,
     error: null,
     lastTranscript: "",
+    lastHeard: "",
     ready: true,
     retry: 0,
     cancel: null,

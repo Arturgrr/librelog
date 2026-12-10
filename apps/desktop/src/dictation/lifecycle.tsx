@@ -24,7 +24,9 @@ import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { showDictationChanges } from "./changes";
+import { chooseCleanupPrompt, useCleanupPrompts } from "./cleanup-prompts";
 import { copyDictation, keepOnClipboard } from "./clipboard";
+import { codeCommandsOn } from "./code-commands";
 import { DictationController, type DictationFailure } from "./controller";
 import {
   dictationAudioBehaviors,
@@ -60,6 +62,7 @@ import {
 import { switchModelForDictation } from "./preset-switch";
 import { useActiveDictationPreset } from "./presets";
 import {
+  fuzzySensitivity,
   NothingToRewrite,
   refineTranscript,
   useCleanupPreferences,
@@ -293,7 +296,7 @@ type Dictation = {
 
 function TranscriptRetention({ children }: { children: React.ReactNode }) {
   useMountEffect(() => () => {
-    useDictationStatus.setState({ lastTranscript: "" });
+    useDictationStatus.setState({ lastTranscript: "", lastHeard: "" });
   });
   return children;
 }
@@ -368,6 +371,12 @@ function ActiveDictation() {
     "personalization_dictionary_replacements",
   );
   const vocabulary = useDictionaryEntries();
+  const fuzzy = fuzzySensitivity(
+    useConfigValue("personalization_dictionary_fuzzy"),
+  );
+  const codeCommands = useConfigValue("dictation_code_commands");
+  const cleanupPrompts = useCleanupPrompts();
+  const cleanupPrompt = useConfigValue("dictation_cleanup_prompt");
   const learning = useConfigValue("dictation_learning");
   const cleanup = useConfigValue("dictation_cleanup");
   const voiceEdit = useConfigValue("dictation_voice_edit");
@@ -425,6 +434,10 @@ function ActiveDictation() {
     dictionaryStrength,
     replacements,
     vocabulary,
+    fuzzy,
+    codeCommands,
+    cleanupPrompts,
+    cleanupPrompt,
     learning,
     cleanup,
     voiceEdit,
@@ -467,6 +480,10 @@ function ActiveDictation() {
     dictionaryStrength,
     replacements,
     vocabulary,
+    fuzzy,
+    codeCommands,
+    cleanupPrompts,
+    cleanupPrompt,
     learning,
     cleanup,
     voiceEdit,
@@ -764,22 +781,29 @@ function ActiveDictation() {
           exclusions,
           preferences,
         } = current.current;
-        const options: Promise<RefineOptions> = mode.then((mode) => {
-          const chosen = withMode(
-            {
-              cleanup,
-              voiceEdit: voiceEdit && !print && !memo,
-              context,
-              replacements: current.current.replacements || [],
-              vocabulary: current.current.vocabulary,
-              spoken,
-              ...preferences,
-            },
-            mode,
-          );
-          // Its own shortcut cleans this dictation up whatever is set.
-          return kind === "cleanup" ? { ...chosen, cleanup: true } : chosen;
-        });
+        const { fuzzy, codeCommands } = current.current;
+        const options: Promise<RefineOptions> = Promise.all([mode, app]).then(
+          ([mode, app]) => {
+            const chosen = withMode(
+              {
+                cleanup,
+                voiceEdit: voiceEdit && !print && !memo,
+                context,
+                replacements: current.current.replacements || [],
+                vocabulary: current.current.vocabulary,
+                fuzzy,
+                spoken: {
+                  ...spoken,
+                  code: codeCommandsOn({ enabled: codeCommands, mode, app }),
+                },
+                ...preferences,
+              },
+              mode,
+            );
+            // Its own shortcut cleans this dictation up whatever is set.
+            return kind === "cleanup" ? { ...chosen, cleanup: true } : chosen;
+          },
+        );
         const operationId = crypto.randomUUID();
         const { moreContext } = preferences;
         // What the field held before dictating, read natively only for the
@@ -1075,6 +1099,7 @@ function ActiveDictation() {
         }
         return {
           app,
+          mode,
           field,
           read,
           extra,
@@ -1195,12 +1220,23 @@ function ActiveDictation() {
       },
       refine: async (heard, context, signal) => {
         const text = await withoutEndingPhrases(heard, context);
+        if (!disposed && !context.print)
+          useDictationStatus.setState({ lastHeard: text });
+        // Read as the text arrives, so a prompt switched to while recording
+        // rewrites this dictation. A voice memo is saved as said.
+        const prompt = context.memo
+          ? null
+          : chooseCleanupPrompt({
+              prompts: current.current.cleanupPrompts,
+              active: current.current.cleanupPrompt,
+              mode: await context.mode,
+            });
         try {
           const refined = await refineTranscript({
             operationId: context.operationId,
             text,
             terms: await keywords(),
-            options: await context.options,
+            options: { ...(await context.options), prompt: prompt?.prompt },
             field: await context.read,
             models: {
               cleanup: current.current.cleanupModel,
