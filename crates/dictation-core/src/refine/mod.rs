@@ -12,6 +12,7 @@ mod prompt;
 use serde::{Deserialize, Serialize};
 
 use crate::context::{ContextSnapshot, MAX_BEFORE_LENGTH};
+use crate::fuzzy::{FuzzySensitivity, fuzzy_dictionary};
 use crate::paragraphs::{paragraphs, word_count};
 use crate::replace::Replacement;
 use crate::spoken::{SpokenRules, apply_spoken_rules};
@@ -33,6 +34,8 @@ pub const MAX_CLEANUP_DEADLINE_MS: u32 = 30_000;
 pub const MAX_TEXT_LENGTH: usize = 20_000;
 pub const MAX_SELECTION_LENGTH: usize = 20_000;
 pub const MAX_INSTRUCTIONS_LENGTH: usize = 4_100;
+/// The longest cleanup prompt the person can name and choose.
+pub const MAX_PROMPT_LENGTH: usize = 4_100;
 
 /// The person's explicit choices, read at the start of the operation. Both default off.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, specta::Type)]
@@ -46,8 +49,8 @@ pub struct TextPolicy {
     /// only when the model runs on this computer.
     #[serde(default)]
     pub neutral: bool,
-    /// A dictation of fewer words than this is typed without cleanup or a neutral rewrite, at
-    /// once; 0 sends every dictation to the model.
+    /// A dictation of fewer words than this is typed without cleanup, a neutral rewrite or the
+    /// chosen cleanup prompt, at once; 0 sends every dictation to the model.
     #[serde(default)]
     pub skip_ai_below_words: u32,
 }
@@ -114,6 +117,14 @@ pub struct RefineRequest {
     /// The clipboard, selection and recent dictations, for cleanup and rewrites only.
     #[serde(default)]
     pub extra_context: Option<ExtraContext>,
+    /// How close a word must be to a Dictionary term to be written as it.
+    #[serde(default)]
+    pub fuzzy: FuzzySensitivity,
+    /// The cleanup prompt the person chose: a dictation that edits nothing is rewritten as it
+    /// says, in place of cleanup or Neutral voice, whether or not cleanup is on. A spoken
+    /// rewrite still wins. `None` while they chose none.
+    #[serde(default)]
+    pub prompt: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -183,6 +194,8 @@ pub enum RefineKind {
     Edit,
     Rewrite,
     Neutral,
+    /// Rewritten by the cleanup prompt the person chose.
+    Prompt,
 }
 
 /// What the reply is checked against; passed back unchanged with the reply.
@@ -198,6 +211,8 @@ pub struct PendingRefinement {
     pub style: Option<StyleRules>,
     #[serde(default)]
     pub vocabulary: Vec<VocabularyEntry>,
+    #[serde(default)]
+    pub fuzzy: FuzzySensitivity,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -227,14 +242,17 @@ pub enum ModelReply {
 }
 
 /// What a dictation that edits nothing types: `text` with the person's replacements and
-/// Dictionary spellings, in their style, and in paragraphs when they asked for them.
+/// Dictionary spellings, words close to a term written as it when they asked for that, in their
+/// style, and in paragraphs when they asked for them.
 fn finish(
     text: &str,
     replacements: &[Replacement],
     vocabulary: &[VocabularyEntry],
+    fuzzy: FuzzySensitivity,
     style: Option<&StyleRules>,
 ) -> String {
-    let written = written(text, replacements, vocabulary, style);
+    let near = fuzzy_dictionary(text, vocabulary, fuzzy);
+    let written = written(&near, replacements, vocabulary, style);
     match style {
         Some(rules) if rules.paragraphs && rules.style != DictationStyle::Notes => {
             paragraphs(&written)
@@ -318,7 +336,13 @@ fn plan(request: RefineRequest) -> RefinePlan {
     }
     let style = request.style.as_ref().filter(|_| selection.is_none());
     let fallback = |reason| RefineOutcome::Raw {
-        text: finish(raw, &request.replacements, &request.vocabulary, style),
+        text: finish(
+            raw,
+            &request.replacements,
+            &request.vocabulary,
+            request.fuzzy,
+            style,
+        ),
         reason,
     };
     let edit_failed = |reason| RefineOutcome::EditFailed { reason };
@@ -339,6 +363,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
             instruction.text().unwrap_or(raw),
             &request.replacements,
             &request.vocabulary,
+            request.fuzzy,
             style,
         ),
         reason,
@@ -405,6 +430,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
                 replacements: Vec::new(),
                 style: None,
                 vocabulary: Vec::new(),
+                fuzzy: FuzzySensitivity::Off,
             },
         };
     }
@@ -445,12 +471,52 @@ fn plan(request: RefineRequest) -> RefinePlan {
                 replacements: request.replacements,
                 style: style.cloned(),
                 vocabulary: request.vocabulary,
+                fuzzy: request.fuzzy,
             },
         };
     }
 
-    if (policy.neutral || policy.cleanup) && word_count(raw) < policy.skip_ai_below_words as usize {
+    let named = bounded(request.prompt.as_deref(), MAX_PROMPT_LENGTH);
+    if (policy.neutral || policy.cleanup || named.is_some())
+        && word_count(raw) < policy.skip_ai_below_words as usize
+    {
         return done(fallback(RefineReason::TooShort));
+    }
+
+    if let Some(chosen) = &named {
+        if !request.model_ready {
+            return done(fallback(RefineReason::NoModel));
+        }
+        if char_len(raw) > MAX_TEXT_LENGTH {
+            return done(fallback(RefineReason::TooLong));
+        }
+        let prompt = prompt::named(
+            raw,
+            chosen,
+            &terms,
+            &request.vocabulary,
+            screen,
+            extra,
+            instructions.as_deref(),
+        );
+        return RefinePlan::Ask {
+            call: ModelCall {
+                system: prompt.system,
+                prompt: prompt.prompt,
+                deadline_ms,
+            },
+            pending: PendingRefinement {
+                kind: RefineKind::Prompt,
+                raw: raw.to_owned(),
+                selection: None,
+                before: None,
+                instructed: true,
+                replacements: request.replacements,
+                style: style.cloned(),
+                vocabulary: request.vocabulary,
+                fuzzy: request.fuzzy,
+            },
+        };
     }
 
     if policy.neutral {
@@ -481,6 +547,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
                 replacements: request.replacements,
                 style: style.cloned(),
                 vocabulary: request.vocabulary,
+                fuzzy: request.fuzzy,
             },
         };
     }
@@ -525,6 +592,7 @@ fn plan(request: RefineRequest) -> RefinePlan {
             replacements: request.replacements,
             style: style.cloned(),
             vocabulary: request.vocabulary,
+            fuzzy: request.fuzzy,
         },
     }
 }
@@ -535,6 +603,7 @@ fn resolve(pending: PendingRefinement, reply: ModelReply) -> RefineOutcome {
             text,
             &pending.replacements,
             &pending.vocabulary,
+            pending.fuzzy,
             pending.style.as_ref(),
         )
     };
@@ -573,6 +642,23 @@ fn resolve(pending: PendingRefinement, reply: ModelReply) -> RefineOutcome {
                 ) {
                     Ok(cleaned) => RefineOutcome::Cleaned {
                         text: finish(&cleaned),
+                    },
+                    Err(reason) => raw(reason),
+                },
+            }
+        }
+        RefineKind::Prompt => {
+            let raw = |reason| RefineOutcome::Raw {
+                text: finish(&pending.raw),
+                reason,
+            };
+            match reply {
+                ModelReply::Cancelled => RefineOutcome::Cancelled,
+                ModelReply::TimedOut => raw(RefineReason::TimedOut),
+                ModelReply::Failed => raw(RefineReason::Failed),
+                ModelReply::Text { text } => match accept::accept_rewrite(&text) {
+                    Ok(text) => RefineOutcome::Rewritten {
+                        text: finish(&text),
                     },
                     Err(reason) => raw(reason),
                 },

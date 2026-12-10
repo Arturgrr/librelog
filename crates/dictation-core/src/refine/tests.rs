@@ -30,6 +30,8 @@ fn request(text: &str) -> RefineRequest {
         stop_phrase: None,
         assistant_name: None,
         extra_context: None,
+        fuzzy: FuzzySensitivity::Off,
+        prompt: None,
     }
 }
 
@@ -945,4 +947,47 @@ fn a_long_dictation_is_typed_in_paragraphs_when_asked() {
     };
     assert_eq!(typed.matches("\n\n").count(), 1);
     assert_eq!(done(styled(false)), raw(&text, RefineReason::CleanupOff));
+}
+
+#[test]
+fn a_chosen_cleanup_prompt_rewrites_even_with_cleanup_off_and_falls_back_to_the_words_said() {
+    let chosen = |text: &str| RefineRequest {
+        policy: Some(TextPolicy {
+            cleanup: false,
+            voice_edit: false,
+            neutral: false,
+            skip_ai_below_words: 3,
+        }),
+        prompt: Some("Write it as an email.".into()),
+        vocabulary: vec![VocabularyEntry {
+            term: "Kubernetes".into(),
+            sounds_like: vec![],
+        }],
+        fuzzy: FuzzySensitivity::Low,
+        ..request(text)
+    };
+    let (call, pending) = ask(chosen("ask ana about kubernetis"));
+    assert!(
+        call.prompt
+            .contains("<instruction>\nWrite it as an email.\n</instruction>")
+    );
+    assert_eq!(
+        resolve_refinement(
+            pending.clone(),
+            ModelReply::Text {
+                text: "Hi Ana, any news on kubernetis?".into()
+            }
+        ),
+        RefineOutcome::Rewritten {
+            text: "Hi Ana, any news on Kubernetes?".into()
+        }
+    );
+    assert_eq!(
+        resolve_refinement(pending, ModelReply::TimedOut),
+        raw("ask ana about Kubernetes", RefineReason::TimedOut)
+    );
+    assert_eq!(
+        done(chosen("sounds good")),
+        raw("sounds good", RefineReason::TooShort)
+    );
 }
