@@ -12828,6 +12828,7 @@ dependencies = [
  "agent-access",
  "anyhow",
  "db-app",
+ "db-change",
  "db-core",
  "db-execute",
  "db-migrate",

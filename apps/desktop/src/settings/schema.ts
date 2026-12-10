@@ -1297,6 +1297,29 @@ export const SETTING_DEFINITIONS = {
     path: ["automations", "markdown_export_files"],
     default: "" as string,
   },
+  // A folder with one Markdown file per meeting that the local-api plugin
+  // rewrites after every edit. Off until a folder is chosen and it is enabled.
+  automation_markdown_mirror_enabled: {
+    type: "boolean",
+    path: ["automations", "markdown_mirror_enabled"],
+    default: false as boolean,
+  },
+  automation_markdown_mirror_directory: {
+    type: "string",
+    path: ["automations", "markdown_mirror_directory"],
+    default: "" as string,
+  },
+  // JSON MarkdownExportOptions; empty uses the export defaults.
+  automation_markdown_mirror_options: {
+    type: "string",
+    path: ["automations", "markdown_mirror_options"],
+    default: "" as string,
+  },
+  automation_markdown_mirror_last_run: {
+    type: "string",
+    path: ["automations", "markdown_mirror_last_run"],
+    default: "" as string,
+  },
   // Commands run on this computer before or after a meeting or a dictation;
   // the hooks plugin reads them natively. Off by default.
   external_hooks_enabled: {

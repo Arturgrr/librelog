@@ -139,6 +139,13 @@ impl PluginDbRuntime {
         self.db.change_notifier().notify_external_change(tables);
     }
 
+    /// Every table write, for native work that follows the data.
+    pub fn subscribe_changes(
+        &self,
+    ) -> tokio::sync::broadcast::Receiver<anlg_db_change::TableChange> {
+        self.db.change_notifier().subscribe()
+    }
+
     #[cfg(test)]
     pub(crate) fn pause_next_transaction_after_begin(&self) {
         self.pause_transaction_after_begin

@@ -24,7 +24,11 @@ import {
 import { toast } from "@anlg/ui/components/ui/toast";
 import { cn } from "@anlg/utils";
 
-import { AutomationLastRunLine, MarkdownExportConfig } from "./starter-config";
+import {
+  AutomationLastRunLine,
+  MarkdownExportConfig,
+  MarkdownMirrorFormat,
+} from "./starter-config";
 import { useSaveWorkflow, WorkflowBuilder } from "./workflow-builder";
 
 import {
@@ -572,7 +576,8 @@ function StarterAutomationDetails({ starterId }: { starterId: StarterId }) {
         </div>
 
         <div className="border-border border-t px-5 py-4">
-          <MarkdownExportConfig />
+          <MarkdownExportConfig settingKey={starterKeys.targetKey} />
+          {starterId === "markdown-mirror" && <MarkdownMirrorFormat />}
           <AutomationLastRunLine settingKey={starterKeys.lastRunKey} />
         </div>
 
