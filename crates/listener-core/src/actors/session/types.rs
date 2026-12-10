@@ -101,7 +101,7 @@ pub fn resolve_transcription_mode(
     }
 
     if adapter_kind == AdapterKind::ElevenLabs
-        && model == Provider::ElevenLabs.default_batch_model()
+        && owhisper_client::ElevenLabsAdapter::is_batch_model(model)
     {
         return TranscriptionMode::Batch;
     }
@@ -259,6 +259,22 @@ mod tests {
                 vec![],
                 TranscriptionMode::Live,
                 "elevenlabs scribe_v2_realtime stays live",
+            ),
+            (
+                "https://api.elevenlabs.io/v1",
+                "scribe_v3",
+                TranscriptionMode::Live,
+                vec![],
+                TranscriptionMode::Batch,
+                "elevenlabs scribe_v3 forced to batch",
+            ),
+            (
+                "https://api.elevenlabs.io/v1",
+                "scribe_v3_live",
+                TranscriptionMode::Live,
+                vec![],
+                TranscriptionMode::Live,
+                "elevenlabs scribe_v3_live stays live",
             ),
             (
                 "https://generativelanguage.googleapis.com/v1beta",

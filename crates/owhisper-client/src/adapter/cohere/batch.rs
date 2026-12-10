@@ -77,6 +77,10 @@ fn language_code(params: &ListenParams) -> Result<&str, Error> {
         ));
     }
 
+    if params.languages.len() > 1 {
+        return Ok("auto");
+    }
+
     Ok(params
         .languages
         .first()
@@ -151,10 +155,20 @@ mod tests {
     }
 
     #[test]
-    fn rejects_multiple_or_unsupported_languages() {
+    fn several_languages_use_detection_on_transcribe_2_only() {
+        let languages = vec![ISO639::En.into(), ISO639::Ko.into()];
+        assert_eq!(
+            language_code(&ListenParams {
+                languages: languages.clone(),
+                ..Default::default()
+            })
+            .unwrap(),
+            "auto"
+        );
         assert!(
             language_code(&ListenParams {
-                languages: vec![ISO639::En.into(), ISO639::Ko.into()],
+                model: Some("cohere-transcribe-03-2026".to_string()),
+                languages,
                 ..Default::default()
             })
             .is_err()

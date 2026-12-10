@@ -39,7 +39,10 @@ impl RealtimeSttAdapter for AssemblyAIAdapter {
             let sample_rate = params.sample_rate.to_string();
             query_pairs.append_pair("sample_rate", &sample_rate);
             query_pairs.append_pair("encoding", "pcm_s16le");
-            query_pairs.append_pair("speech_model", LIVE_SPEECH_MODEL);
+            query_pairs.append_pair(
+                "speech_model",
+                Self::resolve_live_speech_model(params.model.as_deref()),
+            );
             if params.languages.len() > 1 {
                 query_pairs.append_pair("language_detection", "true");
             }
@@ -194,11 +197,6 @@ struct AssemblyAIWord {
     word_is_final: bool,
 }
 
-// The streaming API only accepts universal-3-5-pro and the cheaper
-// universal-streaming-* tiers; retired u3-rt-pro / universal-3-pro selections
-// and the removed whisper-rt fallback all land here.
-const LIVE_SPEECH_MODEL: &str = "universal-3-5-pro";
-
 impl AssemblyAIAdapter {
     fn streaming_max_speakers(params: &ListenParams) -> Option<u32> {
         params.max_speakers.or(params.num_speakers).or_else(|| {
@@ -327,15 +325,22 @@ mod tests {
                     name: "english_only",
                     model: None,
                     languages: &[ISO639::En],
-                    contains: &["speech_model=universal-3-5-pro"],
+                    contains: &["speech_model=assemblyai-stt-3-7-realtime"],
                     not_contains: &["format_turns", "language=", "language_detection"],
                 },
                 UrlTestCase {
                     name: "empty_defaults_to_english",
                     model: None,
                     languages: &[],
-                    contains: &["speech_model=universal-3-5-pro"],
+                    contains: &["speech_model=assemblyai-stt-3-7-realtime"],
                     not_contains: &["format_turns", "language=", "language_detection"],
+                },
+                UrlTestCase {
+                    name: "batch_stt_3_7_selection_streams_realtime_variant",
+                    model: Some("assemblyai-stt-3-7"),
+                    languages: &[ISO639::En],
+                    contains: &["speech_model=assemblyai-stt-3-7-realtime"],
+                    not_contains: &[],
                 },
                 UrlTestCase {
                     name: "explicit_supported_language_keeps_u35",
@@ -357,10 +362,13 @@ mod tests {
                     ],
                 },
                 UrlTestCase {
-                    name: "supported_multi_language_keeps_u35",
+                    name: "supported_multi_language_detects_language",
                     model: None,
                     languages: &[ISO639::En, ISO639::Es],
-                    contains: &["speech_model=universal-3-5-pro", "language_detection=true"],
+                    contains: &[
+                        "speech_model=assemblyai-stt-3-7-realtime",
+                        "language_detection=true",
+                    ],
                     not_contains: &["format_turns", "language=", "speech_model=whisper-rt"],
                 },
                 UrlTestCase {

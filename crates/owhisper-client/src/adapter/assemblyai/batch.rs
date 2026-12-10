@@ -69,6 +69,7 @@ struct TranscriptRequest {
     speaker_options: Option<SpeakerOptions>,
     #[serde(skip_serializing_if = "Option::is_none")]
     multichannel: Option<bool>,
+    disfluencies: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     keyterms_prompt: Vec<String>,
 }
@@ -137,27 +138,6 @@ struct Utterance {
 }
 
 impl AssemblyAIAdapter {
-    fn resolve_batch_speech_models(params: &ListenParams) -> Vec<String> {
-        match params.model.as_deref() {
-            // universal-3-pro was removed from the API on 2026-09-02; u3-rt-pro
-            // is redirected to universal-3-5-pro and rejected from late September.
-            Some(
-                "u3-rt-pro"
-                | "universal-3-pro"
-                | "universal-3-5-pro"
-                | "universal-3-5-pro-realtime",
-            ) => {
-                vec!["universal-3-5-pro".to_string(), "universal-2".to_string()]
-            }
-            Some(m) if !m.is_empty() && !crate::providers::is_meta_model(m) => {
-                vec![m.to_string()]
-            }
-            _ => {
-                vec!["universal-3-5-pro".to_string(), "universal-2".to_string()]
-            }
-        }
-    }
-
     fn assemblyai_speaker_range_option(
         params: &ListenParams,
         value: Option<u32>,
@@ -229,7 +209,7 @@ impl AssemblyAIAdapter {
             None
         };
 
-        let speech_models = Self::resolve_batch_speech_models(params);
+        let speech_models = Self::resolve_batch_speech_models(params.model.as_deref());
         let speaker_options = match (
             Self::assemblyai_speaker_range_option(
                 params,
@@ -258,6 +238,9 @@ impl AssemblyAIAdapter {
             speakers_expected: params.num_speakers,
             speaker_options,
             multichannel: Some(params.channels > 1),
+            // AssemblyAI-STT-3.7 transcribes "um" and "uh" unless told not to;
+            // keep meeting transcripts as clean as with the earlier models.
+            disfluencies: false,
             keyterms_prompt: params.keywords.clone(),
         };
 
@@ -424,8 +407,17 @@ mod tests {
 
     #[test]
     fn batch_speech_models_resolve_to_current_stack() {
-        let cases: [(Option<&str>, Vec<&str>); 6] = [
-            (None, vec!["universal-3-5-pro", "universal-2"]),
+        let cases: [(Option<&str>, Vec<&str>); 9] = [
+            (None, vec!["assemblyai-stt-3-7", "universal-2"]),
+            (Some("cloud"), vec!["assemblyai-stt-3-7", "universal-2"]),
+            (
+                Some("assemblyai-stt-3-7"),
+                vec!["assemblyai-stt-3-7", "universal-2"],
+            ),
+            (
+                Some("assemblyai-stt-3-7-realtime"),
+                vec!["assemblyai-stt-3-7", "universal-2"],
+            ),
             (Some("u3-rt-pro"), vec!["universal-3-5-pro", "universal-2"]),
             (
                 Some("universal-3-pro"),
@@ -443,13 +435,8 @@ mod tests {
         ];
 
         for (model, expected) in cases {
-            let params = ListenParams {
-                model: model.map(str::to_string),
-                ..Default::default()
-            };
-
             assert_eq!(
-                AssemblyAIAdapter::resolve_batch_speech_models(&params),
+                AssemblyAIAdapter::resolve_batch_speech_models(model),
                 expected.into_iter().map(str::to_string).collect::<Vec<_>>(),
                 "model: {model:?}"
             );

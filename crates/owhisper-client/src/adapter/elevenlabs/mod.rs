@@ -11,7 +11,38 @@ use super::LanguageSupport;
 #[derive(Clone, Default)]
 pub struct ElevenLabsAdapter;
 
+// Each batch model with its realtime counterpart. Scribe v2 stays available, so
+// a saved v2 choice keeps its own generation in either mode.
+const MODEL_PAIRS: &[(&str, &str)] = &[
+    ("scribe_v3", "scribe_v3_live"),
+    ("scribe_v2", "scribe_v2_realtime"),
+];
+
 impl ElevenLabsAdapter {
+    pub fn is_batch_model(model: &str) -> bool {
+        MODEL_PAIRS.iter().any(|(batch, _)| *batch == model)
+    }
+
+    pub(crate) fn resolve_batch_model(model: Option<&str>) -> &str {
+        match model {
+            Some(m) if !m.is_empty() && !crate::providers::is_meta_model(m) => MODEL_PAIRS
+                .iter()
+                .find(|(_, live)| *live == m)
+                .map_or(m, |(batch, _)| batch),
+            _ => Provider::ElevenLabs.default_batch_model(),
+        }
+    }
+
+    pub(crate) fn resolve_live_model(model: Option<&str>) -> &str {
+        match model {
+            Some(m) if !m.is_empty() && !crate::providers::is_meta_model(m) => MODEL_PAIRS
+                .iter()
+                .find(|(batch, _)| *batch == m)
+                .map_or(m, |(_, live)| live),
+            _ => Provider::ElevenLabs.default_live_model(),
+        }
+    }
+
     pub fn language_support_live(languages: &[anlg_language::Language]) -> LanguageSupport {
         LanguageSupport::min(languages.iter().map(language::single_language_support))
     }
