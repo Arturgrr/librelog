@@ -215,6 +215,17 @@ describe("enhanceTransform.transformArgs", () => {
     expect(followUp.previousMeeting).toEqual(meeting);
   });
 
+  it("still summarizes when the previous meeting cannot be loaded", async () => {
+    mocks.loadPreviousMeetingContext.mockRejectedValue(new Error("locked"));
+
+    const result = await enhanceTransform.transformArgs(
+      { sessionId: "session-1", enhancedNoteId: "note-1" },
+      settingsValues,
+    );
+
+    expect(result.previousMeeting).toBeNull();
+  });
+
   it("keeps the pre-meeting memo when transcript words are omitted", async () => {
     const result = await enhanceTransform.transformArgs(
       {

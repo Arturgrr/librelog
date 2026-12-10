@@ -69,7 +69,12 @@ async function transformArgs(
     throw new Error(`Session ${sessionId} no longer exists`);
   }
 
-  const previous = await loadPreviousMeetingContext(sessionId);
+  const previous = await loadPreviousMeetingContext(sessionId).catch(
+    (error) => {
+      console.error("[enhance] failed to load the previous meeting", error);
+      return null;
+    },
+  );
   const meetingChatContext = formatMeetingChatContext(
     await loadMeetingChatRecords(sessionId),
   );
