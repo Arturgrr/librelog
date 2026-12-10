@@ -1,4 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -10,6 +17,13 @@ const mocks = vi.hoisted(() => ({
     title: string;
     created_at: string;
   }>,
+  semanticReady: false,
+  searchByMeaning: vi.fn(),
+}));
+
+vi.mock("~/search/semantic", () => ({
+  useSemanticSearchReady: () => mocks.semanticReady,
+  searchByMeaning: mocks.searchByMeaning,
 }));
 
 vi.mock("~/annotate/system", () => ({
@@ -24,27 +38,39 @@ vi.mock("~/session/queries", () => ({
   useSessionSummaries: () => mocks.sessions,
 }));
 
-vi.mock("~/store/zustand/tabs", () => ({
-  useTabs: (
-    selector: (state: {
-      openCurrent: typeof mocks.openCurrent;
-      openNew: typeof mocks.openNew;
-      recentlyOpenedSessionIds: string[];
-    }) => unknown,
-  ) =>
-    selector({
-      openCurrent: mocks.openCurrent,
-      openNew: mocks.openNew,
-      recentlyOpenedSessionIds: [],
-    }),
-}));
+vi.mock("~/store/zustand/tabs", () => {
+  const state = {
+    openCurrent: mocks.openCurrent,
+    openNew: mocks.openNew,
+    recentlyOpenedSessionIds: [],
+    tabs: [],
+    updateSessionTabState: vi.fn(),
+  };
+  return {
+    useTabs: Object.assign(
+      (selector: (value: typeof state) => unknown) => selector(state),
+      { getState: () => state },
+    ),
+  };
+});
 
 import { OpenNoteDialog } from "./open-note-dialog";
+
+import { takePendingTranscriptJump } from "~/session/chapters/jump";
+
+function renderDialog() {
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <OpenNoteDialog open onOpenChange={mocks.onOpenChange} />
+    </QueryClientProvider>,
+  );
+}
 
 describe("OpenNoteDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.sessions = [];
+    mocks.semanticReady = false;
     globalThis.ResizeObserver = class {
       observe() {}
       unobserve() {}
@@ -56,7 +82,7 @@ describe("OpenNoteDialog", () => {
   afterEach(cleanup);
 
   it("closes through the shared dialog escape behavior", () => {
-    render(<OpenNoteDialog open onOpenChange={mocks.onOpenChange} />);
+    renderDialog();
 
     fireEvent.keyDown(document, { key: "Escape" });
 
@@ -72,7 +98,7 @@ describe("OpenNoteDialog", () => {
       },
     ];
 
-    render(<OpenNoteDialog open onOpenChange={mocks.onOpenChange} />);
+    renderDialog();
 
     expect(
       screen.getByRole("dialog", { name: "Search notes and pages..." }),
@@ -94,7 +120,7 @@ describe("OpenNoteDialog", () => {
   });
 
   it("shows top-level pages when the query is empty", () => {
-    render(<OpenNoteDialog open onOpenChange={mocks.onOpenChange} />);
+    renderDialog();
 
     expect(screen.getByText("Go to")).toBeTruthy();
     expect(screen.getByRole("option", { name: "Contacts" })).toBeTruthy();
@@ -103,7 +129,7 @@ describe("OpenNoteDialog", () => {
   });
 
   it("opens a matching page from the global navigator", () => {
-    render(<OpenNoteDialog open onOpenChange={mocks.onOpenChange} />);
+    renderDialog();
 
     fireEvent.change(screen.getByPlaceholderText("Search notes and pages..."), {
       target: { value: "contact" },
@@ -115,7 +141,7 @@ describe("OpenNoteDialog", () => {
   });
 
   it("opens a matching settings sub-page", () => {
-    render(<OpenNoteDialog open onOpenChange={mocks.onOpenChange} />);
+    renderDialog();
 
     fireEvent.change(screen.getByPlaceholderText("Search notes and pages..."), {
       target: { value: "transcription" },
@@ -129,12 +155,46 @@ describe("OpenNoteDialog", () => {
   });
 
   it("shows an empty state when no pages or notes match", () => {
-    render(<OpenNoteDialog open onOpenChange={mocks.onOpenChange} />);
+    renderDialog();
 
     fireEvent.change(screen.getByPlaceholderText("Search notes and pages..."), {
       target: { value: "zzzz" },
     });
 
     expect(screen.getByText("No results found.")).toBeTruthy();
+  });
+
+  it("opens a meeting found by meaning on its transcript and jumps once the transcript mounts", async () => {
+    mocks.semanticReady = true;
+    mocks.searchByMeaning.mockResolvedValue({
+      meetings: [
+        {
+          id: "meeting-1",
+          title: "Pricing review",
+          passages: [
+            { source: "transcript", start_ms: 754_000, excerpt: "the plan" },
+          ],
+        },
+      ],
+    });
+    renderDialog();
+
+    fireEvent.change(screen.getByPlaceholderText("Search notes and pages..."), {
+      target: { value: "cost of the plan" },
+    });
+    fireEvent.click(
+      await waitFor(() => screen.getByRole("option", { name: /Pricing/ }), {
+        timeout: 2_000,
+      }),
+    );
+
+    expect(mocks.openCurrent).toHaveBeenCalledWith({
+      type: "sessions",
+      id: "meeting-1",
+      state: { view: { type: "transcript" }, autoStart: null },
+    });
+    const jump = vi.fn(() => true);
+    takePendingTranscriptJump("meeting-1", jump);
+    expect(jump).toHaveBeenCalledWith(754_000);
   });
 });
