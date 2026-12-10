@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-dictation-muted"
+description = "Enables the set_dictation_muted command without any pre-configured scope."
+commands.allow = ["set_dictation_muted"]
+
+[[permission]]
+identifier = "deny-set-dictation-muted"
+description = "Denies the set_dictation_muted command without any pre-configured scope."
+commands.deny = ["set_dictation_muted"]

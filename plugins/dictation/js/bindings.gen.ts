@@ -115,14 +115,30 @@ async setWarmMicrophone(enabled: boolean, microphoneDevice: string | null, avoid
  * closes it as the dictation ends), so a quick next one starts at once, and
  * records dictations through the system's voice processing (Voice Isolation
  * on macOS) with `voice_isolation`, falling back to the microphone as it is.
+ * `noise_reduction` cuts background noise from dictations as they record.
  */
-async setMicrophoneOptions(keepOpenSeconds: number, voiceIsolation: boolean) : Promise<Result<null, string>> {
+async setMicrophoneOptions(keepOpenSeconds: number, voiceIsolation: boolean, noiseReduction: boolean) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|set_microphone_options", { keepOpenSeconds, voiceIsolation }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|set_microphone_options", { keepOpenSeconds, voiceIsolation, noiseReduction }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Mutes the dictation that records, or unmutes it: muted, what the
+ * microphone hears is left out of the recording, which goes on.
+ */
+async setDictationMuted(muted: boolean) : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|set_dictation_muted", { muted });
+},
+/**
+ * Which of `candidates` (BCP-47 codes, the languages the person speaks) a
+ * dictation's `text` is in, as given; none for text too short to tell or
+ * fewer than two candidates.
+ */
+async detectDictationLanguage(text: string, candidates: string[]) : Promise<string | null> {
+    return await TAURI_INVOKE("plugin:dictation|detect_dictation_language", { text, candidates });
 },
 /**
  * Which microphone dictation records from with these settings, for the

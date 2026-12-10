@@ -14,6 +14,8 @@ Default permissions for the plugin
 - `allow-skip-long-pauses`
 - `allow-set-warm-microphone`
 - `allow-set-microphone-options`
+- `allow-set-dictation-muted`
+- `allow-detect-dictation-language`
 - `allow-dictation-microphone`
 - `allow-start-input-level`
 - `allow-stop-input-level`
@@ -267,6 +269,32 @@ Enables the delete_history_audio command without any pre-configured scope.
 <td>
 
 Denies the delete_history_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-detect-dictation-language`
+
+</td>
+<td>
+
+Enables the detect_dictation_language command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-detect-dictation-language`
+
+</td>
+<td>
+
+Denies the detect_dictation_language command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1021,6 +1049,32 @@ Enables the set_dictation_insertion command without any pre-configured scope.
 <td>
 
 Denies the set_dictation_insertion command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-set-dictation-muted`
+
+</td>
+<td>
+
+Enables the set_dictation_muted command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-set-dictation-muted`
+
+</td>
+<td>
+
+Denies the set_dictation_muted command without any pre-configured scope.
 
 </td>
 </tr>

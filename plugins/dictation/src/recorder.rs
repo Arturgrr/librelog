@@ -103,6 +103,8 @@ struct Policy {
     /// Open this long after each dictation, so the next starts at once.
     keep_open: Option<std::time::Duration>,
     voice_isolation: bool,
+    /// Cuts background noise from dictations (Linux and Windows).
+    noise_reduction: bool,
     /// Counts dictations started and ended, so a close due after one gives
     /// way to the next.
     generation: u64,
@@ -114,6 +116,8 @@ pub struct Recorder {
     warm: Warm,
     level: Mutex<Option<LevelMonitor>>,
     policy: Arc<Mutex<Policy>>,
+    /// The recording drops what the microphone hears while this is set.
+    muted: Arc<AtomicBool>,
 }
 
 impl Recorder {
@@ -124,6 +128,7 @@ impl Recorder {
             warm: Warm::default(),
             level: Mutex::new(None),
             policy: Arc::default(),
+            muted: Arc::default(),
         }
     }
 
@@ -156,8 +161,10 @@ impl Recorder {
         &self,
         keep_open: Option<std::time::Duration>,
         voice_isolation: bool,
+        noise_reduction: bool,
     ) -> Result<(), Error> {
         let mut policy = lock(&self.policy);
+        policy.noise_reduction = noise_reduction;
         if policy.voice_isolation != voice_isolation {
             crate::microphone::forget_voice_processing_failures();
         }
@@ -194,6 +201,12 @@ impl Recorder {
         if let Err(error) = self.warm.set(Some(request)) {
             tracing::warn!(%error, "the dictation microphone could not stay open");
         }
+    }
+
+    /// Mutes or unmutes the dictation that records: muted, what the
+    /// microphone hears is left out of it. Each dictation starts unmuted.
+    pub fn set_muted(&self, muted: bool) {
+        self.muted.store(muted, Ordering::SeqCst);
     }
 
     fn generation(&self) -> u64 {
@@ -354,6 +367,13 @@ impl Recorder {
             cue: start_cue.map(|(start, end)| Window::cue_between(start, end)),
         };
         let quiet = Quiet::new(environment, updates.clone());
+        self.muted.store(false, Ordering::SeqCst);
+        let shaping = Shaping {
+            muted: self.muted.clone(),
+            denoiser: lock(&self.policy)
+                .noise_reduction
+                .then(crate::denoise::Denoiser::new),
+        };
         self.hold_open(&audio, &microphone_device);
         let opened = self
             .open_source(audio.as_ref(), microphone_device, &window)
@@ -410,6 +430,7 @@ impl Recorder {
                 meter,
                 task_finalize,
                 quiet,
+                shaping,
             )
             .await;
             if result.is_err() {
@@ -654,6 +675,28 @@ impl Output {
     }
 }
 
+/// What a recording does to the microphone's audio before keeping it.
+struct Shaping {
+    /// Muted, the audio is dropped: the recording has no gap of silence, it
+    /// goes on from where it was.
+    muted: Arc<AtomicBool>,
+    denoiser: Option<crate::denoise::Denoiser>,
+}
+
+impl Shaping {
+    /// `samples` as kept; none while muted.
+    fn shape(&mut self, samples: Arc<[f32]>) -> Option<Arc<[f32]>> {
+        if self.muted.load(Ordering::SeqCst) {
+            return None;
+        }
+        Some(match &mut self.denoiser {
+            Some(denoiser) => denoiser.process(&samples).into(),
+            None => samples,
+        })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn record_to_file(
     mut stream: Samples,
     mut stop: Stop,
@@ -666,6 +709,7 @@ async fn record_to_file(
     meter: Option<Meter>,
     finalize: Arc<AtomicBool>,
     quiet: Quiet,
+    mut shaping: Shaping,
 ) -> Result<RecordedAudio, Error> {
     let specification = hound::WavSpec {
         channels: 1,
@@ -716,6 +760,9 @@ async fn record_to_file(
                         ended = true;
                         break;
                     };
+                    let Some(samples) = shaping.shape(samples) else {
+                        continue;
+                    };
                     voice.extend(&samples);
                     output.write(&samples)?;
                 }
@@ -765,12 +812,18 @@ async fn record_to_file(
                 let mut done = false;
                 match &mut released {
                     None => {
-                        voice.extend(&samples);
+                        // The raw audio: a quiet room cleaned up reads as a
+                        // muted microphone.
                         if muted.observe(&samples)
                             && let Some(updates) = &stop.updates
                         {
                             let _ = updates.send(RecordingUpdate::MicrophoneSilent);
                         }
+                        let Some(shaped) = shaping.shape(samples) else {
+                            continue;
+                        };
+                        samples = shaped;
+                        voice.extend(&samples);
                         if let (Some(silence), Some(updates)) = (&mut stop.silence, &stop.updates)
                             && silence.feed(samples.len(), &voice)
                         {
@@ -778,6 +831,10 @@ async fn record_to_file(
                         }
                     }
                     Some((at, tail)) => {
+                        let Some(shaped) = shaping.shape(samples) else {
+                            continue;
+                        };
+                        samples = shaped;
                         let extending = tail.extending();
                         let fed = tail.feed(&samples, &mut voice);
                         if !extending && tail.extending() {
@@ -1032,6 +1089,26 @@ mod tests {
 
         recorder.discard(recorded.file_path).unwrap();
         assert!(!path.exists());
+    }
+
+    /// Holding the mute key leaves what the microphone hears out of the
+    /// dictation, and the next dictation starts unmuted.
+    #[tokio::test]
+    async fn a_muted_dictation_keeps_nothing_and_the_next_starts_unmuted() {
+        let audio = Arc::new(TestAudio::default());
+        let recorder = Recorder::new();
+        recorder.start(audio.clone(), None, "test".into()).unwrap();
+        recorder.set_muted(true);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let muted = recorder.stop("test").await.unwrap();
+        assert_eq!(muted.duration_ms, 0);
+        recorder.discard(muted.file_path).unwrap();
+
+        recorder.start(audio, None, "test".into()).unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let heard = recorder.stop("test").await.unwrap();
+        assert!(heard.duration_ms > 0);
+        recorder.discard(heard.file_path).unwrap();
     }
 
     /// A microphone failing mid-dictation used to abort it and lose its
@@ -1474,7 +1551,7 @@ mod tests {
         let audio = Arc::new(TestAudio::default());
         let recorder = Recorder::new();
         recorder
-            .set_microphone_options(Some(Duration::from_millis(200)), true)
+            .set_microphone_options(Some(Duration::from_millis(200)), true, false)
             .unwrap();
         recorder
             .start(audio.clone(), None, "system".into())
@@ -1500,7 +1577,7 @@ mod tests {
         let audio = Arc::new(TestAudio::default());
         let recorder = Recorder::new();
         recorder
-            .set_microphone_options(Some(Duration::from_millis(100)), false)
+            .set_microphone_options(Some(Duration::from_millis(100)), false, false)
             .unwrap();
         recorder
             .start(audio.clone(), None, "system".into())
