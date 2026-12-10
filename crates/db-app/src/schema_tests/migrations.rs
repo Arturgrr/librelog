@@ -133,6 +133,8 @@ async fn migrations_apply_cleanly() {
             "organizations",
             "search_index_dirty",
             "search_index_state",
+            "semantic_chunks",
+            "semantic_index_state",
             "session_attachments",
             "session_disclosure_attempts",
             "session_document_versions",
