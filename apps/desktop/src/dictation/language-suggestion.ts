@@ -70,10 +70,12 @@ export function useLanguageSuggestion() {
   const main = useConfigValue("ai_language");
   const spoken = useConfigValue("spoken_languages");
   const dismissed = useConfigValue("dictation_language_dismissed");
+  const notificationsOff = useConfigValue("notification_disabled");
   return (text: string, reported: string | null) => {
     // A preset chose its language on purpose; detection with nothing chosen
     // has no wrong language to correct.
-    if (!on || preset || (auto && !pinned) || !text.trim()) return;
+    if (!on || notificationsOff || preset || (auto && !pinned) || !text.trim())
+      return;
     const candidates = [
       ...new Set([
         ...(pinned ? [pinned] : []),
