@@ -23,6 +23,9 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::set_automatic_updates_enabled::<tauri::Wry>,
             commands::set_meeting_active::<tauri::Wry>,
             commands::maybe_emit_updated::<tauri::Wry>,
+            commands::note_schema::<tauri::Wry>,
+            commands::previous_version::<tauri::Wry>,
+            commands::roll_back::<tauri::Wry>,
         ])
         .events(tauri_specta::collect_events![
             events::UpdateAvailableEvent,

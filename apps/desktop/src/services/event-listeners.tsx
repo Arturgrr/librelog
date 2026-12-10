@@ -14,6 +14,7 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { liveQueryClient } from "~/db";
 import { createSession } from "~/session/queries";
+import { noteSchemaForRollBack } from "~/settings/general/roll-back";
 import { setSettingValue } from "~/settings/queries";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue, useConfigValues } from "~/shared/config";
@@ -584,6 +585,7 @@ function useUpdaterEvents() {
         }
         unlisten = f;
         await updaterCommands.maybeEmitUpdated();
+        await noteSchemaForRollBack().catch(console.error);
       });
 
     return () => {

@@ -34,6 +34,12 @@ pub enum Error {
     UpdateNotNewer { version: String, current: String },
     #[error("this installation updates through its package, not in place")]
     SelfUpdateUnsupported,
+    #[error("no earlier version of Librelog is known to go back to")]
+    NoPreviousVersion,
+    #[error("a meeting is being recorded; go back once it ends")]
+    MeetingActive,
+    #[error("this build has no release feed to find {0} in")]
+    NoReleaseFeed(String),
 }
 
 impl Serialize for Error {

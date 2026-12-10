@@ -91,6 +91,10 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Updater2<'a, R, M> {
             }
         };
 
+        if should_emit && let Some(previous) = &previous {
+            self.remember_previous(previous, &current_version);
+        }
+
         if should_emit {
             let payload = UpdatedEvent {
                 previous,
@@ -105,6 +109,126 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Updater2<'a, R, M> {
         if let Err(e) = self.set_last_seen_version(current_version) {
             tracing::error!("failed_to_update_version: {}", e);
         }
+    }
+
+    // An update keeps what it replaced, so it can be reinstalled; going back
+    // (or sideways) forgets it, as the newer one is offered as an update.
+    fn remember_previous(&self, previous: &str, current: &str) {
+        let result = (|| -> Result<(), crate::Error> {
+            let store = self.manager.store2().scoped_store(crate::PLUGIN_NAME)?;
+            if is_older(previous, current) {
+                let schema = store
+                    .get::<Option<i64>>(crate::StoreKey::LastSeenSchema)?
+                    .flatten();
+                store.set(crate::StoreKey::PreviousVersion, previous.to_string())?;
+                store.set(crate::StoreKey::PreviousSchema, schema)?;
+            } else {
+                store.set(crate::StoreKey::PreviousVersion, String::new())?;
+                store.set(crate::StoreKey::PreviousSchema, None::<i64>)?;
+            }
+            Ok(())
+        })();
+        if let Err(e) = result {
+            tracing::error!("failed_to_remember_previous_version: {}", e);
+        }
+    }
+
+    /// Records the newest database migration this build knows, for the
+    /// next version to tell whether going back can open the database.
+    pub fn note_schema(&self, schema: i64) -> Result<(), crate::Error> {
+        let store = self.manager.store2().scoped_store(crate::PLUGIN_NAME)?;
+        store.set(crate::StoreKey::LastSeenSchema, schema)?;
+        Ok(())
+    }
+
+    /// The version this one replaced, when this installation can go back to
+    /// it in place.
+    pub fn previous_version(&self) -> Result<Option<PreviousVersion>, crate::Error> {
+        if !self_update_supported() {
+            return Ok(None);
+        }
+        let store = self.manager.store2().scoped_store(crate::PLUGIN_NAME)?;
+        let version: Option<String> = store.get(crate::StoreKey::PreviousVersion)?;
+        let current = self.manager.config().version.clone().unwrap_or_default();
+        let Some(version) = version.filter(|v| is_older(v, &current)) else {
+            return Ok(None);
+        };
+        let schema = store
+            .get::<Option<i64>>(crate::StoreKey::PreviousSchema)?
+            .flatten();
+        Ok(Some(PreviousVersion { version, schema }))
+    }
+
+    /// Downloads the previous version's signed update from its own release,
+    /// checks its signature against the app's key, installs it and
+    /// relaunches.
+    pub async fn roll_back(&self, version: &str) -> Result<(), crate::Error> {
+        let previous = self
+            .previous_version()?
+            .filter(|previous| previous.version == version)
+            .ok_or(crate::Error::NoPreviousVersion)?;
+        if self.meeting_active() {
+            return Err(crate::Error::MeetingActive);
+        }
+        let config: tauri_plugin_updater::Config = serde_json::from_value(
+            self.manager
+                .config()
+                .plugins
+                .0
+                .get("updater")
+                .cloned()
+                .unwrap_or_default(),
+        )?;
+        let feed = config
+            .endpoints
+            .iter()
+            .find_map(|endpoint| release_feed(endpoint.as_str(), &previous.version))
+            .ok_or_else(|| crate::Error::NoReleaseFeed(previous.version.clone()))?;
+        let url = feed
+            .parse()
+            .map_err(|_| crate::Error::NoReleaseFeed(previous.version.clone()))?;
+        let target = previous.version.clone();
+        let update = self
+            .manager
+            .updater_builder()
+            .endpoints(vec![url])?
+            .version_comparator(move |_, remote| remote.version.to_string() == target)
+            .build()?
+            .check()
+            .await?
+            .ok_or(crate::Error::UpdateNotAvailable)?;
+        if update.version != previous.version {
+            return Err(crate::Error::VersionMismatch {
+                expected: previous.version,
+                actual: update.version,
+            });
+        }
+
+        let app_handle = self.manager.app_handle().clone();
+        let version_string = previous.version.clone();
+        let _ = UpdateDownloadingEvent {
+            version: version_string.clone(),
+        }
+        .emit(&app_handle);
+        let bytes = update
+            .download(
+                |chunk_length, content_length| {
+                    let _ = UpdateDownloadProgressEvent {
+                        version: version_string.clone(),
+                        chunk_length: chunk_length as u64,
+                        content_length,
+                    }
+                    .emit(&app_handle);
+                },
+                || {},
+            )
+            .await?;
+        if self.meeting_active() {
+            return Err(crate::Error::MeetingActive);
+        }
+        let _ = self.manager.store2().save();
+        update.install(&bytes)?;
+        self.manager.app_handle().restart();
     }
 
     fn get_cached_update_bytes(&self, version: &str) -> Result<Vec<u8>, crate::Error> {
@@ -322,6 +446,34 @@ impl<R: tauri::Runtime, T: tauri::Manager<R>> Updater2PluginExt<R> for T {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, specta::Type)]
+pub struct PreviousVersion {
+    pub version: String,
+    /// The newest database migration it knew; None when it didn't record it.
+    pub schema: Option<i64>,
+}
+
+fn is_older(version: &str, current: &str) -> bool {
+    match (
+        semver::Version::parse(version),
+        semver::Version::parse(current),
+    ) {
+        (Ok(version), Ok(current)) => version < current,
+        _ => false,
+    }
+}
+
+/// The release feed of `version`: the configured feed of the latest GitHub
+/// release, pointed at that version's own release, whose `latest.json`
+/// lists its signed updates.
+fn release_feed(latest: &str, version: &str) -> Option<String> {
+    semver::Version::parse(version).ok()?;
+    let (repo, file) = latest.split_once("/releases/latest/download/")?;
+    Some(format!(
+        "{repo}/releases/download/desktop_v{version}/{file}"
+    ))
+}
+
 fn get_updates_dir<R: tauri::Runtime, M: tauri::Manager<R>>(manager: &M) -> Option<PathBuf> {
     manager
         .app_handle()
@@ -376,7 +528,32 @@ fn prune_updates_dir(dir: &Path, keep: Option<&str>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{cache_file, prune_updates_dir};
+    use super::{cache_file, is_older, prune_updates_dir, release_feed};
+
+    #[test]
+    fn going_back_reads_the_previous_release_feed_and_only_for_a_semver() {
+        let latest = "https://github.com/Arturgrr/librelog/releases/latest/download/latest.json";
+        assert_eq!(
+            release_feed(latest, "0.16.0-beta.1").as_deref(),
+            Some(
+                "https://github.com/Arturgrr/librelog/releases/download/desktop_v0.16.0-beta.1/latest.json"
+            )
+        );
+        assert_eq!(release_feed(latest, "../x"), None);
+        assert_eq!(
+            release_feed("https://example.com/feed.json", "0.16.0"),
+            None
+        );
+    }
+
+    #[test]
+    fn only_an_older_version_is_one_to_go_back_to() {
+        assert!(is_older("0.16.0", "0.17.0-beta.1"));
+        assert!(is_older("0.17.0-beta.1", "0.17.0"));
+        assert!(!is_older("0.17.0", "0.17.0"));
+        assert!(!is_older("0.18.0", "0.17.0"));
+        assert!(!is_older("latest", "0.17.0"));
+    }
 
     fn write_bins(dir: &std::path::Path, versions: &[&str]) {
         for v in versions {
