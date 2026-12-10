@@ -107,6 +107,26 @@ export const SETTINGS_INDEX = {
     title: msg`Voice isolation`,
     keywords: msg`noise background voice processing mic mode`,
   },
+  "noise-reduction": {
+    tab: "dictation",
+    title: msg`Noise reduction`,
+    keywords: msg`noise background fan hum denoise suppression`,
+  },
+  "language-suggestions": {
+    tab: "dictation",
+    title: msg`Suggest another language`,
+    keywords: msg`language switch detect spoken another`,
+  },
+  "mute-enabled": {
+    tab: "dictation",
+    title: msg`Hold to mute`,
+    keywords: msg`mute microphone hold space pause`,
+  },
+  "mute-shortcut": {
+    tab: "dictation",
+    title: msg`Mute key`,
+    keywords: msg`mute microphone hold space key shortcut`,
+  },
   "avoid-bluetooth-microphone": {
     tab: "dictation",
     title: msg`Avoid Bluetooth headset microphone`,
@@ -451,6 +471,11 @@ export const SETTINGS_INDEX = {
     tab: "capture",
     title: msg`Enable screenshots and recordings`,
     keywords: msg`screenshot screen recording capture`,
+  },
+  "privacy-mode": {
+    tab: "privacy",
+    title: msg`Privacy Mode`,
+    keywords: msg`privacy pause history capture incognito private`,
   },
   "lock-app": {
     tab: "privacy",

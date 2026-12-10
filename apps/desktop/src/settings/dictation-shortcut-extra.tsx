@@ -29,8 +29,9 @@ import {
   useTakenDictationShortcuts,
 } from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
-import { setSettingValue } from "~/settings/queries";
+import { setSettingValue, useSetSettingValue } from "~/settings/queries";
 import type { SettingId } from "~/settings/search-index";
+import { SettingSwitchRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
 
 /** A setting holding one optional shortcut, recorded in place. */
@@ -45,6 +46,7 @@ export function ShortcutSettingRow({
   save,
   reset,
   status = null,
+  disabled = false,
 }: {
   id?: SettingId;
   title: React.ReactNode;
@@ -57,6 +59,7 @@ export function ShortcutSettingRow({
   reset: { label: React.ReactNode; value: string } | null;
   /** Why the saved shortcut could not be registered, if it could not. */
   status?: string | null;
+  disabled?: boolean;
 }) {
   const hintId = useId();
   const recorder = useShortcutRecorder<true>({
@@ -64,7 +67,7 @@ export function ShortcutSettingRow({
     persist: save,
   });
   const clear = useMutation({ mutationFn: (next: string) => save(next) });
-  const busy = recorder.saving || clear.isPending;
+  const busy = disabled || recorder.saving || clear.isPending;
   const error = recorder.error?.message ?? clear.error?.message ?? status;
   return (
     <div data-setting-id={id} className="flex flex-col gap-3">
@@ -177,6 +180,64 @@ export function DictationCancelShortcut() {
       save={(value) => setSettingValue("dictation_cancel_shortcut", value)}
       reset={{ label: <Trans>Use Escape</Trans>, value: "Escape" }}
     />
+  );
+}
+
+/**
+ * Holding the mute key while a dictation records mutes the microphone
+ * without ending it. The key is taken from other apps only while one
+ * records, so it types as usual the rest of the time.
+ */
+export function DictationMuteShortcut() {
+  const { t } = useLingui();
+  const enabled = useConfigValue("dictation_mute_enabled");
+  const setEnabled = useSetSettingValue("dictation_mute_enabled");
+  const value = useConfigValue("dictation_mute_shortcut");
+  const taken = useShortcutsTakenFromActions("");
+  return (
+    <>
+      <SettingSwitchRow
+        id="mute-enabled"
+        title={<Trans>Hold to mute</Trans>}
+        description={
+          platform() === "linux" ? (
+            <Trans>
+              While dictating, hold the mute key to leave out what the
+              microphone hears until you let go. Not available on Wayland.
+            </Trans>
+          ) : (
+            <Trans>
+              While dictating, hold the mute key to leave out what the
+              microphone hears until you let go.
+            </Trans>
+          )
+        }
+        checked={enabled}
+        onChange={setEnabled}
+      />
+      <ShortcutSettingRow
+        id="mute-shortcut"
+        title={<Trans>Mute key</Trans>}
+        description={
+          <Trans>
+            Mutes only while a dictation records and you hold it. The rest of
+            the time it types as usual.
+          </Trans>
+        }
+        value={value || "Space"}
+        emptyLabel={<Trans>Space</Trans>}
+        captureLabel={t`New mute key`}
+        validate={async (next) => {
+          const result = await shortcutCommands.validateMute(next, taken);
+          return result.status === "error"
+            ? localizeExternalMessage(result.error)
+            : null;
+        }}
+        save={(next) => setSettingValue("dictation_mute_shortcut", next)}
+        reset={{ label: <Trans>Use Space</Trans>, value: "Space" }}
+        disabled={!enabled}
+      />
+    </>
   );
 }
 

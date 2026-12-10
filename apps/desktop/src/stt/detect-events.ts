@@ -56,13 +56,16 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
   const notificationRecording = useConfigValue("notification_recording");
 
   const autoRecordApps = useConfigValue("auto_record_meeting_apps");
+  // Privacy Mode neither records a call by itself nor asks to.
+  const privacy = useConfigValue("privacy_mode");
 
   const autoStopMeetingsRef = useRef(autoStopMeetings);
   autoStopMeetingsRef.current = autoStopMeetings;
   const autoRecordAppsRef = useRef(autoRecordApps);
-  autoRecordAppsRef.current = autoRecordApps;
+  autoRecordAppsRef.current = privacy ? [] : autoRecordApps;
   const notificationDetectRef = useRef(notificationDetect);
-  notificationDetectRef.current = notificationDetect && !notificationsDisabled;
+  notificationDetectRef.current =
+    notificationDetect && !notificationsDisabled && !privacy;
   const notificationRecordingRef = useRef(notificationRecording);
   notificationRecordingRef.current =
     notificationRecording && !notificationsDisabled;

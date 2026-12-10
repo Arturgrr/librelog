@@ -154,6 +154,7 @@ export function useCleanupPreferences(): {
   const clipboard = useConfigValue("dictation_context_clipboard");
   const selection = useConfigValue("dictation_context_selection");
   const recent = useConfigValue("dictation_context_recent");
+  const privacy = useConfigValue("privacy_mode");
   return {
     instructions: instructions || "",
     deadlineMs: cleanupDeadlineSeconds(seconds) * 1_000,
@@ -165,9 +166,9 @@ export function useCleanupPreferences(): {
     paragraphs: paragraphs === true,
     skipAiBelowWords: cleanupSkipWords(skipWords),
     moreContext: {
-      clipboard: clipboard === true,
-      selection: selection === true,
-      recent: recent === true,
+      clipboard: clipboard === true && !privacy,
+      selection: selection === true && !privacy,
+      recent: recent === true && !privacy,
     },
   };
 }

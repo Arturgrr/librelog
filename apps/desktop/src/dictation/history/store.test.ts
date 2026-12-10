@@ -250,6 +250,17 @@ describe("dictation history store", () => {
     expect(rows().map((row) => row.id)).toEqual(["note"]);
   });
 
+  it("saves no dictation, or its audio, while Privacy Mode is on", async () => {
+    mocks.settings = { dictation_history_keep_audio: true, privacy_mode: true };
+    await expect(recordDictation(dictation("private"))).resolves.toEqual({
+      audioKept: false,
+    });
+    mocks.settings = {};
+    await recordDictation(dictation("after"));
+
+    expect(rows().map((row) => row.id)).toEqual(["after"]);
+  });
+
   it("moves the audio only while keep-audio is on, and says when the caller must not discard it", async () => {
     mocks.settings = { dictation_history_keep_audio: true };
     await expect(recordDictation(dictation("kept"))).resolves.toEqual({

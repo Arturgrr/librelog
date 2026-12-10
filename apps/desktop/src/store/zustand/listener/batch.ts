@@ -634,12 +634,23 @@ function mergeBatchPreview(
     },
   );
 
-  const [incomingWords, incomingHints] = transformWordEntries(
+  const [transformedWords, incomingHints] = transformWordEntries(
     wordEntries,
     alternative.transcript,
     channelIndex,
     { timingSource },
   );
+  // The language the model heard, where it says: dictation offers to
+  // switch to it.
+  const language =
+    alternative.languages?.[0] ??
+    alternative.words?.find((word) => word.language)?.language;
+  const incomingWords = language
+    ? transformedWords.map((word) => ({
+        ...word,
+        metadata: { ...word.metadata, language },
+      }))
+    : transformedWords;
   if (incomingWords.length === 0) {
     return preview;
   }

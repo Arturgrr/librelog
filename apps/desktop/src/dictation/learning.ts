@@ -111,7 +111,9 @@ function serial(task: () => Promise<void>) {
 async function learningSettings() {
   const stored = await getStoredSettingValues();
   return {
-    learning: resolveConfigValue("dictation_learning", stored),
+    learning:
+      resolveConfigValue("dictation_learning", stored) &&
+      !resolveConfigValue("privacy_mode", stored),
     dictionary: resolveConfigValue("personalization_dictionary_terms", stored),
     weights: resolveConfigValue("dictation_term_weights", stored) || null,
     suggestions: parseSuggestions(

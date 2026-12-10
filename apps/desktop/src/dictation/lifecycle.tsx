@@ -39,6 +39,7 @@ import {
   normalizeHudPosition,
 } from "./hud-position";
 import { InsertionOptions } from "./insertion-options";
+import { reportedLanguage, useLanguageSuggestion } from "./language-suggestion";
 import {
   rankDictationKeywords,
   readDictationField,
@@ -53,6 +54,7 @@ import {
   withMode,
 } from "./modes";
 import { extraContext, readMoreContext } from "./more-context";
+import { DictationMute } from "./mute";
 import {
   finishDictationOutput,
   useOutputRules,
@@ -152,6 +154,7 @@ export function DictationLifecycle() {
       <InsertionOptions />
       <MicrophoneOptions />
       <WarmMicrophone />
+      <DictationMute />
       <ActiveDictation />
     </TranscriptRetention>
   );
@@ -237,11 +240,16 @@ let microphoneOptions: Promise<unknown> = Promise.resolve();
 function setMicrophoneOptions(
   keepOpenSeconds: number,
   voiceIsolation: boolean,
+  noiseReduction: boolean,
 ) {
   microphoneOptions = microphoneOptions
     .then(async () =>
       unwrap(
-        await dictation.setMicrophoneOptions(keepOpenSeconds, voiceIsolation),
+        await dictation.setMicrophoneOptions(
+          keepOpenSeconds,
+          voiceIsolation,
+          noiseReduction,
+        ),
       ),
     )
     .catch((error: unknown) => {
@@ -251,20 +259,24 @@ function setMicrophoneOptions(
 
 /**
  * How long the microphone stays open after a dictation, and whether it
- * records through voice processing (macOS only).
+ * records through voice processing (macOS) or noise reduction (Linux and
+ * Windows).
  */
 function MicrophoneOptions() {
   const keepOpen = useConfigValue("dictation_keep_microphone_open_seconds");
   const voiceIsolation =
     useConfigValue("dictation_voice_isolation") && platform() === "macos";
+  const noiseReduction =
+    useConfigValue("dictation_noise_reduction") && platform() !== "macos";
   // Dictation turned off: nothing keeps the microphone open. Only then, so
   // a change of options reopens the microphone once, not twice.
-  useMountEffect(() => () => setMicrophoneOptions(0, false));
+  useMountEffect(() => () => setMicrophoneOptions(0, false, false));
   return (
     <ApplyMicrophoneOptions
-      key={`${keepOpen}:${voiceIsolation}`}
+      key={`${keepOpen}:${voiceIsolation}:${noiseReduction}`}
       keepOpenSeconds={Math.max(0, Math.round(keepOpen))}
       voiceIsolation={voiceIsolation}
+      noiseReduction={noiseReduction}
     />
   );
 }
@@ -272,12 +284,14 @@ function MicrophoneOptions() {
 function ApplyMicrophoneOptions({
   keepOpenSeconds,
   voiceIsolation,
+  noiseReduction,
 }: {
   keepOpenSeconds: number;
   voiceIsolation: boolean;
+  noiseReduction: boolean;
 }) {
   useMountEffect(() => {
-    setMicrophoneOptions(keepOpenSeconds, voiceIsolation);
+    setMicrophoneOptions(keepOpenSeconds, voiceIsolation, noiseReduction);
   });
   return null;
 }
@@ -378,12 +392,15 @@ function ActiveDictation() {
   const codeCommands = useConfigValue("dictation_code_commands");
   const cleanupPrompts = useCleanupPrompts();
   const cleanupPrompt = useConfigValue("dictation_cleanup_prompt");
-  const learning = useConfigValue("dictation_learning");
+  // Privacy Mode keeps what is on screen and what was said out of learning.
+  const privacy = useConfigValue("privacy_mode");
+  const learning = useConfigValue("dictation_learning") && !privacy;
   const cleanup = useConfigValue("dictation_cleanup");
   const voiceEdit = useConfigValue("dictation_voice_edit");
-  const context = useConfigValue("dictation_context");
+  const context = useConfigValue("dictation_context") && !privacy;
   const exclusions = useConfigValue("dictation_context_exclusions");
-  const screenVocabulary = useConfigValue("dictation_screen_vocabulary");
+  const screenVocabulary =
+    useConfigValue("dictation_screen_vocabulary") && !privacy;
   const modes = useDictationModes();
   const modeRestore = useConfigValue("dictation_mode_restore");
   const model = useLanguageModel();
@@ -391,15 +408,15 @@ function ActiveDictation() {
   const preferences = useCleanupPreferences();
   const weights = useConfigValue("dictation_term_weights");
   const spokenLanguages = useConfigValue("spoken_languages");
-  // A preset's language replaces the spoken languages for dictation only.
+  // A preset's language, then the one dictation was switched to, replaces
+  // the spoken languages for dictation only.
   const preset = useActiveDictationPreset();
+  const pinned = useConfigValue("dictation_language") || null;
+  const chosen = preset?.language ?? pinned;
   const detected = useSpokenLanguageDetected();
-  const languages = preset
-    ? [preset.language]
-    : detected
-      ? []
-      : spokenLanguages;
-  const spoken = useSpokenRules(preset?.language);
+  const languages = chosen ? [chosen] : detected ? [] : spokenLanguages;
+  const spoken = useSpokenRules(chosen ?? undefined);
+  const suggestLanguage = useLanguageSuggestion();
   const outputRules = useOutputRules(spoken.languages);
   const stopPhrase = useStopPhrase(spoken.languages);
   const sendPhrase = useSendPhrase(spoken.languages);
@@ -432,6 +449,8 @@ function ActiveDictation() {
     fasterLiveText,
     languages,
     preset,
+    chosen,
+    suggestLanguage,
     dictionary,
     dictionaryStrength,
     replacements,
@@ -479,6 +498,8 @@ function ActiveDictation() {
     fasterLiveText,
     languages,
     preset,
+    chosen,
+    suggestLanguage,
     dictionary,
     dictionaryStrength,
     replacements,
@@ -1183,6 +1204,7 @@ function ActiveDictation() {
       ) => {
         if (context.speech) await connectedTo(context.speech, signal);
         let text = "";
+        let reported: string | null = null;
         // Shorter to send, and no long silence for the model to fill in.
         const shortened = await dictation
           .skipLongPauses(filePath)
@@ -1198,10 +1220,11 @@ function ActiveDictation() {
             notifyOnCompletion: false,
             numSpeakers: 1,
             keywords: await keywords(await context.screenTerms, true),
-            languages: current.current.preset
-              ? [current.current.preset.language]
+            languages: current.current.chosen
+              ? [current.current.chosen]
               : undefined,
             handlePersist: (words) => {
+              reported = reportedLanguage(words);
               text = words
                 .slice()
                 .sort((a, b) => a.start_ms - b.start_ms)
@@ -1218,6 +1241,7 @@ function ActiveDictation() {
                 .then(unwrap)
                 .catch(console.error);
           });
+        current.current.suggestLanguage(text, reported);
         return {
           text: await dictation.dropDictationGhostText(text, speech),
           provider: used.provider,

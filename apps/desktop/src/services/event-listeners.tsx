@@ -13,6 +13,7 @@ import { getCurrentWebviewWindowLabel } from "@anlg/plugin-windows";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { liveQueryClient } from "~/db";
+import { handleLanguageSuggestionNotification } from "~/dictation/language-suggestion";
 import { createSession } from "~/session/queries";
 import { noteSchemaForRollBack } from "~/settings/general/roll-back";
 import { setSettingValue } from "~/settings/queries";
@@ -611,6 +612,13 @@ function useNotificationEvents() {
 
     void notificationEvents.notificationEvent
       .listen(({ payload }) => {
+        if (
+          (payload.type === "notification_accept" ||
+            payload.type === "notification_dismiss") &&
+          handleLanguageSuggestionNotification(payload.type, payload.key)
+        ) {
+          return;
+        }
         if (
           payload.type === "notification_confirm" ||
           payload.type === "notification_accept" ||

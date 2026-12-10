@@ -113,6 +113,7 @@ vi.mock("./history/store", () => ({
   dictationsSince: async () => [],
 }));
 vi.mock("./memo", () => ({ saveVoiceMemo: mocks.saveVoiceMemo }));
+vi.mock("./mute", () => ({ DictationMute: () => null }));
 vi.mock("./send", () => ({ sendAfterInsert: async () => null }));
 vi.mock("./clipboard", () => ({
   keepOnClipboard: mocks.keepOnClipboard,
@@ -171,7 +172,10 @@ vi.mock("@anlg/plugin-permissions", () => ({
   commands: { checkPermission: mocks.checkPermission },
 }));
 vi.mock("@anlg/plugin-transcription", () => ({
-  commands: { getCaptureState: mocks.getCaptureState },
+  commands: {
+    getCaptureState: mocks.getCaptureState,
+    setMicExcludedForDictation: async () => ({ status: "ok", data: null }),
+  },
 }));
 vi.mock("@anlg/plugin-sfx", () => ({ commands: { playCue: mocks.play } }));
 vi.mock("@anlg/ui/components/ui/toast", () => ({

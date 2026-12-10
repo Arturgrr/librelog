@@ -25,6 +25,7 @@ export function NativeLabelsSync() {
       recordScreen: t`Record Screen`,
       addToDictionary: t`Add to Dictionary…`,
       pauseShortcuts: t`Pause Shortcuts`,
+      privacyMode: t`Privacy Mode`,
       resumeShortcuts: t`Resume Shortcuts`,
       recordingTooltip: t`Recording ${time}`,
       settings: t`Settings`,

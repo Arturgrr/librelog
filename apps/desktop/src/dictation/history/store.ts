@@ -108,6 +108,7 @@ async function loadSettings() {
     ),
     keepAudio: resolveConfigValue("dictation_history_keep_audio", stored),
     excludedApps: resolveConfigValue("dictation_history_excluded_apps", stored),
+    privacy: resolveConfigValue("privacy_mode", stored),
   };
 }
 
@@ -177,8 +178,9 @@ export function recordDictation(entry: {
     const failed =
       entry.cancelled || (!entry.rawText.trim() && !entry.finalText.trim());
     if (failed && !entry.audioPath) return { audioKept: false };
-    const { retention, keepAudio, excludedApps } = await loadSettings();
-    if (retention === "off") return { audioKept: false };
+    const { retention, keepAudio, excludedApps, privacy } =
+      await loadSettings();
+    if (retention === "off" || privacy) return { audioKept: false };
     if (isExcludedApp(entry.targetApp, excludedApps))
       return { audioKept: false };
 

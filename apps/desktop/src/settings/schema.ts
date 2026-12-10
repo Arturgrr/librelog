@@ -74,6 +74,12 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "voice_isolation"],
     default: false as boolean,
   },
+  // Linux and Windows: cuts background noise from dictations as they record.
+  dictation_noise_reduction: {
+    type: "boolean",
+    path: ["dictation", "noise_reduction"],
+    default: false as boolean,
+  },
   // On by default, as meetings always do: a Bluetooth headset's microphone
   // drops what it plays to call quality.
   dictation_avoid_bluetooth_microphone: {
@@ -141,6 +147,37 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "paste_raw_shortcut"],
     default: "" as string,
+  },
+  // Holding this key mutes a dictation without ending it; taken from other
+  // apps only while one records.
+  dictation_mute_enabled: {
+    type: "boolean",
+    path: ["dictation", "mute_enabled"],
+    default: true as boolean,
+  },
+  dictation_mute_shortcut: {
+    type: "string",
+    path: ["dictation", "mute_shortcut"],
+    default: "Space" as string,
+  },
+  // The language dictation was switched to from a suggestion; empty uses the
+  // spoken languages. A dictation preset's language wins over it.
+  dictation_language: {
+    type: "string",
+    path: ["dictation", "language"],
+    default: "" as string,
+  },
+  // Offers to switch when a dictation sounds like another of your languages.
+  dictation_language_suggestions: {
+    type: "boolean",
+    path: ["dictation", "language_suggestions"],
+    default: true as boolean,
+  },
+  // JSON string[] of languages whose suggestion was dismissed.
+  dictation_language_dismissed: {
+    type: "string",
+    path: ["dictation", "language_dismissed"],
+    default: "[]" as string,
   },
   // Processes the last dictation's words again with the current settings and
   // types the result; empty leaves it unbound.
@@ -790,6 +827,13 @@ export const SETTING_DEFINITIONS = {
   autostart: {
     type: "boolean",
     path: ["general", "autostart"],
+    default: false as boolean,
+  },
+  // Until turned off: no dictation history, no automatic meeting recording
+  // or prompts, no Annotate, and dictation reads nothing around it.
+  privacy_mode: {
+    type: "boolean",
+    path: ["general", "privacy_mode"],
     default: false as boolean,
   },
   automatic_updates: {

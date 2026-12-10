@@ -67,11 +67,13 @@ A Bluetooth headset's microphone switches the headset to call audio, so music an
 
 On macOS, turn on **Voice isolation** to record dictation through Apple's voice processing. Then Control Center's **Mic Mode** offers **Voice Isolation** for Librelog, which cuts background noise. It is off by default. macOS may lower other audio while the microphone is open, a Bluetooth headset may switch to call audio, and if voice processing can't start on your microphone, dictation records as usual. Meetings and the level meter always use the microphone as it is.
 
+On Windows and Linux, turn on **Noise reduction** to cut steady background noise, such as a fan, hum or traffic, from your voice before the dictation is transcribed. It runs on your computer with the RNNoise noise suppressor, and only on dictation: meetings and the level meter use the microphone as it is. It is off by default.
+
 If the microphone hears nothing at all in the first three seconds of a dictation, it is probably muted at its switch or turned all the way down: the dictation indicator says **Your microphone seems muted** for a moment, once per dictation, and the dictation goes on. A quiet room still registers, so speaking softly or waiting a moment to start doesn't trigger it.
 
 To dictate with whichever of your microphones is connected, set a [microphone order](/meetings#choose-an-order-of-microphones) in **Settings → Meetings**; it comes before the microphone chosen here.
 
-If your microphone delivers nothing but digital silence, as it can after a call app lets go of it, the next dictation reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. With **Keep microphone ready** or **Keep microphone open after dictating**, the open microphone is reopened that way on its own, less and less often while it stays silent.
+If your microphone delivers nothing but digital silence, as it can after a call app lets go of it, the next dictation reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. On Windows, it reopens the microphone through the other of its two ways in, Windows' shared audio engine directly instead of the usual one or back, and keeps the one that hears. With **Keep microphone ready** or **Keep microphone open after dictating**, the open microphone is reopened that way on its own, less and less often while it stays silent.
 
 ### Dictation indicator
 
@@ -118,6 +120,14 @@ Librelog opens your sound output only while a sound plays and releases it right 
 The cancel shortcut, Escape unless you choose another one under **Cancel shortcut**, cancels the dictation you are recording, whether you hold its shortcut or record hands-free, and one the [CLI](/reference/cli#dictation-and-transcription-commands) started. Librelog takes the key from other apps only while a dictation records, so it reaches them the rest of the time. The cancel shortcut can be Escape, a function key, or a key with modifiers, but not another Librelog shortcut. On Wayland, Control + Alt + period cancels instead. Once a dictation has recorded for 10 seconds, the first press keeps recording and the indicator shows **Press again to discard this dictation**; press it again within 3 seconds to discard the recording. A later press asks again, so one stray key press never throws a long dictation away. Shorter dictations cancel on the first press, and **Cancel dictation** in Settings always cancels at once.
 
 A cancelled dictation is thrown away, unless you turn on **Keep cancelled dictations** in **Settings → Dictation history**. Its recording is then kept there for 24 hours, marked **Cancelled**, so you can still transcribe it if you cancelled by mistake. Cancelled recordings shorter than a second are not kept. It is off by default, and does nothing while the history is off.
+
+### Mute while dictating
+
+Hold Space while a dictation records to mute the microphone without ending the dictation; let go to unmute. The indicator says **Microphone muted** while you hold it. What the microphone hears meanwhile is left out of the recording, not replaced with silence, so the transcript joins what you said before and after. Hold to mute is on by default: turn off **Hold to mute** in **Settings → Dictation**, or choose another key under **Mute key**. Librelog takes the key only while a dictation records, alone and with the modifier keys of your dictation shortcuts, so Space types as usual the rest of the time and never reaches the app while you hold it to mute. It isn't available on Wayland, where the desktop owns shortcuts.
+
+### Speaking another language
+
+When a dictation sounds like another language than the one you dictate in, a notification asks **Speaking another language?**. Choose **Dictate in** and the language to dictate in it from then on; close the notification and Librelog doesn't suggest that language again. Nothing switches by itself. Librelog uses the language the speech model reports where it reports one, and otherwise recognizes the text among your main and spoken languages, so it needs a dictation of a few words. **Settings → Dictation** shows the language you switched to, with **Use my spoken languages** to go back, and **Suggest another language** turns the suggestions off; turning it back on suggests every language again. There are no suggestions while a dictation preset chooses the language, or while the speech model detects the language itself and you haven't switched.
 
 ## Pause shortcuts
 
