@@ -80,6 +80,18 @@ async setTrayRecentDictations(recent: TrayRecentDictations | null) : Promise<Res
 }
 },
 /**
+ * Checks "Privacy Mode" in the tray menu while it is on, and says so on
+ * hover.
+ */
+async setTrayPrivacyMode(on: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:anlg-tray|set_tray_privacy_mode", { on }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Claims a "Start a new meeting" click from the menu bar icon. Returns true
  * once per click, so it starts one recording however many times it is asked.
  */
@@ -110,10 +122,12 @@ async trayIconShownByDesktop() : Promise<Result<boolean, string>> {
 
 export const events = __makeEvents__<{
 addToDictionaryEvent: AddToDictionaryEvent,
-copyRecentDictationEvent: CopyRecentDictationEvent
+copyRecentDictationEvent: CopyRecentDictationEvent,
+privacyModeEvent: PrivacyModeEvent
 }>({
 addToDictionaryEvent: "plugin:anlg-tray:add-to-dictionary-event",
-copyRecentDictationEvent: "plugin:anlg-tray:copy-recent-dictation-event"
+copyRecentDictationEvent: "plugin:anlg-tray:copy-recent-dictation-event",
+privacyModeEvent: "plugin:anlg-tray:privacy-mode-event"
 })
 
 /** user-defined constants **/
@@ -132,6 +146,11 @@ export type AddToDictionaryEvent = Record<string, never>
  */
 export type CopyRecentDictationEvent = { id: string }
 /**
+ * "Privacy Mode" was chosen: the frontend turns it `on` or off, and says so
+ * back with `set_tray_privacy_mode`.
+ */
+export type PrivacyModeEvent = { on: boolean }
+/**
  * The dictation presets the tray menu offers, with labels in the app
  * language. Hidden while there are fewer than two.
  */
@@ -148,7 +167,7 @@ openApp: string; startMeeting: string; pauseMeeting?: string; resumeMeeting?: st
 /**
  * Sent by frontends that know Capture; English otherwise.
  */
-captureArea?: string; recordScreen?: string; addToDictionary?: string; pauseShortcuts?: string; resumeShortcuts?: string; 
+captureArea?: string; recordScreen?: string; addToDictionary?: string; pauseShortcuts?: string; resumeShortcuts?: string; privacyMode?: string; 
 /**
  * Contains `{time}`, the elapsed recording time.
  */

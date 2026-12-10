@@ -11,6 +11,7 @@ mod tray_open;
 mod tray_paste_last;
 mod tray_pause_meeting;
 mod tray_pause_shortcuts;
+pub(crate) mod tray_privacy_mode;
 mod tray_quit;
 mod tray_quit_completely;
 pub(crate) mod tray_recent_dictations;
@@ -34,6 +35,7 @@ pub use tray_open::TrayOpen;
 pub use tray_paste_last::{TrayPasteLast, TrayPastePicker};
 pub use tray_pause_meeting::{TrayPauseMeeting, set_meeting_pause_handler};
 pub use tray_pause_shortcuts::TrayPauseShortcuts;
+pub use tray_privacy_mode::{PrivacyModeEvent, TrayPrivacyMode};
 pub use tray_quit::TrayQuit;
 pub use tray_quit_completely::{TrayQuitCompletely, quit_completely};
 pub use tray_recent_dictations::{
@@ -98,6 +100,7 @@ menu_items! {
     TrayAddToDictionary => TrayAddToDictionary,
     TrayPastePicker => TrayPastePicker,
     TrayPauseShortcuts => TrayPauseShortcuts,
+    TrayPrivacyMode => TrayPrivacyMode,
     TrayCaptureArea => TrayCaptureArea,
     TrayRecordScreen => TrayRecordScreen,
     TraySettings => TraySettings,

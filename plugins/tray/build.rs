@@ -8,6 +8,7 @@ const COMMANDS: &[&str] = &[
     "set_tray_recent_dictations",
     "take_pending_tray_start",
     "tray_icon_shown_by_desktop",
+    "set_tray_privacy_mode",
 ];
 
 fn main() {

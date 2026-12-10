@@ -10,4 +10,5 @@ permissions = [
     "allow-set-tray-recording-title",
     "allow-take-pending-tray-start",
     "allow-tray-icon-shown-by-desktop",
+    "allow-set-tray-privacy-mode",
 ]
