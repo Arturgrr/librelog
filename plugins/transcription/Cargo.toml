@@ -23,6 +23,7 @@ anlg-db-app = { workspace = true }
 anlg-dictation-core = { workspace = true }
 anlg-embedding = { workspace = true }
 anlg-language = { workspace = true }
+anlg-recording-environment = { workspace = true }
 anlg-storage = { workspace = true }
 anlg-transcript = { workspace = true }
 anlg-transcription-core = { workspace = true, features = ["specta", "tauri-event"] }
@@ -43,6 +44,7 @@ chrono = { workspace = true }
 futures-util = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
+sysinfo = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
 
 tauri = { workspace = true, features = ["specta", "test"] }

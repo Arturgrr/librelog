@@ -146,6 +146,16 @@ For a note recorded before this worked, right-click **Transcript** and choose **
 
 **Settings → Transcription → Fallback model** picks a second model for when a transcription fails, for example because a provider is down or a key expired. Librelog then tries the recording again with it once, shows **Trying your fallback model**, and saves what it transcribes. It applies to dictation, meetings transcribed after recording, re-transcription and imports; live captions during a meeting do not switch. A recording with no speech, or a transcription you stopped, is not tried again. You can choose the on-device models you downloaded or the default model of a provider you set up with a key. **None** (the default) turns it off.
 
+## Advanced model settings
+
+In **Settings → Intelligence**, open the provider of the model you use and expand **Advanced** below it to set, for that model:
+
+- **Temperature** (0 to 2) and **Top-p** (0 to 1), for how varied the wording is.
+- **Max tokens**, the longest summary the model may write.
+- **Context window**, how many tokens the model reads at once. Librelog uses it to decide when a meeting is too long to summarize in one pass; see [Long meetings](/customize-summaries#long-meetings).
+
+Leave a field empty, or choose **Reset to defaults**, to keep the provider's own default. These settings apply to summaries only; Chat, titles and dictation cleanup keep the provider's defaults. Some reasoning models ignore temperature and top-p.
+
 ## Other model-backed features
 
 Not every AI-adjacent feature is controlled by AI Settings:
@@ -176,7 +186,9 @@ Recent bring-your-own Intelligence providers include **Venice**, configured with
 Recent bring-your-own Transcription models in Settings include:
 
 - **Google Gemini 3.5 Transcribe** (`gemini-3.5-transcribe-live` during the meeting, `gemini-3.5-transcribe` after recording)
-- **AssemblyAI Universal 3.5 Pro** (`universal-3-5-pro-realtime` during the meeting, `universal-3-5-pro` after recording)
+- **ElevenLabs Scribe v3** (`scribe_v3_live` during the meeting, `scribe_v3` after recording), the default for ElevenLabs. Scribe v2 (`scribe_v2_realtime`, `scribe_v2`) stays available.
+- **AssemblyAI-STT-3.7** (`assemblyai-stt-3-7-realtime` during the meeting, `assemblyai-stt-3-7` after recording), the default for AssemblyAI. After recording, languages it does not cover go to Universal-2. Librelog asks it to leave out filler words such as "um" in recordings it transcribes after you stop. Universal 3.5 Pro (`universal-3-5-pro-realtime`, `universal-3-5-pro`) stays available.
+- **Cohere Transcribe 2** (`cohere-transcribe-2.0`, the default for Cohere) and **Transcribe 2 Nano** (`cohere-transcribe-2.0-nano`) for after-recording transcription. With more than one spoken language set, Librelog lets them detect the language. Cohere Transcribe (03-2026) and the Arabic model stay available and need a single language.
 - **Smallest AI Pulse** (`pulse`) and **Pulse Pro** (`pulse-pro`) for live and after-recording transcription
 - **Meta Muse Voice Transcribe** (`muse-voice-transcribe-1.0`) for live and after-recording transcription with speaker labels
 - **Nari Labs** for live transcription with a Nari API key. Saved beta model IDs that ended in `:free` move to the current models.
@@ -186,11 +198,13 @@ Recent bring-your-own Transcription models in Settings include:
 - **Amazon Bedrock** for after-recording transcription through an OpenAI-compatible gateway exposing `/audio/transcriptions`. Native Bedrock endpoints are not supported.
 - **OpenAI-compatible** for after-recording transcription with a server of your own that speaks OpenAI's `/audio/transcriptions` API, such as speaches, LocalAI or a whisper.cpp server on your computer or network. Enter its **Base URL** (for example `http://192.168.1.10:8000/v1`), an API key under **Advanced** if it needs one, and the model name it serves. Librelog sends the model name as entered, asks for `verbose_json` with word timestamps and your first language, and reads plain text when the server returns no timing. It does not caption live: during a meeting Librelog records, and transcribes when you stop. Custom HTTP headers are not supported.
 
-Librelog transcribes **AssemblyAI Universal-3.5 Pro** (`universal-3-5-pro`) recordings once after you stop. Older Universal-3 Pro selections now use Universal-3.5 Pro. Processing the whole meeting preserves speaker labels across the recording instead of restarting them for each minute.
+Librelog transcribes recordings with the after-recording **ElevenLabs Scribe** and **AssemblyAI** models (`scribe_v3`, `scribe_v2`, `assemblyai-stt-3-7`, `universal-3-5-pro`) once after you stop. Older Universal-3 Pro selections now use Universal-3.5 Pro. Processing the whole meeting preserves speaker labels across the recording instead of restarting them for each minute.
+
+A model you already picked stays selected after an update; choose the newer one in **Settings → Transcription** to switch.
 
 The new live-only providers keep credentials unverified until transcription starts. If live transcription fails, keep the recording and retry with a provider that supports after-recording transcription.
 
-Settings may still show older model IDs for compatibility. Prefer the current Gemini 3.5, Universal 3.5, Soniox 5, Smallest AI Pulse, and GPT Transcribe models when you configure a provider yourself.
+Settings may still show older model IDs for compatibility. Prefer the current Gemini 3.5, AssemblyAI-STT-3.7, Scribe v3, Cohere Transcribe 2, Soniox 5, Smallest AI Pulse, and GPT Transcribe models when you configure a provider yourself.
 
 ## Choose a setup
 

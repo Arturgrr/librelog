@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 
 import {
+  BookOpenText,
   CaretDown,
   ChatCircle,
   ClockCounterClockwise,
@@ -37,9 +38,13 @@ export function ChatToolbarControls({
   onOpenFloating,
   onOpenRightPanel,
   onSelectChat,
+  help = false,
+  onToggleHelp,
   surface = "light",
 }: {
   chatScope: ChatScope;
+  help?: boolean;
+  onToggleHelp?: () => void;
   currentChatGroupId: string | undefined;
   layout?: "floating" | "right-panel";
   onClose?: () => void;
@@ -82,6 +87,14 @@ export function ChatToolbarControls({
         data-chat-toolbar-actions
         className="flex shrink-0 items-center gap-0"
       >
+        {onToggleHelp && (
+          <ChatActionButton
+            icon={help ? <ChatCircle size={16} /> : <BookOpenText size={16} />}
+            label={help ? t`Back to chat` : t`Ask how to use Librelog`}
+            onClick={onToggleHelp}
+            className={actionButtonClassName}
+          />
+        )}
         <ChatActionButton
           icon={<Plus size={16} />}
           label={t`New chat`}

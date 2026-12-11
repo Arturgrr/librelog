@@ -59,6 +59,10 @@ vi.mock("~/ai/hooks", () => ({
   useLanguageModel: () => ({ id: "model-1" }),
 }));
 
+vi.mock("~/chat/help/model", () => ({
+  useHelpModel: () => ({ status: "checking" }),
+}));
+
 vi.mock("~/chat/store/use-chat-actions", () => ({
   useChatActions: () => ({
     handleSendMessage: vi.fn(),

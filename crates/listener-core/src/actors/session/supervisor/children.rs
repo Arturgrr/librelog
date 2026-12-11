@@ -310,13 +310,17 @@ pub(super) async fn sync_source_recorder(state: &SessionState) {
     }
 }
 
-pub(super) async fn shutdown_children(state: &mut SessionState, reason: &str) {
+pub(super) async fn stop_capture_children(state: &mut SessionState, reason: &str) {
     if let Some(cell) = state.source_cell.take() {
         stop_child(&cell, reason, "source").await;
     }
     if let Some(cell) = state.listener_cell.take() {
         stop_child(&cell, reason, "listener").await;
     }
+}
+
+pub(super) async fn shutdown_children(state: &mut SessionState, reason: &str) {
+    stop_capture_children(state, reason).await;
     if let Some(cell) = state.recorder_cell.take()
         && let Err(error) = cell.stop_and_wait(Some(reason.to_string()), None).await
     {

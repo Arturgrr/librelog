@@ -19,6 +19,7 @@ import { loadSessionContentSnapshot } from "~/session/content-queries";
 import { requestAppAttention } from "~/shared/app-attention";
 import { playCompletionSound } from "~/shared/completion-sound";
 import { hasLiveSessionTitleDraft } from "~/store/zustand/live-title";
+import { spellSummary } from "~/stt/meeting-spelling";
 import { extractSessionActionItems } from "~/tasks/run";
 
 type EnhanceSuccessParams = Parameters<
@@ -133,6 +134,23 @@ export const runEnhanceSuccess = async ({
     transformedArgs.transcripts,
     transformedArgs.postMeetingMemo.length > 0,
   );
+  // Spelled once sources are attached, so a term never rewrites a marker.
+  const sourcedDocument = attachSummarySources(
+    md2json(persistableText),
+    sources,
+  );
+  const summaryDocument = transformedArgs.meetingSpelling
+    ? await spellSummary(
+        structuredClone(sourcedDocument),
+        transformedArgs.meetingSpelling,
+      ).catch((error) => {
+        console.error("[enhance] failed to spell the summary", error);
+        return sourcedDocument;
+      })
+    : sourcedDocument;
+  if (signal.aborted) {
+    return;
+  }
   await retryDatabaseLock(() => {
     if (signal.aborted) {
       return Promise.resolve();
@@ -146,9 +164,7 @@ export const runEnhanceSuccess = async ({
         currentContent: args.pendingAutoEnhance?.expectedBody ?? note.content,
         currentContentFormat:
           args.pendingAutoEnhance?.expectedContentFormat ?? note.contentFormat,
-        nextContent: JSON.stringify(
-          attachSummarySources(md2json(persistableText), sources),
-        ),
+        nextContent: JSON.stringify(summaryDocument),
       },
       tagNames,
       ...(shouldPersistGeneratedTitle

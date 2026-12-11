@@ -98,12 +98,14 @@ const live: {
   microphone: string;
   avoidBluetooth: boolean;
   target: ReturnType<typeof annotateTarget>;
+  privacy: boolean;
 } = {
   runBatch: null,
   conn: null,
   microphone: "",
   avoidBluetooth: true,
   target: "screen",
+  privacy: false,
 };
 let shared: Flow | null = null;
 
@@ -132,6 +134,8 @@ function annotateFlow(): Flow {
       requestScreenRecording: async () =>
         unwrap(await annotate.requestScreenRecording()),
       start: async (narrate) => {
+        if (live.privacy)
+          throw new Error(t`Annotate is paused while Privacy Mode is on.`);
         const microphone = await narrationMicrophone(
           async () => unwrap(await transcription.getCurrentMicrophoneDevice()),
           live.microphone || null,
@@ -291,6 +295,7 @@ function ActiveAnnotate() {
   live.microphone = microphone;
   live.avoidBluetooth = avoidBluetooth;
   live.target = target;
+  live.privacy = useConfigValue("privacy_mode");
 
   useMountEffect(() => {
     let disposed = false;

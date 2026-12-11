@@ -29,6 +29,11 @@ import { Textarea } from "@anlg/ui/components/ui/textarea";
 
 import { useLiveQuery } from "~/db";
 import {
+  cleanupPromptName,
+  NO_CLEANUP_PROMPT,
+  useCleanupPrompts,
+} from "~/dictation/cleanup-prompts";
+import {
   type DictationMode,
   MAX_MODE_ENTRIES,
   MAX_MODES,
@@ -121,6 +126,8 @@ export function DictationModeSettings() {
             style: null,
             voicePrompt: null,
             presetId: null,
+            promptId: null,
+            codeCommands: null,
           })
         }
       >
@@ -169,6 +176,7 @@ function ModeEditor({
 }) {
   const { t } = useLingui();
   const presets = parseDictationPresets(useConfigValue("dictation_presets"));
+  const prompts = useCleanupPrompts();
   const styleLabels: Record<DictationStyle, string> = {
     literal: t`Literal`,
     polished: t`Polished`,
@@ -185,6 +193,8 @@ function ModeEditor({
       style: mode.style ?? KEEP,
       voicePrompt: toChoice(mode.voicePrompt),
       presetId: mode.presetId ?? KEEP,
+      promptId: mode.promptId ?? KEEP,
+      codeCommands: toChoice(mode.codeCommands),
     },
     onSubmit: ({ value }) =>
       onSave({
@@ -197,6 +207,8 @@ function ModeEditor({
         style: DICTATION_STYLES.find((style) => style === value.style) ?? null,
         voicePrompt: fromChoice(value.voicePrompt),
         presetId: value.presetId === KEEP ? null : value.presetId,
+        promptId: value.promptId === KEEP ? null : value.promptId,
+        codeCommands: fromChoice(value.codeCommands),
       }),
   });
   const choices = [
@@ -326,6 +338,33 @@ function ModeEditor({
           {(field) => (
             <ChoiceRow
               label={t`Rewrite by voice`}
+              value={field.state.value}
+              options={choices}
+              onChange={field.handleChange}
+            />
+          )}
+        </form.Field>
+        <form.Field name="promptId">
+          {(field) => (
+            <ChoiceRow
+              label={t`Cleanup prompt`}
+              value={field.state.value}
+              options={[
+                choices[0],
+                { value: NO_CLEANUP_PROMPT, label: t`None` },
+                ...prompts.map((prompt) => ({
+                  value: prompt.id,
+                  label: cleanupPromptName(prompt),
+                })),
+              ]}
+              onChange={field.handleChange}
+            />
+          )}
+        </form.Field>
+        <form.Field name="codeCommands">
+          {(field) => (
+            <ChoiceRow
+              label={t`Slash commands and file mentions`}
               value={field.state.value}
               options={choices}
               onChange={field.handleChange}

@@ -340,3 +340,121 @@ async fn live_words_resume_after_stalled_streams_without_restarting_recorder() {
         );
     }
 }
+
+async fn wait_for_word_start(
+    events: &mut mpsc::UnboundedReceiver<SessionDataEvent>,
+    word: &str,
+) -> i64 {
+    timeout(Duration::from_secs(10), async {
+        while let Some(event) = events.recv().await {
+            if let SessionDataEvent::TranscriptDelta { delta, .. } = event
+                && let Some(found) = delta
+                    .new_words
+                    .iter()
+                    .find(|value| value.text.trim() == word)
+            {
+                return found.start_ms;
+            }
+        }
+        panic!("transcript event channel closed before {word}");
+    })
+    .await
+    .expect("finalized transcript should arrive")
+}
+
+async fn wait_for_paused(events: &mut mpsc::UnboundedReceiver<SessionDataEvent>, paused: bool) {
+    timeout(Duration::from_secs(10), async {
+        while let Some(event) = events.recv().await {
+            if let SessionDataEvent::CapturePaused { value, .. } = event
+                && value == paused
+            {
+                return;
+            }
+        }
+        panic!("event channel closed before the pause changed");
+    })
+    .await
+    .expect("the pause should be announced");
+}
+
+#[tokio::test]
+async fn pausing_closes_capture_and_resumes_into_the_same_recording_without_the_gap() {
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = socket.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        for connection in 0..2 {
+            let (stream, _) = socket.accept().await.unwrap();
+            let mut ws = accept_async(stream).await.unwrap();
+            let mut answered = false;
+            while let Some(Ok(message)) = ws.next().await {
+                match message {
+                    Message::Binary(_) if !answered => {
+                        answered = true;
+                        let word = if connection == 0 { "before" } else { "after" };
+                        ws.send(response(word, true)).await.unwrap();
+                    }
+                    Message::Text(text) if text.contains("Finalize") => {
+                        let _ = ws.close(None).await;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        }
+    });
+    let vault = tempfile::tempdir().unwrap();
+    let (events_tx, mut events) = mpsc::unbounded_channel();
+    let mut ctx = test_ctx();
+    ctx.runtime = Arc::new(TranscriptRuntime { events: events_tx });
+    ctx.app_dir = vault.path().to_path_buf();
+    ctx.params.session_id = uuid::Uuid::new_v4().to_string();
+    ctx.params.base_url = format!("http://{address}/stt");
+    ctx.params.model = "cloud".to_string();
+    let session_id = ctx.params.session_id.clone();
+    let (supervisor, supervisor_task) = Actor::spawn(None, SessionActor, ctx).await.unwrap();
+    let listener = wait_for_listener(&session_id, None).await;
+    let recorder = registry::where_is(RecorderActor::name(&session_id)).unwrap();
+    record_audio(&recorder).await;
+    send_audio(&listener).await;
+    let before_ms = wait_for_word_start(&mut events, "before").await;
+    // Words already finalized cover the second of audio sent; recording goes on past it.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+
+    assert!(ractor::call_t!(supervisor, SessionMsg::SetPaused, 10_000, true).unwrap());
+    wait_for_paused(&mut events, true).await;
+    assert!(registry::where_is(SourceActor::name(&session_id)).is_none());
+    assert!(registry::where_is(ListenerActor::name(&session_id)).is_none());
+    assert_eq!(recorder.get_status(), ActorStatus::Running);
+
+    let pause = Duration::from_secs(5);
+    tokio::time::sleep(pause).await;
+    assert!(!ractor::call_t!(supervisor, SessionMsg::SetPaused, 10_000, false).unwrap());
+    wait_for_paused(&mut events, false).await;
+    assert!(registry::where_is(SourceActor::name(&session_id)).is_some());
+    assert_eq!(
+        registry::where_is(RecorderActor::name(&session_id))
+            .unwrap()
+            .get_id(),
+        recorder.get_id(),
+        "a resumed capture keeps writing the same recording"
+    );
+    let resumed = wait_for_listener(&session_id, Some(listener.get_id())).await;
+    record_audio(&recorder).await;
+    send_audio(&resumed).await;
+    let after_ms = wait_for_word_start(&mut events, "after").await;
+    assert!(after_ms >= before_ms);
+    assert!(
+        after_ms - before_ms < pause.as_millis() as i64,
+        "the paused time must not appear in the transcript timeline: {before_ms} -> {after_ms}"
+    );
+
+    supervisor.cast(SessionMsg::Shutdown).unwrap();
+    timeout(Duration::from_secs(10), supervisor_task)
+        .await
+        .unwrap()
+        .unwrap();
+    timeout(Duration::from_secs(5), server)
+        .await
+        .unwrap()
+        .unwrap();
+}

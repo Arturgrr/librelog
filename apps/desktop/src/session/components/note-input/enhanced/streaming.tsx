@@ -51,6 +51,13 @@ export function StreamingView({
   const { conn } = useLLMConnection();
   const isLocalModel = !!conn && isLocalModelProviderId(conn.providerId);
   const isReasoning = currentStep?.type === "reasoning";
+  const currentPart =
+    currentStep?.type === "summarizing-part" ? currentStep.part : 0;
+  const partCount =
+    currentStep?.type === "summarizing-part" ||
+    currentStep?.type === "combining-parts"
+      ? currentStep.total
+      : 0;
   const titleTaskId = createTaskId(sessionId, "title");
   const { streamedText: streamedTitle, isGenerating: isGeneratingTitle } =
     useAITaskTask(titleTaskId, "title");
@@ -68,7 +75,13 @@ export function StreamingView({
         className="text-muted-foreground flex flex-col gap-0.5 pb-2 text-sm"
       >
         <p className="animate-pulse leading-5">
-          {isReasoning ? (
+          {currentPart > 0 ? (
+            <Trans>
+              Summarizing part {currentPart} of {partCount}...
+            </Trans>
+          ) : partCount > 0 ? (
+            <Trans>Combining {partCount} parts...</Trans>
+          ) : isReasoning ? (
             <Trans>Model is thinking...</Trans>
           ) : (
             <Trans>Analyzing structure...</Trans>

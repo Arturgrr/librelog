@@ -13,7 +13,9 @@ import { getCurrentWebviewWindowLabel } from "@anlg/plugin-windows";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { liveQueryClient } from "~/db";
+import { handleLanguageSuggestionNotification } from "~/dictation/language-suggestion";
 import { createSession } from "~/session/queries";
+import { noteSchemaForRollBack } from "~/settings/general/roll-back";
 import { setSettingValue } from "~/settings/queries";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue, useConfigValues } from "~/shared/config";
@@ -584,6 +586,7 @@ function useUpdaterEvents() {
         }
         unlisten = f;
         await updaterCommands.maybeEmitUpdated();
+        await noteSchemaForRollBack().catch(console.error);
       });
 
     return () => {
@@ -609,6 +612,13 @@ function useNotificationEvents() {
 
     void notificationEvents.notificationEvent
       .listen(({ payload }) => {
+        if (
+          (payload.type === "notification_accept" ||
+            payload.type === "notification_dismiss") &&
+          handleLanguageSuggestionNotification(payload.type, payload.key)
+        ) {
+          return;
+        }
         if (
           payload.type === "notification_confirm" ||
           payload.type === "notification_accept" ||

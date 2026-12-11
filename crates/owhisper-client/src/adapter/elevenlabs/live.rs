@@ -188,16 +188,6 @@ enum ElevenLabsMessage {
 }
 
 impl ElevenLabsAdapter {
-    fn resolve_live_model(model: Option<&str>) -> &str {
-        let default = crate::providers::Provider::ElevenLabs.default_live_model();
-        match model {
-            Some(m) if crate::providers::is_meta_model(m) => default,
-            Some("scribe_v2") => default,
-            Some(m) => m,
-            None => default,
-        }
-    }
-
     fn build_response(
         text: &str,
         words: Vec<ElevenLabsWord>,
@@ -258,16 +248,30 @@ mod tests {
             &[
                 UrlTestCase {
                     name: "default_params",
-                    model: Some("scribe_v2"),
+                    model: None,
                     languages: &[ISO639::En],
                     contains: &[
-                        "model_id=",
+                        "model_id=scribe_v3_live",
                         "audio_format=pcm_16000",
                         "include_timestamps=true",
                         "commit_strategy=vad",
                         "language_code=en",
                     ],
                     not_contains: &[],
+                },
+                UrlTestCase {
+                    name: "batch_v3_selection_streams_v3_live",
+                    model: Some("scribe_v3"),
+                    languages: &[],
+                    contains: &["model_id=scribe_v3_live"],
+                    not_contains: &[],
+                },
+                UrlTestCase {
+                    name: "saved_v2_keeps_v2_realtime",
+                    model: Some("scribe_v2"),
+                    languages: &[],
+                    contains: &["model_id=scribe_v2_realtime"],
+                    not_contains: &["scribe_v3"],
                 },
                 UrlTestCase {
                     name: "with_language",

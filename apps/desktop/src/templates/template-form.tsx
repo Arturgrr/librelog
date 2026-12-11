@@ -17,6 +17,7 @@ import { Input } from "@anlg/ui/components/ui/input";
 import { Textarea } from "@anlg/ui/components/ui/textarea";
 import { cn } from "@anlg/utils";
 
+import { useExportTemplateFile } from "./file-actions";
 import {
   type UserTemplate,
   useSaveTemplate,
@@ -156,6 +157,7 @@ export function TemplateForm({
   const saveTemplate = useSaveTemplate();
   const toggleTemplateFavorite = useToggleTemplateFavorite();
   const [actionsOpen, setActionsOpen] = useState(false);
+  const exportTemplate = useExportTemplateFile();
 
   const selectedTemplateId = useConfigValue("selected_template_id");
   const isDefault = selectedTemplateId === id;
@@ -292,6 +294,14 @@ export function TemplateForm({
                   className="cursor-pointer"
                 >
                   <Trans>Duplicate</Trans>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() =>
+                    exportTemplate.mutate({ ...template, ...form.state.values })
+                  }
+                  className="cursor-pointer"
+                >
+                  <Trans>Export…</Trans>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => handleDeleteTemplate(id)}

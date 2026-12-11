@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-previous-version"
+description = "Enables the previous_version command without any pre-configured scope."
+commands.allow = ["previous_version"]
+
+[[permission]]
+identifier = "deny-previous-version"
+description = "Denies the previous_version command without any pre-configured scope."
+commands.deny = ["previous_version"]

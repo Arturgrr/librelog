@@ -185,12 +185,21 @@ folder_path?: string | null; note: Document | null; summaries: Document[]; parti
 /**
  * Topics found while the meeting recorded, in meeting order.
  */
-chapters?: MeetingChapter[]; tags?: string[] }
+chapters?: MeetingChapter[]; 
+/**
+ * Transcript moments the user highlighted, in meeting order.
+ */
+highlights?: MeetingHighlight[]; tags?: string[] }
 /**
  * One topic of a meeting, from `start_ms` (on the meeting's transcript
  * timeline) to the next chapter's start.
  */
 export type MeetingChapter = { title: string; summary: string; start_ms: number }
+/**
+ * A transcript moment the user highlighted, from `start_ms` to `end_ms` on
+ * the meeting's transcript timeline, with their comment.
+ */
+export type MeetingHighlight = { start_ms: number; end_ms: number; text: string; comment: string }
 export type MeetingListItem = { id: string; title: string; kind: string; status: string; created_at: string; updated_at: string; started_at: string; ended_at: string; series_id: string; 
 /**
  * Folder path such as `Projects/Launch`; null when the meeting is not in a folder.

@@ -40,6 +40,7 @@ export function SettingsPrivacy() {
     "hide_windows_from_screen_share",
     settingsQuery.data,
   );
+  const privacyMode = resolveConfigValue("privacy_mode", settingsQuery.data);
   const canHideFromShare = platform() !== "linux";
   const authAvailable = available === true;
   const lockAppDescription = !authAvailable
@@ -53,6 +54,13 @@ export function SettingsPrivacy() {
       <SettingsPageTitle title={i18n._(privacyMessages.title)} />
 
       <section className="flex flex-col gap-4">
+        <SettingSwitchRow
+          id="privacy-mode"
+          title={t`Privacy Mode`}
+          description={t`Until you turn it off, dictations stay out of your history and learning, dictation reads nothing on screen, from the clipboard or from earlier dictations, calls are neither recorded automatically nor announced, and Annotate stays off. Dictation itself keeps working.`}
+          checked={privacyMode}
+          onChange={(next) => setSettingValues({ privacy_mode: next })}
+        />
         <SettingSwitchRow
           id="lock-app"
           title={t`Lock app`}

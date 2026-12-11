@@ -7,6 +7,7 @@ import {
   MagnifyingGlass,
   Plus,
   Sparkle,
+  UploadSimple,
   X,
 } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
@@ -20,6 +21,7 @@ import {
 } from "@anlg/ui/components/ui/dropdown-menu";
 import { cn } from "@anlg/utils";
 
+import { useImportTemplateFile } from "./file-actions";
 import { getTemplateCopyTitle, type UserTemplate } from "./queries";
 import { TemplateIconGlyph } from "./template-icon";
 import { AUTO_TEMPLATE_ID, useTemplateTab } from "./utils";
@@ -51,6 +53,12 @@ export function TemplatesSidebarContent({
     deleteTemplate,
     toggleTemplateFavorite,
   } = useTemplateTab(tab);
+
+  const importInput = useRef<HTMLInputElement>(null);
+  const importTemplate = useImportTemplateFile({
+    existingTitles: userTemplates.map((template) => template.title),
+    onImported: setSelectedMineId,
+  });
 
   const handleDuplicateTemplate = useCallback(
     async (template: UserTemplate) => {
@@ -292,6 +300,29 @@ export function TemplatesSidebarContent({
             </DropdownMenu>
           )}
 
+          <Button
+            size="icon"
+            variant="ghost"
+            className="text-muted-foreground hover:text-foreground relative z-[60]"
+            title={t`Import template…`}
+            aria-label={t`Import template…`}
+            disabled={importTemplate.isPending}
+            onClick={() => importInput.current?.click()}
+          >
+            <UploadSimple size={16} />
+          </Button>
+          <input
+            ref={importInput}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            data-testid="template-file-input"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) importTemplate.mutate(file);
+            }}
+          />
           <Button
             size="icon"
             variant="ghost"

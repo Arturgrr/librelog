@@ -16,10 +16,12 @@ mod error;
 mod listener;
 mod listener2;
 mod live_journal;
+mod media_pause;
 mod session_transcript;
 mod sound_check;
 mod stopped_captures;
 mod storage_usage;
+mod transcript_versions;
 mod voiceprint;
 
 pub use anlg_transcription_core::listener::{
@@ -38,6 +40,7 @@ pub use capture_markers::{CaptureLifecycleMarker, CapturePhase, InheritedCapture
 pub use error::{Error, Result};
 pub use listener::{Listener, ListenerPluginExt};
 pub use listener2::{Listener2, Listener2PluginExt};
+pub use media_pause::MeetingMediaPause;
 pub use stopped_captures::StoppedCaptureRegistry;
 
 use anlg_audio::AudioProvider;
@@ -77,6 +80,39 @@ pub struct SessionStateSnapshot {
     pub mic_isolated: Option<bool>,
     pub started_at_ms: Option<i64>,
     pub degraded: Option<DegradedError>,
+    pub pause: PauseClock,
+}
+
+/// How long a recording has been paused, so its own time leaves the pauses out.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct PauseClock {
+    since_ms: Option<i64>,
+    total_ms: i64,
+}
+
+impl PauseClock {
+    pub fn set(&mut self, paused: bool, now_ms: i64) {
+        match (paused, self.since_ms) {
+            (true, None) => self.since_ms = Some(now_ms),
+            (false, Some(since_ms)) => {
+                self.total_ms += now_ms.saturating_sub(since_ms).max(0);
+                self.since_ms = None;
+            }
+            _ => {}
+        }
+    }
+
+    pub fn paused(&self) -> bool {
+        self.since_ms.is_some()
+    }
+
+    /// The paused time up to `now_ms`, the current pause included.
+    pub fn paused_ms(&self, now_ms: i64) -> i64 {
+        self.total_ms
+            + self
+                .since_ms
+                .map_or(0, |since_ms| now_ms.saturating_sub(since_ms).max(0))
+    }
 }
 
 pub type SessionStateCache = Arc<StdMutex<HashMap<String, SessionStateSnapshot>>>;
@@ -148,6 +184,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             listener::commands::get_current_microphone_device::<tauri::Wry>,
             listener::commands::get_mic_muted::<tauri::Wry>,
             listener::commands::set_mic_muted::<tauri::Wry>,
+            listener::commands::set_capture_paused::<tauri::Wry>,
+            listener::commands::set_mic_excluded_for_dictation::<tauri::Wry>,
             listener::commands::start_capture::<tauri::Wry>,
             listener::commands::retry_audio_capture::<tauri::Wry>,
             listener::commands::flush_live_transcript::<tauri::Wry>,
@@ -181,6 +219,10 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             listener2::commands::refine_batch_transcript,
             listener2::commands::save_batch_transcript::<tauri::Wry>,
             listener2::commands::reconcile_refined_speaker_clusters,
+            listener2::commands::clear_session_transcript::<tauri::Wry>,
+            listener2::commands::restore_transcript_version::<tauri::Wry>,
+            listener2::commands::spell_meeting_words,
+            listener2::commands::spell_meeting_text,
             listener2::commands::start_transcription::<tauri::Wry>,
             listener2::commands::stop_transcription::<tauri::Wry>,
             listener2::commands::list_transcription_sessions::<tauri::Wry>,
@@ -224,6 +266,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             }));
             app.manage(state);
             app.manage(live_journal::LiveJournalRegistry::default());
+            app.manage(MeetingMediaPause::default());
             let stopped_capture_registry = StoppedCaptureRegistry::default();
             app.manage(stopped_capture_registry.clone());
             let capture_gap_registry = CaptureGapRegistry::default();
@@ -266,6 +309,14 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 .map_err(|e| tracing::error!(?e, "failed_to_spawn_root_actor"))
             });
             audio_retention::spawn(app_handle);
+            tauri_plugin_tray::set_meeting_pause_handler(|app| {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = app.listener().toggle_capture_paused().await {
+                        tracing::warn!(%error, "tray_pause_meeting_failed");
+                    }
+                });
+            });
 
             Ok(())
         })

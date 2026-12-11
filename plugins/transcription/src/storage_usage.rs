@@ -13,6 +13,8 @@ pub struct StorageUsage {
     pub database_bytes: u64,
     /// The size of each folder asked for, in the same order.
     pub folder_bytes: Vec<u64>,
+    /// Free space on the disk that holds the notes, when it can be read.
+    pub free_bytes: Option<u64>,
 }
 
 /// Files under `dir`, without following links; a file that disappears while
@@ -34,6 +36,24 @@ fn walk(dir: &Path, visit: &mut impl FnMut(&Path, u64)) {
             visit(&path, metadata.len());
         }
     }
+}
+
+/// Free space on the volume that holds `path`, or the nearest existing
+/// directory above it: the disk whose mount point is the longest prefix.
+fn free_bytes(path: &Path) -> Option<u64> {
+    let existing = path.ancestors().find(|dir| dir.exists())?;
+    let canonical = existing.canonicalize().ok()?;
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    disks
+        .list()
+        .iter()
+        .filter(|disk| {
+            disk.mount_point()
+                .canonicalize()
+                .is_ok_and(|mount| canonical.starts_with(mount))
+        })
+        .max_by_key(|disk| disk.mount_point().components().count())
+        .map(|disk| disk.available_space())
 }
 
 fn folder_bytes(dir: &Path) -> u64 {
@@ -95,6 +115,7 @@ pub async fn storage_usage<R: tauri::Runtime>(
                 .sum()
         };
         StorageUsage {
+            free_bytes: free_bytes(&sessions),
             audio_bytes: audio_bytes(&sessions),
             database_bytes,
             folder_bytes: folders

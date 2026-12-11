@@ -18,6 +18,7 @@ import {
 
 import { useLanguageModel } from "~/ai/hooks";
 import type { ContextRef } from "~/chat/context/entities";
+import { isScopeEmpty, useQuestionScope } from "~/chat/scope/scope";
 import type { ChatMessageSender, ChatScope, AnlgUIMessage } from "~/chat/types";
 import { useLocalUserId } from "~/shared/owner-user";
 import { id } from "~/shared/utils";
@@ -104,10 +105,14 @@ export function useChatActions({
       }
 
       const messageId = id();
+      const questionScope = useQuestionScope.getState().scope;
       const metadata = {
         chatScope,
         createdAt: Date.now(),
         ...(contextRefs && contextRefs.length > 0 ? { contextRefs } : {}),
+        ...(chatScope !== "help" && !isScopeEmpty(questionScope)
+          ? { questionScope }
+          : {}),
       };
       const uiMessage: AnlgUIMessage = {
         id: messageId,

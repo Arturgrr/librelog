@@ -1,5 +1,6 @@
 mod commands;
 mod dispatch;
+mod mirror;
 mod transcription_api;
 mod types;
 
@@ -56,6 +57,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app, _api| {
             specta_builder.mount_events(app);
+            mirror::spawn(app.app_handle().clone());
             let handle = app.app_handle().clone();
             app.manage(transcription_api::TranscriptionApi::new(
                 transcription_api::bridge::Bridge::new(move |event| {

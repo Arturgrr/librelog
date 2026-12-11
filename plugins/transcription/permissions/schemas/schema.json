@@ -391,6 +391,18 @@
           "markdownDescription": "Denies the clear_capture_lifecycle_marker command without any pre-configured scope."
         },
         {
+          "description": "Enables the clear_session_transcript command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-clear-session-transcript",
+          "markdownDescription": "Enables the clear_session_transcript command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the clear_session_transcript command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-clear-session-transcript",
+          "markdownDescription": "Denies the clear_session_transcript command without any pre-configured scope."
+        },
+        {
           "description": "Enables the delete_processed_session_audio command without any pre-configured scope.",
           "type": "string",
           "const": "allow-delete-processed-session-audio",
@@ -811,6 +823,18 @@
           "markdownDescription": "Denies the render_transcript_segments command without any pre-configured scope."
         },
         {
+          "description": "Enables the restore_transcript_version command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-restore-transcript-version",
+          "markdownDescription": "Enables the restore_transcript_version command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the restore_transcript_version command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-restore-transcript-version",
+          "markdownDescription": "Denies the restore_transcript_version command without any pre-configured scope."
+        },
+        {
           "description": "Enables the retry_audio_capture command without any pre-configured scope.",
           "type": "string",
           "const": "allow-retry-audio-capture",
@@ -847,6 +871,30 @@
           "markdownDescription": "Denies the save_capture_lifecycle_marker command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_capture_paused command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-capture-paused",
+          "markdownDescription": "Enables the set_capture_paused command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_capture_paused command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-capture-paused",
+          "markdownDescription": "Denies the set_capture_paused command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_mic_excluded_for_dictation command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-mic-excluded-for-dictation",
+          "markdownDescription": "Enables the set_mic_excluded_for_dictation command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_mic_excluded_for_dictation command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-mic-excluded-for-dictation",
+          "markdownDescription": "Denies the set_mic_excluded_for_dictation command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_mic_muted command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-mic-muted",
@@ -857,6 +905,30 @@
           "type": "string",
           "const": "deny-set-mic-muted",
           "markdownDescription": "Denies the set_mic_muted command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the spell_meeting_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-spell-meeting-text",
+          "markdownDescription": "Enables the spell_meeting_text command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the spell_meeting_text command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-spell-meeting-text",
+          "markdownDescription": "Denies the spell_meeting_text command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the spell_meeting_words command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-spell-meeting-words",
+          "markdownDescription": "Enables the spell_meeting_words command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the spell_meeting_words command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-spell-meeting-words",
+          "markdownDescription": "Denies the spell_meeting_words command without any pre-configured scope."
         },
         {
           "description": "Enables the start_capture command without any pre-configured scope.",
@@ -955,10 +1027,10 @@
           "markdownDescription": "Denies the suggest_providers_for_languages_live command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-microphone-devices`\n- `allow-check-microphone`\n- `allow-check-sound-output`\n- `allow-get-current-microphone-device`\n- `allow-start-capture`\n- `allow-retry-audio-capture`\n- `allow-flush-live-transcript`\n- `allow-release-live-transcript`\n- `allow-list-stopped-captures`\n- `allow-get-stopped-capture`\n- `allow-acknowledge-stopped-capture`\n- `allow-save-capture-lifecycle-marker`\n- `allow-clear-capture-lifecycle-marker`\n- `allow-get-capture-lifecycle-marker`\n- `allow-list-capture-lifecycle-markers`\n- `allow-list-capture-recoveries`\n- `allow-get-capture-audio-gaps`\n- `allow-mark-capture-audio-saved`\n- `allow-clear-capture-audio-saved`\n- `allow-stop-capture`\n- `allow-stop-capture-for-session`\n- `allow-get-mic-muted`\n- `allow-set-mic-muted`\n- `allow-get-capture-state`\n- `allow-get-capture-snapshot`\n- `allow-list-capture-audio-chunks`\n- `allow-get-capture-audio-cleanup-status`\n- `allow-acknowledge-capture-audio-cleanup-status`\n- `allow-acknowledge-capture-audio-chunk`\n- `allow-delete-transcribed-capture-audio`\n- `allow-is-supported-languages-live`\n- `allow-suggest-providers-for-languages-live`\n- `allow-list-documented-language-codes-live`\n- `allow-render-transcript-segments`\n- `allow-render-session-transcript`\n- `allow-start-transcription`\n- `allow-stop-transcription`\n- `allow-list-transcription-sessions`\n- `allow-get-completed-transcription`\n- `allow-acknowledge-completed-transcription`\n- `allow-extract-voiceprint-candidates`\n- `allow-promote-voiceprint-candidates`\n- `allow-list-known-voices`\n- `allow-forget-known-voices`\n- `allow-delete-processed-session-audio`\n- `allow-storage-usage`\n- `allow-delete-session-audio-older-than`\n- `allow-parse-subtitle`\n- `allow-export-to-vtt`\n- `allow-is-supported-languages-batch`\n- `allow-suggest-providers-for-languages-batch`\n- `allow-list-documented-language-codes-batch`\n- `allow-refine-batch-transcript`\n- `allow-save-batch-transcript`\n- `allow-reconcile-refined-speaker-clusters`\n- `allow-extract-voiceprint-candidates`\n- `allow-promote-voiceprint-candidates`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-microphone-devices`\n- `allow-check-microphone`\n- `allow-check-sound-output`\n- `allow-get-current-microphone-device`\n- `allow-start-capture`\n- `allow-retry-audio-capture`\n- `allow-flush-live-transcript`\n- `allow-release-live-transcript`\n- `allow-list-stopped-captures`\n- `allow-get-stopped-capture`\n- `allow-acknowledge-stopped-capture`\n- `allow-save-capture-lifecycle-marker`\n- `allow-clear-capture-lifecycle-marker`\n- `allow-get-capture-lifecycle-marker`\n- `allow-list-capture-lifecycle-markers`\n- `allow-list-capture-recoveries`\n- `allow-get-capture-audio-gaps`\n- `allow-mark-capture-audio-saved`\n- `allow-clear-capture-audio-saved`\n- `allow-stop-capture`\n- `allow-stop-capture-for-session`\n- `allow-get-mic-muted`\n- `allow-set-mic-muted`\n- `allow-set-capture-paused`\n- `allow-set-mic-excluded-for-dictation`\n- `allow-get-capture-state`\n- `allow-get-capture-snapshot`\n- `allow-list-capture-audio-chunks`\n- `allow-get-capture-audio-cleanup-status`\n- `allow-acknowledge-capture-audio-cleanup-status`\n- `allow-acknowledge-capture-audio-chunk`\n- `allow-delete-transcribed-capture-audio`\n- `allow-is-supported-languages-live`\n- `allow-suggest-providers-for-languages-live`\n- `allow-list-documented-language-codes-live`\n- `allow-render-transcript-segments`\n- `allow-render-session-transcript`\n- `allow-start-transcription`\n- `allow-stop-transcription`\n- `allow-list-transcription-sessions`\n- `allow-get-completed-transcription`\n- `allow-acknowledge-completed-transcription`\n- `allow-extract-voiceprint-candidates`\n- `allow-promote-voiceprint-candidates`\n- `allow-list-known-voices`\n- `allow-forget-known-voices`\n- `allow-delete-processed-session-audio`\n- `allow-storage-usage`\n- `allow-delete-session-audio-older-than`\n- `allow-parse-subtitle`\n- `allow-export-to-vtt`\n- `allow-is-supported-languages-batch`\n- `allow-suggest-providers-for-languages-batch`\n- `allow-list-documented-language-codes-batch`\n- `allow-refine-batch-transcript`\n- `allow-save-batch-transcript`\n- `allow-reconcile-refined-speaker-clusters`\n- `allow-clear-session-transcript`\n- `allow-restore-transcript-version`\n- `allow-spell-meeting-words`\n- `allow-spell-meeting-text`\n- `allow-extract-voiceprint-candidates`\n- `allow-promote-voiceprint-candidates`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-microphone-devices`\n- `allow-check-microphone`\n- `allow-check-sound-output`\n- `allow-get-current-microphone-device`\n- `allow-start-capture`\n- `allow-retry-audio-capture`\n- `allow-flush-live-transcript`\n- `allow-release-live-transcript`\n- `allow-list-stopped-captures`\n- `allow-get-stopped-capture`\n- `allow-acknowledge-stopped-capture`\n- `allow-save-capture-lifecycle-marker`\n- `allow-clear-capture-lifecycle-marker`\n- `allow-get-capture-lifecycle-marker`\n- `allow-list-capture-lifecycle-markers`\n- `allow-list-capture-recoveries`\n- `allow-get-capture-audio-gaps`\n- `allow-mark-capture-audio-saved`\n- `allow-clear-capture-audio-saved`\n- `allow-stop-capture`\n- `allow-stop-capture-for-session`\n- `allow-get-mic-muted`\n- `allow-set-mic-muted`\n- `allow-get-capture-state`\n- `allow-get-capture-snapshot`\n- `allow-list-capture-audio-chunks`\n- `allow-get-capture-audio-cleanup-status`\n- `allow-acknowledge-capture-audio-cleanup-status`\n- `allow-acknowledge-capture-audio-chunk`\n- `allow-delete-transcribed-capture-audio`\n- `allow-is-supported-languages-live`\n- `allow-suggest-providers-for-languages-live`\n- `allow-list-documented-language-codes-live`\n- `allow-render-transcript-segments`\n- `allow-render-session-transcript`\n- `allow-start-transcription`\n- `allow-stop-transcription`\n- `allow-list-transcription-sessions`\n- `allow-get-completed-transcription`\n- `allow-acknowledge-completed-transcription`\n- `allow-extract-voiceprint-candidates`\n- `allow-promote-voiceprint-candidates`\n- `allow-list-known-voices`\n- `allow-forget-known-voices`\n- `allow-delete-processed-session-audio`\n- `allow-storage-usage`\n- `allow-delete-session-audio-older-than`\n- `allow-parse-subtitle`\n- `allow-export-to-vtt`\n- `allow-is-supported-languages-batch`\n- `allow-suggest-providers-for-languages-batch`\n- `allow-list-documented-language-codes-batch`\n- `allow-refine-batch-transcript`\n- `allow-save-batch-transcript`\n- `allow-reconcile-refined-speaker-clusters`\n- `allow-extract-voiceprint-candidates`\n- `allow-promote-voiceprint-candidates`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-microphone-devices`\n- `allow-check-microphone`\n- `allow-check-sound-output`\n- `allow-get-current-microphone-device`\n- `allow-start-capture`\n- `allow-retry-audio-capture`\n- `allow-flush-live-transcript`\n- `allow-release-live-transcript`\n- `allow-list-stopped-captures`\n- `allow-get-stopped-capture`\n- `allow-acknowledge-stopped-capture`\n- `allow-save-capture-lifecycle-marker`\n- `allow-clear-capture-lifecycle-marker`\n- `allow-get-capture-lifecycle-marker`\n- `allow-list-capture-lifecycle-markers`\n- `allow-list-capture-recoveries`\n- `allow-get-capture-audio-gaps`\n- `allow-mark-capture-audio-saved`\n- `allow-clear-capture-audio-saved`\n- `allow-stop-capture`\n- `allow-stop-capture-for-session`\n- `allow-get-mic-muted`\n- `allow-set-mic-muted`\n- `allow-set-capture-paused`\n- `allow-set-mic-excluded-for-dictation`\n- `allow-get-capture-state`\n- `allow-get-capture-snapshot`\n- `allow-list-capture-audio-chunks`\n- `allow-get-capture-audio-cleanup-status`\n- `allow-acknowledge-capture-audio-cleanup-status`\n- `allow-acknowledge-capture-audio-chunk`\n- `allow-delete-transcribed-capture-audio`\n- `allow-is-supported-languages-live`\n- `allow-suggest-providers-for-languages-live`\n- `allow-list-documented-language-codes-live`\n- `allow-render-transcript-segments`\n- `allow-render-session-transcript`\n- `allow-start-transcription`\n- `allow-stop-transcription`\n- `allow-list-transcription-sessions`\n- `allow-get-completed-transcription`\n- `allow-acknowledge-completed-transcription`\n- `allow-extract-voiceprint-candidates`\n- `allow-promote-voiceprint-candidates`\n- `allow-list-known-voices`\n- `allow-forget-known-voices`\n- `allow-delete-processed-session-audio`\n- `allow-storage-usage`\n- `allow-delete-session-audio-older-than`\n- `allow-parse-subtitle`\n- `allow-export-to-vtt`\n- `allow-is-supported-languages-batch`\n- `allow-suggest-providers-for-languages-batch`\n- `allow-list-documented-language-codes-batch`\n- `allow-refine-batch-transcript`\n- `allow-save-batch-transcript`\n- `allow-reconcile-refined-speaker-clusters`\n- `allow-clear-session-transcript`\n- `allow-restore-transcript-version`\n- `allow-spell-meeting-words`\n- `allow-spell-meeting-text`\n- `allow-extract-voiceprint-candidates`\n- `allow-promote-voiceprint-candidates`"
         }
       ]
     }

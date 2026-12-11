@@ -7,6 +7,7 @@ import {
 } from "@anlg/ui/components/ui/popover";
 import { cn } from "@anlg/utils";
 
+import { useTranscriptHighlightRanges } from "../highlights";
 import { SegmentHeader } from "./segment-header";
 import {
   getTranscriptSectionKey,
@@ -83,6 +84,7 @@ export const SegmentRenderer = memo(
       [segment.words],
     );
     const { selectMode, isSelected } = useTranscriptSelectionState();
+    const isMarked = useTranscriptHighlightRanges();
     const segmentId = getTranscriptSegmentDomId(transcriptId, segment);
     const selected = isSelected(
       getTranscriptSectionKey(transcriptId, segmentId),
@@ -179,6 +181,7 @@ export const SegmentRenderer = memo(
                         isActiveMatch={
                           Boolean(word.id) && word.id === search.activeMatchId
                         }
+                        marked={isMarked(offsetMs + word.start_ms)}
                       />
                     </Fragment>
                   ))}

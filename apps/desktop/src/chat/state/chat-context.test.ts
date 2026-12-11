@@ -11,6 +11,7 @@ describe("chat context", () => {
           groupId: undefined,
           sessionId: "automations-initial",
         },
+        help: { groupId: undefined, sessionId: "help-initial" },
       },
     });
   });

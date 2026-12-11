@@ -33,7 +33,10 @@ import {
   assistantNameProblem,
   voicePromptPhraseProblem,
 } from "~/dictation/refine";
-import { useTakenDictationShortcuts } from "~/dictation/shortcut-modes";
+import {
+  useActionShortcutKeys,
+  useTakenDictationShortcuts,
+} from "~/dictation/shortcut-modes";
 import { typedTextAvailable, useTypedTextStatus } from "~/dictation/typed-text";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue, useSetSettingValue } from "~/settings/queries";
@@ -338,6 +341,7 @@ export function DictationTypedTextSettings() {
   const preset = useDictationPresetShortcut();
   const cancel = useConfigValue("dictation_cancel_shortcut");
   const meeting = useConfigValue("meeting_shortcut");
+  const actions = useActionShortcutKeys();
   const registrationError = useTypedTextStatus((state) => state.error);
   const recorder = useShortcutRecorder<"typed-text">({
     validate: async (value) => {
@@ -349,6 +353,7 @@ export function DictationTypedTextSettings() {
         ...(preset ? [preset] : []),
         ...(cancel ? [cancel] : []),
         ...(meeting ? [meeting] : []),
+        ...actions,
       ]);
       return result.status === "error"
         ? localizeExternalMessage(result.error)
@@ -368,6 +373,7 @@ export function DictationTypedTextSettings() {
   return (
     <div className="flex flex-col gap-3">
       <SettingRow
+        id="typed-text-shortcut"
         title={<Trans>Clean up typed text shortcut</Trans>}
         description={
           available ? (
@@ -405,6 +411,7 @@ export function DictationTypedTextSettings() {
                   shortcut ? t`Change shortcut ${keys}` : t`Set a shortcut`
                 }
                 disabled={busy || !available}
+                data-shortcut-record
                 onClick={() => {
                   clear.reset();
                   recorder.start("typed-text");

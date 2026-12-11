@@ -24,6 +24,7 @@ anlg-audio = { workspace = true }
 anlg-audio-chunking = { workspace = true }
 anlg-audio-device = { workspace = true }
 anlg-dictation-core = { workspace = true }
+anlg-language = { workspace = true, features = ["dominant"] }
 anlg-recording-environment = { workspace = true }
 arboard = { version = "3.6", features = ["wayland-data-control"] }
 owhisper-client = { workspace = true, features = ["local"] }
@@ -32,6 +33,7 @@ url = { workspace = true }
 
 futures-util = { workspace = true }
 hound = { workspace = true }
+nnnoiseless = { version = "0.5.2", default-features = false }
 serde = { workspace = true }
 serde_json = { workspace = true }
 specta = { workspace = true }

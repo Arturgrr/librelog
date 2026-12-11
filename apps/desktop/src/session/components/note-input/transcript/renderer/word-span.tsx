@@ -14,6 +14,7 @@ interface WordSpanProps {
   onClickWord: (word: SegmentWord) => void;
   highlightSegments?: HighlightSegment[];
   isActiveMatch?: boolean;
+  marked?: boolean;
 }
 
 export const WordSpan = memo(function WordSpan(props: WordSpanProps) {
@@ -29,8 +30,9 @@ export const WordSpan = memo(function WordSpan(props: WordSpanProps) {
       cn([
         canSeek && "hover:bg-accent/60 cursor-pointer",
         !props.word.is_final && ["opacity-60", "italic"],
+        props.marked && "bg-primary/15 rounded-xs",
       ]),
-    [canSeek, props.word.is_final],
+    [canSeek, props.word.is_final, props.marked],
   );
 
   return (
@@ -39,6 +41,7 @@ export const WordSpan = memo(function WordSpan(props: WordSpanProps) {
       className={className}
       data-transcript-word-id={props.word.id}
       data-transcript-word-start-ms={props.word.start_ms}
+      data-transcript-word-end-ms={props.word.end_ms}
     >
       {content}
     </span>

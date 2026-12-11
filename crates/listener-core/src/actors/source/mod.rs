@@ -52,6 +52,19 @@ pub struct CaptureHealth {
     pub unavailable: bool,
 }
 
+static MIC_EXCLUDED_FOR_DICTATION: AtomicBool = AtomicBool::new(false);
+
+/// While a dictation uses the microphone, the meeting being recorded hears silence on it, as
+/// when the microphone is muted, so the dictation stays out of the meeting. The computer's
+/// audio keeps recording.
+pub fn set_mic_excluded_for_dictation(excluded: bool) {
+    MIC_EXCLUDED_FOR_DICTATION.store(excluded, Ordering::Relaxed);
+}
+
+pub(crate) fn mic_excluded_for_dictation() -> bool {
+    MIC_EXCLUDED_FOR_DICTATION.load(Ordering::Relaxed)
+}
+
 pub struct SourceFrame {
     pub capture: CaptureFrame,
     pub mic_muted: bool,
@@ -1173,6 +1186,102 @@ mod tests {
             }
             Ok(())
         }
+    }
+
+    struct SpeakingAudio;
+
+    impl AudioProvider for SpeakingAudio {
+        fn open_capture(&self, config: CaptureConfig) -> Result<CaptureStream, Error> {
+            let tone = (0..config.chunk_size)
+                .map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / 16_000.0).sin() * 0.25)
+                .collect::<Vec<_>>();
+            let tone: Arc<[f32]> = Arc::from(tone);
+            Ok(CaptureStream::new(
+                stream::iter([Ok(CaptureFrame {
+                    raw_mic: Arc::clone(&tone),
+                    raw_speaker: tone,
+                    aec_mic: None,
+                })])
+                .chain(stream::pending()),
+            ))
+        }
+        fn open_speaker_capture(&self, _: u32, _: usize) -> Result<CaptureStream, Error> {
+            unreachable!()
+        }
+        fn open_mic_capture(
+            &self,
+            _: Option<String>,
+            _: u32,
+            _: usize,
+        ) -> Result<CaptureStream, Error> {
+            unreachable!()
+        }
+        fn default_device_name(&self) -> String {
+            "system-default".to_string()
+        }
+        fn list_mic_devices(&self) -> Vec<String> {
+            vec![]
+        }
+        fn play_silence(&self) -> std::sync::mpsc::Sender<()> {
+            std::sync::mpsc::channel().0
+        }
+        fn play_bytes(&self, _bytes: &'static [u8]) -> std::sync::mpsc::Sender<()> {
+            std::sync::mpsc::channel().0
+        }
+        fn probe_mic(&self, _device: Option<String>) -> Result<(), Error> {
+            Ok(())
+        }
+        fn probe_speaker(&self) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
+    async fn first_live_audio(session_id: &str) -> (bytes::Bytes, bytes::Bytes) {
+        let (progress_tx, _progress_rx) = mpsc::unbounded_channel();
+        let (live_tx, mut live_rx) = mpsc::unbounded_channel();
+        let (listener, listener_handle) = Actor::spawn(None, AudioListenerProbe(live_tx), ())
+            .await
+            .unwrap();
+        let (source, source_handle) = Actor::spawn(
+            None,
+            SourceActor,
+            SourceArgs {
+                mic_device: None,
+                onboarding: false,
+                runtime: Arc::new(TestRuntime {
+                    progress_tx,
+                    error_tx: None,
+                }),
+                audio: Arc::new(SpeakingAudio),
+                session_id: session_id.into(),
+                listener_routing: ListenerRouting::Attached(listener.clone()),
+                recorder: None,
+            },
+        )
+        .await
+        .unwrap();
+        let audio = tokio::time::timeout(Duration::from_secs(3), live_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        source.stop(None);
+        source_handle.await.unwrap();
+        listener.stop(None);
+        listener_handle.await.unwrap();
+        audio
+    }
+
+    #[tokio::test]
+    async fn a_dictation_leaves_the_microphone_out_of_the_meeting_but_keeps_the_call() {
+        let (mic, speaker) = first_live_audio("dictation-off").await;
+        assert!(mic.iter().any(|byte| *byte != 0));
+
+        set_mic_excluded_for_dictation(true);
+        let (mic, excluded_speaker) = first_live_audio("dictation-on").await;
+        set_mic_excluded_for_dictation(false);
+
+        assert!(mic.iter().all(|byte| *byte == 0));
+        assert_eq!(excluded_speaker, speaker);
     }
 
     struct BlockingRecorder;

@@ -115,14 +115,30 @@ async setWarmMicrophone(enabled: boolean, microphoneDevice: string | null, avoid
  * closes it as the dictation ends), so a quick next one starts at once, and
  * records dictations through the system's voice processing (Voice Isolation
  * on macOS) with `voice_isolation`, falling back to the microphone as it is.
+ * `noise_reduction` cuts background noise from dictations as they record.
  */
-async setMicrophoneOptions(keepOpenSeconds: number, voiceIsolation: boolean) : Promise<Result<null, string>> {
+async setMicrophoneOptions(keepOpenSeconds: number, voiceIsolation: boolean, noiseReduction: boolean) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|set_microphone_options", { keepOpenSeconds, voiceIsolation }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|set_microphone_options", { keepOpenSeconds, voiceIsolation, noiseReduction }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Mutes the dictation that records, or unmutes it: muted, what the
+ * microphone hears is left out of the recording, which goes on.
+ */
+async setDictationMuted(muted: boolean) : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|set_dictation_muted", { muted });
+},
+/**
+ * Which of `candidates` (BCP-47 codes, the languages the person speaks) a
+ * dictation's `text` is in, as given; none for text too short to tell or
+ * fewer than two candidates.
+ */
+async detectDictationLanguage(text: string, candidates: string[]) : Promise<string | null> {
+    return await TAURI_INVOKE("plugin:dictation|detect_dictation_language", { text, candidates });
 },
 /**
  * Which microphone dictation records from with these settings, for the
@@ -666,6 +682,26 @@ selectedText?: boolean }
  */
 export type FieldText = { before: string; selected: string; after: string }
 /**
+ * How close a word must be to a Dictionary term to be written as it.
+ */
+export type FuzzySensitivity = 
+/**
+ * Only exact terms and their misheard spellings.
+ */
+"off" | 
+/**
+ * One letter off in a term of seven letters or more.
+ */
+"low" | 
+/**
+ * A letter off in five, two in ten, or the same sound.
+ */
+"medium" | 
+/**
+ * A letter off in four, more in longer terms, or nearly the same sound.
+ */
+"high"
+/**
  * What the dictation HUD is told, as Hex's indicator events: the HUD keeps
  * its own clock for how long each look shows.
  */
@@ -894,7 +930,7 @@ clipboardPhrase: ClipboardPhrase | null }
 /**
  * What the reply is checked against; passed back unchanged with the reply.
  */
-export type PendingRefinement = { kind: RefineKind; raw: string; selection: string | null; before: string | null; instructed: boolean; replacements: Replacement[]; style: StyleRules | null; vocabulary?: VocabularyEntry[] }
+export type PendingRefinement = { kind: RefineKind; raw: string; selection: string | null; before: string | null; instructed: boolean; replacements: Replacement[]; style: StyleRules | null; vocabulary?: VocabularyEntry[]; fuzzy?: FuzzySensitivity }
 /**
  * Where the pieces of a dictation are transcribed: the on-device server's
  * `/v1/listen`, as the whole recording would be.
@@ -980,7 +1016,11 @@ export type RecordingUpdate = { type: "transcript"; text: string; partial: strin
  * The recording reached its time limit: stop it to keep what it captured.
  */
 { type: "timeLimit" }
-export type RefineKind = "cleanup" | "edit" | "rewrite" | "neutral"
+export type RefineKind = "cleanup" | "edit" | "rewrite" | "neutral" | 
+/**
+ * Rewritten by the cleanup prompt the person chose.
+ */
+"prompt"
 export type RefineOutcome = 
 /**
  * Type `text`, the cleaned dictation with replacements applied.
@@ -1119,7 +1159,17 @@ assistantName?: string | null;
 /**
  * The clipboard, selection and recent dictations, for cleanup and rewrites only.
  */
-extraContext?: ExtraContext | null }
+extraContext?: ExtraContext | null; 
+/**
+ * How close a word must be to a Dictionary term to be written as it.
+ */
+fuzzy?: FuzzySensitivity; 
+/**
+ * The cleanup prompt the person chose: a dictation that edits nothing is rewritten as it
+ * says, in place of cleanup or Neutral voice, whether or not cleanup is on. A spoken
+ * rewrite still wins. `None` while they chose none.
+ */
+prompt?: string | null }
 /**
  * A phrase said in dictation, and what is typed in its place.
  */
@@ -1202,7 +1252,12 @@ symbols: boolean;
  * Symbols named after a trigger word ("symbol comma", "símbolo vírgula"); `None` while
  * that is off.
  */
-symbolTrigger?: SymbolTrigger | null }
+symbolTrigger?: SymbolTrigger | null; 
+/**
+ * "slash compact" at the start becomes "/compact", and "at main dot rs" becomes
+ * "@main.rs", in any language; set only where the person codes.
+ */
+code?: boolean }
 /**
  * What is said after the trigger word, and what is typed for it.
  */
@@ -1290,8 +1345,8 @@ voiceEdit: boolean;
  */
 neutral?: boolean; 
 /**
- * A dictation of fewer words than this is typed without cleanup or a neutral rewrite, at
- * once; 0 sends every dictation to the model.
+ * A dictation of fewer words than this is typed without cleanup, a neutral rewrite or the
+ * chosen cleanup prompt, at once; 0 sends every dictation to the model.
  */
 skipAiBelowWords?: number }
 /**

@@ -21,12 +21,15 @@ on:
       - crates/db-core/**
       - crates/db-migrate/**
       - crates/db-reactive/**
+      - crates/dictation-core/**
+      - crates/gguf-model/**
       - crates/language/**
       - crates/owhisper-interface/**
       - crates/onnx/**
       - crates/template-app/**
       - crates/text-embedding/**
       - crates/tiptap/**
+      - crates/transcribe-gguf/**
       - crates/transcript/**
       - crates/whisper/**
       - docs/**
@@ -53,12 +56,15 @@ on:
       - crates/db-core/**
       - crates/db-migrate/**
       - crates/db-reactive/**
+      - crates/dictation-core/**
+      - crates/gguf-model/**
       - crates/language/**
       - crates/owhisper-interface/**
       - crates/onnx/**
       - crates/template-app/**
       - crates/text-embedding/**
       - crates/tiptap/**
+      - crates/transcribe-gguf/**
       - crates/transcript/**
       - crates/whisper/**
       - docs/**

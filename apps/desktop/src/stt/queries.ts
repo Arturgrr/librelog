@@ -900,6 +900,35 @@ export function splitTranscriptSpeaker({
   });
 }
 
+/**
+ * Writes a transcript's words and hints, unless its words changed since
+ * `read` was read from it.
+ */
+export function replaceTranscriptWords({
+  transcriptId,
+  read,
+  words,
+  speakerHints,
+}: {
+  transcriptId: string;
+  read: WordWithId[];
+  words: WordWithId[];
+  speakerHints: SpeakerHintWithId[];
+}): Promise<void> {
+  return mutateTranscript(transcriptId, (store) => {
+    const current = parseTranscriptWords(store, transcriptId);
+    const unchanged =
+      current.length === read.length &&
+      current.every(
+        (word, index) =>
+          word.id === read[index]!.id && word.text === read[index]!.text,
+      );
+    if (!unchanged) return false;
+    updateTranscriptWords(store, transcriptId, words);
+    updateTranscriptHints(store, transcriptId, speakerHints);
+  });
+}
+
 export function softDeleteTranscript(transcriptId: string): Promise<void> {
   return enqueueDatabaseWrite(`transcript:${transcriptId}`, async () => {
     const now = new Date().toISOString();

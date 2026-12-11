@@ -27,6 +27,8 @@ export const useDictationStatus = create<{
   pending: number;
   error: string | null;
   lastTranscript: string;
+  /** The last dictation's words as heard, before cleanup. */
+  lastHeard: string;
   ready: boolean;
   retry: number;
   /** Cancels the capture in progress and every pending dictation. */
@@ -48,6 +50,7 @@ export const useDictationStatus = create<{
   pending: 0,
   error: null,
   lastTranscript: "",
+  lastHeard: "",
   ready: false,
   retry: 0,
   cancel: null,

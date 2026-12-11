@@ -11,6 +11,8 @@ export type TranscriptWordSelection = {
   sessionId?: string;
   text: string;
   startMs: number;
+  // Where the last selected word ends, on the session's timeline.
+  endMs?: number;
   groups: TranscriptWordSelectionGroup[];
 };
 
@@ -25,6 +27,7 @@ export function getTranscriptSelectionFromRange(
   const groups = new Map<string, TranscriptWordSelectionGroup>();
   let sessionId: string | undefined;
   let startMs: number | undefined;
+  let endMs: number | undefined;
 
   for (const wordElement of container.querySelectorAll<HTMLElement>(
     "[data-transcript-word-id]",
@@ -48,6 +51,14 @@ export function getTranscriptSelectionFromRange(
     addWordToSelection(groups, transcriptId, segmentKey, wordId);
     sessionId ??= segmentElement?.dataset.sessionId || undefined;
     startMs ??= readWordStartMs(wordElement, segmentElement);
+    endMs = Math.max(
+      endMs ?? 0,
+      Number(
+        wordElement.dataset.transcriptWordEndMs ??
+          wordElement.dataset.transcriptWordStartMs ??
+          0,
+      ) + Number(segmentElement?.dataset.transcriptOffsetMs ?? 0),
+    );
   }
 
   for (const editorElement of container.querySelectorAll<HTMLElement>(
@@ -92,6 +103,11 @@ export function getTranscriptSelectionFromRange(
       startMs ??=
         (wordStartMs[index] ?? 0) +
         Number(segmentElement?.dataset.transcriptOffsetMs ?? 0);
+      endMs = Math.max(
+        endMs ?? 0,
+        (wordStartMs[index] ?? 0) +
+          Number(segmentElement?.dataset.transcriptOffsetMs ?? 0),
+      );
     }
   }
 
@@ -103,6 +119,7 @@ export function getTranscriptSelectionFromRange(
     sessionId,
     text: range.toString().trim(),
     startMs: startMs ?? 0,
+    ...(endMs === undefined ? {} : { endMs }),
     groups: [...groups.values()],
   };
 }

@@ -219,15 +219,30 @@ impl Drop for CpalHandles {
 static MIC_STARTING: AtomicBool = AtomicBool::new(false);
 static RENEGOTIATE: AtomicBool = AtomicBool::new(false);
 static SILENT_STREAMS: AtomicU32 = AtomicU32::new(0);
+/// Windows: the microphone opens through WASAPI directly instead of cpal.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+static DIRECT: AtomicBool = AtomicBool::new(false);
 
 /// A stream delivered only digital silence, so the next microphone opened on
-/// its own renegotiates its device's sample rate first. Only the first of
-/// several silent streams in a row does: renegotiating moves the clock of a
-/// device other apps may be using.
+/// its own recovers first ([`MicInput::recover_from_silence`]).
 pub(crate) fn silent_stream() {
-    if SILENT_STREAMS.fetch_add(1, Ordering::AcqRel) == 0 {
+    if recovers_after(SILENT_STREAMS.fetch_add(1, Ordering::AcqRel)) {
         RENEGOTIATE.store(true, Ordering::Release);
     }
+}
+
+/// Whether a silent stream after `earlier` silent ones in a row recovers.
+/// On macOS only the first does: renegotiating moves the clock of a device
+/// other apps may be using. On Windows each one switches the capture path,
+/// which disturbs no other app, so the two paths take turns until one hears.
+pub(crate) fn recovers_after(earlier: u32) -> bool {
+    earlier == 0 || cfg!(target_os = "windows")
+}
+
+/// Windows: whether the microphone opens through WASAPI directly.
+#[cfg(target_os = "windows")]
+pub(crate) fn opens_directly() -> bool {
+    DIRECT.load(Ordering::Acquire)
 }
 
 /// A stream delivered sound, so a later silent one renegotiates again.
@@ -546,7 +561,33 @@ impl MicInput {
     /// renegotiates it; the real stream then opens in the format read before,
     /// which sets the device back. A failure only logs. Only CoreAudio moves a
     /// shared device's clock for one stream, so elsewhere this does nothing.
-    pub(crate) fn renegotiate_sample_rate(&self) {
+    /// After a stream that delivered only digital silence: on macOS the
+    /// device's sample rate is renegotiated; on Windows the microphone opens
+    /// through the other capture path (cpal's stream, or WASAPI directly in
+    /// the mix format) and stays there while it hears.
+    pub(crate) fn recover_from_silence(&self) {
+        #[cfg(target_os = "windows")]
+        {
+            let direct = !DIRECT.fetch_xor(true, Ordering::AcqRel);
+            tracing::warn!(direct, "mic_capture_path_switched");
+        }
+        self.renegotiate_sample_rate();
+    }
+
+    /// Opens the device through WASAPI directly, in shared mode and its mix
+    /// format ([`crate::wasapi_mic`]).
+    #[cfg(target_os = "windows")]
+    pub(crate) fn direct_stream(&self) -> Result<crate::wasapi_mic::DirectMicStream, crate::Error> {
+        let id = self
+            .capture
+            .handles
+            .device()
+            .id()
+            .map_err(|error| crate::Error::MicStreamInitializationFailed(error.to_string()))?;
+        crate::wasapi_mic::open(id.1, self.capture.bluetooth.clone())
+    }
+
+    fn renegotiate_sample_rate(&self) {
         if !cfg!(target_os = "macos") {
             return;
         }
@@ -843,7 +884,7 @@ mod tests {
         silent_stream();
         assert!(take_renegotiation());
         silent_stream();
-        assert!(!take_renegotiation());
+        assert_eq!(take_renegotiation(), cfg!(target_os = "windows"));
         heard_stream();
         silent_stream();
         assert!(take_renegotiation());

@@ -107,6 +107,27 @@ export const SETTINGS_INDEX = {
     title: msg`Voice isolation`,
     keywords: msg`noise background voice processing mic mode`,
   },
+  "noise-reduction": {
+    tab: "dictation",
+    title: msg`Noise reduction`,
+    keywords: msg`noise background fan hum denoise suppression`,
+  },
+  "language-suggestions": {
+    tab: "dictation",
+    title: msg`Suggest another language`,
+    keywords: msg`language switch detect spoken another`,
+  },
+  "mute-enabled": {
+    tab: "dictation",
+    title: msg`Hold to mute`,
+    keywords: msg`mute microphone hold space pause`,
+  },
+  "mute-shortcut": {
+    tab: "dictation",
+    title: msg`Mute key`,
+    keywords: msg`mute microphone hold space key shortcut`,
+    shortcut: true,
+  },
   "avoid-bluetooth-microphone": {
     tab: "dictation",
     title: msg`Avoid Bluetooth headset microphone`,
@@ -161,6 +182,19 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Paste last dictation shortcut`,
     keywords: msg`paste again repeat shortcut`,
+    shortcut: true,
+  },
+  "paste-raw-shortcut": {
+    tab: "dictation",
+    title: msg`Paste last dictation as heard`,
+    keywords: msg`paste raw original unprocessed shortcut`,
+    shortcut: true,
+  },
+  "repeat-dictation-shortcut": {
+    tab: "dictation",
+    title: msg`Repeat last dictation`,
+    keywords: msg`repeat again reprocess redo shortcut`,
+    shortcut: true,
   },
   "keep-last-on-clipboard": {
     tab: "dictation",
@@ -171,6 +205,7 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Switch preset shortcut`,
     keywords: msg`preset model language switch`,
+    shortcut: true,
   },
   "switch-with-keyboard-layout": {
     tab: "dictation",
@@ -217,6 +252,11 @@ export const SETTINGS_INDEX = {
     title: msg`Symbols after a trigger word`,
     keywords: msg`symbol trigger punctuation code comma colon custom`,
   },
+  "code-commands": {
+    tab: "dictation",
+    title: msg`Slash commands and file mentions`,
+    keywords: msg`slash command mention file code terminal editor agent`,
+  },
   paragraphs: {
     tab: "dictation",
     title: msg`Paragraphs`,
@@ -247,6 +287,11 @@ export const SETTINGS_INDEX = {
     title: msg`Clean up with AI`,
     keywords: msg`cleanup grammar AI rewrite`,
   },
+  "cleanup-prompts": {
+    tab: "dictation",
+    title: msg`Cleanup prompts`,
+    keywords: msg`prompt email summarize summary agent rewrite custom`,
+  },
   "neutral-voice": {
     tab: "dictation",
     title: msg`Neutral voice`,
@@ -276,6 +321,11 @@ export const SETTINGS_INDEX = {
     tab: "dictionary",
     title: msg`Strength`,
     keywords: msg`vocabulary boost weight terms keywords`,
+  },
+  "dictionary-close-matches": {
+    tab: "dictionary",
+    title: msg`Close matches in dictation`,
+    keywords: msg`fuzzy similar sounds like misspelled spelling phonetic`,
   },
   "dictation-retention": {
     tab: "dictation-history",
@@ -336,6 +386,7 @@ export const SETTINGS_INDEX = {
     tab: "meetings",
     title: msg`Meeting shortcut`,
     keywords: msg`shortcut hotkey start stop recording keyboard`,
+    shortcut: true,
   },
   "meeting-silence-stop": {
     tab: "meetings",
@@ -356,6 +407,16 @@ export const SETTINGS_INDEX = {
     tab: "meetings",
     title: msg`Show floating bar`,
     keywords: msg`floating bar widget controls`,
+  },
+  "meeting-pause-media": {
+    tab: "meetings",
+    title: msg`Pause media while recording`,
+    keywords: msg`music spotify pause media playback`,
+  },
+  "meeting-exclude-dictation": {
+    tab: "meetings",
+    title: msg`Leave dictation out of the meeting`,
+    keywords: msg`dictation microphone transcript exclude`,
   },
   "microphone-priority": {
     tab: "meetings",
@@ -412,6 +473,11 @@ export const SETTINGS_INDEX = {
     title: msg`Enable screenshots and recordings`,
     keywords: msg`screenshot screen recording capture`,
   },
+  "privacy-mode": {
+    tab: "privacy",
+    title: msg`Privacy Mode`,
+    keywords: msg`privacy pause history capture incognito private`,
+  },
   "lock-app": {
     tab: "privacy",
     title: msg`Lock app`,
@@ -422,9 +488,108 @@ export const SETTINGS_INDEX = {
     title: msg`Hide windows from screen sharing`,
     keywords: msg`screen share recording zoom meet hide invisible privacy`,
   },
+  "command-palette-shortcut": {
+    tab: "app",
+    title: msg`Command palette shortcut`,
+    keywords: msg`command palette actions keyboard shortcut hotkey`,
+    shortcut: true,
+  },
+  "dictation-shortcuts": {
+    tab: "dictation",
+    title: msg`Dictation shortcuts`,
+    keywords: msg`dictation shortcut hotkey key start push to talk`,
+    shortcut: true,
+  },
+  "cancel-shortcut": {
+    tab: "dictation",
+    title: msg`Cancel shortcut`,
+    keywords: msg`cancel dictation escape shortcut`,
+    shortcut: true,
+  },
+  "raw-dictation-shortcut": {
+    tab: "dictation",
+    title: msg`Dictate without processing`,
+    keywords: msg`raw as heard shortcut`,
+    shortcut: true,
+  },
+  "cleanup-dictation-shortcut": {
+    tab: "dictation",
+    title: msg`Dictate with AI cleanup`,
+    keywords: msg`cleanup AI shortcut`,
+    shortcut: true,
+  },
+  "memo-shortcut": {
+    tab: "dictation",
+    title: msg`Voice memo`,
+    keywords: msg`memo note dictation shortcut`,
+    shortcut: true,
+  },
+  "typed-text-shortcut": {
+    tab: "dictation",
+    title: msg`Clean up typed text shortcut`,
+    keywords: msg`typed text cleanup rewrite shortcut`,
+    shortcut: true,
+  },
+  "annotate-shortcut": {
+    tab: "annotate",
+    title: msg`Annotate shortcut`,
+    keywords: msg`annotate record draw shortcut`,
+    shortcut: true,
+  },
+  "annotate-paste-shortcut": {
+    tab: "annotate",
+    title: msg`Paste last annotation shortcut`,
+    keywords: msg`annotate paste shortcut`,
+    shortcut: true,
+  },
+  "annotate-pen-shortcut": {
+    tab: "annotate",
+    title: msg`Pen shortcut`,
+    keywords: msg`annotate pen draw shortcut`,
+    shortcut: true,
+  },
+  "capture-area-shortcut": {
+    tab: "capture",
+    title: msg`Capture area`,
+    keywords: msg`screenshot area shortcut`,
+    shortcut: true,
+  },
+  "capture-fullscreen-shortcut": {
+    tab: "capture",
+    title: msg`Capture full screen`,
+    keywords: msg`screenshot full screen shortcut`,
+    shortcut: true,
+  },
+  "capture-window-shortcut": {
+    tab: "capture",
+    title: msg`Capture window`,
+    keywords: msg`screenshot window shortcut`,
+    shortcut: true,
+  },
+  "capture-record-shortcut": {
+    tab: "capture",
+    title: msg`Record screen`,
+    keywords: msg`screen recording movie shortcut`,
+    shortcut: true,
+  },
+  "capture-gif-shortcut": {
+    tab: "capture",
+    title: msg`Record GIF`,
+    keywords: msg`gif animation recording shortcut`,
+    shortcut: true,
+  },
 } satisfies Record<
   string,
-  { tab: SettingsTab; title: MessageDescriptor; keywords: MessageDescriptor }
+  {
+    tab: SettingsTab;
+    title: MessageDescriptor;
+    keywords: MessageDescriptor;
+    /**
+     * The row records a keyboard shortcut: the command palette offers to
+     * change it, opening the row with its recorder.
+     */
+    shortcut?: true;
+  }
 >;
 
 export type SettingId = keyof typeof SETTINGS_INDEX;
@@ -459,4 +624,28 @@ export function searchSettings(
       return [{ id: id as SettingId, tab: entry.tab, title, page, rank }];
     })
     .sort((a, b) => a.rank - b.rank);
+}
+
+/**
+ * Every shortcut setting on a page this build shows, by its row's title,
+ * for the command palette's "Change shortcut" actions.
+ */
+export function shortcutSettings(
+  translate: (message: MessageDescriptor) => string,
+  pageLabel: (tab: SettingsTab) => string | undefined,
+) {
+  return Object.entries(SETTINGS_INDEX).flatMap(([id, entry]) => {
+    if (!("shortcut" in entry)) return [];
+    const page = pageLabel(entry.tab);
+    if (page === undefined) return [];
+    return [
+      {
+        id: id as SettingId,
+        tab: entry.tab,
+        title: translate(entry.title),
+        keywords: translate(entry.keywords),
+        page,
+      },
+    ];
+  });
 }

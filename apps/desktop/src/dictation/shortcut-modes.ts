@@ -1,5 +1,7 @@
 import type { DictationShortcut, ShortcutMode } from "@anlg/plugin-shortcut";
 
+import { useCleanupPrompts } from "./cleanup-prompts";
+
 import { setSettingValues } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
 
@@ -71,16 +73,31 @@ export function useTakenDictationShortcuts() {
 }
 
 /**
- * Shortcuts that hold their keys only some of the time: typed text and the
- * meeting shortcut give their keys up to any shortcut registered later, and
- * cancel is taken only while a dictation records. Settings keeps the others
- * off their keys.
+ * The shortcuts that paste the last dictation as heard, repeat it, and make
+ * a cleanup prompt the active one, each while set. They give their keys up
+ * to every other shortcut.
+ */
+export function useActionShortcutKeys() {
+  const pasteRaw = useConfigValue("dictation_paste_raw_shortcut");
+  const repeat = useConfigValue("dictation_repeat_shortcut");
+  const prompts = useCleanupPrompts();
+  return [pasteRaw, repeat, ...prompts.map((prompt) => prompt.shortcut)].filter(
+    Boolean,
+  );
+}
+
+/**
+ * Shortcuts that hold their keys only some of the time: typed text, the
+ * meeting shortcut and the action shortcuts give their keys up to any
+ * shortcut registered later, and cancel is taken only while a dictation
+ * records. Settings keeps the others off their keys.
  */
 export function useGivingWayShortcuts() {
   const typedText = useConfigValue("dictation_typed_text_shortcut");
   const meeting = useConfigValue("meeting_shortcut");
   const cancel = useConfigValue("dictation_cancel_shortcut");
-  return [typedText, meeting, cancel].filter(Boolean);
+  const actions = useActionShortcutKeys();
+  return [typedText, meeting, cancel, ...actions].filter(Boolean);
 }
 
 /**

@@ -73,6 +73,8 @@ export function DictationMicrophoneSettings() {
   const passedOver = choice.data?.passedOver;
   const voiceIsolation = useConfigValue("dictation_voice_isolation");
   const setVoiceIsolation = useSetSettingValue("dictation_voice_isolation");
+  const noiseReduction = useConfigValue("dictation_noise_reduction");
+  const setNoiseReduction = useSetSettingValue("dictation_noise_reduction");
 
   return (
     <div className="flex flex-col gap-2">
@@ -132,7 +134,21 @@ export function DictationMicrophoneSettings() {
           checked={voiceIsolation}
           onChange={setVoiceIsolation}
         />
-      ) : null}
+      ) : (
+        <SettingSwitchRow
+          id="noise-reduction"
+          title={<Trans>Noise reduction</Trans>}
+          description={
+            <Trans>
+              Cut steady background noise, such as fans, hum and traffic, from
+              your voice before dictation is transcribed. Meetings record as
+              usual.
+            </Trans>
+          }
+          checked={noiseReduction}
+          onChange={setNoiseReduction}
+        />
+      )}
     </div>
   );
 }

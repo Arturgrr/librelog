@@ -25,6 +25,7 @@ import { DictionaryMeetingSuggestions } from "./meeting-suggestions";
 import { DictionaryModelNotice } from "./model-notice";
 import { DictionaryReplacements, DictionarySuggestions } from "./replacements";
 import {
+  DictionaryFuzzySetting,
   DictionaryInMeetingsSetting,
   DictionaryStrengthSetting,
 } from "./strength";
@@ -90,6 +91,7 @@ export function SettingsDictionary() {
         />
       </div>
       <DictionaryStrengthSetting />
+      <DictionaryFuzzySetting />
       <DictionaryInMeetingsSetting />
       <DictionarySuggestions
         suggestions={suggestions}

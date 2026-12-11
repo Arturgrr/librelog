@@ -71,6 +71,11 @@ pub enum SessionDataEvent {
     },
     #[serde(rename = "mic_muted")]
     MicMuted { session_id: String, value: bool },
+    /// The recording was paused (`value` true) or resumed. While paused, neither the
+    /// microphone nor the computer's audio is captured, and the paused time is left out of
+    /// the recording's timeline.
+    #[serde(rename = "capture_paused")]
+    CapturePaused { session_id: String, value: bool },
     /// Whether the microphone can only hear the local user: true when the default output is a
     /// headphone, so no far-end audio reaches the mic. Emitted each time capture (re)starts.
     #[serde(rename = "mic_isolated")]

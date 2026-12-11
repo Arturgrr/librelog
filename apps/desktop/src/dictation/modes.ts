@@ -33,6 +33,10 @@ export type DictationMode = {
   voicePrompt: boolean | null;
   /** The dictation preset (spoken language and speech model) it uses. */
   presetId: string | null;
+  /** The cleanup prompt it uses, `"none"` for none; null keeps the active one. */
+  promptId: string | null;
+  /** Slash commands and file mentions by voice; null decides by the app. */
+  codeCommands: boolean | null;
 };
 
 const strings = (value: unknown) =>
@@ -74,6 +78,11 @@ export function parseDictationModes(value: unknown): DictationMode[] {
             typeof mode.presetId === "string" && mode.presetId
               ? mode.presetId
               : null,
+          promptId:
+            typeof mode.promptId === "string" && mode.promptId
+              ? mode.promptId
+              : null,
+          codeCommands: choice(mode.codeCommands),
         },
       ];
     })

@@ -302,7 +302,7 @@ function mapChatGroupRow(row: ChatGroupSqlRow): ChatGroupRecord {
 }
 
 function chatGroupScopePredicate(chatScope: ChatScope) {
-  const automationsScopeExists = `
+  const scopeExists = (scope: Exclude<ChatScope, "general">) => `
     EXISTS (
       SELECT 1
       FROM chat_messages AS m
@@ -312,13 +312,13 @@ function chatGroupScopePredicate(chatScope: ChatScope) {
           WHEN json_valid(m.metadata_json)
             THEN json_extract(m.metadata_json, '$.chatScope')
           ELSE NULL
-        END = 'automations'
+        END = '${scope}'
     )
   `;
 
-  return chatScope === "automations"
-    ? automationsScopeExists
-    : `NOT ${automationsScopeExists}`;
+  return chatScope === "general"
+    ? `NOT ${scopeExists("automations")} AND NOT ${scopeExists("help")}`
+    : scopeExists(chatScope);
 }
 
 function buildUpsertChatMessageStatement(

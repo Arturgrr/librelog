@@ -3,7 +3,10 @@ use ractor::{ActorRef, call_t, registry};
 use crate::{CaptureConfigUpdate, CaptureParams, CaptureSnapshot, CaptureState, SessionStateCache};
 use anlg_transcription_core::listener::{
     StartSessionError,
-    actors::{RootActor, RootMsg, SessionParams, SourceActor, SourceMsg},
+    actors::{
+        RootActor, RootMsg, SessionMsg, SessionParams, SourceActor, SourceMsg,
+        session_supervisor_name,
+    },
 };
 
 fn capture_snapshot_from_result<E: std::fmt::Debug>(
@@ -28,6 +31,7 @@ struct CachedSessionState {
     live_segments: Vec<anlg_transcription_core::listener::LiveTranscriptSegment>,
     started_at_ms: Option<i64>,
     degraded: Option<anlg_transcription_core::listener::DegradedError>,
+    pause: crate::PauseClock,
 }
 
 fn hydrate_session_state(
@@ -42,6 +46,8 @@ fn hydrate_session_state(
         snapshot.live_segments = Some(cached.live_segments);
         snapshot.started_at_ms = cached.started_at_ms;
         snapshot.degraded = cached.degraded;
+        snapshot.paused = Some(cached.pause.paused());
+        snapshot.paused_ms = Some(cached.pause.paused_ms(crate::capture_gaps::unix_now_ms()));
     } else {
         snapshot.live_segments = Some(Vec::new());
     }
@@ -112,6 +118,7 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener<'a, R, M> {
                         live_segments: state.live_segments.clone(),
                         started_at_ms: state.started_at_ms,
                         degraded: state.degraded.clone(),
+                        pause: state.pause,
                     })
                 });
             hydrate_session_state(&mut snapshot, session_id, cached);
@@ -126,6 +133,35 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener<'a, R, M> {
         }
 
         Ok(snapshot)
+    }
+
+    /// Pauses or resumes the recording of `session_id`, if it is the one recording. Returns
+    /// whether it is paused afterwards.
+    #[tracing::instrument(skip_all)]
+    pub async fn set_capture_paused(
+        &self,
+        session_id: String,
+        paused: bool,
+    ) -> Result<bool, crate::Error> {
+        let snapshot = self.get_capture_snapshot().await?;
+        if snapshot.active_session_id.as_ref() != Some(&session_id) {
+            return Err(crate::Error::ActorNotFound("active session".into()));
+        }
+        let cell = registry::where_is(session_supervisor_name(&session_id))
+            .ok_or_else(|| crate::Error::ActorNotFound("active session".into()))?;
+        let supervisor: ActorRef<SessionMsg> = cell.into();
+        call_t!(supervisor, SessionMsg::SetPaused, 30_000, paused)
+            .map_err(|_| crate::Error::ActorNotFound("active session".into()))
+    }
+
+    /// Pauses the recording in progress, or resumes it.
+    pub async fn toggle_capture_paused(&self) -> Result<bool, crate::Error> {
+        let snapshot = self.get_capture_snapshot().await?;
+        let session_id = snapshot
+            .active_session_id
+            .ok_or_else(|| crate::Error::ActorNotFound("active session".into()))?;
+        let paused = snapshot.paused.unwrap_or(false);
+        self.set_capture_paused(session_id, !paused).await
     }
 
     #[tracing::instrument(skip_all)]
@@ -163,11 +199,20 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener<'a, R, M> {
 
     #[tracing::instrument(skip_all)]
     pub async fn start_capture(&self, params: CaptureParams) -> Result<(), crate::Error> {
+        let pause_media = params.pause_media.unwrap_or(false);
         let params: SessionParams = params.into();
+        let session_id = params.session_id.clone();
         if let Some(cell) = registry::where_is(RootActor::name()) {
             let actor: ActorRef<RootMsg> = cell.into();
             match ractor::call!(actor, RootMsg::StartSession, params) {
-                Ok(Ok(())) => Ok(()),
+                Ok(Ok(())) => {
+                    if pause_media
+                        && let Some(media) = self.manager.try_state::<crate::MeetingMediaPause>()
+                    {
+                        media.begin(&session_id);
+                    }
+                    Ok(())
+                }
                 Ok(Err(StartSessionError::SessionAlreadyRunning)) => {
                     Err(crate::Error::SessionAlreadyRunning)
                 }
@@ -360,6 +405,8 @@ mod tests {
             live_segments: None,
             started_at_ms: None,
             mic_muted: None,
+            paused: None,
+            paused_ms: None,
             degraded: None,
             capture_health: None,
         };

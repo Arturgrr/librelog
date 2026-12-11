@@ -58,6 +58,11 @@ export type GeneralActions = {
   setMicMutedByYou: (value: boolean) => void;
   /** Follows the call app's own mute, as read through Accessibility. */
   setCallAppMuted: (value: boolean) => void;
+  /**
+   * Stops capturing the microphone and the computer's audio until resumed,
+   * into the same note. The store follows the native `capture_paused` event.
+   */
+  setPaused: (value: boolean) => Promise<void>;
   setBatchTranscriptionPending: (sessionId: string, pending: boolean) => void;
   setTriggerAppIds: (appIds: string[] | null) => void;
   updateCaptureConfig: (update: CaptureConfigUpdate) => Promise<void>;
@@ -171,6 +176,16 @@ export const createGeneralSlice = <
   },
   setCallAppMuted: (value) => {
     setMicMute(set, { callApp: value });
+  },
+  setPaused: async (value) => {
+    const { sessionId, status } = get().live;
+    if (!sessionId || status !== "active") {
+      return;
+    }
+    const result = await listenerCommands.setCapturePaused(sessionId, value);
+    if (result.status === "error") {
+      console.error("[listener] failed to pause or resume", result.error);
+    }
   },
   setBatchTranscriptionPending: (sessionId, pending) => {
     setLiveState(set, (live) => {

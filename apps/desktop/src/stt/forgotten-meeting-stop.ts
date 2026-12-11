@@ -40,6 +40,7 @@ type LiveSnapshot = {
   status: string;
   sessionId: string | null;
   seconds: number;
+  paused?: boolean;
   amplitude: { mic: number; speaker: number };
 };
 
@@ -64,7 +65,9 @@ export function createForgottenMeetingWatch(now: () => number = Date.now) {
     live: LiveSnapshot,
     limits: { silenceMinutes: number; maxHours: number },
   ): ForgottenMeetingStep | null => {
-    if (live.status !== "active" || !live.sessionId) {
+    // A paused recording hears nothing on purpose: the pause counts toward
+    // neither limit, and silence starts over when it resumes.
+    if (live.status !== "active" || !live.sessionId || live.paused) {
       const ended = tracked?.countdown ? tracked.sessionId : null;
       tracked = null;
       return ended ? { type: "resumed", sessionId: ended } : null;

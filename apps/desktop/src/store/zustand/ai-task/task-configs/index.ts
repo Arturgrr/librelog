@@ -17,9 +17,11 @@ import { titleSuccess } from "./title-success";
 import { titleTransform } from "./title-transform";
 import { titleWorkflow } from "./title-workflow";
 
+import type { ModelParameters } from "~/ai/model-parameters";
 import type { SettingValues } from "~/settings/schema";
 import { StreamTransform } from "~/store/zustand/ai-task/shared/transform_infra";
 import type { TaskState, TaskStepInfo } from "~/store/zustand/ai-task/tasks";
+import type { MeetingSpelling } from "~/stt/meeting-spelling";
 
 export type TaskType = "enhance" | "title";
 
@@ -30,6 +32,8 @@ export interface TaskArgsMap {
     templateId?: string;
     // A one-off request for this generation only, such as "shorter".
     instruction?: string;
+    // The model picked for this generation; the configured one when unset.
+    llm?: { provider: string; model: string };
     pendingAutoEnhance?: {
       generation: string;
       expectedBody: string;
@@ -49,9 +53,12 @@ export interface TaskArgsMapTransformed {
       imageContext: EnhanceImageContext[];
       lengthPolicy: SummaryLengthPolicy | null;
       dictionaryTerms: VocabularyEntry[];
+      meetingSpelling?: MeetingSpelling | null;
       aboutMe: string;
       instruction: string;
       transcriptSignature: string;
+      llm?: { provider: string; model: string } | null;
+      modelParameters?: ModelParameters;
     };
   title: TitleSystem & TitleUser & { dictionaryTerms: VocabularyEntry[] };
 }

@@ -134,6 +134,31 @@ pub async fn set_mic_muted<R: tauri::Runtime>(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn set_capture_paused<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+    paused: bool,
+) -> Result<bool, String> {
+    app.listener()
+        .set_capture_paused(session_id, paused)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Leaves the microphone out of the meeting being recorded while a dictation uses it. The
+/// computer's audio keeps recording.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_mic_excluded_for_dictation<R: tauri::Runtime>(
+    _app: tauri::AppHandle<R>,
+    excluded: bool,
+) -> Result<(), String> {
+    anlg_transcription_core::listener::actors::set_mic_excluded_for_dictation(excluded);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn retry_audio_capture<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     session_id: String,

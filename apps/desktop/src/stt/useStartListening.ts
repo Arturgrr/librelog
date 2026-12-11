@@ -88,6 +88,7 @@ export function useStartListeningState(
   const meetingDisclosureAutoSendChat = useConfigValue(
     "consent_auto_send_chat",
   );
+  const pauseMedia = useConfigValue("meeting_pause_media");
 
   const start = useListener((state) => state.start);
   const stop = useListener((state) => state.stop);
@@ -198,6 +199,7 @@ export function useStartListeningState(
           participant_human_ids: remoteParticipantHumanIds,
           self_human_id: session?.user_id || null,
           live_transcript: lifecycle.liveTranscript,
+          pause_media: pauseMedia,
         },
         {
           handlePersist: lifecycle.handlePersist,
@@ -316,6 +318,7 @@ export function useStartListeningState(
     retainAudio,
     openNew,
     participantHumanIds,
+    pauseMedia,
     session,
     sessionId,
     setStopMeetingChatCapture,

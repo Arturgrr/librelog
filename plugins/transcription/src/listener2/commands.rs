@@ -160,6 +160,71 @@ pub async fn render_session_transcript<R: tauri::Runtime>(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn clear_session_transcript<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+) -> Result<(), String> {
+    let runtime = app
+        .try_state::<tauri_plugin_db::ManagedState>()
+        .map(|state| state.inner().clone())
+        .ok_or_else(|| "database is not ready yet".to_string())?;
+    crate::transcript_versions::clear_session_transcript(runtime.pool(), &session_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn restore_transcript_version<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    version_id: String,
+) -> Result<(), String> {
+    let runtime = app
+        .try_state::<tauri_plugin_db::ManagedState>()
+        .map(|state| state.inner().clone())
+        .ok_or_else(|| "database is not ready yet".to_string())?;
+    crate::transcript_versions::restore_transcript_version(runtime.pool(), &version_id).await
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
+pub struct MeetingWords {
+    pub words: Vec<anlg_transcript::StoredTranscriptWord>,
+    pub hints: Vec<anlg_transcript::StoredSpeakerHint>,
+}
+
+/// A meeting transcript's words with the Dictionary's terms spelled exactly,
+/// as a saved transcription writes them.
+#[tauri::command]
+#[specta::specta]
+pub async fn spell_meeting_words(
+    transcript: MeetingWords,
+    vocabulary: Vec<anlg_dictation_core::VocabularyEntry>,
+    fuzzy: anlg_dictation_core::FuzzySensitivity,
+) -> Result<MeetingWords, String> {
+    let (words, hints) = crate::batch_transcript::spell_dictionary_terms(
+        transcript.words,
+        transcript.hints,
+        &vocabulary,
+        fuzzy,
+    );
+    Ok(MeetingWords { words, hints })
+}
+
+/// Each text written from a meeting with the Dictionary's terms spelled
+/// exactly.
+#[tauri::command]
+#[specta::specta]
+pub async fn spell_meeting_text(
+    texts: Vec<String>,
+    vocabulary: Vec<anlg_dictation_core::VocabularyEntry>,
+    fuzzy: anlg_dictation_core::FuzzySensitivity,
+) -> Result<Vec<String>, String> {
+    Ok(texts
+        .iter()
+        .map(|text| anlg_dictation_core::meeting::dictionary_text(text, &vocabulary, fuzzy))
+        .collect())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn reconcile_refined_speaker_clusters(
     request: anlg_transcript::SpeakerClusterReconciliationRequest,
 ) -> Result<Vec<anlg_transcript::StoredSpeakerHint>, String> {

@@ -57,6 +57,33 @@ describe("createForgottenMeetingWatch", () => {
     expect(run(10 * 60 - 1)).toBeNull();
   });
 
+  test("time spent paused counts toward neither silence nor the duration limit", () => {
+    let now = 0;
+    const watch = createForgottenMeetingWatch(() => now);
+    const limits = { silenceMinutes: 10, maxHours: 1 };
+    const tick = (seconds: number, paused: boolean) =>
+      watch.tick(
+        {
+          status: "active",
+          sessionId: "s1",
+          seconds,
+          paused,
+          amplitude: quiet,
+        },
+        limits,
+      );
+    tick(0, false);
+    now += 9 * 60_000;
+    expect(tick(9 * 60, false)).toBeNull();
+
+    now += 2 * 3_600_000;
+    expect(tick(9 * 60, true)).toBeNull();
+    now += 1000;
+    expect(tick(9 * 60, false)).toBeNull();
+    now += 9 * 60_000;
+    expect(tick(18 * 60, false)).toBeNull();
+  });
+
   test("a duration limit counts down once and doesn't return after Keep recording", () => {
     const { watch, tick, run } = setup({ silenceMinutes: 0, maxHours: 1 });
     tick(speech);

@@ -1,4 +1,5 @@
 mod commands;
+mod denoise;
 mod environment;
 mod error;
 mod events;
@@ -9,6 +10,7 @@ mod insertion;
 mod keyboard_layout;
 #[cfg(target_os = "linux")]
 mod kwin;
+mod language;
 mod level;
 mod microphone;
 mod modes;
@@ -48,6 +50,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::skip_long_pauses::<tauri::Wry>,
             commands::set_warm_microphone::<tauri::Wry>,
             commands::set_microphone_options::<tauri::Wry>,
+            commands::set_dictation_muted::<tauri::Wry>,
+            commands::detect_dictation_language,
             commands::dictation_microphone::<tauri::Wry>,
             commands::start_input_level::<tauri::Wry>,
             commands::stop_input_level::<tauri::Wry>,

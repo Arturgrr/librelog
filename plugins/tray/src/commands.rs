@@ -61,6 +61,19 @@ pub async fn set_tray_dictation_presets(
         .map_err(|error| error.to_string())
 }
 
+/// Checks "Privacy Mode" in the tray menu while it is on, and says so on
+/// hover.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_tray_privacy_mode(
+    app: tauri::AppHandle<tauri::Wry>,
+    on: bool,
+) -> Result<(), String> {
+    app.tray()
+        .set_privacy_mode(on)
+        .map_err(|error| error.to_string())
+}
+
 /// Shows the newest dictations in a submenu of the tray menu, to copy one;
 /// with none it says so, disabled, and `null` hides it.
 #[tauri::command]

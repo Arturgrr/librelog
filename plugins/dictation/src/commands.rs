@@ -248,23 +248,46 @@ pub(crate) async fn set_warm_microphone<R: tauri::Runtime>(
 /// closes it as the dictation ends), so a quick next one starts at once, and
 /// records dictations through the system's voice processing (Voice Isolation
 /// on macOS) with `voice_isolation`, falling back to the microphone as it is.
+/// `noise_reduction` cuts background noise from dictations as they record.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn set_microphone_options<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     keep_open_seconds: u32,
     voice_isolation: bool,
+    noise_reduction: bool,
 ) -> Result<(), String> {
     let recorder = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         recorder.state::<Recorder>().set_microphone_options(
             Some(std::time::Duration::from_secs(keep_open_seconds.into())),
             voice_isolation,
+            noise_reduction,
         )
     })
     .await
     .map_err(|error| error.to_string())?
     .map_err(|error| error.to_string())
+}
+
+/// Mutes the dictation that records, or unmutes it: muted, what the
+/// microphone hears is left out of the recording, which goes on.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_dictation_muted<R: tauri::Runtime>(app: tauri::AppHandle<R>, muted: bool) {
+    app.state::<Recorder>().set_muted(muted);
+}
+
+/// Which of `candidates` (BCP-47 codes, the languages the person speaks) a
+/// dictation's `text` is in, as given; none for text too short to tell or
+/// fewer than two candidates.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn detect_dictation_language(
+    text: String,
+    candidates: Vec<String>,
+) -> Option<String> {
+    crate::language::dictation_language(&text, &candidates)
 }
 
 /// When the start cue began and stopped playing, in milliseconds since the

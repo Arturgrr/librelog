@@ -43,6 +43,7 @@ describe("useAutomationSelection", () => {
       chatByScope: {
         general: { groupId: undefined, sessionId: "general-session" },
         automations: { groupId: undefined, sessionId: "initial-session" },
+        help: { groupId: undefined, sessionId: "help-session" },
       },
     });
   });

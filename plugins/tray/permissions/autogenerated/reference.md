@@ -13,6 +13,7 @@ Default permissions for the plugin
 - `allow-set-tray-recording-title`
 - `allow-take-pending-tray-start`
 - `allow-tray-icon-shown-by-desktop`
+- `allow-set-tray-privacy-mode`
 
 ## Permission Table
 
@@ -149,6 +150,32 @@ Enables the set_tray_paste_last_visible command without any pre-configured scope
 <td>
 
 Denies the set_tray_paste_last_visible command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`anlg-tray:allow-set-tray-privacy-mode`
+
+</td>
+<td>
+
+Enables the set_tray_privacy_mode command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`anlg-tray:deny-set-tray-privacy-mode`
+
+</td>
+<td>
+
+Denies the set_tray_privacy_mode command without any pre-configured scope.
 
 </td>
 </tr>

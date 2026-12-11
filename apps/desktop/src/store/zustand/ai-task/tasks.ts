@@ -51,6 +51,8 @@ export type TaskStepInfo<T extends TaskType = TaskType> =
       ?
           | { type: "analyzing" }
           | { type: "retrying"; attempt: number; reason: string }
+          | { type: "summarizing-part"; part: number; total: number }
+          | { type: "combining-parts"; total: number }
       : never);
 
 export type TaskStatus = "idle" | "generating" | "success" | "error";

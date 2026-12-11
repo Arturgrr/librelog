@@ -23,6 +23,30 @@ describe("createRecordingTimeLimit", () => {
     });
   });
 
+  test("leaves the time a recording was paused out of the limit", () => {
+    let now = 0;
+    const reached = createRecordingTimeLimit(() => now);
+    const live = { status: "active", sessionId: "session-1", seconds: 0 };
+
+    expect(reached(live)).toBeNull();
+    now = LIMIT_MS / 2;
+    expect(
+      reached({ ...live, seconds: RECORDING_TIME_LIMIT_SECONDS / 2 }),
+    ).toBeNull();
+    now = LIMIT_MS;
+    expect(
+      reached({
+        ...live,
+        seconds: RECORDING_TIME_LIMIT_SECONDS / 2,
+        paused: true,
+      }),
+    ).toBeNull();
+    now += 60_000;
+    expect(
+      reached({ ...live, seconds: RECORDING_TIME_LIMIT_SECONDS / 2 + 60 }),
+    ).toBeNull();
+  });
+
   test("retries a stop that left the recording running, announcing it once", () => {
     let now = LIMIT_MS;
     const reached = createRecordingTimeLimit(() => now);

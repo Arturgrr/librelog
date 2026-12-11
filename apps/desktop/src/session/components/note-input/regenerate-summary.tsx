@@ -26,11 +26,21 @@ import type { TemplateSelection } from "./template-picker";
 
 import { getEnhancerService, type LlmChoice } from "~/services/enhancer";
 import { useSummaryFreshness } from "~/session/queries/summary-freshness";
+import {
+  setSessionSummaryLanguage,
+  useSessionSummaryLanguage,
+} from "~/session/summary-language";
 import { useConfiguredLlmModels } from "~/settings/ai/llm/configured-models";
 import { displayLlmModelId } from "~/settings/ai/shared/model-display";
+import {
+  CORE_TRANSCRIPTION_LANGUAGE_CODES,
+  getBaseLanguageDisplayName,
+} from "~/settings/general/language";
 
-// Radix Select can't hold an empty value, so the configured model has its own.
+// Radix Select can't hold an empty value, so the configured model and the
+// language from the settings have their own.
 const CONFIGURED_MODEL = "configured";
+const SETTINGS_LANGUAGE = "settings";
 const MAX_INSTRUCTION_LENGTH = 500;
 
 type RegenerateOptions = { instruction?: string; model?: LlmChoice };
@@ -50,6 +60,7 @@ export function useRegenerateSummary({
 }) {
   const actions = useEnhancedNoteActions({ sessionId, enhancedNoteId });
   const freshness = useSummaryFreshness(sessionId, enhancedNoteId);
+  const summaryLanguage = useSessionSummaryLanguage(sessionId);
   // `template` is set when the dialog confirms switching templates.
   const [dialog, setDialog] = useState<{
     template: TemplateSelection | null;
@@ -124,12 +135,26 @@ export function useRegenerateSummary({
         {dialog ? (
           <RegenerateSummaryForm
             edited={freshness.edited}
+            language={summaryLanguage}
             onCancel={() => setDialog(null)}
-            onSubmit={(options) => {
+            onSubmit={({ language, ...options }) => {
               const template = dialog.template;
               setDialog(null);
-              if (template) applyTemplate(template, options);
-              else void onRegenerate(null, options);
+              void (
+                language === summaryLanguage
+                  ? Promise.resolve()
+                  : setSessionSummaryLanguage(sessionId, language)
+              )
+                .catch((error) => {
+                  console.error(
+                    "[enhancer] failed to save the summary language",
+                    error,
+                  );
+                })
+                .then(() => {
+                  if (template) applyTemplate(template, options);
+                  else void onRegenerate(null, options);
+                });
             }}
           />
         ) : null}
@@ -140,17 +165,29 @@ export function useRegenerateSummary({
 
 function RegenerateSummaryForm({
   edited,
+  language,
   onCancel,
   onSubmit,
 }: {
   edited: boolean;
+  language: string;
   onCancel: () => void;
-  onSubmit: (options: RegenerateOptions) => void;
+  onSubmit: (options: RegenerateOptions & { language: string }) => void;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const groups = useConfiguredLlmModels();
+  const languages = [
+    ...new Set([
+      ...(language ? [language] : []),
+      ...CORE_TRANSCRIPTION_LANGUAGE_CODES,
+    ]),
+  ];
   const form = useForm({
-    defaultValues: { instruction: "", model: CONFIGURED_MODEL },
+    defaultValues: {
+      instruction: "",
+      model: CONFIGURED_MODEL,
+      language: language || SETTINGS_LANGUAGE,
+    },
     onSubmit: ({ value }) => {
       const [provider, model] =
         value.model === CONFIGURED_MODEL
@@ -159,6 +196,7 @@ function RegenerateSummaryForm({
       onSubmit({
         instruction: value.instruction.trim() || undefined,
         model: provider && model ? { provider, model } : undefined,
+        language: value.language === SETTINGS_LANGUAGE ? "" : value.language,
       });
     },
   });
@@ -245,6 +283,40 @@ function RegenerateSummaryForm({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+          )}
+        </form.Field>
+
+        <form.Field name="language">
+          {(field) => (
+            <div className="flex flex-col gap-1.5">
+              <span
+                id="regenerate-language-label"
+                className="text-sm font-medium"
+              >
+                <Trans>Language</Trans>
+              </span>
+              <Select
+                value={field.state.value}
+                onValueChange={field.handleChange}
+              >
+                <SelectTrigger aria-labelledby="regenerate-language-label">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SETTINGS_LANGUAGE}>
+                    {t`As in Settings`}
+                  </SelectItem>
+                  {languages.map((code) => (
+                    <SelectItem key={code} value={code}>
+                      {getBaseLanguageDisplayName(code, i18n.locale)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span className="text-muted-foreground text-xs">
+                <Trans>Kept for this meeting's summaries.</Trans>
+              </span>
             </div>
           )}
         </form.Field>

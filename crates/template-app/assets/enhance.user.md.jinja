@@ -35,6 +35,7 @@ Action items still open from that meeting:
 Say which of these this meeting addressed and which stay open.
 {%- endif %}
 {% endif %}
+{%- if partial_summaries.is_empty() %}
 
 # Transcript
 
@@ -46,6 +47,32 @@ Say which of these this meeting addressed and which stay open.
 Transcript lines start with a source id such as [s1].
 {%- if !post_meeting_memo.is_empty() %} The Meeting Notes have the source id [note].{% endif %}
 End each bullet point or paragraph with the ids of the sources that support it, such as [s4] or [s4][s9]. Use only these ids, never in headings, and leave a point without ids when no source supports it directly.
+{%- endif %}
+{%- else %}
+
+# Partial Summaries
+
+The transcript was too long to read at once, so its {{ partial_summaries.len() }} consecutive parts were summarized separately. Combine them into one summary of the whole meeting: merge topics that span parts, follow the order of the meeting, and keep every decision, action item, owner, date and number.
+{%- for summary in partial_summaries %}
+
+## Part {{ loop.index }}
+
+{{ summary }}
+{%- endfor %}
+{%- if self.cites_partial_summaries() %}
+
+# Sources
+
+The partial summaries cite transcript lines with source ids such as [s4].
+{%- if !post_meeting_memo.is_empty() %} The Meeting Notes have the source id [note].{% endif %}
+End each bullet point or paragraph with the ids of the sources that support it, taken from the partial summaries. Use only these ids, never in headings, and leave a point without ids when no source supports it directly.
+{%- endif %}
+{%- endif %}
+{%- if let Some(part) = part %}
+
+# Part
+
+This is part {{ part.index }} of {{ part.total }} of a long meeting. Write detailed notes of this part only; they are combined with the other parts' notes into the final summary. Keep every decision, action item with its owner and due date, number and name, and add no introduction or conclusion.
 {%- endif %}
 {% if template.is_some() %}
 

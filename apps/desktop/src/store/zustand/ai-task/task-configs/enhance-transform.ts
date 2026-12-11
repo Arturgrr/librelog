@@ -18,6 +18,7 @@ import type { TaskArgsMap, TaskArgsMapTransformed, TaskConfig } from ".";
 import { collectEnhanceImageContext } from "./enhance-images";
 
 import { formatAboutMe } from "~/ai/about-me";
+import { getModelParameters } from "~/ai/model-parameters";
 import { loadTranscriptSignature } from "~/services/enhancer/generation-record";
 import { resolveSummaryLanguage } from "~/services/enhancer/summary-language";
 import {
@@ -27,6 +28,7 @@ import {
 import { loadPreviousMeetingContext } from "~/session/follow-up/queries";
 import type { AppliedTemplateSnapshot } from "~/session/queries/types";
 import { formatSessionSourceAppsContext } from "~/session/source-apps";
+import { loadSessionSummaryLanguage } from "~/session/summary-language";
 import { extractSectionHeadings } from "~/session/title-content";
 import { modelSupportsImageInput } from "~/settings/ai/shared/model-capabilities";
 import type { SettingValues } from "~/settings/schema";
@@ -35,6 +37,7 @@ import {
   formatMeetingChatContext,
   loadMeetingChatRecords,
 } from "~/stt/meeting-chat-records";
+import { meetingSpelling } from "~/stt/meeting-spelling";
 import { getTemplateById } from "~/templates/queries";
 
 type TranscriptMeta = {
@@ -119,10 +122,16 @@ async function transformArgs(
   const transcriptTexts = transcripts.flatMap((transcript) =>
     transcript.segments.map((segment) => segment.text),
   );
-  const language = await resolveSummaryLanguage(
-    settingsValues,
-    transcriptTexts,
+  const meetingLanguage = await loadSessionSummaryLanguage(sessionId).catch(
+    (error) => {
+      console.error("[enhance] failed to load the meeting's language", error);
+      return "";
+    },
   );
+  const language =
+    meetingLanguage ||
+    (await resolveSummaryLanguage(settingsValues, transcriptTexts));
+  const llm = args.llm ?? getConfiguredLlm(settingsValues);
   const templateSectionCount = template?.sections.length ?? 0;
   const policyResult = await templateCommands.summaryLengthPolicy({
     transcript_texts: transcriptTexts,
@@ -132,10 +141,7 @@ async function transformArgs(
     throw new Error(policyResult.error);
   }
 
-  const imageContext = modelSupportsImageInput(
-    getOptionalSettingsValue(settingsValues, "current_llm_provider"),
-    getOptionalSettingsValue(settingsValues, "current_llm_model"),
-  )
+  const imageContext = modelSupportsImageInput(llm?.provider, llm?.model)
     ? await collectEnhanceImageContext(sessionId, [
         sessionContext.preMeetingMemo,
         sessionContext.postMeetingMemo,
@@ -158,13 +164,25 @@ async function transformArgs(
       settingsValues.personalization_dictionary_terms,
       settingsValues.personalization_dictionary_sounds_like,
     ),
+    meetingSpelling: meetingSpelling(settingsValues),
     aboutMe: formatAboutMe({
       role: settingsValues.profile_role,
       aboutMe: settingsValues.profile_about_me,
     }),
     instruction: args.instruction?.trim() ?? "",
     transcriptSignature,
+    llm,
+    modelParameters: getModelParameters(settingsValues, llm),
   };
+}
+
+function getConfiguredLlm(settingsValues: SettingValues) {
+  const provider = getOptionalSettingsValue(
+    settingsValues,
+    "current_llm_provider",
+  );
+  const model = getOptionalSettingsValue(settingsValues, "current_llm_model");
+  return provider && model ? { provider, model } : null;
 }
 
 function isTemplateNewerThanMemo(

@@ -33,7 +33,7 @@ These features also send data, but only after you configure them:
 - [Dictionary suggestions from your meetings](/dictation#suggested-from-your-meetings) send the transcripts of your last five meetings to your selected Intelligence provider, only when you ask for them.
 - [Webhooks](/reference/webhooks) post meeting content, including transcripts, to the endpoints you add.
 
-Built-in models run in a server Librelog starts on your Mac, reachable only from this computer with a key that changes on every start. Apple Reminders uses the accounts already on your Mac. Local providers, local Markdown exports, the CLI, and the local MCP server keep content on your computer.
+Built-in models run in a server Librelog starts on your Mac, reachable only from this computer with a key that changes on every start. Apple Reminders uses the accounts already on your Mac. Local providers, local Markdown exports, the CLI (except `summarize` with a remote AI provider), and the local MCP server keep content on your computer.
 
 Review a hosted provider's own retention and training policies before sending sensitive content. See [Models and providers](/models-and-providers) for how direct provider requests work.
 
@@ -54,6 +54,17 @@ To keep a delicate conversation out of agents' reach, open the meeting's **•�
 - keeps no recording: its audio is deleted at once, or as soon as the meeting stops if it is still recording, and later recordings of it are deleted once transcribed, whatever **Audio file retention** says.
 
 Its notes, transcript and summary stay in the app, and you can still open it and search for it yourself. Choose **Unmark Sensitive** to make it visible to agents again; a recording already deleted doesn't come back.
+
+## Privacy Mode
+
+Turn on **Privacy Mode** in **Settings → Privacy** or from the menu bar or notification area icon's menu to pause what Librelog keeps and reads until you turn it off. While it is on, the icon's tooltip says so and:
+
+- Dictations are not saved to your [dictation history](/dictation#dictation-history), with or without their audio, and dictation doesn't learn from them or from your corrections.
+- Dictation reads nothing around it: not the text field, the words on screen, the clipboard, the selected text or your earlier dictations.
+- Calls are neither [recorded automatically](/automatic-capture) nor announced with **Are you in a meeting?**.
+- [Annotate](/annotate) doesn't start.
+
+Dictation itself, meetings you start yourself, screenshots and screen recordings you take with Capture keep working.
 
 ## Hide Librelog from screen sharing
 

@@ -35,6 +35,8 @@ Meeting reads stay bounded. An agent cannot apply a note or summary change. It c
 
 An agent can also import a recording with CLI `meetings import` or the MCP `import_recording` tool. The desktop app must be open, and it transcribes the audio with your configured Transcription provider.
 
+To run your own commands when a meeting or a dictation starts or ends, or to hand each dictation's text to a script, turn on [hooks](/agents/hooks) in **Settings → Developers**.
+
 To transcribe audio without creating a meeting, an agent or script can call the [local transcription API](/reference/transcription-api), an OpenAI-compatible endpoint on `127.0.0.1` that uses your on-device model. Turn it on in **Settings → Developers**.
 
 <CardGroup cols={2}>

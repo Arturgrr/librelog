@@ -58,6 +58,7 @@ import {
 import { playCompletionSound } from "~/shared/completion-sound";
 import { useConfigValue } from "~/shared/config";
 import { id } from "~/shared/utils";
+import { livePausedMs } from "~/store/zustand/listener/general-shared";
 import { listenerStore } from "~/store/zustand/listener/instance";
 import type {
   LiveTranscriptPersistCallback,
@@ -77,6 +78,10 @@ import {
   saveCaptureLifecycleMarker,
 } from "~/stt/capture-lifecycle-storage";
 import { requestCaptureRecovery } from "~/stt/capture-recovery-requests";
+import {
+  spellLiveTranscript,
+  useMeetingSpelling,
+} from "~/stt/meeting-spelling";
 import {
   appendRecoveredTranscriptWords,
   getTranscriptRecord,
@@ -208,6 +213,9 @@ export function useCaptureLifecycle(sessionId: string) {
     (state) => state.setBatchTranscriptionPending,
   );
 
+  const meetingSpelling = useMeetingSpelling();
+  const meetingSpellingRef = useRef(meetingSpelling);
+  meetingSpellingRef.current = meetingSpelling;
   const runBatchRef = useRef(runBatch);
   const canRunBatchRef = useRef(canRunBatchTranscription(conn));
   const speakerRefinementRef = useRef({
@@ -440,6 +448,13 @@ export function useCaptureLifecycle(sessionId: string) {
       };
       const audioRecovery = createCaptureAudioRecovery({
         startedAt,
+        // The recorded audio leaves pauses out; so does this clock.
+        now: () => {
+          const { live } = listenerStore.getState();
+          return (
+            Date.now() - (live.sessionId === sessionId ? livePausedMs(live) : 0)
+          );
+        },
         list: listRecoveryChunks,
         inherited: (chunk) => inheritedCaptureFor(chunk) !== undefined,
         acknowledge: async (chunk) => {
@@ -1075,6 +1090,14 @@ export function useCaptureLifecycle(sessionId: string) {
               );
             }
           }
+        }
+        // A saved transcription spells the Dictionary's terms itself; a live
+        // transcript is spelled once the meeting ends, before its summary.
+        const spelling = meetingSpellingRef.current;
+        if (spelling && transcriptTouched && !batchCompleted) {
+          await spellLiveTranscript(transcriptId, spelling).catch((error) => {
+            console.error("[listener] failed to spell the transcript", error);
+          });
         }
         const shouldEnhance =
           hasTranscriptEvidence &&

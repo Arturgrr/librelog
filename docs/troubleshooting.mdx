@@ -3,6 +3,19 @@ title: "Troubleshooting"
 description: "Fix the most common recording, transcription, and summary problems."
 ---
 
+## Run diagnostics
+
+Open **Settings → Diagnostics**, or choose **Run diagnostics** in the [command palette](/quickstart#run-any-command) or under **Settings → General → About**. It checks, in one page:
+
+- **Transcription model**: whether the selected model is there and loads.
+- **Microphone**: whether Librelog may use it and one is connected. **Test the level** listens for a few seconds to check that it hears you.
+- **Computer audio** and **Screen recording** on macOS: whether they are allowed. On Linux it checks whether your desktop allowed Librelog's global shortcuts and can ask again; the desktop asks about screen sharing each time Librelog captures the screen. Windows needs no permission for these.
+- **Graphics acceleration**: which GPU local transcription can use, and whether one failed before, with **Try the GPU again**.
+- **Disk space**: how much room is left where Librelog keeps its data.
+- **Unfinished work**: transcriptions and summaries that [failed or stopped](#find-failed-or-stuck-work).
+
+Each problem has a button that opens the setting that fixes it.
+
 ## Audio is missing
 
 Open **Settings → Permissions** and confirm:

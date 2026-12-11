@@ -78,7 +78,7 @@ Returns `folders` sorted by path, plus `pagination`. Each folder contains `path`
 
 ### `get_meeting`
 
-Accepts required string `meeting_id`. Returns meeting metadata, including `folder_path`, the canonical memo, summaries, participants, action items, and `chapters`. Each chapter has a `title`, a one-line `summary`, and `start_ms` on the transcript timeline; meetings recorded without live chapters return an empty list. Transcript words are intentionally separate.
+Accepts required string `meeting_id`. Returns meeting metadata, including `folder_path`, the canonical memo, summaries, participants, action items, `chapters` and `highlights`. Each chapter has a `title`, a one-line `summary`, and `start_ms` on the transcript timeline; meetings recorded without live chapters return an empty list. Each highlight is a transcript moment the user marked, with `start_ms` and `end_ms` on the transcript timeline, the highlighted `text` and an optional `comment`. Transcript words are intentionally separate.
 
 ### `get_meeting_transcript`
 
@@ -89,6 +89,14 @@ Accepts required string `meeting_id`. Returns meeting metadata, including `folde
 | `limit` | integer | `200` | Clamped to `1..500`. |
 
 The result includes `meeting_id`, `text`, `words`, and a `pagination` object. Pagination contains `offset`, `limit`, `returned`, `total`, and `next_offset`. A missing `pagination.next_offset` means the page reached the end.
+
+### `get_live_transcript`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `minutes` | integer | `5` | Minutes back from the last word heard. Clamped to `1..240`. |
+
+Reads the meeting Librelog is recording right now, from what the desktop app has saved so far (it saves the words as they are heard), without its local API. The result includes `meeting_id`, `title`, `recording_started_at_ms`, `minutes`, `last_word_end_ms`, `text` (`Speaker: text` paragraphs) and `turns` (`speaker`, `text`, `start_ms`, `end_ms`, all times in Unix milliseconds). Call it again to see newer words. When no meeting is being recorded, it returns an invalid-parameters error saying the meeting being recorded was not found. A [sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) meeting is never returned.
 
 ### `get_recurring_meeting_history`
 

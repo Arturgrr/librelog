@@ -51,6 +51,30 @@ async setMeetingActive(active: boolean) : Promise<void> {
 },
 async maybeEmitUpdated() : Promise<void> {
     await TAURI_INVOKE("plugin:updater2|maybe_emit_updated");
+},
+async noteSchema(schema: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:updater2|note_schema", { schema }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async previousVersion() : Promise<Result<PreviousVersion | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:updater2|previous_version") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async rollBack(version: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:updater2|roll_back", { version }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -79,6 +103,11 @@ updatedEvent: "plugin:updater2:updated-event"
 
 /** user-defined types **/
 
+export type PreviousVersion = { version: string; 
+/**
+ * The newest database migration it knew; None when it didn't record it.
+ */
+schema: number | null }
 export type UpdateAvailableEvent = { version: string }
 export type UpdateDownloadFailedEvent = { version: string }
 export type UpdateDownloadProgressEvent = { version: string; chunk_length: number; content_length: number | null }

@@ -10,12 +10,14 @@ import { CircleNotch } from "@anlg/ui/components/icons";
 import { AboutSettingsView } from "./about";
 import { AppSettingsView } from "./app-settings";
 import { AudioSettingsView } from "./audio-settings";
+import { CommandPaletteShortcutSetting } from "./command-palette-shortcut";
 import { KnownVoices } from "./known-voices";
 import {
   CORE_TRANSCRIPTION_LANGUAGE_CODES,
   getAdditionalSpokenLanguages,
 } from "./language";
 import { MainLanguageView } from "./main-language";
+import { MeetingAudioSettings } from "./meeting-audio";
 import { MeetingAutoStopSettings } from "./meeting-auto-stop";
 import { MeetingSettingsView } from "./meeting-settings";
 import { MeetingShortcutSetting } from "./meeting-shortcut";
@@ -336,6 +338,7 @@ function SettingsSectionContent({
               </div>
               <TimezoneSelector />
               <WeekStartSelector />
+              <CommandPaletteShortcutSetting />
             </div>
           </div>
 
@@ -392,6 +395,7 @@ function SettingsSectionContent({
           <div className="flex flex-col gap-4">
             <MeetingShortcutSetting />
             <MeetingAutoStopSettings />
+            <MeetingAudioSettings />
           </div>
 
           <div>

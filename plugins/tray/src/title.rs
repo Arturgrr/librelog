@@ -41,6 +41,7 @@ pub fn format_elapsed(elapsed: Duration) -> String {
 pub struct RecordingClock {
     session: Option<String>,
     started_at: Option<Instant>,
+    paused_at: Option<Instant>,
 }
 
 impl RecordingClock {
@@ -48,6 +49,21 @@ impl RecordingClock {
         Self {
             session: None,
             started_at: None,
+            paused_at: None,
+        }
+    }
+
+    /// The time stands still while the recording is paused.
+    pub fn set_paused(&mut self, paused: bool, now: Instant) {
+        match (paused, self.paused_at) {
+            (true, None) => self.paused_at = Some(now),
+            (false, Some(paused_at)) => {
+                self.paused_at = None;
+                if let Some(started_at) = self.started_at.as_mut() {
+                    *started_at += now.saturating_duration_since(paused_at);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -59,6 +75,7 @@ impl RecordingClock {
             .is_some_and(|(session, current)| session != current);
         if self.started_at.is_none() || another {
             self.started_at = Some(now);
+            self.paused_at = None;
         }
         if let Some(session) = session {
             self.session = Some(session.to_owned());
@@ -70,7 +87,9 @@ impl RecordingClock {
     }
 
     pub fn elapsed(&self, now: Instant) -> Option<Duration> {
-        self.started_at.map(|started_at| now - started_at)
+        let now = self.paused_at.unwrap_or(now);
+        self.started_at
+            .map(|started_at| now.saturating_duration_since(started_at))
     }
 }
 
@@ -152,5 +171,23 @@ mod tests {
 
         clock.stop();
         assert_eq!(clock.elapsed(start + Duration::from_secs(110)), None);
+    }
+
+    #[test]
+    fn the_time_stands_still_while_the_recording_is_paused() {
+        let start = Instant::now();
+        let mut clock = RecordingClock::new();
+        clock.start(Some("session-1"), start);
+        clock.set_paused(true, start + Duration::from_secs(60));
+        assert_eq!(
+            clock.elapsed(start + Duration::from_secs(600)),
+            Some(Duration::from_secs(60))
+        );
+
+        clock.set_paused(false, start + Duration::from_secs(600));
+        assert_eq!(
+            clock.elapsed(start + Duration::from_secs(630)),
+            Some(Duration::from_secs(90))
+        );
     }
 }

@@ -86,6 +86,12 @@ describe("getSttModelTranscriptionMode", () => {
     expect(
       getSttModelTranscriptionMode("openai", "gpt-4o-transcribe-diarize"),
     ).toBe("batch");
+    expect(getSttModelTranscriptionMode("elevenlabs", "scribe_v3")).toBe(
+      "batch",
+    );
+    expect(getSttModelTranscriptionMode("elevenlabs", "scribe_v3_live")).toBe(
+      "live",
+    );
     expect(getSttModelTranscriptionMode("elevenlabs", "scribe_v2")).toBe(
       "batch",
     );
@@ -95,6 +101,12 @@ describe("getSttModelTranscriptionMode", () => {
     expect(getSttModelTranscriptionMode("assemblyai", "universal-3-pro")).toBe(
       "batch",
     );
+    expect(
+      getSttModelTranscriptionMode("assemblyai", "assemblyai-stt-3-7"),
+    ).toBe("batch");
+    expect(
+      getSttModelTranscriptionMode("assemblyai", "assemblyai-stt-3-7-realtime"),
+    ).toBe("live");
     expect(
       getSttModelTranscriptionMode("assemblyai", "universal-3-5-pro"),
     ).toBe("batch");
@@ -141,6 +153,7 @@ describe("getSttModelTranscriptionMode", () => {
       ["pyannote", "parakeet-tdt-0.6b-v3"],
       ["aquavoice", "avalon-v1.5"],
       ["cohere", "cohere-transcribe-arabic-07-2026"],
+      ["cohere", "cohere-transcribe-2.0-nano"],
     ]) {
       expect(getSttModelTranscriptionMode(provider, model)).toBe("batch");
     }

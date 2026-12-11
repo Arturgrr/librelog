@@ -7,6 +7,11 @@ export const STARTER_AUTOMATIONS = {
     targetKey: "automation_markdown_export_directory",
     lastRunKey: "automation_markdown_export_last_run",
   },
+  "markdown-mirror": {
+    enabledKey: "automation_markdown_mirror_enabled",
+    targetKey: "automation_markdown_mirror_directory",
+    lastRunKey: "automation_markdown_mirror_last_run",
+  },
 } as const;
 
 export type StarterId = keyof typeof STARTER_AUTOMATIONS;
@@ -64,6 +69,37 @@ export function useStarterAutomations(): StarterAutomation[] {
         },
       ],
       preview: t`A Markdown file with the note, summary, and transcript.`,
+    },
+    {
+      id: "markdown-mirror",
+      title: t`Mirror meetings to a notes folder`,
+      description: t`Keep one Markdown file per meeting up to date for Obsidian or Logseq.`,
+      renderIcon: (size) => (
+        <img
+          src="/assets/markdown-mark.svg"
+          alt=""
+          style={{ height: size }}
+          className="w-auto dark:invert"
+        />
+      ),
+      steps: [
+        {
+          kind: "trigger",
+          title: t`A meeting changes`,
+          detail: t`Wait a few seconds after the last edit, and until a recording ends.`,
+        },
+        {
+          kind: "action",
+          title: t`Render canonical Markdown`,
+          detail: t`Use the export format, keeping properties you added to the file's YAML header.`,
+        },
+        {
+          kind: "action",
+          title: t`Update the folder`,
+          detail: t`Rename the file when the title changes, and remove it when the meeting is deleted or marked sensitive.`,
+        },
+      ],
+      preview: t`One Markdown file per meeting that follows every edit.`,
     },
   ];
 }

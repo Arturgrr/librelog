@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { CheckCircle, PencilSimple } from "@anlg/ui/components/icons";
 import { DancingSticks } from "@anlg/ui/components/ui/dancing-sticks";
@@ -18,6 +18,11 @@ import {
 } from "~/session/components/note-input/transcript/export-data";
 import { getSessionTranscriptRenderRequest } from "~/session/components/note-input/transcript/render-request-hooks";
 import { useTranscribeOptions } from "~/session/components/note-input/transcript/transcribe-options-dialog";
+import {
+  ClearTranscriptDialog,
+  TranscriptVersionsDialog,
+  useTranscriptVersions,
+} from "~/session/components/note-input/transcript/versions";
 import { useHasTranscript } from "~/session/components/shared";
 import {
   type MenuItemDef,
@@ -201,6 +206,9 @@ function HeaderViewTranscriptActive({
   const startListening = useStartListeningWithBatchOverride(sessionId);
   const hasTranscript = useHasTranscript(sessionId);
   const transcriptMetadata = useSessionTranscriptMetadata(sessionId);
+  const hasVersions = useTranscriptVersions(sessionId).length > 0;
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [clearOpen, setClearOpen] = useState(false);
   const {
     audioExists,
     audioExistsResolved,
@@ -298,6 +306,16 @@ function HeaderViewTranscriptActive({
       }
     }
 
+    // Switching replaces the transcript a recording or transcription may
+    // still be writing to.
+    if (hasVersions && sessionMode === "inactive") {
+      items.push({
+        id: `transcript-versions-${sessionId}`,
+        text: t`Transcript versions…`,
+        action: () => setVersionsOpen(true),
+      });
+    }
+
     if (audioExists) {
       items.push({
         id: `delete-recording-${sessionId}`,
@@ -307,11 +325,21 @@ function HeaderViewTranscriptActive({
       });
     }
 
+    if (hasTranscript && sessionMode === "inactive") {
+      items.push({
+        id: `clear-transcript-${sessionId}`,
+        text: t`Clear transcript…`,
+        action: () => setClearOpen(true),
+      });
+    }
+
     return items;
   }, [
     audioExists,
     audioExistsResolved,
     canCopyTranscript,
+    hasTranscript,
+    hasVersions,
     handleCopyTranscript,
     handleDeleteRecording,
     handleResumeListening,
@@ -328,6 +356,18 @@ function HeaderViewTranscriptActive({
   return (
     <>
       {transcribeOptions.dialog}
+      {clearOpen && (
+        <ClearTranscriptDialog
+          sessionId={sessionId}
+          onClose={() => setClearOpen(false)}
+        />
+      )}
+      {versionsOpen && (
+        <TranscriptVersionsDialog
+          sessionId={sessionId}
+          onClose={() => setVersionsOpen(false)}
+        />
+      )}
       <HeaderViewTranscriptButton
         isActive={isActive}
         isTranscribing={isTranscribing}

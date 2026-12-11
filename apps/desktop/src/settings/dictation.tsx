@@ -10,8 +10,10 @@ import { Textarea } from "@anlg/ui/components/ui/textarea";
 import { DesktopShortcutsNote } from "./desktop-shortcuts";
 import { DictationAiSettings } from "./dictation-ai";
 import { DictationAudioSettings } from "./dictation-audio";
+import { DictationCleanupPromptSettings } from "./dictation-cleanup-prompts";
 import { DictationIndicatorSetting } from "./dictation-indicator";
 import { DictationInsertionSettings } from "./dictation-insertion";
+import { DictationLanguageSettings } from "./dictation-language";
 import {
   DictationKeepMicrophoneOpen,
   DictationMicrophoneSettings,
@@ -30,9 +32,11 @@ import { DictationPresetSettings } from "./dictation-presets";
 import { DictationSendSettings } from "./dictation-send";
 import { DictationShortcuts } from "./dictation-shortcut";
 import {
+  DictationActionShortcut,
   DictationCancelShortcut,
   DictationCleanupShortcut,
   DictationMemoShortcut,
+  DictationMuteShortcut,
   DictationRawShortcut,
 } from "./dictation-shortcut-extra";
 import { ShortcutModeExplainer } from "./dictation-shortcut-modes";
@@ -105,8 +109,10 @@ export function SettingsDictation() {
         <DictationCleanupShortcut entries={entries} />
         <DictationMemoShortcut entries={entries} />
         <DictationCancelShortcut />
+        <DictationMuteShortcut />
         <DesktopShortcutsNote shortcuts={shortcuts} failure />
         <DictationMicrophoneSettings />
+        <DictationLanguageSettings />
         <SettingSwitchRow
           id="keep-microphone-ready"
           title={<Trans>Keep microphone ready</Trans>}
@@ -161,12 +167,38 @@ export function SettingsDictation() {
         <DictationInsertionSettings />
         <DictationOutputExtrasSettings />
         <DictationPasteLastSettings />
+        <DictationActionShortcut
+          setting="dictation_paste_raw_shortcut"
+          id="paste-raw-shortcut"
+          title={<Trans>Paste last dictation as heard</Trans>}
+          description={
+            <Trans>
+              Pastes your last dictation into the focused app exactly as it was
+              heard, before cleanup, prompts, replacements or spoken commands.
+            </Trans>
+          }
+          captureLabel={t`New shortcut to paste the last dictation as heard`}
+        />
+        <DictationActionShortcut
+          setting="dictation_repeat_shortcut"
+          id="repeat-dictation-shortcut"
+          title={<Trans>Repeat last dictation</Trans>}
+          description={
+            <Trans>
+              Processes the words of your last dictation again with your
+              settings, prompt and the mode of the app in front now, and types
+              the result. Useful after switching prompts or apps.
+            </Trans>
+          }
+          captureLabel={t`New shortcut to repeat the last dictation`}
+        />
         <DictationTypedTextSettings />
         <DictationPresetSettings />
         <DictationSendSettings />
         <DictationSendPhraseSettings />
         <DictationSpokenSettings />
         <DictationAiSettings />
+        <DictationCleanupPromptSettings />
         <DictationModeSettings />
         {status.lastTranscript && (
           <div className="flex flex-col gap-3">

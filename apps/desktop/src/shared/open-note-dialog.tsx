@@ -5,6 +5,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from "react";
@@ -31,21 +32,42 @@ import { searchByMeaning, useSemanticSearchReady } from "~/search/semantic";
 import { jumpTranscriptTo } from "~/session/chapters/jump";
 import { formatTimestamp } from "~/session/chapters/rules";
 import { useSessionSummaries } from "~/session/queries";
+import { revealSetting } from "~/settings/links";
+import { type SettingId, searchSettings } from "~/settings/search-index";
+import {
+  type CommandAction,
+  filterActions,
+  useCommandActions,
+} from "~/shared/command-palette/actions";
+import { opensCommandPalette } from "~/shared/command-palette/shortcut";
+import { useConfigValue } from "~/shared/config";
 import { useMainContentCenterOffset } from "~/shared/main/content-offset";
 import { useSettingsNavGroups } from "~/sidebar/settings-nav-groups";
 import { type TabInput, useTabs } from "~/store/zustand/tabs";
 
 const MAX_RECENT_DISPLAY = 5;
 const MIN_MEANING_QUERY = 3;
+// Actions shown beside recent notes before anything is typed in search.
+const SUGGESTED_ACTIONS = 5;
+const MAX_MATCHED_ACTIONS = 8;
+const MAX_SETTING_RESULTS = 8;
+
+/**
+ * Search opens notes first; commands, the palette's own shortcut, lists the
+ * app's actions first and leaves out notes other than recent ones.
+ */
+export type PaletteMode = "search" | "commands";
 
 interface OpenNoteDialogProps {
   open: boolean;
+  mode?: PaletteMode;
   onOpenChange: (open: boolean) => void;
   mainContentCenterOffset?: number;
 }
 
 type OpenNoteDialogContextValue = {
   open: () => void;
+  openCommands: () => void;
 };
 
 type NoteResult = {
@@ -73,11 +95,15 @@ export function OpenNoteDialogProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<PaletteMode | null>(null);
   const mainContentCenterOffset = useMainContentCenterOffset();
+  const paletteShortcut = useConfigValue("command_palette_shortcut");
 
   const openDialog = useCallback(() => {
-    setOpen(true);
+    setMode("search");
+  }, []);
+  const openCommands = useCallback(() => {
+    setMode("commands");
   }, []);
 
   useHotkeys("mod+k", openDialog, {
@@ -86,14 +112,33 @@ export function OpenNoteDialogProvider({
     enableOnContentEditable: true,
   });
 
-  const value = useMemo(() => ({ open: openDialog }), [openDialog]);
+  // Matched by key code, as the shortcut recorder stores it. A recorder
+  // listening for keys stops them before they reach the window.
+  useEffect(() => {
+    if (!paletteShortcut) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!opensCommandPalette(event, paletteShortcut)) return;
+      event.preventDefault();
+      setMode("commands");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [paletteShortcut]);
+
+  const value = useMemo(
+    () => ({ open: openDialog, openCommands }),
+    [openDialog, openCommands],
+  );
 
   return (
     <OpenNoteDialogContext.Provider value={value}>
       {children}
       <OpenNoteDialog
-        open={open}
-        onOpenChange={setOpen}
+        open={mode !== null}
+        mode={mode ?? "search"}
+        onOpenChange={(next) => {
+          if (!next) setMode(null);
+        }}
         mainContentCenterOffset={mainContentCenterOffset}
       />
     </OpenNoteDialogContext.Provider>
@@ -112,10 +157,12 @@ export function useOpenNoteDialog() {
 
 export function OpenNoteDialog({
   open,
+  mode = "search",
   onOpenChange,
   mainContentCenterOffset = 0,
 }: OpenNoteDialogProps) {
-  const { t } = useLingui();
+  const { i18n, t } = useLingui();
+  const commandsMode = mode === "commands";
   const [query, setQuery] = useState("");
   const openCurrent = useTabs((state) => state.openCurrent);
   const openNew = useTabs((state) => state.openNew);
@@ -171,7 +218,9 @@ export function OpenNoteDialog({
           page.hint?.toLowerCase().includes(normalizedQuery)
         );
       })
-    : pageResults.filter((page) => topLevelPageIds.has(page.id));
+    : commandsMode
+      ? pageResults
+      : pageResults.filter((page) => topLevelPageIds.has(page.id));
 
   const sessionsMap = useMemo(() => {
     return new Map<string, NoteResult>(
@@ -252,11 +301,37 @@ export function OpenNoteDialog({
     filteredOtherNotes,
   ]);
 
+  const actions = useCommandActions();
+  const filteredActions = useMemo(() => {
+    if (!query.trim())
+      return commandsMode ? actions : actions.slice(0, SUGGESTED_ACTIONS);
+    const matched = filterActions(actions, query);
+    return commandsMode ? matched : matched.slice(0, MAX_MATCHED_ACTIONS);
+  }, [actions, commandsMode, query]);
+
+  const pageLabels = new Map(
+    settingsNavGroups.flatMap((group) =>
+      group.items.flatMap((item) =>
+        "destination" in item ? [] : [[item.id, item.label] as const],
+      ),
+    ),
+  );
+  const settingResults = searchSettings(
+    query,
+    (message) => i18n._(message),
+    (tab) => pageLabels.get(tab),
+  ).slice(0, MAX_SETTING_RESULTS);
+
+  const visibleOtherNotes = commandsMode ? [] : filteredOtherNotes;
+  const visibleMeaningResults = commandsMode ? [] : meaningResults;
+
   const hasAnyResults =
+    filteredActions.length > 0 ||
+    settingResults.length > 0 ||
     filteredPages.length > 0 ||
     filteredRecentSessions.length > 0 ||
-    filteredOtherNotes.length > 0 ||
-    meaningResults.length > 0;
+    visibleOtherNotes.length > 0 ||
+    visibleMeaningResults.length > 0;
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
@@ -320,51 +395,163 @@ export function OpenNoteDialog({
     [handleOpenChange, openNew, query],
   );
 
+  const handleSelectAction = (action: CommandAction) => {
+    handleOpenChange(false);
+    action.run();
+  };
+
+  const handleSelectSetting = (setting: { id: SettingId; tab: string }) => {
+    handleOpenChange(false);
+    openNew({ type: "settings", state: { tab: setting.tab as never } });
+    revealSetting(setting.id);
+  };
+
   const isQueryEmpty = !query.trim();
-  const pageGroup = filteredPages.length > 0 && (
-    <CommandPrimitive.Group
-      className={
-        isQueryEmpty
-          ? filteredOtherNotes.length > 0
-            ? "pb-1.5"
-            : ""
-          : filteredRecentSessions.length > 0 || filteredOtherNotes.length > 0
-            ? "pb-1.5"
-            : ""
-      }
-      heading={
-        <div className="flex flex-col gap-3">
-          {isQueryEmpty && filteredRecentSessions.length > 0 && (
-            <div className="bg-border-muted mx-2 h-px" />
-          )}
-          <div className="text-faint text-small font-ui-medium px-3 py-1.5">
-            <Trans>Go to</Trans>
-          </div>
-        </div>
-      }
-    >
-      {filteredPages.map((page) => (
+  const itemClassName = cn([
+    "flex h-7 cursor-pointer items-center gap-2 rounded-sm pr-1.5 pl-3",
+    "text-foreground text-sm",
+    "data-[selected=true]:bg-hover",
+  ]);
+  const hintClassName = "text-faint text-small font-ui-medium ml-auto shrink-0";
+
+  const actionsSection = filteredActions.length > 0 && {
+    key: "actions",
+    heading: <Trans>Actions</Trans>,
+    items: filteredActions.map((action) => (
+      <CommandPrimitive.Item
+        key={`action-${action.id}`}
+        value={`action-${action.id}`}
+        onSelect={() => handleSelectAction(action)}
+        className={itemClassName}
+      >
+        <action.icon className="text-icon-muted h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{action.label}</span>
+        {action.hint ? (
+          <span className={hintClassName}>{action.hint}</span>
+        ) : null}
+      </CommandPrimitive.Item>
+    )),
+  };
+
+  const pagesSection = filteredPages.length > 0 && {
+    key: "pages",
+    heading: <Trans>Go to</Trans>,
+    items: filteredPages.map((page) => (
+      <CommandPrimitive.Item
+        key={`page-${page.id}`}
+        value={`page-${page.id}`}
+        onSelect={() => handleSelectPage(page)}
+        className={itemClassName}
+      >
+        <page.icon className="text-icon-muted h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{page.label}</span>
+        {page.hint ? <span className={hintClassName}>{page.hint}</span> : null}
+      </CommandPrimitive.Item>
+    )),
+  };
+
+  const settingsSection = settingResults.length > 0 && {
+    key: "settings",
+    heading: <Trans>Settings</Trans>,
+    items: settingResults.map((setting) => (
+      <CommandPrimitive.Item
+        key={`setting-${setting.id}`}
+        value={`setting-${setting.id}`}
+        onSelect={() => handleSelectSetting(setting)}
+        className={itemClassName}
+      >
+        <Gear className="text-icon-muted h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{setting.title}</span>
+        <span className={hintClassName}>{setting.page}</span>
+      </CommandPrimitive.Item>
+    )),
+  };
+
+  const recentSection = filteredRecentSessions.length > 0 && {
+    key: "recent",
+    heading: <Trans>Recent</Trans>,
+    items: filteredRecentSessions.map((session) => (
+      <CommandPrimitive.Item
+        key={`recent-${session.id}`}
+        value={`recent-${session.id}`}
+        onSelect={() => handleSelect(session)}
+        className={itemClassName}
+      >
+        <FileText className="text-icon-muted h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{session.title}</span>
+      </CommandPrimitive.Item>
+    )),
+  };
+
+  const notesSection = visibleOtherNotes.length > 0 && {
+    key: "notes",
+    heading: <Trans>All Notes</Trans>,
+    items: visibleOtherNotes.map((note) => (
+      <CommandPrimitive.Item
+        key={`${note.resourceType}-${note.id}`}
+        value={`${note.resourceType}-${note.id}`}
+        onSelect={() => handleSelect(note)}
+        className={itemClassName}
+      >
+        <FileText className="text-icon-muted h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{note.title}</span>
+      </CommandPrimitive.Item>
+    )),
+  };
+
+  const meaningSection = visibleMeaningResults.length > 0 && {
+    key: "meaning",
+    heading: <Trans>By meaning</Trans>,
+    items: visibleMeaningResults.map((meeting) => {
+      const passage = meeting.passages[0];
+      return (
         <CommandPrimitive.Item
-          key={`page-${page.id}`}
-          value={`page-${page.id}`}
-          onSelect={() => handleSelectPage(page)}
+          key={`meaning-${meeting.id}`}
+          value={`meaning-${meeting.id}`}
+          onSelect={() => handleSelectMeaning(meeting)}
           className={cn([
-            "flex h-7 cursor-pointer items-center gap-2 rounded-sm pr-1.5 pl-3",
+            "flex cursor-pointer flex-col items-start gap-0.5 rounded-sm py-1 pr-1.5 pl-3",
             "text-foreground text-sm",
             "data-[selected=true]:bg-hover",
           ])}
         >
-          <page.icon className="text-icon-muted h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{page.label}</span>
-          {page.hint ? (
-            <span className="text-faint text-small font-ui-medium ml-auto shrink-0">
-              {page.hint}
+          <div className="flex w-full min-w-0 items-center gap-2">
+            <Sparkle className="text-icon-muted h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{meeting.title || t`Untitled`}</span>
+            {passage?.source === "transcript" && passage.start_ms != null ? (
+              <span className={hintClassName}>
+                {formatTimestamp(passage.start_ms)}
+              </span>
+            ) : null}
+          </div>
+          {passage ? (
+            <span className="text-muted-foreground line-clamp-1 w-full pl-5.5 text-xs">
+              {passage.excerpt}
             </span>
           ) : null}
         </CommandPrimitive.Item>
-      ))}
-    </CommandPrimitive.Group>
-  );
+      );
+    }),
+  };
+
+  const sections = (
+    commandsMode
+      ? [actionsSection, recentSection, pagesSection, settingsSection]
+      : isQueryEmpty
+        ? [recentSection, actionsSection, pagesSection, notesSection]
+        : [
+            actionsSection,
+            pagesSection,
+            settingsSection,
+            recentSection,
+            notesSection,
+            meaningSection,
+          ]
+  ).filter((section) => section !== false);
+
+  const title = commandsMode
+    ? t`Search actions, notes and pages...`
+    : t`Search notes and pages...`;
 
   if (!open) return null;
 
@@ -397,9 +584,7 @@ export function OpenNoteDialog({
           }
         }}
       >
-        <DialogTitle className="sr-only">
-          <Trans>Search notes and pages...</Trans>
-        </DialogTitle>
+        <DialogTitle className="sr-only">{title}</DialogTitle>
         <div
           className={cn([
             "bg-layer-1 rounded-md",
@@ -414,7 +599,7 @@ export function OpenNoteDialog({
                 ref={focusInput}
                 value={query}
                 onValueChange={setQuery}
-                placeholder={t`Search notes and pages...`}
+                placeholder={title}
                 className={cn([
                   "flex-1 bg-transparent text-sm",
                   "placeholder:text-faint outline-hidden",
@@ -440,127 +625,24 @@ export function OpenNoteDialog({
                   <Trans>No results found.</Trans>
                 </CommandPrimitive.Empty>
               ) : (
-                <>
-                  {isQueryEmpty ? null : pageGroup}
-
-                  {filteredRecentSessions.length > 0 && (
-                    <CommandPrimitive.Group
-                      className={
-                        filteredOtherNotes.length > 0 ||
-                        (isQueryEmpty && filteredPages.length > 0)
-                          ? "pb-1.5"
-                          : ""
-                      }
-                      heading={
-                        <div className="flex flex-col gap-3">
-                          {!isQueryEmpty && filteredPages.length > 0 && (
-                            <div className="bg-border-muted mx-2 h-px" />
-                          )}
-                          <div className="text-faint text-small font-ui-medium px-3 py-1.5">
-                            <Trans>Recent</Trans>
-                          </div>
-                        </div>
-                      }
-                    >
-                      {filteredRecentSessions.map((session) => (
-                        <CommandPrimitive.Item
-                          key={`recent-${session.id}`}
-                          value={`recent-${session.id}`}
-                          onSelect={() => handleSelect(session)}
-                          className={cn([
-                            "flex h-7 cursor-pointer items-center gap-2 rounded-sm pr-1.5 pl-3",
-                            "text-foreground text-sm",
-                            "data-[selected=true]:bg-hover",
-                          ])}
-                        >
-                          <FileText className="text-icon-muted h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">{session.title}</span>
-                        </CommandPrimitive.Item>
-                      ))}
-                    </CommandPrimitive.Group>
-                  )}
-
-                  {isQueryEmpty ? pageGroup : null}
-
-                  {filteredOtherNotes.length > 0 && (
-                    <CommandPrimitive.Group
-                      heading={
-                        <div className="flex flex-col gap-3">
-                          {(filteredPages.length > 0 ||
-                            filteredRecentSessions.length > 0) && (
-                            <div className="bg-border-muted mx-2 h-px" />
-                          )}
-                          <div className="text-faint text-small font-ui-medium px-3 py-1.5">
-                            <Trans>All Notes</Trans>
-                          </div>
-                        </div>
-                      }
-                    >
-                      {filteredOtherNotes.map((note) => (
-                        <CommandPrimitive.Item
-                          key={`${note.resourceType}-${note.id}`}
-                          value={`${note.resourceType}-${note.id}`}
-                          onSelect={() => handleSelect(note)}
-                          className={cn([
-                            "flex h-7 cursor-pointer items-center gap-2 rounded-sm pr-1.5 pl-3",
-                            "text-foreground text-sm",
-                            "data-[selected=true]:bg-hover",
-                          ])}
-                        >
-                          <FileText className="text-icon-muted h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">{note.title}</span>
-                        </CommandPrimitive.Item>
-                      ))}
-                    </CommandPrimitive.Group>
-                  )}
-
-                  {meaningResults.length > 0 && (
-                    <CommandPrimitive.Group
-                      heading={
-                        <div className="flex flex-col gap-3">
+                sections.map((section, index) => (
+                  <CommandPrimitive.Group
+                    key={section.key}
+                    className={index < sections.length - 1 ? "pb-1.5" : ""}
+                    heading={
+                      <div className="flex flex-col gap-3">
+                        {index > 0 && (
                           <div className="bg-border-muted mx-2 h-px" />
-                          <div className="text-faint text-small font-ui-medium px-3 py-1.5">
-                            <Trans>By meaning</Trans>
-                          </div>
+                        )}
+                        <div className="text-faint text-small font-ui-medium px-3 py-1.5">
+                          {section.heading}
                         </div>
-                      }
-                    >
-                      {meaningResults.map((meeting) => {
-                        const passage = meeting.passages[0];
-                        return (
-                          <CommandPrimitive.Item
-                            key={`meaning-${meeting.id}`}
-                            value={`meaning-${meeting.id}`}
-                            onSelect={() => handleSelectMeaning(meeting)}
-                            className={cn([
-                              "flex cursor-pointer flex-col items-start gap-0.5 rounded-sm py-1 pr-1.5 pl-3",
-                              "text-foreground text-sm",
-                              "data-[selected=true]:bg-hover",
-                            ])}
-                          >
-                            <div className="flex w-full min-w-0 items-center gap-2">
-                              <Sparkle className="text-icon-muted h-3.5 w-3.5 shrink-0" />
-                              <span className="truncate">
-                                {meeting.title || t`Untitled`}
-                              </span>
-                              {passage?.source === "transcript" &&
-                              passage.start_ms != null ? (
-                                <span className="text-faint text-small font-ui-medium ml-auto shrink-0">
-                                  {formatTimestamp(passage.start_ms)}
-                                </span>
-                              ) : null}
-                            </div>
-                            {passage ? (
-                              <span className="text-muted-foreground line-clamp-1 w-full pl-5.5 text-xs">
-                                {passage.excerpt}
-                              </span>
-                            ) : null}
-                          </CommandPrimitive.Item>
-                        );
-                      })}
-                    </CommandPrimitive.Group>
-                  )}
-                </>
+                      </div>
+                    }
+                  >
+                    {section.items}
+                  </CommandPrimitive.Group>
+                ))
               )}
             </CommandPrimitive.List>
           </CommandPrimitive>

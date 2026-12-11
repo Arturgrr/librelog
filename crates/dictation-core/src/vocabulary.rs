@@ -62,6 +62,26 @@ pub fn apply_dictionary(
     apply_phrases(text, dictionary_phrases(replacements, vocabulary, false))
 }
 
+/// `text` with each misheard spelling and each term said in another case written exactly as the
+/// term, whole words, longer phrases first.
+pub(crate) fn exact_terms(text: &str, vocabulary: &[VocabularyEntry]) -> String {
+    let mut phrases: Vec<Phrase> = misheard(vocabulary)
+        .into_iter()
+        .flat_map(|(term, spellings)| {
+            spellings
+                .into_iter()
+                .map(move |spelling| Phrase::new(spelling, Some(term), false))
+        })
+        .collect();
+    for entry in vocabulary.iter().take(MAX_ENTRIES) {
+        let term = entry.term.trim();
+        if !term.is_empty() && char_len(term) <= MAX_TERM_CHARS {
+            phrases.push(Phrase::new(term, Some(term), false));
+        }
+    }
+    apply_phrases(text, phrases)
+}
+
 /// The phrases [`apply_dictionary`] matches; `every_term` also matches the terms as said when no
 /// term lists a spelling.
 fn dictionary_phrases<'a>(

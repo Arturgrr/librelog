@@ -14,6 +14,11 @@ pub use semantic::{
     commit_semantic_index, prepare_semantic_index, semantic_index_backlog, semantic_index_status,
     semantic_search, semantic_search_enabled,
 };
+mod live;
+pub use live::{
+    DEFAULT_LIVE_MINUTES, LiveTranscript, LiveTranscriptInput, LiveTurn, MAX_LIVE_MINUTES,
+    live_transcript, live_transcript_since, render_turns,
+};
 mod watched_folder;
 pub use search::{MeetingSearchPage, MeetingSearchResult, SearchMeetingsInput, search_meetings};
 pub use watched_folder::{
@@ -244,8 +249,22 @@ pub struct Meeting {
     /// Topics found while the meeting recorded, in meeting order.
     #[serde(default)]
     pub chapters: Vec<MeetingChapter>,
+    /// Transcript moments the user highlighted, in meeting order.
+    #[serde(default)]
+    pub highlights: Vec<MeetingHighlight>,
     #[serde(default)]
     pub tags: Vec<String>,
+}
+
+/// A transcript moment the user highlighted, from `start_ms` to `end_ms` on
+/// the meeting's transcript timeline, with their comment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct MeetingHighlight {
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub text: String,
+    pub comment: String,
 }
 
 /// One topic of a meeting, from `start_ms` (on the meeting's transcript
@@ -420,7 +439,7 @@ pub async fn list_folders(pool: &SqlitePool, input: ListFoldersInput) -> Result<
 
 pub async fn get_meeting(pool: &SqlitePool, input: GetMeetingInput) -> Result<Meeting> {
     let meeting_id = input.meeting_id;
-    let (session, note, documents, participants, action_items, chapters_json, tags) =
+    let (session, note, documents, participants, action_items, chapters_json, highlights, tags) =
         tokio::try_join!(
             anlg_db_app::get_session(pool, &meeting_id),
             anlg_db_app::get_session_note(pool, &meeting_id),
@@ -428,6 +447,7 @@ pub async fn get_meeting(pool: &SqlitePool, input: GetMeetingInput) -> Result<Me
             anlg_db_app::list_session_participants(pool, &meeting_id),
             anlg_db_app::list_session_action_items(pool, &meeting_id),
             anlg_db_app::get_session_chapters_json(pool, &meeting_id),
+            anlg_db_app::list_session_transcript_highlights(pool, &meeting_id),
             sqlx::query_scalar::<_, String>(
                 "SELECT tag.name FROM session_tags AS link
              JOIN tags AS tag ON tag.id = link.tag_id AND tag.deleted_at IS NULL
@@ -469,6 +489,15 @@ pub async fn get_meeting(pool: &SqlitePool, input: GetMeetingInput) -> Result<Me
         participants: participants.into_iter().map(Participant::from).collect(),
         action_items: action_items.into_iter().map(ActionItem::from).collect(),
         chapters: parse_chapters(&chapters_json),
+        highlights: highlights
+            .into_iter()
+            .map(|highlight| MeetingHighlight {
+                start_ms: highlight.start_ms.max(0) as u64,
+                end_ms: highlight.end_ms.max(0) as u64,
+                text: highlight.text,
+                comment: highlight.comment,
+            })
+            .collect(),
         tags,
     })
 }
@@ -796,6 +825,26 @@ impl Meeting {
                 .collect::<Vec<_>>()
                 .join("\n");
             push_section(&mut sections, "Chapters", &body);
+        }
+        if !self.highlights.is_empty() {
+            let body = self
+                .highlights
+                .iter()
+                .map(|highlight| {
+                    let line = format!(
+                        "- {} {}",
+                        chapter_timestamp(highlight.start_ms),
+                        highlight.text.trim()
+                    );
+                    if highlight.comment.trim().is_empty() {
+                        line
+                    } else {
+                        format!("{line} ({})", highlight.comment.trim())
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            push_section(&mut sections, "Highlights", &body);
         }
         for summary in &self.summaries {
             let heading = if summary.title.trim().is_empty() {
@@ -1468,6 +1517,34 @@ mod tests {
                 .contains("## Chapters\n\n- 00:00 Budget\n- 1:02:05 Hiring plan: Two roles open."),
             "{}",
             export.to_markdown()
+        );
+    }
+
+    #[tokio::test]
+    async fn meeting_export_lists_transcript_highlights_with_their_comments() {
+        let db = test_db().await;
+        sqlx::query("INSERT INTO sessions (id, title) VALUES ('meeting-1', 'Planning')")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO transcript_highlights (id, session_id, start_ms, end_ms, text, comment)
+             VALUES ('b', 'meeting-1', 65000, 70000, 'We ship Friday.', 'Tell sales'),
+                    ('a', 'meeting-1', 1000, 2000, 'Budget is fixed.', '')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        let markdown = get_meeting_export(db.pool(), "meeting-1".to_string())
+            .await
+            .unwrap()
+            .to_markdown();
+        assert!(
+            markdown.contains(
+                "## Highlights\n\n- 00:01 Budget is fixed.\n- 01:05 We ship Friday. (Tell sales)"
+            ),
+            "{markdown}"
         );
     }
 

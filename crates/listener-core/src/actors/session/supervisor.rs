@@ -6,7 +6,7 @@ mod reliability_tests;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use ractor::concurrency::Duration;
-use ractor::{Actor, ActorCell, ActorProcessingErr, ActorRef, SupervisionEvent};
+use ractor::{Actor, ActorCell, ActorProcessingErr, ActorRef, RpcReplyPort, SupervisionEvent};
 use tracing::Instrument;
 
 use crate::DegradedError;
@@ -39,6 +39,8 @@ pub struct SessionState {
     listener_retry_attempt: usize,
     listener_mic_isolated: bool,
     shutting_down: bool,
+    /// When the capture was paused; `None` while it records.
+    paused_at: Option<std::time::Instant>,
 }
 
 pub struct SessionActor;
@@ -50,6 +52,8 @@ pub enum SessionMsg {
     SourceHealthy,
     SourceRoutingChanged,
     UpdateConfig(SessionConfigUpdate),
+    /// Pauses (true) or resumes the capture; replies whether it is paused afterwards.
+    SetPaused(bool, RpcReplyPort<bool>),
 }
 
 #[ractor::async_trait]
@@ -99,6 +103,7 @@ impl Actor for SessionActor {
                 listener_retry_attempt: 0,
                 listener_mic_isolated: false,
                 shutting_down: false,
+                paused_at: None,
             })
         }
         .instrument(span)
@@ -171,6 +176,14 @@ impl Actor for SessionActor {
             }
             SessionMsg::UpdateConfig(update) => {
                 update_config(myself, state, update).await;
+            }
+            SessionMsg::SetPaused(paused, reply) => {
+                if paused {
+                    pause(state).await;
+                } else {
+                    resume(&myself, state).await;
+                }
+                let _ = reply.send(state.paused_at.is_some());
             }
         }
         Ok(())
@@ -358,7 +371,8 @@ async fn update_config(
         return;
     }
 
-    let should_refresh_listener = state.mode.should_spawn_listener()
+    let should_refresh_listener = state.paused_at.is_none()
+        && state.mode.should_spawn_listener()
         && update_requires_listener_refresh(&state.ctx.params, &update);
 
     state.ctx.params.languages = update.languages;
@@ -544,7 +558,11 @@ fn listener_retry_delay(
 }
 
 async fn retry_listener(myself: ActorRef<SessionMsg>, state: &mut SessionState) {
-    if state.shutting_down || state.listener_cell.is_some() || !state.mode.should_retry_listener() {
+    if state.shutting_down
+        || state.paused_at.is_some()
+        || state.listener_cell.is_some()
+        || !state.mode.should_retry_listener()
+    {
         return;
     }
 
@@ -572,6 +590,66 @@ async fn retry_listener(myself: ActorRef<SessionMsg>, state: &mut SessionState) 
             handle_listener_failure(&myself, state, degraded, retry_after).await;
         }
     }
+}
+
+// Closes the microphone and the computer's audio and ends the live stream, keeping the
+// recorder and the live transcript for the resume.
+async fn pause(state: &mut SessionState) {
+    if state.shutting_down || state.paused_at.is_some() {
+        return;
+    }
+    state.paused_at = Some(std::time::Instant::now());
+    children::stop_capture_children(state, "paused").await;
+    emit_paused(state, true);
+}
+
+// The paused time is left out of the session clock, so the audio, which only grows while
+// recording, and the transcript's word times both continue from where the pause began.
+async fn resume(myself: &ActorRef<SessionMsg>, state: &mut SessionState) {
+    if state.shutting_down {
+        return;
+    }
+    let Some(paused_at) = state.paused_at.take() else {
+        return;
+    };
+    state.ctx.started_at_instant += paused_at.elapsed();
+
+    if !children::try_restart_source(myself.get_cell(), state, false).await {
+        tracing::error!("source_resume_failed_meltdown");
+        meltdown(myself.clone(), state).await;
+        return;
+    }
+    emit_paused(state, false);
+
+    if state.mode.should_spawn_listener() {
+        match children::spawn_listener(myself.get_cell(), &state.ctx, None).await {
+            Ok((listener_cell, mic_isolated)) => {
+                state.listener_cell = Some(listener_cell);
+                state.listener_mic_isolated = mic_isolated;
+                state.mode.on_listener_attached();
+                children::attach_listener_to_source(state).await;
+                emit_active_lifecycle_event(state, None).await;
+            }
+            Err(error) => {
+                tracing::warn!(?error, "listener_resume_failed");
+                let retry_after = listener_retry_after(&error);
+                let degraded = classify_listener_spawn_failure(state, &error);
+                handle_listener_failure(myself, state, degraded, retry_after).await;
+            }
+        }
+    } else if state.mode.should_retry_listener() {
+        let _ = myself.cast(SessionMsg::RetryListener);
+    }
+}
+
+fn emit_paused(state: &SessionState, value: bool) {
+    state
+        .ctx
+        .runtime
+        .emit_data(crate::SessionDataEvent::CapturePaused {
+            session_id: state.ctx.params.session_id.clone(),
+            value,
+        });
 }
 
 fn should_stop_on_listener_failure(state: &SessionState) -> bool {
@@ -817,6 +895,7 @@ mod tests {
             listener_retry_attempt: 0,
             listener_mic_isolated: false,
             shutting_down: false,
+            paused_at: None,
         }
     }
 
@@ -1172,6 +1251,7 @@ mod tests {
             listener_retry_attempt: 0,
             listener_mic_isolated: false,
             shutting_down: false,
+            paused_at: None,
         };
 
         children::shutdown_children(&mut state, "test_shutdown").await;

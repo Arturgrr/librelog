@@ -292,6 +292,7 @@ mod tests {
                 folder_path: None,
                 action_items: Vec::new(),
                 chapters: Vec::new(),
+                highlights: Vec::new(),
                 tags: Vec::new(),
             },
             transcripts,

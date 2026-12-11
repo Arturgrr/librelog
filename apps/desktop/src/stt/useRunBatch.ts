@@ -47,11 +47,8 @@ import {
   isSupportedLanguagesBatch,
   spokenLanguageHints,
 } from "~/stt/capabilities";
-import {
-  dictionaryKeywordBoost,
-  heardDictionaryTerms,
-  parseDictionaryEntries,
-} from "~/stt/keywords";
+import { dictionaryKeywordBoost, heardDictionaryTerms } from "~/stt/keywords";
+import { useMeetingSpelling } from "~/stt/meeting-spelling";
 import type { TranscriptRecord } from "~/stt/queries";
 import { prepareTranscriptionTarget } from "~/stt/transcription-targets";
 import type { SpeakerHintWithId, WordWithId } from "~/stt/types";
@@ -89,6 +86,9 @@ type RunOptions = {
   // Words of the current capture to label with the on-device diarizer instead
   // of transcribing the recording again.
   diarizeWords?: WordWithId[];
+  // Keeps the note's transcript as a version before a whole-session
+  // transcription replaces it.
+  keepVersion?: boolean;
 };
 
 type BatchTarget = {
@@ -483,11 +483,7 @@ export const useRunBatch = (sessionId: string) => {
     storedDictionaryTerms,
     dictionaryStrength,
   );
-  const dictionarySoundsLike = useConfigValue(
-    "personalization_dictionary_sounds_like",
-  );
-  const dictionaryInMeetings =
-    useConfigValue("personalization_dictionary_meetings") === true;
+  const meetingSpelling = useMeetingSpelling();
   const fallbackProvider = useConfigValue("stt_fallback_provider");
   const fallbackModel = useConfigValue("stt_fallback_model");
   const { providers: sttProviders } = useAiProvidersState("stt");
@@ -869,12 +865,9 @@ export const useRunBatch = (sessionId: string) => {
               hints: stagedHints.map(toStoredSpeakerHint),
               promotion: refinementPromotion,
               mark_audio_complete: !options?.deferAudioFinalization,
-              vocabulary: dictionaryInMeetings
-                ? parseDictionaryEntries(
-                    storedDictionaryTerms,
-                    dictionarySoundsLike,
-                  ).filter((entry) => entry.soundsLike?.length)
-                : [],
+              vocabulary: meetingSpelling?.vocabulary ?? [],
+              fuzzy: meetingSpelling?.fuzzy ?? "off",
+              keep_version: options?.keepVersion === true,
             });
             if (result.status === "error") {
               throw new Error(result.error);
@@ -932,12 +925,10 @@ export const useRunBatch = (sessionId: string) => {
       audioRetention,
       dictionaryTerms,
       dictionaryStrength,
-      dictionaryInMeetings,
-      dictionarySoundsLike,
+      meetingSpelling,
       fallbackModel,
       fallbackProvider,
       rememberSpeakers,
-      storedDictionaryTerms,
       sttProviders,
       session,
       participants,

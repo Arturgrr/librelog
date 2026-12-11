@@ -5,7 +5,10 @@ import { commands as shortcutCommands } from "@anlg/plugin-shortcut";
 import { useAnnotateShortcuts } from "~/annotate/system";
 import { useCaptureShortcuts } from "~/capture/system";
 import { useDictationPresetShortcut } from "~/dictation/presets";
-import { useTakenDictationShortcuts } from "~/dictation/shortcut-modes";
+import {
+  useActionShortcutKeys,
+  useTakenDictationShortcuts,
+} from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { ShortcutSettingRow } from "~/settings/dictation-shortcut-extra";
 import { setSettingValue } from "~/settings/queries";
@@ -27,6 +30,7 @@ export function MeetingShortcutSetting() {
   const annotate = useAnnotateShortcuts();
   const capture = useCaptureShortcuts();
   const preset = useDictationPresetShortcut();
+  const actions = useActionShortcutKeys();
   const status = useMeetingShortcutStatus((state) => state.error);
 
   return (
@@ -51,6 +55,7 @@ export function MeetingShortcutSetting() {
           ...(preset ? [preset] : []),
           ...(typedText ? [typedText] : []),
           ...(cancel ? [cancel] : []),
+          ...actions,
         ]);
         return result.status === "error"
           ? localizeExternalMessage(result.error)

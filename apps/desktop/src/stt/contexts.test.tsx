@@ -103,7 +103,7 @@ describe("ListenerProvider detect events", () => {
         : key === "meeting_silence_stop_minutes" ||
             key === "meeting_max_duration_hours"
           ? 0
-          : key !== "notification_disabled",
+          : key !== "notification_disabled" && key !== "privacy_mode",
     );
     listenMock.mockResolvedValue(() => {});
     inspectMeetingAccessibilityMock.mockReset().mockResolvedValue({

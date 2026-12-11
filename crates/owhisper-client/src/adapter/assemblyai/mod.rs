@@ -8,7 +8,51 @@ use super::LanguageSupport;
 #[derive(Clone, Default)]
 pub struct AssemblyAIAdapter;
 
+pub(crate) const DEFAULT_BATCH_MODEL: &str = "assemblyai-stt-3-7";
+pub(crate) const DEFAULT_LIVE_MODEL: &str = "assemblyai-stt-3-7-realtime";
+const UNIVERSAL_3_5_MODEL: &str = "universal-3-5-pro";
+// Covers the languages the primary pre-recorded model does not.
+const BATCH_FALLBACK_MODEL: &str = "universal-2";
+
+// Universal 3.5 stays available. The retired universal-3-pro, u3-rt-pro and
+// whisper-rt selections were migrated to it, so they keep landing there.
+fn is_universal_3_5_selection(model: &str) -> bool {
+    matches!(
+        model,
+        "universal-3-5-pro"
+            | "universal-3-5-pro-realtime"
+            | "universal-3-pro"
+            | "u3-rt-pro"
+            | "whisper-rt"
+    )
+}
+
 impl AssemblyAIAdapter {
+    pub(crate) fn resolve_batch_speech_models(model: Option<&str>) -> Vec<String> {
+        let primary = match model {
+            Some(m) if is_universal_3_5_selection(m) => UNIVERSAL_3_5_MODEL,
+            Some(m)
+                if !m.is_empty()
+                    && !crate::providers::is_meta_model(m)
+                    && m != DEFAULT_BATCH_MODEL
+                    && m != DEFAULT_LIVE_MODEL =>
+            {
+                return vec![m.to_string()];
+            }
+            _ => DEFAULT_BATCH_MODEL,
+        };
+        vec![primary.to_string(), BATCH_FALLBACK_MODEL.to_string()]
+    }
+
+    // The streaming API takes one speech_model; batch-only or unknown ids would
+    // be rejected, so anything that is not Universal 3.5 streams on the default.
+    pub(crate) fn resolve_live_speech_model(model: Option<&str>) -> &'static str {
+        match model {
+            Some(m) if is_universal_3_5_selection(m) => UNIVERSAL_3_5_MODEL,
+            _ => DEFAULT_LIVE_MODEL,
+        }
+    }
+
     pub fn language_support_live(languages: &[anlg_language::Language]) -> LanguageSupport {
         LanguageSupport::min(languages.iter().map(language::single_language_support_live))
     }

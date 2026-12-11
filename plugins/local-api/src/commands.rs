@@ -133,6 +133,16 @@ pub(crate) async fn run_markdown_export_automation(pool: &sqlx::SqlitePool, meet
             ("error", error)
         }
     };
+    record_automation_run(pool, "automation_markdown_export_last_run", status, &detail).await;
+}
+
+/// Saves the last run that the automation's settings show.
+pub(crate) async fn record_automation_run(
+    pool: &sqlx::SqlitePool,
+    setting_id: &str,
+    status: &str,
+    detail: &str,
+) {
     let at: String = sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
         .fetch_one(pool)
         .await
@@ -143,20 +153,21 @@ pub(crate) async fn run_markdown_export_automation(pool: &sqlx::SqlitePool, meet
     let value_json = serde_json::Value::String(record).to_string();
     if let Err(error) = sqlx::query(
         "INSERT INTO app_settings (id, value_json, updated_at) \
-         VALUES ('automation_markdown_export_last_run', ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
+         VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) \
          ON CONFLICT(id) DO UPDATE SET \
            value_json = excluded.value_json, \
            updated_at = excluded.updated_at",
     )
+    .bind(setting_id)
     .bind(value_json)
     .execute(pool)
     .await
     {
-        tracing::warn!("[local-api] could not record the markdown export run: {error}");
+        tracing::warn!("[local-api] could not record the {setting_id} run: {error}");
     }
 }
 
-async fn load_setting(pool: &sqlx::SqlitePool, id: &str) -> Option<serde_json::Value> {
+pub(crate) async fn load_setting(pool: &sqlx::SqlitePool, id: &str) -> Option<serde_json::Value> {
     let raw: Option<String> =
         match sqlx::query_scalar("SELECT value_json FROM app_settings WHERE id = ?")
             .bind(id)
@@ -284,7 +295,7 @@ fn remove_unedited_export(path: &std::path::Path, sha256: &str, keep: Option<&st
     }
 }
 
-fn sha256_hex(content: &[u8]) -> String {
+pub(crate) fn sha256_hex(content: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     Sha256::digest(content)
         .iter()
@@ -397,20 +408,7 @@ pub(crate) fn write_markdown_export_with_options(
     {
         return Err("choose at least one element to export".to_string());
     }
-    let mut filtered = export.clone();
-    if !selected.include_memo {
-        filtered.meeting.note = None;
-    }
-    if !selected.include_summary {
-        filtered.meeting.summaries.clear();
-    }
-    if !selected.include_transcript {
-        filtered.transcripts.clear();
-        filtered.meeting.chapters.clear();
-    }
-    if !selected.include_action_items {
-        filtered.meeting.action_items.clear();
-    }
+    let mut filtered = selected_export_content(export, selected);
 
     std::fs::create_dir_all(directory)
         .map_err(|error| format!("could not create export directory: {error}"))?;
@@ -424,6 +422,7 @@ pub(crate) fn write_markdown_export_with_options(
         let mut notes = filtered.clone();
         notes.transcripts.clear();
         notes.meeting.chapters.clear();
+        notes.meeting.highlights.clear();
         filtered.meeting.note = None;
         filtered.meeting.summaries.clear();
         filtered.meeting.action_items.clear();
@@ -467,6 +466,29 @@ pub(crate) fn write_markdown_export_with_options(
         remove_stale_exports(directory, &export.meeting.id, &filename);
     }
     Ok(path)
+}
+
+/// The meeting with only the sections `options` include.
+pub(crate) fn selected_export_content(
+    export: &anlg_agent_access::MeetingExport,
+    options: &MarkdownExportOptions,
+) -> anlg_agent_access::MeetingExport {
+    let mut filtered = export.clone();
+    if !options.include_memo {
+        filtered.meeting.note = None;
+    }
+    if !options.include_summary {
+        filtered.meeting.summaries.clear();
+    }
+    if !options.include_transcript {
+        filtered.transcripts.clear();
+        filtered.meeting.chapters.clear();
+        filtered.meeting.highlights.clear();
+    }
+    if !options.include_action_items {
+        filtered.meeting.action_items.clear();
+    }
+    filtered
 }
 
 // Overwrite only a file this meeting's export wrote before.

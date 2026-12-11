@@ -13,9 +13,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub use ext::*;
 pub use menu_items::{
-    AddToDictionaryEvent, AnlgMenuItem, CopyRecentDictationEvent, TrayDictationPresets,
-    TrayRecentDictation, TrayRecentDictations, UpdateMenuState, handle_dictation_preset_menu_event,
-    quit_completely,
+    AddToDictionaryEvent, AnlgMenuItem, CopyRecentDictationEvent, PrivacyModeEvent,
+    TrayDictationPresets, TrayRecentDictation, TrayRecentDictations, UpdateMenuState,
+    handle_dictation_preset_menu_event, quit_completely, set_meeting_pause_handler,
 };
 
 const PLUGIN_NAME: &str = "anlg-tray";
@@ -97,12 +97,14 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::set_tray_capture_visible,
             commands::set_tray_dictation_presets,
             commands::set_tray_recent_dictations,
+            commands::set_tray_privacy_mode,
             commands::take_pending_tray_start,
             commands::tray_icon_shown_by_desktop,
         ])
         .events(tauri_specta::collect_events![
             CopyRecentDictationEvent,
-            AddToDictionaryEvent
+            AddToDictionaryEvent,
+            PrivacyModeEvent
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

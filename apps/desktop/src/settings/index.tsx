@@ -18,6 +18,7 @@ import { SettingsAppearance } from "~/settings/appearance";
 import { SettingsAssistant } from "~/settings/assistant";
 import { SettingsCapture } from "~/settings/capture";
 import { SettingsDevelopers } from "~/settings/developers";
+import { SettingsDiagnostics } from "~/settings/diagnostics";
 import { SettingsDictation } from "~/settings/dictation";
 import { SettingsDictionary } from "~/settings/dictionary";
 import { SettingsHydrationBoundary } from "~/settings/hydration-boundary";
@@ -55,6 +56,7 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
         : (tab.state.tab ?? "app");
   const scrollRef = useRef<HTMLDivElement>(null);
   const target = useSettingTarget((state) => state.target);
+  const record = useSettingTarget((state) => state.record);
 
   useEffect(() => {
     const container = scrollRef.current;
@@ -74,6 +76,13 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
       row.scrollIntoView({ block: "center", behavior: "smooth" });
       row.setAttribute("data-setting-highlighted", "");
       highlighted = row;
+      // A shortcut row marks its recorder's button; any other row offers its
+      // first control.
+      if (record)
+        (
+          row.querySelector<HTMLElement>("[data-shortcut-record]") ??
+          row.querySelector<HTMLElement>("button:not(:disabled)")
+        )?.click();
       clearHighlight = setTimeout(
         () => row.removeAttribute("data-setting-highlighted"),
         2_000,
@@ -84,7 +93,7 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
       clearTimeout(clearHighlight);
       highlighted?.removeAttribute("data-setting-highlighted");
     };
-  }, [target, activeTab]);
+  }, [target, record, activeTab]);
 
   const renderContent = () => {
     switch (activeTab) {
@@ -129,6 +138,8 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
         return <SettingsRecovery />;
       case "trash":
         return <SettingsTrash />;
+      case "diagnostics":
+        return <SettingsDiagnostics />;
       case "todo":
         return <SettingsTodo />;
       default:

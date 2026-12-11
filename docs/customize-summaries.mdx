@@ -35,10 +35,21 @@ Open the template picker beside **Summary** and choose **Regenerate with options
 
 - Under **Instructions for this time**, write what this summary needs, such as “shorter” or “in Spanish”. The instruction applies to this regeneration only; your template and Auto format stay as they are.
 - Under **Model**, keep **Your AI model** or pick another model from a provider you set up under **Settings → Intelligence**, for example to compare how two models summarize the same meeting. Your selected model does not change.
+- Under **Language**, keep **As in Settings** or pick the language this meeting's summaries are written in. Librelog remembers it for this meeting: later summaries of the meeting, including ones you start from the template picker, use it too. Choose **As in Settings** again to go back to the language from [Languages](/languages).
 
 If you edited the summary since Librelog wrote it, regenerating it or switching its template first asks you to confirm, because the new summary replaces your edits.
 
 When the transcript changes after the summary was written, for example after you re-transcribe the recording or correct words in the transcript, a note above the summary says so. Click **Regenerate** to bring the summary up to date, or **×** to keep it as it is. Summaries written before Librelog 0.15 show neither the confirmation nor the note.
+
+## Long meetings
+
+When a meeting's transcript is longer than your model can read at once, Librelog summarizes it in parts and then combines the parts into one summary. While it works, the summary shows **Summarizing part 2 of 5...** and then **Combining 5 parts...**. The combined summary keeps its links to the transcript, its action items, and the context from an earlier meeting it follows up.
+
+Librelog estimates how much a model reads at once: the context the built-in model was started with, 4,096 tokens for Apple Intelligence, Ollama, LM Studio and Unsloth, 8,192 tokens for a custom provider, and 128,000 tokens for other providers. If your local model runs with a longer context, set it under **Context window** in the model's [advanced settings](/models-and-providers#advanced-model-settings) so long meetings are summarized in one pass.
+
+## Share templates as files
+
+In **Settings → Templates**, open a template's **⋯** menu and choose **Export…** to save it as a `.json` file. To add a template someone shared, click the upload button above the template list and pick the file. Librelog checks the file before adding it, and when you already have a template with that name, the imported one gets a number, such as **Weekly sync (2)**. The file holds the template's name, description, icon, tags and sections, not whether it is a favorite or your default.
 
 ## Summaries of follow-up meetings
 
@@ -52,7 +63,7 @@ Under **Settings → Assistant → About you**, enter **Your role** and a few li
 
 Under **Settings → Dictionary**, add names, acronyms, product names, and other terms that transcription often gets wrong.
 
-When transcription keeps writing a term a particular wrong way, add that spelling under **Misheard as**. Summaries and titles are told to write the term wherever the transcript shows one of those spellings, and note search, which Chat and note mentions use, finds them for the term too. The transcript itself keeps the words as transcribed. See [Dictation](/dictation#dictionary) for the limits.
+When transcription keeps writing a term a particular wrong way, add that spelling under **Misheard as**. Summaries and titles are told to write the term wherever the transcript shows one of those spellings, and note search, which Chat and note mentions use, finds them for the term too. The transcript and the summary keep the words as transcribed unless you turn on **Fix misheard spellings in meetings**, which writes each term exactly as you spelled it in both. See [Dictation](/dictation#dictionary) for the limits.
 
 The dictionary helps recognition, but it does not replace choosing the correct spoken languages or a model that supports them. See [Languages](/languages) for multilingual meetings.
 

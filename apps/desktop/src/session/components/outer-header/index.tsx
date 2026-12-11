@@ -1,7 +1,13 @@
 import { useLingui } from "@lingui/react/macro";
 import { useCallback } from "react";
 
-import { Microphone, MicrophoneSlash, Square } from "@anlg/ui/components/icons";
+import {
+  Microphone,
+  MicrophoneSlash,
+  Pause,
+  Play,
+  Square,
+} from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import { cn } from "@anlg/utils";
 
@@ -187,7 +193,10 @@ function HeaderMeetingAction({
   return (
     <div className="relative mr-1 ml-1 flex min-w-0 shrink-0 items-center gap-1">
       {sessionMode === "active" && isMainWebviewWindow() ? (
-        <MicrophoneMuteToggle />
+        <>
+          <MicrophoneMuteToggle />
+          <PauseToggle />
+        </>
       ) : null}
       <Button
         type="button"
@@ -207,6 +216,34 @@ function HeaderMeetingAction({
         <span className="truncate">{action.label}</span>
       </Button>
     </div>
+  );
+}
+
+/**
+ * Stops capturing without ending the recording. Resuming carries on in the
+ * same note, and the paused stretch is left out of the audio and transcript.
+ */
+function PauseToggle() {
+  const { t } = useLingui();
+  const { paused, setPaused } = useListener((state) => ({
+    paused: state.live.paused,
+    setPaused: state.setPaused,
+  }));
+  const label = paused ? t`Resume recording` : t`Pause recording`;
+  return (
+    <Button
+      type="button"
+      size="icon"
+      variant="ghost"
+      data-tauri-drag-region="false"
+      aria-label={label}
+      aria-pressed={paused}
+      title={label}
+      onClick={() => setPaused(!paused)}
+      className="size-7 shrink-0"
+    >
+      {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+    </Button>
   );
 }
 

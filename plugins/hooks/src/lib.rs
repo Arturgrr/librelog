@@ -2,9 +2,11 @@ mod commands;
 mod config;
 mod error;
 mod ext;
+mod user_hooks;
 
 pub use error::*;
 pub use ext::*;
+pub use user_hooks::{HookContext, HookTrigger};
 
 const PLUGIN_NAME: &str = "hooks";
 
@@ -13,6 +15,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
         .plugin_name(PLUGIN_NAME)
         .commands(tauri_specta::collect_commands![
             commands::run_event_hooks::<tauri::Wry>,
+            commands::run_hook::<tauri::Wry>,
         ])
         .typ::<anlg_hooks::HooksConfig>()
         .error_handling(tauri_specta::ErrorHandlingMode::Result)

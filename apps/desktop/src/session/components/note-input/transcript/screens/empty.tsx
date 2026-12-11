@@ -19,6 +19,7 @@ export function TranscriptEmptyState({
   onUploadAudio,
   onUploadTranscript,
   onStopTranscription,
+  onShowVersions,
 }: {
   isBatching?: boolean;
   hasAudio?: boolean;
@@ -29,6 +30,7 @@ export function TranscriptEmptyState({
   onUploadAudio?: () => void;
   onUploadTranscript?: () => void;
   onStopTranscription?: () => void;
+  onShowVersions?: () => void;
 }) {
   if (error) {
     return (
@@ -131,6 +133,16 @@ export function TranscriptEmptyState({
             </Button>
           )}
         </div>
+      )}
+      {onShowVersions && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-muted-foreground mt-2"
+          onClick={onShowVersions}
+        >
+          {t`Earlier transcripts`}
+        </Button>
       )}
     </div>
   );

@@ -129,12 +129,13 @@ pub async fn run(mut args: Args) -> Result<u8> {
             format,
             words,
             processing,
+            engine,
             out,
             force,
         } => {
-            let api = local_api::connect(&args)?;
             commands::transcribe::run(
-                &api,
+                &args,
+                &engine,
                 commands::transcribe::Request {
                     file,
                     language,
@@ -145,6 +146,29 @@ pub async fn run(mut args: Args) -> Result<u8> {
                     force,
                 },
                 json,
+            )
+            .await?
+        }
+        cli::Command::Summarize {
+            file,
+            language,
+            engine,
+            llm,
+            out,
+            force,
+        } => {
+            commands::summarize::run(
+                &args,
+                &engine,
+                &llm,
+                commands::summarize::Request {
+                    file,
+                    language,
+                    out,
+                    force,
+                },
+                json,
+                std::env::var(commands::summarize::API_KEY_ENV).ok(),
             )
             .await?
         }

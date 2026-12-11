@@ -29,6 +29,11 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
             require_json(json, "meetings hold-export")?;
             super::meeting_hold::export(db, &id, database_only).await
         }
+        MeetingCommand::Live {
+            minutes,
+            follow,
+            interval,
+        } => super::meeting_live::run(db, minutes, follow, interval, json).await,
         MeetingCommand::Delete { .. }
         | MeetingCommand::Capabilities
         | MeetingCommand::InitializeManaged => {

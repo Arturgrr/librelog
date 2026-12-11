@@ -67,6 +67,7 @@ describe("transcript word selection", () => {
       sessionId: "session-1",
       text: "One Two",
       startMs: 1100,
+      endMs: 1200,
       groups: [
         {
           transcriptId: "transcript-1",

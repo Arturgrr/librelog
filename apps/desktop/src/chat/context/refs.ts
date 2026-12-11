@@ -68,7 +68,7 @@ export function extractContextRefsFromMessages(
   return refs;
 }
 
-function findLastUserMessage<T extends Pick<AnlgUIMessage, "role">>(
+export function findLastUserMessage<T extends Pick<AnlgUIMessage, "role">>(
   messages: T[],
 ): T | undefined {
   for (let i = messages.length - 1; i >= 0; i -= 1) {

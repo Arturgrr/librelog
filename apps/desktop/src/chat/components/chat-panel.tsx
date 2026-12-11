@@ -10,6 +10,9 @@ import { useSessionTab } from "./use-session-tab";
 import { useHasEditableSummary } from "./use-summary-quick-actions";
 
 import { useLanguageModel } from "~/ai/hooks";
+import { useHelpModel } from "~/chat/help/model";
+import { useHelpSession } from "~/chat/help/session";
+import { HelpModelSetup } from "~/chat/help/setup";
 import { useChatAppearance } from "~/chat/hooks/use-chat-appearance";
 import { useChatContext } from "~/chat/state/chat-context";
 import { useChatActions } from "~/chat/store/use-chat-actions";
@@ -33,11 +36,50 @@ export function ChatSessionHost({
     setScopes([...scopes, chat.scope]);
   }
 
-  return scopes.map((scope) => (
-    <ScopedChatSession key={scope} scope={scope}>
-      {(sessionProps) => (scope === chat.scope ? children(sessionProps) : null)}
-    </ScopedChatSession>
-  ));
+  return scopes.map((scope) =>
+    scope === "help" ? (
+      <HelpChatSession key={scope}>
+        {(sessionProps) =>
+          scope === chat.scope ? children(sessionProps) : null
+        }
+      </HelpChatSession>
+    ) : (
+      <ScopedChatSession key={scope} scope={scope}>
+        {(sessionProps) =>
+          scope === chat.scope ? children(sessionProps) : null
+        }
+      </ScopedChatSession>
+    ),
+  );
+}
+
+function HelpChatSession({
+  children,
+}: {
+  children: (sessionProps: ChatSessionRenderProps | null) => ReactNode;
+}) {
+  const { groupId, sessionId } = useChatContext(
+    (state) => state.chatByScope.help,
+  );
+  const ownerUserId = useLocalUserId();
+  const { model, systemPrompt, questionContext } = useHelpSession();
+
+  if (!ownerUserId || !model) {
+    return <>{children(null)}</>;
+  }
+
+  return (
+    <ChatSession
+      sessionId={sessionId}
+      chatGroupId={groupId}
+      modelOverride={model}
+      systemPromptOverride={systemPrompt}
+      questionContext={questionContext}
+      unstyled
+    >
+      {children}
+    </ChatSession>
+  );
 }
 
 function ScopedChatSession({
@@ -110,7 +152,15 @@ export function ChatPanelFrame({
   const { groupId, setGroupId, rollbackFailedGroup } = chat;
   const { panelClassName, toolbarSurface } = useChatAppearance();
   const isFloating = layout === "floating";
-  const model = useLanguageModel();
+  const configuredModel = useLanguageModel();
+  const help = useHelpModel();
+  const setHelp = useChatContext((state) => state.setHelp);
+  const isHelp = chat.scope === "help";
+  const model = isHelp
+    ? help.status === "ready"
+      ? help.model
+      : null
+    : configuredModel;
   const { currentSessionId, currentNoteView } = useSessionTab();
   const hasSummary = useHasEditableSummary(
     chat.scope === "automations" ? undefined : currentSessionId,
@@ -169,10 +219,13 @@ export function ChatPanelFrame({
             onOpenFloating={onOpenFloating}
             onOpenRightPanel={onOpenRightPanel}
             onSelectChat={chat.selectChat}
+            help={isHelp}
+            onToggleHelp={() => setHelp(!isHelp)}
             surface={toolbarSurface}
           />
         </div>
       )}
+      {isHelp && help.status !== "ready" && <HelpModelSetup help={help} />}
       {sessionProps && (
         <ChatContent
           {...sessionProps}

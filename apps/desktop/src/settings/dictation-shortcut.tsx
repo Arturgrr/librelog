@@ -30,6 +30,7 @@ import { useDictationPresetShortcut } from "~/dictation/presets";
 import {
   MAX_DICTATION_SHORTCUTS,
   persistDictationShortcuts,
+  useActionShortcutKeys,
   useExtraDictationShortcuts,
 } from "~/dictation/shortcut-modes";
 import { useDictationStatus } from "~/dictation/state";
@@ -347,6 +348,7 @@ export function DictationShortcuts({
   const annotateShortcuts = useAnnotateShortcuts();
   const captureShortcuts = useCaptureShortcuts();
   const presetShortcut = useDictationPresetShortcut();
+  const actions = useActionShortcutKeys();
   const paused = useDictationStatus((state) => state.shortcutsPaused);
   const recorder = useShortcutRecorder<number>({
     validate: async (value, index) => {
@@ -373,6 +375,8 @@ export function DictationShortcuts({
         return t`This shortcut already starts and stops meetings. Choose another one.`;
       if (shortcutIdentity(cancel) === identity)
         return t`This shortcut already cancels dictation. Choose another one.`;
+      if (actions.some((action) => shortcutIdentity(action) === identity))
+        return t`This shortcut is already used by another Librelog shortcut. Choose another one.`;
       const result = await shortcutCommands.validate(
         value,
         pasteLastEnabled ? pasteLast : null,
@@ -440,7 +444,7 @@ export function DictationShortcuts({
   );
 
   return (
-    <div className="flex flex-col gap-3">
+    <div data-setting-id="dictation-shortcuts" className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <h3 id={titleId} className="mb-1 text-sm font-medium">
@@ -474,6 +478,7 @@ export function DictationShortcuts({
                     variant="outline"
                     aria-label={t`Change shortcut ${keys}`}
                     disabled={busy}
+                    data-shortcut-record={index === 0 || undefined}
                     onClick={() => start(index)}
                   >
                     <ShortcutKeys keys={shortcutKeys(shortcut)} />

@@ -37,6 +37,15 @@ Read transcripts in bounded word pages:
 librelog --json meetings transcript MEETING_ID --limit 200 --offset 0
 ```
 
+Read the meeting being recorded right now (the last 5 minutes by default), or follow it as it goes:
+
+```bash
+librelog --json meetings live --minutes 5
+librelog meetings live --follow
+```
+
+`meetings live` exits with `not_found` (exit code 2) when no meeting is being recorded. With `--follow --json` it prints one turn per line until the recording stops.
+
 JSON success responses contain `schema_version`, `command`, `data`, and optional `pagination`. Continue from `pagination.next_offset` only when more context is necessary.
 
 Export is intended for an explicit user request to save or transfer a complete meeting:
@@ -61,7 +70,7 @@ librelog --base /path/to/librelog-data --json meetings list
 
 ### Dictation, transcription and vocabulary
 
-These need the desktop app open with **Settings → Developers → Local transcription API** turned on; the CLI finds its address and token in the `transcription-api.json` file beside `app.db`. Without it they fail with `local_api_unavailable` (exit 5). Only start, stop or cancel a dictation, or transcribe a file, when the user asks: a dictation records the microphone.
+Dictation and vocabulary changes need the desktop app open with **Settings → Developers → Local transcription API** turned on; the CLI finds its address and token in the `transcription-api.json` file beside `app.db`. Without it they fail with `local_api_unavailable` (exit 5). `transcribe` and `summarize` fall back to the on-device model when the app isn't reachable. Only start, stop or cancel a dictation, or transcribe or summarize a file, when the user asks: a dictation records the microphone, and `summarize` sends the transcript to the AI provider.
 
 ```bash
 librelog --json dictation status
@@ -73,9 +82,12 @@ librelog dictation start --print
 librelog transcribe recording.wav --format text
 librelog --json transcribe recording.wav --words --language en --processing rules
 librelog transcribe recording.wav --format srt --out recording.srt
+librelog transcribe recording.m4a --engine local --model ~/models/ggml-base.bin
+librelog summarize recording.m4a --out summary.md
+librelog --json summarize transcript.txt --provider ollama --llm-model llama3.2 --base-url http://127.0.0.1:11434/v1
 ```
 
-`dictation start --print` waits until the dictation ends and prints its text instead of typing it; it fails with `api_code` `no_speech`, `busy` or `cancelled`. `transcribe` takes `--format text|json|srt|vtt|verbose_json`, `--words` (word timestamps, `verbose_json`), `--processing none|rules|cleanup` and `--out FILE` (`--force` replaces an existing file only after the user approves).
+`dictation start --print` waits until the dictation ends and prints its text instead of typing it; it fails with `api_code` `no_speech`, `busy` or `cancelled`. `transcribe` takes `--format text|json|srt|vtt|verbose_json`, `--words` (word timestamps, `verbose_json`), `--processing none|rules|cleanup` and `--out FILE` (`--force` replaces an existing file only after the user approves). `--engine auto|app|local` picks the running app or the CLI's own on-device model, and `--model FILE` (or `LIBRELOG_STT_MODEL`) names a model file. `summarize FILE` transcribes audio, or reads a `.txt`, `.md`, `.srt` or `.vtt` transcript, and prints a Markdown summary from the provider and model selected in Librelog, or `--provider`, `--llm-model` and `--base-url`; a provider that needs a key reads it from `LIBRELOG_LLM_API_KEY`, never from a flag. Ask the user before summarizing with a remote provider.
 
 Dictation history and the vocabulary read the local database and work with the app closed:
 

@@ -4,10 +4,10 @@ import { z } from "zod";
 import { CONTEXT_ENTITY_SOURCES } from "~/chat/context/entities";
 import type { ContextRef } from "~/chat/context/entities";
 
-export type ChatScope = "general" | "automations";
+export type ChatScope = "general" | "automations" | "help";
 
 const messageMetadataSchema = z.object({
-  chatScope: z.enum(["general", "automations"]).optional(),
+  chatScope: z.enum(["general", "automations", "help"]).optional(),
   createdAt: z.number().optional(),
   contextRefs: z
     .array(
@@ -38,6 +38,13 @@ const messageMetadataSchema = z.object({
         }),
       ]),
     )
+    .optional(),
+  questionScope: z
+    .object({
+      meetings: z.array(z.object({ id: z.string(), title: z.string() })),
+      folders: z.array(z.string()),
+      range: z.object({ from: z.string(), to: z.string() }).nullable(),
+    })
     .optional(),
 });
 

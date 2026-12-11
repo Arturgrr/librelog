@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::replace::Replacement;
+use crate::replace::{Replacement, has_wildcard};
 use crate::terms::{MAX_TERMS, rank_sources};
 use crate::text::{flatten, says};
 
@@ -141,6 +141,7 @@ pub fn rank_terms(request: &RankRequest) -> Vec<String> {
         .replacements
         .iter()
         .map(|r| r.from.as_str())
+        .filter(|from| !has_wildcard(from))
         .collect();
     let context: Vec<&str> = request.context_terms.iter().map(String::as_str).collect();
     let heard = rank_sources([spoken, core, pointed, context], limit);

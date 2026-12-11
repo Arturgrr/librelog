@@ -8,9 +8,10 @@ use tauri_plugin_global_shortcut::{Code, Shortcut, ShortcutState};
 use tauri_specta::Event;
 
 use crate::{
-    AnnotateShortcutEvent, CaptureAction, CaptureShortcutEvent, CaptureShortcuts,
-    DictationPresetEvent, DictationShortcut, MeetingShortcutEvent, PasteLastAnnotationEvent,
-    ShortcutMode, ShortcutPluginExt, TypedTextEvent, annotate,
+    ActionShortcut, ActionShortcutEvent, AnnotateShortcutEvent, CaptureAction,
+    CaptureShortcutEvent, CaptureShortcuts, DictationPresetEvent, DictationShortcut,
+    MeetingShortcutEvent, MuteShortcutEvent, PasteLastAnnotationEvent, ShortcutMode,
+    ShortcutPluginExt, TypedTextEvent, annotate,
     chord::{self, Chord},
     press,
 };
@@ -41,6 +42,26 @@ pub struct GlobalState {
     cancel_code: Arc<std::sync::Mutex<Option<Code>>>,
     /// Escape turns Annotate's ink off while this is set.
     annotate_escape: Arc<AtomicBool>,
+    /// The ids of the action shortcuts, by their position in the configured
+    /// list.
+    action_ids: Arc<std::sync::Mutex<Vec<String>>>,
+    /// The mute key is down, so its repeats mute only once.
+    muted: Arc<AtomicBool>,
+}
+
+#[cfg(target_os = "linux")]
+impl GlobalState {
+    /// The id of the action shortcut at `index`, as last configured.
+    fn action_id(&self, index: usize) -> Option<String> {
+        action_id(&self.action_ids, index)
+    }
+}
+
+fn action_id(ids: &std::sync::Mutex<Vec<String>>, index: usize) -> Option<String> {
+    ids.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(index)
+        .cloned()
 }
 
 #[derive(Default)]
@@ -167,6 +188,13 @@ struct Keys {
     /// Starts or stops the meeting recording; gives way as the preset one
     /// does.
     meeting: Option<Shortcut>,
+    /// The action shortcuts, each with its position in the configured list;
+    /// they give way to every other Librelog shortcut.
+    actions: Vec<(usize, Shortcut)>,
+    /// The key that mutes a dictation while held; none while off. Held, as
+    /// the cancel shortcut is, only while a dictation records.
+    mute: Option<Shortcut>,
+    mute_held: Vec<Shortcut>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -188,6 +216,10 @@ enum Action {
     TransformTypedText,
     /// Starts or stops the meeting recording.
     ToggleMeeting,
+    /// An action shortcut; its position in the configured list.
+    Run(usize),
+    /// Mutes the dictation while held.
+    Mute,
 }
 
 trait Backend {
@@ -266,9 +298,21 @@ impl Keys {
         Ok(())
     }
 
-    /// The preset, typed-text and meeting shortcuts never keep a key another
-    /// Librelog shortcut asks for, as Capture's.
+    /// The action shortcuts never keep a key another Librelog shortcut asks
+    /// for: the one holding it lets it go.
+    fn yield_actions(&mut self, backend: &impl Backend, key: Shortcut) -> Result<(), String> {
+        if let Some(index) = self.actions.iter().position(|(_, held)| *held == key) {
+            backend.unregister(key)?;
+            self.actions.remove(index);
+            tracing::warn!("an action shortcut gave way to another Librelog shortcut");
+        }
+        Ok(())
+    }
+
+    /// The preset, typed-text, meeting and action shortcuts never keep a key
+    /// another Librelog shortcut asks for, as Capture's.
     fn yield_preset(&mut self, backend: &impl Backend, key: Shortcut) -> Result<(), String> {
+        self.yield_actions(backend, key)?;
         if self.preset == Some(key) {
             backend.unregister(key)?;
             self.preset = None;
@@ -340,8 +384,16 @@ impl Keys {
         keys
     }
 
-    /// Holds exactly the Escape keys someone wants.
+    /// Holds exactly the Escape keys someone wants, and the mute key while
+    /// dictation does, never one of them.
     fn sync_escape(&mut self, backend: &impl Backend) -> Result<(), String> {
+        release(&mut self.mute_held, backend)?;
+        self.sync_escape_keys(backend)?;
+        self.sync_mute(backend);
+        Ok(())
+    }
+
+    fn sync_escape_keys(&mut self, backend: &impl Backend) -> Result<(), String> {
         let wanted = self.wanted_escape();
         while let Some(index) = self.escape.iter().position(|key| !wanted.contains(key)) {
             backend.unregister(self.escape[index])?;
@@ -354,6 +406,62 @@ impl Keys {
             }
         }
         Ok(())
+    }
+
+    /// Replaces the mute key, or turns it off; it is taken again at once if
+    /// a dictation records.
+    fn set_mute(&mut self, backend: &impl Backend, key: Option<Shortcut>) -> Result<(), String> {
+        self.mute = key;
+        self.sync_escape(backend)
+    }
+
+    /// The mute key while dictation records: alone and with the modifiers of
+    /// the dictation shortcuts, which may still be held. A key the cancel
+    /// shortcut or another Librelog shortcut holds stays theirs.
+    fn wanted_mute(&self) -> Vec<Shortcut> {
+        let Some(mute) = self.mute.filter(|_| self.cancel_wanted) else {
+            return Vec::new();
+        };
+        let escape = self.wanted_escape();
+        let mut keys: Vec<Shortcut> = Vec::new();
+        let with_modifiers = self
+            .dictation
+            .iter()
+            .map(|shortcut| Shortcut::new(Some(mute.mods | shortcut.mods), mute.key));
+        for key in std::iter::once(mute).chain(with_modifiers) {
+            if !keys.contains(&key) && !escape.contains(&key) && !self.holds(key) {
+                keys.push(key);
+            }
+        }
+        keys
+    }
+
+    /// Whether another family of Librelog shortcuts holds `key`.
+    fn holds(&self, key: Shortcut) -> bool {
+        self.dictation.contains(&key)
+            || [
+                self.paste_last,
+                self.annotate,
+                self.annotate_paste,
+                self.annotate_pen_held,
+                self.preset,
+                self.typed_text,
+                self.meeting,
+            ]
+            .contains(&Some(key))
+            || self.capture.iter().any(|(_, held)| *held == key)
+            || self.actions.iter().any(|(_, held)| *held == key)
+    }
+
+    /// Takes the mute keys [`Self::wanted_mute`] asks for. One the system
+    /// refuses is left out: muting is a convenience, the dictation goes on.
+    fn sync_mute(&mut self, backend: &impl Backend) {
+        for key in self.wanted_mute() {
+            match backend.register(key, Action::Mute) {
+                Ok(()) => self.mute_held.push(key),
+                Err(error) => tracing::warn!(%error, "the mute key could not be taken"),
+            }
+        }
     }
 
     /// Replaces the paste-last shortcut with `key`, or only removes it.
@@ -583,6 +691,7 @@ impl Keys {
         if self.typed_text == Some(key) || self.meeting == Some(key) || self.cancel == Some(key) {
             return Err(TAKEN.into());
         }
+        self.yield_actions(backend, key)?;
         let previous = self.preset;
         if let Some(current) = previous {
             backend.unregister(current)?;
@@ -639,6 +748,7 @@ impl Keys {
         if self.cancel == Some(key) || self.meeting == Some(key) {
             return Err(TAKEN.into());
         }
+        self.yield_actions(backend, key)?;
         let previous = self.typed_text.take();
         if let Some(current) = previous {
             backend.unregister(current)?;
@@ -691,6 +801,7 @@ impl Keys {
         if self.typed_text == Some(key) || self.cancel == Some(key) {
             return Err(TAKEN.into());
         }
+        self.yield_actions(backend, key)?;
         let previous = self.meeting.take();
         if let Some(current) = previous {
             backend.unregister(current)?;
@@ -707,6 +818,59 @@ impl Keys {
         }
         self.meeting = Some(key);
         Ok(())
+    }
+
+    /// Replaces the action shortcuts. Each registers on its own, after every
+    /// other Librelog shortcut: one another shortcut holds, that an earlier
+    /// one in `keys` took, that did not parse (`Err`), or that the system
+    /// refused is left out, and the error names every one left out.
+    fn set_actions(
+        &mut self,
+        backend: &impl Backend,
+        keys: Vec<(usize, Result<Shortcut, String>)>,
+    ) -> Result<(), String> {
+        while let Some((_, key)) = self.actions.last().copied() {
+            backend.unregister(key)?;
+            self.actions.pop();
+        }
+        let mut failed = Vec::new();
+        for (index, key) in keys {
+            let registered = key.and_then(|key| {
+                if self.dictation.contains(&key) {
+                    return Err(TAKEN_BY_DICTATION.to_string());
+                }
+                if self.paste_last == Some(key) {
+                    return Err(TAKEN_BY_PASTE_LAST.to_string());
+                }
+                if [self.annotate, self.annotate_paste, self.annotate_pen].contains(&Some(key)) {
+                    return Err(TAKEN_BY_ANNOTATE.to_string());
+                }
+                if self.capture.iter().any(|(_, held)| *held == key) {
+                    return Err(TAKEN_BY_CAPTURE.to_string());
+                }
+                if self.preset == Some(key) {
+                    return Err(TAKEN_BY_PRESET.to_string());
+                }
+                if [self.typed_text, self.meeting, self.cancel].contains(&Some(key))
+                    || self.actions.iter().any(|(_, held)| *held == key)
+                {
+                    return Err(TAKEN.to_string());
+                }
+                backend
+                    .register(key, Action::Run(index))
+                    .map_err(|e| format!("It may be used by another app: {e}"))?;
+                self.actions.push((index, key));
+                Ok(())
+            });
+            if let Err(error) = registered {
+                failed.push(format!("Could not register a dictation shortcut. {error}"));
+            }
+        }
+        if failed.is_empty() {
+            Ok(())
+        } else {
+            Err(failed.join("\n"))
+        }
     }
 }
 
@@ -740,6 +904,8 @@ struct Global<'a> {
     active: &'a Arc<AtomicBool>,
     annotate_escape: &'a Arc<AtomicBool>,
     cancel_code: &'a Arc<std::sync::Mutex<Option<Code>>>,
+    action_ids: &'a Arc<std::sync::Mutex<Vec<String>>>,
+    muted: &'a Arc<AtomicBool>,
 }
 
 impl Backend for Global<'_> {
@@ -822,6 +988,29 @@ impl Backend for Global<'_> {
                     let _ = MeetingShortcutEvent {}.emit(app);
                 }
             }),
+            // Muted from the press to the release; the key's repeats in
+            // between change nothing.
+            Action::Mute => {
+                let muted = self.muted.clone();
+                self.shortcuts.on_shortcut(key, move |app, _, event| {
+                    let down = event.state == ShortcutState::Pressed;
+                    if muted.swap(down, Ordering::SeqCst) != down {
+                        let _ = MuteShortcutEvent { muted: down }.emit(app);
+                    }
+                })
+            }
+            // On release, so what it types doesn't go in with the shortcut's
+            // modifiers held.
+            Action::Run(index) => {
+                let ids = self.action_ids.clone();
+                self.shortcuts.on_shortcut(key, move |app, _, event| {
+                    if event.state == ShortcutState::Released
+                        && let Some(id) = action_id(&ids, index)
+                    {
+                        let _ = ActionShortcutEvent { id }.emit(app);
+                    }
+                })
+            }
         };
         registered.map_err(|e| e.to_string())
     }
@@ -839,6 +1028,8 @@ fn global<'a>(app: &'a tauri::AppHandle, state: &'a GlobalState) -> Option<Globa
         active: &state.active,
         annotate_escape: &state.annotate_escape,
         cancel_code: &state.cancel_code,
+        action_ids: &state.action_ids,
+        muted: &state.muted,
     })
 }
 
@@ -1026,6 +1217,9 @@ fn sync_cancel(
 ) -> Result<(), String> {
     let armed = app.state::<press::Presses>().armed();
     state.active.store(armed, Ordering::SeqCst);
+    if !armed {
+        state.muted.store(false, Ordering::SeqCst);
+    }
     #[cfg(target_os = "linux")]
     if uses_portal() {
         return Ok(());
@@ -1406,6 +1600,115 @@ pub fn validate_meeting(
         &taken,
         app.try_state::<GlobalShortcut>().is_some(),
     )
+}
+
+/// Registers the action shortcuts, replacing the previous ones; an empty
+/// list unregisters them. Each needs a key with modifiers, gives way to every
+/// other Librelog shortcut, and fires once released, as
+/// [`ActionShortcutEvent`] with its `id`. One that can't be registered is left
+/// out, and the error says why.
+#[tauri::command]
+#[specta::specta]
+pub async fn configure_actions(
+    app: tauri::AppHandle,
+    shortcuts: Vec<ActionShortcut>,
+) -> Result<(), String> {
+    let global_available = app.try_state::<GlobalShortcut>().is_some();
+    let shortcuts: Vec<ActionShortcut> = shortcuts
+        .into_iter()
+        .filter(|entry| !entry.shortcut.trim().is_empty())
+        .collect();
+    let keys: Vec<_> = shortcuts
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            let key = paste_last_key(&entry.shortcut, global_available);
+            #[cfg(target_os = "linux")]
+            if let Ok(key) = key {
+                label(&app, key, &entry.shortcut);
+            }
+            (index, key)
+        })
+        .collect();
+    let state = app.state::<GlobalState>();
+    let mut guard = state.registration.lock().await;
+    let registration = &mut *guard;
+    *state.action_ids.lock().unwrap_or_else(|e| e.into_inner()) =
+        shortcuts.into_iter().map(|entry| entry.id).collect();
+    #[cfg(target_os = "linux")]
+    if uses_portal() {
+        let result = registration
+            .keys
+            .set_actions(&registration.portal.held, keys);
+        wanted_changed(&app);
+        return result;
+    }
+    let Some(global) = global(&app, &state) else {
+        return if keys.is_empty() {
+            Ok(())
+        } else {
+            Err(UNAVAILABLE.into())
+        };
+    };
+    registration.keys.set_actions(&global, keys)
+}
+
+/// Checks an action shortcut: a key with modifiers that none of `taken` (the
+/// other Librelog shortcuts) uses.
+#[tauri::command]
+#[specta::specta]
+pub fn validate_action(
+    app: tauri::AppHandle,
+    shortcut: String,
+    taken: Vec<String>,
+) -> Result<(), String> {
+    validate_annotate_shortcut(
+        &shortcut,
+        &taken,
+        app.try_state::<GlobalShortcut>().is_some(),
+    )
+}
+
+/// Sets the key that mutes a dictation while held, or turns it off
+/// (`None`). It is taken from other apps only while a dictation records,
+/// so it types as usual the rest of the time, and while held it emits
+/// [`MuteShortcutEvent`] as it goes down and up. Not on Wayland, whose
+/// portal binds its shortcuts for good.
+#[tauri::command]
+#[specta::specta]
+pub async fn configure_mute(app: tauri::AppHandle, shortcut: Option<String>) -> Result<(), String> {
+    let key = shortcut
+        .filter(|shortcut| !shortcut.trim().is_empty() && !uses_portal())
+        .map(|shortcut| mute_key(&shortcut))
+        .transpose()?;
+    let state = app.state::<GlobalState>();
+    let mut registration = state.registration.lock().await;
+    match global(&app, &state) {
+        Some(global) => registration.keys.set_mute(&global, key),
+        None => Ok(()),
+    }
+}
+
+/// The mute key: any key, alone or with modifiers.
+fn mute_key(shortcut: &str) -> Result<Shortcut, String> {
+    shortcut
+        .parse()
+        .map_err(|e| format!("Invalid mute shortcut: {e}"))
+}
+
+/// Checks a mute key: any key alone or with modifiers that none of `taken`
+/// (the other Librelog shortcuts, the cancel one included) uses.
+#[tauri::command]
+#[specta::specta]
+pub fn validate_mute(shortcut: String, taken: Vec<String>) -> Result<(), String> {
+    let key = mute_key(&shortcut)?;
+    if taken
+        .iter()
+        .any(|other| other.parse::<Shortcut>().is_ok_and(|other| other == key))
+    {
+        return Err(TAKEN.into());
+    }
+    Ok(())
 }
 
 /// Checks a dictation preset shortcut: a key with modifiers that none of
@@ -2201,6 +2504,37 @@ mod registration_tests {
         assert!(!os.0.borrow().contains(&cancel_key("F8").unwrap()));
     }
 
+    /// Space typed nothing elsewhere while the mute key was registered for
+    /// good, and a mute key on a dictation shortcut's chord stole it.
+    #[test]
+    fn the_mute_key_is_held_only_while_dictating_and_never_takes_another_shortcut() {
+        let key = |shortcut: &str| parse_shortcut(shortcut).unwrap();
+        let space = mute_key("Space").unwrap();
+        let os = Os::default();
+        let mut keys = Keys::default();
+        keys.add_dictation(&os, vec![(0, key("Control+Space")), (1, key("Alt+KeyD"))])
+            .unwrap();
+        keys.set_mute(&os, Some(space)).unwrap();
+        assert!(!os.0.borrow().contains(&space));
+
+        keys.add_cancel(&os).unwrap();
+        assert!(os.0.borrow().contains(&space));
+        assert!(os.0.borrow().contains(&key("Alt+Space")));
+        keys.remove_cancel(&os).unwrap();
+        assert!(!os.0.borrow().contains(&space));
+        assert!(!os.0.borrow().contains(&key("Alt+Space")));
+
+        // The cancel key stays the cancel key.
+        keys.set_mute(&os, Some(mute_key("Escape").unwrap()))
+            .unwrap();
+        keys.add_cancel(&os).unwrap();
+        keys.remove_cancel(&os).unwrap();
+        assert_eq!(
+            os.0.borrow().clone(),
+            HashSet::from([key("Control+Space"), key("Alt+KeyD")])
+        );
+    }
+
     #[test]
     fn capture_gives_way_to_every_other_shortcut_and_registers_the_rest_on_its_own() {
         let key = |shortcut: &str| parse_shortcut(shortcut).unwrap();
@@ -2377,5 +2711,35 @@ mod registration_tests {
             .unwrap();
         assert_eq!(keys.meeting, None);
         assert_eq!(keys.paste_last, Some(key("Alt+Shift+KeyM")));
+    }
+
+    #[test]
+    fn action_shortcuts_register_on_their_own_and_give_their_keys_up() {
+        let key = |shortcut: &str| parse_shortcut(shortcut).unwrap();
+        let os = Os::default();
+        let mut keys = Keys::default();
+        keys.add_dictation(&os, vec![(0, key("Control+Alt+Space"))])
+            .unwrap();
+        let failed = keys
+            .set_actions(
+                &os,
+                vec![
+                    (0, Ok(key("Alt+Shift+KeyR"))),
+                    (1, Ok(key("Alt+Control+Space"))),
+                    (2, Ok(key("Shift+Alt+KeyR"))),
+                    (3, Ok(key("Alt+Shift+KeyE"))),
+                ],
+            )
+            .unwrap_err();
+        assert_eq!(failed.lines().count(), 2);
+        assert_eq!(
+            keys.actions,
+            [(0, key("Alt+Shift+KeyR")), (3, key("Alt+Shift+KeyE"))]
+        );
+        keys.set_typed_text(&os, Some(key("Alt+Shift+KeyR")))
+            .unwrap();
+        keys.set_paste_last(&os, Some(key("Alt+Shift+KeyE")))
+            .unwrap();
+        assert!(keys.actions.is_empty());
     }
 }

@@ -63,6 +63,26 @@ async setMicMuted(muted: boolean) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async setCapturePaused(sessionId: string, paused: boolean) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|set_capture_paused", { sessionId, paused }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Leaves the microphone out of the meeting being recorded while a dictation uses it. The
+ * computer's audio keeps recording.
+ */
+async setMicExcludedForDictation(excluded: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|set_mic_excluded_for_dictation", { excluded }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async startCapture(params: CaptureParams) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|start_capture", { params }) };
@@ -327,6 +347,46 @@ async reconcileRefinedSpeakerClusters(request: SpeakerClusterReconciliationReque
     else return { status: "error", error: e  as any };
 }
 },
+async clearSessionTranscript(sessionId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|clear_session_transcript", { sessionId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async restoreTranscriptVersion(versionId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|restore_transcript_version", { versionId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * A meeting transcript's words with the Dictionary's terms spelled exactly,
+ * as a saved transcription writes them.
+ */
+async spellMeetingWords(transcript: MeetingWords, vocabulary: VocabularyEntry[], fuzzy: FuzzySensitivity) : Promise<Result<MeetingWords, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|spell_meeting_words", { transcript, vocabulary, fuzzy }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Each text written from a meeting with the Dictionary's terms spelled
+ * exactly.
+ */
+async spellMeetingText(texts: string[], vocabulary: VocabularyEntry[], fuzzy: FuzzySensitivity) : Promise<Result<string[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|spell_meeting_text", { texts, vocabulary, fuzzy }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async startTranscription(params: TranscriptionParams) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|start_transcription", { params }) };
@@ -522,20 +582,49 @@ export type BatchWord = { word: string; start: number; end: number; confidence: 
 export type CaptureAudioGap = { start_ms: number; end_ms: number }
 export type CaptureAudioGaps = { capture_started_at_ms: number; gaps: CaptureAudioGap[]; open_gap_started_at_ms?: number | null; awaiting_connection: boolean; storage_failed: boolean; confirmed_through_ms?: number | null }
 export type CaptureConfigUpdate = { session_id: string; languages: string[]; participant_human_ids?: string[]; self_human_id?: string | null; speaker_assignments?: IdentityAssignment[] }
-export type CaptureDataEvent = { type: "audio_amplitude"; session_id: string; mic: number; speaker: number } | { type: "mic_muted"; session_id: string; value: boolean } | { type: "mic_isolated"; session_id: string; value: boolean } | { type: "mic_dropouts"; session_id: string; ratio: number } | { type: "transcript_delta"; session_id: string; delta: LiveTranscriptDelta } | { type: "transcript_segment_delta"; session_id: string; delta: LiveTranscriptSegmentDelta }
+export type CaptureDataEvent = { type: "audio_amplitude"; session_id: string; mic: number; speaker: number } | { type: "mic_muted"; session_id: string; value: boolean } | { type: "capture_paused"; session_id: string; value: boolean } | { type: "mic_isolated"; session_id: string; value: boolean } | { type: "mic_dropouts"; session_id: string; ratio: number } | { type: "transcript_delta"; session_id: string; delta: LiveTranscriptDelta } | { type: "transcript_segment_delta"; session_id: string; delta: LiveTranscriptSegmentDelta }
 export type CaptureHealth = { mic: boolean | null; speaker: boolean | null; unavailable: boolean }
 export type CaptureLifecycleEvent = { type: "started"; session_id: string; requested_live_transcription: boolean; live_transcription_active: boolean; degraded: DegradedError | null } | { type: "finalizing"; session_id: string } | { type: "stopped"; session_id: string; stopped_at_ms: number; chunked_audio?: boolean; audio_path: string | null; requested_live_transcription: boolean; live_transcription_active: boolean; error: string | null }
 export type CaptureLifecycleMarker = { version: number; chunkedAudio?: boolean | null; retainAudio?: boolean | null; postStopBatch?: boolean | null; phase?: CapturePhase | null; sessionId: string; transcriptId: string; startedAt: number; createdAt: string; audioOffsetMs: number; preserveExistingTranscript: boolean; automatic?: boolean | null; preserveExistingAudio?: boolean | null; initialTitle?: string | null; ownerUserId: string; memo: string; provider?: string | null; model?: string | null; summaryMode?: SummaryMode | null; refreshSummaryAfterRepair?: boolean | null; inheritedCaptures?: InheritedCapture[] | null; inheritedOnly?: boolean | null }
-export type CaptureParams = { session_id: string; live_transcript?: LiveTranscriptTarget | null; retain_audio?: boolean | null; languages: string[]; onboarding: boolean; model: string; base_url: string; api_key: string; keywords: string[]; keyword_boost?: KeywordBoost; mic_device?: string | null; transcription_mode?: TranscriptionMode | null; participant_human_ids?: string[]; self_human_id?: string | null }
+export type CaptureParams = { session_id: string; live_transcript?: LiveTranscriptTarget | null; retain_audio?: boolean | null; languages: string[]; onboarding: boolean; model: string; base_url: string; api_key: string; keywords: string[]; keyword_boost?: KeywordBoost; mic_device?: string | null; transcription_mode?: TranscriptionMode | null; participant_human_ids?: string[]; self_human_id?: string | null; 
+/**
+ * Pauses playing media while the meeting records and resumes it when it stops.
+ */
+pause_media?: boolean | null }
 export type CapturePhase = "capturing" | "finalizing"
 export type CaptureRecovery = { session_id: string; process_stopped: boolean }
-export type CaptureSnapshot = { state: CaptureState; activeSessionId: string | null; finalizingSessionIds: string[]; requestedLiveTranscription: boolean | null; liveTranscriptionActive: boolean | null; liveSegmentsSessionId?: string | null; liveSegments?: LiveTranscriptSegment[] | null; startedAtMs?: number | null; micMuted?: boolean | null; degraded?: DegradedError | null; captureHealth?: CaptureHealth | null }
+export type CaptureSnapshot = { state: CaptureState; activeSessionId: string | null; finalizingSessionIds: string[]; requestedLiveTranscription: boolean | null; liveTranscriptionActive: boolean | null; liveSegmentsSessionId?: string | null; liveSegments?: LiveTranscriptSegment[] | null; startedAtMs?: number | null; micMuted?: boolean | null; 
+/**
+ * Whether the recording is paused, and how long it has been paused in all, the current
+ * pause included: the recording's own time is the time since `started_at_ms` less this.
+ */
+paused?: boolean | null; pausedMs?: number | null; degraded?: DegradedError | null; captureHealth?: CaptureHealth | null }
 export type CaptureState = "active" | "finalizing" | "inactive"
 export type CaptureStatusEvent = { type: "audio_initializing"; session_id: string } | { type: "audio_ready"; session_id: string; device: string | null } | { type: "connecting"; session_id: string } | { type: "connected"; session_id: string; adapter: string } | { type: "audio_error"; session_id: string; error: string; device: string | null; is_fatal: boolean } | { type: "connection_error"; session_id: string; error: string }
 export type ChannelProfile = "DirectMic" | "RemoteParty" | "MixedCapture"
 export type CompletedTranscription = { session_id: string; response: BatchResponse }
 export type DegradedError = { type: "authentication_failed"; provider: string } | { type: "upstream_unavailable"; message: string } | { type: "connection_timeout" } | { type: "provider_configuration"; provider: string; message: string } | { type: "stream_error"; message: string }
 export type FinalizedWord = { id: string; text: string; start_ms: number; end_ms: number; channel: number; state: WordState; speaker_index?: number | null }
+/**
+ * How close a word must be to a Dictionary term to be written as it.
+ */
+export type FuzzySensitivity = 
+/**
+ * Only exact terms and their misheard spellings.
+ */
+"off" | 
+/**
+ * One letter off in a term of seven letters or more.
+ */
+"low" | 
+/**
+ * A letter off in five, two in ten, or the same sound.
+ */
+"medium" | 
+/**
+ * A letter off in four, more in longer terms, or nearly the same sound.
+ */
+"high"
 export type IdentityAssignment = { human_id: string; scope: IdentityScope }
 export type IdentityScope = { kind: "channel"; channel: ChannelProfile } | { kind: "channel_speaker"; channel: ChannelProfile; speaker_index: number } | { kind: "words"; word_ids: string[] }
 export type InheritedCapture = { transcriptId: string; startedAt: number; createdAt: string; ownerUserId: string; memo: string; retainAudio?: boolean | null; provider?: string | null; model?: string | null }
@@ -564,6 +653,7 @@ export type LiveTranscriptPersistenceEvent = { status: LiveTranscriptPersistence
 export type LiveTranscriptSegment = { id: string; key: SegmentKey; start_ms: number; end_ms: number; text: string; words: SegmentWord[] }
 export type LiveTranscriptSegmentDelta = { upserts: LiveTranscriptSegment[]; removed_ids: string[] }
 export type LiveTranscriptTarget = { transcript_id: string; owner_user_id: string; created_at: string; started_at_ms: number; memo: string; provider: string | null; model: string | null }
+export type MeetingWords = { words: StoredTranscriptWord[]; hints: StoredSpeakerHint[] }
 export type MicrophoneCheck = { 
 /**
  * The loudest moment, in dBFS.
@@ -582,10 +672,20 @@ export type RenderedTranscriptSegment = { provisional_speaker?: ProvisionalSpeak
 export type SaveBatchTranscriptOutcome = { status: "saved"; transcript_id: string | null } | { status: "empty_current_capture" } | { status: "truncated" }
 export type SaveBatchTranscriptRequest = { session_id: string; transcript_id: string | null; owner_user_id: string; created_at: string; started_at: number; memo: string; provider: string; model: string; words: StoredTranscriptWord[]; hints: StoredSpeakerHint[]; promotion: BatchTranscriptPromotion; mark_audio_complete: boolean; 
 /**
- * Dictionary entries whose misheard spellings are written as their
- * terms in the saved words; empty leaves the words as transcribed.
+ * Dictionary entries spelled exactly in the saved words: misheard
+ * spellings and terms in another case are written as the terms; empty
+ * leaves the words as transcribed.
  */
-vocabulary?: VocabularyEntry[] }
+vocabulary?: VocabularyEntry[]; 
+/**
+ * How close a word must be to a Dictionary term to be written as it.
+ */
+fuzzy?: FuzzySensitivity; 
+/**
+ * Keeps the note's transcripts as a version before a whole-session
+ * transcription replaces them, so the user can switch back.
+ */
+keep_version?: boolean }
 export type SegmentKey = { channel: ChannelProfile; speaker_index?: number | null; speaker_human_id?: string | null }
 export type SegmentWord = { text: string; start_ms: number; end_ms: number; channel: ChannelProfile; is_final: boolean; id?: string | null }
 export type SessionAudioRetentionEvent = { session_id: string; phase: SessionAudioRetentionPhase }
@@ -608,7 +708,11 @@ audio_bytes: number; database_bytes: number;
 /**
  * The size of each folder asked for, in the same order.
  */
-folder_bytes: number[] }
+folder_bytes: number[]; 
+/**
+ * Free space on the disk that holds the notes, when it can be read.
+ */
+free_bytes: number | null }
 export type StoredSpeakerHint = { id: string; word_id?: string | null; type: string; value?: JsonValue }
 export type StoredTranscriptWord = { id: string; text?: string | null; start_ms?: number | null; end_ms?: number | null; channel?: number | null; speaker?: string | null; metadata?: JsonValue | null }
 export type StreamAlternatives = { transcript: string; words: StreamWord[]; confidence: number; languages?: string[] }

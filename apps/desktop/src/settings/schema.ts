@@ -15,6 +15,11 @@ const DEFAULT_PASTE_LAST_SHORTCUT =
         ? "Control+Alt+Shift+KeyV"
         : "Control+Alt+KeyV";
 
+const DEFAULT_COMMAND_PALETTE_SHORTCUT =
+  typeof navigator !== "undefined" && navigator.userAgent.includes("Macintosh")
+    ? "Shift+Super+KeyK"
+    : "Control+Shift+KeyK";
+
 export const SETTING_DEFINITIONS = {
   intelligence_disabled: {
     type: "boolean",
@@ -67,6 +72,12 @@ export const SETTING_DEFINITIONS = {
   dictation_voice_isolation: {
     type: "boolean",
     path: ["dictation", "voice_isolation"],
+    default: false as boolean,
+  },
+  // Linux and Windows: cuts background noise from dictations as they record.
+  dictation_noise_reduction: {
+    type: "boolean",
+    path: ["dictation", "noise_reduction"],
     default: false as boolean,
   },
   // On by default, as meetings always do: a Bluetooth headset's microphone
@@ -128,6 +139,51 @@ export const SETTING_DEFINITIONS = {
   dictation_memo_shortcut: {
     type: "string",
     path: ["dictation", "memo_shortcut"],
+    default: "" as string,
+  },
+  // Pastes the last dictation as it was heard, before cleanup; empty leaves
+  // it unbound.
+  dictation_paste_raw_shortcut: {
+    type: "string",
+    path: ["dictation", "paste_raw_shortcut"],
+    default: "" as string,
+  },
+  // Holding this key mutes a dictation without ending it; taken from other
+  // apps only while one records.
+  dictation_mute_enabled: {
+    type: "boolean",
+    path: ["dictation", "mute_enabled"],
+    default: true as boolean,
+  },
+  dictation_mute_shortcut: {
+    type: "string",
+    path: ["dictation", "mute_shortcut"],
+    default: "Space" as string,
+  },
+  // The language dictation was switched to from a suggestion; empty uses the
+  // spoken languages. A dictation preset's language wins over it.
+  dictation_language: {
+    type: "string",
+    path: ["dictation", "language"],
+    default: "" as string,
+  },
+  // Offers to switch when a dictation sounds like another of your languages.
+  dictation_language_suggestions: {
+    type: "boolean",
+    path: ["dictation", "language_suggestions"],
+    default: true as boolean,
+  },
+  // JSON string[] of languages whose suggestion was dismissed.
+  dictation_language_dismissed: {
+    type: "string",
+    path: ["dictation", "language_dismissed"],
+    default: "[]" as string,
+  },
+  // Processes the last dictation's words again with the current settings and
+  // types the result; empty leaves it unbound.
+  dictation_repeat_shortcut: {
+    type: "string",
+    path: ["dictation", "repeat_shortcut"],
     default: "" as string,
   },
   // Seconds of quiet after speech that end a hands-free dictation; 0 never.
@@ -335,6 +391,27 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "cleanup_instructions"],
     default: "" as string,
+  },
+  // JSON `[{ id, name, prompt, shortcut }]`: named prompts a dictation can be
+  // rewritten with in place of cleanup; see `parseCleanupPrompts`.
+  dictation_cleanup_prompts: {
+    type: "string",
+    path: ["dictation", "cleanup_prompts"],
+    default: "[]" as string,
+  },
+  // The id of the prompt every dictation uses where no mode sets one; empty
+  // for none, which cleans up as before.
+  dictation_cleanup_prompt: {
+    type: "string",
+    path: ["dictation", "cleanup_prompt"],
+    default: "" as string,
+  },
+  // "slash compact" types "/compact" and "at main dot rs" types "@main.rs" in
+  // code editors and terminals, and in modes that turn it on.
+  dictation_code_commands: {
+    type: "boolean",
+    path: ["dictation", "code_commands"],
+    default: false as boolean,
   },
   // A model just for cleanup; both empty uses the selected AI model.
   dictation_cleanup_provider: {
@@ -752,6 +829,13 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "autostart"],
     default: false as boolean,
   },
+  // Until turned off: no dictation history, no automatic meeting recording
+  // or prompts, no Annotate, and dictation reads nothing around it.
+  privacy_mode: {
+    type: "boolean",
+    path: ["general", "privacy_mode"],
+    default: false as boolean,
+  },
   automatic_updates: {
     type: "boolean",
     path: ["general", "automatic_updates"],
@@ -940,6 +1024,12 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "hide_windows_from_screen_share"],
     default: false as boolean,
   },
+  // Opens the command palette inside Librelog; empty turns it off.
+  command_palette_shortcut: {
+    type: "string",
+    path: ["general", "command_palette_shortcut"],
+    default: DEFAULT_COMMAND_PALETTE_SHORTCUT as string,
+  },
   // Starts or stops the meeting recording from any app; empty leaves it
   // unbound.
   meeting_shortcut: {
@@ -990,6 +1080,20 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "live_chapters"],
     default: false as boolean,
   },
+  // Pauses media players while a meeting records, as "Pause media" does for
+  // dictation.
+  meeting_pause_media: {
+    type: "boolean",
+    path: ["general", "meeting_pause_media"],
+    default: false as boolean,
+  },
+  // Silences the microphone in the meeting recording while you dictate into
+  // another app.
+  meeting_exclude_dictation: {
+    type: "boolean",
+    path: ["general", "meeting_exclude_dictation"],
+    default: false as boolean,
+  },
   ai_language: {
     type: "string",
     path: ["language", "ai_language"],
@@ -1037,6 +1141,13 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["personalization", "dictionary_strength"],
     default: "normal" as string,
+  },
+  // How close a word must be to a Dictionary term to be written as it:
+  // "off", "low", "medium" or "high" (dictation-core's `FuzzySensitivity`).
+  personalization_dictionary_fuzzy: {
+    type: "string",
+    path: ["personalization", "dictionary_fuzzy"],
+    default: "off" as string,
   },
   // Writes misheard spellings as their terms in transcripts saved after a meeting.
   personalization_dictionary_meetings: {
@@ -1118,6 +1229,13 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["ai", "current_llm_reasoning_effort"],
     default: "default" as string,
+  },
+  // JSON `{ "provider:model": { temperature, topP, maxTokens, contextWindow } }`
+  // for summaries; a model without an entry keeps the provider's defaults.
+  llm_model_parameters: {
+    type: "string",
+    path: ["ai", "model_parameters"],
+    default: "{}" as string,
   },
   current_stt_provider: {
     type: "string",
@@ -1232,6 +1350,67 @@ export const SETTING_DEFINITIONS = {
   automation_markdown_export_files: {
     type: "string",
     path: ["automations", "markdown_export_files"],
+    default: "" as string,
+  },
+  // A folder with one Markdown file per meeting that the local-api plugin
+  // rewrites after every edit. Off until a folder is chosen and it is enabled.
+  automation_markdown_mirror_enabled: {
+    type: "boolean",
+    path: ["automations", "markdown_mirror_enabled"],
+    default: false as boolean,
+  },
+  automation_markdown_mirror_directory: {
+    type: "string",
+    path: ["automations", "markdown_mirror_directory"],
+    default: "" as string,
+  },
+  // JSON MarkdownExportOptions; empty uses the export defaults.
+  automation_markdown_mirror_options: {
+    type: "string",
+    path: ["automations", "markdown_mirror_options"],
+    default: "" as string,
+  },
+  automation_markdown_mirror_last_run: {
+    type: "string",
+    path: ["automations", "markdown_mirror_last_run"],
+    default: "" as string,
+  },
+  // Commands run on this computer before or after a meeting or a dictation;
+  // the hooks plugin reads them natively. Off by default.
+  external_hooks_enabled: {
+    type: "boolean",
+    path: ["hooks", "enabled"],
+    default: false as boolean,
+  },
+  hook_before_meeting: {
+    type: "string",
+    path: ["hooks", "before_meeting"],
+    default: "" as string,
+  },
+  hook_after_meeting: {
+    type: "string",
+    path: ["hooks", "after_meeting"],
+    default: "" as string,
+  },
+  hook_before_dictation: {
+    type: "string",
+    path: ["hooks", "before_dictation"],
+    default: "" as string,
+  },
+  // Gets the dictation's text on standard input.
+  hook_after_dictation: {
+    type: "string",
+    path: ["hooks", "after_dictation"],
+    default: "" as string,
+  },
+  hook_timeout_seconds: {
+    type: "number",
+    path: ["hooks", "timeout_seconds"],
+    default: 30 as number,
+  },
+  external_hooks_last_run: {
+    type: "string",
+    path: ["hooks", "last_run"],
     default: "" as string,
   },
   // Off by default: other apps reach the on-device model only once turned on.

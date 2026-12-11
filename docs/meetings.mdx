@@ -67,13 +67,27 @@ If Librelog hears your microphone for a while but none of your computer's audio,
 
 ### When the microphone goes silent
 
-A microphone that stops working is reopened on its own. That includes one that keeps running but delivers only digital silence, as a microphone can after a call app lets go of it: after two seconds of nothing but silence from the moment it opened, Librelog reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. If it stays silent, it is tried again after 4, 8, 16 and 32 seconds, then once a minute, so a headset muted at its own switch isn't reopened over and over. A microphone that has picked up any sound is never taken for silent, however quiet the room.
+A microphone that stops working is reopened on its own. That includes one that keeps running but delivers only digital silence, as a microphone can after a call app lets go of it: after two seconds of nothing but silence from the moment it opened, Librelog reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. On Windows, each reopening switches between Windows' two ways in, the usual one and the shared audio engine directly, and stays with the one that hears. If it stays silent, it is tried again after 4, 8, 16 and 32 seconds, then once a minute, so a headset muted at its own switch isn't reopened over and over. A microphone that has picked up any sound is never taken for silent, however quiet the room.
 
 ### Mute your microphone
 
 Click the microphone button next to **Stop** in the note header to leave your microphone out of the recording, for example while you talk to someone in the room. The call audio keeps recording. Your microphone stays out until you click the button again, and the transcript header shows a muted microphone meanwhile.
 
 On macOS, with Accessibility permission, Librelog also leaves your microphone out while you are muted in a supported call app, and brings it back when you unmute there. A mute you set in Librelog is kept even when you unmute in the call app. If the call app muted you, clicking the button keeps your microphone out after you unmute there. The button is in the main window only, not in note windows or the floating bar.
+
+### Pause the recording
+
+Click the pause button next to the microphone button in the note header, or choose **Pause Meeting** in the menu bar or notification area icon's menu, to stop recording for a while without ending the meeting. Librelog stops listening to your microphone and your computer's audio until you click the button again or choose **Resume Meeting**, and carries on in the same note.
+
+The paused time is skipped, not marked: the audio jumps from the moment you paused to the moment you resumed, and the transcript's times follow the audio. A pause counts toward neither **Stop after silence** nor **Stop after**, nor the [12-hour limit](/automatic-capture#12-hour-limit), and the elapsed time next to the menu bar icon stands still. The pause button is in the main window only, not in note windows or the floating bar, and there is no shortcut for it.
+
+### Pause music while you record
+
+Turn on **Pause media while recording** in **Settings → Meetings** to pause music and other players when a meeting starts recording. They resume when you stop, not while the meeting is paused, and only the players Librelog paused resume. It is off by default. On macOS, browser tabs are left playing, since the call itself may run in the browser; on Windows and Linux, a browser tab that reports what it plays is paused like any other player. Which players it reaches, and the access macOS asks for, are otherwise the same as for [dictation's **Pause media**](/dictation#while-dictating). Librelog from the App Store cannot pause other apps, so the setting isn't shown there.
+
+### Dictate during a meeting
+
+A dictation you make while a meeting records is heard by the meeting's microphone too, so it ends up in the meeting transcript. Turn on **Leave dictation out of the meeting** in **Settings → Meetings** to leave your microphone out of the meeting while you dictate, as if you muted it for that time. The call audio keeps recording. It is off by default.
 
 ### Live chapters
 
@@ -119,6 +133,8 @@ To write summaries only when you ask, turn off **Settings → Meetings → Summa
 
 You can resume a finished meeting from the same top-right control if the conversation continues.
 
+Play the recording from the player under the note. Its speed menu goes from 0.5x to 3x.
+
 The summary's action items also appear in [Tasks](/tasks), with the ones from all your meetings. When a meeting continues an earlier one, choose **Continue from a previous meeting…** in the **•••** menu so its summary picks up the earlier meeting's open items. See [Follow-up meetings](/tasks#follow-up-meetings).
 
 ### Export the audio as one track
@@ -129,6 +145,24 @@ Librelog keeps your microphone and the call's audio on separate channels of the 
 
 If the transcript came out wrong, for example because the meeting was in another language, open the note's **•••** menu, or right-click **Transcript**, and choose **Re-transcribe…**. Pick the **Model to transcribe with** and the **Language to transcribe in** for this run, then **Re-transcribe**. Your settings stay as they are, and the new transcript replaces the old one. An on-device model you pick that is not the selected one is loaded for this run only.
 
+The old transcript is kept as a version. When the note has a single recording, the names you gave its speakers carry over to the new transcript wherever the new words overlap in time with the words you named; a note recorded in several parts starts with unnamed speakers. Corrections you typed into the old text are not merged into the new one, but stay in the version.
+
+### Switch back to an earlier transcript
+
+Right-click **Transcript** and choose **Transcript versions…**, or click **Earlier transcripts** in an empty transcript, to list the note's earlier transcripts with their date, the model that wrote them and why they were kept: before re-transcribing, when the transcript was cleared, or before switching versions. Choose **Switch to this** to bring one back; the transcript it replaces becomes a version in turn. Choose **Delete** to remove a version for good. Librelog keeps the 20 most recent versions of each note.
+
+Search, Chat, citations, exports, the CLI and the MCP server read only the current transcript, never its versions.
+
+### Clear a transcript
+
+To start over without a transcript, right-click **Transcript**, choose **Clear transcript…** and confirm. Every line is removed, the recording stays so you can transcribe it again, and the cleared transcript is kept as a version. The action is there only while Librelog isn't listening.
+
+### Highlight moments in a transcript
+
+Select words or a line in the transcript and choose **Highlight** to mark that moment, with an optional comment. Highlighted words are tinted in the transcript, and a **Highlights** list above it shows each moment's time, its words and your comment: click one to jump there and, when the recording is kept, play from that point. Hover a highlight and click **×** to remove it.
+
+Markdown exports and the CLI and MCP meeting records list the highlights with their times and comments. Like the rest of the meeting, they stay hidden wherever a sensitive meeting is hidden.
+
 ### What Librelog removes from a meeting transcript
 
 Speech models sometimes write text nobody said. When Librelog saves a meeting's transcript after recording, re-transcribing or importing, it removes:
@@ -138,6 +172,8 @@ Speech models sometimes write text nobody said. When Librelog saves a meeting's 
 - A "thanks for watching", "subscribe to the channel" or similar video credit when it ends the recording.
 
 Each of your microphone and your computer's audio is checked on its own. Live captions during the meeting are not changed.
+
+With **Fix misheard spellings in meetings** on, Librelog also writes your Dictionary terms as you spelled them in the saved transcript and in the meeting's summary. See [Dictation](/dictation#dictionary).
 
 ## Use an existing recording
 

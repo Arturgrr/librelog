@@ -173,6 +173,7 @@ describe("ChatSession real SDK", () => {
       chatByScope: {
         general: { groupId: "group-1", sessionId: "session-1" },
         automations: { groupId: "group-2", sessionId: "session-2" },
+        help: { groupId: undefined, sessionId: "session-3" },
       },
     });
     vi.clearAllMocks();

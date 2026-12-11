@@ -9,9 +9,11 @@ import { hasMarkdownExportContent } from "~/automations/markdown-export";
 export function MarkdownExportOptionsConfig({
   options,
   onChange,
+  allowSeparateNotesFile = true,
 }: {
   options: MarkdownExportOptions;
   onChange: (options: MarkdownExportOptions) => void;
+  allowSeparateNotesFile?: boolean;
 }) {
   const { t } = useLingui();
   const filenameId = useId();
@@ -104,27 +106,31 @@ export function MarkdownExportOptionsConfig({
           <Trans>Include meeting ID</Trans>{" "}
           <code className="text-muted-foreground">[a1b2c3d4]</code>
         </label>
-        <label className="flex cursor-pointer items-center gap-1.5 text-xs">
-          <input
-            type="checkbox"
-            className="accent-primary"
-            checked={options.separate_notes_file}
-            aria-describedby={notesHelpId}
-            onChange={(event) =>
-              onChange({
-                ...options,
-                separate_notes_file: event.target.checked,
-              })
-            }
-          />
-          <Trans>Save notes in a separate file</Trans>
-        </label>
-        <p id={notesHelpId} className="text-muted-foreground text-xs">
-          <Trans>
-            The memo, summary and action items go to a .notes.md file next to
-            the transcript.
-          </Trans>
-        </p>
+        {allowSeparateNotesFile && (
+          <>
+            <label className="flex cursor-pointer items-center gap-1.5 text-xs">
+              <input
+                type="checkbox"
+                className="accent-primary"
+                checked={options.separate_notes_file}
+                aria-describedby={notesHelpId}
+                onChange={(event) =>
+                  onChange({
+                    ...options,
+                    separate_notes_file: event.target.checked,
+                  })
+                }
+              />
+              <Trans>Save notes in a separate file</Trans>
+            </label>
+            <p id={notesHelpId} className="text-muted-foreground text-xs">
+              <Trans>
+                The memo, summary and action items go to a .notes.md file next
+                to the transcript.
+              </Trans>
+            </p>
+          </>
+        )}
         <label className="flex cursor-pointer items-center gap-1.5 text-xs">
           <input
             type="checkbox"

@@ -45,15 +45,15 @@ pub(super) enum ChannelItem {
 }
 
 /// Opens a channel on a device, passing over `excluded`; `renegotiate` asks
-/// the device to change its sample rate first, after a stream that delivered
-/// only digital silence.
+/// it to recover first, after a stream that delivered only digital silence:
+/// a new sample rate on macOS, the other capture path on Windows.
 pub(super) type OpenChannel =
     Arc<dyn Fn(Option<String>, &[String], bool) -> Result<OpenedChannel, Error> + Send + Sync>;
 
 /// Keeps one channel open, reopening it after a failure. With
 /// `silence_rate`, the rate of its chunks, a stream that delivers only
-/// digital silence counts as failed too: it reopens at once with its sample
-/// rate renegotiated, and each further silent stream in a row is given twice
+/// digital silence counts as failed too: it reopens at once recovered
+/// ([`crate::mic::MicInput::recover_from_silence`]), and each further silent stream in a row is given twice
 /// as long before it counts (Hex #1122, #1575).
 pub(super) async fn run_channel(
     channel: CaptureChannel,
@@ -176,10 +176,7 @@ pub(super) async fn run_channel(
                                 // would swap a working microphone for another.
                                 silent = true;
                                 silent_streams += 1;
-                                // Only the first in a row: renegotiating
-                                // moves the clock of a device other apps may
-                                // be using.
-                                renegotiate = silent_streams == 1;
+                                renegotiate = crate::mic::recovers_after(silent_streams - 1);
                                 tracing::warn!(?channel, silent_streams, "capture_digital_silence");
                                 break initialization_error(
                                     channel,

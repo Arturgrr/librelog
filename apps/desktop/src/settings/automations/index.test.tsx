@@ -92,6 +92,7 @@ vi.mock("~/settings/queries", () => ({
 vi.mock("./starter-config", () => ({
   AutomationLastRunLine: () => null,
   MarkdownExportConfig: () => <div data-testid="config-markdown" />,
+  MarkdownMirrorFormat: () => null,
 }));
 
 vi.mock("@anlg/ui/components/ui/toast", () => ({

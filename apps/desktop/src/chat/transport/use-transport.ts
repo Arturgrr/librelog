@@ -92,7 +92,9 @@ export function useTransport(
   extraTools?: ToolSet,
   systemPromptOverride?: string,
   userId?: string,
+  questionContext?: (question: string) => Promise<string | null>,
 ) {
+  const help = questionContext !== undefined;
   const registry = useToolRegistry();
   const configuredModel = useLanguageModel();
   const model = modelOverride ?? configuredModel;
@@ -122,9 +124,11 @@ export function useTransport(
     systemPromptOverride ??
     (systemPromptQuery.isError ? "" : systemPromptQuery.data);
 
-  const guidedSystemPrompt = appendMeetingContextToolGuidance(systemPrompt);
+  const guidedSystemPrompt = help
+    ? systemPrompt
+    : appendMeetingContextToolGuidance(systemPrompt);
   const effectiveSystemPrompt =
-    guidedSystemPrompt === undefined
+    help || guidedSystemPrompt === undefined
       ? undefined
       : appendAboutMe(
           guidedSystemPrompt,
@@ -133,6 +137,8 @@ export function useTransport(
   const isSystemPromptReady = systemPrompt !== undefined;
 
   const tools = useMemo(() => {
+    // Help answers from the docs alone, which small built-in models manage.
+    if (help) return { ...extraTools };
     const localTools = registry.getTools("chat-general");
 
     if (extraTools && import.meta.env.DEV) {
@@ -149,7 +155,7 @@ export function useTransport(
       ...localTools,
       ...extraTools,
     };
-  }, [registry, extraTools]);
+  }, [registry, extraTools, help]);
 
   const transport = useMemo(() => {
     if (!model) {
@@ -187,8 +193,9 @@ export function useTransport(
           ? ({ kind: "text", text } satisfies ResolvedChatContext)
           : null;
       },
+      questionContext,
     );
-  }, [model, tools, effectiveSystemPrompt, userId]);
+  }, [model, tools, effectiveSystemPrompt, userId, questionContext]);
 
   return {
     transport,

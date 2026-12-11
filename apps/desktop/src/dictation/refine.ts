@@ -5,6 +5,7 @@ import type {
   DictationField,
   DictationStyle,
   ExtraContext,
+  FuzzySensitivity,
   RefineOutcome,
   RefineReason,
   RefineRequest,
@@ -91,6 +92,19 @@ export function parseSpokenSymbols(lines: string[]): SpokenSymbol[] {
   });
 }
 
+/** How close a word must be to a Dictionary term to be written as it. */
+export const FUZZY_SENSITIVITIES = [
+  "off",
+  "low",
+  "medium",
+  "high",
+] as const satisfies readonly FuzzySensitivity[];
+
+/** One of {@link FUZZY_SENSITIVITIES}: anything else stored reads as off. */
+export function fuzzySensitivity(stored: unknown): FuzzySensitivity {
+  return FUZZY_SENSITIVITIES.find((level) => level === stored) ?? "off";
+}
+
 /** The numbers of words offered for skipping AI cleanup; 0 never skips. */
 export const CLEANUP_SKIP_WORDS = [0, 3, 5, 8] as const;
 
@@ -140,6 +154,7 @@ export function useCleanupPreferences(): {
   const clipboard = useConfigValue("dictation_context_clipboard");
   const selection = useConfigValue("dictation_context_selection");
   const recent = useConfigValue("dictation_context_recent");
+  const privacy = useConfigValue("privacy_mode");
   return {
     instructions: instructions || "",
     deadlineMs: cleanupDeadlineSeconds(seconds) * 1_000,
@@ -151,9 +166,9 @@ export function useCleanupPreferences(): {
     paragraphs: paragraphs === true,
     skipAiBelowWords: cleanupSkipWords(skipWords),
     moreContext: {
-      clipboard: clipboard === true,
-      selection: selection === true,
-      recent: recent === true,
+      clipboard: clipboard === true && !privacy,
+      selection: selection === true && !privacy,
+      recent: recent === true && !privacy,
     },
   };
 }
@@ -244,6 +259,10 @@ export type RefineOptions = {
   /** Fewer words than this skip cleanup and Neutral voice; 0 or unset never. */
   skipAiBelowWords?: number;
   moreContext?: MoreContext;
+  /** The chosen cleanup prompt's text, which rewrites in place of cleanup. */
+  prompt?: string | null;
+  /** How close a word must be to a Dictionary term to be written as it. */
+  fuzzy?: FuzzySensitivity;
 };
 
 /**
@@ -337,6 +356,8 @@ export function refineOutcome({
       stopPhrase,
       assistantName: options.assistantName.trim() || null,
       extraContext,
+      fuzzy: options.fuzzy ?? "off",
+      prompt: options.prompt?.trim() || null,
     },
   });
 }
@@ -381,6 +402,7 @@ export function typedTextRequest({
     voicePrompt: null,
     style: { style: options.style, languages: options.spoken.languages },
     stopPhrase: null,
+    fuzzy: options.fuzzy ?? "off",
   };
 }
 

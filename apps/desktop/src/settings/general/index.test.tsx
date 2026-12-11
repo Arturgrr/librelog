@@ -50,6 +50,7 @@ vi.mock("./meeting-settings", () => ({
   },
 }));
 vi.mock("./meeting-auto-stop", () => ({ MeetingAutoStopSettings: () => null }));
+vi.mock("./meeting-audio", () => ({ MeetingAudioSettings: () => null }));
 vi.mock("./meeting-shortcut", () => ({ MeetingShortcutSetting: () => null }));
 vi.mock("./microphone-priority", () => ({
   MicrophonePrioritySetting: () => null,
@@ -57,6 +58,9 @@ vi.mock("./microphone-priority", () => ({
 vi.mock("./notification", () => ({ NotificationSettingsView: () => null }));
 vi.mock("./permissions", () => ({ Permissions: () => null }));
 vi.mock("./sound-check", () => ({ SoundCheckSetting: () => null }));
+vi.mock("./command-palette-shortcut", () => ({
+  CommandPaletteShortcutSetting: () => null,
+}));
 vi.mock("./spoken-languages", () => ({ SpokenLanguagesView: () => null }));
 vi.mock("./storage", () => ({ StorageSettingsView: () => null }));
 vi.mock("./timezone", () => ({ TimezoneSelector: () => null }));

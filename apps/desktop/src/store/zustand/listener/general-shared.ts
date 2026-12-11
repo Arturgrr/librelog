@@ -50,6 +50,14 @@ export type GeneralState = {
      * own mute.
      */
     mutedBy: { you: boolean; callApp: boolean };
+    /**
+     * Neither the microphone nor the computer's audio is recorded, and
+     * `seconds` stands still. `pausedMs` is the paused time before the
+     * current pause, which began at `pausedAtMs`.
+     */
+    paused: boolean;
+    pausedAtMs: number | null;
+    pausedMs: number;
     captureHealth: {
       mic: boolean | null;
       speaker: boolean | null;
@@ -90,6 +98,9 @@ const initialLiveState: LiveState = {
   sessionId: null,
   muted: false,
   mutedBy: { you: false, callApp: false },
+  paused: false,
+  pausedAtMs: null,
+  pausedMs: 0,
   captureHealth: { mic: null, speaker: null, unavailable: false },
   lastError: null,
   lastErrorSessionId: null,
@@ -282,6 +293,8 @@ export const markLiveInactive = (
   live.transcriptionStalled = false;
   live.muted = initialLiveState.muted;
   live.mutedBy = initialLiveState.mutedBy;
+  setLivePaused(live, false);
+  live.pausedMs = 0;
   live.triggerAppIds = null;
 };
 
@@ -306,6 +319,8 @@ export const markLiveStartFailed = (
   live.sessionId = null;
   live.muted = initialLiveState.muted;
   live.mutedBy = initialLiveState.mutedBy;
+  setLivePaused(live, false);
+  live.pausedMs = 0;
   live.lastError = audioError ?? error;
   live.lastErrorSessionId = sessionId;
   live.lastErrorIsAudioRelated = audioError !== null;
@@ -476,6 +491,29 @@ export const updateLiveProgress = (
       return;
   }
 };
+
+export const setLivePaused = (
+  live: LiveState,
+  paused: boolean,
+  now = Date.now(),
+) => {
+  if (paused && live.pausedAtMs === null) {
+    live.pausedAtMs = now;
+    live.amplitude = { mic: 0, speaker: 0 };
+  } else if (!paused && live.pausedAtMs !== null) {
+    live.pausedMs += Math.max(0, now - live.pausedAtMs);
+    live.pausedAtMs = null;
+  }
+  live.paused = paused;
+};
+
+/** How long the recording has been paused in all, up to `now`. */
+export const livePausedMs = (
+  live: Pick<LiveState, "pausedAtMs" | "pausedMs">,
+  now = Date.now(),
+) =>
+  live.pausedMs +
+  (live.pausedAtMs === null ? 0 : Math.max(0, now - live.pausedAtMs));
 
 export const updateLiveAmplitude = (
   live: LiveState,

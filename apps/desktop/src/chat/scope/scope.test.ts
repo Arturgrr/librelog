@@ -1,0 +1,65 @@
+import type { ToolSet } from "ai";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("~/db", () => ({ liveQueryClient: { execute: vi.fn() } }));
+
+import { restrictToolsToScope } from "./scope";
+
+const run = (tools: ToolSet, name: string, input: unknown) =>
+  (
+    tools[name] as unknown as {
+      execute: (input: unknown, options: unknown) => Promise<unknown>;
+    }
+  ).execute(input, {});
+
+describe("restrictToolsToScope", () => {
+  const allowed = new Set(["in-1", "in-2"]);
+  const tools = {
+    list_meetings: {
+      execute: async () => ({
+        meetings: [{ id: "in-1" }, { id: "out" }],
+        pagination: {},
+      }),
+    },
+    get_meeting: {
+      execute: async ({ meeting_id }: { meeting_id: string }) => ({
+        id: meeting_id,
+      }),
+    },
+    search_meeting_content: {
+      execute: async (input: { meeting_ids: string[] }) => ({
+        results: input.meeting_ids.map((id) => ({ meeting_id: id })),
+      }),
+    },
+    semantic_search: {
+      execute: async (input: { limit: number }) => ({
+        results: [
+          { meeting_id: "out" },
+          { meeting_id: "in-2" },
+          { meeting_id: "in-1" },
+        ].slice(0, input.limit),
+      }),
+    },
+    move_meetings_to_folder: { execute: async () => ({ moved: 1 }) },
+  } as unknown as ToolSet;
+  const scoped = restrictToolsToScope(tools, allowed);
+
+  it("keeps only meetings inside the scope and leaves out tools that change data", async () => {
+    expect(Object.keys(scoped)).not.toContain("move_meetings_to_folder");
+    expect(await run(scoped, "list_meetings", {})).toMatchObject({
+      meetings: [{ id: "in-1" }],
+    });
+    await expect(
+      run(scoped, "get_meeting", { meeting_id: "out" }),
+    ).rejects.toThrow(/outside/);
+    expect(
+      await run(scoped, "search_meeting_content", {
+        query: "x",
+        meeting_ids: ["out", "in-2"],
+      }),
+    ).toEqual({ results: [{ meeting_id: "in-2" }] });
+    expect(
+      await run(scoped, "semantic_search", { query: "x", limit: 1 }),
+    ).toEqual({ results: [{ meeting_id: "in-2" }] });
+  });
+});

@@ -6,7 +6,10 @@ const mocks = vi.hoisted(() => ({
   streamTransform: vi.fn(),
   agentOptions: vi.fn(),
   renderTemplate: vi.fn(),
+  execute: vi.fn(),
 }));
+
+vi.mock("~/db", () => ({ liveQueryClient: { execute: mocks.execute } }));
 
 vi.mock("@anlg/plugin-template", () => ({
   commands: { render: mocks.renderTemplate },
@@ -214,5 +217,84 @@ describe("CustomChatTransport", () => {
         },
       }),
     );
+  });
+  it("leaves meetings outside a question's scope out of earlier search results", async () => {
+    mocks.execute.mockResolvedValue([{ id: "in" }]);
+    mocks.renderTemplate.mockResolvedValue({ status: "ok", data: "CONTEXT" });
+    const resolveContextRef = vi.fn(async (ref: ContextRef) =>
+      ref.kind === "session"
+        ? {
+            kind: "session" as const,
+            context: {
+              sessionId: ref.sessionId,
+              title: ref.sessionId,
+              date: null,
+              rawContent: null,
+              enhancedContent: null,
+              meetingChat: null,
+              transcript: null,
+              participants: [],
+              event: null,
+            },
+          }
+        : null,
+    );
+    const transport = new CustomChatTransport(
+      {} as never,
+      {},
+      undefined,
+      resolveContextRef,
+    );
+
+    await transport.sendMessages({
+      chatId: "chat-1",
+      abortSignal: undefined,
+      messageId: undefined,
+      messages: [
+        {
+          id: "user-1",
+          role: "user",
+          parts: [{ type: "text", text: "find the budget talk" }],
+        },
+        {
+          id: "assistant-1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-search_meetings",
+              toolCallId: "call-1",
+              state: "output-available",
+              input: { query: "budget" },
+              output: {
+                results: [{ id: "in" }, { id: "out" }],
+                contextText: "NOTES OF IN AND OUT",
+              },
+            },
+          ],
+        },
+        {
+          id: "user-2",
+          role: "user",
+          parts: [{ type: "text", text: "and in these meetings?" }],
+          metadata: {
+            questionScope: {
+              meetings: [{ id: "in", title: "In" }],
+              folders: [],
+              range: null,
+            },
+          },
+        },
+      ],
+      trigger: "submit-message",
+    });
+
+    expect(mocks.renderTemplate).toHaveBeenCalledWith({
+      contextBlock: {
+        contexts: [expect.objectContaining({ sessionId: "in" })],
+        currentSessionId: null,
+      },
+    });
+    const sent = JSON.stringify(mocks.agentStream.mock.calls);
+    expect(sent).not.toContain("NOTES OF IN AND OUT");
   });
 });

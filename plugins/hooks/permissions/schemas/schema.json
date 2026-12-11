@@ -307,10 +307,22 @@
           "markdownDescription": "Denies the run_event_hooks command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-run-event-hooks`",
+          "description": "Enables the run_hook command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-run-hook",
+          "markdownDescription": "Enables the run_hook command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the run_hook command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-run-hook",
+          "markdownDescription": "Denies the run_hook command without any pre-configured scope."
+        },
+        {
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-run-event-hooks`\n- `allow-run-hook`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-run-event-hooks`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-run-event-hooks`\n- `allow-run-hook`"
         }
       ]
     }

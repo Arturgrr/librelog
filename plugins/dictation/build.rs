@@ -9,6 +9,8 @@ const COMMANDS: &[&str] = &[
     "skip_long_pauses",
     "set_warm_microphone",
     "set_microphone_options",
+    "set_dictation_muted",
+    "detect_dictation_language",
     "dictation_microphone",
     "start_input_level",
     "stop_input_level",

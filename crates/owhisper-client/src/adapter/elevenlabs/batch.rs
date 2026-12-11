@@ -116,16 +116,6 @@ impl ElevenLabsAdapter {
         params.num_speakers.or(params.max_speakers)
     }
 
-    fn resolve_batch_model(model: Option<&str>) -> &str {
-        let default = crate::providers::Provider::ElevenLabs.default_batch_model();
-        match model {
-            Some(m) if crate::providers::is_meta_model(m) => default,
-            Some("scribe_v2" | "scribe_v2_realtime") => default,
-            Some(m) => m,
-            None => default,
-        }
-    }
-
     fn convert_to_batch_response(response: TranscriptResponse) -> BatchResponse {
         let words: Vec<BatchWord> = response
             .words
@@ -194,11 +184,19 @@ mod tests {
     }
 
     #[test]
-    fn batch_realtime_model_alias_uses_batch_model() {
-        assert_eq!(
-            ElevenLabsAdapter::resolve_batch_model(Some("scribe_v2_realtime")),
-            "scribe_v2"
-        );
+    fn batch_maps_realtime_ids_to_their_own_generation() {
+        for (selected, expected) in [
+            (None, "scribe_v3"),
+            (Some("scribe_v3_live"), "scribe_v3"),
+            (Some("scribe_v2"), "scribe_v2"),
+            (Some("scribe_v2_realtime"), "scribe_v2"),
+        ] {
+            assert_eq!(
+                ElevenLabsAdapter::resolve_batch_model(selected),
+                expected,
+                "{selected:?}"
+            );
+        }
     }
 
     #[test]

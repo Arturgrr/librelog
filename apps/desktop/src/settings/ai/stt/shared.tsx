@@ -96,6 +96,14 @@ const displayModelId = (model: string): string => {
     return "Flux General English";
   }
 
+  if (model === "assemblyai-stt-3-7-realtime") {
+    return "AssemblyAI-STT-3.7 Realtime";
+  }
+
+  if (model === "assemblyai-stt-3-7") {
+    return "AssemblyAI-STT-3.7";
+  }
+
   if (model === "universal-3-5-pro-realtime") {
     return "Universal 3.5 Pro Realtime";
   }
@@ -134,6 +142,14 @@ const displayModelId = (model: string): string => {
 
   if (model === "solaria-3") {
     return "Solaria 3";
+  }
+
+  if (model === "scribe_v3_live") {
+    return "Scribe V3 Live";
+  }
+
+  if (model === "scribe_v3") {
+    return "Scribe V3";
   }
 
   if (model === "scribe_v2_realtime") {
@@ -216,8 +232,16 @@ const displayModelId = (model: string): string => {
     return "Avalon V1";
   }
 
+  if (model === "cohere-transcribe-2.0") {
+    return "Cohere Transcribe 2";
+  }
+
+  if (model === "cohere-transcribe-2.0-nano") {
+    return "Cohere Transcribe 2 Nano";
+  }
+
   if (model === "cohere-transcribe-03-2026") {
-    return "Cohere Transcribe";
+    return "Cohere Transcribe (03-2026)";
   }
 
   if (model === "cohere-transcribe-arabic-07-2026") {
@@ -455,7 +479,12 @@ const _PROVIDERS = [
     badge: null,
     icon: <ProviderLobeIcon icon={AssemblyAI} />,
     baseUrl: "https://api.assemblyai.com",
-    models: ["universal-3-5-pro", "universal-3-5-pro-realtime"],
+    models: [
+      "assemblyai-stt-3-7",
+      "assemblyai-stt-3-7-realtime",
+      "universal-3-5-pro",
+      "universal-3-5-pro-realtime",
+    ],
     requirements: [{ kind: "requires_config", fields: ["api_key"] }],
     links: {
       models: {
@@ -1117,7 +1146,7 @@ const _PROVIDERS = [
     badge: null,
     icon: <ProviderLobeIcon icon={ElevenLabs} />,
     baseUrl: "https://api.elevenlabs.io",
-    models: ["scribe_v2", "scribe_v2_realtime"],
+    models: ["scribe_v3", "scribe_v3_live", "scribe_v2", "scribe_v2_realtime"],
     requirements: [{ kind: "requires_config", fields: ["api_key"] }],
     links: {
       models: {
@@ -1208,7 +1237,12 @@ const _PROVIDERS = [
     badge: AFTER_RECORDING_BADGE,
     icon: <ProviderLobeIcon icon={Cohere} />,
     baseUrl: "https://api.cohere.com/v2",
-    models: ["cohere-transcribe-03-2026", "cohere-transcribe-arabic-07-2026"],
+    models: [
+      "cohere-transcribe-2.0",
+      "cohere-transcribe-2.0-nano",
+      "cohere-transcribe-03-2026",
+      "cohere-transcribe-arabic-07-2026",
+    ],
     requirements: [{ kind: "requires_config", fields: ["api_key"] }],
     links: {
       models: {

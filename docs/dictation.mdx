@@ -67,11 +67,13 @@ A Bluetooth headset's microphone switches the headset to call audio, so music an
 
 On macOS, turn on **Voice isolation** to record dictation through Apple's voice processing. Then Control Center's **Mic Mode** offers **Voice Isolation** for Librelog, which cuts background noise. It is off by default. macOS may lower other audio while the microphone is open, a Bluetooth headset may switch to call audio, and if voice processing can't start on your microphone, dictation records as usual. Meetings and the level meter always use the microphone as it is.
 
+On Windows and Linux, turn on **Noise reduction** to cut steady background noise, such as a fan, hum or traffic, from your voice before the dictation is transcribed. It runs on your computer with the RNNoise noise suppressor, and only on dictation: meetings and the level meter use the microphone as it is. It is off by default.
+
 If the microphone hears nothing at all in the first three seconds of a dictation, it is probably muted at its switch or turned all the way down: the dictation indicator says **Your microphone seems muted** for a moment, once per dictation, and the dictation goes on. A quiet room still registers, so speaking softly or waiting a moment to start doesn't trigger it.
 
 To dictate with whichever of your microphones is connected, set a [microphone order](/meetings#choose-an-order-of-microphones) in **Settings → Meetings**; it comes before the microphone chosen here.
 
-If your microphone delivers nothing but digital silence, as it can after a call app lets go of it, the next dictation reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. With **Keep microphone ready** or **Keep microphone open after dictating**, the open microphone is reopened that way on its own, less and less often while it stays silent.
+If your microphone delivers nothing but digital silence, as it can after a call app lets go of it, the next dictation reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. On Windows, it reopens the microphone through the other of its two ways in, Windows' shared audio engine directly instead of the usual one or back, and keeps the one that hears. With **Keep microphone ready** or **Keep microphone open after dictating**, the open microphone is reopened that way on its own, less and less often while it stays silent.
 
 ### Dictation indicator
 
@@ -119,9 +121,17 @@ The cancel shortcut, Escape unless you choose another one under **Cancel shortcu
 
 A cancelled dictation is thrown away, unless you turn on **Keep cancelled dictations** in **Settings → Dictation history**. Its recording is then kept there for 24 hours, marked **Cancelled**, so you can still transcribe it if you cancelled by mistake. Cancelled recordings shorter than a second are not kept. It is off by default, and does nothing while the history is off.
 
+### Mute while dictating
+
+Hold Space while a dictation records to mute the microphone without ending the dictation; let go to unmute. The indicator says **Microphone muted** while you hold it. What the microphone hears meanwhile is left out of the recording, not replaced with silence, so the transcript joins what you said before and after. Hold to mute is on by default: turn off **Hold to mute** in **Settings → Dictation**, or choose another key under **Mute key**. Librelog takes the key only while a dictation records, alone and with the modifier keys of your dictation shortcuts, so Space types as usual the rest of the time and never reaches the app while you hold it to mute. It isn't available on Wayland, where the desktop owns shortcuts.
+
+### Speaking another language
+
+When a dictation sounds like another language than the one you dictate in, a notification asks **Speaking another language?**. Choose **Dictate in** and the language to dictate in it from then on; close the notification and Librelog doesn't suggest that language again. Nothing switches by itself. Librelog uses the language the speech model reports where it reports one, and otherwise recognizes the text among your main and spoken languages, so it needs a dictation of a few words. **Settings → Dictation** shows the language you switched to, with **Use my spoken languages** to go back, and **Suggest another language** turns the suggestions off; turning it back on suggests every language again. There are no suggestions while a dictation preset chooses the language, or while the speech model detects the language itself and you haven't switched.
+
 ## Pause shortcuts
 
-To let a game or another app use the same keys for a while, choose **Pause Shortcuts** in the menu bar or notification area icon's menu. Every Librelog shortcut stops working and its keys reach other apps: dictation, **Paste last dictation**, the dictation preset shortcut, Annotate and Capture, including Fn, double-tap and Wayland portal shortcuts. Pausing cancels a dictation you are recording, but dictations already waiting to be transcribed still finish and are inserted. The menu then reads **Resume Shortcuts**; choose it, or **Resume shortcuts** in **Settings → Dictation**, to turn them back on. The pause is not saved: Librelog always starts with its shortcuts on. The menu's own items, such as **Paste last dictation** and the Capture items, keep working while paused.
+To let a game or another app use the same keys for a while, choose **Pause Shortcuts** in the menu bar or notification area icon's menu. Every Librelog shortcut stops working and its keys reach other apps: dictation, **Paste last dictation**, **Paste last dictation as heard**, **Repeat last dictation**, the cleanup prompt shortcuts, the dictation preset shortcut, Annotate and Capture, including Fn, double-tap and Wayland portal shortcuts. Pausing cancels a dictation you are recording, but dictations already waiting to be transcribed still finish and are inserted. The menu then reads **Resume Shortcuts**; choose it, or **Resume shortcuts** in **Settings → Dictation**, to turn them back on. The pause is not saved: Librelog always starts with its shortcuts on. The menu's own items, such as **Paste last dictation** and the Capture items, keep working while paused.
 
 Dictation also works while Librelog records a meeting, for example to type into the call's chat. The meeting keeps recording, and what you dictate is part of its microphone audio and transcript. With a self-hosted transcription server, the dictation skips the live preview and is transcribed when you finish, so it doesn't take the meeting's connection. With an on-device model, a dictation may wait a moment while the meeting's audio is being transcribed.
 
@@ -179,6 +189,7 @@ Turn on **Neutral voice** in **Settings → Dictation** to have each dictation r
 
 - **Remove hesitations** drops sounds like "um", "uh", "éé" and "hã" in English and Portuguese, and "eh", "euh", "äh" and "ehm" in Spanish, French, German and Italian. Real words such as "é" in "ele é bom", or German "um", are kept. A word you say three times or more in a row ("I I I think") is written once; laughter such as "haha" and numbers are not. Under the switch, **Also remove** takes your own words and phrases, one per line, removed in any language.
 - **Symbols after a trigger word** types a symbol only when you name it after the trigger word: "symbol comma" types ",", "símbolo arroba" types "@". The trigger word is "symbol" ("símbolo" in Portuguese) unless you set your own. About 60 English and 50 Portuguese symbol names are built in, and the longest name you said wins. Under **Your own symbols**, write one per line as `smiley = :)`; yours win over the built-in names. Each symbol is joined to the words around it the way it is written: no space before a comma, none inside parentheses.
+- **Slash commands and file mentions** is for coding agents in code editors and terminals, and is off by default. A dictation that starts with "slash" and a word types a command: "slash compact" types `/compact`. "at" ("arroba" in Portuguese) before a file name with a known extension types a mention: "at main dot rs" and "at main.rs" type `@main.rs`, and a path said as written, such as "at src/lib.rs", keeps its folders. Anything else after "at", such as "at noon", stays as said. It applies only in apps Librelog recognizes as code editors or terminals, such as VS Code, Cursor, Zed, Xcode, JetBrains IDEs, Terminal, iTerm2, Ghostty, Warp and Windows Terminal; a [mode](#modes-for-apps-and-websites) can turn it on or off in its own apps.
 - **Paragraphs** breaks a dictation of 80 words or more, with no line breaks of its own, into paragraphs at the end of a sentence, about every 45 words. It never breaks after an abbreviation such as "Dr." or "e.g.", and the **Notes** style keeps its own lines.
 
 ## Clean up with AI
@@ -186,9 +197,17 @@ Turn on **Neutral voice** in **Settings → Dictation** to have each dictation r
 Under **Clean up with AI** in **Settings → Dictation**:
 
 - **Cleanup model** can also be a command-line tool you have installed and signed in to: **Claude Code** (`claude -p`, with its default model or Haiku) or **Codex** (`codex exec`). Librelog runs the tool on this computer with your dictation and its cleanup instructions, in an empty folder and with no tools, and types its answer. These tools send your words to their own services, so **Neutral voice** doesn't use them. They start more slowly than a model called directly, so a longer **Wait for cleanup** may help. Builds from the Mac App Store don't offer them.
-- **Skip AI for short dictations** types a dictation of fewer than 3, 5 or 8 words at once, with your spoken commands, replacements and **Writing style** but without cleanup or Neutral voice. **Rewrite by voice** still goes to the model. It is off by default.
+- **Skip AI for short dictations** types a dictation of fewer than 3, 5 or 8 words at once, with your spoken commands, replacements and **Writing style** but without cleanup, a cleanup prompt or Neutral voice. **Rewrite by voice** still goes to the model. It is off by default.
 - **More context for cleanup** gives your cleanup model, at the start of each dictation, the text on your clipboard, the text selected in the field you dictate into, and what you dictated in the last few minutes, each with its own switch. The model uses it only to spell names and terms, never types it, and the text is shortened when it is long. Selected text is read only where Librelog may read the window for context. Neutral voice and edits of selected text by voice don't use it. All three are off by default.
 - **Show what changed** shows a notification after each dictation with the words cleanup and spoken commands changed.
+
+### Cleanup prompts
+
+**Cleanup prompts** in **Settings → Dictation** are named instructions your AI model rewrites each dictation with, in place of cleanup, such as turning what you said into an email. Choose **Add prompt** to start from a blank prompt or from **Email**, **Summarize** or **Prompt Engineer**, which turns what you said into a prompt for a coding agent. You can keep up to 20 prompts of up to 4,000 characters each.
+
+One prompt is active at a time, or none, which is the default. Choose it in the list at the top, or give a prompt a **Shortcut**: pressing it makes that prompt the active one, and pressing it again turns it off. A notice says which prompt is active, and while you are dictating the indicator says so too; the dictation you are recording is rewritten with the prompt chosen when you finish it. A [mode](#modes-for-apps-and-websites) can choose its own prompt, or none, so a prompt such as **Prompt Engineer** applies only in the apps and websites you chose.
+
+The active prompt rewrites a dictation even with **Clean up with AI** off, with the **Cleanup model**, your Dictionary and **Writing style**. **Rewrite by voice** and edits of selected text by voice still win, and voice memos aren't rewritten. If the model is slow, fails or isn't set up, your words are typed as you said them, with your spoken commands and replacements.
 
 ## Writing style
 
@@ -235,6 +254,8 @@ On Windows, the text is typed into the focused field. Terminals receive it as a 
 The paste works with any keyboard layout, including Dvorak, Dvorak – QWERTY ⌘, AZERTY and Cyrillic layouts. Librelog waits up to two seconds for you to release the shortcut keys before it inserts text.
 
 Dictation does not insert into password fields. On macOS it is also unavailable while the focused app has Secure Keyboard Entry on, which Terminal and iTerm2 offer in their app menus.
+
+To also hand each dictation's text to a script of yours, on its standard input, set a command for **When a dictation ends** under [hooks](/agents/hooks).
 
 ### Choose how text goes in
 
@@ -310,7 +331,14 @@ On Windows, the focused field must be editable when the text is inserted, or the
 
 To paste your last dictation again into the focused field, press Option + Shift + V on macOS, Control + Alt + Shift + V on Windows, or Control + Alt + V on Linux. Change the shortcut, or turn it off, under **Paste last dictation shortcut** in **Settings → Dictation**. On Windows, avoid Control + Alt with just a letter: Windows reports AltGr as Control + Alt, so the shortcut would take over AltGr with that letter, which types characters such as @ on many keyboard layouts. On macOS, the same action is also in the menu bar icon's menu.
 
-It pastes the newest dictation in your history, including one you transcribed again, or the last one of this session while history is off. It is unavailable while you are recording a dictation or a new shortcut; dictations still waiting to be inserted take turns with it.
+It pastes the newest dictation in your history, including one you transcribed again, or the last one of this session while history is off.
+
+Two more shortcuts, unset until you add them in **Settings → Dictation**, act on the same dictation:
+
+- **Paste last dictation as heard** pastes it as transcribed, before cleanup, a cleanup prompt, replacements, Dictionary spellings or spoken commands.
+- **Repeat last dictation** processes the words you said again, with your settings, the active cleanup prompt and the mode of the app in front now, and types the result. Use it after switching prompts, or to send the same words to another app in its own mode. The indicator shows while it works.
+
+Neither is available while you are recording a dictation or a new shortcut. On Wayland they act once you release their keys. It is unavailable while you are recording a dictation or a new shortcut; dictations still waiting to be inserted take turns with it.
 
 A tap of the shortcut pastes as you release it. To paste an earlier dictation, hold the shortcut down for a moment instead, or choose **Paste a Dictation…** in the menu bar icon's menu on macOS: a window lists the dictations in your history, newest first, with the selected one's whole text beside them. Type to search them, use the arrow keys or Tab to choose one, and press Return, or click it twice, to paste it into the app you were in; Escape or clicking elsewhere closes the window without pasting. Librelog brings that app back to the front before pasting, as [Return to the app you started in](#return-to-the-app-you-started-in) does, where your desktop lets it.
 
@@ -338,7 +366,7 @@ A mode changes how dictation is processed in the apps and websites it lists, suc
 
 - **Apps**: app names, bundle IDs on macOS, or executables on Windows and Linux, one per line. **Add an open or recent app** lists the apps with a window open now and the ones you dictated into lately.
 - **Websites**: domains, one per line. A domain covers its subdomains, so `google.com` also covers `docs.google.com`. You can paste a whole address.
-- **Clean up with AI**, **Cleanup instructions**, **Writing style** and **Rewrite by voice**. Anything left as **As in your settings**, and empty instructions, keep what you chose for dictation.
+- **Clean up with AI**, **Cleanup instructions**, **Writing style**, **Rewrite by voice**, **Cleanup prompt** (one of your [cleanup prompts](#cleanup-prompts), or **None**) and **Slash commands and file mentions**. Anything left as **As in your settings**, and empty instructions, keep what you chose for dictation.
 - **Language and speech model**: one of your [dictation presets](#dictation-presets), or the ones in use.
 
 When you start a dictation, Librelog picks the mode: a website a mode lists wins over an app, a more specific domain (`mail.google.com`) wins over a shorter one (`google.com`), and among equals the first mode in the list wins. With no mode for the app or website, or no modes at all, your own settings apply as before.
@@ -395,7 +423,7 @@ Under **Settings → Dictionary**, add the names, acronyms and product terms you
 
 After a dictation is transcribed, each misheard spelling said as whole words, in any case, is written as its term, in the same pass as your **Replacements**, with cleanup on or off. A spelling inside one of your terms leaves the term alone, so `next` listed for `Next.js` never turns `Next.js` into `Next.js.js`. Cleanup and meeting summaries are told the misheard spellings too. Transcription itself never hears them, so it isn't taught the mistake. Note search, which Chat and note mentions use, also finds a term's misheard spellings, so searching `Arturgrr` finds a transcript that says "arthur gr".
 
-Meetings always hear your terms, with the same **Strength**. A meeting's transcript keeps the words as transcribed unless you turn on **Fix misheard spellings in meetings**: then each misheard spelling said as whole words is written as its term in the transcript Librelog saves after a meeting, a re-transcription or an imported recording. A spelling said across several words becomes one word, timed from the first to the last. Live captions during the meeting are not changed.
+Meetings always hear your terms, with the same **Strength**. A meeting's transcript keeps the words as transcribed unless you turn on **Fix misheard spellings in meetings**, which is off by default. When it is on, the transcript Librelog saves after a meeting, a re-transcription or an imported recording, and the meeting's summary, write each term exactly as you spelled it: a misheard spelling said as whole words, the term said in another case, such as `posthog` for `PostHog`, and, unless **Close matches in dictation** is **Off**, a close match. A term said across several words becomes one word, timed from the first to the last, and the other words keep their timings. Code in the summary is left alone. Live captions during the meeting are not changed.
 
 The Dictionary holds up to 500 terms. A term or spelling can be up to 64 characters, and a term can have up to 16 misheard spellings. A spelling shorter than two letters or digits is ignored, and so is one that is the term itself. A spelling that is also an ordinary word is replaced wherever you say it, so keep spellings distinctive.
 
@@ -413,6 +441,14 @@ Below the list, Librelog says how many of your terms the selected speech model r
 - **Strong**: Deepgram Nova-2 doubles the boost, Gladia and Gradium use a higher intensity, and local Whisper and Qwen3-ASR models repeat your three most important terms at the end of their prompt, nearest the audio, when there is room.
 
 Other providers take keywords at a single weight, so only **Off** changes what they hear. A stronger weight catches more of your terms, but may write one where you said a similar word.
+
+**Close matches in dictation** writes a word transcription spelled a little differently from a term, or that sounds like it, as the term, such as `kubernetis` for `Kubernetes`, or `arthur gr` for `Arturgrr` on **Medium**. It runs on this computer, before your replacements, and is **Off** by default:
+
+- **Low**: one letter off, in terms of seven letters or more.
+- **Medium**: one letter off in five, two in ten, or a word that sounds the same, in terms of five letters or more.
+- **High**: one letter off in four, or a word that sounds nearly the same, in terms of four letters or more.
+
+A match may span the words a term was split into. Terms shorter than that, numbers, and words in scripts written without spaces are left alone, and so is a word as close to two terms. A higher setting catches more, but may change a word you meant, so keep it low when your terms look like ordinary words.
 
 ### Suggested from your meetings
 
@@ -432,6 +468,13 @@ The text to write can hold variables, filled in at the moment you dictate, in yo
 - `{newline}`: a line break, so one replacement can type several lines, such as a signature `Best,{newline}Ana`.
 
 Variable names are read in any case. Other text in braces is typed as saved.
+
+A phrase can hold wildcards, so one replacement covers every number or word you say in its place:
+
+- `{num}` takes a number said as digits, such as `42`, `3.5` or `10:30`.
+- `{word}` takes one word.
+
+Write the same wildcard in the text to type what was said there, such as `ticket {num}` to `JIRA-{num}`, or `call {word} back` to `Call back: {word}`. With several of the same kind, the first in the text takes the first said. A phrase needs at least one plain word besides its wildcards, otherwise it matches as written. Phrases without wildcards match exactly as before.
 
 ### Import and export
 

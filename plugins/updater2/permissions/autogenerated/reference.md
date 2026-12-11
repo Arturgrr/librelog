@@ -11,6 +11,9 @@ Default permissions for the plugin
 - `allow-maybe-emit-updated`
 - `allow-set-automatic-updates-enabled`
 - `allow-set-meeting-active`
+- `allow-note-schema`
+- `allow-previous-version`
+- `allow-roll-back`
 
 ## Permission Table
 
@@ -147,6 +150,84 @@ Enables the maybe_emit_updated command without any pre-configured scope.
 <td>
 
 Denies the maybe_emit_updated command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`updater2:allow-note-schema`
+
+</td>
+<td>
+
+Enables the note_schema command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`updater2:deny-note-schema`
+
+</td>
+<td>
+
+Denies the note_schema command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`updater2:allow-previous-version`
+
+</td>
+<td>
+
+Enables the previous_version command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`updater2:deny-previous-version`
+
+</td>
+<td>
+
+Denies the previous_version command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`updater2:allow-roll-back`
+
+</td>
+<td>
+
+Enables the roll_back command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`updater2:deny-roll-back`
+
+</td>
+<td>
+
+Denies the roll_back command without any pre-configured scope.
 
 </td>
 </tr>

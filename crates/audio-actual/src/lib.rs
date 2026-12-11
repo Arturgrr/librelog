@@ -6,6 +6,8 @@ mod rt_ring;
 mod speaker;
 #[cfg(target_os = "macos")]
 mod voice_processing;
+#[cfg(target_os = "windows")]
+mod wasapi_mic;
 
 pub use mic::*;
 pub use norm::*;

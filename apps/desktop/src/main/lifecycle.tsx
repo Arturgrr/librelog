@@ -8,6 +8,7 @@ import { useSessionTab } from "~/chat/components/use-session-tab";
 import { buildChatTools } from "~/chat/tools";
 import { searchContacts } from "~/contacts/queries";
 import { useRegisterTools } from "~/contexts/tool";
+import { ActionShortcutsLifecycle } from "~/dictation/action-shortcuts";
 import { AddToDictionaryLifecycle } from "~/dictation/add-to-dictionary";
 import { DictationHistoryRetention } from "~/dictation/history/retention";
 import { DictationLifecycle } from "~/dictation/lifecycle";
@@ -23,6 +24,7 @@ import { LiveChaptersLifecycle } from "~/session/chapters/lifecycle";
 import { TrashPurge } from "~/session/trash-purge";
 import { useConfigValue } from "~/shared/config";
 import { useDesktopTabLifecycle } from "~/shared/desktop-tab-lifecycle";
+import { PrivacyModeLifecycle } from "~/shared/privacy-mode";
 import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
 import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
@@ -64,12 +66,14 @@ export function ClassicMainServices() {
       <WatchedFolderWorker />
       <MainListenerControlBridge />
       <ShortcutPauseSync />
+      <PrivacyModeLifecycle />
       <MicrophoneDevicesWatch />
       <DictationLifecycle />
       <PasteLastLifecycle />
       <TypedTextLifecycle />
       <MeetingShortcutLifecycle />
       <DictationPresetLifecycle />
+      <ActionShortcutsLifecycle />
       <RecentDictationsTray />
       <AddToDictionaryLifecycle />
       <DictationHistoryRetention />
