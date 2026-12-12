@@ -53,5 +53,5 @@ url = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
-tower = { workspace = true, features = ["util"] }
 anlg-db-core = { workspace = true }
+tower = { workspace = true, features = ["util"] }

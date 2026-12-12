@@ -1,5 +1,5 @@
 # Librelog server image. Build from the repository root:
-#   docker build -f apps/server/Dockerfile -t librelog-server .
+# docker build -f apps/server/Dockerfile -t librelog-server .
 # The same Dockerfile builds librelog-cloud with --build-arg BIN=librelog-cloud.
 
 FROM rust:1.94-bookworm AS build
