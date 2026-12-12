@@ -38,7 +38,7 @@ pub const SYNCED_TABLES: &[&str] = &[
 const LOCAL_COLUMNS: &[&str] = &["workspace_id"];
 
 /// The `field` the whole row is sealed under.
-const ROW_FIELD: &str = "$row";
+pub const ROW_FIELD: &str = "$row";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

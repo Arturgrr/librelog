@@ -15,6 +15,12 @@ Default permissions for the plugin
 - `allow-sync-now`
 - `allow-upload-file`
 - `allow-claim-mcp`
+- `allow-publish-file`
+- `allow-ai-endpoint`
+- `allow-recovery-key`
+- `allow-rename`
+- `allow-row-versions`
+- `allow-restore-row`
 
 ## Permission Table
 
@@ -24,6 +30,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`server:allow-ai-endpoint`
+
+</td>
+<td>
+
+Enables the ai_endpoint command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-ai-endpoint`
+
+</td>
+<td>
+
+Denies the ai_endpoint command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -236,6 +268,84 @@ Denies the probe command without any pre-configured scope.
 <tr>
 <td>
 
+`server:allow-publish-file`
+
+</td>
+<td>
+
+Enables the publish_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-publish-file`
+
+</td>
+<td>
+
+Denies the publish_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-recovery-key`
+
+</td>
+<td>
+
+Enables the recovery_key command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-recovery-key`
+
+</td>
+<td>
+
+Denies the recovery_key command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-rename`
+
+</td>
+<td>
+
+Enables the rename command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-rename`
+
+</td>
+<td>
+
+Denies the rename command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `server:allow-request`
 
 </td>
@@ -255,6 +365,58 @@ Enables the request command without any pre-configured scope.
 <td>
 
 Denies the request command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-restore-row`
+
+</td>
+<td>
+
+Enables the restore_row command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-restore-row`
+
+</td>
+<td>
+
+Denies the restore_row command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-row-versions`
+
+</td>
+<td>
+
+Enables the row_versions command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-row-versions`
+
+</td>
+<td>
+
+Denies the row_versions command without any pre-configured scope.
 
 </td>
 </tr>

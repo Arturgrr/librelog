@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-restore-row"
+description = "Enables the restore_row command without any pre-configured scope."
+commands.allow = ["restore_row"]
+
+[[permission]]
+identifier = "deny-restore-row"
+description = "Denies the restore_row command without any pre-configured scope."
+commands.deny = ["restore_row"]

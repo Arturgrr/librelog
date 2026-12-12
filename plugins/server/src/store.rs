@@ -34,6 +34,7 @@ pub struct Store {
 
 const TOKEN: &str = "token";
 const RECOVERY: &str = "recovery";
+const AI: &str = "ai";
 
 impl Store {
     pub fn new(path: PathBuf, service: String) -> Self {
@@ -108,6 +109,7 @@ impl Store {
         self.write(&connections)?;
         let _ = self.delete_secret(id, TOKEN);
         let _ = self.delete_secret(id, RECOVERY);
+        let _ = self.delete_secret(id, AI);
         Ok(())
     }
 
@@ -123,6 +125,14 @@ impl Store {
 
     pub fn set_recovery(&self, id: &str, code: &str) -> Result<(), String> {
         self.set_secret(id, RECOVERY, code)
+    }
+
+    pub fn ai_token(&self, id: &str) -> Result<Option<String>, String> {
+        self.secret(id, AI)
+    }
+
+    pub fn set_ai_token(&self, id: &str, token: &str) -> Result<(), String> {
+        self.set_secret(id, AI, token)
     }
 
     fn entry(&self, id: &str, what: &str) -> Result<keyring::Entry, String> {

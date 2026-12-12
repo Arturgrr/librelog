@@ -295,6 +295,18 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the ai_endpoint command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-ai-endpoint",
+          "markdownDescription": "Enables the ai_endpoint command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the ai_endpoint command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-ai-endpoint",
+          "markdownDescription": "Denies the ai_endpoint command without any pre-configured scope."
+        },
+        {
           "description": "Enables the bind_space command without any pre-configured scope.",
           "type": "string",
           "const": "allow-bind-space",
@@ -391,6 +403,42 @@
           "markdownDescription": "Denies the probe command without any pre-configured scope."
         },
         {
+          "description": "Enables the publish_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-publish-file",
+          "markdownDescription": "Enables the publish_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the publish_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-publish-file",
+          "markdownDescription": "Denies the publish_file command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recovery_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recovery-key",
+          "markdownDescription": "Enables the recovery_key command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recovery_key command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recovery-key",
+          "markdownDescription": "Denies the recovery_key command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-rename",
+          "markdownDescription": "Enables the rename command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the rename command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-rename",
+          "markdownDescription": "Denies the rename command without any pre-configured scope."
+        },
+        {
           "description": "Enables the request command without any pre-configured scope.",
           "type": "string",
           "const": "allow-request",
@@ -401,6 +449,30 @@
           "type": "string",
           "const": "deny-request",
           "markdownDescription": "Denies the request command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the restore_row command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-restore-row",
+          "markdownDescription": "Enables the restore_row command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the restore_row command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-restore-row",
+          "markdownDescription": "Denies the restore_row command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the row_versions command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-row-versions",
+          "markdownDescription": "Enables the row_versions command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the row_versions command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-row-versions",
+          "markdownDescription": "Denies the row_versions command without any pre-configured scope."
         },
         {
           "description": "Enables the sync_now command without any pre-configured scope.",
@@ -427,10 +499,10 @@
           "markdownDescription": "Denies the upload_file command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-probe`\n- `allow-pair`\n- `allow-cloud-login-start`\n- `allow-cloud-login-verify`\n- `allow-connections`\n- `allow-disconnect`\n- `allow-request`\n- `allow-bind-space`\n- `allow-sync-now`\n- `allow-upload-file`\n- `allow-claim-mcp`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-probe`\n- `allow-pair`\n- `allow-cloud-login-start`\n- `allow-cloud-login-verify`\n- `allow-connections`\n- `allow-disconnect`\n- `allow-request`\n- `allow-bind-space`\n- `allow-sync-now`\n- `allow-upload-file`\n- `allow-claim-mcp`\n- `allow-publish-file`\n- `allow-ai-endpoint`\n- `allow-recovery-key`\n- `allow-rename`\n- `allow-row-versions`\n- `allow-restore-row`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-probe`\n- `allow-pair`\n- `allow-cloud-login-start`\n- `allow-cloud-login-verify`\n- `allow-connections`\n- `allow-disconnect`\n- `allow-request`\n- `allow-bind-space`\n- `allow-sync-now`\n- `allow-upload-file`\n- `allow-claim-mcp`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-probe`\n- `allow-pair`\n- `allow-cloud-login-start`\n- `allow-cloud-login-verify`\n- `allow-connections`\n- `allow-disconnect`\n- `allow-request`\n- `allow-bind-space`\n- `allow-sync-now`\n- `allow-upload-file`\n- `allow-claim-mcp`\n- `allow-publish-file`\n- `allow-ai-endpoint`\n- `allow-recovery-key`\n- `allow-rename`\n- `allow-row-versions`\n- `allow-restore-row`"
         }
       ]
     }

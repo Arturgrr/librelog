@@ -12,4 +12,10 @@ permissions = [
   "allow-sync-now",
   "allow-upload-file",
   "allow-claim-mcp",
+  "allow-publish-file",
+  "allow-ai-endpoint",
+  "allow-recovery-key",
+  "allow-rename",
+  "allow-row-versions",
+  "allow-restore-row",
 ]

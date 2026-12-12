@@ -114,6 +114,69 @@ async claimMcp(id: string, userCode: string) : Promise<Result<McpApproval, strin
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Publishes a file from this computer as a link, uploading it part by part.
+ */
+async publishFile(id: string, path: string, kind: PublicationKind, mime: string, title: string | null) : Promise<Result<Publication, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|publish_file", { id, path, kind, mime, title }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async aiEndpoint(id: string) : Promise<Result<AiEndpoint, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|ai_endpoint", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The recovery key this device keeps for the connection's encrypted space.
+ */
+async recoveryKey(id: string) : Promise<Result<string | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|recovery_key", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Renames a connection on this device.
+ */
+async rename(id: string, name: string) : Promise<Result<Connection, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|rename", { id, name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The versions the server keeps of one synced row, newest first.
+ */
+async rowVersions(id: string, table: string, rowId: string) : Promise<Result<RowVersion[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|row_versions", { id, table, rowId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Makes an earlier version of a row the current one, then syncs it here.
+ */
+async restoreRow(id: string, table: string, rowId: string, seq: number) : Promise<Result<ServerSynced, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|restore_row", { id, table, rowId, seq }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -132,12 +195,38 @@ serverSynced: "plugin:server:server-synced"
 
 /** user-defined types **/
 
+export type AcceptInvitation = { token: string }
+export type AcceptedChange = { recordId: string; seq: number }
+/**
+ * Where the app's transcription and AI settings reach this server, as an
+ * OpenAI-compatible endpoint with a token kept only for that.
+ */
+export type AiEndpoint = { baseUrl: string; apiKey: string }
+export type ApiErrorBody = { code: string; message: string }
+export type ApiToken = { id: string; name: string; scopes: TokenScope[]; createdAt: number; lastUsedAt: number | null; expiresAt: number | null }
+export type ApproveMcp = { approve: boolean; 
+/**
+ * Narrow the grant to read only even when write was asked.
+ */
+scopes: TokenScope[] }
 export type BoundSpace = { connection: Connection; 
 /**
  * A recovery key made now for an encrypted space: show it once so the
  * person can keep it; without it, other devices cannot read the space.
  */
 newRecoveryKey: string | null }
+export type Chapter = { startMs: number; title: string }
+export type CheckoutSession = { 
+/**
+ * Opened in the browser: the payment processor's own page.
+ */
+url: string }
+export type Comment = { id: string; target: CommentTarget; targetId: string; authorName: string; authorUserId: string | null; 
+/**
+ * A moment on the recording's or transcript's timeline.
+ */
+atMs: number | null; body: string; createdAt: number; resolved: boolean }
+export type CommentTarget = "note" | "publication"
 /**
  * A server this app is paired with.
  */
@@ -150,15 +239,172 @@ spaceId: string | null; encrypted: boolean;
  * The last change this device applied.
  */
 cursor: number; lastSyncAt: number | null; lastError: string | null }
+export type CreateApiToken = { name: string; scopes: TokenScope[]; expiresAt: number | null }
+export type CreateComment = { atMs: number | null; body: string; 
+/**
+ * Public page only: how the viewer signs the comment.
+ */
+authorName: string | null }
+export type CreateDestination = { kind: DestinationKind; spaceId: string; name: string; 
+/**
+ * `obsidian`: `{ "folder": "..." }` on the server; `notion`:
+ * `{ "token": "...", "parentPageId": "..." }`; `calendar`: `{}`.
+ */
+config: JsonValue }
+export type CreateFile = { spaceId: string | null; kind: FileKind; name: string; mime: string; sizeBytes: number; sha256: string | null; encrypted: boolean }
+export type CreateInvitation = { email: string | null; role: SpaceRole }
+export type CreateJob = { kind: JobKind; spaceId: string | null; fileId: string | null; input?: JsonValue; priority: number | null; 
+/**
+ * Delete the input file and the result once the app fetched it.
+ */
+ephemeral?: boolean }
+export type CreatePairingCode = { 
+/**
+ * `None` pairs another device of the caller; `Some` invites a new person.
+ */
+newUser: NewUserInvite | null }
+/**
+ * Start a publication; the file follows in parts as `/v1/files` takes it,
+ * so a screen recording can upload while it is still recording.
+ */
+export type CreatePublication = { kind: PublicationKind; name: string; mime: string; 
+/**
+ * Unknown while a recording is still going.
+ */
+sizeBytes: number | null; title: string | null; spaceId: string | null; 
+/**
+ * Run captions, chapters, title and summary with the server's models.
+ */
+enrich?: boolean }
+export type CreateReport = { reason: string; details: string | null; reporterEmail: string | null }
+export type CreateResourceShare = { kind: ResourceKind; resourceId: string; userId: string; permission: Permission }
+export type CreateSpace = { name: string; 
+/**
+ * Defaults to the server's `e2ee_default`.
+ */
+encrypted: boolean | null; keyId: string | null }
+export type CreateWebhook = { url: string; spaceId: string | null; events: WebhookEvent[] }
+export type CreatedApiToken = { token: string; info: ApiToken }
+export type CreatedInvitation = { invitation: Invitation; 
+/**
+ * Secret, shown once: what the link or e-mail carries.
+ */
+token: string; link: string; emailed: boolean }
+export type CreatedPublication = { publication: Publication; file: FileInfo }
+export type CreatedWebhook = { webhook: Webhook; 
+/**
+ * Secret, shown once, that signs each delivery (HMAC-SHA256).
+ */
+secret: string }
+export type CustomDomain = { domain: string; verified: boolean; 
+/**
+ * The TXT record the owner adds to prove the domain is theirs.
+ */
+verificationRecord: string; brandName: string | null; brandColor: string | null }
+export type DeletedRecord = { recordId: string; table: string | null; rowId: string | null; deletedAt: number; 
+/**
+ * The payload before the delete, to restore it.
+ */
+lastPayload: string }
+export type Destination = { id: string; kind: DestinationKind; spaceId: string; name: string; config: JsonValue; enabled: boolean; lastRunAt: number | null; lastError: string | null; 
+/**
+ * The calendar feed's address, for `calendar`.
+ */
+feedUrl: string | null }
+export type DestinationKind = "obsidian" | "notion" | "calendar"
+export type Device = { id: string; userId: string; name: string; platform: string; publicKey: string | null; createdAt: number; lastSeenAt: number | null; current: boolean }
+export type DiskUsage = { usedBytes: number; audioBytes: number; publishedBytes: number; freeBytes: number | null; quotaBytes: number | null }
+/**
+ * Events the app hears on `GET /v1/events` (WebSocket).
+ */
+export type Event = { type: "sync"; space_id: string; head_seq: number } | { type: "job"; job: Job } | { type: "publication"; publication: Publication } | { type: "space"; space_id: string } | { type: "devices" } | { type: "mcp_approval"; approval: McpApproval | null } | { type: "models" } | { type: "live"; doc_id: string }
+export type ExecutorKind = "local" | "run_pod"
 export type FileInfo = { id: string; spaceId: string | null; kind: FileKind; name: string; mime: string; sizeBytes: number; sha256: string | null; encrypted: boolean; status: FileStatus; partSize: number; createdAt: number; expiresAt: number | null }
 export type FileKind = "audio" | "attachment" | "capture" | "job_input"
 export type FileStatus = "uploading" | "ready"
+export type Invitation = { id: string; spaceId: string; email: string | null; role: SpaceRole; createdAt: number; expiresAt: number; acceptedAt: number | null; revokedAt: number | null }
+export type Job = { id: string; kind: JobKind; status: JobStatus; spaceId: string | null; fileId: string | null; input: JsonValue; result: JsonValue | null; error: string | null; priority: number; progress: number | null; executor: ExecutorKind | null; createdAt: number; startedAt: number | null; finishedAt: number | null }
+export type JobKind = "transcribe" | "summarize" | "chat" | "embed" | "video" | "captions"
+export type JobStatus = "queued" | "running" | "done" | "failed" | "canceled"
 export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
+/**
+ * The space key sealed for one member, as `librelog-e2ee` writes it.
+ */
+export type KeyGrant = { userId: string; keyId: string; grant: JsonValue; createdAt: number; retiredAt: number | null }
+/**
+ * One Yjs update relayed for live editing.
+ */
+export type LiveUpdate = { seq: number; 
+/**
+ * Base64 of the Yjs update bytes; opaque to the server, sealed in an encrypted space.
+ */
+update: string; deviceId: string | null; createdAt: number }
 /**
  * An authorization the browser is waiting on, shown in the app to approve.
  */
 export type McpApproval = { id: string; clientId: string; clientName: string; requestedScopes: TokenScope[]; userCode: string; createdAt: number; expiresAt: number }
+/**
+ * An MCP client that asked to connect through OAuth.
+ */
+export type McpClient = { id: string; name: string; redirectUris: string[]; createdAt: number; approved: boolean; scopes: TokenScope[]; lastUsedAt: number | null }
+export type Member = { userId: string; name: string; email: string | null; role: SpaceRole; identityPublicKey: string | null; joinedAt: number }
+export type MemberGrant = { userId: string; grant: JsonValue }
+export type Model = { id: string; kind: ModelKind; name: string; sizeBytes: number | null; state: ModelState; inUse: boolean; 
+/**
+ * Whether the machine has the memory for it. `None` when unknown (remote).
+ */
+fits: boolean | null; progress: number | null; executor: ExecutorKind }
+export type ModelKind = "transcription" | "llm" | "embedding"
+export type ModelState = "available" | "downloading" | "installed"
+export type NewUserInvite = { role: UserRole; quotaBytes: number | null }
+/**
+ * `POST /v1/pair`: a device trades a pairing code for a token.
+ */
+export type PairRequest = { code: string; deviceName: string; platform: string; 
+/**
+ * The device's X25519 public key, used to hand it keys sealed for it.
+ */
+publicKey: string | null; 
+/**
+ * Only for a code that creates a new person (invite or first owner).
+ */
+userName: string | null }
+export type PairResponse = { token: string; device: Device; user: User; server: ServerInfo }
+export type PairingCode = { code: string; expiresAt: number; 
+/**
+ * A `librelog://pair?...` link the app can show as a QR code.
+ */
+link: string }
+export type Permission = "view" | "comment" | "edit"
+export type Plan = "free" | "personal" | "team"
+export type PlanLimits = { storageBytes: number; devices: number; gpuMinutes: number; publications: number; publicationBytes: number; teamMembers: number; customDomain: boolean }
+export type PlanUsage = { storageBytes: number; devices: number; gpuMinutes: number; publications: number }
 export type PrivacyStatement = { readsPlaintextSpaces: boolean; readsEncryptedSpaces: boolean; processingLocation: string; dataRegion: string | null }
+export type Publication = { id: string; slug: string; url: string | null; kind: PublicationKind; status: PublicationStatus; title: string | null; summary: string | null; sizeBytes: number; durationMs: number | null; hasPassword: boolean; expiresAt: number | null; maxViews: number | null; views: number; allowDownload: boolean; allowComments: boolean; revokedAt: number | null; createdAt: number; chapters: Chapter[]; error: string | null }
+export type PublicationKind = "image" | "video" | "gif" | "audio"
+export type PublicationStatus = "uploading" | "processing" | "ready" | "failed" | "taken_down"
+export type PullResult = { changes: PulledChange[]; headSeq: number; hasMore: boolean }
+export type PulledChange = { seq: number; change: SyncChange; deviceId: string | null; createdAt: number }
+export type PushChanges = { 
+/**
+ * The sequence the device last pulled; used to report conflicts.
+ */
+baseSeq: number; changes: SyncChange[] }
+export type PushResult = { headSeq: number; accepted: AcceptedChange[] }
+export type PutKeyGrants = { keyId: string; grants: MemberGrant[] }
+export type QueueStatus = { queued: number; running: number; failedLastDay: number; executor: ExecutorKind }
+export type RecentError = { at: number; source: string; message: string }
+export type RecordVersion = { seq: number; deleted: boolean; payload: string; deviceId: string | null; createdAt: number }
+export type Report = { id: string; publicationId: string; reason: string; details: string | null; reporterEmail: string | null; status: ReportStatus; createdAt: number; resolvedAt: number | null }
+export type ReportStatus = "open" | "dismissed" | "removed"
+export type ResolveReport = { status: ReportStatus }
+export type ResourceKind = "folder" | "note"
+export type ResourceShare = { id: string; spaceId: string; kind: ResourceKind; resourceId: string; userId: string; permission: Permission; createdAt: number }
+/**
+ * One saved version of a row, opened for this device to show.
+ */
+export type RowVersion = { seq: number; deleted: boolean; deviceId: string | null; createdAt: number; row: JsonValue | null }
+export type SearchRequest = { spaceId: string; query: string; limit: number | null; from: string | null; to: string | null; folderPath: string | null }
 /**
  * `GET /v1/info`, readable without a token.
  */
@@ -181,12 +427,95 @@ needsOwner: boolean; features: string[];
 privacy: PrivacyStatement }
 export type ServerKind = "self_hosted" | "cloud"
 /**
+ * The server's own settings, changed by its owner from the app.
+ */
+export type ServerSettings = { name: string; publicUrl: string | null; defaultQuotaBytes: number | null; 
+/**
+ * Delete audio from the server after this many days, keeping the transcript.
+ */
+audioRetentionDays: number | null; 
+/**
+ * Let paired devices on a private network (LAN, Tailscale) use MCP with their token.
+ */
+mcpPrivateNetwork: boolean; sttModel: string | null; llmModel: string | null; embeddingModel: string | null; executor: ExecutorKind; maxJobsPerUser: number; versionRetention: number }
+/**
+ * `GET /v1/status`: what the app's server panel shows.
+ */
+export type ServerStatus = { info: ServerInfo; disk: DiskUsage; queue: QueueStatus; models: Model[]; lastSyncAt: number | null; recentErrors: RecentError[]; update: UpdateStatus | null; uptimeSecs: number }
+/**
  * What one sync did, for the app to show.
  */
 export type ServerSynced = { connectionId: string; pushed: number; pulled: number; applied: number; keptLocal: number; unreadable: number; at: number }
+export type SetCustomDomain = { domain: string; brandName: string | null; brandColor: string | null }
+export type Space = { id: string; name: string; encrypted: boolean; 
+/**
+ * The owner let the server read this space to transcribe, summarize and index it.
+ */
+processingAllowed: boolean; role: SpaceRole; headSeq: number; memberCount: number; createdAt: number; keyId: string | null }
+export type SpaceRole = "owner" | "admin" | "editor" | "commenter" | "viewer"
+export type StartCheckout = { plan: Plan }
+export type StartLogin = { email: string }
+export type Subscription = { plan: Plan; status: string; currentPeriodEnd: number | null; cancelAtPeriodEnd: boolean; limits: PlanLimits; usage: PlanUsage }
+/**
+ * One row of the app database, or its sealed form in an encrypted space.
+ */
+export type SyncChange = { 
+/**
+ * `table/row_id` in a plain space; the blind field id in an encrypted one.
+ */
+recordId: string; 
+/**
+ * Plain spaces only: the app table and row the change touches.
+ */
+table: string | null; rowId: string | null; deleted: boolean; 
+/**
+ * The row as JSON in a plain space; the sealed envelope in an encrypted one.
+ */
+payload: string; 
+/**
+ * When the device wrote it, so replicas can order concurrent edits.
+ */
+editedAt: number }
 export type TokenScope = "read" | "write" | "mcp" | "admin"
+/**
+ * The result of a transcription job.
+ */
+export type Transcript = { text: string; language: string | null; durationMs: number | null; segments: TranscriptSegment[]; model: string | null }
+export type TranscriptSegment = { startMs: number; endMs: number; text: string; speaker: string | null; words: TranscriptWord[] }
+export type TranscriptWord = { startMs: number; endMs: number; text: string }
+export type UpdateMember = { role: SpaceRole }
+export type UpdatePublication = { title: string | null; password?: string | null; expiresAt?: number | null; maxViews?: number | null; allowDownload: boolean | null; allowComments: boolean | null; 
+/**
+ * Swap the file while keeping the link: a finished upload's id.
+ */
+replaceFileId: string | null; revoked: boolean | null }
+export type UpdateServerSettings = { name: string | null; publicUrl?: string | null; defaultQuotaBytes?: number | null; audioRetentionDays?: number | null; mcpPrivateNetwork: boolean | null; sttModel?: string | null; llmModel?: string | null; embeddingModel?: string | null; executor: ExecutorKind | null; maxJobsPerUser: number | null; versionRetention: number | null }
+export type UpdateSpace = { name: string | null; processingAllowed: boolean | null; ownerUserId: string | null }
+export type UpdateStatus = { current: string; latest: string | null; 
+/**
+ * The server can replace itself (it runs under Docker with the update hook).
+ */
+canSelfUpdate: boolean; 
+/**
+ * Shown when it cannot.
+ */
+command: string }
+export type UpdateUser = { name: string | null; role: UserRole | null; 
+/**
+ * `Some(None)` clears the quota.
+ */
+quotaBytes?: number | null; disabled: boolean | null; identityPublicKey: string | null }
+export type UpdateWebhook = { url: string | null; events: WebhookEvent[] | null; enabled: boolean | null }
 export type User = { id: string; name: string; email: string | null; role: UserRole; quotaBytes: number | null; usedBytes: number; identityPublicKey: string | null; createdAt: number; disabled: boolean }
 export type UserRole = "owner" | "admin" | "member"
+export type VerifyLogin = { email: string; code: string; deviceName: string; platform: string; publicKey: string | null }
+export type Webhook = { id: string; url: string; spaceId: string | null; events: WebhookEvent[]; enabled: boolean; createdAt: number; lastDeliveryAt: number | null; lastError: string | null }
+export type WebhookDelivery = { id: string; event: WebhookEvent; status: number | null; attempts: number; deliveredAt: number | null; lastError: string | null; createdAt: number }
+export type WebhookEvent = "transcription_completed" | "summary_completed" | "job_failed" | "publication_ready" | "note_changed" | "meeting_ended"
+/**
+ * What a delivery's body holds.
+ */
+export type WebhookPayload = { id: string; event: WebhookEvent; createdAt: number; data: JsonValue }
 
 /** tauri-specta globals **/
 

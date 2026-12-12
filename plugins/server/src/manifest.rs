@@ -14,4 +14,10 @@ pub(crate) const COMMANDS: &[&str] = &[
     "sync_now",
     "upload_file",
     "claim_mcp",
+    "publish_file",
+    "ai_endpoint",
+    "recovery_key",
+    "rename",
+    "row_versions",
+    "restore_row",
 ];

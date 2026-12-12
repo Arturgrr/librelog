@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-row-versions"
+description = "Enables the row_versions command without any pre-configured scope."
+commands.allow = ["row_versions"]
+
+[[permission]]
+identifier = "deny-row-versions"
+description = "Denies the row_versions command without any pre-configured scope."
+commands.deny = ["row_versions"]
