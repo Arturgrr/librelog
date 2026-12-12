@@ -9,12 +9,12 @@ A Librelog server serves MCP at `/mcp` over Streamable HTTP. Agents such as Clau
 
 1. Add `https://your-server/mcp` as a remote MCP server in the agent.
 2. The agent opens a Librelog page in your browser with an eight-character code.
-3. In Librelog, open the server's MCP settings and enter the code. The app shows which agent is asking; approve it.
+3. In Librelog, open Settings → Agents (MCP) and enter the code. The app shows which agent is asking; approve it.
 4. The browser returns to the agent, which can now call the tools.
 
-Agents register themselves (OAuth dynamic client registration) and use PKCE, so there is nothing to copy by hand. Disconnect an agent from the same settings at any time.
+Agents register themselves (OAuth dynamic client registration) and use PKCE, so there is nothing to copy by hand. Revoke an agent from the same page at any time.
 
-On your own network or Tailscale, a paired device can also call `/mcp` with its own token when the owner allows it in the server's settings. A personal token with the `mcp` scope works from anywhere.
+On your own network or Tailscale, a paired device can also call `/mcp` with its own token when the owner allows it in Settings → Agents (MCP). A personal token with the `mcp` scope works from anywhere.
 
 ## Tools
 

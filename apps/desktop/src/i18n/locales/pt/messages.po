@@ -9564,7 +9564,12 @@ msgstr "Transcrever novamente…"
 msgid "Re-transcription failed"
 msgstr "Falha ao transcrever novamente"
 
+#: src/settings/servers/integrations.tsx
+msgid "Read and MCP"
+msgstr "Leitura e MCP"
+
 #: src/settings/servers/agents.tsx
+#: src/settings/servers/integrations.tsx
 msgid "Read and write"
 msgstr "Leitura e escrita"
 
@@ -9577,16 +9582,13 @@ msgid "Read meeting controls and visible chat."
 msgstr "Ler os controles da reunião e o chat visível."
 
 #: src/settings/servers/agents.tsx
+#: src/settings/servers/integrations.tsx
 msgid "Read only"
 msgstr "Só leitura"
 
 #: src/settings/servers/agents.tsx
 msgid "Read only: it can list, search and read your notes and transcripts."
 msgstr "Só leitura: ele pode listar, buscar e ler suas notas e transcrições."
-
-#: src/settings/servers/integrations.tsx
-msgid "Read-only tokens for scripts and backups, sent as a Bearer token to the server's API."
-msgstr "Tokens só de leitura para scripts e backups, enviados como Bearer token para a API do servidor."
 
 #: src/settings/dictionary/meeting-suggestions.tsx
 msgid "Reading meetings…"
@@ -10908,8 +10910,8 @@ msgid "Send test"
 msgstr "Enviar teste"
 
 #: src/settings/servers/detail.tsx
-msgid "Send this code to the person. They enter it in Servers → Add server, with this server's address. It expires in 10 minutes."
-msgstr "Mande este código para a pessoa. Ela digita em Servidores → Adicionar servidor, com o endereço deste servidor. Expira em 10 minutos."
+msgid "Send this code to the person. They enter it in Servers → Add server, with this server's address. It expires in 15 minutes."
+msgstr "Mande este código para a pessoa. Ela digita em Servidores → Adicionar servidor, com o endereço deste servidor. Expira em 15 minutos."
 
 #: src/settings/servers/spaces.tsx
 msgid "Send this link to the person:"
@@ -12349,10 +12351,6 @@ msgstr "O atalho de cancelar cancela só o ditado que você está gravando; os a
 msgid "The capture was kept at {path}, but {problem}"
 msgstr "A captura foi mantida em {path}, mas {problem}"
 
-#: src/settings/servers/add-server.tsx
-msgid "The code shows in the server's log on first boot (<0>docker logs librelog</0>) and lasts 10 minutes. Another device can also make one in Servers → Devices."
-msgstr "O código aparece no log do servidor no primeiro boot (<0>docker logs librelog</0>) e vale por 10 minutos. Outro dispositivo também pode gerar um em Servidores → Dispositivos."
-
 #: src/settings/diagnostics.tsx
 msgid "The desktop's shortcut dialog was dismissed, so shortcuts don't work outside Librelog."
 msgstr "A caixa de diálogo de atalhos do desktop foi fechada, então os atalhos não funcionam fora do Librelog."
@@ -12388,6 +12386,10 @@ msgstr "O e-mail é longo demais para abrir inteiro"
 #: src/settings/dictionary/files.tsx
 msgid "The file could not be saved: {message}"
 msgstr "Não foi possível salvar o arquivo: {message}"
+
+#: src/settings/servers/add-server.tsx
+msgid "The first code shows in the server's log (<0>docker logs librelog</0>) and in pairing-code.txt in its data folder. A paired device makes more in Servers → Devices."
+msgstr "O primeiro código aparece no log do servidor (<0>docker logs librelog</0>) e em pairing-code.txt na pasta de dados dele. Um dispositivo pareado gera outros em Servidores → Dispositivos."
 
 #: src/i18n/external-messages.ts
 msgid "The focused text field changed. Copy your last dictation from Settings > Dictation."
@@ -13216,8 +13218,8 @@ msgstr "Para"
 
 #. placeholder {0}: connection.url
 #: src/settings/servers/detail.tsx
-msgid "To pair another computer, open Settings → Servers on it and enter this code with the address {0}. It expires in 10 minutes."
-msgstr "Para parear outro computador, abra Configurações → Servidores nele e digite este código com o endereço {0}. Expira em 10 minutos."
+msgid "To pair another computer, open Settings → Servers on it and enter this code with the address {0}. It expires in 15 minutes."
+msgstr "Para parear outro computador, abra Configurações → Servidores nele e digite este código com o endereço {0}. Expira em 15 minutos."
 
 #: src/settings/capture.tsx
 msgid "To stop a recording, press its shortcut again, choose Record Screen in Librelog's menu in the top bar, or stop sharing from your desktop's screen-sharing indicator. Recordings have no sound yet."
@@ -13242,6 +13244,10 @@ msgstr "Token"
 #: src/settings/developers/transcription-api.tsx
 msgid "Token copied"
 msgstr "Token copiado"
+
+#: src/settings/servers/integrations.tsx
+msgid "Tokens for scripts, backups and agents, sent as a Bearer token to the server's API."
+msgstr "Tokens para scripts, backups e agentes, enviados como Bearer token para a API do servidor."
 
 #: src/settings/ai/llm/model-parameters.tsx
 msgid "Tokens the model reads at once. Longer meetings are summarized in parts."

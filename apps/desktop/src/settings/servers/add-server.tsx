@@ -197,9 +197,10 @@ function PairStep({
             />
             <p className="text-muted-foreground text-xs">
               <Trans>
-                The code shows in the server's log on first boot (
-                <code>docker logs librelog</code>) and lasts 10 minutes. Another
-                device can also make one in Servers → Devices.
+                The first code shows in the server's log (
+                <code>docker logs librelog</code>) and in pairing-code.txt in
+                its data folder. A paired device makes more in Servers →
+                Devices.
               </Trans>
             </p>
           </div>

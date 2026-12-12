@@ -631,7 +631,7 @@ function Users({
             <p className="text-muted-foreground text-xs">
               <Trans>
                 Send this code to the person. They enter it in Servers → Add
-                server, with this server's address. It expires in 10 minutes.
+                server, with this server's address. It expires in 15 minutes.
               </Trans>
             </p>
             <CopyField value={invite.data.code} />
@@ -771,7 +771,7 @@ function Devices({ connection }: { connection: Connection }) {
           <p className="text-muted-foreground text-xs">
             <Trans>
               To pair another computer, open Settings → Servers on it and enter
-              this code with the address {connection.url}. It expires in 10
+              this code with the address {connection.url}. It expires in 15
               minutes.
             </Trans>
           </p>

@@ -594,25 +594,34 @@ function DestinationDialog({
   );
 }
 
+const TOKEN_SCOPES = {
+  read: ["read"],
+  write: ["read", "write"],
+  mcp: ["read", "mcp"],
+} as const;
+
 function Tokens({ connection }: { connection: Connection }) {
   const { t } = useLingui();
   const tokens = useServerGet<ApiToken[]>(connection.id, "/v1/tokens");
-  const create = useServerMutation<string, CreatedApiToken>(
-    connection.id,
-    (name) => ({
-      method: "POST",
-      path: "/v1/tokens",
-      body: { name, scopes: ["read"], expiresAt: null },
-    }),
-  );
+  const create = useServerMutation<
+    { name: string; access: keyof typeof TOKEN_SCOPES },
+    CreatedApiToken
+  >(connection.id, ({ name, access }) => ({
+    method: "POST",
+    path: "/v1/tokens",
+    body: { name, scopes: TOKEN_SCOPES[access], expiresAt: null },
+  }));
   const revoke = useServerMutation<string>(connection.id, (id) => ({
     method: "DELETE",
     path: `/v1/tokens/${id}`,
   }));
   const form = useForm({
-    defaultValues: { name: "" },
+    defaultValues: { name: "", access: "read" as keyof typeof TOKEN_SCOPES },
     onSubmit: ({ value }) => {
-      create.mutate(value.name.trim() || t`Script`);
+      create.mutate({
+        name: value.name.trim() || t`Script`,
+        access: value.access,
+      });
       form.reset();
     },
   });
@@ -622,8 +631,8 @@ function Tokens({ connection }: { connection: Connection }) {
       title={<Trans>Personal tokens</Trans>}
       description={
         <Trans>
-          Read-only tokens for scripts and backups, sent as a Bearer token to
-          the server's API.
+          Tokens for scripts, backups and agents, sent as a Bearer token to the
+          server's API.
         </Trans>
       }
     >
@@ -660,6 +669,25 @@ function Tokens({ connection }: { connection: Connection }) {
               value={field.state.value}
               onChange={(event) => field.handleChange(event.target.value)}
             />
+          )}
+        </form.Field>
+        <form.Field name="access">
+          {(field) => (
+            <Select
+              value={field.state.value}
+              onValueChange={(value) =>
+                field.handleChange(value as keyof typeof TOKEN_SCOPES)
+              }
+            >
+              <SelectTrigger className="h-7 w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="read">{t`Read only`}</SelectItem>
+                <SelectItem value="write">{t`Read and write`}</SelectItem>
+                <SelectItem value="mcp">{t`Read and MCP`}</SelectItem>
+              </SelectContent>
+            </Select>
           )}
         </form.Field>
         <Button type="submit" variant="outline" size="sm">

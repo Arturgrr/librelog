@@ -3,7 +3,7 @@ title: "Server API"
 description: "Transcribe, search and publish with a Librelog server from your own code."
 ---
 
-Every Librelog server describes its API at `/v1/openapi.json`. Requests carry `Authorization: Bearer <token>`. Create a personal token in the app's server settings and choose what it may do: `read`, `write`, `mcp` or `admin`.
+Every Librelog server describes its API at `/v1/openapi.json`. Requests carry `Authorization: Bearer <token>`. Create a personal token in the app under Settings → Integrations and choose what it may do: read, read and write, or read and MCP. An `admin` token comes from `POST /v1/tokens`, called by a paired device of an admin.
 
 ## OpenAI-compatible endpoints
 
