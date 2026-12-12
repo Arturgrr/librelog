@@ -12,7 +12,9 @@ resolver = "2"
 exclude = ["crates/tiptap/vendor/mdast_util_to_markdown"]
 members = [
   "apps/cli",
+  "apps/cloud",
   "apps/desktop/src-tauri",
+  "apps/server",
   "crates/*",
   "plugins/*",
 ]
@@ -58,6 +60,7 @@ anlg-desktop-portal = { path = "crates/desktop-portal", package = "desktop-porta
 anlg-detect = { path = "crates/detect", package = "detect" }
 anlg-device-monitor = { path = "crates/device-monitor", package = "device-monitor" }
 anlg-dictation-core = { path = "crates/dictation-core", package = "dictation-core" }
+anlg-e2ee = { path = "crates/e2ee", package = "e2ee" }
 anlg-dictation-ui-macos = { path = "crates/dictation-ui-macos", package = "dictation-ui-macos" }
 anlg-download-interface = { path = "crates/download-interface", package = "download-interface" }
 anlg-embedding = { path = "crates/embedding", package = "embedding" }
@@ -89,6 +92,10 @@ anlg-overlay-kit = { path = "crates/overlay-kit", package = "overlay-kit" }
 anlg-pyannote-local = { path = "crates/pyannote-local", package = "pyannote-local" }
 anlg-recording-environment = { path = "crates/recording-environment", package = "recording-environment" }
 anlg-resampler = { path = "crates/resampler", package = "resampler" }
+anlg-server-client = { path = "crates/server-client", package = "server-client" }
+anlg-server-core = { path = "crates/server-core", package = "server-core" }
+anlg-server-protocol = { path = "crates/server-protocol", package = "server-protocol" }
+anlg-server-sync = { path = "crates/server-sync", package = "server-sync" }
 anlg-session-ingest = { path = "crates/session-ingest", package = "session-ingest" }
 anlg-shortcut-macos = { path = "crates/shortcut-macos", package = "shortcut-macos" }
 anlg-storage = { path = "crates/storage", package = "storage" }

@@ -1,0 +1,584 @@
+use std::sync::Arc;
+
+use anlg_server_protocol::{PushChanges, ServerKind};
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+use crate::engine::{EngineRouter, fake::FakeEngine};
+use crate::{AppState, Parts, blob, config, db, policy};
+
+struct Harness {
+    state: AppState,
+    app: Router,
+    _dir: tempfile::TempDir,
+}
+
+struct Reply {
+    status: StatusCode,
+    headers: axum::http::HeaderMap,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap_or(Value::Null)
+    }
+}
+
+impl Harness {
+    async fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::Db::connect(&database_url(&dir).await).await.unwrap();
+        let state = AppState::new(Parts {
+            db,
+            blobs: blob::Blobs::memory(),
+            config: config::Config::for_tests(ServerKind::SelfHosted, dir.path().to_path_buf()),
+            policy: Arc::new(policy::SelfHosted),
+            engine: EngineRouter::new(Some(Arc::new(FakeEngine)), None),
+            mailer: None,
+        });
+        let app = crate::router(state.clone());
+        Self {
+            state,
+            app,
+            _dir: dir,
+        }
+    }
+
+    async fn send(&self, request: Request<Body>) -> Reply {
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec();
+        Reply {
+            status,
+            headers,
+            body,
+        }
+    }
+
+    async fn call(
+        &self,
+        method: &str,
+        path: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> Reply {
+        let mut request = Request::builder().method(method).uri(path);
+        if let Some(token) = token {
+            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let body = match body {
+            Some(body) => {
+                request = request.header(header::CONTENT_TYPE, "application/json");
+                Body::from(body.to_string())
+            }
+            None => Body::empty(),
+        };
+        self.send(request.body(body).unwrap()).await
+    }
+
+    /// Pairs a device with the owner's first code, as the app does.
+    async fn owner(&self) -> String {
+        let code = crate::auth::ensure_owner_code(&self.state)
+            .await
+            .unwrap()
+            .expect("a fresh server offers an owner code");
+        let reply = self
+            .call(
+                "POST",
+                "/v1/pair",
+                None,
+                Some(json!({ "code": code, "deviceName": "Mac", "platform": "macos", "userName": "Artur" })),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.json());
+        reply.json()["token"].as_str().unwrap().to_string()
+    }
+
+    async fn space(&self, token: &str, name: &str) -> String {
+        let reply = self
+            .call(
+                "POST",
+                "/v1/spaces",
+                Some(token),
+                Some(json!({ "name": name })),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.json());
+        reply.json()["id"].as_str().unwrap().to_string()
+    }
+
+    async fn upload(&self, token: &str, kind: &str, mime: &str, bytes: &[u8]) -> String {
+        let reply = self
+            .call(
+                "POST",
+                "/v1/files",
+                Some(token),
+                Some(json!({
+                    "kind": kind, "name": "file", "mime": mime,
+                    "sizeBytes": bytes.len(), "encrypted": false,
+                })),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.json());
+        let id = reply.json()["id"].as_str().unwrap().to_string();
+        let part = self
+            .send(
+                Request::put(format!("/v1/files/{id}/parts/0"))
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::from(bytes.to_vec()))
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(part.status, StatusCode::NO_CONTENT, "{:?}", part.json());
+        let done = self
+            .call(
+                "POST",
+                &format!("/v1/files/{id}/complete"),
+                Some(token),
+                None,
+            )
+            .await;
+        assert_eq!(done.json()["status"], "ready", "{:?}", done.json());
+        id
+    }
+
+    async fn mcp(&self, token: Option<&str>, method: &str, params: Value) -> Reply {
+        let mut request = Request::post("/mcp")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ACCEPT, "application/json, text/event-stream")
+            .header(header::HOST, "api.test")
+            .header("mcp-protocol-version", "2026-07-28")
+            .header("mcp-method", method);
+        if let Some(name) = params.get("name").and_then(Value::as_str) {
+            request = request.header("mcp-name", name);
+        }
+        if let Some(token) = token {
+            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let mut params = params;
+        params["_meta"] = json!({
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+        });
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
+        self.send(request.body(Body::from(body.to_string())).unwrap())
+            .await
+    }
+}
+
+/// SQLite in a temporary folder, or a fresh Postgres database when
+/// `LIBRELOG_TEST_POSTGRES` names a server, as in `postgres://user:pass@host`.
+async fn database_url(dir: &tempfile::TempDir) -> String {
+    match std::env::var("LIBRELOG_TEST_POSTGRES") {
+        Ok(base) if !base.is_empty() => {
+            sqlx::any::install_default_drivers();
+            let base = base.trim_end_matches('/');
+            let admin = sqlx::AnyPool::connect(&format!("{base}/postgres"))
+                .await
+                .unwrap();
+            let name = format!("librelog_test_{}", crate::util::new_id().replace('-', ""));
+            sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}")))
+                .execute(&admin)
+                .await
+                .unwrap();
+            format!("{base}/{name}")
+        }
+        _ => format!("sqlite://{}", dir.path().join("server.db").display()),
+    }
+}
+
+async fn app_db() -> anlg_db_core::Db {
+    let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+    anlg_db_app::prepare_schema(&db).await.unwrap();
+    db
+}
+
+#[tokio::test]
+async fn the_first_device_becomes_the_owner_and_a_code_works_once() {
+    let h = Harness::new().await;
+    assert_eq!(
+        h.call("GET", "/v1/me", None, None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let code = crate::auth::ensure_owner_code(&h.state)
+        .await
+        .unwrap()
+        .unwrap();
+    let pair = |code: String| {
+        h.call(
+            "POST",
+            "/v1/pair",
+            None,
+            Some(json!({ "code": code, "deviceName": "Mac", "platform": "macos" })),
+        )
+    };
+    let first = pair(code.clone()).await;
+    assert_eq!(first.status, StatusCode::OK);
+    let token = first.json()["token"].as_str().unwrap().to_string();
+    let me = h.call("GET", "/v1/me", Some(&token), None).await.json();
+    assert_eq!(me["role"], "owner");
+
+    assert_ne!(pair(code).await.status, StatusCode::OK);
+    assert!(
+        crate::auth::ensure_owner_code(&h.state)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    // A removed device loses access on its next request.
+    let device = first.json()["device"]["id"].as_str().unwrap().to_string();
+    let other = h
+        .call("POST", "/v1/pairing-codes", Some(&token), Some(json!({})))
+        .await
+        .json();
+    let second = pair(other["code"].as_str().unwrap().to_string()).await;
+    let second_token = second.json()["token"].as_str().unwrap().to_string();
+    let removed = h
+        .call(
+            "DELETE",
+            &format!("/v1/devices/{device}"),
+            Some(&second_token),
+            None,
+        )
+        .await;
+    assert!(removed.status.is_success(), "{:?}", removed.json());
+    assert_eq!(
+        h.call("GET", "/v1/me", Some(&token), None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn notes_pushed_by_one_device_reach_another_and_mcp() {
+    let h = Harness::new().await;
+    let token = h.owner().await;
+    let space = h.space(&token, "Pessoal").await;
+
+    let app = app_db().await;
+    sqlx::query(
+        "INSERT INTO sessions (id, title, folder_path, workspace_id)
+         VALUES ('s1', 'Planejamento trimestral', 'work', (SELECT json_extract(value_json, '$.workspace_id') FROM app_settings WHERE id = 'cloudsync_workspace_binding'))",
+    )
+    .execute(app.pool())
+    .await
+    .unwrap();
+    let pending = anlg_server_sync::pending(app.pool(), 100).await.unwrap();
+    let changes = pending
+        .iter()
+        .map(|row| anlg_server_sync::to_plain_change(row, 1))
+        .collect();
+    let body = serde_json::to_value(PushChanges {
+        base_seq: 0,
+        changes,
+    })
+    .unwrap();
+    let pushed = h
+        .call(
+            "POST",
+            &format!("/v1/spaces/{space}/changes"),
+            Some(&token),
+            Some(body),
+        )
+        .await;
+    assert_eq!(pushed.status, StatusCode::OK, "{:?}", pushed.json());
+    assert_eq!(pushed.json()["headSeq"], 1);
+
+    let pulled = h
+        .call(
+            "GET",
+            &format!("/v1/spaces/{space}/changes?after=0"),
+            Some(&token),
+            None,
+        )
+        .await
+        .json();
+    assert_eq!(pulled["changes"].as_array().unwrap().len(), 1);
+
+    h.state.replicas.catch_up(&h.state, &space).await.unwrap();
+
+    // An agent without a token is pointed at OAuth.
+    let anonymous = h.mcp(None, "tools/list", json!({})).await;
+    assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
+    let challenge = anonymous.headers[header::WWW_AUTHENTICATE]
+        .to_str()
+        .unwrap();
+    assert!(challenge.contains("http://api.test/.well-known/oauth-protected-resource"));
+
+    let created = h
+        .call(
+            "POST",
+            "/v1/tokens",
+            Some(&token),
+            Some(json!({ "name": "Agent", "scopes": ["read", "mcp"] })),
+        )
+        .await
+        .json();
+    let agent = created["token"].as_str().unwrap();
+    let listed = h
+        .mcp(
+            Some(agent),
+            "tools/call",
+            json!({ "name": "list_meetings", "arguments": {} }),
+        )
+        .await;
+    assert_eq!(
+        listed.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&listed.body)
+    );
+    let text = String::from_utf8_lossy(&listed.body);
+    assert!(text.contains("Planejamento trimestral"), "{text}");
+}
+
+#[tokio::test]
+async fn an_agent_connects_through_oauth_after_approval_in_the_app() {
+    let h = Harness::new().await;
+    let token = h.owner().await;
+
+    let client = h
+        .call(
+            "POST",
+            "/oauth/register",
+            None,
+            Some(json!({ "client_name": "Claude", "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"] })),
+        )
+        .await;
+    assert_eq!(client.status, StatusCode::CREATED);
+    let client_id = client.json()["client_id"].as_str().unwrap().to_string();
+
+    let verifier = "a-long-enough-code-verifier-for-pkce-0123456789abcdef";
+    let challenge = crate::mcp::pkce_challenge(verifier);
+    let page = h
+        .call(
+            "GET",
+            &format!(
+                "/oauth/authorize?response_type=code&client_id={client_id}&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&state=xyz&code_challenge={challenge}&code_challenge_method=S256"
+            ),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(page.status, StatusCode::OK);
+    let (request_id, user_code): (String, String) =
+        sqlx::query_as("SELECT id, user_code FROM oauth_requests")
+            .fetch_one(h.state.db.pool())
+            .await
+            .unwrap();
+    let status_path = format!("/oauth/authorize/{request_id}/status");
+    assert_eq!(
+        h.call("GET", &status_path, None, None).await.json()["status"],
+        "pending"
+    );
+
+    let claimed = h
+        .call(
+            "POST",
+            "/v1/mcp/approvals/claim",
+            Some(&token),
+            Some(json!({ "userCode": user_code.to_lowercase() })),
+        )
+        .await;
+    assert_eq!(claimed.status, StatusCode::OK, "{:?}", claimed.json());
+    assert_eq!(claimed.json()["clientName"], "Claude");
+    let approved = h
+        .call(
+            "POST",
+            &format!("/v1/mcp/approvals/{request_id}"),
+            Some(&token),
+            Some(json!({ "approve": true, "scopes": [] })),
+        )
+        .await;
+    assert_eq!(approved.status, StatusCode::NO_CONTENT);
+
+    let status = h.call("GET", &status_path, None, None).await.json();
+    let redirect = url::Url::parse(status["redirect"].as_str().unwrap()).unwrap();
+    let query: std::collections::HashMap<_, _> = redirect.query_pairs().into_owned().collect();
+    assert_eq!(query["state"], "xyz");
+    let code = query["code"].clone();
+    // The code is handed out once.
+    assert_eq!(
+        h.call("GET", &status_path, None, None).await.json()["status"],
+        "issued"
+    );
+
+    let exchange = |verifier: &str| {
+        let form = format!(
+            "grant_type=authorization_code&code={code}&client_id={client_id}&code_verifier={verifier}&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback"
+        );
+        h.send(
+            Request::post("/oauth/token")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(form))
+                .unwrap(),
+        )
+    };
+    let tokens = exchange(verifier).await;
+    assert_eq!(tokens.status, StatusCode::OK, "{:?}", tokens.json());
+    let access = tokens.json()["access_token"].as_str().unwrap().to_string();
+    assert_eq!(exchange(verifier).await.json()["error"], "invalid_grant");
+
+    let tools = h.mcp(Some(&access), "tools/list", json!({})).await;
+    assert_eq!(
+        tools.status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&tools.body)
+    );
+    assert!(String::from_utf8_lossy(&tools.body).contains("semantic_search"));
+    // The agent's token is for MCP only: it cannot change notes.
+    let space = h
+        .call(
+            "POST",
+            "/v1/spaces",
+            Some(&access),
+            Some(json!({ "name": "x" })),
+        )
+        .await;
+    assert_eq!(space.status, StatusCode::FORBIDDEN);
+
+    let clients = h
+        .call("GET", "/v1/mcp/clients", Some(&token), None)
+        .await
+        .json();
+    assert_eq!(clients[0]["name"], "Claude");
+    h.call(
+        "DELETE",
+        &format!("/v1/mcp/clients/{client_id}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    assert_eq!(
+        h.mcp(Some(&access), "tools/list", json!({})).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn uploads_are_read_back_by_range_and_transcribed_by_the_queue() {
+    let h = Harness::new().await;
+    let token = h.owner().await;
+    let file = h.upload(&token, "audio", "audio/wav", b"ola mundo").await;
+
+    let range = h
+        .send(
+            Request::get(format!("/v1/files/{file}"))
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::RANGE, "bytes=4-8")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(range.status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(range.body, b"mundo");
+
+    crate::jobs::spawn_workers(h.state.clone());
+    let job = h
+        .call(
+            "POST",
+            "/v1/jobs",
+            Some(&token),
+            Some(json!({ "kind": "transcribe", "fileId": file })),
+        )
+        .await;
+    assert_eq!(job.status, StatusCode::OK, "{:?}", job.json());
+    let id = job.json()["id"].as_str().unwrap().to_string();
+    let done = h
+        .call("GET", &format!("/v1/jobs/{id}?wait=10"), Some(&token), None)
+        .await
+        .json();
+    assert_eq!(done["status"], "done", "{done:?}");
+    assert_eq!(done["result"]["text"], "ola mundo");
+}
+
+#[tokio::test]
+async fn a_member_reads_a_space_and_a_viewer_cannot_write() {
+    let h = Harness::new().await;
+    let owner = h.owner().await;
+    let space = h.space(&owner, "Equipe").await;
+    let invite = h
+        .call(
+            "POST",
+            "/v1/pairing-codes",
+            Some(&owner),
+            Some(json!({ "newUser": { "role": "member" } })),
+        )
+        .await;
+    assert_eq!(invite.status, StatusCode::OK, "{:?}", invite.json());
+    let guest = h
+        .call(
+            "POST",
+            "/v1/pair",
+            None,
+            Some(json!({ "code": invite.json()["code"], "deviceName": "PC", "platform": "windows", "userName": "Bia" })),
+        )
+        .await
+        .json();
+    let guest_token = guest["token"].as_str().unwrap();
+    assert_eq!(
+        h.call(
+            "GET",
+            &format!("/v1/spaces/{space}"),
+            Some(guest_token),
+            None
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+
+    let invitation = h
+        .call(
+            "POST",
+            &format!("/v1/spaces/{space}/invitations"),
+            Some(&owner),
+            Some(json!({ "role": "viewer" })),
+        )
+        .await;
+    assert_eq!(invitation.status, StatusCode::OK, "{:?}", invitation.json());
+    let accepted = h
+        .call(
+            "POST",
+            "/v1/invitations/accept",
+            Some(guest_token),
+            Some(json!({ "token": invitation.json()["token"] })),
+        )
+        .await;
+    assert_eq!(accepted.status, StatusCode::OK, "{:?}", accepted.json());
+    assert_eq!(accepted.json()["role"], "viewer");
+
+    let push = h
+        .call(
+            "POST",
+            &format!("/v1/spaces/{space}/changes"),
+            Some(guest_token),
+            Some(json!({ "baseSeq": 0, "changes": [] })),
+        )
+        .await;
+    assert_eq!(push.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn the_api_describes_itself() {
+    let h = Harness::new().await;
+    let info = h.call("GET", "/v1/info", None, None).await;
+    assert_eq!(info.status, StatusCode::OK);
+    assert_eq!(info.json()["kind"], "self_hosted");
+    let doc = h.call("GET", "/v1/openapi.json", None, None).await.json();
+    assert!(doc["paths"]["/v1/spaces/{space_id}/changes"]["post"].is_object());
+    let metadata = h
+        .call("GET", "/.well-known/oauth-authorization-server", None, None)
+        .await
+        .json();
+    assert_eq!(metadata["token_endpoint"], "http://api.test/oauth/token");
+}

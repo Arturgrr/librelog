@@ -1,0 +1,57 @@
+[package]
+name = "server-core"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "The core both Librelog server binaries share: API, sync, files, jobs, MCP, publishing and spaces"
+
+[features]
+default = []
+# Sentence embeddings on this machine's CPU, with the same model as the app.
+onnx = ["dep:anlg-text-embedding", "dep:anlg-model-downloader"]
+smtp = ["dep:lettre"]
+# The fake engine, for other crates' tests.
+test-util = []
+
+[dependencies]
+anlg-agent-access = { workspace = true }
+anlg-db-app = { workspace = true }
+anlg-db-core = { workspace = true }
+anlg-model-downloader = { workspace = true, optional = true }
+anlg-server-protocol = { workspace = true }
+anlg-server-sync = { workspace = true }
+anlg-text-embedding = { workspace = true, optional = true }
+
+async-trait = "0.1"
+axum = { workspace = true, features = ["ws", "macros", "multipart", "tokio", "http1", "http2", "json", "query"] }
+base64 = { workspace = true }
+bytes = { workspace = true }
+futures-util = { workspace = true }
+getrandom = "0.3"
+hmac = { workspace = true }
+http = { workspace = true }
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "rustls-platform-verifier", "ring"], optional = true }
+object_store = { version = "0.12", features = ["aws"] }
+reqwest = { workspace = true, features = ["json", "multipart", "stream"] }
+rmcp = { workspace = true, features = ["server", "transport-streamable-http-server"] }
+schemars = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true, features = ["runtime-tokio", "any", "sqlite", "postgres", "tls-rustls-ring-webpki"] }
+subtle = "2"
+sysinfo = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true, features = ["io"] }
+tower = { workspace = true }
+tower-http = { workspace = true, features = ["cors", "trace", "limit"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter", "json", "fmt"] }
+url = { workspace = true }
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+tower = { workspace = true, features = ["util"] }
+anlg-db-core = { workspace = true }

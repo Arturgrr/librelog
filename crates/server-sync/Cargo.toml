@@ -1,0 +1,19 @@
+[package]
+name = "server-sync"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Reads the app database's changed rows and applies a server's changes back, sealed or plain"
+
+[dependencies]
+anlg-db-app = { workspace = true }
+anlg-e2ee = { workspace = true }
+anlg-server-protocol = { workspace = true }
+
+serde_json = { workspace = true }
+sqlx = { workspace = true, features = ["runtime-tokio", "sqlite"] }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+anlg-db-core = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros"] }
