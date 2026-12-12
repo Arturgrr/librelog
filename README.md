@@ -20,7 +20,7 @@
 
 </div>
 
-Librelog is a community fork of [fastrepl/anarlog](https://github.com/fastrepl/anarlog). It keeps the desktop notepad, the local CLI, and the local MCP server, and removes everything that depended on a company-run backend: accounts, subscriptions, hosted AI, cloud sync, sharing, teams, and analytics. Every feature that works locally is available to everyone, with no gate.
+Librelog is a community fork of [fastrepl/anarlog](https://github.com/fastrepl/anarlog). It keeps the desktop notepad, the local CLI, and the local MCP server, and removes everything that depended on a company-run backend: accounts, subscriptions, hosted AI, cloud sync, sharing, teams, and analytics. Every feature that works locally is available to everyone, with no gate. Sync, sharing and teams come back as an optional server you can run yourself (`apps/server`), so no company backend is needed.
 
 Librelog takes notes in your meetings without sending a bot to the call. It records your device audio, transcribes it with a local model or the provider you choose, and keeps everything in a local SQLite database.
 

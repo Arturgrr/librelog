@@ -1,0 +1,15 @@
+# Runs transcription and AI on an NVIDIA GPU. Needs the NVIDIA Container Toolkit.
+services:
+  speaches:
+    image: ghcr.io/speaches-ai/speaches:latest-cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
