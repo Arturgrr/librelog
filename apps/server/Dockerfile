@@ -4,6 +4,9 @@
 
 FROM rust:1.94-bookworm AS build
 ARG BIN=librelog-server
+# Parallel compile jobs. Set a low number (e.g. 2) on a small VPS that also
+# runs other apps, so the build does not run it out of memory.
+ARG BUILD_JOBS
 WORKDIR /src
 RUN apt-get update \
  && apt-get install -y --no-install-recommends cmake clang pkg-config \
@@ -11,7 +14,7 @@ RUN apt-get update \
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --locked --release -p "$BIN" \
+    cargo build --locked --release ${BUILD_JOBS:+-j "$BUILD_JOBS"} -p "$BIN" \
  && mkdir -p /out \
  && cp "target/release/$BIN" /out/server \
  && (cp target/release/libonnxruntime*.so* /out/ 2>/dev/null || true)
