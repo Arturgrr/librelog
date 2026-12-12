@@ -279,7 +279,10 @@ async fn delete_user(
     caller: Caller,
     Path(id): Path<String>,
 ) -> Result<StatusCode> {
-    caller.require_admin()?;
+    // Anyone may leave a server with their data; removing others takes an admin.
+    if caller.user_id != id {
+        caller.require_admin()?;
+    }
     let target = load_user(&state, &id).await?;
     if target.role == UserRole::Owner {
         return Err(Error::forbidden("The owner cannot be removed."));

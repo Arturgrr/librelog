@@ -17,6 +17,7 @@ export function ModelSettingsShell({
   search,
   onSearchChange,
   inUse,
+  servers,
   filters,
   list,
   detail,
@@ -29,6 +30,8 @@ export function ModelSettingsShell({
   search: string;
   onSearchChange: (value: string) => void;
   inUse: ReactNode;
+  /** The paired servers, offered as providers. */
+  servers?: ReactNode;
   filters: ReactNode;
   list: ReactNode;
   detail: ReactNode;
@@ -82,6 +85,7 @@ export function ModelSettingsShell({
         <ProviderSearch value={search} onChange={onSearchChange} />
       </header>
       {inUse}
+      {servers}
       {filters}
       {empty ?? (
         <div className="flex flex-wrap items-start gap-x-6 gap-y-5">

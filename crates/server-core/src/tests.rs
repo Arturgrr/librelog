@@ -582,3 +582,85 @@ async fn the_api_describes_itself() {
         .json();
     assert_eq!(metadata["token_endpoint"], "http://api.test/oauth/token");
 }
+
+#[tokio::test]
+async fn a_note_shared_to_view_stays_read_only_for_an_editor() {
+    let h = Harness::new().await;
+    let owner = h.owner().await;
+    let space = h.space(&owner, "Equipe").await;
+    let code = h
+        .call(
+            "POST",
+            "/v1/pairing-codes",
+            Some(&owner),
+            Some(json!({ "newUser": { "role": "member" } })),
+        )
+        .await
+        .json();
+    let guest = h
+        .call(
+            "POST",
+            "/v1/pair",
+            None,
+            Some(json!({ "code": code["code"], "deviceName": "PC", "platform": "linux", "userName": "Bia" })),
+        )
+        .await
+        .json();
+    let guest_token = guest["token"].as_str().unwrap();
+    let guest_id = guest["user"]["id"].as_str().unwrap();
+    let invitation = h
+        .call(
+            "POST",
+            &format!("/v1/spaces/{space}/invitations"),
+            Some(&owner),
+            Some(json!({ "role": "editor" })),
+        )
+        .await
+        .json();
+    let preview = h
+        .call(
+            "POST",
+            "/v1/invitations/preview",
+            Some(guest_token),
+            Some(json!({ "token": invitation["token"] })),
+        )
+        .await;
+    assert_eq!(preview.status, StatusCode::OK, "{:?}", preview.json());
+    assert_eq!(preview.json()["spaceName"], "Equipe");
+    h.call(
+        "POST",
+        "/v1/invitations/accept",
+        Some(guest_token),
+        Some(json!({ "token": invitation["token"] })),
+    )
+    .await;
+    let share = h
+        .call(
+            "POST",
+            &format!("/v1/spaces/{space}/shares"),
+            Some(&owner),
+            Some(json!({ "kind": "note", "resourceId": "n1", "userId": guest_id, "permission": "view" })),
+        )
+        .await;
+    assert_eq!(share.status, StatusCode::OK, "{:?}", share.json());
+
+    let push = |row: &str| {
+        json!({ "baseSeq": 0, "changes": [{
+            "recordId": format!("session_documents/{row}"),
+            "table": "session_documents",
+            "rowId": row,
+            "deleted": false,
+            "payload": json!({ "id": row, "body": "" }).to_string(),
+            "editedAt": 1,
+        }] })
+    };
+    let path = format!("/v1/spaces/{space}/changes");
+    let blocked = h
+        .call("POST", &path, Some(guest_token), Some(push("n1")))
+        .await;
+    assert_eq!(blocked.status, StatusCode::FORBIDDEN);
+    let allowed = h
+        .call("POST", &path, Some(guest_token), Some(push("n2")))
+        .await;
+    assert_eq!(allowed.status, StatusCode::OK, "{:?}", allowed.json());
+}

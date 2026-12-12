@@ -52,6 +52,7 @@ pub fn router(cloud: Cloud) -> Router {
     Router::new()
         .route("/v1/cloud/login", post(start_login))
         .route("/v1/cloud/login/verify", post(verify_login))
+        .route("/v1/cloud/plans", get(plans))
         .route("/v1/cloud/subscription", get(subscription))
         .route("/v1/cloud/checkout", post(checkout))
         .route("/v1/cloud/portal", post(portal))
@@ -197,6 +198,16 @@ async fn verify_login(
         user: load_user(state, &user_id).await?,
         server: anlg_server_core::routes::info::server_info(state).await?,
     }))
+}
+
+/// Every plan with its limits, for the app to compare.
+async fn plans() -> Json<serde_json::Value> {
+    Json(serde_json::Value::Array(
+        [Plan::Free, Plan::Personal, Plan::Team]
+            .into_iter()
+            .map(|plan| serde_json::json!({ "plan": plan, "limits": policy::limits(plan) }))
+            .collect(),
+    ))
 }
 
 async fn subscription(

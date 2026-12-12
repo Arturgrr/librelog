@@ -3,9 +3,9 @@ use std::sync::Arc;
 use anlg_e2ee::RecoveryKey;
 use anlg_server_client::{Client, SyncTarget};
 use anlg_server_protocol::{
-    CreateApiToken, CreatePublication, CreateFile, CreatedApiToken, FileInfo, FileKind,
-    McpApproval, PairRequest, Publication, PublicationKind, RecordVersion, ServerInfo,
-    StartLogin, TokenScope, VerifyLogin,
+    CreateApiToken, CreateFile, CreatePublication, CreatedApiToken, FileInfo, FileKind,
+    McpApproval, PairRequest, Publication, PublicationKind, RecordVersion, ServerInfo, StartLogin,
+    TokenScope, VerifyLogin,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

@@ -43,6 +43,7 @@ pub fn router() -> Router<AppState> {
             "/v1/spaces/{space_id}/invitations/{id}",
             delete(revoke_invitation),
         )
+        .route("/v1/invitations/preview", post(preview))
         .route("/v1/invitations/accept", post(accept))
         .route(
             "/v1/spaces/{space_id}/keys",
@@ -548,6 +549,37 @@ async fn revoke_invitation(
 
 /// Joins a space with an invitation token. A person who is not on the
 /// server yet first pairs with an invitation-only pairing code.
+/// What an invitation leads to, for the app to show before it is accepted.
+async fn preview(
+    State(state): State<AppState>,
+    caller: Caller,
+    Json(body): Json<AcceptInvitation>,
+) -> Result<Json<serde_json::Value>> {
+    caller.require(TokenScope::Read)?;
+    let row = sqlx::query(
+        "SELECT s.name AS space_name, s.encrypted, i.role, u.name AS inviter,
+           (SELECT COUNT(*) FROM space_members m WHERE m.space_id = s.id) AS members
+         FROM invitations i JOIN spaces s ON s.id = i.space_id
+         LEFT JOIN users u ON u.id = i.created_by
+         WHERE i.token_hash = $1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+           AND i.expires_at > $2",
+    )
+    .bind(sha256_hex(body.token.trim()))
+    .bind(now_ms())
+    .fetch_optional(state.db.pool())
+    .await?
+    .ok_or_else(|| Error::gone("This invitation was used, revoked or has expired."))?;
+    let encrypted: i64 = row.get("encrypted");
+    let members: i64 = row.get("members");
+    Ok(Json(serde_json::json!({
+        "spaceName": row.get::<String, _>("space_name"),
+        "inviterName": row.get::<Option<String>, _>("inviter"),
+        "role": row.get::<String, _>("role"),
+        "encrypted": encrypted != 0,
+        "memberCount": members,
+    })))
+}
+
 async fn accept(
     State(state): State<AppState>,
     caller: Caller,

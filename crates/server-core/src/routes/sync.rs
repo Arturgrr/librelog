@@ -33,8 +33,45 @@ async fn push(
     Json(body): Json<PushChanges>,
 ) -> Result<Json<PushResult>> {
     require_space_write(&state, &caller, &space_id).await?;
+    check_note_shares(&state, &caller, &space_id, &body.changes).await?;
     let result = append(&state, &space_id, caller.device_id.as_deref(), body.changes).await?;
     Ok(Json(result))
+}
+
+/// A note shared with someone as view or comment only stays read only for
+/// them, whatever their role in the space. Only plain spaces name the rows.
+async fn check_note_shares(
+    state: &AppState,
+    caller: &Caller,
+    space_id: &str,
+    changes: &[SyncChange],
+) -> Result<()> {
+    let limited: Vec<String> = sqlx::query_scalar(
+        "SELECT resource_id FROM resource_shares
+         WHERE space_id = $1 AND user_id = $2 AND kind = 'note' AND permission <> 'edit'",
+    )
+    .bind(space_id)
+    .bind(&caller.user_id)
+    .fetch_all(state.db.pool())
+    .await?;
+    if limited.is_empty() {
+        return Ok(());
+    }
+    let blocked = changes.iter().any(|change| {
+        matches!(
+            change.table.as_deref(),
+            Some("sessions") | Some("session_documents")
+        ) && change
+            .row_id
+            .as_ref()
+            .is_some_and(|row| limited.contains(row))
+    });
+    if blocked {
+        return Err(Error::forbidden(
+            "A note you changed is shared with you to view or comment only.",
+        ));
+    }
+    Ok(())
 }
 
 /// Appends changes to a space's log and tells every member.

@@ -185,6 +185,13 @@ const OPERATIONS: &[Operation] = &[
     ),
     (
         "post",
+        "/v1/invitations/preview",
+        "Show what an invitation leads to before accepting it",
+        Some("AcceptInvitation"),
+        None,
+    ),
+    (
+        "post",
         "/v1/invitations/accept",
         "Accept an invitation",
         Some("AcceptInvitation"),

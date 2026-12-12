@@ -42,6 +42,7 @@ import {
   type ModelPickerVariant,
   ModelSettingsShell,
 } from "~/settings/ai/shared/settings-shell";
+import { ServerProviderCards } from "~/settings/servers/provider";
 
 export function LlmModelPicker({ variant }: { variant: ModelPickerVariant }) {
   const { t, i18n } = useLingui();
@@ -133,6 +134,7 @@ export function LlmModelPicker({ variant }: { variant: ModelPickerVariant }) {
             showMissingModelWarning={selection.showMissingModelWarning}
           />
         }
+        servers={variant === "page" ? <ServerProviderCards type="llm" /> : null}
         filters={
           <FilterBar
             label={t`Filter providers and models`}
