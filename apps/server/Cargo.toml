@@ -2,9 +2,9 @@
 name = "librelog-server"
 version = "0.1.0"
 edition = "2024"
-license = "AGPL-3.0-only"
-description = "Librelog's self-hosted server: sync, processing, search, MCP and public links."
+license.workspace = true
 publish = false
+description = "Librelog's self-hosted server: sync, processing, search, MCP and public links."
 
 [[bin]]
 name = "librelog-server"

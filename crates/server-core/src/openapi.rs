@@ -676,7 +676,7 @@ pub fn document(version: &str) -> Value {
             "title": "Librelog server API",
             "version": version,
             "description": format!("API {}.{}. Authenticate with `Authorization: Bearer <token>`: a paired device's token, a personal token or an MCP client's OAuth token.", p::API_MAJOR, p::API_MINOR),
-            "license": { "name": "AGPL-3.0-only" },
+            "license": { "name": "AGPL-3.0-or-later" },
         },
         "components": {
             "schemas": schemas(),

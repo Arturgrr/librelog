@@ -60,9 +60,9 @@ anlg-desktop-portal = { path = "crates/desktop-portal", package = "desktop-porta
 anlg-detect = { path = "crates/detect", package = "detect" }
 anlg-device-monitor = { path = "crates/device-monitor", package = "device-monitor" }
 anlg-dictation-core = { path = "crates/dictation-core", package = "dictation-core" }
-anlg-e2ee = { path = "crates/e2ee", package = "e2ee" }
 anlg-dictation-ui-macos = { path = "crates/dictation-ui-macos", package = "dictation-ui-macos" }
 anlg-download-interface = { path = "crates/download-interface", package = "download-interface" }
+anlg-e2ee = { path = "crates/e2ee", package = "e2ee" }
 anlg-embedding = { path = "crates/embedding", package = "embedding" }
 anlg-export-core = { path = "crates/export-core", package = "export-core" }
 anlg-file = { path = "crates/file", package = "file" }
@@ -174,6 +174,7 @@ tauri-plugin-opener2 = { path = "plugins/opener2" }
 tauri-plugin-permissions = { path = "plugins/permissions" }
 tauri-plugin-relay = { path = "plugins/relay" }
 tauri-plugin-semantic-search = { path = "plugins/semantic-search" }
+tauri-plugin-server = { path = "plugins/server" }
 tauri-plugin-session = { path = "plugins/session" }
 tauri-plugin-settings = { path = "plugins/settings" }
 tauri-plugin-sfx = { path = "plugins/sfx" }

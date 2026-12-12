@@ -2,9 +2,9 @@
 name = "librelog-cloud"
 version = "0.1.0"
 edition = "2024"
-license = "AGPL-3.0-only"
-description = "Librelog Cloud: the managed Librelog server, with plans, e-mail sign-in and billing."
+license.workspace = true
 publish = false
+description = "Librelog Cloud: the managed Librelog server, with plans, e-mail sign-in and billing."
 
 [[bin]]
 name = "librelog-cloud"

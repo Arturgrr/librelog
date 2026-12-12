@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-bind-space"
+description = "Enables the bind_space command without any pre-configured scope."
+commands.allow = ["bind_space"]
+
+[[permission]]
+identifier = "deny-bind-space"
+description = "Denies the bind_space command without any pre-configured scope."
+commands.deny = ["bind_space"]

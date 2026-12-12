@@ -1,0 +1,36 @@
+name: server-release
+
+# Publishes the server image when a `server-v<version>` tag is pushed.
+on:
+  push:
+    tags:
+      - "server-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build and push
+        env:
+          TAG: ${{ github.ref_name }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          version="${TAG#server-v}"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/librelog-server"
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker build -f apps/server/Dockerfile -t "$image:$version" -t "$image:latest" .
+          docker push "$image:$version"
+          case "$version" in
+            *-*) ;;
+            *) docker push "$image:latest" ;;
+          esac

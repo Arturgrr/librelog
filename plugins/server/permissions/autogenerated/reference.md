@@ -1,0 +1,313 @@
+## Default Permission
+
+Default permissions for the plugin
+
+#### This default permission set includes the following:
+
+- `allow-probe`
+- `allow-pair`
+- `allow-cloud-login-start`
+- `allow-cloud-login-verify`
+- `allow-connections`
+- `allow-disconnect`
+- `allow-request`
+- `allow-bind-space`
+- `allow-sync-now`
+- `allow-upload-file`
+- `allow-claim-mcp`
+
+## Permission Table
+
+<table>
+<tr>
+<th>Identifier</th>
+<th>Description</th>
+</tr>
+
+
+<tr>
+<td>
+
+`server:allow-bind-space`
+
+</td>
+<td>
+
+Enables the bind_space command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-bind-space`
+
+</td>
+<td>
+
+Denies the bind_space command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-claim-mcp`
+
+</td>
+<td>
+
+Enables the claim_mcp command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-claim-mcp`
+
+</td>
+<td>
+
+Denies the claim_mcp command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-cloud-login-start`
+
+</td>
+<td>
+
+Enables the cloud_login_start command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-cloud-login-start`
+
+</td>
+<td>
+
+Denies the cloud_login_start command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-cloud-login-verify`
+
+</td>
+<td>
+
+Enables the cloud_login_verify command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-cloud-login-verify`
+
+</td>
+<td>
+
+Denies the cloud_login_verify command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-connections`
+
+</td>
+<td>
+
+Enables the connections command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-connections`
+
+</td>
+<td>
+
+Denies the connections command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-disconnect`
+
+</td>
+<td>
+
+Enables the disconnect command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-disconnect`
+
+</td>
+<td>
+
+Denies the disconnect command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-pair`
+
+</td>
+<td>
+
+Enables the pair command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-pair`
+
+</td>
+<td>
+
+Denies the pair command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-probe`
+
+</td>
+<td>
+
+Enables the probe command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-probe`
+
+</td>
+<td>
+
+Denies the probe command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-request`
+
+</td>
+<td>
+
+Enables the request command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-request`
+
+</td>
+<td>
+
+Denies the request command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-sync-now`
+
+</td>
+<td>
+
+Enables the sync_now command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-sync-now`
+
+</td>
+<td>
+
+Denies the sync_now command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-upload-file`
+
+</td>
+<td>
+
+Enables the upload_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-upload-file`
+
+</td>
+<td>
+
+Denies the upload_file command without any pre-configured scope.
+
+</td>
+</tr>
+</table>

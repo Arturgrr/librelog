@@ -259,9 +259,8 @@ async fn load_client(state: &AppState, id: &str) -> Result<Option<ClientRow>> {
     }))
 }
 
-/// MCP is read only: whatever is asked, a token reads and talks MCP.
-fn requested_scopes(scope: Option<&str>) -> Vec<TokenScope> {
-    let _ = scope;
+/// MCP is read only: whatever scope is asked, a token reads and talks MCP.
+fn granted_scopes() -> Vec<TokenScope> {
     vec![TokenScope::Read, TokenScope::Mcp]
 }
 
@@ -281,7 +280,6 @@ struct AuthorizeQuery {
     state: Option<String>,
     code_challenge: Option<String>,
     code_challenge_method: Option<String>,
-    scope: Option<String>,
 }
 
 fn page(title: &str, body: &str) -> Html<String> {
@@ -328,7 +326,7 @@ async fn authorize(
     {
         return error_page("The agent must use the authorization code flow with PKCE (S256).");
     }
-    let scopes = requested_scopes(query.scope.as_deref());
+    let scopes = granted_scopes();
     let id = new_id();
     let user_code = human_code(8);
     let now = now_ms();
