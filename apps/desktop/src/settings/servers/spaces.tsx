@@ -356,8 +356,8 @@ function SpaceDetail({
           description={
             synced ? (
               <Trans>
-                Your local notes sync with this space. Folders you share in it
-                follow each folder's permissions.
+                Your local notes sync with this space. Notes you share in it
+                follow each note's permissions.
               </Trans>
             ) : (
               <Trans>
