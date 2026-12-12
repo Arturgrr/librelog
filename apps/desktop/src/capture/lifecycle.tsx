@@ -30,6 +30,7 @@ import { openScreenRecordingSettings } from "~/annotate/system";
 import { shortcutsReleased, useDictationStatus } from "~/dictation/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSettingsReady } from "~/settings/queries";
+import { offerPublishLink } from "~/settings/servers/publish";
 import { useConfigValue, useConfigValues } from "~/shared/config";
 import { isAppWindowInactive } from "~/shared/window-activity";
 
@@ -195,7 +196,10 @@ function ActiveCapture() {
         unwrap(await opener.openPath(path, null));
       },
       notify: {
-        captured: savedToast,
+        captured: (entry, copied) => {
+          savedToast(entry, copied);
+          void offerPublishLink(entry.path, entry.kind);
+        },
         screenRecordingDenied: () =>
           toast.error(t`Librelog can't capture the screen.`, {
             description: t`Allow Librelog in System Settings › Privacy & Security › Screen Recording, then try again.`,

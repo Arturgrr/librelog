@@ -9,9 +9,9 @@
 
 ## Product boundaries
 
-- Librelog is local-first and fully open source. There is no account, sign-in, subscription, cloud sync, sharing, telemetry, or hosted AI.
-- Transcription and Intelligence run on local models or on providers configured with the user's own API keys.
-- Do not document hosted services, paid plans, or features that require an Librelog server.
+- Librelog is local-first and fully open source. The app needs no account, sign-in or subscription, and sends no telemetry.
+- Transcription and Intelligence run on local models, on providers configured with the user's own API keys, or on a Librelog server the user connects.
+- The Librelog server is optional. Document it under `server/`, with `crates/server-core` and `crates/server-protocol` as its sources of truth. Librelog Cloud is forthcoming: do not document prices or plans as final.
 
 ## Sources of truth
 

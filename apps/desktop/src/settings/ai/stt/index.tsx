@@ -48,6 +48,7 @@ import {
   type ModelPickerVariant,
   ModelSettingsShell,
 } from "~/settings/ai/shared/settings-shell";
+import { ServerProviderCards } from "~/settings/servers/provider";
 import { useConfigValue } from "~/shared/config";
 
 export function SttModelPicker({ variant }: { variant: ModelPickerVariant }) {
@@ -180,6 +181,7 @@ function SttPickerBody({ variant }: { variant: ModelPickerVariant }) {
             {variant === "page" ? <SttRunOptions current={current} /> : null}
           </>
         }
+        servers={variant === "page" ? <ServerProviderCards type="stt" /> : null}
         filters={
           <FilterBar
             label={t`Filter providers and models`}

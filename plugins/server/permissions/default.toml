@@ -1,0 +1,21 @@
+[default]
+description = "Default permissions for the plugin"
+permissions = [
+  "allow-probe",
+  "allow-pair",
+  "allow-cloud-login-start",
+  "allow-cloud-login-verify",
+  "allow-connections",
+  "allow-disconnect",
+  "allow-request",
+  "allow-bind-space",
+  "allow-sync-now",
+  "allow-upload-file",
+  "allow-claim-mcp",
+  "allow-publish-file",
+  "allow-ai-endpoint",
+  "allow-recovery-key",
+  "allow-rename",
+  "allow-row-versions",
+  "allow-restore-row",
+]

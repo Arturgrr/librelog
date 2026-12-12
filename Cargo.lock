@@ -3078,6 +3078,7 @@ dependencies = [
  "tauri-plugin-process",
  "tauri-plugin-relay",
  "tauri-plugin-semantic-search",
+ "tauri-plugin-server",
  "tauri-plugin-session",
  "tauri-plugin-settings",
  "tauri-plugin-sfx",
@@ -11417,6 +11418,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "server-client"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "db-app",
+ "db-core",
+ "e2ee",
+ "reqwest 0.13.2",
+ "serde",
+ "serde_json",
+ "server-core",
+ "server-protocol",
+ "server-sync",
+ "sqlx",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "server-core"
 version = "0.1.0"
 dependencies = [
@@ -13910,6 +13932,29 @@ dependencies = [
  "text-embedding",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "tauri-plugin-server"
+version = "0.1.0"
+dependencies = [
+ "db-core",
+ "e2ee",
+ "keyring",
+ "serde",
+ "serde_json",
+ "server-client",
+ "server-protocol",
+ "server-sync",
+ "specta",
+ "specta-typescript",
+ "tauri",
+ "tauri-plugin",
+ "tauri-plugin-db",
+ "tauri-specta",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
