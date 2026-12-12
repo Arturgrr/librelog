@@ -36,6 +36,8 @@ Packages fetched by Cargo or pnpm carry their own license metadata. They appear 
 | ggml, Copyright (c) 2023-2026 The ggml authors | vendored in `transcribe-cpp-sys` 0.4.1 (`ggml/`) | MIT | [ggml-org/ggml](https://github.com/ggml-org/ggml), as pinned by transcribe.cpp `v0.4.1` |
 | miniz 3.1.1, Copyright 2013-2014 RAD Game Tools and Valve Software, Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC | vendored in `transcribe-cpp-sys` 0.4.1 (`src/third_party/miniz`) | MIT | [richgel999/miniz](https://github.com/richgel999/miniz) at `3.1.1` (`d10b03cc`) |
 | Silero VAD speech-timestamp logic, Copyright (c) 2020-present Silero Team | translated into `transcribe-cpp-sys` 0.4.1 (`src/transcribe-vad.cpp`) | MIT | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) at `v6.2.3` (`5cd7945`) |
+| Anarlog end-to-end encryption, Copyright (c) Fastrepl | `crates/e2ee` (labels renamed from `anarlog-` to `librelog-`) | MIT ([LICENSE-MIT](LICENSE-MIT)) | [fastrepl/anarlog](https://github.com/fastrepl/anarlog) at `48a15bb2`, `crates/e2ee` |
+| Anarlog workspace, invitation and key-grant design | the server's spaces, invitations and key grants (`crates/server-core`, `crates/server-protocol`) | MIT ([LICENSE-MIT](LICENSE-MIT)) | [fastrepl/anarlog](https://github.com/fastrepl/anarlog) at `48a15bb2`, its workspace, invitation and E2EE grant migrations; reimplemented, not copied |
 
 transcribe.cpp's crates carry `THIRD-PARTY-LICENSES.md` with the ggml, miniz and Silero license texts; each is the MIT text in `licenses/MIT.txt` with the copyright line above.
 
@@ -199,3 +201,7 @@ The desktop app bundles this file, `LICENSE`, `LICENSE-MIT`, and the full licens
 The models in "Models downloaded on request" are not distributed with Librelog, so their license texts are not bundled; each row links its license, and Settings shows it with the model.
 
 The WeSpeaker attribution above satisfies CC-BY-4.0, whose full text is at https://creativecommons.org/licenses/by/4.0/legalcode. Licenses of npm and Cargo dependencies are not reproduced here; generate them with a license tool such as `cargo about` before publishing a release.
+
+## Services the server runs beside it
+
+The Docker Compose file in `apps/server/` starts these images from their publishers; they are not part of this repository and keep their own licenses: [speaches](https://github.com/speaches-ai/speaches) (MIT), [Ollama](https://github.com/ollama/ollama) (MIT) and [Watchtower](https://github.com/containrrr/watchtower) (Apache-2.0).
