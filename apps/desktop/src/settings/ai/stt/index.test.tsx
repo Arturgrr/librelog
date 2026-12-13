@@ -26,6 +26,9 @@ const mocks = vi.hoisted(() => ({
   downloaded: false,
 }));
 
+vi.mock("~/settings/servers/provider", () => ({
+  ServerProviderCards: () => null,
+}));
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
 
 vi.mock("~/settings/providers", async () => {

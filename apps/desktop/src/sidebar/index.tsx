@@ -11,6 +11,7 @@ import { TemplatesNav } from "./templates";
 import { TimelineView } from "./timeline";
 import { hasOwnSidebarHeaderTab } from "./use-custom-sidebar";
 
+import { SpaceIndicator } from "~/settings/servers/space-indicator";
 import { usesTitleBarSidebarActions } from "~/shared/hooks/useWindowControlsGutter";
 import { useTabs } from "~/store/zustand/tabs";
 
@@ -63,6 +64,7 @@ export function LeftSidebar({
             <FoldersNav />
           ) : (
             <div className="flex h-full min-h-0 flex-col">
+              <SpaceIndicator />
               {folderFilter ? (
                 <FolderMaterialsPanel folderPath={folderFilter} />
               ) : null}

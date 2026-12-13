@@ -42,6 +42,13 @@ export const SETTINGS_LINK_PAGES: Record<string, TabInput> = {
   privacy: settings("privacy"),
   permissions: settings("permissions"),
   developers: settings("developers"),
+  servers: settings("servers"),
+  cloud: settings("cloud"),
+  spaces: settings("spaces"),
+  links: settings("links"),
+  agents: settings("agents"),
+  encryption: settings("encryption"),
+  integrations: settings("integrations"),
 };
 
 /**

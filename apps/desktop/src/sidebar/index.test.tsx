@@ -16,6 +16,9 @@ vi.mock("~/store/zustand/tabs", () => ({
   ) => selector({ currentTab: mocks.currentTab }),
 }));
 
+vi.mock("~/settings/servers/space-indicator", () => ({
+  SpaceIndicator: () => null,
+}));
 vi.mock("~/sidebar/folder-materials", () => ({
   FolderMaterialsPanel: ({ folderPath }: { folderPath: string }) => (
     <div data-testid="folder-materials" data-folder-path={folderPath} />

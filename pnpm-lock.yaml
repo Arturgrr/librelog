@@ -232,6 +232,9 @@ importers:
       '@anlg/plugin-semantic-search':
         specifier: workspace:*
         version: link:../../plugins/semantic-search
+      '@anlg/plugin-server':
+        specifier: workspace:*
+        version: link:../../plugins/server
       '@anlg/plugin-session':
         specifier: workspace:*
         version: link:../../plugins/session
@@ -1005,6 +1008,12 @@ importers:
   plugins/relay: {}
 
   plugins/semantic-search:
+    dependencies:
+      '@tauri-apps/api':
+        specifier: ^2.10.1
+        version: 2.10.1
+
+  plugins/server:
     dependencies:
       '@tauri-apps/api':
         specifier: ^2.10.1
