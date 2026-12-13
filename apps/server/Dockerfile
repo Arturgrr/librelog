@@ -1,38 +1,41 @@
 # Librelog server image. Build from the repository root:
 # docker build -f apps/server/Dockerfile -t librelog-server .
 # The same Dockerfile builds librelog-cloud with --build-arg BIN=librelog-cloud.
+#
+# Both stages run on Alpine. Search by meaning uses Alpine's own ONNX Runtime
+# package, linked dynamically, so the final image stays small.
 
-FROM rust:1.94-bookworm AS build
+ARG ALPINE_VERSION=3.23
+
+FROM rust:1.94-alpine${ALPINE_VERSION} AS build
 ARG BIN=librelog-server
-# Parallel compile jobs. Set a low number (e.g. 2) on a small VPS that also
-# runs other apps, so the build does not run it out of memory.
+# Optional limit on parallel compile jobs, for a small machine that also runs
+# other apps. Leave it unset to use every core.
 ARG BUILD_JOBS
 WORKDIR /src
-RUN apt-get update \
- && apt-get install -y --no-install-recommends cmake clang pkg-config \
- && rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache build-base clang cmake linux-headers perl pkgconf onnxruntime-dev
+# musl targets link statically by default; ONNX Runtime is a shared library.
+ENV RUSTFLAGS="-C target-feature=-crt-static" \
+    ORT_LIB_LOCATION=/usr/lib \
+    ORT_PREFER_DYNAMIC_LINK=1
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --locked --release ${BUILD_JOBS:+-j "$BUILD_JOBS"} -p "$BIN" \
  && mkdir -p /out \
- && cp "target/release/$BIN" /out/server \
- && (cp target/release/libonnxruntime*.so* /out/ 2>/dev/null || true)
+ && cp "target/release/$BIN" /out/librelog-server \
+ && strip /out/librelog-server
 
-FROM debian:bookworm-slim
-RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates ffmpeg tini curl \
- && rm -rf /var/lib/apt/lists/* \
- && useradd --system --uid 10001 --home /data librelog \
+FROM alpine:${ALPINE_VERSION}
+RUN apk add --no-cache ca-certificates curl ffmpeg libgcc libstdc++ onnxruntime tini \
+ && adduser -S -D -H -u 10001 -h /data librelog \
  && mkdir -p /data && chown librelog /data
-COPY --from=build /out/ /usr/local/lib/librelog/
-RUN ln -s /usr/local/lib/librelog/server /usr/local/bin/librelog-server
-ENV LD_LIBRARY_PATH=/usr/local/lib/librelog \
-    LIBRELOG_DATA_DIR=/data \
+COPY --from=build /out/librelog-server /usr/local/bin/librelog-server
+ENV LIBRELOG_DATA_DIR=/data \
     LIBRELOG_ADDR=0.0.0.0:8787
 USER librelog
 VOLUME /data
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=5s CMD curl -fsS http://127.0.0.1:8787/healthz || exit 1
-ENTRYPOINT ["/usr/bin/tini", "--", "librelog-server"]
+ENTRYPOINT ["/sbin/tini", "--", "librelog-server"]
 CMD ["serve"]
