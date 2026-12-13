@@ -48,6 +48,15 @@
         ]
       },
       {
+        "group": "Server",
+        "pages": [
+          "server/self-hosting",
+          "server/cloud",
+          "server/remote-mcp",
+          "server/api"
+        ]
+      },
+      {
         "group": "CLI and agents",
         "pages": [
           "installation",
@@ -60,7 +69,9 @@
       },
       {
         "group": "Recipes",
-        "pages": ["recipes/meeting-prep"]
+        "pages": [
+          "recipes/meeting-prep"
+        ]
       },
       {
         "group": "Reference",
@@ -75,7 +86,10 @@
       },
       {
         "group": "Help",
-        "pages": ["help", "troubleshooting"]
+        "pages": [
+          "help",
+          "troubleshooting"
+        ]
       }
     ],
     "global": {

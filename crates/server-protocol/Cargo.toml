@@ -1,0 +1,15 @@
+[package]
+name = "server-protocol"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "The wire contract between the Librelog app and a Librelog server"
+
+[features]
+specta = ["dep:specta"]
+
+[dependencies]
+schemars = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+specta = { workspace = true, features = ["derive", "serde_json"], optional = true }

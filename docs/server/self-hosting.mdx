@@ -1,0 +1,79 @@
+---
+title: "Run a Librelog server"
+description: "Sync, processing, search, public links, shared spaces and remote MCP on a server you own."
+---
+
+A Librelog server is optional. The app works without one; connect one when you want your notes on several devices, heavy processing off your laptop, public links or a shared space for a team. You can run your own, as this page explains, or use [Librelog Cloud](/server/cloud).
+
+## What it does
+
+- **Sync** notes, transcripts, summaries, folders and tags between your devices, with versions and a trash.
+- **End-to-end encryption** per space: the server stores rows sealed with a key only your devices hold. Search and processing on the server work only for spaces that are not encrypted, or where you allow processing.
+- **Processing**: transcription with [speaches](https://github.com/speaches-ai/speaches) (faster-whisper), summaries and chat with [Ollama](https://ollama.com), search by meaning with the same multilingual model as the app. Each can run on the server's CPU or GPU, or on [RunPod](https://www.runpod.io) GPUs.
+- **Public links** for videos, audio and images, with captions, chapters, passwords, expiry, view limits and comments.
+- **Shared spaces** with owner, admin, editor, commenter and viewer roles.
+- **Remote MCP** for agents on other computers, approved in the app. See [Remote MCP](/server/remote-mcp).
+- **Webhooks**, automatic exports and an [API](/server/api) with an OpenAPI description.
+
+## Start it with Docker
+
+You need a machine with Docker and about 4 GB of memory for small models. A GPU is optional.
+
+```bash
+mkdir librelog && cd librelog
+curl -LO https://raw.githubusercontent.com/Arturgrr/librelog/main/apps/server/compose.yaml
+docker compose up -d
+docker compose logs server
+```
+
+The first start prints a pairing code, which is also saved to `pairing-code.txt` in the data volume and works for 24 hours. In Librelog, open Settings → Servers, choose **Add server**, and enter the server's address and the code: that device becomes the server's owner.
+
+With an NVIDIA GPU and the NVIDIA Container Toolkit, add the GPU file:
+
+```bash
+curl -LO https://raw.githubusercontent.com/Arturgrr/librelog/main/apps/server/compose.gpu.yaml
+docker compose -f compose.yaml -f compose.gpu.yaml up -d
+```
+
+<Note>
+The server image is published on `ghcr.io/arturgrr/librelog-server` when a `server-v*` release is tagged. Until the first release, build it from the repository with `docker build -f apps/server/Dockerfile -t ghcr.io/arturgrr/librelog-server:latest .`.
+</Note>
+
+## Reach it from your devices
+
+Put the server behind HTTPS before you use it over the internet. Any reverse proxy works, such as Caddy, Traefik or the one Coolify gives you. Then set `LIBRELOG_API_URL` to the address your devices use and `LIBRELOG_TRUST_PROXY=true`.
+
+At home, you can also reach it over your network or [Tailscale](https://tailscale.com) without opening a port.
+
+## Settings
+
+The owner changes the server's name, quotas, audio retention, models and where processing runs from the app. These environment variables are read at start:
+
+| Variable | What it sets | Default |
+| --- | --- | --- |
+| `LIBRELOG_DATA_DIR` | Database, files, models and the pairing code | `/data` |
+| `LIBRELOG_ADDR` | Address the API listens on | `0.0.0.0:8787` |
+| `LIBRELOG_PUBLIC_ADDR` | A separate address for public link pages; without it, they are served on the API's port | none |
+| `LIBRELOG_API_URL` | The address devices and agents use | taken from each request |
+| `LIBRELOG_PUBLIC_URL` | The address public links use | the API's address |
+| `LIBRELOG_TRUST_PROXY` | Trust `X-Forwarded-For` and `X-Forwarded-Proto` from your proxy | `false` |
+| `DATABASE_URL` | `postgres://…` to use PostgreSQL instead of SQLite | SQLite in the data folder |
+| `LIBRELOG_S3_BUCKET`, `LIBRELOG_S3_ENDPOINT`, `LIBRELOG_S3_REGION`, `LIBRELOG_S3_ACCESS_KEY_ID`, `LIBRELOG_S3_SECRET_ACCESS_KEY` | Keep files in S3 or an S3-compatible store | the data folder |
+| `LIBRELOG_STT_URL` | speaches, for transcription | none |
+| `LIBRELOG_OLLAMA_URL` | Ollama, for summaries and chat | none |
+| `LIBRELOG_STT_MODEL`, `LIBRELOG_LLM_MODEL` | Models used when the owner picks none | `Systran/faster-whisper-small`, `qwen2.5:3b` |
+| `RUNPOD_API_KEY`, `RUNPOD_STT_ENDPOINT`, `RUNPOD_LLM_ENDPOINT`, `RUNPOD_EMBEDDING_ENDPOINT` | Process on RunPod serverless endpoints (faster-whisper, vLLM, Infinity) | off |
+| `LIBRELOG_SMTP_URL`, `LIBRELOG_SMTP_FROM` | E-mail for invitations | off |
+| `LIBRELOG_WATCHTOWER_URL`, `LIBRELOG_WATCHTOWER_TOKEN` | Let the owner update the server from the app | off |
+| `LIBRELOG_WORKERS` | Jobs processed at the same time | `1` |
+| `LIBRELOG_LOG`, `LIBRELOG_LOG_FORMAT` | Log filter, and `json` for JSON logs | `info` |
+
+## Commands
+
+```bash
+docker compose exec server librelog-server owner-code     # the first device's code again
+docker compose exec server librelog-server recovery-code  # pair a device to the owner when every device was lost
+docker compose exec server librelog-server backup /data/backup.db
+```
+
+Back up the data volume, or the PostgreSQL database and the file store, as you would any other service. An encrypted space can only be read with its recovery key: keep it somewhere safe.
