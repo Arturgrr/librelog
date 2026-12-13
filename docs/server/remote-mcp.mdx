@@ -1,0 +1,33 @@
+---
+title: "Remote MCP"
+description: "Let agents on other computers read your meetings through your Librelog server."
+---
+
+A Librelog server serves MCP at `/mcp` over Streamable HTTP. Agents such as Claude, ChatGPT or an editor connect to it from any computer and read the meetings of the spaces you can read. Access is read only.
+
+## Connect an agent
+
+1. Add `https://your-server/mcp` as a remote MCP server in the agent.
+2. The agent opens a Librelog page in your browser with an eight-character code.
+3. In Librelog, open Settings → Agents (MCP) and enter the code. The app shows which agent is asking; approve it.
+4. The browser returns to the agent, which can now call the tools.
+
+Agents register themselves (OAuth dynamic client registration) and use PKCE, so there is nothing to copy by hand. Revoke an agent from the same page at any time.
+
+On your own network or Tailscale, a paired device can also call `/mcp` with its own token when the owner allows it in Settings → Agents (MCP). A personal token with the `mcp` scope works from anywhere.
+
+## Tools
+
+| Tool | What it returns |
+| --- | --- |
+| `list_spaces` | The spaces this account can read. Pass an id as `space_id` to the other tools; without one they read the first space. |
+| `list_meetings` | Recent meetings, by title, series or folder |
+| `search_meetings` | Meetings with every word, a person or a date range |
+| `semantic_search` | Meetings close in meaning to a question, in any language |
+| `list_folders` | Folders, to scope the other tools |
+| `get_meeting` | A meeting's note, summaries, participants, action items, chapters and highlights |
+| `get_meeting_transcript` | A page of transcript words |
+| `export_meeting` | Everything about a meeting at once |
+| `list_jobs`, `get_job_transcript` | Transcriptions made through the server's API |
+
+End-to-end encrypted spaces cannot be read by the server, so agents cannot read them over remote MCP. The local MCP server in the app still can.

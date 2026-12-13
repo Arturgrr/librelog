@@ -1,0 +1,65 @@
+# Librelog server with local transcription (speaches) and AI (Ollama).
+#
+#   docker compose up -d                      CPU
+#   docker compose -f compose.yaml -f compose.gpu.yaml up -d   NVIDIA GPU
+#
+# The first start prints a code in `docker compose logs server`; enter it in
+# Librelog under Settings, Servers, Add a server. See docs/server/self-hosting.mdx.
+
+services:
+  server:
+    image: ghcr.io/arturgrr/librelog-server:latest
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    volumes:
+      - librelog-data:/data
+    environment:
+      LIBRELOG_NAME: ${LIBRELOG_NAME:-Librelog}
+      # The address your devices and agents use, e.g. https://librelog.example.com
+      LIBRELOG_API_URL: ${LIBRELOG_API_URL:-}
+      LIBRELOG_PUBLIC_URL: ${LIBRELOG_PUBLIC_URL:-}
+      LIBRELOG_TRUST_PROXY: ${LIBRELOG_TRUST_PROXY:-false}
+      LIBRELOG_STT_URL: http://speaches:8000
+      LIBRELOG_OLLAMA_URL: http://ollama:11434
+      # Optional: PostgreSQL instead of the built-in SQLite.
+      DATABASE_URL: ${DATABASE_URL:-}
+      # Optional: send heavy jobs to RunPod instead of this machine.
+      RUNPOD_API_KEY: ${RUNPOD_API_KEY:-}
+      RUNPOD_STT_ENDPOINT: ${RUNPOD_STT_ENDPOINT:-}
+      RUNPOD_LLM_ENDPOINT: ${RUNPOD_LLM_ENDPOINT:-}
+      RUNPOD_EMBEDDING_ENDPOINT: ${RUNPOD_EMBEDDING_ENDPOINT:-}
+      # Optional: e-mail for invitations.
+      LIBRELOG_SMTP_URL: ${LIBRELOG_SMTP_URL:-}
+      LIBRELOG_SMTP_FROM: ${LIBRELOG_SMTP_FROM:-}
+      # Lets the owner update the server from the app.
+      LIBRELOG_WATCHTOWER_URL: http://watchtower:8080/v1/update
+      LIBRELOG_WATCHTOWER_TOKEN: ${LIBRELOG_WATCHTOWER_TOKEN:-change-me}
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+
+  speaches:
+    image: ghcr.io/speaches-ai/speaches:latest-cpu
+    restart: unless-stopped
+    volumes:
+      - speaches-models:/home/ubuntu/.cache/huggingface/hub
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+
+  watchtower:
+    image: containrrr/watchtower:latest
+    restart: unless-stopped
+    command: --http-api-update --label-enable --cleanup
+    environment:
+      WATCHTOWER_HTTP_API_TOKEN: ${LIBRELOG_WATCHTOWER_TOKEN:-change-me}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  librelog-data:
+  speaches-models:
+  ollama-models:

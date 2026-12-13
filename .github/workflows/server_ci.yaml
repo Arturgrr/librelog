@@ -1,0 +1,97 @@
+name: server-ci
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/server_ci.yaml
+      - .github/actions/rust_install/**
+      - .dockerignore
+      - apps/server/**
+      - apps/cloud/**
+      - crates/agent-access/**
+      - crates/db-app/**
+      - crates/db-core/**
+      - crates/e2ee/**
+      - crates/server-*/**
+      - crates/text-embedding/**
+      - Cargo.lock
+      - Cargo.toml
+      - rust-toolchain.toml
+  pull_request:
+    paths:
+      - .github/workflows/server_ci.yaml
+      - .github/actions/rust_install/**
+      - .dockerignore
+      - apps/server/**
+      - apps/cloud/**
+      - crates/agent-access/**
+      - crates/db-app/**
+      - crates/db-core/**
+      - crates/e2ee/**
+      - crates/server-*/**
+      - crates/text-embedding/**
+      - Cargo.lock
+      - Cargo.toml
+      - rust-toolchain.toml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server-ci:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/rust_install
+      - name: Tests on SQLite
+        run: |
+          cargo test --locked -p e2ee -p server-protocol -p server-sync
+          cargo test --locked -p server-core
+          cargo test --locked -p librelog-cloud --no-default-features
+          cargo test --locked -p librelog-server
+      - name: Tests on PostgreSQL
+        env:
+          LIBRELOG_TEST_POSTGRES: postgres://postgres:postgres@localhost:5432
+        run: "cargo test --locked -p server-core -- tests::"
+      - run: |
+          cargo clippy --locked \
+            -p e2ee -p server-protocol -p server-sync -p server-core \
+            -p librelog-server -p librelog-cloud \
+            --all-targets --no-deps -- -D warnings
+      - name: Server starts and answers
+        run: |
+          cargo build --locked -p librelog-server
+          export LIBRELOG_DATA_DIR="$RUNNER_TEMP/librelog" LIBRELOG_ADDR=127.0.0.1:8787
+          target/debug/librelog-server &
+          for _ in $(seq 30); do curl -fsS http://127.0.0.1:8787/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8787/v1/info | grep -q '"needsOwner":true'
+          curl -fsS http://127.0.0.1:8787/v1/openapi.json >/dev/null
+          test -s "$LIBRELOG_DATA_DIR/pairing-code.txt"
+          kill %1
+
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: docker build -f apps/server/Dockerfile -t librelog-server:ci .
+      - run: docker run --rm librelog-server:ci --version
