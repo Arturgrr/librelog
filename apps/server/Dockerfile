@@ -13,7 +13,7 @@ ARG BIN=librelog-server
 # other apps. Leave it unset to use every core.
 ARG BUILD_JOBS
 WORKDIR /src
-RUN apk add --no-cache build-base clang cmake linux-headers onnxruntime-dev openssl-dev perl pkgconf
+RUN apk add --no-cache build-base clang clang-dev cmake linux-headers onnxruntime-dev openssl-dev perl pkgconf
 # musl targets link statically by default; ONNX Runtime is a shared library.
 ENV RUSTFLAGS="-C target-feature=-crt-static" \
     ORT_LIB_LOCATION=/usr/lib \
