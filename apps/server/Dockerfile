@@ -13,7 +13,7 @@ ARG BIN=librelog-server
 # other apps. Leave it unset to use every core.
 ARG BUILD_JOBS
 WORKDIR /src
-RUN apk add --no-cache build-base clang cmake linux-headers perl pkgconf onnxruntime-dev
+RUN apk add --no-cache build-base clang cmake linux-headers onnxruntime-dev openssl-dev perl pkgconf
 # musl targets link statically by default; ONNX Runtime is a shared library.
 ENV RUSTFLAGS="-C target-feature=-crt-static" \
     ORT_LIB_LOCATION=/usr/lib \
@@ -27,7 +27,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && strip /out/librelog-server
 
 FROM alpine:${ALPINE_VERSION}
-RUN apk add --no-cache ca-certificates curl ffmpeg libgcc libstdc++ onnxruntime tini \
+RUN apk add --no-cache ca-certificates curl ffmpeg libgcc libssl3 libstdc++ onnxruntime tini \
  && adduser -S -D -H -u 10001 -h /data librelog \
  && mkdir -p /data && chown librelog /data
 COPY --from=build /out/librelog-server /usr/local/bin/librelog-server
