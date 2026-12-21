@@ -404,6 +404,11 @@ pub async fn housekeeping(state: &AppState) -> Result<()> {
 
     crate::publish::expire(state).await?;
 
+    if let Err(error) = crate::backup::scheduled(state).await {
+        tracing::warn!(%error, "the daily backup failed");
+        state.db.record_error("backup", &error.message).await;
+    }
+
     let spaces: Vec<String> =
         sqlx::query_scalar("SELECT id FROM spaces WHERE encrypted = 0 AND deleted_at IS NULL")
             .fetch_all(state.db.pool())

@@ -6,6 +6,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::AppState;
 
+pub mod annotations;
 pub mod devices;
 pub mod events;
 pub mod files;
@@ -31,12 +32,18 @@ pub fn router(state: AppState) -> Router {
         .merge(events::router())
         .merge(integrations::router())
         .merge(crate::publish::router())
+        .merge(annotations::router())
+        .merge(crate::backup::router())
         .merge(crate::mcp::router(state.clone()))
         .layer(DefaultBodyLimit::max(BODY_LIMIT));
     let openai = openai::router().layer(DefaultBodyLimit::max(AUDIO_LIMIT));
     Router::new()
         .merge(api)
         .merge(openai)
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::policy::access_gate,
+        ))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

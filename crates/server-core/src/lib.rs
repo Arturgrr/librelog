@@ -5,7 +5,9 @@
 //! [`policy::Policy`], then serve [`router`] and [`public::router`]. Product
 //! rules live here once; the binaries only choose the parts.
 
+pub mod agents;
 pub mod auth;
+pub mod backup;
 pub mod blob;
 pub mod config;
 pub mod db;
@@ -74,6 +76,7 @@ pub struct Parts {
 }
 
 const SETTINGS_KEY: &str = "server_settings";
+const RUNPOD_KEY: &str = "runpod_api_key";
 
 impl AppState {
     pub fn new(parts: Parts) -> Self {
@@ -120,7 +123,15 @@ impl AppState {
                 executor: self.engine.default_kind(),
                 max_jobs_per_user: 2,
                 version_retention: 50,
+                runpod_configured: false,
+                runpod_stt_endpoint: None,
+                runpod_llm_endpoint: None,
+                runpod_embedding_endpoint: None,
+                gpu_stt_url: None,
+                gpu_llm_url: None,
+                backup: None,
             });
+        self.apply_engines(&settings).await;
         self.engine.select(settings.executor);
         *self.settings.write().await = Some(settings.clone());
         Ok(settings)
@@ -130,9 +141,61 @@ impl AppState {
         self.db
             .set_setting(SETTINGS_KEY, &serde_json::to_string(&settings)?)
             .await?;
+        self.apply_engines(&settings).await;
         self.engine.select(settings.executor);
         *self.settings.write().await = Some(settings);
         Ok(())
+    }
+
+    /// The RunPod key and endpoints, and the GPU machine, the owner set in
+    /// the app take the place of the ones from the environment.
+    async fn apply_engines(&self, settings: &ServerSettings) {
+        let key = self.db.setting(RUNPOD_KEY).await.ok().flatten();
+        self.engine.set_runpod(key.map(|key| {
+            let mut config = engine::runpod::RunPodConfig::new(key);
+            config.stt_endpoint = settings
+                .runpod_stt_endpoint
+                .clone()
+                .or_else(|| runtime::env("RUNPOD_STT_ENDPOINT"));
+            config.llm_endpoint = settings
+                .runpod_llm_endpoint
+                .clone()
+                .or_else(|| runtime::env("RUNPOD_LLM_ENDPOINT"));
+            config.embedding_endpoint = settings
+                .runpod_embedding_endpoint
+                .clone()
+                .or_else(|| runtime::env("RUNPOD_EMBEDDING_ENDPOINT"));
+            Arc::new(engine::runpod::RunPodEngine::new(config)) as Arc<dyn engine::Engine>
+        }));
+        let gpu = settings.gpu_stt_url.is_some() || settings.gpu_llm_url.is_some();
+        self.engine.set_local(gpu.then(|| {
+            let mut config = runtime::local_config(&self.config.models_dir());
+            if let Some(url) = &settings.gpu_stt_url {
+                config.stt_url = Some(url.clone());
+            }
+            if let Some(url) = &settings.gpu_llm_url {
+                config.ollama_url = Some(url.clone());
+            }
+            Arc::new(engine::local::LocalEngine::new(config)) as Arc<dyn engine::Engine>
+        }));
+    }
+
+    /// Saves (or with `None` removes) the RunPod key the owner typed in the app.
+    pub async fn set_runpod_key(&self, key: Option<&str>) -> Result<()> {
+        match key {
+            Some(key) => self.db.set_setting(RUNPOD_KEY, key).await?,
+            None => self.db.delete_setting(RUNPOD_KEY).await?,
+        }
+        Ok(())
+    }
+
+    pub async fn runpod_configured(&self) -> bool {
+        self.engine.runpod_from_env() || self.db.setting(RUNPOD_KEY).await.ok().flatten().is_some()
+    }
+
+    /// Reads the settings from the database again, as after a restore.
+    pub async fn forget_settings(&self) {
+        *self.settings.write().await = None;
     }
 
     /// The address public links use, when the owner gave one.

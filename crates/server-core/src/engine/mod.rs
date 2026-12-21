@@ -9,7 +9,7 @@ mod openai;
 pub mod runpod;
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use anlg_server_protocol::{ExecutorKind, Model, ModelKind, Transcript};
@@ -89,11 +89,16 @@ pub trait Engine: Send + Sync + 'static {
     async fn delete(&self, kind: ModelKind, id: &str) -> EngineResult<()>;
 }
 
-/// The engines a server has, and which one runs jobs now.
+/// The engines a server has, and which one runs jobs now. The owner can
+/// swap an engine from the app (a RunPod key, a GPU machine of their own)
+/// without restarting.
 #[derive(Clone)]
 pub struct EngineRouter {
-    local: Option<Arc<dyn Engine>>,
-    runpod: Option<Arc<dyn Engine>>,
+    local: Arc<RwLock<Option<Arc<dyn Engine>>>>,
+    runpod: Arc<RwLock<Option<Arc<dyn Engine>>>>,
+    /// What the server started with, to return to when the app clears its choice.
+    started_local: Option<Arc<dyn Engine>>,
+    started_runpod: Option<Arc<dyn Engine>>,
     selected: Arc<AtomicU8>,
 }
 
@@ -105,14 +110,39 @@ impl EngineRouter {
             0
         };
         Self {
-            local,
-            runpod,
+            started_local: local.clone(),
+            started_runpod: runpod.clone(),
+            local: Arc::new(RwLock::new(local)),
+            runpod: Arc::new(RwLock::new(runpod)),
             selected: Arc::new(AtomicU8::new(selected)),
         }
     }
 
+    fn local(&self) -> Option<Arc<dyn Engine>> {
+        self.local.read().unwrap().clone()
+    }
+
+    fn runpod(&self) -> Option<Arc<dyn Engine>> {
+        self.runpod.read().unwrap().clone()
+    }
+
+    /// Replaces the engine on this machine's side (or a GPU machine the owner
+    /// named); `None` goes back to the one the server started with.
+    pub fn set_local(&self, engine: Option<Arc<dyn Engine>>) {
+        *self.local.write().unwrap() = engine.or_else(|| self.started_local.clone());
+    }
+
+    pub fn set_runpod(&self, engine: Option<Arc<dyn Engine>>) {
+        *self.runpod.write().unwrap() = engine.or_else(|| self.started_runpod.clone());
+    }
+
+    /// Whether the server started with RunPod set in its environment.
+    pub fn runpod_from_env(&self) -> bool {
+        self.started_runpod.is_some()
+    }
+
     pub fn default_kind(&self) -> ExecutorKind {
-        if self.local.is_none() && self.runpod.is_some() {
+        if self.local().is_none() && self.runpod().is_some() {
             ExecutorKind::RunPod
         } else {
             ExecutorKind::Local
@@ -121,8 +151,8 @@ impl EngineRouter {
 
     pub fn select(&self, kind: ExecutorKind) {
         let available = match kind {
-            ExecutorKind::Local => self.local.is_some(),
-            ExecutorKind::RunPod => self.runpod.is_some(),
+            ExecutorKind::Local => self.local().is_some(),
+            ExecutorKind::RunPod => self.runpod().is_some(),
         };
         if available {
             self.selected.store(
@@ -137,10 +167,10 @@ impl EngineRouter {
 
     pub fn available(&self) -> Vec<ExecutorKind> {
         let mut out = Vec::new();
-        if self.local.is_some() {
+        if self.local().is_some() {
             out.push(ExecutorKind::Local);
         }
-        if self.runpod.is_some() {
+        if self.runpod().is_some() {
             out.push(ExecutorKind::RunPod);
         }
         out
@@ -155,16 +185,16 @@ impl EngineRouter {
 
     pub fn current(&self) -> EngineResult<Arc<dyn Engine>> {
         let engine = match self.executor_kind() {
-            ExecutorKind::Local => self.local.clone().or_else(|| self.runpod.clone()),
-            ExecutorKind::RunPod => self.runpod.clone().or_else(|| self.local.clone()),
+            ExecutorKind::Local => self.local().or_else(|| self.runpod()),
+            ExecutorKind::RunPod => self.runpod().or_else(|| self.local()),
         };
         engine.ok_or(EngineError::NotConfigured("processing"))
     }
 
     pub fn get(&self, kind: ExecutorKind) -> Option<Arc<dyn Engine>> {
         match kind {
-            ExecutorKind::Local => self.local.clone(),
-            ExecutorKind::RunPod => self.runpod.clone(),
+            ExecutorKind::Local => self.local(),
+            ExecutorKind::RunPod => self.runpod(),
         }
     }
 }

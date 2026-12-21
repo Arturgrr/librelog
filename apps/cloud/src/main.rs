@@ -1,11 +1,13 @@
 //! `librelog-cloud`: the managed Librelog server.
 //!
-//! The same core as `librelog-server`, with Cloud's rules: plans, sign-in by
-//! e-mail, billing through Stripe, processing on RunPod, end-to-end
-//! encryption on by default, custom domains for public links, and data kept
-//! in the region `LIBRELOG_DATA_REGION` names (Brazil for Librelog Cloud).
+//! The same core as `librelog-server`, with Cloud's rules: paid plans only
+//! (billing through Asaas), sign-in by e-mail, processing on RunPod
+//! serverless, spaces the server can read by default (end-to-end encryption
+//! per space), custom domains for public links, and data kept in the region
+//! `LIBRELOG_DATA_REGION` names (Brazil for Librelog Cloud).
 
 mod account;
+mod billing;
 mod policy;
 #[cfg(test)]
 mod tests;
@@ -42,15 +44,27 @@ fn config() -> config::Config {
 }
 
 fn cloud_config() -> account::CloudConfig {
+    let currency = env_or("LIBRELOG_CURRENCY", "BRL");
+    let cents = |name: &str| env(name).and_then(|v| v.parse::<i64>().ok());
     account::CloudConfig {
-        stripe_secret_key: env("STRIPE_SECRET_KEY"),
-        stripe_webhook_secret: env("STRIPE_WEBHOOK_SECRET"),
-        stripe_price_personal: env("STRIPE_PRICE_PERSONAL"),
-        stripe_price_team: env("STRIPE_PRICE_TEAM"),
+        billing: billing::BillingConfig {
+            asaas_api_key: env("ASAAS_API_KEY"),
+            asaas_api: env_or("ASAAS_API_URL", "https://api.asaas.com/v3"),
+            asaas_webhook_token: env("ASAAS_WEBHOOK_TOKEN"),
+            price_personal_cents: cents("LIBRELOG_PRICE_PERSONAL_CENTS"),
+            price_team_cents: cents("LIBRELOG_PRICE_TEAM_CENTS"),
+            minute_packs: billing::parse_packs(
+                &env("LIBRELOG_MINUTE_PACKS").unwrap_or_default(),
+                &currency,
+            ),
+            grace_days: env("LIBRELOG_GRACE_DAYS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(7),
+            currency,
+        },
         billing_return_url: env_or("LIBRELOG_BILLING_RETURN_URL", "https://librelog.app/cloud"),
         links_host: env_or("LIBRELOG_LINKS_HOST", "links.librelog.app"),
         admin_token: env("LIBRELOG_ADMIN_TOKEN"),
-        stripe_api: env_or("STRIPE_API_URL", "https://api.stripe.com"),
     }
 }
 

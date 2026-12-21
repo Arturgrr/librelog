@@ -15,6 +15,7 @@ default = ["onnx"]
 onnx = ["anlg-server-core/onnx"]
 
 [dependencies]
+anlg-agent-access = { workspace = true }
 anlg-server-core = { workspace = true, features = ["smtp"] }
 anlg-server-protocol = { workspace = true }
 

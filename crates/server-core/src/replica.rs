@@ -140,6 +140,65 @@ impl Replicas {
     }
 }
 
+/// A record an agent's write changed, and the version it had before, so the
+/// write can be undone.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct Written {
+    pub record_id: String,
+    pub table: String,
+    pub row_id: String,
+    pub previous_seq: Option<i64>,
+}
+
+impl Replicas {
+    /// Runs a write on the space's copy, as the app would, then appends the
+    /// rows it changed to the space's log so every device pulls them.
+    pub async fn write<T>(
+        &self,
+        state: &AppState,
+        space_id: &str,
+        write: impl AsyncFnOnce(&sqlx::SqlitePool) -> anlg_agent_access::Result<T>,
+    ) -> Result<std::result::Result<(T, Vec<Written>), anlg_agent_access::Error>> {
+        self.catch_up(state, space_id).await?;
+        let replica = self.get(space_id).await?;
+        let _guard = replica.lock.lock().await;
+        let value = match write(replica.pool()).await {
+            Ok(value) => value,
+            Err(error) => return Ok(Err(error)),
+        };
+        let rows = anlg_server_sync::pending(replica.pool(), 1000)
+            .await
+            .map_err(Error::internal)?;
+        let now = crate::util::now_ms();
+        let mut written = Vec::with_capacity(rows.len());
+        let mut changes = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let record_id = anlg_server_sync::plain_record_id(&row.table, &row.row_id);
+            let previous_seq: Option<i64> = sqlx::query_scalar(
+                "SELECT seq FROM records WHERE space_id = $1 AND record_id = $2 AND deleted = 0",
+            )
+            .bind(space_id)
+            .bind(&record_id)
+            .fetch_optional(state.db.pool())
+            .await?;
+            written.push(Written {
+                record_id,
+                table: row.table.clone(),
+                row_id: row.row_id.clone(),
+                previous_seq,
+            });
+            changes.push(anlg_server_sync::to_plain_change(row, now));
+        }
+        if !changes.is_empty() {
+            crate::routes::sync::append(state, space_id, None, changes).await?;
+        }
+        anlg_server_sync::acknowledge(replica.pool(), &rows)
+            .await
+            .map_err(Error::internal)?;
+        Ok(Ok((value, written)))
+    }
+}
+
 /// The plain spaces a user can read, first the ones they own.
 pub async fn readable_spaces(state: &AppState, user_id: &str) -> Result<Vec<(String, String)>> {
     let rows = sqlx::query(

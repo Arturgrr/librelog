@@ -54,7 +54,15 @@ struct Shown {
     allow_download: bool,
     allow_comments: bool,
     password_hash: Option<String>,
+    /// Only members of the link's space open it, through a key the app asks for.
+    members_only: bool,
     status: String,
+}
+
+impl Shown {
+    fn locked(&self) -> bool {
+        self.password_hash.is_some() || self.members_only
+    }
 }
 
 fn host(headers: &HeaderMap) -> String {
@@ -125,6 +133,7 @@ async fn shown(
             allow_download: flag("allow_download"),
             allow_comments: flag("allow_comments"),
             password_hash: row.get("password_hash"),
+            members_only: row.get::<String, _>("audience") == "members",
             status,
         },
         branding,
@@ -142,7 +151,7 @@ async fn link_secret(state: &AppState) -> Result<Vec<u8>> {
 
 /// A key that unlocks a password-protected link for twelve hours, carried
 /// in the URL so no cookie is needed.
-async fn unlock_key(state: &AppState, slug: &str, expires: i64) -> Result<String> {
+pub(crate) async fn unlock_key(state: &AppState, slug: &str, expires: i64) -> Result<String> {
     let mac = hmac_sha256(
         &link_secret(state).await?,
         format!("{slug}:{expires}").as_bytes(),
@@ -150,7 +159,7 @@ async fn unlock_key(state: &AppState, slug: &str, expires: i64) -> Result<String
     Ok(format!("{expires}.{}", b64(&mac[..18])))
 }
 
-async fn key_valid(state: &AppState, slug: &str, key: Option<&str>) -> bool {
+pub(crate) async fn key_valid(state: &AppState, slug: &str, key: Option<&str>) -> bool {
     let Some((expires, _)) = key.and_then(|k| k.split_once('.')) else {
         return false;
     };
@@ -174,8 +183,12 @@ struct KeyQuery {
 }
 
 async fn gate(state: &AppState, shown: &Shown, key: Option<&str>) -> Result<()> {
-    if shown.password_hash.is_some() && !key_valid(state, &shown.slug, key).await {
-        return Err(Error::forbidden("This link needs its password."));
+    if shown.locked() && !key_valid(state, &shown.slug, key).await {
+        return Err(Error::forbidden(if shown.members_only {
+            "This link is for members of its space: open it from the Librelog app."
+        } else {
+            "This link needs its password."
+        }));
     }
     if shown.status != "ready" {
         return Err(Error::new(
@@ -272,6 +285,11 @@ async fn render_page(
     parts: &Parts,
 ) -> Result<Response> {
     let (shown, branding) = shown(state, &parts.headers, slug).await?;
+    if shown.members_only && !key_valid(state, slug, key).await {
+        return Err(Error::forbidden(
+            "This link is for members of its space. Open it from the Librelog app, signed in.",
+        ));
+    }
     if shown.password_hash.is_some() && !key_valid(state, slug, key).await {
         return Ok(Html(password_page(slug, false)).into_response());
     }
@@ -338,6 +356,11 @@ async fn unlock(
     }
     let result: Result<Response> = async {
         let (shown, _) = shown(&state, &parts.headers, &slug).await?;
+        if shown.members_only {
+            return Err(Error::forbidden(
+                "This link is for members of its space. Open it from the Librelog app, signed in.",
+            ));
+        }
         match &shown.password_hash {
             Some(hash) if verify_password(&form.password, hash) => {
                 let key = unlock_key(&state, &slug, now_ms() + 12 * 3_600_000).await?;
@@ -391,7 +414,7 @@ fn render(shown: &Shown, branding: Option<&Branding>, base: &str, suffix: &str) 
         d = html_escape(&summary)
     );
     // Previews only for open links: a password-protected one shows nothing.
-    if shown.password_hash.is_none() {
+    if !shown.locked() {
         if let Some(poster) = &poster {
             og.push_str(&format!(
                 "<meta property=\"og:image\" content=\"{base}{poster}\"><meta name=\"twitter:card\" content=\"summary_large_image\"><meta name=\"twitter:image\" content=\"{base}{poster}\">"

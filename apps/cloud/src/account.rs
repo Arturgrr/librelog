@@ -1,18 +1,15 @@
-//! What only Librelog Cloud has: sign-in by e-mail, plans and billing,
-//! custom domains for public links, and moderation by the operator.
+//! What only Librelog Cloud has: sign-in by e-mail, custom domains for public links, and moderation by the operator.
 
 use std::time::Duration;
 
 use anlg_server_core::auth::{Caller, create_device, create_user, load_user};
 use anlg_server_core::events::Audience;
-use anlg_server_core::util::{constant_eq, hex, hmac_sha256, now_ms, random_bytes, sha256_hex};
+use anlg_server_core::util::{constant_eq, hex, now_ms, random_bytes, sha256_hex};
 use anlg_server_core::{AppState, Error, Result};
 use anlg_server_protocol::{
-    CheckoutSession, CustomDomain, Event, PairResponse, Plan, PlanUsage, ReportStatus,
-    SetCustomDomain, StartCheckout, StartLogin, Subscription, TokenScope, UserRole, VerifyLogin,
-    enum_str, parse_enum,
+    CustomDomain, Event, PairResponse, ReportStatus, SetCustomDomain, StartLogin, TokenScope,
+    UserRole, VerifyLogin, parse_enum,
 };
-use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
@@ -30,16 +27,12 @@ const LOGIN_MAX_ATTEMPTS: i64 = 5;
 /// Settings only the cloud has, read once at start.
 #[derive(Clone, Default)]
 pub struct CloudConfig {
-    pub stripe_secret_key: Option<String>,
-    pub stripe_webhook_secret: Option<String>,
-    pub stripe_price_personal: Option<String>,
-    pub stripe_price_team: Option<String>,
-    /// Where Stripe returns the browser after paying.
+    pub billing: crate::billing::BillingConfig,
+    /// Where the browser lands when there is no payment page to open.
     pub billing_return_url: String,
     /// The host custom domains point a CNAME at.
     pub links_host: String,
     pub admin_token: Option<String>,
-    pub stripe_api: String,
 }
 
 #[derive(Clone)]
@@ -52,11 +45,7 @@ pub fn router(cloud: Cloud) -> Router {
     Router::new()
         .route("/v1/cloud/login", post(start_login))
         .route("/v1/cloud/login/verify", post(verify_login))
-        .route("/v1/cloud/plans", get(plans))
-        .route("/v1/cloud/subscription", get(subscription))
-        .route("/v1/cloud/checkout", post(checkout))
-        .route("/v1/cloud/portal", post(portal))
-        .route("/v1/cloud/stripe", post(stripe_webhook))
+        .merge(crate::billing::router())
         .route(
             "/v1/cloud/domain",
             get(get_domain).put(set_domain).delete(delete_domain),
@@ -73,7 +62,7 @@ pub fn router(cloud: Cloud) -> Router {
         .with_state(cloud)
 }
 
-async fn caller(cloud: &Cloud, headers: &HeaderMap) -> Result<Caller> {
+pub async fn caller(cloud: &Cloud, headers: &HeaderMap) -> Result<Caller> {
     let token = headers
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -200,283 +189,6 @@ async fn verify_login(
     }))
 }
 
-/// Every plan with its limits, for the app to compare.
-async fn plans() -> Json<serde_json::Value> {
-    Json(serde_json::Value::Array(
-        [Plan::Free, Plan::Personal, Plan::Team]
-            .into_iter()
-            .map(|plan| serde_json::json!({ "plan": plan, "limits": policy::limits(plan) }))
-            .collect(),
-    ))
-}
-
-async fn subscription(
-    State(cloud): State<Cloud>,
-    headers: HeaderMap,
-) -> Result<Json<Subscription>> {
-    let caller = caller(&cloud, &headers).await?;
-    caller.require(TokenScope::Read)?;
-    let state = &cloud.state;
-    let row: Option<(String, Option<i64>, i64)> = sqlx::query_as(
-        "SELECT status, current_period_end, cancel_at_period_end FROM subscriptions WHERE user_id = $1",
-    )
-    .bind(&caller.user_id)
-    .fetch_optional(state.db.pool())
-    .await?;
-    let plan = policy::plan(state, &caller.user_id).await?;
-    let (status, current_period_end, cancel) = row.unwrap_or(("none".into(), None, 0));
-    Ok(Json(Subscription {
-        plan,
-        status,
-        current_period_end,
-        cancel_at_period_end: cancel == 1,
-        limits: policy::limits(plan),
-        usage: PlanUsage {
-            storage_bytes: policy::storage_used(state, &caller.user_id).await?,
-            devices: policy::device_count(state, &caller.user_id).await?,
-            gpu_minutes: anlg_server_core::jobs::compute_minutes_this_month(state, &caller.user_id)
-                .await?,
-            publications: policy::publication_count(state, &caller.user_id).await?,
-        },
-    }))
-}
-
-impl CloudConfig {
-    fn price(&self, plan: Plan) -> Option<&str> {
-        match plan {
-            Plan::Free => None,
-            Plan::Personal => self.stripe_price_personal.as_deref(),
-            Plan::Team => self.stripe_price_team.as_deref(),
-        }
-    }
-
-    fn plan_for_price(&self, price: &str) -> Plan {
-        if Some(price) == self.stripe_price_team.as_deref() {
-            Plan::Team
-        } else if Some(price) == self.stripe_price_personal.as_deref() {
-            Plan::Personal
-        } else {
-            Plan::Free
-        }
-    }
-}
-
-async fn stripe_post(cloud: &Cloud, path: &str, form: &[(&str, String)]) -> Result<Value> {
-    let key = cloud
-        .config
-        .stripe_secret_key
-        .as_deref()
-        .ok_or_else(|| Error::unavailable("Billing is not set up on this server."))?;
-    let response = cloud
-        .state
-        .http
-        .post(format!("{}{path}", cloud.config.stripe_api))
-        .basic_auth(key, None::<&str>)
-        .form(form)
-        .send()
-        .await
-        .map_err(|e| Error::unavailable(e.to_string()))?;
-    let status = response.status();
-    let body: Value = response
-        .json()
-        .await
-        .map_err(|e| Error::unavailable(e.to_string()))?;
-    if !status.is_success() {
-        tracing::warn!(%status, ?body, "Stripe refused a request");
-        return Err(Error::unavailable(
-            "The payment service refused the request.",
-        ));
-    }
-    Ok(body)
-}
-
-async fn checkout(
-    State(cloud): State<Cloud>,
-    headers: HeaderMap,
-    Json(body): Json<StartCheckout>,
-) -> Result<Json<CheckoutSession>> {
-    let caller = caller(&cloud, &headers).await?;
-    caller.require(TokenScope::Write)?;
-    let price = cloud
-        .config
-        .price(body.plan)
-        .ok_or_else(|| Error::bad_request("Pick Personal or Team."))?
-        .to_string();
-    let user = load_user(&cloud.state, &caller.user_id).await?;
-    let customer: Option<Option<String>> =
-        sqlx::query_scalar("SELECT customer_id FROM subscriptions WHERE user_id = $1")
-            .bind(&caller.user_id)
-            .fetch_optional(cloud.state.db.pool())
-            .await?;
-    let return_url = &cloud.config.billing_return_url;
-    let mut form = vec![
-        ("mode", "subscription".to_string()),
-        ("line_items[0][price]", price),
-        ("line_items[0][quantity]", "1".into()),
-        ("client_reference_id", caller.user_id.clone()),
-        ("success_url", format!("{return_url}?checkout=done")),
-        ("cancel_url", format!("{return_url}?checkout=cancelled")),
-        ("allow_promotion_codes", "true".into()),
-        (
-            "subscription_data[metadata][user_id]",
-            caller.user_id.clone(),
-        ),
-    ];
-    match customer.flatten() {
-        Some(customer) => form.push(("customer", customer)),
-        None => {
-            if let Some(email) = user.email {
-                form.push(("customer_email", email));
-            }
-        }
-    }
-    let session = stripe_post(&cloud, "/v1/checkout/sessions", &form).await?;
-    let url = session["url"]
-        .as_str()
-        .ok_or_else(|| Error::unavailable("The payment service sent no page."))?;
-    Ok(Json(CheckoutSession { url: url.into() }))
-}
-
-async fn portal(State(cloud): State<Cloud>, headers: HeaderMap) -> Result<Json<CheckoutSession>> {
-    let caller = caller(&cloud, &headers).await?;
-    caller.require(TokenScope::Write)?;
-    let customer: Option<Option<String>> =
-        sqlx::query_scalar("SELECT customer_id FROM subscriptions WHERE user_id = $1")
-            .bind(&caller.user_id)
-            .fetch_optional(cloud.state.db.pool())
-            .await?;
-    let customer = customer
-        .flatten()
-        .ok_or_else(|| Error::bad_request("There is no subscription to manage yet."))?;
-    let session = stripe_post(
-        &cloud,
-        "/v1/billing_portal/sessions",
-        &[
-            ("customer", customer),
-            ("return_url", cloud.config.billing_return_url.clone()),
-        ],
-    )
-    .await?;
-    let url = session["url"]
-        .as_str()
-        .ok_or_else(|| Error::unavailable("The payment service sent no page."))?;
-    Ok(Json(CheckoutSession { url: url.into() }))
-}
-
-/// Checks `Stripe-Signature: t=...,v1=...` over `t.payload`, within five minutes.
-pub fn verify_stripe_signature(secret: &str, header: &str, payload: &[u8], now_secs: i64) -> bool {
-    let mut timestamp = None;
-    let mut signatures = Vec::new();
-    for part in header.split(',') {
-        match part.trim().split_once('=') {
-            Some(("t", value)) => timestamp = value.parse::<i64>().ok(),
-            Some(("v1", value)) => signatures.push(value.to_string()),
-            _ => {}
-        }
-    }
-    let Some(timestamp) = timestamp else {
-        return false;
-    };
-    if (now_secs - timestamp).abs() > 300 {
-        return false;
-    }
-    let mut signed = format!("{timestamp}.").into_bytes();
-    signed.extend_from_slice(payload);
-    let expected = hex(&hmac_sha256(secret.as_bytes(), &signed));
-    signatures
-        .iter()
-        .any(|signature| constant_eq(signature.as_bytes(), expected.as_bytes()))
-}
-
-async fn stripe_webhook(
-    State(cloud): State<Cloud>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Result<StatusCode> {
-    let secret = cloud
-        .config
-        .stripe_webhook_secret
-        .as_deref()
-        .ok_or_else(|| Error::unavailable("Billing is not set up."))?;
-    let signature = headers
-        .get("stripe-signature")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default();
-    if !verify_stripe_signature(secret, signature, &body, now_ms() / 1000) {
-        return Err(Error::bad_request("bad signature"));
-    }
-    let event: Value = serde_json::from_slice(&body)?;
-    let object = &event["data"]["object"];
-    let state = &cloud.state;
-    match event["type"].as_str().unwrap_or_default() {
-        "checkout.session.completed" => {
-            let (Some(user_id), Some(customer)) = (
-                object["client_reference_id"].as_str(),
-                object["customer"].as_str(),
-            ) else {
-                return Ok(StatusCode::OK);
-            };
-            sqlx::query(
-                "INSERT INTO subscriptions (user_id, plan, status, customer_id, subscription_id, updated_at)
-                 VALUES ($1, 'free', 'incomplete', $2, $3, $4)
-                 ON CONFLICT (user_id) DO UPDATE SET customer_id = $2, subscription_id = $3, updated_at = $4",
-            )
-            .bind(user_id)
-            .bind(customer)
-            .bind(object["subscription"].as_str())
-            .bind(now_ms())
-            .execute(state.db.pool())
-            .await?;
-        }
-        "customer.subscription.created"
-        | "customer.subscription.updated"
-        | "customer.subscription.deleted" => {
-            let price = object["items"]["data"][0]["price"]["id"]
-                .as_str()
-                .unwrap_or_default();
-            let plan = cloud.config.plan_for_price(price);
-            let status = object["status"].as_str().unwrap_or("canceled");
-            let user_id = object["metadata"]["user_id"].as_str().map(str::to_string);
-            let customer = object["customer"].as_str().unwrap_or_default();
-            let user_id = match user_id {
-                Some(id) => Some(id),
-                None => {
-                    sqlx::query_scalar("SELECT user_id FROM subscriptions WHERE customer_id = $1")
-                        .bind(customer)
-                        .fetch_optional(state.db.pool())
-                        .await?
-                }
-            };
-            let Some(user_id) = user_id else {
-                return Ok(StatusCode::OK);
-            };
-            let period_end = object["current_period_end"]
-                .as_i64()
-                .or_else(|| object["items"]["data"][0]["current_period_end"].as_i64())
-                .map(|secs| secs * 1000);
-            sqlx::query(
-                "INSERT INTO subscriptions (user_id, plan, status, customer_id, subscription_id,
-                   current_period_end, cancel_at_period_end, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                 ON CONFLICT (user_id) DO UPDATE SET plan = $2, status = $3, customer_id = $4,
-                   subscription_id = $5, current_period_end = $6, cancel_at_period_end = $7, updated_at = $8",
-            )
-            .bind(&user_id)
-            .bind(enum_str(&plan))
-            .bind(status)
-            .bind(customer)
-            .bind(object["id"].as_str())
-            .bind(period_end)
-            .bind(i64::from(object["cancel_at_period_end"].as_bool().unwrap_or(false)))
-            .bind(now_ms())
-            .execute(state.db.pool())
-            .await?;
-        }
-        _ => {}
-    }
-    Ok(StatusCode::OK)
-}
-
 fn domain_view(
     cloud: &Cloud,
     domain: String,
@@ -536,7 +248,10 @@ async fn set_domain(
 ) -> Result<Json<CustomDomain>> {
     let caller = caller(&cloud, &headers).await?;
     caller.require(TokenScope::Write)?;
-    if !policy::limits(policy::plan(&cloud.state, &caller.user_id).await?).custom_domain {
+    if !policy::plan(&cloud.state, &caller.user_id)
+        .await?
+        .is_some_and(|plan| policy::limits(plan).custom_domain)
+    {
         return Err(Error::quota(
             "Custom domains come with the Personal and Team plans.",
         ));

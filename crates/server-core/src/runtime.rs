@@ -29,20 +29,24 @@ pub fn env_flag(name: &str) -> bool {
 ///
 /// The local engine is always offered: without speaches or Ollama it still
 /// embeds for search by meaning when the server was built with `onnx`.
+/// The local engine's settings from the environment.
+pub fn local_config(models_dir: &Path) -> LocalConfig {
+    LocalConfig {
+        stt_url: env("LIBRELOG_STT_URL"),
+        ollama_url: env("LIBRELOG_OLLAMA_URL"),
+        models_dir: models_dir.to_path_buf(),
+        default_stt_model: env_or("LIBRELOG_STT_MODEL", "Systran/faster-whisper-small"),
+        default_llm_model: env_or("LIBRELOG_LLM_MODEL", "qwen2.5:3b"),
+        ollama_embedding_model: env_or(
+            "LIBRELOG_OLLAMA_EMBEDDING_MODEL",
+            "jeffh/intfloat-multilingual-e5-small:f16",
+        ),
+    }
+}
+
 pub fn engine_from_env(models_dir: &Path, local: bool) -> EngineRouter {
-    let local: Option<Arc<dyn Engine>> = local.then(|| {
-        Arc::new(LocalEngine::new(LocalConfig {
-            stt_url: env("LIBRELOG_STT_URL"),
-            ollama_url: env("LIBRELOG_OLLAMA_URL"),
-            models_dir: models_dir.to_path_buf(),
-            default_stt_model: env_or("LIBRELOG_STT_MODEL", "Systran/faster-whisper-small"),
-            default_llm_model: env_or("LIBRELOG_LLM_MODEL", "qwen2.5:3b"),
-            ollama_embedding_model: env_or(
-                "LIBRELOG_OLLAMA_EMBEDDING_MODEL",
-                "jeffh/intfloat-multilingual-e5-small:f16",
-            ),
-        })) as Arc<dyn Engine>
-    });
+    let local: Option<Arc<dyn Engine>> =
+        local.then(|| Arc::new(LocalEngine::new(local_config(models_dir))) as Arc<dyn Engine>);
     let runpod: Option<Arc<dyn Engine>> = env("RUNPOD_API_KEY").map(|key| {
         let mut config = RunPodConfig::new(key);
         config.stt_endpoint = env("RUNPOD_STT_ENDPOINT");

@@ -9,9 +9,9 @@
 use std::path::{Path as FsPath, PathBuf};
 
 use anlg_server_protocol::{
-    Chapter, CreatePublication, CreatedPublication, Event, FileInfo, FileKind, JobKind,
+    Audience as LinkAudience, Chapter, CreatePublication, CreatedPublication, Event, FileInfo, FileKind, JobKind,
     Publication, PublicationKind, PublicationStatus, Report, ReportStatus, ResolveReport,
-    TokenScope, Transcript, UpdatePublication, WebhookEvent, enum_str, parse_enum,
+    TokenScope, Transcript, UpdatePublication, ViewLink, WebhookEvent, enum_str, parse_enum,
 };
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -33,6 +33,7 @@ pub fn router() -> Router<AppState> {
             "/v1/publications/{id}",
             get(one).patch(update).delete(unpublish),
         )
+        .route("/v1/publications/{id}/view", post(view_link))
         .route("/v1/publications/{id}/comments", get(comments))
         .route(
             "/v1/publications/{id}/comments/{comment_id}",
@@ -84,7 +85,21 @@ pub async fn publication_from_row(state: &AppState, row: &sqlx::any::AnyRow) -> 
         created_at: row.get("created_at"),
         chapters: serde_json::from_str(&chapters).unwrap_or_default(),
         error: row.get("error"),
+        audience: parse_enum(&row.get::<String, _>("audience")).unwrap_or(LinkAudience::Anyone),
     }
+}
+
+/// Deletes a publication's source file, unless it is a recording the
+/// person keeps on the server and only shared through the link.
+async fn drop_source(state: &AppState, publication_id: &str, source: &str) -> Result<()> {
+    let keep: Option<i64> = sqlx::query_scalar("SELECT keep_source FROM publications WHERE id = $1")
+        .bind(publication_id)
+        .fetch_optional(state.db.pool())
+        .await?;
+    if keep == Some(1) {
+        return Ok(());
+    }
+    crate::routes::files::delete_file(state, source).await
 }
 
 async fn own(state: &AppState, caller: &Caller, id: &str) -> Result<sqlx::any::AnyRow> {
@@ -114,20 +129,41 @@ async fn create(
         .policy
         .check_publication(&state, &caller.user_id, body.size_bytes)
         .await?;
-    let file = crate::routes::files::create_file(
-        &state,
-        &caller,
-        &anlg_server_protocol::CreateFile {
-            space_id: body.space_id.clone(),
-            kind: FileKind::Capture,
-            name: body.name.clone(),
-            mime: body.mime.clone(),
-            size_bytes: body.size_bytes.unwrap_or(0),
-            sha256: None,
-            encrypted: false,
-        },
-    )
-    .await?;
+    if body.audience == LinkAudience::Members && body.space_id.is_none() {
+        return Err(Error::bad_request(
+            "A members-only link belongs to a space: choose one.",
+        ));
+    }
+    if let Some(space_id) = &body.space_id {
+        crate::auth::space_role(&state, &caller, space_id).await?;
+    }
+    let (file, keep_source) = match &body.source_file_id {
+        Some(source) => {
+            let file = crate::routes::files::readable_file(&state, &caller, source).await?;
+            if file.status != anlg_server_protocol::FileStatus::Ready {
+                return Err(Error::conflict("Finish uploading the recording first."));
+            }
+            (file, true)
+        }
+        None => (
+            crate::routes::files::create_file(
+                &state,
+                &caller,
+                &anlg_server_protocol::CreateFile {
+                    space_id: body.space_id.clone(),
+                    kind: FileKind::Capture,
+                    name: body.name.clone(),
+                    mime: body.mime.clone(),
+                    size_bytes: body.size_bytes.unwrap_or(0),
+                    sha256: None,
+                    encrypted: false,
+                    parent_id: None,
+                },
+            )
+            .await?,
+            false,
+        ),
+    };
     let id = new_id();
     let mut slug = new_slug();
     for _ in 0..5 {
@@ -141,35 +177,65 @@ async fn create(
         slug = new_slug();
     }
     sqlx::query(
-        "INSERT INTO publications (id, slug, user_id, space_id, kind, status, source_file_id, mime, title, enrich, created_at)
-         VALUES ($1, $2, $3, $4, $5, 'uploading', $6, $7, $8, $9, $10)",
+        "INSERT INTO publications (id, slug, user_id, space_id, kind, status, source_file_id, mime, title, enrich, created_at, audience, keep_source)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
     )
     .bind(&id)
     .bind(&slug)
     .bind(&caller.user_id)
     .bind(&body.space_id)
     .bind(enum_str(&body.kind))
+    .bind(if keep_source { "processing" } else { "uploading" })
     .bind(&file.id)
-    .bind(&body.mime)
+    .bind(if keep_source { &file.mime } else { &body.mime })
     .bind(&body.title)
     .bind(i64::from(body.enrich))
     .bind(now_ms())
+    .bind(enum_str(&body.audience))
+    .bind(i64::from(keep_source))
     .execute(state.db.pool())
     .await?;
+    if keep_source {
+        start_processing(&state, &caller.user_id, &id).await?;
+    }
     Ok(Json(CreatedPublication {
         publication: load(&state, &id).await?,
         file,
     }))
 }
 
-async fn list(State(state): State<AppState>, caller: Caller) -> Result<Json<Vec<Publication>>> {
+#[derive(serde::Deserialize)]
+struct ListQuery {
+    /// The links members of this space shared with it, instead of the caller's own.
+    space_id: Option<String>,
+}
+
+async fn list(
+    State(state): State<AppState>,
+    caller: Caller,
+    axum::extract::Query(query): axum::extract::Query<ListQuery>,
+) -> Result<Json<Vec<Publication>>> {
     caller.require(TokenScope::Read)?;
-    let rows = sqlx::query(
-        "SELECT * FROM publications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 500",
-    )
-    .bind(&caller.user_id)
-    .fetch_all(state.db.pool())
-    .await?;
+    let rows = match &query.space_id {
+        Some(space_id) => {
+            crate::auth::space_role(&state, &caller, space_id).await?;
+            sqlx::query(
+                "SELECT * FROM publications WHERE space_id = $1 AND revoked_at IS NULL
+                   AND status <> 'taken_down' ORDER BY created_at DESC LIMIT 500",
+            )
+            .bind(space_id)
+            .fetch_all(state.db.pool())
+            .await?
+        }
+        None => {
+            sqlx::query(
+                "SELECT * FROM publications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 500",
+            )
+            .bind(&caller.user_id)
+            .fetch_all(state.db.pool())
+            .await?
+        }
+    };
     let mut out = Vec::with_capacity(rows.len());
     for row in &rows {
         out.push(publication_from_row(&state, row).await);
@@ -185,6 +251,45 @@ async fn one(
     caller.require(TokenScope::Read)?;
     let row = own(&state, &caller, &id).await?;
     Ok(Json(publication_from_row(&state, &row).await))
+}
+
+/// A link a signed-in member opens a members-only (or password) publication
+/// with, valid for twelve hours.
+async fn view_link(
+    State(state): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<Json<ViewLink>> {
+    caller.require(TokenScope::Read)?;
+    let row = sqlx::query("SELECT user_id, space_id, slug FROM publications WHERE id = $1")
+        .bind(&id)
+        .fetch_optional(state.db.pool())
+        .await?
+        .ok_or_else(|| Error::not_found("publication"))?;
+    let owner: String = row.get("user_id");
+    if owner != caller.user_id {
+        let space: Option<String> = row.get("space_id");
+        match space {
+            Some(space) => {
+                crate::auth::space_role(&state, &caller, &space).await?;
+            }
+            None => return Err(Error::not_found("publication")),
+        }
+    }
+    let slug: String = row.get("slug");
+    let base = state
+        .public_base()
+        .await
+        .ok_or_else(|| Error::unavailable("The server has no public address for links."))?;
+    let expires_at = now_ms() + 12 * 3_600_000;
+    let key = crate::public::unlock_key(&state, &slug, expires_at).await?;
+    Ok(Json(ViewLink {
+        url: format!(
+            "{base}/{slug}?k={}",
+            url::form_urlencoded::byte_serialize(key.as_bytes()).collect::<String>()
+        ),
+        expires_at,
+    }))
 }
 
 async fn update(
@@ -247,6 +352,19 @@ async fn update(
             .execute(pool)
             .await?;
     }
+    if let Some(audience) = body.audience {
+        let space: Option<String> = row.get("space_id");
+        if audience == LinkAudience::Members && space.is_none() {
+            return Err(Error::bad_request(
+                "A members-only link belongs to a space.",
+            ));
+        }
+        sqlx::query("UPDATE publications SET audience = $1 WHERE id = $2")
+            .bind(enum_str(&audience))
+            .bind(&id)
+            .execute(pool)
+            .await?;
+    }
     if let Some(revoked) = body.revoked {
         if revoked {
             state.blobs.delete_prefix(&public_prefix(&id)).await?;
@@ -300,7 +418,7 @@ async fn unpublish(
 async fn delete_publication(state: &AppState, id: &str, source: Option<String>) -> Result<()> {
     state.blobs.delete_prefix(&public_prefix(id)).await?;
     if let Some(source) = source {
-        let _ = crate::routes::files::delete_file(state, &source).await;
+        let _ = drop_source(state, id, &source).await;
     }
     for sql in [
         "DELETE FROM publication_views WHERE publication_id = $1",
@@ -648,7 +766,7 @@ async fn process_inner(state: &AppState, user_id: &str, id: &str) -> Result<()> 
     if let Err(error) = state.policy.scan_publication(state, &digest).await {
         create_report(state, id, "automatic match", Some(&error.message), None).await?;
         take_down(state, id).await?;
-        crate::routes::files::delete_file(state, &source).await?;
+        drop_source(state, id, &source).await?;
         return Err(error);
     }
 
@@ -921,7 +1039,7 @@ async fn process_inner(state: &AppState, user_id: &str, id: &str) -> Result<()> 
     .bind(id)
     .execute(state.db.pool())
     .await?;
-    crate::routes::files::delete_file(state, &source).await?;
+    drop_source(state, id, &source).await?;
     Ok(())
 }
 

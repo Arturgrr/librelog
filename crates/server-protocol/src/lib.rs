@@ -11,7 +11,7 @@ use serde_json::Value;
 /// Bumped on a breaking change. The app refuses a server whose major differs.
 pub const API_MAJOR: u32 = 1;
 /// Bumped when the server gains something the app may use.
-pub const API_MINOR: u32 = 0;
+pub const API_MINOR: u32 = 1;
 
 pub const HEADER_SIGNATURE: &str = "x-librelog-signature";
 pub const HEADER_EVENT: &str = "x-librelog-event";
@@ -82,6 +82,43 @@ wire_enum! {
         Attachment,
         Capture,
         JobInput,
+        /// One file of an annotation bundle; its name is the path inside the bundle.
+        Annotation,
+    }
+
+    /// What an account may do on a server that charges for it.
+    pub enum AccountAccess {
+        /// Everything its plan allows.
+        Full,
+        /// Read and download only: the payment failed and the grace period runs.
+        ReadOnly,
+        /// Sign in and subscribe only.
+        None,
+    }
+
+    /// Who opens a published link.
+    pub enum Audience {
+        /// Anyone with the link.
+        Anyone,
+        /// Members of the link's space, signed in.
+        Members,
+    }
+
+    pub enum McpActivityKind {
+        Read,
+        Write,
+    }
+
+    pub enum AnnotationStatus {
+        Open,
+        Resolved,
+    }
+
+    pub enum UsageKind {
+        Storage,
+        GpuMinutes,
+        Devices,
+        Publications,
     }
 
     pub enum FileStatus {
@@ -145,7 +182,6 @@ wire_enum! {
     }
 
     pub enum Plan {
-        Free,
         Personal,
         Team,
     }
@@ -294,6 +330,53 @@ wire! {
         pub approved: bool,
         pub scopes: Vec<TokenScope>,
         pub last_used_at: Option<i64>,
+        /// Off pauses the agent without forgetting its approval.
+        pub enabled: bool,
+        /// What the agent reads. `None` only for agents approved before scopes existed: they read nothing.
+        pub scope: Option<McpScope>,
+    }
+
+    /// What one MCP connection may read. Chosen when it is approved, changed later in the app.
+    pub struct McpScope {
+        /// The spaces it reads; at least one.
+        pub space_ids: Vec<String>,
+        /// Every meeting of those spaces. When false, only meetings in `folders` or with one of `tags`.
+        #[serde(default)]
+        pub all_meetings: bool,
+        /// Folder paths; a folder includes its subfolders.
+        #[serde(default)]
+        pub folders: Vec<String>,
+        /// Tag names.
+        #[serde(default)]
+        pub tags: Vec<String>,
+        /// The annotations of those spaces, with their frames and videos.
+        #[serde(default)]
+        pub annotations: bool,
+        /// Create and edit notes in those folders. Off unless the person turns it on.
+        #[serde(default)]
+        pub write_notes: bool,
+    }
+
+    /// One thing an agent did through MCP, for the access history.
+    pub struct McpActivity {
+        pub id: String,
+        pub client_id: Option<String>,
+        pub client_name: String,
+        pub tool: String,
+        pub kind: McpActivityKind,
+        pub space_id: Option<String>,
+        /// What it touched: a meeting, a note or an annotation id.
+        pub target: Option<String>,
+        pub summary: String,
+        /// A write that can still be undone.
+        pub can_undo: bool,
+        pub undone_at: Option<i64>,
+        pub created_at: i64,
+    }
+
+    pub struct UpdateMcpClient {
+        pub enabled: Option<bool>,
+        pub scope: Option<McpScope>,
     }
 
     /// An authorization the browser is waiting on, shown in the app to approve.
@@ -311,6 +394,9 @@ wire! {
         pub approve: bool,
         /// Narrow the grant to read only even when write was asked.
         pub scopes: Vec<TokenScope>,
+        /// Required to approve: what the agent may read.
+        #[serde(default)]
+        pub scope: Option<McpScope>,
     }
 
     /// The server's own settings, changed by its owner from the app.
@@ -328,6 +414,47 @@ wire! {
         pub executor: ExecutorKind,
         pub max_jobs_per_user: i64,
         pub version_retention: i64,
+        /// A RunPod API key is set (from the app or the environment); the key itself is never sent back.
+        #[serde(default)]
+        pub runpod_configured: bool,
+        #[serde(default)]
+        pub runpod_stt_endpoint: Option<String>,
+        #[serde(default)]
+        pub runpod_llm_endpoint: Option<String>,
+        #[serde(default)]
+        pub runpod_embedding_endpoint: Option<String>,
+        /// speaches (or another OpenAI-compatible transcription server) on a GPU machine of the owner's.
+        #[serde(default)]
+        pub gpu_stt_url: Option<String>,
+        /// Ollama on a GPU machine of the owner's, for summaries, chat and search by meaning.
+        #[serde(default)]
+        pub gpu_llm_url: Option<String>,
+        #[serde(default)]
+        pub backup: Option<BackupSettings>,
+    }
+
+    /// Copies of the database and files in an S3-compatible bucket.
+    pub struct BackupSettings {
+        pub enabled: bool,
+        pub endpoint: Option<String>,
+        pub region: Option<String>,
+        pub bucket: String,
+        pub prefix: Option<String>,
+        pub access_key_id: Option<String>,
+        /// Write only: never sent back.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub secret_access_key: Option<String>,
+        /// Backups kept; older ones are deleted.
+        pub keep: i64,
+        pub last_backup_at: Option<i64>,
+        pub last_error: Option<String>,
+    }
+
+    pub struct Backup {
+        pub id: String,
+        pub created_at: i64,
+        pub size_bytes: i64,
+        pub files: i64,
     }
 
     pub struct UpdateServerSettings {
@@ -348,6 +475,21 @@ wire! {
         pub executor: Option<ExecutorKind>,
         pub max_jobs_per_user: Option<i64>,
         pub version_retention: Option<i64>,
+        /// `Some(None)` removes the key.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub runpod_api_key: Option<Option<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub runpod_stt_endpoint: Option<Option<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub runpod_llm_endpoint: Option<Option<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub runpod_embedding_endpoint: Option<Option<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub gpu_stt_url: Option<Option<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub gpu_llm_url: Option<Option<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub backup: Option<Option<BackupSettings>>,
     }
 
     /// `GET /v1/status`: what the app's server panel shows.
@@ -416,6 +558,12 @@ wire! {
         pub member_count: i64,
         pub created_at: i64,
         pub key_id: Option<String>,
+        /// Devices send meeting recordings (audio and screen) to the server. Off by default.
+        #[serde(default)]
+        pub upload_recordings: bool,
+        /// Devices send meeting attachments (images, videos, documents) to the server.
+        #[serde(default)]
+        pub upload_attachments: bool,
     }
 
     pub struct CreateSpace {
@@ -429,6 +577,8 @@ wire! {
         pub name: Option<String>,
         pub processing_allowed: Option<bool>,
         pub owner_user_id: Option<String>,
+        pub upload_recordings: Option<bool>,
+        pub upload_attachments: Option<bool>,
     }
 
     pub struct Member {
@@ -581,6 +731,9 @@ wire! {
         pub part_size: i64,
         pub created_at: i64,
         pub expires_at: Option<i64>,
+        /// The meeting (session id) or annotation the file belongs to.
+        #[serde(default)]
+        pub parent_id: Option<String>,
     }
 
     pub struct CreateFile {
@@ -591,6 +744,55 @@ wire! {
         pub size_bytes: i64,
         pub sha256: Option<String>,
         pub encrypted: bool,
+        #[serde(default)]
+        pub parent_id: Option<String>,
+    }
+
+    /// An annotation kept on the server: the bundle's manifest plus its files.
+    pub struct AnnotationInfo {
+        pub id: String,
+        pub space_id: String,
+        pub created_at: i64,
+        pub duration_ms: i64,
+        pub app: Option<String>,
+        pub window_title: Option<String>,
+        pub narration: String,
+        pub summary: String,
+        pub files: Vec<FileInfo>,
+        pub uploaded_at: i64,
+        pub status: AnnotationStatus,
+        pub resolved_at: Option<i64>,
+        /// Who resolved it: a person's name or an agent's.
+        pub resolved_by: Option<String>,
+        pub replies: Vec<AnnotationReply>,
+    }
+
+    /// A reply on an annotation, from a person in the app or an agent through MCP.
+    pub struct AnnotationReply {
+        pub id: String,
+        pub author_name: String,
+        /// Written by an agent.
+        pub agent: bool,
+        pub body: String,
+        /// A link the reply points to, such as a pull request.
+        pub link: Option<String>,
+        pub created_at: i64,
+    }
+
+    pub struct UpdateAnnotation {
+        pub status: Option<AnnotationStatus>,
+    }
+
+    pub struct CreateAnnotationReply {
+        pub body: String,
+        pub link: Option<String>,
+    }
+
+    /// `POST /v1/annotations`: the bundle's `annotation.json` and `summary.md`; files follow through `/v1/files`.
+    pub struct CreateAnnotation {
+        pub space_id: String,
+        pub manifest: Value,
+        pub summary: String,
     }
 
     pub struct Job {
@@ -674,6 +876,8 @@ wire! {
         pub created_at: i64,
         pub chapters: Vec<Chapter>,
         pub error: Option<String>,
+        #[serde(default = "default_audience")]
+        pub audience: Audience,
     }
 
     pub struct Chapter {
@@ -694,6 +898,11 @@ wire! {
         /// Run captions, chapters, title and summary with the server's models.
         #[serde(default = "default_true")]
         pub enrich: bool,
+        #[serde(default = "default_audience")]
+        pub audience: Audience,
+        /// Publish a file already on the server (a recording sent to the cloud) instead of a new upload.
+        #[serde(default)]
+        pub source_file_id: Option<String>,
     }
 
     pub struct CreatedPublication {
@@ -714,6 +923,13 @@ wire! {
         /// Swap the file while keeping the link: a finished upload's id.
         pub replace_file_id: Option<String>,
         pub revoked: Option<bool>,
+        pub audience: Option<Audience>,
+    }
+
+    /// A short-lived link that opens a members-only publication for a signed-in member.
+    pub struct ViewLink {
+        pub url: String,
+        pub expires_at: i64,
     }
 
     pub struct Comment {
@@ -859,12 +1075,51 @@ wire! {
     }
 
     pub struct Subscription {
-        pub plan: Plan,
+        /// `None` until the account pays for a plan: there is no free plan.
+        pub plan: Option<Plan>,
+        /// `none`, `pending`, `active`, `past_due`, `canceled`.
         pub status: String,
+        pub access: AccountAccess,
         pub current_period_end: Option<i64>,
         pub cancel_at_period_end: bool,
-        pub limits: PlanLimits,
+        /// Until when a failed payment keeps read and download access.
+        pub grace_until: Option<i64>,
+        /// `None` without a plan.
+        pub limits: Option<PlanLimits>,
         pub usage: PlanUsage,
+        /// Processing minutes bought this month on top of the plan.
+        pub extra_gpu_minutes: i64,
+        /// Limits at 80% or more.
+        pub warnings: Vec<UsageWarning>,
+    }
+
+    pub struct UsageWarning {
+        pub kind: UsageKind,
+        pub used: i64,
+        pub limit: i64,
+    }
+
+    /// A plan with its price, for the app to compare.
+    pub struct CloudPlan {
+        pub plan: Plan,
+        pub limits: PlanLimits,
+        /// Monthly price in cents of the currency; `None` when the operator set none.
+        pub price_cents: Option<i64>,
+        pub currency: String,
+    }
+
+    /// Extra processing minutes bought once, on top of the plan, for the current month.
+    pub struct MinutePack {
+        pub id: String,
+        pub minutes: i64,
+        pub price_cents: i64,
+        pub currency: String,
+    }
+
+    pub struct BuyMinutes {
+        pub pack_id: String,
+        #[serde(default)]
+        pub tax_id: Option<String>,
     }
 
     pub struct PlanLimits {
@@ -886,6 +1141,9 @@ wire! {
 
     pub struct StartCheckout {
         pub plan: Plan,
+        /// CPF or CNPJ, which the payment service asks for the first time.
+        #[serde(default)]
+        pub tax_id: Option<String>,
     }
 
     pub struct CheckoutSession {
@@ -922,6 +1180,19 @@ pub enum Event {
     McpApproval { approval: Option<McpApproval> },
     Models,
     Live { doc_id: String },
+    /// An annotation gained a reply or was resolved or reopened.
+    Annotation {
+        space_id: String,
+        annotation_id: String,
+        /// The agent that did it, for the app's notice; `None` when a person did.
+        agent: Option<String>,
+        status: AnnotationStatus,
+        reply: Option<AnnotationReply>,
+    },
+}
+
+fn default_audience() -> Audience {
+    Audience::Anyone
 }
 
 fn default_true() -> bool {

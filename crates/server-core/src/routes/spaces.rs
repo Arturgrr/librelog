@@ -91,6 +91,8 @@ fn space_from_row(row: &sqlx::any::AnyRow) -> Space {
         member_count: row.get("member_count"),
         created_at: row.get("created_at"),
         key_id: row.get("key_id"),
+        upload_recordings: row.get::<i64, _>("upload_recordings") != 0,
+        upload_attachments: row.get::<i64, _>("upload_attachments") != 0,
     }
 }
 
@@ -170,12 +172,20 @@ async fn update(
             .execute(state.db.pool())
             .await?;
     }
-    if let Some(allowed) = body.processing_allowed {
-        sqlx::query("UPDATE spaces SET processing_allowed = $1 WHERE id = $2")
-            .bind(i64::from(allowed))
+    for (column, value) in [
+        ("processing_allowed", body.processing_allowed),
+        ("upload_recordings", body.upload_recordings),
+        ("upload_attachments", body.upload_attachments),
+    ] {
+        if let Some(value) = value {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE spaces SET {column} = $1 WHERE id = $2"
+            )))
+            .bind(i64::from(value))
             .bind(&space_id)
             .execute(state.db.pool())
             .await?;
+        }
     }
     if let Some(new_owner) = body.owner_user_id {
         if role != SpaceRole::Owner {
