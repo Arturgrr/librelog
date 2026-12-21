@@ -505,6 +505,43 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "openWorldHint": false,
         "readOnlyHint": true
       },
+      "description": "Get the user's profile for AI agents: their priorities, the people they work with, active projects, a glossary of their terms and their preferences, as Markdown written by Librelog from their recent meetings and possibly edited by them. Read it first to understand who you are working for. Empty until the user writes it in Librelog's Automations settings.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_agent_profile",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "The profile of the user's work that the desktop app writes from their meetings.",
+        "properties": {
+          "profile": {
+            "description": "Markdown with the user's priorities, people, projects, glossary and preferences; empty\nuntil it is written.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When it was last written, as an RFC 3339 time; null until then.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "title": "AgentProfile",
+        "type": "object"
+      },
+      "title": "Get agent profile"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
       "description": "Get one screen annotation, the newest when id is omitted: its summary (what was said and marked on each numbered key frame), the transcript, the contact sheet as an image, the key frame paths, and the video and audio paths while retention keeps them. Read the summary beside the image.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1754,6 +1791,121 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "openWorldHint": false,
         "readOnlyHint": true
       },
+      "description": "List who spoke in an Librelog meeting, most words first: the name the transcript shows, whether a person confirmed it, any proposed or suggested name, word count and the first words they said. Use speaker_id or number with propose_speaker_name.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "meeting_id": {
+            "description": "Librelog meeting id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id"
+        ],
+        "type": "object"
+      },
+      "name": "list_meeting_speakers",
+      "outputSchema": {
+        "$defs": {
+          "MeetingSpeaker": {
+            "properties": {
+              "channel": {
+                "description": "mic, call or mixed",
+                "type": "string"
+              },
+              "first_word_ms": {
+                "description": "Milliseconds into the meeting of their first word",
+                "format": "int64",
+                "type": "integer"
+              },
+              "human_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "is_self": {
+                "description": "The recording user",
+                "type": "boolean"
+              },
+              "label": {
+                "description": "The name the transcript shows",
+                "type": "string"
+              },
+              "number": {
+                "description": "Position in the list, most words first; also accepted as speaker",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "sample": {
+                "description": "The first words this speaker said",
+                "type": "string"
+              },
+              "speaker_id": {
+                "description": "Stable id of this speaker in this meeting",
+                "type": "string"
+              },
+              "status": {
+                "description": "confirmed (a person chose the name), proposed (an automatic or agent guess), suggested (the call app's guess, not yet a contact) or unnamed",
+                "type": "string"
+              },
+              "suggested_name": {
+                "description": "The name a proposal or suggestion would give",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "word_count": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "speaker_id",
+              "number",
+              "label",
+              "is_self",
+              "status",
+              "channel",
+              "word_count",
+              "sample",
+              "first_word_ms"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "meeting_id": {
+            "type": "string"
+          },
+          "speakers": {
+            "items": {
+              "$ref": "#/$defs/MeetingSpeaker"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "speakers"
+        ],
+        "title": "MeetingSpeakers",
+        "type": "object"
+      },
+      "title": "List meeting speakers"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
       "description": "List recent Librelog meetings with pagination metadata. Use query to narrow by title or meeting id and folder_path to scope to a folder and its subfolders, then pass next_offset as offset to continue.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2178,6 +2330,140 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "openWorldHint": false,
         "readOnlyHint": false
       },
+      "description": "Propose who a meeting speaker is, by name or by an existing contact's human_id. The transcript shows the proposal as the speaker's name, marked proposed, until a person confirms or discards it in Librelog or with `librelog speakers confirm`; it never replaces a name a person chose. A name with no matching contact creates one.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "human_id": {
+            "description": "An existing contact's id, instead of name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meeting_id": {
+            "description": "Librelog meeting id",
+            "type": "string"
+          },
+          "name": {
+            "description": "The person's name; an existing contact with this exact name is reused, otherwise one is created",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "speaker": {
+            "description": "speaker_id or number from list_meeting_speakers",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "speaker"
+        ],
+        "type": "object"
+      },
+      "name": "propose_speaker_name",
+      "outputSchema": {
+        "$defs": {
+          "MeetingSpeaker": {
+            "properties": {
+              "channel": {
+                "description": "mic, call or mixed",
+                "type": "string"
+              },
+              "first_word_ms": {
+                "description": "Milliseconds into the meeting of their first word",
+                "format": "int64",
+                "type": "integer"
+              },
+              "human_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "is_self": {
+                "description": "The recording user",
+                "type": "boolean"
+              },
+              "label": {
+                "description": "The name the transcript shows",
+                "type": "string"
+              },
+              "number": {
+                "description": "Position in the list, most words first; also accepted as speaker",
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "sample": {
+                "description": "The first words this speaker said",
+                "type": "string"
+              },
+              "speaker_id": {
+                "description": "Stable id of this speaker in this meeting",
+                "type": "string"
+              },
+              "status": {
+                "description": "confirmed (a person chose the name), proposed (an automatic or agent guess), suggested (the call app's guess, not yet a contact) or unnamed",
+                "type": "string"
+              },
+              "suggested_name": {
+                "description": "The name a proposal or suggestion would give",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "word_count": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "speaker_id",
+              "number",
+              "label",
+              "is_self",
+              "status",
+              "channel",
+              "word_count",
+              "sample",
+              "first_word_ms"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "meeting_id": {
+            "type": "string"
+          },
+          "speakers": {
+            "items": {
+              "$ref": "#/$defs/MeetingSpeaker"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "speakers"
+        ],
+        "title": "MeetingSpeakers",
+        "type": "object"
+      },
+      "title": "Propose speaker name"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
       "description": "Propose a complete summary replacement. The proposal stays pending until a human applies it in the Librelog desktop app. Specify target_id when the meeting has multiple summaries.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2260,6 +2546,105 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "Propose summary edit"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Search the user's knowledge base: topic pages (projects, clients, decisions, processes) of facts Librelog's AI kept from their meetings, newest facts first, each with the meeting it came from. Give words to find topics whose title or facts hold all of them, or leave the query out to list the most recently updated topics. Empty until the user turns the knowledge base on in Librelog's Automations settings.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "limit": {
+            "description": "How many topics to return, 1 to 20; 8 by default.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "query": {
+            "description": "Words the topic's title or facts contain; leave out to list topics.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "search_knowledge_base",
+      "outputSchema": {
+        "$defs": {
+          "KnowledgeFact": {
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "meetingTitle": {
+                "type": "string"
+              },
+              "sessionId": {
+                "description": "The meeting it came from, for get_meeting.",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "sessionId",
+              "meetingTitle",
+              "date"
+            ],
+            "type": "object"
+          },
+          "KnowledgeTopic": {
+            "description": "A topic page as the desktop app stores it (`automations/knowledge-base.ts`).",
+            "properties": {
+              "facts": {
+                "description": "Newest first.",
+                "items": {
+                  "$ref": "#/$defs/KnowledgeFact"
+                },
+                "type": "array"
+              },
+              "title": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "facts",
+              "updatedAt"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "topics": {
+            "items": {
+              "$ref": "#/$defs/KnowledgeTopic"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "topics"
+        ],
+        "title": "KnowledgeBase",
+        "type": "object"
+      },
+      "title": "Search knowledge base"
     },
     {
       "annotations": {

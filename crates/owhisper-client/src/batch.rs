@@ -7,7 +7,7 @@ use reqwest_middleware::ClientWithMiddleware;
 
 use crate::adapter::BatchSttAdapter;
 use crate::error::Error;
-use crate::http_client::create_client;
+use crate::http_client::create_client_for;
 use crate::{DeepgramAdapter, ListenClientBuilder, normalize_listen_params};
 
 pub struct BatchClientBuilder<A: BatchSttAdapter = DeepgramAdapter> {
@@ -85,7 +85,7 @@ impl<A: BatchSttAdapter> BatchClient<A> {
         let params = normalize_listen_params(params);
 
         Self {
-            client: create_client(),
+            client: create_client_for(&api_base),
             api_base,
             api_key,
             params,

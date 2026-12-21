@@ -33,6 +33,10 @@ vi.mock("~/shared/notification-policy", () => ({
   shouldShowNotification: vi.fn().mockResolvedValue(true),
 }));
 
+vi.mock("~/session/suggested-folder", () => ({
+  suggestMeetingFolder: vi.fn(async () => undefined),
+}));
+
 vi.mock("~/tasks/run", () => ({
   extractSessionActionItems: vi.fn().mockResolvedValue(undefined),
 }));

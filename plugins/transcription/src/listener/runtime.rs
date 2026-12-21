@@ -293,6 +293,26 @@ impl ListenerRuntime for TauriRuntime {
             tracing::error!(?error, "failed_to_emit_data_event");
         }
     }
+
+    fn live_speaker_embedder(
+        &self,
+    ) -> Option<Box<dyn anlg_transcription_core::listener::SpeakerEmbedder>> {
+        match anlg_embedding::EmbeddingExtractor::new() {
+            Ok(extractor) => Some(Box::new(LiveEmbedder(extractor))),
+            Err(error) => {
+                tracing::warn!(?error, "live_diarization_embedder_unavailable");
+                None
+            }
+        }
+    }
+}
+
+struct LiveEmbedder(anlg_embedding::EmbeddingExtractor);
+
+impl anlg_transcription_core::listener::SpeakerEmbedder for LiveEmbedder {
+    fn embed(&mut self, samples: &[f32]) -> Option<Vec<f32>> {
+        self.0.compute_optional(samples).ok().flatten()
+    }
 }
 
 /// A recording is isolated only if every stream was. Unplugging headphones mid-meeting flips it

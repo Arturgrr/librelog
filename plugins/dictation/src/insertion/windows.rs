@@ -525,6 +525,23 @@ pub async fn press_return(target: String) -> Result<(), String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Control+Return, which sends where Return only adds a line, as [`return_into`] presses Return.
+pub async fn press_control_return(target: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        wait_for_release()?;
+        if !focused(&target) {
+            return Err(FIELD_CHANGED.to_string());
+        }
+        if press_chord(&[VK_CONTROL], VK_RETURN) {
+            Ok(())
+        } else {
+            Err("Windows did not take Control+Return".to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Shift+Return, a line break in a chat, as [`return_into`] presses Return.
 pub async fn press_shift_return(target: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {

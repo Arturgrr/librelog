@@ -4,6 +4,10 @@ const COMMANDS: &[&str] = &[
     "uninstall_cli",
     "run_prompt",
     "cancel_prompt",
+    "mcp_list_tools",
+    "mcp_call_tool",
+    "mcp_disconnect",
+    "mcp_import_servers",
 ];
 
 fn main() {

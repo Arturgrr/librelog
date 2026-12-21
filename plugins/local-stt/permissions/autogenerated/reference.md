@@ -25,6 +25,7 @@ Default permissions for the plugin
 - `allow-hold-model`
 - `allow-release-model-hold`
 - `allow-set-model-unload`
+- `allow-set-network-proxy`
 
 ## Permission Table
 
@@ -473,6 +474,32 @@ Enables the set_model_unload command without any pre-configured scope.
 <td>
 
 Denies the set_model_unload command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:allow-set-network-proxy`
+
+</td>
+<td>
+
+Enables the set_network_proxy command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:deny-set-network-proxy`
+
+</td>
+<td>
+
+Denies the set_network_proxy command without any pre-configured scope.
 
 </td>
 </tr>

@@ -6,6 +6,17 @@
 
 
 export const commands = {
+/**
+ * Adds `content` to the end of the file, creating it and its folders when missing.
+ */
+async appendTextFile(path: string, content: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:fs2|append_text_file", { path, content }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async readTextFile(path: string) : Promise<Result<string, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:fs2|read_text_file", { path }) };

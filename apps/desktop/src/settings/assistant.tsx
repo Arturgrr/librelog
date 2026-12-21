@@ -15,10 +15,12 @@ import {
   type SavedPrompt,
   useSavedPrompts,
 } from "~/chat/saved-prompts";
+import { McpServers } from "~/settings/mcp-servers";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
 import { SearchByMeaning } from "~/settings/search-by-meaning";
 import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
+import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValues } from "~/shared/config";
 import { id } from "~/shared/utils";
 
@@ -28,6 +30,8 @@ export function SettingsAssistant() {
       <SettingsPageTitle title={<Trans>Assistant</Trans>} />
       <AboutYou />
       <SavedPrompts />
+      {/* The App Store sandbox can't start other programs. */}
+      {isAppStoreBuild() ? null : <McpServers />}
       <SearchByMeaning />
     </div>
   );

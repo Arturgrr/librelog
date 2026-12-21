@@ -14,8 +14,7 @@ use sqlx::SqlitePool;
 
 use crate::{Error, ImportRecordingInput, RecordingImport, Result};
 
-pub const WATCHED_FOLDER_EXTENSIONS: [&str; 8] =
-    ["wav", "mp3", "ogg", "mp4", "m4a", "flac", "webm", "aac"];
+pub const WATCHED_FOLDER_EXTENSIONS: &[&str] = crate::RECORDING_EXTENSIONS;
 
 /// How long a file must go unchanged before it is imported.
 const QUIET_PERIOD: Duration = Duration::from_secs(5);

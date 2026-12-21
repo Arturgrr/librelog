@@ -15,6 +15,11 @@ Default permissions for the plugin
 - `allow-set-warm-microphone`
 - `allow-set-microphone-options`
 - `allow-set-dictation-muted`
+- `allow-set-vad-tuning`
+- `allow-set-input-channels`
+- `allow-microphone-channels`
+- `allow-restart-core-audio`
+- `allow-secure-input-holder`
 - `allow-detect-dictation-language`
 - `allow-dictation-microphone`
 - `allow-start-input-level`
@@ -23,6 +28,8 @@ Default permissions for the plugin
 - `allow-set-dictation-insertion`
 - `allow-insert-text`
 - `allow-insert-dictation`
+- `allow-type-dictation-live`
+- `allow-finish-live-typing`
 - `allow-dictation-return-target`
 - `allow-read-dictation-field`
 - `allow-frontmost-app`
@@ -484,6 +491,32 @@ Denies the finish_dictation_output command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-finish-live-typing`
+
+</td>
+<td>
+
+Enables the finish_live_typing command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-finish-live-typing`
+
+</td>
+<td>
+
+Denies the finish_live_typing command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-fit-dictation-text`
 
 </td>
@@ -796,6 +829,32 @@ Denies the may_read_dictation_for_fitting command without any pre-configured sco
 <tr>
 <td>
 
+`dictation:allow-microphone-channels`
+
+</td>
+<td>
+
+Enables the microphone_channels command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-microphone-channels`
+
+</td>
+<td>
+
+Denies the microphone_channels command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-prepare-dictation-refinement`
 
 </td>
@@ -1004,6 +1063,32 @@ Denies the resolve_dictation_refinement command without any pre-configured scope
 <tr>
 <td>
 
+`dictation:allow-restart-core-audio`
+
+</td>
+<td>
+
+Enables the restart_core_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-restart-core-audio`
+
+</td>
+<td>
+
+Denies the restart_core_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-running-apps`
 
 </td>
@@ -1023,6 +1108,32 @@ Enables the running_apps command without any pre-configured scope.
 <td>
 
 Denies the running_apps command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-secure-input-holder`
+
+</td>
+<td>
+
+Enables the secure_input_holder command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-secure-input-holder`
+
+</td>
+<td>
+
+Denies the secure_input_holder command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1082,6 +1193,32 @@ Denies the set_dictation_muted command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-set-input-channels`
+
+</td>
+<td>
+
+Enables the set_input_channels command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-set-input-channels`
+
+</td>
+<td>
+
+Denies the set_input_channels command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-set-microphone-options`
 
 </td>
@@ -1101,6 +1238,32 @@ Enables the set_microphone_options command without any pre-configured scope.
 <td>
 
 Denies the set_microphone_options command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-set-vad-tuning`
+
+</td>
+<td>
+
+Enables the set_vad_tuning command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-set-vad-tuning`
+
+</td>
+<td>
+
+Denies the set_vad_tuning command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1361,6 +1524,32 @@ Enables the suggest_dictation_terms command without any pre-configured scope.
 <td>
 
 Denies the suggest_dictation_terms command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-type-dictation-live`
+
+</td>
+<td>
+
+Enables the type_dictation_live command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-type-dictation-live`
+
+</td>
+<td>
+
+Denies the type_dictation_live command without any pre-configured scope.
 
 </td>
 </tr>

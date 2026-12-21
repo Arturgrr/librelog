@@ -23,6 +23,10 @@ const mocks = vi.hoisted(() => ({
   resolveHumanId: vi.fn(async (option: { id: string }) => option.id),
 }));
 
+vi.mock(
+  "~/session/components/note-input/transcript/renderer/data-hooks",
+  () => ({ useTranscriptTimelineMetadata: () => ({ offsetMs: 0 }) }),
+);
 vi.mock("~/stt/queries", () => ({
   assignSessionTranscriptSpeaker: mocks.assignSessionTranscriptSpeaker,
   assignTranscriptSpeaker: mocks.assignTranscriptSpeaker,

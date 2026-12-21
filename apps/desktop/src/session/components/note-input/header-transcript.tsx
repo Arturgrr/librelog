@@ -24,6 +24,8 @@ import {
   useTranscriptVersions,
 } from "~/session/components/note-input/transcript/versions";
 import { useHasTranscript } from "~/session/components/shared";
+import { useSetSettingValue } from "~/settings/queries";
+import { useConfigValue } from "~/shared/config";
 import {
   type MenuItemDef,
   useNativeContextMenu,
@@ -269,6 +271,8 @@ function HeaderViewTranscriptActive({
 
     void startListening();
   }, [sessionId, startListening]);
+  const hideFillers = useConfigValue("transcript_hide_fillers");
+  const setHideFillers = useSetSettingValue("transcript_hide_fillers");
   const contextMenu = useMemo<MenuItemDef[]>(() => {
     const items: MenuItemDef[] = [
       {
@@ -280,6 +284,14 @@ function HeaderViewTranscriptActive({
         disabled: !canCopyTranscript,
       },
     ];
+
+    items.push({
+      id: `toggle-fillers-${sessionId}`,
+      text: hideFillers
+        ? t`Show hesitations (literal transcript)`
+        : t`Hide hesitations like “um”`,
+      action: () => setHideFillers(!hideFillers),
+    });
 
     if (sessionMode === "inactive" || sessionMode === "running_batch") {
       items.push({
@@ -343,12 +355,14 @@ function HeaderViewTranscriptActive({
     handleCopyTranscript,
     handleDeleteRecording,
     handleResumeListening,
+    hideFillers,
     isDeletingRecording,
     openRetranscribe,
     separableTranscriptId,
     separateSpeakers,
     sessionMode,
     sessionId,
+    setHideFillers,
     t,
   ]);
   const showContextMenu = useNativeContextMenu(contextMenu);

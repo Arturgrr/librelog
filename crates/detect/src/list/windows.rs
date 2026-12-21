@@ -142,9 +142,14 @@ fn collect_uninstall_entries(
             continue;
         }
 
+        let id = entry
+            .get_value::<String, _>("DisplayIcon")
+            .ok()
+            .and_then(|icon| super::windows_app_id_from_display_icon(&icon))
+            .unwrap_or_else(|| format!("windows:{hive_name}:{key_name}"));
         let dedupe_key = name.to_lowercase();
         apps.entry(dedupe_key).or_insert_with(|| InstalledApp {
-            id: format!("windows:{hive_name}:{key_name}"),
+            id,
             name: name.to_string(),
         });
     }

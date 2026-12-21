@@ -120,6 +120,9 @@ pub struct CaptureParams {
     /// Pauses playing media while the meeting records and resumes it when it stops.
     #[serde(default)]
     pub pause_media: Option<bool>,
+    /// Labels the call's voices live when the engine does not. Experimental.
+    #[serde(default)]
+    pub live_diarization: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -325,6 +328,7 @@ impl From<CaptureParams> for listener::actors::SessionParams {
             // The desktop config sync pushes the transcript's persisted hints
             // once the capture is active; a new transcript has none yet.
             speaker_assignments: Vec::new(),
+            live_diarization: value.live_diarization,
         }
     }
 }
@@ -534,6 +538,7 @@ mod tests {
             participant_human_ids: vec![],
             self_human_id: None,
             pause_media: None,
+            live_diarization: false,
         }
     }
 

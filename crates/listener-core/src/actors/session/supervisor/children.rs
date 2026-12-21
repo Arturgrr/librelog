@@ -154,6 +154,7 @@ pub(super) async fn spawn_listener(
             speaker_assignments: ctx.params.speaker_assignments.clone(),
             live_transcript: ctx.live_transcript.clone(),
             mic_isolated,
+            live_diarization: ctx.params.live_diarization,
         },
         supervisor_cell,
     )

@@ -13,6 +13,7 @@ import {
   CircleNotch,
   Copy,
   MagnifyingGlass,
+  PushPin,
   Trash,
   Warning,
   X,
@@ -28,6 +29,7 @@ import {
 } from "@anlg/ui/components/ui/select";
 import { cn } from "@anlg/utils";
 
+import { CleanUpAgain, CompareVersions } from "./compare";
 import {
   useDictationHistory,
   useRetranscribe,
@@ -47,6 +49,7 @@ import {
   isFailedDictation,
   normalizeRetention,
   restoreDictationVersion,
+  setDictationPinned,
 } from "./store";
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
@@ -106,6 +109,7 @@ export function SettingsDictationHistory() {
           </Trans>
         </p>
         <RetentionRow value={retention} onChange={setRetention} />
+        <MaxCountRow disabled={retention === "off"} />
         <SettingSwitchRow
           id="keep-audio"
           title={<Trans>Keep dictation audio</Trans>}
@@ -217,6 +221,55 @@ function RetentionRow({
       )}
     </SettingRow>
   );
+}
+
+const MAX_COUNT_OPTIONS = [0, 100, 500, 1000, 5000] as const;
+
+function MaxCountRow({ disabled }: { disabled: boolean }) {
+  const { t } = useLingui();
+  const value = useConfigValue("dictation_history_max_count");
+  const setValue = useSetSettingValue("dictation_history_max_count");
+  const current = MAX_COUNT_OPTIONS.includes(
+    value as (typeof MAX_COUNT_OPTIONS)[number],
+  )
+    ? value
+    : 0;
+
+  return (
+    <SettingRow
+      id="dictation-history-max-count"
+      title={<Trans>Keep at most</Trans>}
+      description={
+        <Trans>
+          When the history grows past this many dictations, the oldest are
+          deleted. Pinned dictations are always kept.
+        </Trans>
+      }
+    >
+      {(labelProps) => (
+        <Select
+          value={String(current)}
+          disabled={disabled}
+          onValueChange={(next) => setValue(Number(next))}
+        >
+          <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {MAX_COUNT_OPTIONS.map((option) => (
+              <SelectItem key={option} value={String(option)}>
+                {option === 0 ? t`No limit` : t`${option} dictations`}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </SettingRow>
+  );
+}
+
+function formatMs(ms: number) {
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
 function History({ retention }: { retention: DictationHistoryRetention }) {
@@ -502,6 +555,9 @@ function HistoryItem({
   const { t } = useLingui();
   const detailsId = useId();
   const copy = useMutation({ mutationFn: (text: string) => writeText(text) });
+  const pin = useMutation({
+    mutationFn: (pinned: boolean) => setDictationPinned(entry.id, pinned),
+  });
   const text = entry.finalText || entry.rawText;
   const failed = isFailedDictation(entry);
 
@@ -542,6 +598,22 @@ function HistoryItem({
             <span>{entry.targetAppName ?? t`Unknown app`}</span>
             {entry.model && <span>{displayModelLabel(entry.model)}</span>}
             {entry.raw && <Trans>Without processing</Trans>}
+            {entry.pinned && (
+              <span className="inline-flex items-center gap-1">
+                <PushPin className="size-3" aria-hidden="true" />
+                <Trans>Pinned</Trans>
+              </span>
+            )}
+            {entry.transcribeMs !== null && (
+              <span title={t`Time to transcribe`}>
+                <Trans>Transcribed in {formatMs(entry.transcribeMs)}</Trans>
+              </span>
+            )}
+            {entry.refineMs !== null && (
+              <span title={t`Time to process the text`}>
+                <Trans>Processed in {formatMs(entry.refineMs)}</Trans>
+              </span>
+            )}
             {!entry.inserted && (
               <span className="text-destructive inline-flex items-center gap-1">
                 <Warning className="size-3" aria-hidden="true" />
@@ -600,6 +672,19 @@ function HistoryItem({
         <Button
           variant="ghost"
           size="icon"
+          aria-label={entry.pinned ? t`Unpin dictation` : t`Pin dictation`}
+          aria-pressed={entry.pinned}
+          disabled={pin.isPending}
+          onClick={() => pin.mutate(!entry.pinned)}
+        >
+          <PushPin
+            className={cn(["size-3.5", entry.pinned && "fill-current"])}
+            aria-hidden="true"
+          />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
           aria-label={t`Delete dictation`}
           onClick={onDelete}
         >
@@ -638,6 +723,8 @@ function HistoryItem({
               </div>
             </dl>
           )}
+          {!failed && <CompareVersions entry={entry} />}
+          {!failed && <CleanUpAgain entry={entry} />}
           {entry.audioPath && <KeptAudio fileName={entry.audioPath} />}
           {entry.audioPath && <CopyAudio fileName={entry.audioPath} />}
           {entry.audioPath && <TranscribeAgain entry={entry} />}

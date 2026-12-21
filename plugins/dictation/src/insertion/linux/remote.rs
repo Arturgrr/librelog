@@ -448,6 +448,7 @@ fn chord_keys(chord: Chord, by_keycode: bool) -> Vec<(Key, KeyState)> {
     let (modifiers, key) = match chord {
         Chord::Return => (vec![], enter),
         Chord::ShiftReturn => (vec![shift], enter),
+        Chord::ControlReturn => (vec![control], enter),
         Chord::Paste => (vec![control], v),
         Chord::TerminalPaste => (vec![control, shift], v),
         Chord::ShiftInsert => (vec![shift], insert),

@@ -66,6 +66,9 @@ pub struct TranscriptionApiJob {
     /// The language the caller asked for; `None` uses the app's languages.
     pub language: Option<String>,
     pub processing: TranscriptionApiProcessing,
+    /// Text to process instead of a file to transcribe; `file_path` is empty.
+    #[serde(default)]
+    pub text: Option<String>,
 }
 
 /// The caller went away or the job ran out of time: the app stops it.
@@ -135,6 +138,9 @@ pub struct DictationControlRequest {
     pub action: DictationControlAction,
     /// The dictation it starts answers with its text instead of typing it.
     pub print: bool,
+    /// The microphone a start records from for that dictation only, by name.
+    #[serde(default)]
+    pub microphone: Option<String>,
 }
 
 /// The caller of a printing dictation went away: the app stops waiting to
@@ -189,4 +195,63 @@ pub enum DictationControlOutcome {
 #[serde(rename_all = "camelCase")]
 pub struct TranscriptionApiSettingsChanged {
     pub keys: Vec<String>,
+}
+
+/// What the meeting recorder is doing, as `GET /v1/meeting/status` reports
+/// it. The desktop app sends it with `set_meeting_status` as it changes.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MeetingStatus {
+    pub phase: MeetingPhase,
+    /// The session being recorded, or the last one while it is finalized.
+    pub session_id: Option<String>,
+    /// When the recording started, as RFC 3339.
+    pub started_at: Option<String>,
+    /// Seconds recorded so far, leaving out paused time.
+    pub seconds: u32,
+    pub paused: bool,
+    pub muted: bool,
+    /// Input levels from 0 to 1, refreshed a few times a second.
+    pub levels: MeetingLevels,
+    /// The full transcription that runs over the recording once it stops,
+    /// for the last meeting recorded.
+    pub final_transcription: Option<MeetingTranscriptionProgress>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum MeetingPhase {
+    #[default]
+    Inactive,
+    Starting,
+    Recording,
+    Finalizing,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct MeetingLevels {
+    pub mic: f64,
+    pub speaker: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MeetingTranscriptionProgress {
+    pub session_id: String,
+    pub state: MeetingTranscriptionState,
+    /// From 0 to 1.
+    pub progress: f64,
+    /// What it is doing, such as `transcribing` or `refining_speakers`.
+    pub step: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum MeetingTranscriptionState {
+    /// Waiting for the recording to finish being saved.
+    Pending,
+    Running,
+    Done,
+    Failed,
 }

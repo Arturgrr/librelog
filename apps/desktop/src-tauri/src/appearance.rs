@@ -5,6 +5,8 @@ pub struct AppAppearanceSettings {
     pub show_app_in_dock: bool,
     pub show_tray_icon: bool,
     pub hide_windows_from_screen_share: bool,
+    /// Open in the menu bar or tray only, without the main window.
+    pub start_in_tray: bool,
 }
 
 impl Default for AppAppearanceSettings {
@@ -13,6 +15,7 @@ impl Default for AppAppearanceSettings {
             show_app_in_dock: true,
             show_tray_icon: true,
             hide_windows_from_screen_share: false,
+            start_in_tray: false,
         }
     }
 }
@@ -45,6 +48,10 @@ where
             .unwrap_or(true),
         hide_windows_from_screen_share: general
             .and_then(|section| section.get("hide_windows_from_screen_share"))
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false),
+        start_in_tray: general
+            .and_then(|section| section.get("start_in_tray"))
             .and_then(|value| value.as_bool())
             .unwrap_or(false),
     }

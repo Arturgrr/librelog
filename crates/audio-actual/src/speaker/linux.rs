@@ -21,7 +21,7 @@ use ringbuf::{HeapCons, HeapProd, HeapRb, traits::Split};
 use crate::async_ring::RingbufAsyncReader;
 use crate::rt_ring::push_f32le_bytes_first_channel_to_ringbuf;
 
-use super::{BUFFER_SIZE, CHUNK_SIZE};
+use super::{BUFFER_SIZE, CHUNK_SIZE, SpeakerSource, SpeakerSourceKind, SpeakerSourceOption};
 
 const DEFAULT_SAMPLE_RATE: u32 = 48_000;
 
@@ -97,6 +97,30 @@ impl SpeakerInput {
 
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
+    }
+
+    pub fn list_sources() -> Vec<SpeakerSourceOption> {
+        with_pulse_context("librelog-speaker-sources", |mainloop, context| {
+            let devices = query_sink_targets(mainloop, context)
+                .into_iter()
+                .map(|sink| SpeakerSourceOption {
+                    kind: SpeakerSourceKind::Device,
+                    name: sink.description.unwrap_or_else(|| sink.name.clone()),
+                    id: sink.name,
+                });
+            let mut apps: Vec<SpeakerSourceOption> = Vec::new();
+            for app in query_playing_apps(mainloop, context) {
+                if !apps.iter().any(|known| known.id == app.name) {
+                    apps.push(SpeakerSourceOption {
+                        kind: SpeakerSourceKind::App,
+                        id: app.name.clone(),
+                        name: app.name,
+                    });
+                }
+            }
+            devices.chain(apps).collect()
+        })
+        .unwrap_or_default()
     }
 
     pub fn stream(self) -> Result<SpeakerStream> {
@@ -319,11 +343,22 @@ fn pipewire_capture_setup(
         *pw::keys::MEDIA_TYPE => "Audio",
         *pw::keys::MEDIA_CATEGORY => "Capture",
         *pw::keys::MEDIA_ROLE => "Music",
-        *pw::keys::STREAM_CAPTURE_SINK => "true",
     };
-    if let Some(target) = resolve_sink_name() {
-        tracing::info!(anarlog.audio.device = %target, "pipewire_targeting_sink");
-        stream_props.insert("target.object", target);
+    match resolve_pipewire_target(&super::speaker_source()) {
+        PipeWireTarget::Sink(target) => {
+            tracing::info!(anarlog.audio.device = %target, "pipewire_targeting_sink");
+            stream_props.insert(*pw::keys::STREAM_CAPTURE_SINK, "true");
+            stream_props.insert("target.object", target);
+        }
+        // Linking to an app's playback stream records that app alone; it is not a sink, so the
+        // capture-sink flag stays off.
+        PipeWireTarget::AppStream(serial) => {
+            tracing::info!(anarlog.audio.app_stream = %serial, "pipewire_targeting_app");
+            stream_props.insert("target.object", serial);
+        }
+        PipeWireTarget::DefaultSink => {
+            stream_props.insert(*pw::keys::STREAM_CAPTURE_SINK, "true");
+        }
     }
 
     let stream = pw::stream::StreamBox::new(&core, "librelog-speaker-capture", stream_props)
@@ -660,7 +695,50 @@ fn wait_for_stream_ready(mainloop: &mut Mainloop, stream: &PaStream) -> Result<(
 struct SinkTarget {
     index: u32,
     name: String,
+    description: Option<String>,
     monitor: String,
+}
+
+#[derive(Clone, Debug)]
+struct PlayingApp {
+    name: String,
+    // The PipeWire node serial of the app's playback stream; PulseAudio servers have none.
+    serial: Option<String>,
+}
+
+enum PipeWireTarget {
+    Sink(String),
+    AppStream(String),
+    DefaultSink,
+}
+
+fn resolve_pipewire_target(source: &SpeakerSource) -> PipeWireTarget {
+    match source {
+        SpeakerSource::Device(name) => PipeWireTarget::Sink(name.clone()),
+        SpeakerSource::App(name) => {
+            let serial = with_pulse_context("librelog-speaker-app", |mainloop, context| {
+                pick_app_stream(&query_playing_apps(mainloop, context), name)
+            })
+            .flatten();
+            match serial {
+                Some(serial) => PipeWireTarget::AppStream(serial),
+                // The app is not playing yet; recording everything beats recording nothing.
+                None => {
+                    tracing::warn!(anarlog.audio.app = %name, "speaker_source_app_not_playing");
+                    resolve_sink_name().map_or(PipeWireTarget::DefaultSink, PipeWireTarget::Sink)
+                }
+            }
+        }
+        SpeakerSource::System => {
+            resolve_sink_name().map_or(PipeWireTarget::DefaultSink, PipeWireTarget::Sink)
+        }
+    }
+}
+
+fn pick_app_stream(apps: &[PlayingApp], name: &str) -> Option<String> {
+    apps.iter()
+        .filter(|app| app.name.eq_ignore_ascii_case(name))
+        .find_map(|app| app.serial.clone())
 }
 
 // PipeWire systems serve this API through pipewire-pulse, so one introspection path covers both
@@ -728,6 +806,10 @@ fn query_sink_targets(mainloop: &mut Mainloop, context: &PaContext) -> Vec<SinkT
             let _ = tx.send(Some(SinkTarget {
                 index: sink_info.index,
                 name: name.to_string(),
+                description: sink_info
+                    .description
+                    .as_ref()
+                    .map(|value| value.to_string()),
                 monitor,
             }));
         }
@@ -757,6 +839,39 @@ fn query_sinks_in_use(mainloop: &mut Mainloop, context: &PaContext) -> Vec<u32> 
                 .is_none_or(|pid| pid != self_pid);
             if !input.corked && foreign {
                 let _ = tx.send(Some(input.sink));
+            }
+        }
+        pulse::callbacks::ListResult::End | pulse::callbacks::ListResult::Error => {
+            let _ = tx.send(None);
+        }
+    });
+    mainloop.unlock();
+
+    collect_list(&rx)
+}
+
+// Other processes playing audio right now, by application name.
+fn query_playing_apps(mainloop: &mut Mainloop, context: &PaContext) -> Vec<PlayingApp> {
+    use pulse::proplist::properties::{APPLICATION_NAME, APPLICATION_PROCESS_ID};
+    use std::sync::mpsc;
+
+    let (tx, rx) = mpsc::channel();
+    let self_pid = std::process::id().to_string();
+
+    mainloop.lock();
+    let introspector = context.introspect();
+    introspector.get_sink_input_info_list(move |list_result| match list_result {
+        pulse::callbacks::ListResult::Item(input) => {
+            let foreign = input
+                .proplist
+                .get_str(APPLICATION_PROCESS_ID)
+                .is_none_or(|pid| pid != self_pid);
+            let name = input.proplist.get_str(APPLICATION_NAME);
+            if let (true, Some(name)) = (foreign, name) {
+                let _ = tx.send(Some(PlayingApp {
+                    name,
+                    serial: input.proplist.get_str("object.serial"),
+                }));
             }
         }
         pulse::callbacks::ListResult::End | pulse::callbacks::ListResult::Error => {
@@ -816,7 +931,16 @@ fn resolve_sink_name() -> Option<String> {
     .flatten()
 }
 
+// PulseAudio records one app only through a per-stream monitor this capture does not use, so a
+// chosen app records its whole sink.
 fn resolve_monitor_device(mainloop: &mut Mainloop, context: &PaContext) -> Option<String> {
+    if let SpeakerSource::Device(name) = super::speaker_source()
+        && let Some(sink) = query_sink_targets(mainloop, context)
+            .into_iter()
+            .find(|sink| sink.name == name)
+    {
+        return Some(sink.monitor);
+    }
     sink_in_use(mainloop, context)
         .map(|sink| sink.monitor)
         .or_else(|| get_default_sink_name(mainloop, context).map(|name| format!("{name}.monitor")))
@@ -882,7 +1006,9 @@ impl PinnedDrop for SpeakerStream {
 
 #[cfg(test)]
 mod tests {
-    use super::{SinkTarget, pick_sink_in_use, update_pipewire_initialization};
+    use super::{
+        PlayingApp, SinkTarget, pick_app_stream, pick_sink_in_use, update_pipewire_initialization,
+    };
     use pipewire::stream::StreamState;
     use std::sync::mpsc::{self, TryRecvError};
 
@@ -921,8 +1047,29 @@ mod tests {
         SinkTarget {
             index,
             name: name.to_string(),
+            description: None,
             monitor: format!("{name}.monitor"),
         }
+    }
+
+    #[test]
+    fn a_chosen_app_is_found_by_name_regardless_of_case() {
+        let apps = vec![
+            PlayingApp {
+                name: "Firefox".into(),
+                serial: None,
+            },
+            PlayingApp {
+                name: "Firefox".into(),
+                serial: Some("81".into()),
+            },
+            PlayingApp {
+                name: "Spotify".into(),
+                serial: Some("90".into()),
+            },
+        ];
+        assert_eq!(pick_app_stream(&apps, "firefox").as_deref(), Some("81"));
+        assert_eq!(pick_app_stream(&apps, "Zoom"), None);
     }
 
     #[test]

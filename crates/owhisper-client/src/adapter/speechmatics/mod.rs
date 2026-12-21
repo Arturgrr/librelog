@@ -69,16 +69,16 @@ async fn do_transcribe_file(
         "language": language,
         "model": model,
     });
-    if params.num_speakers.is_some()
-        || params.min_speakers.is_some()
-        || params.max_speakers.is_some()
-    {
-        transcription_config["diarization"] = serde_json::json!("speaker");
-    }
-    if !params.keywords.is_empty() {
+    // Ask for speakers even when their number is unknown: without it, everyone
+    // on the other side of a call comes back as one voice.
+    transcription_config["diarization"] = serde_json::json!("speaker");
+    let vocab = crate::adapter::keyword_limits::take_keywords(
+        &params.keywords,
+        crate::adapter::keyword_limits::SPEECHMATICS,
+    );
+    if !vocab.is_empty() {
         transcription_config["additional_vocab"] = serde_json::json!(
-            params
-                .keywords
+            vocab
                 .iter()
                 .map(|content| serde_json::json!({ "content": content }))
                 .collect::<Vec<_>>()

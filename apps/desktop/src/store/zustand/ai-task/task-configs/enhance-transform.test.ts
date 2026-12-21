@@ -172,7 +172,7 @@ describe("enhanceTransform.transformArgs", () => {
       sections: [{ title: "Updates", description: null }],
     });
     expect(result.participants).toEqual([
-      { name: "Alice", jobTitle: "Engineer" },
+      { name: "Alice", jobTitle: "Engineer", organization: null },
     ]);
   });
 

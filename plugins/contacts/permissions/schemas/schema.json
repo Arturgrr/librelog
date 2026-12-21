@@ -343,6 +343,18 @@
           "markdownDescription": "Denies the reorder_pinned_contacts command without any pre-configured scope."
         },
         {
+          "description": "Enables the search_system_contacts command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-search-system-contacts",
+          "markdownDescription": "Enables the search_system_contacts command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the search_system_contacts command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-search-system-contacts",
+          "markdownDescription": "Denies the search_system_contacts command without any pre-configured scope."
+        },
+        {
           "description": "Enables the soft_delete_contact command without any pre-configured scope.",
           "type": "string",
           "const": "allow-soft-delete-contact",
@@ -415,10 +427,10 @@
           "markdownDescription": "Denies the update_organization command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-human`\n- `allow-create-organization`\n- `allow-update-human`\n- `allow-update-organization`\n- `allow-soft-delete-contact`\n- `allow-update-contact-avatar`\n- `allow-update-human-contact-summary`\n- `allow-toggle-contact-pin`\n- `allow-reorder-pinned-contacts`\n- `allow-merge-humans`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-human`\n- `allow-create-organization`\n- `allow-update-human`\n- `allow-update-organization`\n- `allow-soft-delete-contact`\n- `allow-update-contact-avatar`\n- `allow-update-human-contact-summary`\n- `allow-toggle-contact-pin`\n- `allow-reorder-pinned-contacts`\n- `allow-merge-humans`\n- `allow-search-system-contacts`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-human`\n- `allow-create-organization`\n- `allow-update-human`\n- `allow-update-organization`\n- `allow-soft-delete-contact`\n- `allow-update-contact-avatar`\n- `allow-update-human-contact-summary`\n- `allow-toggle-contact-pin`\n- `allow-reorder-pinned-contacts`\n- `allow-merge-humans`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-human`\n- `allow-create-organization`\n- `allow-update-human`\n- `allow-update-organization`\n- `allow-soft-delete-contact`\n- `allow-update-contact-avatar`\n- `allow-update-human-contact-summary`\n- `allow-toggle-contact-pin`\n- `allow-reorder-pinned-contacts`\n- `allow-merge-humans`\n- `allow-search-system-contacts`"
         }
       ]
     }

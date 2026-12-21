@@ -96,12 +96,19 @@ function UnlockedTabContentNote({
   const audioUrlQuery = useQuery({
     enabled: sessionMode !== "active" && sessionMode !== "finalizing",
     queryKey: ["audio", tab.id, "url"],
-    queryFn: () => fsSyncCommands.audioPath(tab.id),
-    select: (result) => {
+    queryFn: async () => ({
+      result: await fsSyncCommands.audioPath(tab.id),
+      loadedAt: Date.now(),
+    }),
+    // Refetched only when something invalidates it, after the file changed:
+    // a trimmed recording keeps its path, so the load time makes the player
+    // fetch it again rather than play the cached original.
+    staleTime: Infinity,
+    select: ({ result, loadedAt }) => {
       if (result.status === "error") {
         return null;
       }
-      return convertFileSrc(result.data);
+      return `${convertFileSrc(result.data)}?v=${loadedAt}`;
     },
   });
   const audioUrl = audioUrlQuery.data;

@@ -40,6 +40,9 @@ import {
   formatDownloadProgress,
   formatModelSize,
 } from "~/settings/ai/stt/shared";
+import { useSetSettingValue } from "~/settings/queries";
+import { SettingSwitchRow } from "~/settings/setting-row";
+import { useConfigValue } from "~/shared/config";
 import { DestructiveConfirmationDialog } from "~/shared/ui/destructive-confirmation-dialog";
 import { usePendingLlmSelection } from "~/store/zustand/pending-llm-selection";
 
@@ -93,12 +96,24 @@ export function BuiltinModels({
   });
 
   const mac = platform() === "macos";
+  const windows = platform() === "windows";
 
   if (runtime.data && !runtime.data.available) {
     return (
       <DetailSection title={<Trans>Models</Trans>}>
         <p className="text-muted-foreground text-xs">
-          {runtime.data.reason === "missing_binary" && !mac ? (
+          {runtime.data.reason === "missing_vulkan" ? (
+            <Trans>
+              Built-in models need Vulkan, which your graphics driver installs.
+              Install or update the driver from your GPU’s maker, then restart
+              Librelog.
+            </Trans>
+          ) : runtime.data.reason === "missing_binary" && windows ? (
+            <Trans>
+              This build of Librelog for Windows doesn’t include the model
+              server, so it can’t run built-in models.
+            </Trans>
+          ) : runtime.data.reason === "missing_binary" && !mac ? (
             <Trans>
               This build of Librelog doesn’t include the model server. The
               release for Linux on x86-64 does.
@@ -127,6 +142,7 @@ export function BuiltinModels({
   return (
     <>
       <BuiltinServerStatus entries={entries} />
+      <SpeculativeDecoding />
       <DetailSection
         title={<Trans>Models</Trans>}
         actions={<ShowModelsFolder />}
@@ -322,6 +338,31 @@ function BuiltinServerStatus({ entries }: { entries: LlmModelEntry[] }) {
           </Button>
         ) : null}
       </div>
+    </DetailSection>
+  );
+}
+
+// Experimental, so off by default: its speed-up varies by model and
+// computer. The server restarts with the new value on its next request.
+function SpeculativeDecoding() {
+  const enabled = useConfigValue("local_llm_speculative");
+  const setEnabled = useSetSettingValue("local_llm_speculative");
+
+  return (
+    <DetailSection title={<Trans>Experimental</Trans>}>
+      <SettingSwitchRow
+        title={<Trans>Faster answers with speculative decoding</Trans>}
+        description={
+          <Trans>
+            Guesses the next words from the meeting or dictation the model is
+            reading and checks them in one step. Cleanup and summaries that
+            repeat their source get faster; the text is the same. The model
+            reloads with the next summary or chat.
+          </Trans>
+        }
+        checked={enabled}
+        onChange={setEnabled}
+      />
     </DetailSection>
   );
 }

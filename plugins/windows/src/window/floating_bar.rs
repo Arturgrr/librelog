@@ -85,6 +85,15 @@ pub struct FloatingBarState {
     pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub labels: Option<FloatingBarLabels>,
+    /// The recording is paused: capture stopped, the meeting still open.
+    #[serde(default)]
+    pub paused: bool,
+    /// The microphone is left out of the recording, by Librelog or the call app.
+    #[serde(default)]
+    pub mic_muted: bool,
+    /// Muted in Librelog, which stays muted until unmuted there.
+    #[serde(default)]
+    pub mic_muted_by_you: bool,
 }
 
 pub const WINDOW_LABEL: &str = "floating-bar";
@@ -113,13 +122,14 @@ pub(crate) mod layout {
         state.live_caption_toggle_visible && !state.live_caption_minimized
     }
 
+    /// Stop, the pause and mute toggles, expand when shown, and hide.
     pub fn compact_controls_width(shows_expand: bool) -> f64 {
         let stop_and_expand = if shows_expand {
             COMPACT_STOP_WIDTH + COMPACT_GAP + COMPACT_ICON_SIZE
         } else {
             COMPACT_SOLO_STOP_WIDTH
         };
-        stop_and_expand + COMPACT_GAP + COMPACT_ICON_SIZE
+        stop_and_expand + 3.0 * (COMPACT_GAP + COMPACT_ICON_SIZE)
     }
 
     pub fn compact_width(shows_expand: bool) -> f64 {

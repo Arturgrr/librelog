@@ -11,6 +11,7 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { answerDictationControl } from "./dictation-control";
 import { apiModel, runTranscriptionApiJob } from "./job";
+import { createMeetingStatusTracker } from "./meeting-status";
 
 import { useDictationCleanupModel } from "~/ai/hooks/useLLMConnection";
 import { rankStoredDictationKeywords } from "~/dictation/learning";
@@ -26,6 +27,7 @@ import {
   useSettingsReady,
 } from "~/settings/queries";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
+import { listenerStore } from "~/store/zustand/listener/instance";
 import { useRunBatch } from "~/stt/useRunBatch";
 import { useSTTConnection } from "~/stt/useSTTConnection";
 
@@ -96,6 +98,7 @@ function TranscriptionApiServer() {
     <>
       <TranscriptionApiJobs />
       <DictationControl />
+      <MeetingStatusReport />
     </>
   );
 }
@@ -141,6 +144,42 @@ function DictationControl() {
       void requests.then((unlisten) => unlisten());
       void abandoned.then((unlisten) => unlisten());
       void settings.then((unlisten) => unlisten());
+    };
+  });
+
+  return null;
+}
+
+// Levels change many times a second while recording; callers following the
+// meeting need a few updates a second, not every audio frame.
+const MEETING_STATUS_INTERVAL_MS = 250;
+
+/** Keeps the meeting status `GET /v1/meeting/status` answers up to date. */
+function MeetingStatusReport() {
+  useMountEffect(() => {
+    const track = createMeetingStatusTracker();
+    let sent = "";
+    let sentAt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const send = async () => {
+      timer = undefined;
+      const status = track(listenerStore.getState());
+      const key = JSON.stringify(status);
+      if (key === sent) return;
+      sent = key;
+      sentAt = Date.now();
+      await localApi.setMeetingStatus(status);
+    };
+    const report = () => void send().catch(console.error);
+    const unsubscribe = listenerStore.subscribe(() => {
+      if (timer) return;
+      const wait = MEETING_STATUS_INTERVAL_MS - (Date.now() - sentAt);
+      timer = setTimeout(report, Math.max(0, wait));
+    });
+    report();
+    return () => {
+      unsubscribe();
+      clearTimeout(timer);
     };
   });
 

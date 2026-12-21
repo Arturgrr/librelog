@@ -78,6 +78,7 @@ vi.mock("~/stt/useSTTConnection", () => ({
 vi.mock("~/ai/hooks/useLLMConnection", () => ({
   useLanguageModel: () => mocks.model,
   useDictationCleanupModel: () => mocks.cleanupModel ?? mocks.model,
+  useDictationCleanupPrewarm: () => () => {},
   useDictationCleanupRunsLocally: () => false,
 }));
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => mocks.platform }));
@@ -114,6 +115,8 @@ vi.mock("./history/store", () => ({
 }));
 vi.mock("./memo", () => ({ saveVoiceMemo: mocks.saveVoiceMemo }));
 vi.mock("./mute", () => ({ DictationMute: () => null }));
+vi.mock("./sound-settings", () => ({ SoundSettings: () => null }));
+vi.mock("./input-channels", () => ({ InputChannels: () => null }));
 vi.mock("./send", () => ({ sendAfterInsert: async () => null }));
 vi.mock("./clipboard", () => ({
   keepOnClipboard: mocks.keepOnClipboard,

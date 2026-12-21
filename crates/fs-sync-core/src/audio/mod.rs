@@ -13,12 +13,14 @@ use sha2::{Digest, Sha256};
 mod activity;
 mod peaks;
 mod single_track;
+mod trim;
 pub use activity::has_speech;
 pub use peaks::{AudioPeaks, PEAKS_PER_CHANNEL, cached_peaks, compute_peaks};
 pub use single_track::export_single_track;
+pub use trim::{keep_trim, trim, undo_trim, untrimmed_path};
 
 const AUDIO_FORMATS: [&str; 3] = ["audio.mp3", "audio.wav", "audio.ogg"];
-const AUDIO_ARTIFACTS: [&str; 7] = [
+const AUDIO_ARTIFACTS: [&str; 10] = [
     "audio.mp3",
     "audio.wav",
     "audio.ogg",
@@ -26,6 +28,9 @@ const AUDIO_ARTIFACTS: [&str; 7] = [
     "audio.wav.tmp",
     "audio_mic.wav",
     "audio_spk.wav",
+    trim::UNTRIMMED_ARTIFACTS[0],
+    trim::UNTRIMMED_ARTIFACTS[1],
+    trim::UNTRIMMED_ARTIFACTS[2],
 ];
 
 #[derive(Clone, serde::Serialize, specta::Type)]

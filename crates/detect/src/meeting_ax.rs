@@ -73,6 +73,8 @@ use node::{
 };
 #[cfg(any(test, target_os = "linux", target_os = "windows"))]
 use platform::is_browser_active_call_control;
+#[cfg(any(test, target_os = "windows"))]
+use platform::process_app_identity;
 #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(unused_imports))]
 #[cfg(any(test, target_os = "macos", target_os = "linux", target_os = "windows"))]
 use platform::{

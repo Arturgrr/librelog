@@ -6,8 +6,10 @@ mod downloads_registry;
 mod error;
 mod manager;
 mod model;
+mod network_error;
 mod runtime;
 mod task_join;
+mod trash_file;
 
 pub use archive::extract_zip;
 pub use download_paths::remove_stale_parts;
@@ -16,3 +18,4 @@ pub use error::Error;
 pub use manager::ModelDownloadManager;
 pub use model::DownloadableModel;
 pub use runtime::{DownloadStatus, ModelDownloaderRuntime};
+pub use trash_file::remove_to_trash;

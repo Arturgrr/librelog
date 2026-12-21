@@ -502,6 +502,13 @@ function makeSnapshot({
           },
         ]
       : [],
-    participants: [{ humanId: "human-1", name: "Alice", jobTitle: "Founder" }],
+    participants: [
+      {
+        humanId: "human-1",
+        name: "Alice",
+        jobTitle: "Founder",
+        organization: "",
+      },
+    ],
   };
 }

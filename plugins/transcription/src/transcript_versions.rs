@@ -168,6 +168,67 @@ pub async fn restore_transcript_version(pool: &SqlitePool, version_id: &str) -> 
         .map_err(|error| error.to_string())
 }
 
+/// Deletes for good the transcripts, versions and highlights of meetings that
+/// ended more than `days` ago, keeping their notes, summaries and recordings.
+/// Returns how many meetings lost their transcript.
+pub async fn expire_session_transcripts(pool: &SqlitePool, days: u32) -> Result<u64, String> {
+    let modifier = format!("-{days} days");
+    let mut transaction = pool
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .map_err(|error| error.to_string())?;
+    sqlx::query(
+        "CREATE TEMP TABLE IF NOT EXISTS expired_transcript_sessions (id TEXT PRIMARY KEY)",
+    )
+    .execute(&mut *transaction)
+    .await
+    .map_err(|error| error.to_string())?;
+    sqlx::query("DELETE FROM expired_transcript_sessions")
+        .execute(&mut *transaction)
+        .await
+        .map_err(|error| error.to_string())?;
+    let expired = sqlx::query(
+        "INSERT INTO expired_transcript_sessions (id)
+         SELECT session.id FROM sessions AS session
+         WHERE session.ended_at <> ''
+           AND session.ended_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)
+           AND (
+             EXISTS (SELECT 1 FROM transcripts WHERE session_id = session.id)
+             OR EXISTS (SELECT 1 FROM transcript_versions WHERE session_id = session.id)
+           )",
+    )
+    .bind(&modifier)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|error| error.to_string())?
+    .rows_affected();
+    for statement in [
+        "DELETE FROM transcript_live_deltas WHERE transcript_id IN (
+           SELECT id FROM transcripts
+           WHERE session_id IN (SELECT id FROM expired_transcript_sessions))",
+        "DELETE FROM transcript_live_state WHERE transcript_id IN (
+           SELECT id FROM transcripts
+           WHERE session_id IN (SELECT id FROM expired_transcript_sessions))",
+        "DELETE FROM transcript_highlights
+         WHERE session_id IN (SELECT id FROM expired_transcript_sessions)",
+        "DELETE FROM transcript_versions
+         WHERE session_id IN (SELECT id FROM expired_transcript_sessions)",
+        "DELETE FROM transcripts
+         WHERE session_id IN (SELECT id FROM expired_transcript_sessions)",
+        "DELETE FROM expired_transcript_sessions",
+    ] {
+        sqlx::query(statement)
+            .execute(&mut *transaction)
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+    transaction
+        .commit()
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(expired)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,5 +350,48 @@ mod tests {
                 .is_err()
         );
         assert_eq!(versions(&db).await, before);
+    }
+
+    #[tokio::test]
+    async fn expiring_transcripts_keeps_recent_meetings_and_notes() {
+        let db = Db::connect_memory_plain().await.unwrap();
+        anlg_db_app::prepare_schema(&db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (id, ended_at) VALUES
+               ('old', '2020-01-01T00:00:00Z'),
+               ('recent', strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+               ('live', '')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO transcripts (id, session_id) VALUES
+               ('t-old', 'old'), ('t-recent', 'recent'), ('t-live', 'live')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO session_documents (id, session_id, body) VALUES ('old', 'old', 'kept')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+
+        assert_eq!(expire_session_transcripts(db.pool(), 30).await.unwrap(), 1);
+
+        let left: Vec<String> =
+            sqlx::query_scalar("SELECT session_id FROM transcripts ORDER BY id")
+                .fetch_all(db.pool())
+                .await
+                .unwrap();
+        assert_eq!(left, ["live", "recent"]);
+        let notes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM session_documents")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(notes, 1);
+        assert_eq!(expire_session_transcripts(db.pool(), 30).await.unwrap(), 0);
     }
 }

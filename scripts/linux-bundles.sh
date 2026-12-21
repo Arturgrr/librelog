@@ -9,11 +9,17 @@
 #   linux-bundles.sh smoke    installs each package in a clean container
 #                             (Fedora for the RPM and AppImage, Ubuntu for the
 #                             deb) and launches the app headless
-#   linux-bundles.sh assets   prints the files a release uploads
+#   linux-bundles.sh assets   prints the files a release uploads (with the
+#                             RPM's public key when the build signed it)
 #
 # Without TAURI_SIGNING_PRIVATE_KEY the build has no updater artifacts and the
 # AppImage stays unsigned; with REQUIRE_SIGNATURE=1, verify fails unless the
 # AppImage's updater signature matches the public key in tauri.conf.json.
+#
+# With RPM_GPG_PRIVATE_KEY (an ASCII-armored secret key, its passphrase in
+# RPM_GPG_PASSPHRASE when it has one), build signs the RPM and writes the
+# public key next to it as RPM_KEY_NAME; verify and smoke then check the
+# signature. Without it the RPM stays unsigned, as before.
 
 . "$(dirname "$0")/bash-guard.sh"
 
@@ -43,6 +49,10 @@ DESKTOP_FILE="/usr/share/applications/$IDENTIFIER.desktop"
 HIDDEN_DESKTOP_FILE="/usr/share/applications/$(jq -r .productName "$STABLE_CONFIG").desktop"
 export DESKTOP_FILE HIDDEN_DESKTOP_FILE IDENTIFIER
 ICON=/usr/share/icons/hicolor/512x512/apps/librelog.png
+# The public half of RPM_GPG_PRIVATE_KEY, published with the release so dnf
+# can import it.
+RPM_KEY_NAME=RPM-GPG-KEY-librelog.asc
+export RPM_KEY_NAME
 
 single() {
   local pattern="$1"
@@ -174,19 +184,44 @@ set_package_versions() {
   fi
 
   # Every RPM is rebuilt, a stable version's too: the bundler left its
-  # payload uncompressed (see build).
+  # payload uncompressed (see build). A key left by an earlier signed build
+  # goes, so an unsigned build publishes none.
+  rm -f "$(dirname "$rpm")/$RPM_KEY_NAME"
+  # The key reaches the container by name only (`--env NAME`), and the
+  # container runs without -x, so neither shows in the log.
   docker run --rm -i \
     --volume "$(dirname "$rpm"):/rpm" \
     --env RPM_NAME="$(basename "$rpm")" \
     --env PACKAGE_VERSION \
+    --env RPM_GPG_PRIVATE_KEY \
+    --env RPM_GPG_PASSPHRASE \
+    --env RPM_KEY_NAME \
     --env HOST_OWNER="$(id -u):$(id -g)" \
-    "$FEDORA_IMAGE" bash -euxo pipefail -s <<'EOF'
-dnf install -y --setopt=install_weak_deps=False rpm-build rpmrebuild
+    "$FEDORA_IMAGE" bash -euo pipefail -s <<'EOF'
+dnf install -y --setopt=install_weak_deps=False rpm-build rpmrebuild rpm-sign gnupg2 >/dev/null
 rpmrebuild --package --notest-install --directory=/tmp/rebuilt \
   --change-spec-preamble="sed -e 's/^Version:.*/Version: ${PACKAGE_VERSION}/'" \
   "/rpm/$RPM_NAME"
 rebuilt=(/tmp/rebuilt/*/*.rpm)
 [[ ${#rebuilt[@]} -eq 1 ]]
+if [[ -n "${RPM_GPG_PRIVATE_KEY:-}" ]]; then
+  # RPM 6 (Fedora 45) refuses to install an unsigned package by default.
+  export GNUPGHOME="$(mktemp -d)"
+  printf '%s\n' "$RPM_GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+  key="$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "sec" { print $5; exit }')"
+  [[ -n "$key" ]] || { echo "::error::RPM_GPG_PRIVATE_KEY holds no secret key"; exit 1; }
+  printf '%s' "${RPM_GPG_PASSPHRASE:-}" > "$GNUPGHOME/passphrase"
+  rpmsign --addsign \
+    --define "_gpg_name $key" \
+    --define "_gpg_sign_cmd_extra_args --pinentry-mode loopback --passphrase-file $GNUPGHOME/passphrase" \
+    "${rebuilt[0]}"
+  gpg --batch --armor --export "$key" > "/rpm/$RPM_KEY_NAME"
+  rpm --import "/rpm/$RPM_KEY_NAME"
+  rpmkeys --checksig "${rebuilt[0]}" | grep -q "signatures OK" ||
+    { echo "::error::$RPM_NAME did not verify after signing"; exit 1; }
+  chown "$HOST_OWNER" "/rpm/$RPM_KEY_NAME"
+  echo "Signed $RPM_NAME with key $key"
+fi
 install -m 0644 "${rebuilt[0]}" "/rpm/$RPM_NAME"
 chown "$HOST_OWNER" "/rpm/$RPM_NAME"
 EOF
@@ -246,6 +281,7 @@ verify() {
     --volume "$entries:/entries:ro" \
     --env RPM_NAME="$(basename "$rpm")" \
     --env PACKAGE_VERSION \
+    --env RPM_KEY_NAME \
     --env DESKTOP_FILE --env HIDDEN_DESKTOP_FILE --env IDENTIFIER \
     --env EXPECTED_REQUIRES="$(printf '%s\n' "${expected[@]}")" \
     --env EXPECTED_FILES="$(printf '%s\n' "${BINARIES[@]/#//usr/bin/}" "$DESKTOP_FILE" "$HIDDEN_DESKTOP_FILE" "$ICON")" \
@@ -265,6 +301,13 @@ while read -r path; do
   grep -Fxq -- "$path" <<<"$files" || { echo "::error::$RPM_NAME lacks $path"; status=1; }
 done <<<"$EXPECTED_FILES"
 [[ "$status" -eq 0 ]] || exit "$status"
+# A signed build left the public key beside the RPM; the signature must
+# verify against it.
+if [[ -f "/rpm/$RPM_KEY_NAME" ]]; then
+  rpm --import "/rpm/$RPM_KEY_NAME"
+  rpmkeys --checksig "$rpm" | grep -q "signatures OK" ||
+    { echo "::error::$RPM_NAME is not signed by $RPM_KEY_NAME"; exit 1; }
+fi
 dnf install -y --setopt=install_weak_deps=False desktop-file-utils cpio >/dev/null
 # The RPM's entries stay inside the container: files it wrote into the
 # mounted folder would be root's, and the runner could not remove them.
@@ -318,6 +361,7 @@ smoke() {
     --env LAUNCH
     --env BINARIES="${BINARIES[*]}"
     --env DESKTOP_FILE
+    --env RPM_KEY_NAME
     --env RUST_BACKTRACE=1
   )
   export LAUNCH
@@ -328,6 +372,10 @@ smoke() {
   docker run "${common[@]}" --env PACKAGE="/bundle/rpm/$(basename "$rpm")" \
     "$FEDORA_IMAGE" bash -euxo pipefail -s <<'EOF'
 eval "$LAUNCH"
+# As a user would: import the published key first, so dnf checks the
+# signature of a signed build.
+key="/bundle/rpm/$RPM_KEY_NAME"
+if [[ -f "$key" ]]; then rpm --import "$key"; fi
 dnf install -y "$PACKAGE"
 dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon mesa-dri-drivers util-linux which
 desktop-file-validate "$DESKTOP_FILE"
@@ -377,6 +425,9 @@ assets() {
   single "$BUNDLE_DIR/appimage/*.AppImage.sig"
   single "$BUNDLE_DIR/deb/*.deb"
   single "$BUNDLE_DIR/rpm/*.rpm"
+  if [[ -f "$BUNDLE_DIR/rpm/$RPM_KEY_NAME" ]]; then
+    echo "$BUNDLE_DIR/rpm/$RPM_KEY_NAME"
+  fi
 }
 
 case "${1:-}" in

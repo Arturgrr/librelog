@@ -24,6 +24,42 @@ pub fn open_default_playback_sink() -> Result<MixerDeviceSink, DeviceSinkError> 
         })
 }
 
+/// Opens the output named `name`, as the system lists it, or the default
+/// output when none has that name or it can't be opened.
+pub fn open_named_playback_sink(name: &str) -> Result<MixerDeviceSink, DeviceSinkError> {
+    let named = cpal::default_host()
+        .output_devices()
+        .ok()
+        .and_then(|mut devices| {
+            devices.find(|device| {
+                device
+                    .description()
+                    .ok()
+                    .is_some_and(|description| description.name() == name)
+            })
+        });
+    match named {
+        Some(device) => DeviceSinkBuilder::from_device(device)
+            .and_then(open_builder)
+            .or_else(|_| open_default_playback_sink()),
+        None => open_default_playback_sink(),
+    }
+}
+
+/// The names of the outputs a sound can play on.
+pub fn output_device_names() -> Vec<String> {
+    let Ok(devices) = cpal::default_host().output_devices() else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = devices
+        .filter(is_usable_output_device)
+        .filter_map(|device| device.description().ok().map(|d| d.name().to_string()))
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
 fn open_builder(builder: DeviceSinkBuilder) -> Result<MixerDeviceSink, DeviceSinkError> {
     // rodio's default callback uses eprintln!, which panics if writing to stderr fails.
     builder

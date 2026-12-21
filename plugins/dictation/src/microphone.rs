@@ -110,6 +110,39 @@ fn open_at(
     audio.open_mic_capture(device, sample_rate, chunk_size)
 }
 
+/// What a microphone that would not open failed with. Windows reports one
+/// another app took in exclusive mode as AUDCLNT_E_DEVICE_IN_USE, which says
+/// nothing to a person, so that one names the apps using the microphone.
+pub(crate) fn open_error(error: anlg_audio::Error) -> crate::error::Error {
+    let message = error.to_string();
+    if held_exclusively(&message) {
+        crate::error::Error::MicrophoneExclusive(apps_using_microphone())
+    } else {
+        crate::error::Error::Capture(message)
+    }
+}
+
+/// AUDCLNT_E_DEVICE_IN_USE, as cpal and the wasapi crate print it.
+fn held_exclusively(message: &str) -> bool {
+    message.to_ascii_lowercase().contains("0x8889000a")
+}
+
+#[cfg(target_os = "windows")]
+fn apps_using_microphone() -> Vec<String> {
+    match anlg_detect::list_mic_using_apps() {
+        Ok(apps) => apps.into_iter().map(|app| app.name).collect(),
+        Err(error) => {
+            tracing::warn!(%error, "could not tell which apps use the microphone");
+            Vec::new()
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apps_using_microphone() -> Vec<String> {
+    Vec::new()
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -181,6 +214,34 @@ mod tests {
         fn probe_speaker(&self) -> Result<(), Error> {
             unreachable!()
         }
+    }
+
+    #[test]
+    fn a_microphone_held_in_exclusive_mode_is_told_apart() {
+        let held = anlg_audio::Error::MicStreamInitializationFailed(
+            "A backend-specific error has occurred: The device is in use. (0x8889000A)".into(),
+        );
+        assert!(matches!(
+            open_error(held),
+            crate::error::Error::MicrophoneExclusive(_)
+        ));
+        assert!(matches!(
+            open_error(anlg_audio::Error::NoInputDevice),
+            crate::error::Error::Capture(_)
+        ));
+    }
+
+    #[test]
+    fn the_exclusive_mode_error_names_the_apps_holding_the_microphone() {
+        assert_eq!(
+            crate::error::Error::MicrophoneExclusive(vec!["Audacity".into(), "OBS".into()])
+                .to_string(),
+            "the microphone is held in exclusive mode by another app: Audacity, OBS"
+        );
+        assert_eq!(
+            crate::error::Error::MicrophoneExclusive(Vec::new()).to_string(),
+            "the microphone is held in exclusive mode by another app"
+        );
     }
 
     #[test]

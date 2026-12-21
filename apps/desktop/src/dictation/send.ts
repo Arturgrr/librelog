@@ -11,11 +11,17 @@ export async function sendAfterInsert(): Promise<SendAfterInsert | null> {
   const {
     dictation_send_after_paste: mode,
     dictation_send_after_paste_apps: apps,
+    dictation_send_key: storedKey,
   } = resolveConfigValues(
-    ["dictation_send_after_paste", "dictation_send_after_paste_apps"],
+    [
+      "dictation_send_after_paste",
+      "dictation_send_after_paste_apps",
+      "dictation_send_key",
+    ],
     await getStoredSettingValues(),
   );
-  if (mode === "all") return { apps: [] };
-  if (mode === "apps" && apps.length > 0) return { apps };
+  const key = storedKey === "modifiedReturn" ? "modifiedReturn" : "return";
+  if (mode === "all") return { apps: [], key };
+  if (mode === "apps" && apps.length > 0) return { apps, key };
   return null;
 }

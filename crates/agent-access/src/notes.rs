@@ -30,7 +30,7 @@ fn database(action: &'static str) -> impl Fn(sqlx::Error) -> Error {
     move |source| Error::Database { action, source }
 }
 
-async fn now(conn: &mut SqliteConnection) -> Result<String> {
+pub(crate) async fn now(conn: &mut SqliteConnection) -> Result<String> {
     sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
         .fetch_one(conn)
         .await
@@ -124,7 +124,7 @@ async fn meeting_item(conn: &mut SqliteConnection, id: &str) -> Result<MeetingLi
     .ok_or_else(|| Error::NotFound(format!("note '{id}'")))
 }
 
-async fn in_transaction<T>(
+pub(crate) async fn in_transaction<T>(
     pool: &SqlitePool,
     write: impl AsyncFnOnce(&mut SqliteConnection) -> Result<T>,
 ) -> Result<T> {

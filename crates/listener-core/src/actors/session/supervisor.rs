@@ -875,6 +875,7 @@ mod tests {
                 participant_human_ids: vec![],
                 self_human_id: None,
                 speaker_assignments: vec![],
+                live_diarization: false,
             },
             app_dir: std::env::temp_dir(),
             started_at_instant: Instant::now(),

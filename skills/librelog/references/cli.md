@@ -19,7 +19,13 @@ librelog --json proposals list --meeting MEETING_ID
 librelog --json proposals create --meeting MEETING_ID --kind summary --content "Replacement markdown"
 librelog --json proposals show PROPOSAL_ID
 librelog --json proposals decline PROPOSAL_ID
+librelog --json speakers list --meeting MEETING_ID
+librelog --json speakers name 2 "Ana Lima" --meeting MEETING_ID --propose
+librelog --json speakers confirm 2 --meeting MEETING_ID
+librelog --json speakers discard 2 --meeting MEETING_ID
 ```
+
+`speakers name --propose` saves a guess the user confirms or discards; propose rather than name a speaker unless the user says who it is. Speaker numbers change after a change, so list them again.
 
 `proposals create` stages a pending edit. Do not claim the meeting changed. A human applies or declines it in the Librelog desktop app.
 
@@ -42,7 +48,10 @@ Read the meeting being recorded right now (the last 5 minutes by default), or fo
 ```bash
 librelog --json meetings live --minutes 5
 librelog meetings live --follow
+librelog --json meetings status
 ```
+
+`meetings status` needs the app's local transcription API on; it says whether a meeting is recording, its input levels and the progress of the last meeting's final transcription. `--follow` prints each change.
 
 `meetings live` exits with `not_found` (exit code 2) when no meeting is being recorded. With `--follow --json` it prints one turn per line until the recording stops.
 
@@ -87,7 +96,7 @@ librelog summarize recording.m4a --out summary.md
 librelog --json summarize transcript.txt --provider ollama --llm-model llama3.2 --base-url http://127.0.0.1:11434/v1
 ```
 
-`dictation start --print` waits until the dictation ends and prints its text instead of typing it; it fails with `api_code` `no_speech`, `busy` or `cancelled`. `transcribe` takes `--format text|json|srt|vtt|verbose_json`, `--words` (word timestamps, `verbose_json`), `--processing none|rules|cleanup` and `--out FILE` (`--force` replaces an existing file only after the user approves). `--engine auto|app|local` picks the running app or the CLI's own on-device model, and `--model FILE` (or `LIBRELOG_STT_MODEL`) names a model file. `summarize FILE` transcribes audio, or reads a `.txt`, `.md`, `.srt` or `.vtt` transcript, and prints a Markdown summary from the provider and model selected in Librelog, or `--provider`, `--llm-model` and `--base-url`; a provider that needs a key reads it from `LIBRELOG_LLM_API_KEY`, never from a flag. Ask the user before summarizing with a remote provider.
+`dictation start --print` waits until the dictation ends and prints its text instead of typing it, and `--mic NAME` records that one dictation from another microphone; it fails with `api_code` `no_speech`, `busy` or `cancelled`. `transcribe` takes `--format text|json|srt|vtt|verbose_json`, `--words` (word timestamps, `verbose_json`), `--processing none|rules|cleanup` and `--out FILE` (`--force` replaces an existing file only after the user approves). `--engine auto|app|local` picks the running app or the CLI's own on-device model, and `--model FILE` (or `LIBRELOG_STT_MODEL`) names a model file. `process TEXT` (or standard input) applies dictation's `--processing rules|cleanup` to a text in the running app. `summarize FILE` transcribes audio, or reads a `.txt`, `.md`, `.srt` or `.vtt` transcript, and prints a Markdown summary from the provider and model selected in Librelog, or `--provider`, `--llm-model` and `--base-url`; a provider that needs a key reads it from `LIBRELOG_LLM_API_KEY`, never from a flag. Ask the user before summarizing with a remote provider.
 
 Dictation history and the vocabulary read the local database and work with the app closed:
 

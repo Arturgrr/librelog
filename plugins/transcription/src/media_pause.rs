@@ -6,19 +6,25 @@ use std::{
 
 use anlg_recording_environment::{AudioBehavior, Config, Session};
 
-/// Media that a meeting recording paused, resumed when that recording stops, as a dictation
-/// does with "Pause media".
+/// What a meeting recording holds until it stops: the computer kept awake, so a long meeting
+/// isn't cut by sleep, and, with "Pause media", the media it paused, resumed when it stops, as a
+/// dictation does.
 #[derive(Clone, Default)]
 pub struct MeetingMediaPause(Arc<Mutex<HashMap<String, Session>>>);
 
 impl MeetingMediaPause {
-    pub fn begin(&self, session_id: &str) {
+    pub fn begin(&self, session_id: &str, pause_media: bool) {
         // A browser can be the call itself (Meet, Teams on the web), so only media players
         // are paused, never a browser.
+        let behavior = if pause_media {
+            AudioBehavior::PauseMedia { browsers: false }
+        } else {
+            AudioBehavior::Nothing
+        };
         let session = anlg_recording_environment::begin(
             Config {
-                behavior: AudioBehavior::PauseMedia { browsers: false },
-                prevent_sleep: false,
+                behavior,
+                prevent_sleep: true,
                 speakers_only: false,
             },
             Duration::ZERO,

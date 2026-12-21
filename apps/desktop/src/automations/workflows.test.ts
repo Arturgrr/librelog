@@ -71,6 +71,7 @@ describe("automation workflows", () => {
         title: "Recap",
         enabled: true,
         trigger: "meeting_completed",
+        schedule: { frequency: "weekly", weekday: 5, time: "17:00" },
         conditions: { noteTypeId: null, noteSubtypeId: null },
         steps: [
           {
@@ -252,5 +253,38 @@ describe("Markdown workflow options", () => {
       { id: "legacy", type: "markdown_export", directory: "/exports" },
     ];
     expect(isWorkflowReady(workflow)).toBe(true);
+  });
+  it("keeps scheduled digests out of the list older builds read, and back again", () => {
+    const workflow = createEmptyWorkflow({
+      id: "weekly",
+      enabled: true,
+      trigger: "schedule",
+      schedule: { frequency: "daily", weekday: 1, time: "08:15" },
+      steps: [{ ...createWorkflowStep("meeting_digest"), id: "digest" }],
+    });
+    expect(isWorkflowReady(workflow)).toBe(true);
+    expect(
+      isWorkflowReady({
+        ...workflow,
+        steps: [{ id: "move", type: "move_to_folder", folderPath: "a" }],
+      }),
+    ).toBe(false);
+
+    const stored = serializeStoredAutomationWorkflows([workflow]);
+    expect(parseAutomationWorkflows(stored.automation_workflows)).toEqual([]);
+    expect(readAutomationWorkflows(stored)).toEqual([workflow]);
+  });
+
+  it("reads a malformed schedule as the default one", () => {
+    const [workflow] = parseAutomationWorkflows(
+      JSON.stringify([
+        { id: "a", trigger: "schedule", schedule: { time: "25:00" } },
+      ]),
+    );
+    expect(workflow?.schedule).toEqual({
+      frequency: "weekly",
+      weekday: 5,
+      time: "17:00",
+    });
   });
 });

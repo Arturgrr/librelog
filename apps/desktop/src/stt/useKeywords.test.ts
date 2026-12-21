@@ -16,6 +16,7 @@ import {
 } from "./keywords";
 import {
   buildKeywords,
+  companyTerms,
   buildKeywordSourceText,
   extractKeywordsFromMarkdown,
   getSessionKeywords,
@@ -194,7 +195,10 @@ describe("getSessionKeywords", () => {
           id TEXT, session_id TEXT, human_id TEXT, display_name TEXT,
           source TEXT, deleted_at TEXT
         );
-        CREATE TABLE humans (id TEXT, name TEXT, deleted_at TEXT);
+        CREATE TABLE humans (
+          id TEXT, name TEXT, email TEXT, organization_id TEXT, deleted_at TEXT
+        );
+        CREATE TABLE organizations (id TEXT, name TEXT, deleted_at TEXT);
         CREATE TABLE events (
           id TEXT, tracking_id_event TEXT, calendar_id TEXT,
           participants_json TEXT, started_at TEXT, deleted_at TEXT
@@ -202,8 +206,9 @@ describe("getSessionKeywords", () => {
         INSERT INTO sessions VALUES
           ('session-1', 'owner-1', 'Sync', '{}', '', NULL);
         INSERT INTO humans VALUES
-          ('owner-1', 'Ada Owner', NULL),
-          ('human-1', 'Alice Kim', NULL);
+          ('owner-1', 'Ada Owner', 'ada@gmail.com', '', NULL),
+          ('human-1', 'Alice Kim', 'alice@acme.com', 'org-1', NULL);
+        INSERT INTO organizations VALUES ('org-1', 'Acme Corp', NULL);
         INSERT INTO session_participants VALUES
           ('mapping-self', 'session-1', 'owner-1', 'Ada Owner', 'manual', NULL),
           ('mapping-1', 'session-1', 'human-1', '', 'manual', NULL);
@@ -218,6 +223,7 @@ describe("getSessionKeywords", () => {
       });
 
       expect(result).toContain("Alice Kim");
+      expect(result).toEqual(expect.arrayContaining(["Acme Corp", "Acme"]));
       expect(result).not.toContain("Ada Owner");
     } finally {
       db.close();
@@ -241,8 +247,8 @@ describe("buildKeywords", () => {
     expect(result.slice(0, 4)).toEqual([
       "Alice Kim",
       "Mina Park",
-      "Term 0",
-      "Term 1",
+      "Term 59",
+      "Term 58",
     ]);
     expect(result).not.toContain("alice kim");
   });
@@ -284,5 +290,21 @@ describe("dictionary term helpers", () => {
     expect(formatDictionaryTerms(["Librelog", "Parakeet TDT"])).toBe(
       "Librelog\nParakeet TDT",
     );
+  });
+});
+
+describe("companyTerms", () => {
+  it("names companies from organizations and work email domains", () => {
+    expect(
+      companyTerms([
+        "Globex",
+        "email:ana@acme.com",
+        "email:bia@initech.com.br",
+        "email:carl@sub.umbrella.co.uk",
+        "email:dan@gmail.com",
+        "email:eve@uol.com.br",
+        "email:broken",
+      ]),
+    ).toEqual(["Globex", "Acme", "Initech", "Umbrella"]);
   });
 });

@@ -54,6 +54,36 @@ describe("timeline utils", () => {
     },
   );
 
+  test("buildTimelineBuckets puts every note in the bucket of its own day, across DST changes", () => {
+    const timezone = "America/New_York";
+    // An hourly note for 400 days, crossing both 2023 DST changes.
+    const table: TimelineSessionsTable = {};
+    for (let hour = 0; hour < 400 * 24; hour += 1) {
+      table[`session-${hour}`] = {
+        title: `Note ${hour}`,
+        created_at: new Date(
+          SYSTEM_TIME.getTime() - hour * 3_600_000,
+        ).toISOString(),
+      };
+    }
+
+    const buckets = buildTimelineBuckets({
+      timelineSessionsTable: table,
+      timezone,
+    });
+
+    for (const bucket of buckets) {
+      for (const item of bucket.items) {
+        expect(
+          getBucketInfo(new Date(item.data.created_at!), timezone).label,
+        ).toBe(bucket.label);
+      }
+    }
+    expect(buckets.reduce((sum, bucket) => sum + bucket.items.length, 0)).toBe(
+      400 * 24,
+    );
+  });
+
   test("buildTimelineBuckets excludes Today bucket when empty", () => {
     const buckets = buildTimelineBuckets({ timelineSessionsTable: null });
 

@@ -17,27 +17,39 @@ import { useConfigValue } from "~/shared/config";
 
 const STT_DEVICES_QUERY_KEY = ["local-stt", "devices"] as const;
 
+export const sttDevicesQuery = {
+  queryKey: STT_DEVICES_QUERY_KEY,
+  queryFn: async () => {
+    const result = await localSttCommands.listSttDevices();
+    if (result.status === "error") {
+      throw new Error(result.error);
+    }
+    return result.data;
+  },
+};
+
 // The values of `local_stt_device`, which the local STT plugin reads when it
-// loads a model.
-type DevicePreference = "auto" | "gpu" | "cpu";
+// loads a model: "auto", "gpu" (the best GPU), "cpu", or "gpu:<device id>"
+// for one GPU of several.
+type DevicePreference = "auto" | "gpu" | "cpu" | `gpu:${string}`;
+
+export function parseDevicePreference(stored: string): DevicePreference {
+  if (stored === "gpu" || stored === "cpu") {
+    return stored;
+  }
+  if (stored.startsWith("gpu:") && stored.length > 4) {
+    return stored as `gpu:${string}`;
+  }
+  return "auto";
+}
 
 export function SpeechEngineSection() {
   const { t } = useLingui();
   const queryClient = useQueryClient();
   const stored = useConfigValue("local_stt_device");
-  const preference: DevicePreference =
-    stored === "gpu" || stored === "cpu" ? stored : "auto";
+  const preference = parseDevicePreference(stored);
 
-  const devices = useQuery({
-    queryKey: STT_DEVICES_QUERY_KEY,
-    queryFn: async () => {
-      const result = await localSttCommands.listSttDevices();
-      if (result.status === "error") {
-        throw new Error(result.error);
-      }
-      return result.data;
-    },
-  });
+  const devices = useQuery(sttDevicesQuery);
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: STT_DEVICES_QUERY_KEY }),
@@ -71,17 +83,29 @@ export function SpeechEngineSection() {
       ? allDevices.find((device) => device.kind === "gpu" && device.failed)
       : undefined;
   const setAsideName = setAside?.name;
+  // With one GPU, "GPU" already means it; with several, each can be chosen.
+  const gpus = allDevices.filter((device) => device.kind === "gpu");
+  const choosable = gpus.length > 1 ? gpus : [];
+  // A chosen GPU that is gone shows as "GPU": the plugin then uses the best.
+  const selected =
+    preference.startsWith("gpu:") &&
+    !choosable.some((gpu) => `gpu:${gpu.id}` === preference)
+      ? "gpu"
+      : preference;
   const error = choose.error ?? retryGpu.error;
 
   return (
     <DetailSection title={<Trans>Speech engine</Trans>}>
       <div className="flex flex-wrap items-center gap-3">
         <Select
-          value={preference}
+          value={selected}
           disabled={choose.isPending}
           onValueChange={(value) => choose.mutate(value as DevicePreference)}
         >
-          <SelectTrigger aria-label={t`Speech engine`} className="w-28">
+          <SelectTrigger
+            aria-label={t`Speech engine`}
+            className={choosable.length ? "w-56" : "w-28"}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -89,8 +113,13 @@ export function SpeechEngineSection() {
               <Trans>Auto</Trans>
             </SelectItem>
             <SelectItem value="gpu">
-              <Trans>GPU</Trans>
+              {choosable.length ? <Trans>Best GPU</Trans> : <Trans>GPU</Trans>}
             </SelectItem>
+            {choosable.map((gpu) => (
+              <SelectItem key={gpu.id} value={`gpu:${gpu.id}`}>
+                {gpu.name}
+              </SelectItem>
+            ))}
             <SelectItem value="cpu">
               <Trans>CPU</Trans>
             </SelectItem>

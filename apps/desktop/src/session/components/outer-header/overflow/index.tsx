@@ -45,6 +45,7 @@ import { ExportModal } from "./export-modal";
 import { Listening } from "./listening";
 import { LockNote } from "./lock-note";
 import { SensitiveNote } from "./sensitive-note";
+import { TrimRecordingDialog } from "./trim-recording-dialog";
 
 import { useAudioPlayer } from "~/audio-player";
 import { DEVICE_AUTH_REASON } from "~/lock/auth";
@@ -57,6 +58,7 @@ import {
   useHasTranscript,
 } from "~/session/components/shared";
 import { VersionHistoryDialog } from "~/session/components/version-history-dialog";
+import { GeneratedDocumentsDialog } from "~/session/documents/dialog";
 import { FollowUpPickerDialog } from "~/session/follow-up/picker-dialog";
 import { useSession } from "~/session/queries";
 import { openStandaloneNoteWindow } from "~/session/window";
@@ -84,8 +86,12 @@ export function OverflowButton({
   const [exportOpenCount, setExportOpenCount] = useState(0);
   const [isAssignSpeakersOpen, setIsAssignSpeakersOpen] = useState(false);
   const [assignSpeakersOpenCount, setAssignSpeakersOpenCount] = useState(0);
+  const [isTrimOpen, setIsTrimOpen] = useState(false);
+  const [trimOpenCount, setTrimOpenCount] = useState(0);
   const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
   const [hasOpenedVersionHistory, setHasOpenedVersionHistory] = useState(false);
+  const [isDocumentsOpen, setIsDocumentsOpen] = useState(false);
+  const [hasOpenedDocuments, setHasOpenedDocuments] = useState(false);
   const [isFollowUpPickerOpen, setIsFollowUpPickerOpen] = useState(false);
   const [followUpPickerOpenCount, setFollowUpPickerOpenCount] = useState(0);
   const hasTranscript = useHasTranscript(sessionId);
@@ -138,10 +144,20 @@ export function OverflowButton({
     setAssignSpeakersOpenCount((count) => count + 1);
     requestAnimationFrame(() => setIsAssignSpeakersOpen(true));
   };
+  const openTrim = () => {
+    setOpen(false);
+    setTrimOpenCount((count) => count + 1);
+    requestAnimationFrame(() => setIsTrimOpen(true));
+  };
   const openVersionHistory = () => {
     setOpen(false);
     setHasOpenedVersionHistory(true);
     requestAnimationFrame(() => setIsVersionHistoryOpen(true));
+  };
+  const openDocuments = () => {
+    setOpen(false);
+    setHasOpenedDocuments(true);
+    requestAnimationFrame(() => setIsDocumentsOpen(true));
   };
   const openFollowUpPicker = () => {
     setOpen(false);
@@ -266,6 +282,15 @@ export function OverflowButton({
               </span>
             </DropdownMenuItem>
             <DropdownMenuItem
+              onClick={openDocuments}
+              className="cursor-pointer"
+            >
+              <FileText />
+              <span>
+                <Trans>Documents…</Trans>
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
               onClick={openFollowUpPicker}
               className="cursor-pointer"
             >
@@ -332,6 +357,14 @@ export function OverflowButton({
                 <MusicNote />
                 <span>
                   <Trans>Export Audio as One Track…</Trans>
+                </span>
+              </DropdownMenuItem>
+            )}
+            {showRetranscribeAction && (
+              <DropdownMenuItem onClick={openTrim} className="cursor-pointer">
+                <Waveform />
+                <span>
+                  <Trans>Trim Recording…</Trans>
                 </span>
               </DropdownMenuItem>
             )}
@@ -410,12 +443,27 @@ export function OverflowButton({
           onOpenChange={setIsAssignSpeakersOpen}
         />
       )}
+      {trimOpenCount > 0 && (
+        <TrimRecordingDialog
+          key={trimOpenCount}
+          sessionId={sessionId}
+          open={isTrimOpen}
+          onOpenChange={setIsTrimOpen}
+        />
+      )}
       {followUpPickerOpenCount > 0 && (
         <FollowUpPickerDialog
           key={followUpPickerOpenCount}
           sessionId={sessionId}
           open={isFollowUpPickerOpen}
           onOpenChange={setIsFollowUpPickerOpen}
+        />
+      )}
+      {hasOpenedDocuments && (
+        <GeneratedDocumentsDialog
+          sessionId={sessionId}
+          open={isDocumentsOpen}
+          onOpenChange={setIsDocumentsOpen}
         />
       )}
       {hasOpenedVersionHistory && (

@@ -143,6 +143,10 @@ pub struct RecordingRequest {
     pub folder: Option<String>,
     pub show_card: bool,
     pub labels: CaptureLabels,
+    /// A longer limit than the usual 30 minutes, for a meeting's screen recording; at most
+    /// [`crate::MAX_LONG_RECORDING_S`].
+    #[serde(default)]
+    pub max_duration_s: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

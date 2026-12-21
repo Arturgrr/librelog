@@ -32,6 +32,16 @@ export const SETTINGS_INDEX = {
     title: msg`Show tray icon`,
     keywords: msg`menu bar tray icon`,
   },
+  "start-in-tray": {
+    tab: "app",
+    title: msg`Open in the menu bar only`,
+    keywords: msg`tray background hidden window launch quietly`,
+  },
+  "csv-export": {
+    tab: "app",
+    title: msg`Export as a spreadsheet`,
+    keywords: msg`csv excel sheets export meetings tasks dictations`,
+  },
   "main-language": {
     tab: "app",
     title: msg`Main language`,
@@ -52,10 +62,20 @@ export const SETTINGS_INDEX = {
     title: msg`Week starts on`,
     keywords: msg`calendar monday sunday`,
   },
+  "network-proxy": {
+    tab: "app",
+    title: msg`Network proxy`,
+    keywords: msg`proxy direct connection firewall vpn corporate network download`,
+  },
   "interface-size": {
     tab: "appearance",
     title: msg`Interface size`,
     keywords: msg`zoom scale text size bigger smaller`,
+  },
+  "accent-color": {
+    tab: "appearance",
+    title: msg`Accent color`,
+    keywords: msg`color colour theme highlight blue green purple`,
   },
   "time-format": {
     tab: "appearance",
@@ -133,10 +153,20 @@ export const SETTINGS_INDEX = {
     title: msg`Avoid Bluetooth headset microphone`,
     keywords: msg`bluetooth headset airpods microphone`,
   },
+  "microphone-input-channel": {
+    tab: "dictation",
+    title: msg`Input channel`,
+    keywords: msg`audio interface input channel mono stereo multichannel`,
+  },
   "live-preview": {
     tab: "dictation",
     title: msg`Live transcript preview`,
     keywords: msg`live words streaming preview`,
+  },
+  "live-typing": {
+    tab: "dictation",
+    title: msg`Type live into the field`,
+    keywords: msg`live typing type as you speak wayland linux gtk`,
   },
   "faster-live-text": {
     tab: "dictation",
@@ -147,6 +177,21 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Dictation sounds`,
     keywords: msg`sounds beep cue volume`,
+  },
+  "voice-filter": {
+    tab: "dictation",
+    title: msg`Voice filter for calls (experimental)`,
+    keywords: msg`voice filter virtual microphone call muffle mute robot dictating`,
+  },
+  "voice-filter-mode": {
+    tab: "dictation",
+    title: msg`Filter`,
+    keywords: msg`voice filter mode muffled quiet muted robot preview`,
+  },
+  "dictation-sound-output": {
+    tab: "dictation",
+    title: msg`Play sounds on`,
+    keywords: msg`sound output device speaker headphones`,
   },
   "dictation-indicator": {
     tab: "dictation",
@@ -173,6 +218,11 @@ export const SETTINGS_INDEX = {
     title: msg`Output`,
     keywords: msg`paste type insert clipboard copy`,
   },
+  "dictation-output-file": {
+    tab: "dictation",
+    title: msg`Dictation file`,
+    keywords: msg`file append log notes txt markdown output`,
+  },
   "return-to-app": {
     tab: "dictation",
     title: msg`Return to the app you started in`,
@@ -196,10 +246,20 @@ export const SETTINGS_INDEX = {
     keywords: msg`repeat again reprocess redo shortcut`,
     shortcut: true,
   },
+  "scratchpad-shortcut": {
+    tab: "dictation",
+    title: msg`Scratchpad`,
+    keywords: msg`floating notes window quick note always on top shortcut tabs`,
+  },
   "keep-last-on-clipboard": {
     tab: "dictation",
     title: msg`Keep last dictation on the clipboard`,
     keywords: msg`clipboard copy`,
+  },
+  "add-copied-text": {
+    tab: "dictation",
+    title: msg`Add text copied while dictating`,
+    keywords: msg`clipboard copy link paste append`,
   },
   "switch-preset-shortcut": {
     tab: "dictation",
@@ -216,6 +276,11 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Send after pasting`,
     keywords: msg`enter return submit send`,
+  },
+  "send-key": {
+    tab: "dictation",
+    title: msg`Key that sends`,
+    keywords: msg`send enter return ctrl command cmd chat`,
   },
   "insert-method": {
     tab: "dictation",
@@ -246,6 +311,21 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Spoken symbols`,
     keywords: msg`punctuation symbols comma period`,
+  },
+  "spoken-emoji": {
+    tab: "dictation",
+    title: msg`Spoken emoji`,
+    keywords: msg`emoji emoticon smiley thumbs up`,
+  },
+  "spoken-acronyms": {
+    tab: "dictation",
+    title: msg`Spelled acronyms`,
+    keywords: msg`acronym letters spell initials abbreviation`,
+  },
+  "spoken-disfluencies": {
+    tab: "dictation",
+    title: msg`Clean up what I say`,
+    keywords: msg`disfluencies repetitions false starts corrections stutter cleanup tagger`,
   },
   "symbols-after-a-word": {
     tab: "dictation",
@@ -302,10 +382,25 @@ export const SETTINGS_INDEX = {
     title: msg`Rewrite by voice`,
     keywords: msg`voice command rewrite AI`,
   },
+  "answer-panel": {
+    tab: "dictation",
+    title: msg`Answer questions in a panel`,
+    keywords: msg`assistant question ask voice floating panel answer experimental`,
+  },
+  "translate-dictation": {
+    tab: "dictation",
+    title: msg`Translate dictation`,
+    keywords: msg`translation language translate output English Portuguese`,
+  },
   "edit-selection-by-voice": {
     tab: "dictation",
     title: msg`Edit selected text by voice`,
     keywords: msg`selection edit voice AI`,
+  },
+  "voice-edit-preview": {
+    tab: "dictation",
+    title: msg`Preview edits by voice`,
+    keywords: msg`voice edit draft panel confirm insert rewrite selection`,
   },
   "use-screen": {
     tab: "dictation",
@@ -332,6 +427,11 @@ export const SETTINGS_INDEX = {
     title: msg`Keep dictations for`,
     keywords: msg`history retention delete days`,
   },
+  "dictation-history-max-count": {
+    tab: "dictation",
+    title: msg`Keep at most`,
+    keywords: msg`history size limit maximum dictations pin pinned`,
+  },
   "keep-audio": {
     tab: "dictation-history",
     title: msg`Keep dictation audio`,
@@ -341,6 +441,16 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Stop when you stop talking`,
     keywords: msg`silence quiet pause automatic stop hands-free`,
+  },
+  "speech-detection-sensitivity": {
+    tab: "dictation",
+    title: msg`Speech detection sensitivity`,
+    keywords: msg`vad voice activity detection threshold noise sensitive`,
+  },
+  "speech-detection-silence": {
+    tab: "dictation",
+    title: msg`Silence that ends speech`,
+    keywords: msg`vad pause silence min milliseconds`,
   },
   "send-by-voice": {
     tab: "dictation",
@@ -362,10 +472,25 @@ export const SETTINGS_INDEX = {
     title: msg`Always record calls from`,
     keywords: msg`automatic recording start zoom meet teams slack`,
   },
+  "forgot-to-record": {
+    tab: "meetings",
+    title: msg`Record when you forgot to`,
+    keywords: msg`forgot record automatically countdown cancel microphone call`,
+  },
   "watched-folder": {
     tab: "meetings",
     title: msg`Transcribe audio from a folder`,
     keywords: msg`watched folder voice memos import automatic phone`,
+  },
+  "sample-meetings": {
+    tab: "meetings",
+    title: msg`Sample meetings`,
+    keywords: msg`demo example sample meetings try test onboarding`,
+  },
+  "import-recordings": {
+    tab: "meetings",
+    title: msg`Import recordings`,
+    keywords: msg`import audio video files batch queue url link download transcribe`,
   },
   "stop-when-meeting-ends": {
     tab: "meetings",
@@ -377,16 +502,31 @@ export const SETTINGS_INDEX = {
     title: msg`Capture shared screens in Memos`,
     keywords: msg`screen share screenshot slides`,
   },
+  "meeting-screen-video": {
+    tab: "meetings",
+    title: msg`Record the screen in meetings`,
+    keywords: msg`screen video recording meeting record display note experimental`,
+  },
   "auto-summary": {
     tab: "meetings",
     title: msg`Summarize automatically`,
     keywords: msg`summary automatic generate meeting ends`,
+  },
+  "suggest-folder": {
+    tab: "meetings",
+    title: msg`Suggest a folder`,
+    keywords: msg`folder file organize summary AI move`,
   },
   "meeting-shortcut": {
     tab: "meetings",
     title: msg`Meeting shortcut`,
     keywords: msg`shortcut hotkey start stop recording keyboard`,
     shortcut: true,
+  },
+  "participants-from-contacts": {
+    tab: "meetings",
+    title: msg`Suggest participants from Contacts`,
+    keywords: msg`contacts address book participants people macos`,
   },
   "meeting-silence-stop": {
     tab: "meetings",
@@ -418,6 +558,21 @@ export const SETTINGS_INDEX = {
     title: msg`Leave dictation out of the meeting`,
     keywords: msg`dictation microphone transcript exclude`,
   },
+  "meeting-word-radar": {
+    tab: "meetings",
+    title: msg`Word radar`,
+    keywords: msg`alert watch words name mention keyword notify said`,
+  },
+  "meeting-audio-source": {
+    tab: "meetings",
+    title: msg`Meeting audio`,
+    keywords: msg`system audio app output device source speaker record only one app`,
+  },
+  "meeting-live-diarization": {
+    tab: "meetings",
+    title: msg`Separate voices live (experimental)`,
+    keywords: msg`diarization speakers voices live labels who is speaking`,
+  },
   "microphone-priority": {
     tab: "meetings",
     title: msg`Microphone order`,
@@ -443,6 +598,11 @@ export const SETTINGS_INDEX = {
     title: msg`Audio file retention`,
     keywords: msg`recordings delete storage keep`,
   },
+  "transcript-retention": {
+    tab: "meetings",
+    title: msg`Transcript retention`,
+    keywords: msg`transcript delete keep privacy days`,
+  },
   "profile-role": {
     tab: "assistant",
     title: msg`Your role`,
@@ -457,6 +617,11 @@ export const SETTINGS_INDEX = {
     tab: "assistant",
     title: msg`Saved prompts`,
     keywords: msg`slash commands chat templates shortcuts`,
+  },
+  "mcp-servers": {
+    tab: "assistant",
+    title: msg`MCP servers`,
+    keywords: msg`mcp tools servers codex claude code integrations external chat`,
   },
   "semantic-search": {
     tab: "assistant",

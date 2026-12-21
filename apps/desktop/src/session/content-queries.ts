@@ -51,6 +51,7 @@ type ParticipantJson = {
   name: string;
   email?: string;
   job_title: string;
+  organization?: string;
 };
 
 export type SessionContentSnapshot = {
@@ -91,6 +92,7 @@ export type SessionContentSnapshot = {
     name: string;
     email?: string;
     jobTitle: string;
+    organization: string;
   }>;
 };
 
@@ -142,12 +144,17 @@ const SESSION_CONTENT_SQL = `
         'email', CASE WHEN participant.human_id = session.owner_user_id THEN ''
           ELSE COALESCE(NULLIF(human.email, ''), participant.email) END,
         'job_title', CASE WHEN participant.human_id = session.owner_user_id THEN ''
-          ELSE COALESCE(human.job_title, '') END
+          ELSE COALESCE(human.job_title, '') END,
+        'organization', CASE WHEN participant.human_id = session.owner_user_id THEN ''
+          ELSE COALESCE(organization.name, '') END
       ))
       FROM session_participants AS participant
       LEFT JOIN humans AS human
         ON human.id = participant.human_id
         AND human.deleted_at IS NULL
+      LEFT JOIN organizations AS organization
+        ON organization.id = human.organization_id
+        AND organization.deleted_at IS NULL
       WHERE participant.session_id = session.id
         AND participant.human_id <> ''
         AND participant.source <> 'excluded'
@@ -279,6 +286,7 @@ function mapSessionContentRow(
       name: participant.name,
       email: participant.email,
       jobTitle: participant.job_title,
+      organization: participant.organization ?? "",
     }))
     .sort(
       (left, right) =>

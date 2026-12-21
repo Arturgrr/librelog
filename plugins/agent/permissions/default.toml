@@ -6,4 +6,8 @@ permissions = [
   "allow-uninstall-cli",
   "allow-run-prompt",
   "allow-cancel-prompt",
+  "allow-mcp-list-tools",
+  "allow-mcp-call-tool",
+  "allow-mcp-disconnect",
+  "allow-mcp-import-servers",
 ]

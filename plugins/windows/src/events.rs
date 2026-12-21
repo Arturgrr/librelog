@@ -202,6 +202,18 @@ common_event_derives! {
 }
 
 common_event_derives! {
+    pub struct FloatingBarSetPaused {
+        pub paused: bool,
+    }
+}
+
+common_event_derives! {
+    pub struct FloatingBarSetMicMuted {
+        pub muted: bool,
+    }
+}
+
+common_event_derives! {
     pub struct FloatingBarOverlayState {
         pub state: crate::window::floating_bar::FloatingBarState,
     }

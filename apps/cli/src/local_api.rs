@@ -200,6 +200,45 @@ impl LocalApi {
         read_json(self.send(request, timeout).await?).await
     }
 
+    /// Follows a server-sent event stream, handing each event's data to
+    /// `on_event` until the app closes the stream.
+    pub async fn events(
+        &self,
+        path: &str,
+        mut on_event: impl FnMut(serde_json::Value) -> Result<()>,
+    ) -> Result<()> {
+        let mut response = self
+            .send(
+                self.client
+                    .get(self.endpoint(path))
+                    .header(reqwest::header::ACCEPT, "text/event-stream"),
+                None,
+            )
+            .await?;
+        // Bytes, so a character split between two chunks stays whole.
+        let mut pending = Vec::new();
+        loop {
+            let chunk = response
+                .chunk()
+                .await
+                .map_err(|error| Error::operation("read Librelog's events", error.to_string()))?;
+            let Some(chunk) = chunk else {
+                return Ok(());
+            };
+            pending.extend_from_slice(&chunk);
+            let Some(end) = pending.windows(2).rposition(|pair| pair == b"\n\n") else {
+                continue;
+            };
+            let whole = pending.drain(..end + 2).collect::<Vec<_>>();
+            for data in event_data(&String::from_utf8_lossy(&whole)) {
+                let value = serde_json::from_str(&data).map_err(|error| {
+                    Error::operation("read Librelog's events", error.to_string())
+                })?;
+                on_event(value)?;
+            }
+        }
+    }
+
     /// Uploads `audio` as OpenAI's multipart form with `fields`, and returns
     /// the response body as the app sent it.
     pub async fn transcribe(
@@ -224,6 +263,22 @@ impl LocalApi {
             .await
             .map_err(|error| Error::operation("read the transcription", error.to_string()))
     }
+}
+
+/// The data of each event in `events`, whole events of a server-sent event
+/// stream. Comments, such as keep-alives, carry no data and are skipped.
+fn event_data(events: &str) -> Vec<String> {
+    events
+        .split("\n\n")
+        .filter_map(|event| {
+            let data = event
+                .lines()
+                .filter_map(|line| line.strip_prefix("data:"))
+                .map(|data| data.strip_prefix(' ').unwrap_or(data))
+                .collect::<Vec<_>>();
+            (!data.is_empty()).then(|| data.join("\n"))
+        })
+        .collect()
 }
 
 async fn read_json(response: reqwest::Response) -> Result<serde_json::Value> {
@@ -401,5 +456,15 @@ pub(crate) mod tests {
                 .contains("authorization: bearer llt_secret")
         );
         assert!(head.contains(&format!("host: {}", url.trim_start_matches("http://"))));
+    }
+
+    #[test]
+    fn event_data_skips_keep_alives() {
+        assert_eq!(
+            event_data(
+                ": keep-alive\n\nevent: status\ndata: {\"a\":1}\n\nevent: status\ndata: {\"a\":2}\n\n"
+            ),
+            vec![r#"{"a":1}"#.to_string(), r#"{"a":2}"#.to_string()]
+        );
     }
 }

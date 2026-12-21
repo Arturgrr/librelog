@@ -17,4 +17,5 @@ permissions = [
   "allow-set-transcription-api-model",
   "allow-complete-transcription-api-job",
   "allow-complete-dictation-control",
+  "allow-set-meeting-status",
 ]

@@ -17,6 +17,8 @@ struct LibrelogMcpServer {
     /// The desktop app's annotations folder.
     annotations: std::path::PathBuf,
     semantic: crate::semantic::QueryEmbedder,
+    /// The running app's discovery file, to tell it about writes it shows.
+    local_api: Option<std::path::PathBuf>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -45,11 +47,37 @@ impl LibrelogMcpServer {
             db,
             annotations,
             semantic: crate::semantic::QueryEmbedder::new("models".into()),
+            local_api: None,
         }
     }
 
     fn with_semantic(self, semantic: crate::semantic::QueryEmbedder) -> Self {
         Self { semantic, ..self }
+    }
+
+    fn with_local_api(self, discovery: std::path::PathBuf) -> Self {
+        Self {
+            local_api: Some(discovery),
+            ..self
+        }
+    }
+
+    /// Tells the running app, when there is one, to show what a tool wrote.
+    async fn tell_app_data_changed(&self, tables: &[&str]) {
+        let Some(api) = self
+            .local_api
+            .as_deref()
+            .and_then(|path| crate::local_api::LocalApi::from_discovery(path).ok())
+        else {
+            return;
+        };
+        let _ = api
+            .post_json(
+                "/v1/data/changed",
+                Some(serde_json::json!({ "tables": tables })),
+                Some(crate::local_api::QUICK_TIMEOUT),
+            )
+            .await;
     }
 }
 
@@ -336,6 +364,50 @@ impl LibrelogMcpServer {
     }
 
     #[tool(
+        title = "List meeting speakers",
+        description = "List who spoke in an Librelog meeting, most words first: the name the transcript shows, whether a person confirmed it, any proposed or suggested name, word count and the first words they said. Use speaker_id or number with propose_speaker_name.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::MeetingSpeakers>(),
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn list_meeting_speakers(
+        &self,
+        Parameters(input): Parameters<access::ListMeetingSpeakersInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let speakers = access::list_meeting_speakers(self.db.pool(), input)
+            .await
+            .map_err(command_error)?;
+        structured(&speakers)
+    }
+
+    #[tool(
+        title = "Propose speaker name",
+        description = "Propose who a meeting speaker is, by name or by an existing contact's human_id. The transcript shows the proposal as the speaker's name, marked proposed, until a person confirms or discards it in Librelog or with `librelog speakers confirm`; it never replaces a name a person chose. A name with no matching contact creates one.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::MeetingSpeakers>(),
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn propose_speaker_name(
+        &self,
+        Parameters(input): Parameters<access::NameMeetingSpeakerInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let speakers =
+            access::name_meeting_speaker(self.db.pool(), input, access::SpeakerNaming::Proposed)
+                .await
+                .map_err(command_error)?;
+        self.tell_app_data_changed(&access::SPEAKER_TABLES).await;
+        structured(&speakers)
+    }
+
+    #[tool(
         title = "Propose summary edit",
         description = "Propose a complete summary replacement. The proposal stays pending until a human applies it in the Librelog desktop app. Specify target_id when the meeting has multiple summaries.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<access::Proposal>(),
@@ -457,6 +529,150 @@ impl LibrelogMcpServer {
             .map_err(command_error)?;
         structured(&proposal)
     }
+
+    #[tool(
+        title = "Get agent profile",
+        description = "Get the user's profile for AI agents: their priorities, the people they work with, active projects, a glossary of their terms and their preferences, as Markdown written by Librelog from their recent meetings and possibly edited by them. Read it first to understand who you are working for. Empty until the user writes it in Librelog's Automations settings.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<AgentProfile>(),
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn get_agent_profile(&self) -> std::result::Result<CallToolResult, McpError> {
+        let mut connection = self.db.pool().acquire().await.map_err(internal_error)?;
+        let profile = crate::settings::text(
+            &mut connection,
+            "agent_profile_doc",
+            &["automations", "agent_profile_doc"],
+        )
+        .await
+        .map_err(internal_error)?
+        .unwrap_or_default();
+        let updated_at = crate::settings::text(
+            &mut connection,
+            "agent_profile_updated_at",
+            &["automations", "agent_profile_updated_at"],
+        )
+        .await
+        .map_err(internal_error)?
+        .filter(|value| !value.is_empty());
+        structured(&AgentProfile {
+            profile,
+            updated_at,
+        })
+    }
+
+    #[tool(
+        title = "Search knowledge base",
+        description = "Search the user's knowledge base: topic pages (projects, clients, decisions, processes) of facts Librelog's AI kept from their meetings, newest facts first, each with the meeting it came from. Give words to find topics whose title or facts hold all of them, or leave the query out to list the most recently updated topics. Empty until the user turns the knowledge base on in Librelog's Automations settings.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<KnowledgeBase>(),
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn search_knowledge_base(
+        &self,
+        Parameters(input): Parameters<SearchKnowledgeBaseInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let mut connection = self.db.pool().acquire().await.map_err(internal_error)?;
+        let stored = crate::settings::text(
+            &mut connection,
+            "knowledge_base_topics",
+            &["automations", "knowledge_base_topics"],
+        )
+        .await
+        .map_err(internal_error)?
+        .unwrap_or_default();
+        let topics: Vec<KnowledgeTopic> = serde_json::from_str(&stored).unwrap_or_default();
+        structured(&KnowledgeBase {
+            topics: search_knowledge(
+                topics,
+                input.query.as_deref().unwrap_or_default(),
+                input.limit.unwrap_or(8).clamp(1, 20),
+            ),
+        })
+    }
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct SearchKnowledgeBaseInput {
+    /// Words the topic's title or facts contain; leave out to list topics.
+    query: Option<String>,
+    /// How many topics to return, 1 to 20; 8 by default.
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct KnowledgeBase {
+    topics: Vec<KnowledgeTopic>,
+}
+
+/// A topic page as the desktop app stores it (`automations/knowledge-base.ts`).
+#[derive(Debug, Clone, Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct KnowledgeTopic {
+    title: String,
+    /// Newest first.
+    facts: Vec<KnowledgeFact>,
+    updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct KnowledgeFact {
+    text: String,
+    /// The meeting it came from, for get_meeting.
+    session_id: String,
+    meeting_title: String,
+    date: String,
+}
+
+/// The topics whose title or facts hold every word of `query`, with only the facts that do,
+/// best first; the first `limit` topics, most recently updated first, for an empty query.
+fn search_knowledge(topics: Vec<KnowledgeTopic>, query: &str, limit: usize) -> Vec<KnowledgeTopic> {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        return topics.into_iter().take(limit).collect();
+    }
+    let mut found: Vec<(usize, KnowledgeTopic)> = topics
+        .into_iter()
+        .filter_map(|mut topic| {
+            let title = topic.title.to_lowercase();
+            topic.facts.retain(|fact| {
+                let text = format!("{title} {}", fact.text.to_lowercase());
+                words.iter().all(|word| text.contains(word.as_str()))
+            });
+            let score = words
+                .iter()
+                .filter(|word| title.contains(word.as_str()))
+                .count()
+                * 10
+                + topic.facts.len();
+            (!topic.facts.is_empty()).then_some((score, topic))
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found
+        .into_iter()
+        .take(limit)
+        .map(|(_, topic)| topic)
+        .collect()
+}
+
+/// The profile of the user's work that the desktop app writes from their meetings.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct AgentProfile {
+    /// Markdown with the user's priorities, people, projects, glossary and preferences; empty
+    /// until it is written.
+    profile: String,
+    /// When it was last written, as an RFC 3339 time; null until then.
+    updated_at: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -633,9 +849,11 @@ pub async fn serve(
     db: Arc<anlg_db_core::Db>,
     annotations: std::path::PathBuf,
     models_base: std::path::PathBuf,
+    local_api: std::path::PathBuf,
 ) -> crate::Result<()> {
     let running = LibrelogMcpServer::with_annotations(db, annotations)
         .with_semantic(crate::semantic::QueryEmbedder::new(models_base))
+        .with_local_api(local_api)
         .serve(rmcp::transport::stdio())
         .await
         .map_err(|error| Error::operation("start MCP server", error.to_string()))?;
@@ -730,6 +948,40 @@ mod tests {
     use super::*;
     use rmcp::transport::{IntoTransport, Transport};
     use serde_json::Value;
+
+    #[test]
+    fn the_knowledge_base_finds_topics_by_title_or_fact_with_only_the_matching_facts() {
+        let fact = |text: &str| KnowledgeFact {
+            text: text.into(),
+            session_id: "m1".into(),
+            meeting_title: "Sync".into(),
+            date: "2026-12-20".into(),
+        };
+        let topics = vec![
+            KnowledgeTopic {
+                title: "Hiring".into(),
+                facts: vec![
+                    fact("Two designers start in January."),
+                    fact("Budget is fixed."),
+                ],
+                updated_at: "2026-12-21".into(),
+            },
+            KnowledgeTopic {
+                title: "Acme launch".into(),
+                facts: vec![fact("Launch moved to May.")],
+                updated_at: "2026-12-20".into(),
+            },
+        ];
+        let found = search_knowledge(topics.clone(), "Designers", 5);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].facts.len(), 1);
+        assert_eq!(
+            search_knowledge(topics.clone(), "acme", 5)[0].title,
+            "Acme launch"
+        );
+        assert_eq!(search_knowledge(topics.clone(), "", 1).len(), 1);
+        assert!(search_knowledge(topics, "nothing", 5).is_empty());
+    }
 
     #[test]
     fn parses_supported_resource_uris_and_bounds_transcript_limit() {
@@ -954,6 +1206,7 @@ mod tests {
             [
                 "decline_proposal",
                 "export_meeting",
+                "get_agent_profile",
                 "get_annotation",
                 "get_live_transcript",
                 "get_meeting",
@@ -964,10 +1217,13 @@ mod tests {
                 "import_recording",
                 "list_annotations",
                 "list_folders",
+                "list_meeting_speakers",
                 "list_meetings",
                 "list_proposals",
                 "propose_memo_edit",
+                "propose_speaker_name",
                 "propose_summary_edit",
+                "search_knowledge_base",
                 "search_meetings",
                 "semantic_search",
             ]
@@ -1009,6 +1265,7 @@ mod tests {
                 "propose_summary_edit"
                     | "propose_memo_edit"
                     | "decline_proposal"
+                    | "propose_speaker_name"
                     | "import_recording"
             );
             assert_eq!(annotations.read_only_hint, Some(!write_tool));
@@ -1110,7 +1367,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 18);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 22);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

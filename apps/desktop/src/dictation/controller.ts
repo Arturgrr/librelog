@@ -127,6 +127,9 @@ export class DictationController<Context, Request = never> {
         audioPath: string | null;
         error: string | null;
         raw: boolean;
+        /** How long transcribing, then processing, took; null when skipped. */
+        transcribeMs: number | null;
+        refineMs: number | null;
       }) => Promise<{ claimedAudio: boolean }>;
       onStatus: (
         status: {
@@ -322,6 +325,8 @@ export class DictationController<Context, Request = never> {
     let silent = false;
     let step: DictationFailure["step"] = "transcribe";
     let failure: DictationFailure | null = null;
+    let transcribeMs: number | null = null;
+    let refineMs: number | null = null;
     try {
       const recorded = await job.recording;
       audioPath = recorded.filePath;
@@ -329,19 +334,25 @@ export class DictationController<Context, Request = never> {
       signal.throwIfAborted();
       // Models invent text for audio without speech, so it never reaches one.
       if (recorded.speech !== "none") {
+        const transcribing = performance.now();
         const made =
           recorded.transcript ??
           (await this.dependencies.transcribe(recorded, signal, job.context));
+        if (!recorded.transcript)
+          transcribeMs = Math.round(performance.now() - transcribing);
         transcript = { ...made, text: made.text.trim() };
         signal.throwIfAborted();
       }
       if (!transcript?.text) throw new NothingHeard();
       step = "refine";
+      const refining = performance.now();
       const refined =
         this.dependencies.refine && !job.raw
           ? await this.dependencies.refine(transcript.text, job.context, signal)
           : { text: await this.asHeard(transcript.text, job), edit: false };
       finalText = refined.text;
+      if (this.dependencies.refine && !job.raw)
+        refineMs = Math.round(performance.now() - refining);
       signal.throwIfAborted();
       // Pasting while a capture is held would type through its shortcut keys
       // or end it, so the text waits for the capture to finish, and for
@@ -398,6 +409,8 @@ export class DictationController<Context, Request = never> {
         audioPath,
         error,
         raw: job.raw,
+        transcribeMs,
+        refineMs,
       }));
     } catch (caught) {
       this.dependencies.onError(caught);

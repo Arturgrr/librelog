@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 
 pub use anlg_gguf_model::{DevicePreference, GgufModel, SttDevice, SttDeviceKind};
 pub use backends::{
-    configure, device_preference, devices, forget_gpu_failures, set_device_preference,
+    chosen_gpu, configure, device_preference, devices, forget_gpu_failures, set_chosen_gpu,
+    set_device_preference,
 };
 pub use transcribe_cpp::CancelToken;
 pub use vocabulary::VocabularyWeight;
@@ -199,7 +200,12 @@ impl Engine {
             catalog: options.catalog,
             cpu_only,
         };
-        placement::load_where(&loader, backends::health(), options.device)
+        placement::load_where(
+            &loader,
+            backends::health(),
+            options.device,
+            backends::chosen_gpu().as_deref(),
+        )
     }
 
     fn load_on(

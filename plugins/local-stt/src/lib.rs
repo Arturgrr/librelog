@@ -65,6 +65,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::hold_model::<Wry>,
             commands::release_model_hold::<Wry>,
             commands::set_model_unload,
+            commands::set_network_proxy,
         ])
         .events(tauri_specta::collect_events![
             types::DownloadProgressPayload,

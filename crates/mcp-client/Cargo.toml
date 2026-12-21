@@ -1,0 +1,24 @@
+[package]
+name = "mcp-client"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+anlg-agent-core = { workspace = true }
+dirs = { workspace = true }
+http = { workspace = true }
+rmcp = { workspace = true, features = ["client", "transport-async-rw", "transport-streamable-http-client-reqwest"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+specta = { workspace = true, optional = true, features = ["serde_json"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "process", "sync", "time"] }
+toml = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "time"] }
+
+[features]
+specta = ["dep:specta"]

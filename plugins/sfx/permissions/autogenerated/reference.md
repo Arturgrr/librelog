@@ -9,6 +9,9 @@ Default permissions for the plugin
 - `allow-set-volume`
 - `allow-play-cue`
 - `allow-preview-set`
+- `allow-set-cue-output`
+- `allow-list-outputs`
+- `allow-set-custom-cue-sound`
 
 ## Permission Table
 
@@ -18,6 +21,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`sfx:allow-list-outputs`
+
+</td>
+<td>
+
+Enables the list_outputs command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:deny-list-outputs`
+
+</td>
+<td>
+
+Denies the list_outputs command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -93,6 +122,58 @@ Enables the preview_set command without any pre-configured scope.
 <td>
 
 Denies the preview_set command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:allow-set-cue-output`
+
+</td>
+<td>
+
+Enables the set_cue_output command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:deny-set-cue-output`
+
+</td>
+<td>
+
+Denies the set_cue_output command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:allow-set-custom-cue-sound`
+
+</td>
+<td>
+
+Enables the set_custom_cue_sound command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:deny-set-custom-cue-sound`
+
+</td>
+<td>
+
+Denies the set_custom_cue_sound command without any pre-configured scope.
 
 </td>
 </tr>

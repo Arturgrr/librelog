@@ -40,11 +40,13 @@ export function SttRunOptions({
     stt_fallback_model,
     local_model_unload,
     local_model_prewarm,
+    local_stt_speed_test,
   } = useConfigValues([
     "stt_fallback_provider",
     "stt_fallback_model",
     "local_model_unload",
     "local_model_prewarm",
+    "local_stt_speed_test",
   ] as const);
   const { models } = useTranscriptionTargets();
   const fallbacks = models.filter(
@@ -160,6 +162,17 @@ export function SttRunOptions({
             }
             checked={local_model_prewarm}
             onChange={(checked) => setValues({ local_model_prewarm: checked })}
+          />
+          <SettingSwitchRow
+            title={<Trans>Speed test</Trans>}
+            description={
+              <Trans>
+                Experimental. Times the downloaded models on your latest
+                dictation and suggests the one that keeps up on this computer.
+              </Trans>
+            }
+            checked={local_stt_speed_test}
+            onChange={(checked) => setValues({ local_stt_speed_test: checked })}
           />
         </>
       ) : null}

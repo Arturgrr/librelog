@@ -12,6 +12,10 @@ const CAPTURE_EDITOR_SIZE: (f64, f64) = (1100.0, 760.0);
 const CAPTURE_EDITOR_MIN_SIZE: (f64, f64) = (640.0, 480.0);
 const CAPTURE_EDITOR_PREFIX: &str = "capture-editor-";
 const DICTATION_PICKER_SIZE: (f64, f64) = (560.0, 420.0);
+const ANSWER_PANEL_SIZE: (f64, f64) = (440.0, 360.0);
+const SCRATCHPAD_SIZE: (f64, f64) = (380.0, 420.0);
+const SCRATCHPAD_MIN_SIZE: (f64, f64) = (280.0, 220.0);
+const VOICE_EDIT_PREVIEW_SIZE: (f64, f64) = (460.0, 380.0);
 const NOTE_WINDOW_POSITION_TOLERANCE: f64 = 1.0;
 const WINDOW_TITLEBAR_HEIGHT: f64 = 64.0;
 const MIN_VISIBLE_TITLEBAR_WIDTH: f64 = 128.0;
@@ -65,6 +69,15 @@ pub enum AppWindow {
     /// The picker that pastes a dictation chosen from the history.
     #[serde(rename = "dictationPicker")]
     DictationPicker,
+    /// The floating panel that answers a question asked by voice.
+    #[serde(rename = "answerPanel")]
+    AnswerPanel,
+    /// The floating notes window, always in front.
+    #[serde(rename = "scratchpad")]
+    Scratchpad,
+    /// The draft of a voice edit, revised by more instructions before it is typed.
+    #[serde(rename = "voiceEditPreview")]
+    VoiceEditPreview,
 }
 
 impl std::fmt::Display for AppWindow {
@@ -75,6 +88,9 @@ impl std::fmt::Display for AppWindow {
             Self::Note(id) => write!(f, "note-{id}"),
             Self::CaptureEditor(id) => write!(f, "{CAPTURE_EDITOR_PREFIX}{id}"),
             Self::DictationPicker => write!(f, "dictation-picker"),
+            Self::AnswerPanel => write!(f, "answer-panel"),
+            Self::Scratchpad => write!(f, "scratchpad"),
+            Self::VoiceEditPreview => write!(f, "voice-edit-preview"),
         }
     }
 }
@@ -87,6 +103,9 @@ impl std::str::FromStr for AppWindow {
             "main" => return Ok(Self::Main),
             "composer" => return Ok(Self::Composer),
             "dictation-picker" => return Ok(Self::DictationPicker),
+            "answer-panel" => return Ok(Self::AnswerPanel),
+            "scratchpad" => return Ok(Self::Scratchpad),
+            "voice-edit-preview" => return Ok(Self::VoiceEditPreview),
             _ => {}
         }
 
@@ -204,6 +223,9 @@ impl AppWindow {
             .title(title)
             .disable_drag_drop_handler()
             .content_protected(crate::hidden_from_capture(app));
+        if crate::building_hidden() {
+            builder = builder.visible(false);
+        }
 
         #[cfg(target_os = "macos")]
         {
@@ -263,6 +285,9 @@ impl WindowImpl for AppWindow {
             Self::Note(_) => "Note".into(),
             Self::CaptureEditor(_) => "Edit capture".into(),
             Self::DictationPicker => "Paste a dictation".into(),
+            Self::AnswerPanel => "Answer".into(),
+            Self::Scratchpad => "Scratchpad".into(),
+            Self::VoiceEditPreview => "Edit by voice".into(),
         }
     }
 
@@ -336,6 +361,39 @@ impl WindowImpl for AppWindow {
                 .always_on_top(true)
                 .skip_taskbar(true)
                 .inner_size(DICTATION_PICKER_SIZE.0, DICTATION_PICKER_SIZE.1)
+                .center()
+                .build()?,
+            Self::AnswerPanel => self
+                .window_builder(app, "/app/answer-panel")
+                .title(self.title())
+                .resizable(true)
+                .maximizable(false)
+                .minimizable(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .inner_size(ANSWER_PANEL_SIZE.0, ANSWER_PANEL_SIZE.1)
+                .center()
+                .build()?,
+            Self::Scratchpad => self
+                .window_builder(app, "/app/scratchpad")
+                .title(self.title())
+                .resizable(true)
+                .maximizable(false)
+                .minimizable(true)
+                .always_on_top(true)
+                .min_inner_size(SCRATCHPAD_MIN_SIZE.0, SCRATCHPAD_MIN_SIZE.1)
+                .inner_size(SCRATCHPAD_SIZE.0, SCRATCHPAD_SIZE.1)
+                .center()
+                .build()?,
+            Self::VoiceEditPreview => self
+                .window_builder(app, "/app/voice-edit-preview")
+                .title(self.title())
+                .resizable(true)
+                .maximizable(false)
+                .minimizable(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .inner_size(VOICE_EDIT_PREVIEW_SIZE.0, VOICE_EDIT_PREVIEW_SIZE.1)
                 .center()
                 .build()?,
         };

@@ -55,6 +55,9 @@ pub(in crate::batch) async fn run_direct_batch_for_adapter_kind(
     if adapter_kind == AdapterKind::GoogleCloud {
         return super::google_cloud::run(params, listen_params).await;
     }
+    if matches!(adapter_kind, AdapterKind::Groq | AdapterKind::Together) {
+        return run_without_silent_channels(adapter_kind, params, listen_params).await;
+    }
 
     let limit = adapter_kind.batch_upload_limit(listen_params.model.as_deref());
 
@@ -89,6 +92,56 @@ pub(in crate::batch) async fn run_direct_batch_for_adapter_kind(
         SmallestAI => SmallestAIAdapter,
         WisprFlow => WisprFlowAdapter,
     }, unsupported: [DashScope, Nari, Inworld, Gradium, Modulate, Alebex, Nvidia])
+}
+
+async fn run_without_silent_channels(
+    adapter_kind: AdapterKind,
+    mut params: BatchParams,
+    mut listen_params: owhisper_interface::ListenParams,
+) -> crate::Result<BatchRunOutput> {
+    let file_path = params.file_path.clone();
+    let plan = tokio::task::spawn_blocking(move || {
+        super::silent_channels::plan_silent_channels(&file_path)
+    })
+    .await
+    .ok()
+    .and_then(|plan| {
+        plan.inspect_err(|error| tracing::warn!(%error, "silent_channel_check_failed"))
+            .ok()
+    });
+    let limit = adapter_kind.batch_upload_limit(listen_params.model.as_deref());
+    let run = |params, listen_params| async move {
+        match adapter_kind {
+            AdapterKind::Groq => {
+                run_direct_batch::<GroqAdapter>("groq", params, listen_params, limit).await
+            }
+            _ => {
+                run_direct_batch::<TogetherAdapter>("together", params, listen_params, limit).await
+            }
+        }
+    };
+    match plan {
+        Some(super::silent_channels::ChannelPlan::AllSilent) => Ok(BatchRunOutput {
+            session_id: params.session_id,
+            mode: BatchRunMode::Direct,
+            response: merge_segment_responses(Vec::new()),
+        }),
+        Some(super::silent_channels::ChannelPlan::Only { channel, file }) => {
+            params.file_path = file.file.path().to_string_lossy().into_owned();
+            listen_params.channels = 1;
+            let mut output = run(params, listen_params).await?;
+            for result in &mut output.response.results.channels {
+                for alternative in &mut result.alternatives {
+                    for word in &mut alternative.words {
+                        word.channel = channel as i32;
+                    }
+                }
+            }
+            drop(file);
+            Ok(output)
+        }
+        _ => run(params, listen_params).await,
+    }
 }
 
 pub(super) async fn run_direct_batch<A: BatchSttAdapter>(

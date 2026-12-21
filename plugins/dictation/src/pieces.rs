@@ -3,12 +3,18 @@
 //! transcribed in the background as soon as it closes, so the stop only
 //! waits for the last piece. A dictation shorter than a piece is transcribed
 //! whole, as before. The pause detection is Hex's (see `PauseCutter`).
+//!
+//! With live text on, the same model also previews the words while they are
+//! spoken, as a live connection would for a cloud provider: each closed
+//! piece's text, and the open piece transcribed again every second or so
+//! whenever the model is idle.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -16,6 +22,7 @@ use owhisper_interface::ListenParams;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use crate::preview::RecordingUpdate;
 use crate::recorder::SAMPLE_RATE;
 
 /// Where the pieces of a dictation are transcribed: the on-device server's
@@ -25,11 +32,38 @@ use crate::recorder::SAMPLE_RATE;
 pub struct PiecesConfig {
     pub base_url: String,
     pub params: ListenParams,
+    /// Also show the words in the dictation indicator while they are spoken,
+    /// transcribed by the same model.
+    #[serde(default)]
+    pub live_text: bool,
 }
 
 type Transcribe = Arc<
     dyn Fn(PathBuf) -> Pin<Box<dyn Future<Output = Result<String, String>> + Send>> + Send + Sync,
 >;
+type Show = Arc<dyn Fn(RecordingUpdate) + Send + Sync>;
+
+/// The words so far: the closed pieces' texts, shown as they are transcribed,
+/// and looks at the open piece, shown as its tentative words.
+struct LiveText {
+    show: Show,
+    transcribe: Transcribe,
+    said: Arc<Mutex<Vec<String>>>,
+    /// Counts the cuts, so a look at a piece that has closed since is not
+    /// shown over its own transcript.
+    cuts: Arc<AtomicUsize>,
+    looking: Arc<AtomicBool>,
+    /// The open piece's length at the last look.
+    looked_at: usize,
+}
+
+impl LiveText {
+    fn said(said: &Mutex<Vec<String>>) -> String {
+        said.lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .join(" ")
+    }
+}
 
 pub struct Pieces {
     cutter: PauseCutter,
@@ -43,36 +77,58 @@ pub struct Pieces {
     task: Option<tauri::async_runtime::JoinHandle<Option<Vec<String>>>>,
     cancellation: CancellationToken,
     minimum_wait: Duration,
+    live: Option<LiveText>,
 }
 
 impl Pieces {
-    pub fn start(config: PiecesConfig) -> Self {
+    pub fn start(
+        config: PiecesConfig,
+        updates: Option<tauri::ipc::Channel<RecordingUpdate>>,
+    ) -> Self {
         let PiecesConfig {
             base_url,
             mut params,
+            live_text,
         } = config;
         params.channels = 1;
         params.sample_rate = SAMPLE_RATE;
         let params = Arc::new(params);
         let base_url: Arc<str> = base_url.into();
-        Self::with_transcriber(Arc::new(move |path| {
+        let transcribe: Transcribe = Arc::new(move |path| {
             let params = params.clone();
             let base_url = base_url.clone();
             Box::pin(async move { transcribe(&base_url, &params, &path).await })
-        }))
+        });
+        let show = updates.filter(|_| live_text).map(|updates| -> Show {
+            Arc::new(move |update| {
+                let _ = updates.send(update);
+            })
+        });
+        Self::with_transcriber(transcribe, show)
     }
 
-    fn with_transcriber(transcribe: Transcribe) -> Self {
+    fn with_transcriber(transcribe: Transcribe, show: Option<Show>) -> Self {
         let (sender, receiver) = mpsc::unbounded_channel();
         let cancellation = CancellationToken::new();
         let cancelled = cancellation.clone();
         let pending = Arc::new(AtomicUsize::new(0));
         let transcribed = pending.clone();
+        let live = show.map(|show| LiveText {
+            show,
+            transcribe: transcribe.clone(),
+            said: Arc::default(),
+            cuts: Arc::default(),
+            looking: Arc::default(),
+            looked_at: 0,
+        });
+        let shown = live
+            .as_ref()
+            .map(|live| (live.said.clone(), live.show.clone()));
         let task = tauri::async_runtime::spawn(async move {
             tokio::select! {
                 biased;
                 _ = cancelled.cancelled() => None,
-                texts = transcribe_in_order(receiver, transcribe, transcribed) => texts,
+                texts = transcribe_in_order(receiver, transcribe, transcribed, shown) => texts,
             }
         });
         Self {
@@ -85,6 +141,7 @@ impl Pieces {
             task: Some(task),
             cancellation,
             minimum_wait: MINIMUM_FINISH_WAIT,
+            live,
         }
     }
 
@@ -107,6 +164,8 @@ impl Pieces {
             // rather than held here as well.
             if self.current.len() > samples_in(LONGEST_PIECE) {
                 self.give_up();
+            } else {
+                self.look();
             }
             return;
         };
@@ -114,7 +173,60 @@ impl Pieces {
         let piece = std::mem::replace(&mut self.current, rest);
         self.start = cut;
         self.cut = true;
+        if let Some(live) = &mut self.live {
+            live.cuts.fetch_add(1, Ordering::SeqCst);
+            live.looked_at = 0;
+        }
         self.send(piece);
+    }
+
+    /// Transcribes the open piece again for the preview, when it has grown
+    /// since the last look and the model has nothing else to do: a closed
+    /// piece always goes first, and looks never queue up behind each other.
+    fn look(&mut self) {
+        let Some(live) = &mut self.live else {
+            return;
+        };
+        let length = self.current.len();
+        if length < samples_in(FIRST_LOOK)
+            || length < live.looked_at + samples_in(LOOK_EVERY)
+            || self.pending.load(Ordering::SeqCst) > 0
+            || live.looking.swap(true, Ordering::SeqCst)
+        {
+            return;
+        }
+        live.looked_at = length;
+        let piece = self.current.clone();
+        let cuts = live.cuts.load(Ordering::SeqCst);
+        let (show, transcribe, said, current_cuts, looking) = (
+            live.show.clone(),
+            live.transcribe.clone(),
+            live.said.clone(),
+            live.cuts.clone(),
+            live.looking.clone(),
+        );
+        let cancelled = self.cancellation.clone();
+        tauri::async_runtime::spawn(async move {
+            let heard = async {
+                let file = write_piece(piece).await?;
+                transcribe(file.to_path_buf()).await
+            };
+            let heard = tokio::select! {
+                biased;
+                _ = cancelled.cancelled() => None,
+                heard = heard => heard.ok(),
+            };
+            looking.store(false, Ordering::SeqCst);
+            let Some(heard) = heard else {
+                return;
+            };
+            if current_cuts.load(Ordering::SeqCst) == cuts {
+                show(RecordingUpdate::Transcript {
+                    text: LiveText::said(&said),
+                    partial: anlg_dictation_core::credits::drop_ghost_text(&heard, false),
+                });
+            }
+        });
     }
 
     fn give_up(&mut self) {
@@ -175,6 +287,7 @@ async fn transcribe_in_order(
     mut receiver: mpsc::UnboundedReceiver<Vec<f32>>,
     transcribe: Transcribe,
     pending: Arc<AtomicUsize>,
+    shown: Option<(Arc<Mutex<Vec<String>>>, Show)>,
 ) -> Option<Vec<String>> {
     let mut texts = Vec::new();
     let mut failed = false;
@@ -192,10 +305,27 @@ async fn transcribe_in_order(
             }
             Err(error) => Err(error),
         };
-        pending.fetch_sub(length, Ordering::SeqCst);
         match text {
-            Ok(text) => texts.push(text),
+            Ok(text) => {
+                if let Some((said, show)) = &shown {
+                    let heard = anlg_dictation_core::credits::drop_ghost_text(&text, false);
+                    if !heard.is_empty() {
+                        said.lock()
+                            .unwrap_or_else(|error| error.into_inner())
+                            .push(heard);
+                    }
+                    show(RecordingUpdate::Transcript {
+                        text: LiveText::said(said),
+                        partial: String::new(),
+                    });
+                }
+                // Counted down once the piece is shown, so a look at the open
+                // piece can't overtake it.
+                pending.fetch_sub(length, Ordering::SeqCst);
+                texts.push(text);
+            }
             Err(error) => {
+                pending.fetch_sub(length, Ordering::SeqCst);
                 tracing::warn!(%error, "a dictation piece could not be transcribed");
                 failed = true;
             }
@@ -269,6 +399,10 @@ const LONG_PIECE_PAUSE: Duration = Duration::from_millis(300);
 /// Audio without a pause this long is transcribed whole instead.
 const LONGEST_PIECE: Duration = Duration::from_secs(60);
 const MINIMUM_FINISH_WAIT: Duration = Duration::from_secs(15);
+/// Live text looks at the open piece once it holds this much audio, and
+/// again each time it grows this much.
+const FIRST_LOOK: Duration = Duration::from_millis(800);
+const LOOK_EVERY: Duration = Duration::from_millis(1_200);
 const FINISH_WAIT_PER_AUDIO: u32 = 3;
 
 /// Finds the pauses to cut at. Speech is any 20 ms frame at least 12 dB above
@@ -420,7 +554,7 @@ mod tests {
     #[tokio::test]
     async fn a_long_dictation_is_cut_at_its_pauses_and_joined_without_losing_audio() {
         let seen = Arc::new(Mutex::new(Vec::new()));
-        let mut pieces = Pieces::with_transcriber(lengths(Duration::ZERO, seen.clone()));
+        let mut pieces = Pieces::with_transcriber(lengths(Duration::ZERO, seen.clone()), None);
         // A pause before 10 s of piece doesn't cut; after 20 s a short one does.
         let audio = utterance(&[(4_000, 700), (7_000, 700), (20_000, 350), (3_000, 0)]);
         record(&mut pieces, &audio);
@@ -447,13 +581,15 @@ mod tests {
     #[tokio::test]
     async fn short_dictations_and_failed_pieces_fall_back_to_the_whole_recording() {
         let seen = Arc::new(Mutex::new(Vec::new()));
-        let mut short = Pieces::with_transcriber(lengths(Duration::ZERO, seen.clone()));
+        let mut short = Pieces::with_transcriber(lengths(Duration::ZERO, seen.clone()), None);
         record(&mut short, &utterance(&[(4_000, 700), (4_000, 0)]));
         assert_eq!(short.finish().await, None);
         assert!(seen.lock().unwrap().is_empty());
 
-        let mut failing =
-            Pieces::with_transcriber(Arc::new(|_| Box::pin(async { Err("busy".to_string()) })));
+        let mut failing = Pieces::with_transcriber(
+            Arc::new(|_| Box::pin(async { Err("busy".to_string()) })),
+            None,
+        );
         record(&mut failing, &utterance(&[(11_000, 700), (2_000, 0)]));
         assert_eq!(failing.finish().await, None);
     }
@@ -462,7 +598,7 @@ mod tests {
     async fn a_cancelled_dictation_stops_transcribing_its_pieces() {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let mut pieces =
-            Pieces::with_transcriber(lengths(Duration::from_millis(200), seen.clone()));
+            Pieces::with_transcriber(lengths(Duration::from_millis(200), seen.clone()), None);
         record(&mut pieces, &utterance(&[(11_000, 700), (2_000, 0)]));
         drop(pieces);
         tokio::time::sleep(Duration::from_millis(400)).await;
@@ -476,10 +612,13 @@ mod tests {
             "Thank you.",
             "Thank you.",
         ]));
-        let mut pieces = Pieces::with_transcriber(Arc::new(move |_| {
-            let answer = answers.lock().unwrap().remove(0);
-            Box::pin(async move { Ok(answer.to_string()) })
-        }));
+        let mut pieces = Pieces::with_transcriber(
+            Arc::new(move |_| {
+                let answer = answers.lock().unwrap().remove(0);
+                Box::pin(async move { Ok(answer.to_string()) })
+            }),
+            None,
+        );
         record(
             &mut pieces,
             &utterance(&[(11_000, 700), (11_000, 700), (2_000, 0)]),
@@ -489,17 +628,82 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_stuck_server_falls_back_to_the_whole_recording() {
-        let mut pieces = Pieces::with_transcriber(Arc::new(|_| {
-            Box::pin(std::future::pending::<Result<String, String>>())
-        }));
+        let mut pieces = Pieces::with_transcriber(
+            Arc::new(|_| Box::pin(std::future::pending::<Result<String, String>>())),
+            None,
+        );
         record(&mut pieces, &utterance(&[(11_000, 700), (2_000, 0)]));
         assert_eq!(pieces.finish().await, None);
+    }
+
+    fn transcripts(shown: &Mutex<Vec<RecordingUpdate>>) -> Vec<(String, String)> {
+        shown
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|update| match update {
+                RecordingUpdate::Transcript { text, partial } => {
+                    Some((text.clone(), partial.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn live_text_shows_the_open_piece_then_each_closed_one() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        let show: Show = {
+            let shown = shown.clone();
+            Arc::new(move |update| shown.lock().unwrap().push(update))
+        };
+        let mut pieces =
+            Pieces::with_transcriber(lengths(Duration::ZERO, seen.clone()), Some(show));
+
+        // A look waits for the open piece to hold enough audio.
+        record(&mut pieces, &utterance(&[(500, 0)]));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(transcripts(&shown).is_empty());
+
+        record(&mut pieces, &utterance(&[(1_000, 0)]));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let looks = transcripts(&shown);
+        assert_eq!(looks.len(), 1, "{looks:?}");
+        assert_eq!(looks[0].0, "");
+        assert!(looks[0].1.parse::<usize>().unwrap() >= 800, "{looks:?}");
+
+        // The piece closes at the pause: its text is shown as said, and the
+        // next looks follow the new open piece.
+        record(&mut pieces, &utterance(&[(9_000, 700), (1_500, 0)]));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let (said, partial) = transcripts(&shown).pop().unwrap();
+        assert!(said.parse::<usize>().unwrap() >= 10_000, "{said}");
+        assert_eq!(partial, "");
+        record(&mut pieces, &utterance(&[(1_500, 0)]));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let (text, partial) = transcripts(&shown).pop().unwrap();
+        assert_eq!(text, said);
+        assert!(!partial.is_empty());
+
+        // The dictation's text is the pieces', never the looks'.
+        let text = pieces.finish().await.unwrap();
+        assert!(text.starts_with(&format!("{said} ")), "{text}");
+    }
+
+    #[tokio::test]
+    async fn without_live_text_nothing_is_looked_at() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let mut pieces = Pieces::with_transcriber(lengths(Duration::ZERO, seen.clone()), None);
+        record(&mut pieces, &utterance(&[(5_000, 0)]));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(seen.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
     async fn a_minute_without_a_pause_falls_back_to_the_whole_recording() {
         let seen = Arc::new(Mutex::new(Vec::new()));
-        let mut pieces = Pieces::with_transcriber(lengths(Duration::ZERO, seen.clone()));
+        let mut pieces = Pieces::with_transcriber(lengths(Duration::ZERO, seen.clone()), None);
         let audio = utterance(&[(11_000, 700), (61_000, 700), (2_000, 0)]);
         record(&mut pieces, &audio);
         assert_eq!(pieces.finish().await, None);

@@ -12,6 +12,7 @@ import { useLanguageModel } from "~/ai/hooks";
 import type { ContextRef } from "~/chat/context/entities";
 import { renderFolderContext } from "~/chat/context/folder-context";
 import { hydrateSessionContext } from "~/chat/context/session-context-hydrator";
+import { useMcpTools } from "~/chat/mcp/use-mcp-tools";
 import { loadHuman, loadOrganization } from "~/contacts/queries";
 import { useToolRegistry } from "~/contexts/tool";
 import { useConfigValue, useConfigValues } from "~/shared/config";
@@ -22,6 +23,7 @@ Context and local meeting tool guidance:
 - Use search_meetings for open-ended questions about topics, people, decisions, or date ranges across meeting content. Use search_meeting_content when the user needs exact wording from notes or transcripts.
 - When search_meetings misses or the question is about a topic, idea or decision that may be worded differently, use semantic_search; it finds meetings by meaning and returns the closest passages. If it reports that search by meaning is off, continue with the other tools.
 - After resolving an ID, use get_meeting for the canonical note, summaries, participants, action items, and chapters. Use get_meeting_transcript separately for bounded transcript pages, following pagination.next_offset only when more context is needed.
+- For reports across meetings, such as commitments by person, decisions, open questions, or how a project went over a period, call review_meetings once with the dates, folder or person, instead of get_meeting on each meeting. Group the report as asked, cite each point's meeting and date, mark what is done, and leave out questions a later meeting answered. To follow one topic, find its meetings with semantic_search or search_meetings, then read them.
 - Use get_recurring_meeting_history for meetings in the same recurring series. Use find_related_meetings only for broader relationships such as shared participants or nearby dates.
 - When the user refers to the current meeting, prefer the attached meeting context. Do not fetch it again unless the task needs newer structured data.
 - When folder context is attached, prefer the notes listed in that folder and follow any folder instructions. Search and content tools stay scoped to that folder. Use read_folder_material for syllabus or other folder files listed in that context. PDF text is extracted when available.
@@ -32,6 +34,8 @@ Context and local meeting tool guidance:
 - When the user asks to rewrite, revise, refocus, shorten, lengthen, or restructure an existing summary, call edit_summary with the complete replacement markdown so they can review and apply it. Do not return the rewrite only as a fenced markdown block.
 - Use edit_summary only for existing generated post-meeting summaries. Use apply_session_correction for narrow exact old-to-new corrections and edit_summary for broader summary rewrites. Only return a draft without calling edit_memo or edit_summary when the user explicitly asks not to change the meeting content or no target session can be resolved.
 - When the user asks for an email, such as a follow-up to a meeting, call draft_email with the recipients' addresses when known, a subject and the body, so they can open it in their mail app. When they ask to schedule a follow-up meeting or another event, call draft_calendar_event so they can add it to their calendar. Ask for a date when none can be inferred.
+- When the user asks what is known about a project, client, decision or other topic across meetings, try search_knowledge_base first; if it reports the knowledge base is off or finds nothing, use the meeting tools.
+- When the user asks about something they dictated into another app, call search_dictations. When they ask to add words to their Dictionary or to make dictation write one phrase for another, call add_dictionary_terms or add_replacement, and say what changed. When they ask to rename a meeting, call rename_meeting.
 - When the user corrects note content with wording like "it's not X but Y", use apply_session_correction to update the current session summary, visible session title, and transcript unless they explicitly ask for one target only. Add uncommon names, companies, products, acronyms, or jargon from the correction to dictionaryTerms so future transcription and summaries can prefer them; skip common names. If the tool reports partial, use get_meeting or retry with the exact remaining text instead of claiming both were updated.
 - When the user asks to move a recording, transcript, or notes onto a different existing meeting, resolve both meeting IDs with list_meetings or search_meetings, then call move_meeting_contents. Default the source to the current meeting when they are looking at the misplaced recording. Do not guess IDs. If the target already has a recording or transcript, explain that and stop.
 - Do not ask the user to open or share a meeting until list_meetings, search_meetings, search_meeting_content, and get_meeting cannot find enough local context.
@@ -96,6 +100,7 @@ export function useTransport(
 ) {
   const help = questionContext !== undefined;
   const registry = useToolRegistry();
+  const mcpTools = useMcpTools();
   const configuredModel = useLanguageModel();
   const model = modelOverride ?? configuredModel;
   const language = useConfigValue("ai_language") || "en";
@@ -151,11 +156,14 @@ export function useTransport(
       }
     }
 
+    // The person's own servers come first so a built-in tool always wins a
+    // name clash (theirs are prefixed with "mcp__" anyway).
     return {
+      ...mcpTools,
       ...localTools,
       ...extraTools,
     };
-  }, [registry, extraTools, help]);
+  }, [registry, extraTools, help, mcpTools]);
 
   const transport = useMemo(() => {
     if (!model) {

@@ -108,6 +108,21 @@ Accepts required string `meeting_id`. Returns the complete structured meeting re
 
 When available, `speakers` provides the names referenced by transcript speaker assignments, and `speaker_context` records microphone and call context. These fields are optional; older meetings may omit them.
 
+### `list_meeting_speakers`
+
+Accepts required string `meeting_id`. Returns `speakers`, most words first, each with `speaker_id`, `number`, the `label` the transcript shows, `human_id`, `is_self`, `status`, `suggested_name`, `channel` (`mic`, `call` or `mixed`), `word_count`, a `sample` of their first words and `first_word_ms` (milliseconds into the meeting). `status` is `confirmed` when a person chose the name, `proposed` for an automatic or agent guess, `suggested` for the call app's guess, and `unnamed` otherwise.
+
+### `propose_speaker_name`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `meeting_id` | string | required | A returned Librelog meeting ID. |
+| `speaker` | string | required | A `speaker_id` or `number` from `list_meeting_speakers`. |
+| `name` | string | — | The person's name. A contact with this exact name is reused; otherwise one is created. |
+| `human_id` | string | — | An existing contact's ID, instead of `name`. |
+
+Saves a guess of who the speaker is and returns the meeting's speakers again. The transcript shows the guess as the speaker's name, with `status: proposed`, until a person confirms or discards it in Librelog or with `librelog speakers confirm` or `librelog speakers discard`. It never replaces a name a person chose. Speaker IDs change when a name changes, so list the speakers again before the next call.
+
 ### `propose_summary_edit`
 
 | Parameter | Type | Default | Notes |
@@ -167,6 +182,14 @@ Lists the [annotations](/annotate) recorded on this computer, newest first. Each
 ### `get_annotation`
 
 Optional parameter: `id`, from `list_annotations`; the newest annotation when omitted. Returns the `summary` (what was said and marked on each numbered key frame), the `transcript`, the paths of the `contact_sheet` and `key_frames`, and of the `video` and `audio` while retention keeps them (`null` once removed). The contact sheet also comes back as PNG image content beside the JSON.
+
+### `get_agent_profile`
+
+No parameters. Returns `profile`, Markdown with the user's priorities, the people they work with, active projects, a glossary and preferences, and `updated_at` (`null` until written). The desktop app writes it from the last month of meetings (sensitive and locked notes left out) when the user asks, or weekly with **Update every week** on, in Settings › Automations; the user can edit it. `profile` is empty until then.
+
+### `search_knowledge_base`
+
+Optional parameters: `query`, words a topic's title or facts must all contain, and `limit` (1 to 20, default 8). Returns `topics`, each with its `title`, `updatedAt` and `facts` (newest first, only those that match the query), and each fact with its `text`, the `sessionId` and `meetingTitle` of the meeting it came from, and its `date`. Without a query, the most recently updated topics. The desktop app adds facts from new meetings (sensitive and locked notes left out) once a day with **Knowledge base › Update every day** on, in Settings › Automations; `topics` is empty until then.
 
 ## Resources
 

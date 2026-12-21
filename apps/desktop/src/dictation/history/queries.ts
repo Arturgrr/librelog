@@ -23,7 +23,7 @@ import { useRunBatch } from "~/stt/useRunBatch";
 
 const EMPTY: DictationEntry[] = [];
 
-/** Newest first, `limit` at a time; the search matches the texts, the app and the model. */
+/** Pinned first, then newest first, `limit` at a time; the search matches the texts, the app and the model. */
 export function useDictationHistory(search: string, limit: number) {
   const needle = search.trim().toLowerCase();
   const { data } = useLiveQuery<DictationRow, DictationEntry[]>({
@@ -34,7 +34,7 @@ export function useDictationHistory(search: string, limit: number) {
         raw_text || char(10) || final_text || char(10) ||
         COALESCE(target_app_name, '') || char(10) || COALESCE(model, '')
       ), ?) > 0
-      ORDER BY created_at DESC, id DESC
+      ORDER BY pinned DESC, created_at DESC, id DESC
       LIMIT ?
     `,
     params: [needle, needle, limit + 1],

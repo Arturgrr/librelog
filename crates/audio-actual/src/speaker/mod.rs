@@ -29,6 +29,22 @@ type PlatformSpeakerStream = linux::SpeakerStream;
 #[cfg(test)]
 mod mock;
 
+mod source;
+pub use source::*;
+
+/// The output devices and playing apps a meeting can take its audio from.
+/// Empty where the platform has no choice to offer.
+pub fn list_speaker_sources() -> Vec<SpeakerSourceOption> {
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    {
+        PlatformSpeakerInput::list_sources()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        Vec::new()
+    }
+}
+
 #[cfg(all(any(target_os = "windows", target_os = "linux"), not(test)))]
 type InnerStream = PlatformSpeakerStream;
 

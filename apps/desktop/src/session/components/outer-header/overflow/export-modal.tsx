@@ -39,7 +39,7 @@ import { isAppStoreBuild } from "~/shared/app-store";
 import type { EditorView } from "~/store/zustand/tabs/schema";
 import { useSessionTranscriptMetadata } from "~/stt/queries";
 
-const FILE_FORMATS = ["pdf", "txt", "md", "org", "srt", "vtt"] as const;
+const FILE_FORMATS = ["pdf", "docx", "txt", "md", "org", "srt", "vtt"] as const;
 
 type FileFormat = (typeof FILE_FORMATS)[number];
 
@@ -384,7 +384,8 @@ function ExportModalContent({
     return sections.join("\n");
   };
 
-  const buildPdfContent = (
+  // PDF and Word are both laid out in Rust from the same structured input.
+  const buildDocumentContent = (
     config: ExportConfig,
   ): {
     enhancedMd: string;
@@ -470,9 +471,12 @@ function ExportModalContent({
         if (result.status === "error") {
           throw new Error(result.error);
         }
-      } else if (submitted.format === "pdf") {
-        const exportContent = buildPdfContent(submitted);
-        const result = await exportCommands.export(path, exportContent);
+      } else if (submitted.format === "pdf" || submitted.format === "docx") {
+        const exportContent = buildDocumentContent(submitted);
+        const result =
+          submitted.format === "pdf"
+            ? await exportCommands.export(path, exportContent)
+            : await exportCommands.exportDocx(path, exportContent);
         if (result.status === "error") {
           throw new Error(result.error);
         }
@@ -559,11 +563,13 @@ function ExportModalContent({
                     />
                     {f === "md"
                       ? "Markdown"
-                      : f === "org"
-                        ? "Org"
-                        : f === "vtt"
-                          ? "WebVTT"
-                          : f.toUpperCase()}
+                      : f === "docx"
+                        ? "Word"
+                        : f === "org"
+                          ? "Org"
+                          : f === "vtt"
+                            ? "WebVTT"
+                            : f.toUpperCase()}
                   </label>
                 ))}
               </div>

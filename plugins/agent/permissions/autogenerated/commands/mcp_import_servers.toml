@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-mcp-import-servers"
+description = "Enables the mcp_import_servers command without any pre-configured scope."
+commands.allow = ["mcp_import_servers"]
+
+[[permission]]
+identifier = "deny-mcp-import-servers"
+description = "Denies the mcp_import_servers command without any pre-configured scope."
+commands.deny = ["mcp_import_servers"]

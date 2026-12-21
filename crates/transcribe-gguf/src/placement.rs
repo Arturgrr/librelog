@@ -1,6 +1,6 @@
 //! Where a model loads: on Auto a GPU unless it failed before under its
-//! current driver (then another healthy GPU, else the CPU), on GPU the best
-//! GPU, on CPU the CPU. A GPU load that fails retries on the CPU, and when the
+//! current driver (then another healthy GPU, else the CPU), on GPU the GPU
+//! the person chose while it is present, else the best GPU, on CPU the CPU. A GPU load that fails retries on the CPU, and when the
 //! CPU works the GPU is remembered as failed, unless it only ran out of
 //! memory. A GPU chosen outright that works is forgiven.
 //!
@@ -44,28 +44,40 @@ pub(crate) fn load_where<L: Loader>(
     loader: &L,
     health: &GpuHealth,
     preference: DevicePreference,
+    chosen_gpu: Option<&str>,
 ) -> Result<L::Loaded, Error> {
     if loader.cpu_only() || preference == DevicePreference::Cpu {
         return loader.load(&Placement::Cpu);
     }
     let gpus = loader.gpus();
-    let placement =
-        if preference == DevicePreference::Gpu || !gpus.iter().any(|gpu| health.failed(&gpu.key)) {
-            Placement::Auto
-        } else {
-            match gpus
-                .iter()
-                .find(|gpu| !health.failed(&gpu.key) && gpu.backend.is_some())
-            {
-                Some(gpu) => Placement::Gpu(gpu.clone()),
-                None => {
-                    tracing::info!(
-                        "every GPU failed before under its current driver; transcribing on the CPU"
-                    );
-                    return loader.load(&Placement::Cpu);
-                }
+    // A chosen GPU that was unplugged, or whose driver changed its id, leaves
+    // the choice to the library.
+    let chosen = chosen_gpu
+        .filter(|_| preference == DevicePreference::Gpu)
+        .and_then(|id| {
+            gpus.iter()
+                .find(|gpu| gpu.key == id && gpu.backend.is_some())
+                .cloned()
+        });
+    let placement = if let Some(gpu) = chosen {
+        Placement::Gpu(gpu)
+    } else if preference == DevicePreference::Gpu || !gpus.iter().any(|gpu| health.failed(&gpu.key))
+    {
+        Placement::Auto
+    } else {
+        match gpus
+            .iter()
+            .find(|gpu| !health.failed(&gpu.key) && gpu.backend.is_some())
+        {
+            Some(gpu) => Placement::Gpu(gpu.clone()),
+            None => {
+                tracing::info!(
+                    "every GPU failed before under its current driver; transcribing on the CPU"
+                );
+                return loader.load(&Placement::Cpu);
             }
-        };
+        }
+    };
     // The GPU this load runs on: the one chosen, else the one Auto picks.
     let expected = match &placement {
         Placement::Gpu(gpu) => Some(gpu.clone()),
@@ -179,13 +191,13 @@ mod tests {
         let mut loader = FakeLoader::new(&["dgpu"]);
         loader.broken.push(("dgpu", false));
 
-        let loaded = load_where(&loader, &health, DevicePreference::Auto).unwrap();
+        let loaded = load_where(&loader, &health, DevicePreference::Auto, None).unwrap();
         assert_eq!(loaded, "cpu");
         assert!(health.failed("dgpu"));
 
         // Next time Auto goes straight to the CPU.
         loader.asked.borrow_mut().clear();
-        let loaded = load_where(&loader, &health, DevicePreference::Auto).unwrap();
+        let loaded = load_where(&loader, &health, DevicePreference::Auto, None).unwrap();
         assert_eq!(loaded, "cpu");
         assert_eq!(*loader.asked.borrow(), ["cpu"]);
     }
@@ -197,13 +209,13 @@ mod tests {
         let loader = FakeLoader::new(&["dgpu", "igpu"]);
 
         assert_eq!(
-            load_where(&loader, &health, DevicePreference::Auto).unwrap(),
+            load_where(&loader, &health, DevicePreference::Auto, None).unwrap(),
             "igpu"
         );
 
         health.record("igpu", "hung");
         assert_eq!(
-            load_where(&loader, &health, DevicePreference::Auto).unwrap(),
+            load_where(&loader, &health, DevicePreference::Auto, None).unwrap(),
             "cpu"
         );
     }
@@ -215,7 +227,7 @@ mod tests {
         loader.broken.push(("dgpu", true));
 
         assert_eq!(
-            load_where(&loader, &health, DevicePreference::Auto).unwrap(),
+            load_where(&loader, &health, DevicePreference::Auto, None).unwrap(),
             "cpu"
         );
         assert!(!health.failed("dgpu"));
@@ -228,10 +240,34 @@ mod tests {
         let loader = FakeLoader::new(&["dgpu"]);
 
         assert_eq!(
-            load_where(&loader, &health, DevicePreference::Gpu).unwrap(),
+            load_where(&loader, &health, DevicePreference::Gpu, None).unwrap(),
             "dgpu"
         );
         assert!(!health.failed("dgpu"));
+    }
+
+    #[test]
+    fn the_chosen_gpu_loads_while_present_and_otherwise_the_best_one() {
+        let health = health();
+        let loader = FakeLoader::new(&["dgpu", "igpu"]);
+
+        assert_eq!(
+            load_where(&loader, &health, DevicePreference::Gpu, Some("igpu")).unwrap(),
+            "igpu"
+        );
+        assert_eq!(
+            load_where(&loader, &health, DevicePreference::Gpu, Some("unplugged")).unwrap(),
+            "dgpu"
+        );
+        // Auto and CPU ignore a choice left from before.
+        assert_eq!(
+            load_where(&loader, &health, DevicePreference::Auto, Some("igpu")).unwrap(),
+            "dgpu"
+        );
+        assert_eq!(
+            load_where(&loader, &health, DevicePreference::Cpu, Some("igpu")).unwrap(),
+            "cpu"
+        );
     }
 
     #[test]
@@ -239,12 +275,12 @@ mod tests {
         let health = health();
         let mut loader = FakeLoader::new(&["dgpu"]);
         assert_eq!(
-            load_where(&loader, &health, DevicePreference::Cpu).unwrap(),
+            load_where(&loader, &health, DevicePreference::Cpu, None).unwrap(),
             "cpu"
         );
         loader.cpu_only = true;
         assert_eq!(
-            load_where(&loader, &health, DevicePreference::Gpu).unwrap(),
+            load_where(&loader, &health, DevicePreference::Gpu, None).unwrap(),
             "cpu"
         );
         assert_eq!(*loader.asked.borrow(), ["cpu", "cpu"]);

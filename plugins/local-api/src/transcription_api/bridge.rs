@@ -309,6 +309,7 @@ mod tests {
             file_path: "/tmp/audio.wav".into(),
             language: None,
             processing: Default::default(),
+            text: None,
         }
     }
 
@@ -378,6 +379,7 @@ mod tests {
             id: "p".into(),
             action: DictationControlAction::Start,
             print: true,
+            microphone: None,
         };
         let waiting = tokio::spawn(bridge.control(request));
         tokio::time::sleep(Duration::from_millis(20)).await;

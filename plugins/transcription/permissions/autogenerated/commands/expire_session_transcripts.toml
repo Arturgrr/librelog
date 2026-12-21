@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-expire-session-transcripts"
+description = "Enables the expire_session_transcripts command without any pre-configured scope."
+commands.allow = ["expire_session_transcripts"]
+
+[[permission]]
+identifier = "deny-expire-session-transcripts"
+description = "Denies the expire_session_transcripts command without any pre-configured scope."
+commands.deny = ["expire_session_transcripts"]

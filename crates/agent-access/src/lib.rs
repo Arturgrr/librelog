@@ -26,8 +26,16 @@ pub use watched_folder::{
 };
 mod recording_import;
 pub use recording_import::*;
+mod recording_link;
+pub use recording_link::{ImportRecordingLinkInput, import_recording_link};
 mod subtitles;
 pub use subtitles::{SubtitleFormat, cue_text, escape_vtt, render_subtitles};
+mod speakers;
+pub use speakers::{
+    ListMeetingSpeakersInput, MeetingSpeaker, MeetingSpeakerInput, MeetingSpeakers,
+    NameMeetingSpeakerInput, SPEAKER_TABLES, SpeakerNaming, confirm_meeting_speaker,
+    discard_meeting_speaker_proposal, list_meeting_speakers, name_meeting_speaker,
+};
 mod transcript_render;
 
 use schemars::JsonSchema;

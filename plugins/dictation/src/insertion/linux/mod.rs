@@ -12,12 +12,14 @@
 //! and gets the paste.
 
 mod accessible;
+mod live;
 mod paste;
 mod remote;
 mod route;
 mod system;
 
 pub use accessible::focused_field;
+pub use live::{finish as finish_live_typing, update as type_live};
 pub use remote::set_data_dir;
 pub use system::{copy_file, x11_activate, x11_active_window, x11_session};
 
@@ -145,6 +147,11 @@ async fn type_text(text: String) -> Result<(), String> {
 /// is used only once approved: its dialog would take the focus Return is meant for.
 pub async fn press_return(target: String) -> Result<(), String> {
     press_after(target, Chord::Return).await
+}
+
+/// Presses Control+Return as [`press_return`] presses Return.
+pub async fn press_control_return(target: String) -> Result<(), String> {
+    press_after(target, Chord::ControlReturn).await
 }
 
 /// Presses Shift+Return as [`press_return`] presses Return.

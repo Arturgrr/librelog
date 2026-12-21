@@ -265,6 +265,36 @@ function FloatingMeetingWindowSync({
         unlisteners.push(unlisten);
       });
 
+    windowsEvents.floatingBarSetPaused
+      .listen(({ payload }) => {
+        const state = listenerStore.getState();
+        if (!enabledRef.current || state.live.status !== "active") return;
+        state.setPaused(payload.paused);
+      })
+      .then((unlisten) => {
+        if (cancelled) {
+          unlisten();
+          return;
+        }
+
+        unlisteners.push(unlisten);
+      });
+
+    windowsEvents.floatingBarSetMicMuted
+      .listen(({ payload }) => {
+        const state = listenerStore.getState();
+        if (!enabledRef.current || state.live.status !== "active") return;
+        state.setMicMutedByYou(payload.muted);
+      })
+      .then((unlisten) => {
+        if (cancelled) {
+          unlisten();
+          return;
+        }
+
+        unlisteners.push(unlisten);
+      });
+
     windowsEvents.floatingBarOpenMain
       .listen(async () => {
         await windowsCommands.windowShow({ type: "main" });
@@ -425,6 +455,9 @@ export function haveFloatingRouteInputsChanged(
       previousState.live.requestedLiveTranscription ||
     state.live.transcriptionStalled !==
       previousState.live.transcriptionStalled ||
+    state.live.paused !== previousState.live.paused ||
+    state.live.muted !== previousState.live.muted ||
+    state.live.mutedBy.you !== previousState.live.mutedBy.you ||
     state.liveSegments !== previousState.liveSegments
   );
 }

@@ -1,13 +1,16 @@
 import { useLingui } from "@lingui/react/macro";
+import { save } from "@tauri-apps/plugin-dialog";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Streamdown } from "streamdown";
 
+import { commands as fs2Commands } from "@anlg/plugin-fs2";
 import {
   ArrowCounterClockwise,
   Brain,
   Check,
   CircleNotch,
   Copy,
+  DownloadSimple,
 } from "@anlg/ui/components/icons";
 import { streamdownIcons } from "@anlg/ui/components/streamdown-icons";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
@@ -24,6 +27,7 @@ import { MessageTimestamp } from "./timestamp";
 import { Tool } from "./tool";
 import type { Part } from "./types";
 
+import { MCP_TOOL_PREFIX } from "~/chat/mcp/servers";
 import { hasRenderableContent } from "~/chat/message-content";
 import type { AnlgUIMessage } from "~/chat/types";
 import {
@@ -47,6 +51,34 @@ function getMessageText(message: AnlgUIMessage): string {
       message.role === "user" ? part.text : stripChatCitations(part.text),
     )
     .join("\n");
+}
+
+/** A file name from the answer's first line, as `answer-title.md`. */
+export function answerFileName(text: string): string {
+  const firstLine =
+    text
+      .split("\n")
+      .map((line) => line.replace(/^[#>*\-\s]+/, "").trim())
+      .find(Boolean) ?? "";
+  const slug = firstLine
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/, "");
+  return `${slug || "answer"}.md`;
+}
+
+async function exportAnswer(text: string) {
+  const path = await save({
+    defaultPath: answerFileName(text),
+    filters: [{ name: "Markdown", extensions: ["md"] }],
+  });
+  if (!path) return;
+  const result = await fs2Commands.writeTextFile(path, `${text.trim()}\n`);
+  if (result.status === "error") throw new Error(result.error);
 }
 
 export function NormalMessage({
@@ -141,6 +173,18 @@ export function NormalMessage({
               >
                 {copied ? <Check size={14} /> : <Copy size={14} />}
               </button>
+              <button
+                onClick={() =>
+                  void exportAnswer(getMessageText(message)).catch((error) =>
+                    console.error("[chat] export failed", error),
+                  )
+                }
+                className="text-muted-foreground hover:text-foreground p-1 transition-colors"
+                aria-label={t`Save answer as Markdown`}
+                title={t`Save answer as Markdown`}
+              >
+                <DownloadSimple size={14} />
+              </button>
               {handleReload && (
                 <button
                   onClick={handleReload}
@@ -168,7 +212,9 @@ function isActivityPart(part: AnlgUIMessage["parts"][number]) {
     (part.type.startsWith("tool-") || part.type === "dynamic-tool") &&
     part.type !== "tool-edit_memo" &&
     part.type !== "tool-edit_summary" &&
-    part.type !== "tool-update_prompt_template"
+    part.type !== "tool-update_prompt_template" &&
+    // Kept out of the folded activity so a call waiting for consent shows.
+    !part.type.startsWith(`tool-${MCP_TOOL_PREFIX}`)
   );
 }
 

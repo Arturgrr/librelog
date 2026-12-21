@@ -21,7 +21,7 @@ use wasapi::{
 use crate::async_ring::RingbufAsyncReader;
 use crate::rt_ring::{PushStats, push_f32le_bytes_first_channel_to_ringbuf};
 
-use super::{BUFFER_SIZE, CHUNK_SIZE};
+use super::{BUFFER_SIZE, CHUNK_SIZE, SpeakerSource, SpeakerSourceKind, SpeakerSourceOption};
 
 const DEFAULT_SAMPLE_RATE: u32 = 44_100;
 const ENDPOINT_POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -38,6 +38,29 @@ impl SpeakerInput {
 
     pub fn sample_rate(&self) -> u32 {
         DEFAULT_SAMPLE_RATE
+    }
+
+    // Only output devices: recording one app needs process loopback, which this capture does not
+    // implement yet.
+    pub fn list_sources() -> Vec<SpeakerSourceOption> {
+        let _ = initialize_mta();
+        let Ok(enumerator) = DeviceEnumerator::new() else {
+            return Vec::new();
+        };
+        let Ok(collection) = enumerator.get_device_collection(&Direction::Render) else {
+            return Vec::new();
+        };
+        collection
+            .into_iter()
+            .filter_map(|device| device.ok())
+            .filter_map(|device| {
+                Some(SpeakerSourceOption {
+                    kind: SpeakerSourceKind::Device,
+                    id: device.get_id().ok()?,
+                    name: device.get_friendlyname().ok()?,
+                })
+            })
+            .collect()
     }
 
     pub fn stream(self) -> Result<SpeakerStream> {
@@ -398,6 +421,14 @@ fn drain_packets(capture_client: &wasapi::AudioCaptureClient, queue: &mut VecDeq
 }
 
 fn open_render_device(enumerator: &DeviceEnumerator) -> Result<Device> {
+    // A chosen device that is unplugged falls back to following the meeting, so the call still
+    // records.
+    if let SpeakerSource::Device(id) = super::speaker_source()
+        && let Ok(device) = enumerator.get_device(&id)
+    {
+        return Ok(device);
+    }
+
     let default = enumerator
         .get_default_device(&Direction::Render)
         .context("Failed to get default render device")?;

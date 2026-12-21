@@ -11,4 +11,5 @@ permissions = [
     "allow-toggle-contact-pin",
     "allow-reorder-pinned-contacts",
     "allow-merge-humans",
+    "allow-search-system-contacts",
 ]

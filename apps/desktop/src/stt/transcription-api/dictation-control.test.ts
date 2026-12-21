@@ -30,13 +30,13 @@ describe("dictation commands from the local API", () => {
     const off = { enabled: false, status: () => status(), prints };
     expect(
       await answerDictationControl(
-        { id: "a", action: "start", print: false },
+        { id: "a", action: "start", print: false, microphone: null },
         off,
       ),
     ).toMatchObject({ type: "failed", code: "dictation_off" });
     expect(
       await answerDictationControl(
-        { id: "b", action: "status", print: false },
+        { id: "b", action: "status", print: false, microphone: null },
         off,
       ),
     ).toMatchObject({
@@ -60,7 +60,7 @@ describe("dictation commands from the local API", () => {
       },
     });
     const answer = answerDictationControl(
-      { id: "p", action: "start", print: true },
+      { id: "p", action: "start", print: true, microphone: null },
       { enabled: true, status: () => current, prints },
     );
     expect(prints.get("p")).toBe(started);

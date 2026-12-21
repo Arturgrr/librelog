@@ -1,9 +1,14 @@
 import { Trans } from "@lingui/react/macro";
 import { platform } from "@tauri-apps/plugin-os";
 
-import { AutoRecordAppsSetting } from "./auto-record-apps";
+import {
+  AutoRecordAppsSetting,
+  ForgotToRecordSetting,
+} from "./auto-record-apps";
 
+import { useSetSettingValue } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
+import { useConfigValue } from "~/shared/config";
 
 interface SettingItem {
   value: boolean;
@@ -30,29 +35,28 @@ export function MeetingSettingsView({
   const currentPlatform = platform();
   const supportsMeetingAx =
     currentPlatform === "macos" || currentPlatform === "linux";
-  const supportsMicDetection = currentPlatform !== "windows";
   const supportsScreenCapture =
     currentPlatform === "macos" || currentPlatform === "windows";
+  // Where Capture records the screen.
+  const supportsScreenRecording =
+    currentPlatform === "macos" || currentPlatform === "linux";
 
   return (
     <div className="flex flex-col gap-4">
-      {supportsMicDetection && (
-        <>
-          <AutoRecordAppsSetting />
-          <SettingSwitchRow
-            id="stop-when-meeting-ends"
-            title={<Trans>Stop when meeting ends</Trans>}
-            description={
-              <Trans>
-                Stop listening when your call ends. Recordings you started
-                yourself ask first.
-              </Trans>
-            }
-            checked={autoStopMeetings.value}
-            onChange={autoStopMeetings.onChange}
-          />
-        </>
-      )}
+      <AutoRecordAppsSetting />
+      <ForgotToRecordSetting />
+      <SettingSwitchRow
+        id="stop-when-meeting-ends"
+        title={<Trans>Stop when meeting ends</Trans>}
+        description={
+          <Trans>
+            Stop listening when your call ends. Recordings you started yourself
+            ask first.
+          </Trans>
+        }
+        checked={autoStopMeetings.value}
+        onChange={autoStopMeetings.onChange}
+      />
       {supportsMeetingAx && (
         <>
           <SettingSwitchRow
@@ -92,6 +96,7 @@ export function MeetingSettingsView({
           onChange={captureSharedScreens.onChange}
         />
       )}
+      {supportsScreenRecording && <ScreenVideoSetting />}
       <SettingSwitchRow
         id="auto-summary"
         title={<Trans>Summarize automatically</Trans>}
@@ -105,6 +110,7 @@ export function MeetingSettingsView({
         checked={autoSummary.value}
         onChange={autoSummary.onChange}
       />
+      <SuggestFolderSetting />
       <SettingSwitchRow
         id="live-chapters"
         title={<Trans>Live chapters</Trans>}
@@ -128,5 +134,45 @@ export function MeetingSettingsView({
         onChange={floatingBar.onChange}
       />
     </div>
+  );
+}
+
+function ScreenVideoSetting() {
+  const checked = useConfigValue("meeting_screen_video");
+  const setChecked = useSetSettingValue("meeting_screen_video");
+  return (
+    <SettingSwitchRow
+      id="meeting-screen-video"
+      title={<Trans>Record the screen in meetings</Trans>}
+      description={
+        <Trans>
+          Experimental. Records your whole screen, without sound, while a
+          meeting records, and plays it in the note in step with the recording.
+          Videos take a lot of disk space. Uses Screenshots and recordings, so
+          only one screen recording can run at a time.
+        </Trans>
+      }
+      checked={checked}
+      onChange={setChecked}
+    />
+  );
+}
+
+function SuggestFolderSetting() {
+  const checked = useConfigValue("summary_suggest_folder");
+  const setChecked = useSetSettingValue("summary_suggest_folder");
+  return (
+    <SettingSwitchRow
+      id="suggest-folder"
+      title={<Trans>Suggest a folder</Trans>}
+      description={
+        <Trans>
+          After the summary of a meeting in no folder, ask your Intelligence
+          model which of your folders fits it, and offer to move it there.
+        </Trans>
+      }
+      checked={checked}
+      onChange={setChecked}
+    />
   );
 }

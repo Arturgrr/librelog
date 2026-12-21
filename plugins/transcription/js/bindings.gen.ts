@@ -39,9 +39,41 @@ async checkSoundOutput(device: string | null) : Promise<Result<SoundOutputCheck,
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Records a few seconds from `device` and plays them back through the voice
+ * filter in `mode`, so you can hear what a call would hear while you dictate.
+ */
+async previewVoiceFilter(mode: string, device: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|preview_voice_filter", { mode, device }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getCurrentMicrophoneDevice() : Promise<Result<string | null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|get_current_microphone_device") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async listMeetingAudioSources() : Promise<Result<MeetingAudioSource[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|list_meeting_audio_sources") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Where the next meeting takes the computer's audio from: empty for all of
+ * it, or a value from `list_meeting_audio_sources`.
+ */
+async setMeetingAudioSource(source: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|set_meeting_audio_source", { source }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -355,6 +387,14 @@ async clearSessionTranscript(sessionId: string) : Promise<Result<null, string>> 
     else return { status: "error", error: e  as any };
 }
 },
+async expireSessionTranscripts(days: number) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|expire_session_transcripts", { days }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async restoreTranscriptVersion(versionId: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|restore_transcript_version", { versionId }) };
@@ -590,7 +630,11 @@ export type CaptureParams = { session_id: string; live_transcript?: LiveTranscri
 /**
  * Pauses playing media while the meeting records and resumes it when it stops.
  */
-pause_media?: boolean | null }
+pause_media?: boolean | null; 
+/**
+ * Labels the call's voices live when the engine does not. Experimental.
+ */
+live_diarization?: boolean }
 export type CapturePhase = "capturing" | "finalizing"
 export type CaptureRecovery = { session_id: string; process_stopped: boolean }
 export type CaptureSnapshot = { state: CaptureState; activeSessionId: string | null; finalizingSessionIds: string[]; requestedLiveTranscription: boolean | null; liveTranscriptionActive: boolean | null; liveSegmentsSessionId?: string | null; liveSegments?: LiveTranscriptSegment[] | null; startedAtMs?: number | null; micMuted?: boolean | null; 
@@ -653,6 +697,15 @@ export type LiveTranscriptPersistenceEvent = { status: LiveTranscriptPersistence
 export type LiveTranscriptSegment = { id: string; key: SegmentKey; start_ms: number; end_ms: number; text: string; words: SegmentWord[] }
 export type LiveTranscriptSegmentDelta = { upserts: LiveTranscriptSegment[]; removed_ids: string[] }
 export type LiveTranscriptTarget = { transcript_id: string; owner_user_id: string; created_at: string; started_at_ms: number; memo: string; provider: string | null; model: string | null }
+/**
+ * A place a meeting can take the computer's audio from.
+ */
+export type MeetingAudioSource = { 
+/**
+ * The value for `set_meeting_audio_source`: `device:<id>` or `app:<id>`.
+ */
+value: string; kind: MeetingAudioSourceKind; name: string }
+export type MeetingAudioSourceKind = "device" | "app"
 export type MeetingWords = { words: StoredTranscriptWord[]; hints: StoredSpeakerHint[] }
 export type MicrophoneCheck = { 
 /**

@@ -26,7 +26,7 @@ common_derives! {
 
 common_derives! {
     #[derive(askama::Template)]
-    #[template(path = "context.block.md.jinja")]
+    #[template(path = "context.block.md.jinja", escape = "html")]
     pub struct ContextBlock {
         pub contexts: Vec<SessionContext>,
         pub current_session_id: Option<String>,

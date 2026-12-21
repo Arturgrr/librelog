@@ -173,13 +173,32 @@ impl<'a, R: Runtime, M: Manager<R>> LocalLlm<'a, R, M> {
         }
 
         let model_path = self.state().models_base.join(model.relative_path());
+        let speculative = self.speculative_decoding_enabled().await;
         Ok(server
             .ensure(LaunchRequest {
                 model: model.as_str().to_string(),
                 model_path,
                 context,
+                speculative,
             })
             .await?)
+    }
+
+    /// Settings › Intelligence's experimental `local_llm_speculative`; off
+    /// when unset or unreadable, since it changes how the server runs.
+    async fn speculative_decoding_enabled(&self) -> bool {
+        let Some(db) = self.manager.try_state::<tauri_plugin_db::ManagedState>() else {
+            return false;
+        };
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM app_settings WHERE id = 'local_llm_speculative' AND value_json = 'true')",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not read local_llm_speculative");
+            false
+        })
     }
 
     pub async fn stop_server(&self) {

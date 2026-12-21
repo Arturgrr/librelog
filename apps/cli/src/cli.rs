@@ -45,6 +45,10 @@ impl Args {
             } | Command::Meetings {
                 command: MeetingCommand::Import { .. },
                 ..
+            } | Command::Speakers {
+                command: SpeakerCommand::Name { .. }
+                    | SpeakerCommand::Confirm { .. }
+                    | SpeakerCommand::Discard { .. },
             } | Command::Mcp
                 | Command::Notes { .. }
                 | Command::Vocabulary {
@@ -78,6 +82,11 @@ pub enum Command {
         #[command(subcommand)]
         command: ProposalCommand,
     },
+    /// List a meeting's speakers and name, confirm or discard who they are
+    Speakers {
+        #[command(subcommand)]
+        command: SpeakerCommand,
+    },
     /// Run the Librelog MCP server over stdio
     Mcp,
     /// Control dictation in the running app and read its history
@@ -107,6 +116,15 @@ pub enum Command {
         out: Option<PathBuf>,
         #[arg(long, requires = "out", help = "Replace an existing output file")]
         force: bool,
+    },
+    /// Process a text with dictation's rules or AI cleanup in the running app
+    Process {
+        /// The text, or - (or nothing) to read standard input
+        text: Option<String>,
+        #[arg(long, value_enum, default_value_t = Processing::Rules)]
+        processing: Processing,
+        #[arg(long, help = "Language code such as en or pt-BR")]
+        language: Option<String>,
     },
     /// Summarize an audio file or a transcript with the configured AI provider
     Summarize {
@@ -239,6 +257,10 @@ pub enum DictationCommand {
         /// Wait for the dictation to end and print its text instead of typing it
         #[arg(long)]
         print: bool,
+        /// Record this dictation from another microphone, by its name as
+        /// Settings > Audio lists it
+        #[arg(long, value_name = "NAME")]
+        mic: Option<String>,
     },
     /// Stop recording and type the text, as releasing the shortcut does
     Stop,
@@ -335,6 +357,51 @@ impl Processing {
             Self::Cleanup => "cleanup",
         }
     }
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SpeakerCommand {
+    /// List who spoke in a meeting, most words first, and whether each name is confirmed
+    List {
+        #[arg(long = "meeting")]
+        meeting_id: String,
+    },
+    /// Name a speaker, reusing the contact with that name or creating one
+    Name {
+        #[arg(long = "meeting")]
+        meeting_id: String,
+        #[arg(help = "Speaker id or number from `speakers list`")]
+        speaker: String,
+        #[arg(
+            required_unless_present = "human_id",
+            conflicts_with = "human_id",
+            help = "The person's name"
+        )]
+        name: Option<String>,
+        #[arg(
+            long,
+            value_name = "ID",
+            help = "An existing contact's id, instead of a name"
+        )]
+        human_id: Option<String>,
+        #[arg(
+            long,
+            help = "Save it as a proposal to confirm or discard later, as an agent's guess"
+        )]
+        propose: bool,
+    },
+    /// Keep a speaker's proposed or suggested name
+    Confirm {
+        #[arg(long = "meeting")]
+        meeting_id: String,
+        speaker: String,
+    },
+    /// Drop a speaker's proposed name, keeping any name a person chose
+    Discard {
+        #[arg(long = "meeting")]
+        meeting_id: String,
+        speaker: String,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -525,6 +592,15 @@ pub enum MeetingCommand {
         limit: u32,
         #[arg(long, default_value_t = 0, help = "Number of meetings to skip")]
         offset: u32,
+    },
+    /// Show whether Librelog is recording a meeting, its input levels and final transcription, or follow them
+    Status {
+        #[arg(
+            short,
+            long,
+            help = "Print each change until interrupted, as the running app reports it"
+        )]
+        follow: bool,
     },
     /// Show the last minutes of the meeting Librelog is recording now, or follow it as it goes
     Live {
@@ -717,7 +793,13 @@ mod tests {
         else {
             panic!("expected dictation command");
         };
-        assert!(matches!(command, DictationCommand::Start { print: true }));
+        assert!(matches!(
+            command,
+            DictationCommand::Start {
+                print: true,
+                mic: None
+            }
+        ));
 
         let Command::Vocabulary { command } = Args::parse_from([
             "librelog",

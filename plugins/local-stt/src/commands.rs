@@ -244,6 +244,19 @@ pub async fn set_model_unload(unload: String) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// How model downloads reach the internet, from the network setting:
+/// `"system"`, `"direct"` or `"custom"` with `proxy_url`.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_network_proxy(mode: String, proxy_url: Option<String>) -> Result<(), String> {
+    let mode = match (mode.as_str(), proxy_url.map(|url| url.trim().to_string())) {
+        ("direct", _) => anlg_file::ProxyMode::Direct,
+        ("custom", Some(url)) if !url.is_empty() => anlg_file::ProxyMode::Custom(url),
+        _ => anlg_file::ProxyMode::System,
+    };
+    anlg_file::set_proxy_mode(mode).map_err(|error| error.to_string())
+}
+
 /// Ends a hold from `holdModel`; the model may then go idle.
 #[tauri::command]
 #[specta::specta]

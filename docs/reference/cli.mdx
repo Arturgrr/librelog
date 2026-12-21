@@ -21,7 +21,7 @@ The installed command is `librelog`.
 
 ## Meeting data
 
-Every command reads and writes Librelog's database on this computer. There is no hosted service or account. The CLI's network requests are the `dictation`, `transcribe`, vocabulary and note commands' requests to the running desktop app on `127.0.0.1`, and `summarize`'s request to the AI provider it uses.
+Every command reads and writes Librelog's database on this computer. There is no hosted service or account. The CLI's network requests are the `dictation`, `transcribe`, `process`, vocabulary and note commands' requests to the running desktop app on `127.0.0.1`, and `summarize`'s request to the AI provider it uses.
 
 A meeting [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) in the desktop app is never listed, and reading, exporting or deleting it by ID reports that it wasn't found. Proposals on it are hidden too.
 
@@ -37,6 +37,7 @@ A meeting [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) 
 | `meetings note ID` | `--kind note\|summary\|all` | The selected note documents. Defaults to `note`. |
 | `meetings transcript ID` | `--limit 1..500`, `--offset NUMBER` | A bounded transcript word page. Defaults to 200 words from offset 0. |
 | `meetings live` | `--minutes 1..240`, `-f, --follow`, `--interval 1..60` | The last minutes of the meeting Librelog is recording now, as `Speaker: text` paragraphs, read from what the app has saved so far, with no need for the app's local API. Defaults to the last 5 minutes, counted back from the last word heard. `--follow` prints those minutes and then each new turn every `--interval` seconds (default 2) until the recording stops, and waits for a recording to start when none is under way; with `--json` it prints one turn per line (`meeting_id`, `speaker`, `text`, `start_ms`, `end_ms`). Without `--follow`, no meeting being recorded exits with `not_found` (status 2). A sensitive meeting is never shown. |
+| `meetings status` | `-f, --follow` | What the running app's meeting recorder is doing, through its [local transcription API](/reference/transcription-api): `phase` (`inactive`, `starting`, `recording` or `finalizing`), `sessionId`, `startedAt`, `seconds`, `paused`, `muted`, the microphone and computer audio `levels` (0 to 1) and `finalTranscription` (`sessionId`, `state` `pending`, `running`, `done` or `failed`, `progress` 0 to 1, `step`, `error`) for the last meeting recorded. `--follow` prints each change until interrupted; with `--json`, one `{"meeting": ...}` object per line, levels included. Fails with `local_api_unavailable` (status 5) when the API is off. |
 | `meetings history ID` | `--limit 1..200`, `--offset NUMBER` | A page of meetings from the same recurring series. Defaults to 20 from offset 0. |
 | `meetings export ID` | `--format markdown\|json\|srt\|vtt`, `-o, --output FILE`, `--force`, `--no-frontmatter` | A complete meeting export, including transcripts, or the transcript alone as SRT or WebVTT subtitles. Defaults to Markdown on stdout. Existing files require `--force`. |
 
@@ -75,19 +76,33 @@ These commands insert or inspect staged edits. They do not apply the edit to the
 | `proposals show ID` | — | Proposal metadata and a unified diff. |
 | `proposals decline ID` | — | Marks a pending proposal declined. The meeting is unchanged. |
 
+## Speaker commands
+
+These commands list who spoke in a meeting and say who they are, as picking a person for a speaker in the desktop transcript does. A name with no matching contact creates one. The running app shows the change at once when its local transcription API is on, and otherwise the next time it loads the meeting.
+
+| Command | Options | Result |
+| --- | --- | --- |
+| `speakers list` | `--meeting ID` | Speakers, most words first: `number`, `speaker_id`, the `label` the transcript shows, `status` (`confirmed`, `proposed`, `suggested` or `unnamed`), `suggested_name`, `channel`, `word_count`, `sample` and `first_word_ms`. |
+| `speakers name SPEAKER [NAME]` | `--meeting ID`, `--human-id ID`, `--propose` | Names the speaker (its `number` or `speaker_id`), reusing the contact with that exact name or the contact `--human-id` names. `--propose` saves it as a proposal instead, as an agent's guess, which never replaces a name a person chose. Prints the speakers again. |
+| `speakers confirm SPEAKER` | `--meeting ID` | Keeps a `proposed` or `suggested` name as the speaker's confirmed name. |
+| `speakers discard SPEAKER` | `--meeting ID` | Drops a `proposed` name; a name a person chose stays. |
+
+Speaker numbers and IDs change when names change, since two speakers given the same person become one. List the speakers again before the next change.
+
 ## Dictation and transcription commands
 
 These commands talk to the desktop app while it runs, through its [local transcription API](/reference/transcription-api). Turn it on in **Settings → Developers → Local transcription API**. The CLI reads the address and token from the `transcription-api.json` file the app writes next to `app.db`, so you never pass the token. It refuses the file when other users can read it or when it names a host other than `127.0.0.1` or `localhost`. When the file is missing, or nothing answers at its address because the app quit, the command fails with `local_api_unavailable` and exit status 5.
 
 | Command | Options | Result |
 | --- | --- | --- |
-| `dictation start` | `--print` | Starts a dictation, as pressing the dictation shortcut does. With `--print`, the command waits until the dictation ends (by the shortcut, `dictation stop`, or the app) and prints its text, processed as it would have been typed, instead of typing or copying it. |
+| `dictation start` | `--print`, `--mic NAME` | Starts a dictation, as pressing the dictation shortcut does. With `--print`, the command waits until the dictation ends (by the shortcut, `dictation stop`, or the app) and prints its text, processed as it would have been typed, instead of typing or copying it. `--mic` records this one dictation from another microphone, named as Settings > Audio lists it; your chosen microphone stays as it was. |
 | `dictation stop` | — | Stops the dictation being recorded; its text is typed as usual. |
 | `dictation toggle` | — | Starts a dictation, or stops the one being recorded. |
 | `dictation cancel` | — | Discards the dictation being recorded. Dictations already transcribing finish. |
 | `dictation status` | — | Whether dictation is on (`enabled`), registered (`ready`), its `phase` (`idle`, `starting`, `recording` or `transcribing`), `pending` dictations and the last `error`. |
 | `dictation history` | `-q, --query TEXT`, `--app NAME`, `--limit 1..200`, `--offset NUMBER` | Recent dictations from the database, newest first, within the History retention set in Settings: time, app, text, words as heard, model and language. Works with the app closed. |
 | `transcribe FILE` | `--language CODE`, `--format text\|json\|srt\|vtt\|verbose_json`, `--words`, `--processing none\|rules\|cleanup`, `--engine auto\|app\|local`, `--model FILE`, `-o, --out FILE`, `--force` | Transcribes an audio file on this computer and prints the transcript. Defaults to plain text. `--words` adds word timestamps and needs `verbose_json`, which it selects when `--format` is not given. `--processing` applies dictation's rules or AI cleanup, and needs the app. `--out` writes a file instead of printing; an existing file needs `--force`. See [Transcribe and summarize without the app](#transcribe-and-summarize-without-the-app) for `--engine` and `--model`. |
+| `process [TEXT]` | `--processing rules\|cleanup`, `--language CODE` | Runs a text through dictation's rules (the default) or its rules and AI cleanup in the running app, and prints the result. Without TEXT, or with `-`, it reads standard input. Nothing is typed, copied or saved to History. |
 | `summarize FILE` | `--language CODE`, `--engine auto\|app\|local`, `--model FILE`, `--provider ID`, `--llm-model ID`, `--base-url URL`, `-o, --out FILE`, `--force` | Transcribes an audio file, or reads a `.txt`, `.md`, `.srt` or `.vtt` transcript, and prints a Markdown summary with key points, decisions and action items from an AI provider. With `--json`, the result also has the `transcript`, `provider` and `model`. |
 
 An error the app answers with has the JSON error code `api_error`, exit status 1 and the app's own code in `api_code`. Commands that start, stop, toggle or cancel answer with `changed: false` when they leave dictation as it was, such as `dictation stop` while nothing records. They fail with `api_code` `dictation_off` while dictation is off. `dictation start --print` fails with `busy` while another dictation records, `no_speech` when nothing was heard and `cancelled` when the dictation is cancelled. Interrupting the command (Ctrl-C) cancels a printing dictation that is still recording. A printed dictation is kept in History but is not typed, copied or used to learn your corrections.

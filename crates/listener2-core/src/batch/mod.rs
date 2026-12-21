@@ -293,15 +293,38 @@ async fn run_batch_inner(
         apply_local_diarization(runtime.clone(), &params, &listen_params, &mut output).await;
     // Separating speakers is the whole point of a diarize-only run, so its
     // failure must reach the caller instead of returning the words unchanged.
-    if let (BatchProvider::LocalDiarization, Err(message)) = (&params.provider, diarized) {
-        return Err(crate::BatchFailure::DirectRequestFailed {
-            provider: batch_provider_label(BatchProvider::LocalDiarization),
-            message,
+    match (&params.provider, diarized) {
+        (BatchProvider::LocalDiarization, Err(message)) => {
+            return Err(crate::BatchFailure::DirectRequestFailed {
+                provider: batch_provider_label(BatchProvider::LocalDiarization),
+                message,
+            }
+            .into());
         }
-        .into());
+        // The words are kept, but the note says which step failed instead of
+        // showing everyone as one speaker without a word.
+        (_, Err(message)) => mark_speaker_separation_failed(&mut output.response, &message),
+        _ => {}
     }
     consolidate_hosted_speakers(runtime, &params, &listen_params, &mut output).await;
     Ok(output)
+}
+
+pub const SPEAKER_SEPARATION_ERROR_KEY: &str = "speaker_separation_error";
+
+fn mark_speaker_separation_failed(
+    response: &mut owhisper_interface::batch::Response,
+    message: &str,
+) {
+    if !response.metadata.is_object() {
+        response.metadata = serde_json::json!({});
+    }
+    if let Some(metadata) = response.metadata.as_object_mut() {
+        metadata.insert(
+            SPEAKER_SEPARATION_ERROR_KEY.to_string(),
+            serde_json::Value::String(message.to_string()),
+        );
+    }
 }
 
 fn resolve_batch_adapter_kind(

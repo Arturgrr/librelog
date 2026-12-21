@@ -1,5 +1,7 @@
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 
+import { withNetworkProxy } from "~/shared/network-proxy";
+
 async function readJson(response: Response): Promise<Record<string, unknown>> {
   const text = await response.text();
   if (!text.trim()) {
@@ -18,15 +20,18 @@ export async function postForm(
   body: Record<string, string>,
   headers: Record<string, string> = {},
 ): Promise<{ status: number; json: Record<string, unknown> }> {
-  const response = await tauriFetch(url, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/x-www-form-urlencoded",
-      ...headers,
-    },
-    body: new URLSearchParams(body).toString(),
-  });
+  const response = await tauriFetch(
+    url,
+    withNetworkProxy(url, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded",
+        ...headers,
+      },
+      body: new URLSearchParams(body).toString(),
+    }),
+  );
   return { status: response.status, json: await readJson(response) };
 }
 
@@ -35,15 +40,18 @@ export async function postJson(
   body: Record<string, string>,
   headers: Record<string, string> = {},
 ): Promise<{ status: number; json: Record<string, unknown> }> {
-  const response = await tauriFetch(url, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      ...headers,
-    },
-    body: JSON.stringify(body),
-  });
+  const response = await tauriFetch(
+    url,
+    withNetworkProxy(url, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...headers,
+      },
+      body: JSON.stringify(body),
+    }),
+  );
   return { status: response.status, json: await readJson(response) };
 }
 
@@ -51,13 +59,16 @@ export async function getJson(
   url: string,
   headers: Record<string, string> = {},
 ): Promise<{ status: number; json: Record<string, unknown> }> {
-  const response = await tauriFetch(url, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      ...headers,
-    },
-  });
+  const response = await tauriFetch(
+    url,
+    withNetworkProxy(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        ...headers,
+      },
+    }),
+  );
   return { status: response.status, json: await readJson(response) };
 }
 

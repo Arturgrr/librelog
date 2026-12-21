@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   persistSettings: vi.fn(),
   downloadDir: vi.fn(),
   exportPdf: vi.fn(),
+  exportDocx: vi.fn(),
   writeTextFile: vi.fn(),
   frontmatter: vi.fn(),
   revealItemInDir: vi.fn(),
@@ -32,7 +33,7 @@ vi.mock("@tauri-apps/api/path", () => ({
 }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ save: mocks.save }));
 vi.mock("@anlg/plugin-export", () => ({
-  commands: { export: mocks.exportPdf },
+  commands: { export: mocks.exportPdf, exportDocx: mocks.exportDocx },
 }));
 vi.mock("@anlg/plugin-fs2", () => ({
   commands: { writeTextFile: mocks.writeTextFile },
@@ -107,6 +108,7 @@ describe("ExportModal", () => {
     mocks.settingsLoading = false;
     mocks.downloadDir.mockResolvedValue("/Users/test/Downloads");
     mocks.exportPdf.mockResolvedValue({ status: "ok", data: null });
+    mocks.exportDocx.mockResolvedValue({ status: "ok", data: null });
     mocks.writeTextFile.mockResolvedValue({ status: "ok", data: null });
     mocks.isAppStoreBuild.mockReturnValue(false);
   });
@@ -114,6 +116,7 @@ describe("ExportModal", () => {
 
   it.each([
     ["PDF", "pdf"],
+    ["Word", "docx"],
     ["TXT", "txt"],
     ["Markdown", "md"],
     ["Org", "org"],
@@ -125,12 +128,19 @@ describe("ExportModal", () => {
     fireEvent.click(screen.getByRole("radio", { name: label }));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(mocks.onOpenChange).toHaveBeenCalledWith(false));
-    const writer = extension === "pdf" ? mocks.exportPdf : mocks.writeTextFile;
+    const writer =
+      extension === "pdf"
+        ? mocks.exportPdf
+        : extension === "docx"
+          ? mocks.exportDocx
+          : mocks.writeTextFile;
     expect(writer).toHaveBeenCalledWith(
       expect.stringMatching(
         new RegExp(`^/Volumes/Work/Exports/Project review_.*\\.${extension}$`),
       ),
-      extension === "pdf" ? expect.any(Object) : expect.any(String),
+      extension === "pdf" || extension === "docx"
+        ? expect.any(Object)
+        : expect.any(String),
     );
     expect(mocks.revealItemInDir).toHaveBeenCalledWith(writer.mock.calls[0][0]);
     expect(mocks.downloadDir).not.toHaveBeenCalled();
@@ -275,7 +285,7 @@ describe("ExportModal", () => {
   });
 
   it("falls back to PDF summary defaults for unknown stored values", () => {
-    mocks.storedValues = { export_format: "docx" };
+    mocks.storedValues = { export_format: "rtf" };
     renderModal();
     expect(
       (screen.getByRole("radio", { name: "PDF" }) as HTMLInputElement).checked,

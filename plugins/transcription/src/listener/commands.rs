@@ -105,6 +105,65 @@ pub async fn list_microphone_devices<R: tauri::Runtime>(
         .map_err(|e| e.to_string())
 }
 
+/// A place a meeting can take the computer's audio from.
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+pub struct MeetingAudioSource {
+    /// The value for `set_meeting_audio_source`: `device:<id>` or `app:<id>`.
+    pub value: String,
+    pub kind: MeetingAudioSourceKind,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum MeetingAudioSourceKind {
+    Device,
+    App,
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn list_meeting_audio_sources<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<MeetingAudioSource>, String> {
+    use tauri::Manager;
+    let audio = app
+        .state::<std::sync::Arc<dyn anlg_audio::AudioProvider>>()
+        .inner()
+        .clone();
+    let sources = tokio::task::spawn_blocking(move || audio.speaker_sources())
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(sources
+        .into_iter()
+        .map(|source| {
+            let (prefix, kind) = match source.kind {
+                anlg_audio::SpeakerSourceKind::Device => ("device", MeetingAudioSourceKind::Device),
+                anlg_audio::SpeakerSourceKind::App => ("app", MeetingAudioSourceKind::App),
+            };
+            MeetingAudioSource {
+                value: format!("{prefix}:{}", source.id),
+                kind,
+                name: source.name,
+            }
+        })
+        .collect())
+}
+
+/// Where the next meeting takes the computer's audio from: empty for all of
+/// it, or a value from `list_meeting_audio_sources`.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_meeting_audio_source<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    source: String,
+) -> Result<(), String> {
+    use tauri::Manager;
+    app.state::<std::sync::Arc<dyn anlg_audio::AudioProvider>>()
+        .set_speaker_source(&source);
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn get_current_microphone_device<R: tauri::Runtime>(

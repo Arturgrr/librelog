@@ -237,6 +237,7 @@ fn wtype(chord: Chord) -> Result<(), String> {
     let args = match chord {
         Chord::Return => vec!["-k", "Return"],
         Chord::ShiftReturn => vec!["-M", "shift", "-k", "Return", "-m", "shift"],
+        Chord::ControlReturn => vec!["-M", "ctrl", "-k", "Return", "-m", "ctrl"],
         Chord::Paste => vec!["-M", "ctrl", "-k", "v", "-m", "ctrl"],
         Chord::TerminalPaste => vec![
             "-M", "ctrl", "-M", "shift", "-k", "v", "-m", "shift", "-m", "ctrl",
@@ -313,6 +314,7 @@ fn xtest(chord: Chord) -> Result<(), String> {
     let keys = match chord {
         Chord::Return => vec![keycode(XK_RETURN)?],
         Chord::ShiftReturn => vec![shift, keycode(XK_RETURN)?],
+        Chord::ControlReturn => vec![control, keycode(XK_RETURN)?],
         Chord::Paste => vec![control, v],
         Chord::TerminalPaste => vec![control, shift, v],
         Chord::ShiftInsert => vec![shift, keycode(XK_INSERT)?],

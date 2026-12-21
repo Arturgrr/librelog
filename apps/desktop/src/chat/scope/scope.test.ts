@@ -40,6 +40,11 @@ describe("restrictToolsToScope", () => {
         ].slice(0, input.limit),
       }),
     },
+    review_meetings: {
+      execute: async (input: { meeting_ids: string[] }) => ({
+        meetings: input.meeting_ids.map((id) => ({ meeting_id: id })),
+      }),
+    },
     move_meetings_to_folder: { execute: async () => ({ moved: 1 }) },
   } as unknown as ToolSet;
   const scoped = restrictToolsToScope(tools, allowed);
@@ -61,5 +66,8 @@ describe("restrictToolsToScope", () => {
     expect(
       await run(scoped, "semantic_search", { query: "x", limit: 1 }),
     ).toEqual({ results: [{ meeting_id: "in-2" }] });
+    expect(await run(scoped, "review_meetings", {})).toEqual({
+      meetings: [...allowed].map((id) => ({ meeting_id: id })),
+    });
   });
 });

@@ -14,6 +14,8 @@ export const BROWSER_AUTO_STOP_APP_IDS = new Set([
   "com.brave.Browser.beta",
   "com.brave.Browser.nightly",
   "com.brave.Browser.origin",
+  // Windows names a browser on the microphone after its executable.
+  "brave",
   "com.duckduckgo.macos.browser",
   "chrome",
   "comet",
@@ -188,8 +190,16 @@ const MIC_APP_NOTIFICATION_OVERRIDES = [
       "com.apple.avconferenced",
       "com.apple.TelephonyUtilities",
       "com.apple.TelephonyUtilities.callservicesd",
+      // macOS 26 answers calls from the FaceTime alert in the Phone app.
+      "com.apple.mobilephone",
     ]),
-    names: new Set(["av capture", "avcapture", "avconferenced", "iphone call"]),
+    names: new Set([
+      "av capture",
+      "avcapture",
+      "avconferenced",
+      "iphone call",
+      "phone",
+    ]),
     displayName: "iPhone Call",
     iconResource: "phone",
   },
@@ -213,6 +223,8 @@ const MIC_APP_NOTIFICATION_OVERRIDES = [
     ids: new Set([
       "com.microsoft.teams",
       "com.microsoft.teams2",
+      "com.microsoft.teams2.helper",
+      "com.microsoft.teams.helper",
       "ms-teams",
       "teams",
       "teams-for-linux",
@@ -220,6 +232,9 @@ const MIC_APP_NOTIFICATION_OVERRIDES = [
     names: new Set([
       "microsoft teams",
       "microsoft teams helper",
+      "microsoft teams (work or school)",
+      "microsoft teams (work or school) helper",
+      "msteams",
       "teams",
       "teams helper",
     ]),
@@ -232,6 +247,9 @@ const MIC_APP_NOTIFICATION_OVERRIDES = [
       "Cisco-Systems.Spark",
       "com.cisco.webex",
       "com.cisco.webexmeetingsapp",
+      // Windows: the Webex app's media host and Webex Meetings' process.
+      "ciscocollabhost",
+      "atmgr",
     ]),
     names: new Set(["cisco webex", "webex", "webex helper", "webex meetings"]),
     displayName: "Webex",
@@ -259,7 +277,7 @@ const MIC_APP_NOTIFICATION_OVERRIDES = [
     iconResource: "kakaotalk",
   },
   {
-    ids: new Set(["net.whatsapp.WhatsApp"]),
+    ids: new Set(["net.whatsapp.WhatsApp", "whatsapp.root"]),
     names: new Set(["whatsapp", "whatsapp helper"]),
     displayName: "WhatsApp",
     meetingPlatform: MEETING_PLATFORMS.whatsapp,

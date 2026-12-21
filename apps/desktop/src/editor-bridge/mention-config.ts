@@ -32,7 +32,8 @@ export function useMentionConfig(): MentionConfig {
 
   return useMemo(
     () => ({
-      trigger: "@",
+      // `[[` links a note the way wiki-style notes do; both make a mention.
+      trigger: ["@", "[["],
       handleSearch: async (query: string) => {
         if (query.trim()) {
           const needle = query.trim().toLocaleLowerCase();

@@ -135,6 +135,7 @@ fn request(model: &str) -> LaunchRequest {
         model: model.to_string(),
         model_path: Path::new("/models/none.gguf").to_path_buf(),
         context: 8192,
+        speculative: false,
     }
 }
 

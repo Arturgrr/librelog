@@ -133,6 +133,60 @@ async setDictationMuted(muted: boolean) : Promise<void> {
     await TAURI_INVOKE("plugin:dictation|set_dictation_muted", { muted });
 },
 /**
+ * Tunes the speech detector that decides whether a dictation holds speech:
+ * `threshold` (0.1-0.9) is how sure it must be, lower hearing quieter speech;
+ * `min_silence_ms` is how long a silence ends speech.
+ */
+async setVadTuning(threshold: number, minSilenceMs: number) : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|set_vad_tuning", { threshold, minSilenceMs });
+},
+/**
+ * Which input each multi-channel microphone records, by device name,
+ * counted from 1; a device left out records the mix of all of them. A
+ * microphone kept open reopens on its new input.
+ */
+async setInputChannels(channels: Partial<{ [key in string]: number }>) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|set_input_channels", { channels }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The microphone `microphone_device` opens as and how many input channels
+ * it has, so Settings offers a choice of input only on an audio interface.
+ */
+async microphoneChannels(microphoneDevice: string | null) : Promise<Result<MicrophoneChannels, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|microphone_channels", { microphoneDevice }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Restarts macOS's audio service after asking for an administrator's
+ * password, for a microphone that will not open or switch; then reopens the
+ * microphone kept open. Fails elsewhere.
+ */
+async restartCoreAudio() : Promise<Result<AudioReset, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|restart_core_audio") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The app holding macOS's Secure Keyboard Entry, which keeps shortcuts
+ * watched through the event tap (Fn, a side modifier, a double tap) from
+ * seeing keys; none while it is off, its owner is unknown, or elsewhere.
+ */
+async secureInputHolder() : Promise<string | null> {
+    return await TAURI_INVOKE("plugin:dictation|secure_input_holder");
+},
+/**
  * Which of `candidates` (BCP-47 codes, the languages the person speaks) a
  * dictation's `text` is in, as given; none for text too short to tell or
  * fewer than two candidates.
@@ -215,6 +269,22 @@ async insertDictation(text: string, mode: InsertMode, exclusions: ContextExclusi
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Types the words a dictation has said so far into the focused field, in
+ * place of what it typed live before (Linux, GTK fields: see
+ * `insertion::linux::live`). `false` once it can't type live.
+ */
+async typeDictationLive(token: string, text: string) : Promise<boolean> {
+    return await TAURI_INVOKE("plugin:dictation|type_dictation_live", { token, text });
+},
+/**
+ * Ends a dictation's live typing: its finished text replaces what it typed,
+ * or `None` removes it. `true` when the field holds the text, so it needs no
+ * other insertion.
+ */
+async finishLiveTyping(token: string, text: string | null) : Promise<boolean> {
+    return await TAURI_INVOKE("plugin:dictation|finish_live_typing", { token, text });
 },
 /**
  * The app in front now, read as a dictation starts and as its recording ends, so its
@@ -510,6 +580,14 @@ export type AudioBehavior = { type: "nothing" } |
  * are paused either way.
  */
 { type: "pauseMedia"; browsers: boolean }
+/**
+ * What came of asking to restart the audio service.
+ */
+export type AudioReset = "restarted" | 
+/**
+ * The person dismissed the password prompt.
+ */
+"cancelled"
 /**
  * How a dictation lands at the caret.
  */
@@ -877,6 +955,7 @@ export type MediaControl = "allowed" | "denied" |
  * macOS asks only while the player runs.
  */
 "notRunning"
+export type MicrophoneChannels = { device: string; channels: number }
 /**
  * The microphone a dictation records from, and the Bluetooth default it
  * passed over to do so.
@@ -935,7 +1014,12 @@ export type PendingRefinement = { kind: RefineKind; raw: string; selection: stri
  * Where the pieces of a dictation are transcribed: the on-device server's
  * `/v1/listen`, as the whole recording would be.
  */
-export type PiecesConfig = { baseUrl: string; params: ListenParams }
+export type PiecesConfig = { baseUrl: string; params: ListenParams; 
+/**
+ * Also show the words in the dictation indicator while they are spoken,
+ * transcribed by the same model.
+ */
+liveText?: boolean }
 export type PlayerControl = { player: string; control: MediaControl }
 export type PreviewConfig = { provider: string; baseUrl: string; apiKey: string; params: ListenParams; 
 /**
@@ -1196,7 +1280,13 @@ apps: string[];
  * How long Return waits once the text is in, so [`cancel_send`] can still keep it from
  * going, as after a spoken send phrase; none presses it as soon as the app read the text.
  */
-delayMs?: number }
+delayMs?: number; 
+/**
+ * The key that sends: Return, or Command+Return on macOS and Control+Return elsewhere for
+ * apps where Return only adds a line.
+ */
+key?: SendKey }
+export type SendKey = "return" | "modifiedReturn"
 /**
  * Send phrase, turned on: the person's own phrase, or `None` for the phrases of the languages
  * they dictate in.
@@ -1257,7 +1347,20 @@ symbolTrigger?: SymbolTrigger | null;
  * "slash compact" at the start becomes "/compact", and "at main dot rs" becomes
  * "@main.rs", in any language; set only where the person codes.
  */
-code?: boolean }
+code?: boolean; 
+/**
+ * "thumbs up emoji" and "emoji de joinha" become 👍.
+ */
+emoji?: boolean; 
+/**
+ * Letters spelled one by one ("A P I") become the acronym ("API").
+ */
+acronyms?: boolean; 
+/**
+ * Repetitions, false starts and spoken corrections ("at 3, no, at 4") leave, in English and
+ * Portuguese, only where a guard is sure the cut is safe.
+ */
+disfluencies?: boolean }
 /**
  * What is said after the trigger word, and what is typed for it.
  */

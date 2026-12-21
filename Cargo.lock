@@ -57,6 +57,7 @@ version = "0.1.0"
 dependencies = [
  "db-app",
  "db-core",
+ "file",
  "schemars 1.2.1",
  "serde",
  "serde_json",
@@ -69,6 +70,7 @@ dependencies = [
  "tokio",
  "tracing",
  "transcript",
+ "url",
  "uuid",
 ]
 
@@ -3665,6 +3667,7 @@ dependencies = [
  "typst",
  "typst-assets",
  "typst-pdf",
+ "zip 2.4.2",
 ]
 
 [[package]]
@@ -3775,6 +3778,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "url",
  "wiremock",
 ]
 
@@ -4603,7 +4607,7 @@ checksum = "fe4a31bab8159e233094fa70d2e5fd3ec6f19e593f67e6ae01281daa48f8d8e7"
 dependencies = [
  "bstr",
  "itoa",
- "jiff",
+ "jiff 0.2.23",
  "smallvec 1.15.1",
  "thiserror 2.0.18",
 ]
@@ -6422,13 +6426,37 @@ version = "0.2.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1a3546dc96b6d42c5f24902af9e2538e82e39ad350b0c766eb3fbf2d8f3d8359"
 dependencies = [
- "jiff-static",
+ "jiff-static 0.2.23",
  "jiff-tzdb-platform",
  "log",
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "jiff"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+dependencies = [
+ "jiff-core",
+ "jiff-static 1.1.1",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "jiff-core"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+dependencies = [
+ "log",
 ]
 
 [[package]]
@@ -6440,6 +6468,18 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.117",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
+dependencies = [
+ "jiff-core",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.3",
 ]
 
 [[package]]
@@ -7370,6 +7410,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "mcp-client"
+version = "0.1.0"
+dependencies = [
+ "agent-core",
+ "dirs 6.0.0",
+ "http",
+ "rmcp",
+ "serde",
+ "serde_json",
+ "specta",
+ "thiserror 2.0.18",
+ "tokio",
+ "toml 0.8.2",
+ "tracing",
+]
+
+[[package]]
 name = "md-5"
 version = "0.10.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7513,6 +7570,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "trash",
  "wiremock",
  "zip 2.4.2",
 ]
@@ -8113,6 +8171,7 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b034b578389f89a85c055eacc8d8b368be5f04a6c1b07f672bf3aec21d0ef621"
 dependencies = [
+ "block2",
  "objc2",
  "objc2-foundation",
 ]
@@ -10336,15 +10395,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "42b6914fac0be956fe704a38239c3f44a9f841d1b06a5713d2f638065593f5b5"
 dependencies = [
  "base64 0.23.1",
+ "bytes",
  "chrono",
  "futures",
+ "http",
  "indexmap 2.14.0",
  "pastey",
  "pin-project-lite",
+ "reqwest 0.13.2",
  "rmcp-macros",
  "schemars 1.2.1",
  "serde",
  "serde_json",
+ "sse-stream",
  "thiserror 2.0.18",
  "tokio",
  "tokio-stream",
@@ -11027,7 +11090,7 @@ dependencies = [
  "hex",
  "indexmap 1.9.3",
  "indexmap 2.14.0",
- "jiff",
+ "jiff 0.2.23",
  "schemars 0.9.0",
  "schemars 1.2.1",
  "serde_core",
@@ -11719,6 +11782,19 @@ dependencies = [
  "thiserror 2.0.18",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "sse-stream"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c25ac7aff0abd1dbc474536e40416e1102c7dd9bfba0b9861c6d357f835dcfb4"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "http-body",
+ "http-body-util",
+ "pin-project-lite",
 ]
 
 [[package]]
@@ -12699,7 +12775,10 @@ name = "tauri-plugin-agent"
 version = "0.1.0"
 dependencies = [
  "agent-core",
+ "dirs 6.0.0",
+ "mcp-client",
  "serde",
+ "serde_json",
  "specta",
  "specta-typescript",
  "tauri",
@@ -12855,9 +12934,13 @@ dependencies = [
 name = "tauri-plugin-contacts"
 version = "0.1.0"
 dependencies = [
+ "block2",
  "chrono",
  "db-app",
  "db-core",
+ "objc2",
+ "objc2-contacts",
+ "objc2-foundation",
  "serde",
  "serde_json",
  "specta",
@@ -12876,6 +12959,7 @@ version = "0.1.0"
 dependencies = [
  "agent-access",
  "anyhow",
+ "base64 0.22.1",
  "db-app",
  "db-change",
  "db-core",
@@ -12996,6 +13080,7 @@ dependencies = [
  "audio-device",
  "data",
  "desktop-portal",
+ "detect",
  "device-monitor",
  "dictation-core",
  "dictation-ui-macos",
@@ -13205,6 +13290,7 @@ dependencies = [
  "chrono",
  "db-app",
  "db-core",
+ "futures-util",
  "hmac 0.13.0",
  "reqwest 0.13.2",
  "rodio",
@@ -14882,6 +14968,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "trash"
+version = "5.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e1720ba5e47e99caccf9c4ffa27fff6721ef3739be724bca9f1cff22e6a4e79"
+dependencies = [
+ "jiff 1.1.1",
+ "libc",
+ "log",
+ "objc2",
+ "objc2-foundation",
+ "urlencoding",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "tray-icon"
 version = "0.24.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -15563,6 +15664,12 @@ dependencies = [
  "serde",
  "serde_derive",
 ]
+
+[[package]]
+name = "urlencoding"
+version = "2.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
 
 [[package]]
 name = "urlpattern"

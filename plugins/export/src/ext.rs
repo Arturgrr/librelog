@@ -13,6 +13,14 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Export<'a, R, M> {
     ) -> Result<(), crate::Error> {
         anlg_export_core::export_pdf(path, input)
     }
+
+    pub fn export_docx(
+        &self,
+        path: impl AsRef<Path>,
+        input: impl Into<crate::ExportInput>,
+    ) -> Result<(), crate::Error> {
+        anlg_export_core::export_docx(path, input)
+    }
 }
 
 pub trait ExportPluginExt<R: tauri::Runtime> {

@@ -18,7 +18,8 @@ mod linux;
 mod output;
 #[cfg(target_os = "linux")]
 pub use linux::{
-    copy_file, focused_field, set_data_dir, x11_activate, x11_active_window, x11_session,
+    copy_file, finish_live_typing, focused_field, set_data_dir, type_live, x11_activate,
+    x11_active_window, x11_session,
 };
 pub use output::{InsertMethod, InsertionOptions, set as set_options};
 #[cfg(any(test, target_os = "windows"))]
@@ -86,6 +87,20 @@ pub struct SendAfterInsert {
     /// going, as after a spoken send phrase; none presses it as soon as the app read the text.
     #[serde(default)]
     pub delay_ms: u32,
+    /// The key that sends: Return, or Command+Return on macOS and Control+Return elsewhere for
+    /// apps where Return only adds a line.
+    #[serde(default)]
+    pub key: SendKey,
+}
+
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum SendKey {
+    #[default]
+    Return,
+    ModifiedReturn,
 }
 
 /// The Returns delayed sends will press, from the moment their insertion asks for its turn, so
@@ -341,6 +356,12 @@ trait Focus {
     /// Presses Return where `target`'s insertion went, only while that field (or, where fields
     /// can't be told apart, that app) still has focus and is not a password field.
     fn press_return(&self, target: String) -> impl Future<Output = Result<(), String>> + Send;
+    /// Presses Command+Return (macOS) or Control+Return as [`Focus::press_return`] presses
+    /// Return.
+    fn press_modified_return(
+        &self,
+        target: String,
+    ) -> impl Future<Output = Result<(), String>> + Send;
     /// Presses Shift+Return as [`Focus::press_return`] presses Return: a line break in a chat.
     fn press_shift_return(&self, target: String)
     -> impl Future<Output = Result<(), String>> + Send;
@@ -414,8 +435,14 @@ async fn prepared_insert_in(
             };
             if !sends {
                 tracing::info!("sending the dictation was cancelled");
-            } else if let Err(reason) = focus.press_return(target).await {
-                tracing::info!(%reason, "did not press Return after the dictation");
+            } else {
+                let pressed = match send.map(|send| send.key).unwrap_or_default() {
+                    SendKey::Return => focus.press_return(target).await,
+                    SendKey::ModifiedReturn => focus.press_modified_return(target).await,
+                };
+                if let Err(reason) = pressed {
+                    tracing::info!(%reason, "did not press the send key after the dictation");
+                }
             }
         } else {
             tracing::info!("the app never read the pasted dictation; Return was not pressed");
@@ -467,6 +494,12 @@ impl Focus for Native {
             .map_err(|error| error.to_string())?
     }
 
+    async fn press_modified_return(&self, _target: String) -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(anlg_dictation_ui_macos::press_command_return)
+            .await
+            .map_err(|error| error.to_string())?
+    }
+
     async fn press_shift_return(&self, _target: String) -> Result<(), String> {
         tauri::async_runtime::spawn_blocking(anlg_dictation_ui_macos::press_shift_return)
             .await
@@ -498,6 +531,13 @@ impl Focus for Native {
 
     fn press_return(&self, target: String) -> impl Future<Output = Result<(), String>> + Send {
         linux::press_return(target)
+    }
+
+    fn press_modified_return(
+        &self,
+        target: String,
+    ) -> impl Future<Output = Result<(), String>> + Send {
+        linux::press_control_return(target)
     }
 
     fn press_shift_return(
@@ -532,6 +572,13 @@ impl Focus for Native {
 
     fn press_return(&self, target: String) -> impl Future<Output = Result<(), String>> + Send {
         windows::press_return(target)
+    }
+
+    fn press_modified_return(
+        &self,
+        target: String,
+    ) -> impl Future<Output = Result<(), String>> + Send {
+        windows::press_control_return(target)
     }
 
     fn press_shift_return(
@@ -616,6 +663,14 @@ mod tests {
                 return Err("focus moved".into());
             }
             self.log.lock().unwrap().push("⏎".into());
+            Ok(())
+        }
+
+        async fn press_modified_return(&self, target: String) -> Result<(), String> {
+            if target != self.token.lock().unwrap().to_string() {
+                return Err("focus moved".into());
+            }
+            self.log.lock().unwrap().push("⌘⏎".into());
             Ok(())
         }
 
@@ -724,6 +779,7 @@ mod tests {
             send: Some(SendAfterInsert {
                 apps: vec![],
                 delay_ms: 2_000,
+                ..SendAfterInsert::default()
             }),
             return_to: None,
         };
@@ -759,6 +815,7 @@ mod tests {
             send: Some(SendAfterInsert {
                 apps: vec![],
                 delay_ms: 2_000,
+                ..SendAfterInsert::default()
             }),
             return_to: None,
         };
@@ -780,6 +837,34 @@ mod tests {
         let (inserted, ()) = tokio::join!(dictation, cancel);
         assert_eq!(inserted.unwrap(), "Ship it.");
         assert_eq!(*focus.log.lock().unwrap(), ["Ship it."]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_send_with_the_modified_key_presses_it_instead_of_return() {
+        let focus = Fake {
+            app: Some("Slack"),
+            ..Fake::default()
+        };
+        let target = DictationTarget {
+            send: Some(SendAfterInsert {
+                key: SendKey::ModifiedReturn,
+                ..SendAfterInsert::default()
+            }),
+            return_to: None,
+        };
+        let lane = Mutex::new(());
+        let inserted = dictation_in(
+            &lane,
+            &focus,
+            async { Field("") },
+            "Ship it.".into(),
+            InsertMode::Fit,
+            None,
+            target,
+        )
+        .await;
+        assert_eq!(inserted.unwrap(), "Ship it.");
+        assert_eq!(*focus.log.lock().unwrap(), ["Ship it.", "⌘⏎"]);
     }
 
     /// A line break that reached a chat as Return sent the message halfway through.
