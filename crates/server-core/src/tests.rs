@@ -981,3 +981,64 @@ async fn a_backup_restores_into_a_new_server() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn a_recording_opens_by_link_and_a_publication_narrows_to_a_space() {
+    let h = Harness::new().await;
+    let token = h.owner().await;
+    let file = h.upload(&token, "audio", "audio/wav", b"ola mundo").await;
+    let settings =
+        |body: serde_json::Value| h.call("PATCH", "/v1/settings", Some(&token), Some(body));
+
+    settings(json!({ "publicUrl": "https://notes.example.com" })).await;
+    let link_path = format!("/v1/files/{file}/link");
+    let link = h.call("GET", &link_path, Some(&token), None).await.json();
+    let url = link["url"].as_str().unwrap();
+    let path = url.strip_prefix("https://notes.example.com").unwrap();
+    let opened = h.call("GET", path, None, None).await;
+    assert_eq!(opened.body, b"ola mundo");
+
+    let space = h
+        .call(
+            "POST",
+            "/v1/spaces",
+            Some(&token),
+            Some(json!({ "name": "Equipe", "encrypted": false })),
+        )
+        .await
+        .json()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let created = h
+        .call(
+            "POST",
+            "/v1/publications",
+            Some(&token),
+            Some(json!({
+                "kind": "audio", "name": "a.wav", "mime": "audio/wav",
+                "enrich": false, "sourceFileId": file,
+            })),
+        )
+        .await
+        .json();
+    let publication = format!(
+        "/v1/publications/{}",
+        created["publication"]["id"].as_str().unwrap()
+    );
+    let update = |body: serde_json::Value| h.call("PATCH", &publication, Some(&token), Some(body));
+    assert_eq!(
+        update(json!({ "audience": "members" })).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    let narrowed =
+        update(json!({ "audience": "members", "spaceId": space, "password": "x" })).await;
+    assert_eq!(narrowed.json()["spaceId"], space);
+    assert_eq!(narrowed.json()["hasPassword"], true);
+    let cleared = update(json!({ "password": null })).await.json();
+    assert_eq!(cleared["hasPassword"], false);
+    assert_eq!(cleared["audience"], "members");
+
+    let cleared = settings(json!({ "publicUrl": null })).await.json();
+    assert_eq!(cleared["publicUrl"], serde_json::Value::Null);
+}

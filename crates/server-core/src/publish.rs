@@ -87,6 +87,7 @@ pub async fn publication_from_row(state: &AppState, row: &sqlx::any::AnyRow) -> 
         chapters: serde_json::from_str(&chapters).unwrap_or_default(),
         error: row.get("error"),
         audience: parse_enum(&row.get::<String, _>("audience")).unwrap_or(LinkAudience::Anyone),
+        space_id: row.get("space_id"),
     }
 }
 
@@ -353,8 +354,16 @@ async fn update(
             .execute(pool)
             .await?;
     }
+    if let Some(space_id) = &body.space_id {
+        crate::auth::space_role(&state, &caller, space_id).await?;
+        sqlx::query("UPDATE publications SET space_id = $1 WHERE id = $2")
+            .bind(space_id)
+            .bind(&id)
+            .execute(pool)
+            .await?;
+    }
     if let Some(audience) = body.audience {
-        let space: Option<String> = row.get("space_id");
+        let space: Option<String> = body.space_id.or_else(|| row.get("space_id"));
         if audience == LinkAudience::Members && space.is_none() {
             return Err(Error::bad_request(
                 "A members-only link belongs to a space.",

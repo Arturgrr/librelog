@@ -284,7 +284,11 @@ wire! {
         pub name: Option<String>,
         pub role: Option<UserRole>,
         /// `Some(None)` clears the quota.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub quota_bytes: Option<Option<i64>>,
         pub disabled: Option<bool>,
         pub identity_public_key: Option<String>,
@@ -459,36 +463,88 @@ wire! {
 
     pub struct UpdateServerSettings {
         pub name: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub public_url: Option<Option<String>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub default_quota_bytes: Option<Option<i64>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub audio_retention_days: Option<Option<i64>>,
         pub mcp_private_network: Option<bool>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub stt_model: Option<Option<String>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub llm_model: Option<Option<String>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub embedding_model: Option<Option<String>>,
         pub executor: Option<ExecutorKind>,
         pub max_jobs_per_user: Option<i64>,
         pub version_retention: Option<i64>,
         /// `Some(None)` removes the key.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub runpod_api_key: Option<Option<String>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub runpod_stt_endpoint: Option<Option<String>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub runpod_llm_endpoint: Option<Option<String>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub runpod_embedding_endpoint: Option<Option<String>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub gpu_stt_url: Option<Option<String>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub gpu_llm_url: Option<Option<String>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub backup: Option<Option<BackupSettings>>,
     }
 
@@ -878,6 +934,9 @@ wire! {
         pub error: Option<String>,
         #[serde(default = "default_audience")]
         pub audience: Audience,
+        /// The space whose members open a members-only link.
+        #[serde(default)]
+        pub space_id: Option<String>,
     }
 
     pub struct Chapter {
@@ -912,11 +971,23 @@ wire! {
 
     pub struct UpdatePublication {
         pub title: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub password: Option<Option<String>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub expires_at: Option<Option<i64>>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "clearable"
+        )]
         pub max_views: Option<Option<i64>>,
         pub allow_download: Option<bool>,
         pub allow_comments: Option<bool>,
@@ -924,9 +995,13 @@ wire! {
         pub replace_file_id: Option<String>,
         pub revoked: Option<bool>,
         pub audience: Option<Audience>,
+        /// The space whose members open a members-only link.
+        #[serde(default)]
+        pub space_id: Option<String>,
     }
 
-    /// A short-lived link that opens a members-only publication for a signed-in member.
+    /// A short-lived link: to a members-only publication for a signed-in
+    /// member, or to a file for whoever may read it.
     pub struct ViewLink {
         pub url: String,
         pub expires_at: i64,
@@ -1204,6 +1279,15 @@ pub enum Event {
     },
 }
 
+/// Tells a field set to `null`, which clears it, from one left out.
+fn clearable<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
 fn default_audience() -> Audience {
     Audience::Anyone
 }
@@ -1306,7 +1390,9 @@ mod tests {
     #[test]
     fn clearing_an_optional_field_differs_from_leaving_it() {
         let clear: UpdateUser = serde_json::from_str(r#"{"quotaBytes":null}"#).unwrap();
-        assert_eq!(clear.quota_bytes, None);
+        assert_eq!(clear.quota_bytes, Some(None));
+        let left: UpdateUser = serde_json::from_str("{}").unwrap();
+        assert_eq!(left.quota_bytes, None);
         let set: UpdateUser = serde_json::from_str(r#"{"quotaBytes":5}"#).unwrap();
         assert_eq!(set.quota_bytes, Some(Some(5)));
     }

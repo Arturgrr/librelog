@@ -3,7 +3,7 @@
 //! recording uploads while it is still recording.
 
 use anlg_server_protocol::{
-    CreateFile, FileInfo, FileKind, FileStatus, TokenScope, enum_str, parse_enum,
+    CreateFile, FileInfo, FileKind, FileStatus, TokenScope, ViewLink, enum_str, parse_enum,
 };
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
@@ -29,6 +29,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/files/{id}/info", get(info))
         .route("/v1/files/{id}/parts/{part}", put(upload_part))
         .route("/v1/files/{id}/complete", post(complete))
+        .route("/v1/files/{id}/link", get(link))
         .route("/v1/files/{id}/signed", get(signed_download))
 }
 
@@ -434,6 +435,28 @@ pub async fn signed_url(state: &AppState, file_id: &str, ttl_ms: i64) -> Result<
         "{base}/v1/files/{file_id}/signed?k={}",
         url::form_urlencoded::byte_serialize(key.as_bytes()).collect::<String>()
     )))
+}
+
+/// A link the app opens in the browser or a player, for whoever may read the
+/// file; it works for six hours.
+async fn link(
+    State(state): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<Json<ViewLink>> {
+    caller.require(TokenScope::Read)?;
+    let file = readable_file(&state, &caller, &id).await?;
+    if file.status != FileStatus::Ready {
+        return Err(Error::conflict("This file is still uploading."));
+    }
+    let ttl_ms = 6 * 3_600_000;
+    let url = signed_url(&state, &id, ttl_ms)
+        .await?
+        .ok_or_else(|| Error::unavailable("The server has no public address for links."))?;
+    Ok(Json(ViewLink {
+        url,
+        expires_at: now_ms() + ttl_ms,
+    }))
 }
 
 #[derive(Deserialize)]
