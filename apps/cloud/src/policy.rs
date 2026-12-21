@@ -13,8 +13,8 @@ use anlg_server_protocol::{
 };
 use async_trait::async_trait;
 
-const GB: i64 = 1024 * 1024 * 1024;
-const MB: i64 = 1024 * 1024;
+const GB: i64 = 1_000_000_000;
+const MB: i64 = 1_000_000;
 /// Processing minutes are counted in windows of this length.
 pub const USAGE_WINDOW_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// Devices an account without a plan may sign in on, to subscribe.
