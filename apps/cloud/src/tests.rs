@@ -316,4 +316,32 @@ async fn asaas_payments_open_the_plan_and_a_failed_one_leaves_reading_only() {
     )
     .await;
     assert_eq!(status, StatusCode::PAYMENT_REQUIRED);
+
+    // Cancelling keeps what was paid, then leaves the same days to take the data out.
+    asaas(
+        &app,
+        "asaas-secret",
+        json!({ "event": "PAYMENT_CONFIRMED", "payment": { "id": "pay_3", "subscription": "sub_1", "dueDate": "2020-01-01" } }),
+    )
+    .await;
+    asaas(
+        &app,
+        "asaas-secret",
+        json!({ "event": "SUBSCRIPTION_DELETED", "subscription": { "id": "sub_1" } }),
+    )
+    .await;
+    let (_, sub) = call(
+        &app,
+        "GET",
+        "/v1/cloud/subscription",
+        Some(&token),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(sub["status"], "canceled");
+    let (end, grace) = (&sub["currentPeriodEnd"], &sub["graceUntil"]);
+    assert_eq!(
+        grace.as_i64().unwrap() - end.as_i64().unwrap(),
+        7 * 24 * 60 * 60 * 1000
+    );
 }

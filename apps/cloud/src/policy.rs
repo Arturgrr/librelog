@@ -65,9 +65,14 @@ pub fn access_for(
 ) -> AccountAccess {
     match status {
         "active" => AccountAccess::Full,
-        // Cancelled plans run until the end of what was paid.
-        "canceled" if current_period_end.is_some_and(|end| end > now) => AccountAccess::Full,
-        "past_due" if grace_until.is_some_and(|until| until > now) => AccountAccess::ReadOnly,
+        // What was paid runs to its end, cancelled or subscribing again.
+        "canceled" | "pending" if current_period_end.is_some_and(|end| end > now) => {
+            AccountAccess::Full
+        }
+        // Then a few days are left to pay, or to take the data out.
+        "past_due" | "canceled" if grace_until.is_some_and(|until| until > now) => {
+            AccountAccess::ReadOnly
+        }
         _ => AccountAccess::None,
     }
 }
@@ -369,8 +374,16 @@ mod tests {
             AccountAccess::Full
         );
         assert_eq!(
-            access_for("canceled", Some(500), None, now),
+            access_for("canceled", Some(500), Some(2_000), now),
+            AccountAccess::ReadOnly
+        );
+        assert_eq!(
+            access_for("canceled", Some(500), Some(900), now),
             AccountAccess::None
+        );
+        assert_eq!(
+            access_for("pending", Some(2_000), None, now),
+            AccountAccess::Full
         );
     }
 

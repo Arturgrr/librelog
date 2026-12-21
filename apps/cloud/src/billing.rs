@@ -368,9 +368,11 @@ async fn cancel(State(cloud): State<Cloud>, headers: HeaderMap) -> Result<Json<S
     )
     .await?;
     sqlx::query(
-        "UPDATE subscriptions SET status = 'canceled', cancel_at_period_end = 1, updated_at = $1
-         WHERE user_id = $2",
+        "UPDATE subscriptions SET status = 'canceled', cancel_at_period_end = 1,
+           grace_until = current_period_end + $1, updated_at = $2
+         WHERE user_id = $3",
     )
+    .bind(cloud.config.billing.grace_days * DAY_MS)
     .bind(now_ms())
     .bind(&caller.user_id)
     .execute(cloud.state.db.pool())
@@ -500,11 +502,14 @@ pub async fn apply_event(cloud: &Cloud, event: &Value) -> Result<()> {
                 "active"
             };
             sqlx::query(
-                "UPDATE subscriptions SET status = $1, current_period_end = $2, grace_until = NULL,
-                   updated_at = $3 WHERE user_id = $4",
+                "UPDATE subscriptions SET status = $1, current_period_end = $2, grace_until = $3,
+                   updated_at = $4 WHERE user_id = $5",
             )
             .bind(next)
             .bind(period_end)
+            .bind(
+                (next == "canceled").then(|| period_end + cloud.config.billing.grace_days * DAY_MS),
+            )
             .bind(now)
             .bind(&user_id)
             .execute(state.db.pool())
@@ -525,9 +530,11 @@ pub async fn apply_event(cloud: &Cloud, event: &Value) -> Result<()> {
         }
         "SUBSCRIPTION_DELETED" | "SUBSCRIPTION_INACTIVATED" => {
             sqlx::query(
-                "UPDATE subscriptions SET status = 'canceled', cancel_at_period_end = 1, updated_at = $1
-                 WHERE user_id = $2",
+                "UPDATE subscriptions SET status = 'canceled', cancel_at_period_end = 1,
+                   grace_until = current_period_end + $1, updated_at = $2
+                 WHERE user_id = $3",
             )
+            .bind(cloud.config.billing.grace_days * DAY_MS)
             .bind(now)
             .bind(&user_id)
             .execute(state.db.pool())
