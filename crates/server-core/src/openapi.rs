@@ -324,6 +324,13 @@ const OPERATIONS: &[Operation] = &[
         None,
         Some("FileInfo"),
     ),
+    (
+        "get",
+        "/v1/files/{id}/link",
+        "A link that opens the file for six hours",
+        None,
+        Some("ViewLink"),
+    ),
     ("delete", "/v1/files/{id}", "Delete a file", None, None),
     (
         "post",
@@ -592,6 +599,7 @@ fn schemas() -> Map<String, Value> {
     add::<p::ServerStatus>(&mut map);
     add::<p::ServerSettings>(&mut map);
     add::<p::UpdateServerSettings>(&mut map);
+    add::<p::ViewLink>(&mut map);
     add::<p::PairRequest>(&mut map);
     add::<p::PairResponse>(&mut map);
     add::<p::CreatePairingCode>(&mut map);

@@ -286,19 +286,6 @@ async fn update_settings(
     if let Some(model) = body.embedding_model {
         settings.embedding_model = model;
     }
-    if body.executor.is_some() {
-        // A key or GPU machine set in this same change counts.
-        state.save_settings(settings.clone()).await?;
-    }
-    if let Some(executor) = body.executor {
-        if !state.engine.available().contains(&executor) {
-            return Err(Error::bad_request(match executor {
-                ExecutorKind::RunPod => "RunPod is not set up: add its API key and endpoints.",
-                ExecutorKind::Local => "Local processing is not set up on this server.",
-            }));
-        }
-        settings.executor = executor;
-    }
     if let Some(key) = body.runpod_api_key {
         let key = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
         state.set_runpod_key(key.as_deref()).await?;
@@ -317,6 +304,19 @@ async fn update_settings(
     }
     if let Some(url) = body.gpu_llm_url {
         settings.gpu_llm_url = optional_url(url, "The language model address")?;
+    }
+    if body.executor.is_some() {
+        // A key or GPU machine set in this same change counts.
+        state.save_settings(settings.clone()).await?;
+    }
+    if let Some(executor) = body.executor {
+        if !state.engine.available().contains(&executor) {
+            return Err(Error::bad_request(match executor {
+                ExecutorKind::RunPod => "RunPod is not set up: add its API key and endpoints.",
+                ExecutorKind::Local => "Local processing is not set up on this server.",
+            }));
+        }
+        settings.executor = executor;
     }
     if let Some(backup) = body.backup {
         settings.backup = match backup {
