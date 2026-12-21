@@ -256,6 +256,16 @@ export function reloadSettingsWrittenElsewhere(keys: string[]): Promise<void> {
         params: known,
       },
     ]);
+    // Settings that reach the system (autostart, Dock, detection) only
+    // change there when their side effect runs.
+    const stored = await getStoredSettingValues();
+    applySettingSideEffects(
+      Object.fromEntries(
+        known
+          .filter((key) => stored.hasValues.has(key as SettingKey))
+          .map((key) => [key, stored.values[key as SettingKey]]),
+      ) as SettingValues,
+    );
   });
 }
 

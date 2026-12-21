@@ -55,6 +55,8 @@ vi.mock("~/session/queries", () => ({
   useFolderPaths: () => mocks.folderPaths,
   useSession: () => ({ folder_id: mocks.folderId }),
   useUpdateSession: () => mocks.updateSession,
+  useSessionExtraFolders: () => [],
+  setSessionExtraFolder: vi.fn(),
 }));
 
 describe("FolderPicker", () => {

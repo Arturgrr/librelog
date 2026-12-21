@@ -20,6 +20,7 @@ const COMMANDS: &[&str] = &[
     "audio_peaks",
     "audio_export_single_track",
     "audio_trim",
+    "audio_export_clip",
     "audio_trim_pending",
     "audio_trim_keep",
     "audio_trim_undo",

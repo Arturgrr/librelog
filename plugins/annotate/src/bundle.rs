@@ -288,6 +288,43 @@ pub fn latest(root: &Path) -> Result<Option<Finalized>, Error> {
     }))
 }
 
+/// A finished annotation as the history lists it, next to the dictations.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct Listed {
+    pub id: String,
+    pub dir: String,
+    /// Milliseconds since the Unix epoch; a float so it crosses to JS as a number.
+    pub created_at_ms: f64,
+    pub duration_ms: f64,
+    /// What was said while recording; empty without narration.
+    pub narration: String,
+    pub summary: String,
+    pub contact_sheet: String,
+}
+
+/// Every complete bundle in `root`, newest first. A bundle whose summary is
+/// unreadable is still listed, with an empty summary.
+pub fn list(root: &Path) -> Vec<Listed> {
+    anlg_annotate_core::library::list(root)
+        .into_iter()
+        .map(|entry| Listed {
+            id: entry.annotation.id.clone(),
+            created_at_ms: entry.annotation.created_at_ms as f64,
+            duration_ms: entry.annotation.duration_ms as f64,
+            narration: entry.annotation.transcript.text.trim().to_owned(),
+            summary: std::fs::read_to_string(entry.dir.join(anlg_annotate_core::SUMMARY_FILE))
+                .unwrap_or_default(),
+            contact_sheet: entry
+                .dir
+                .join(&entry.annotation.contact_sheet)
+                .to_string_lossy()
+                .into_owned(),
+            dir: entry.dir.to_string_lossy().into_owned(),
+        })
+        .collect()
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -329,6 +366,29 @@ pub(crate) mod tests {
             "strokes": [{"mode": "hover", "t0_ms": 1_000, "t1_ms": 1_800, "points": circle}],
             "ended_by": "stop", "warnings": []
         })
+    }
+
+    #[test]
+    fn lists_bundles_with_their_narration_and_summary() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("annotation-1");
+        std::fs::create_dir_all(&dir).unwrap();
+        let manifest = serde_json::json!({
+            "version": 1, "id": "annotation-1", "createdAtMs": 1_700_000_000_000u64,
+            "durationMs": 4_000, "target": {"width": 100.0, "height": 100.0, "scale": 2.0},
+            "transcript": {"source": "test", "text": " fix this button "},
+            "strokes": [], "marks": [], "keyframes": [], "contactSheet": "contact-sheet.png"
+        });
+        std::fs::write(dir.join(anlg_annotate_core::MANIFEST), manifest.to_string()).unwrap();
+        std::fs::write(dir.join(anlg_annotate_core::SUMMARY_FILE), "# Summary").unwrap();
+
+        let listed = list(root.path());
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, "annotation-1");
+        assert_eq!(listed[0].created_at_ms, 1_700_000_000_000.0);
+        assert_eq!(listed[0].narration, "fix this button");
+        assert_eq!(listed[0].summary, "# Summary");
+        assert!(listed[0].contact_sheet.ends_with("contact-sheet.png"));
     }
 
     #[test]

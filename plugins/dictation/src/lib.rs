@@ -5,6 +5,8 @@ mod environment;
 mod error;
 mod events;
 mod ext;
+#[cfg(target_os = "linux")]
+mod focused_output;
 mod handler;
 mod history;
 mod insertion;
@@ -13,6 +15,7 @@ mod keyboard_layout;
 mod kwin;
 mod language;
 mod level;
+mod lid;
 mod microphone;
 mod modes;
 mod pieces;
@@ -22,6 +25,7 @@ mod return_to_app;
 mod speech;
 mod tail;
 mod target_app;
+mod voice_command;
 mod warm;
 
 pub use error::*;
@@ -78,6 +82,13 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::insert_text_into,
             commands::delete_history_audio::<tauri::Wry>,
             commands::prune_history_audio::<tauri::Wry>,
+            commands::undo_dictation,
+            commands::learn_dictation_punctuation,
+            commands::parse_voice_command,
+            commands::run_voice_command,
+            commands::set_clamshell_microphone,
+            commands::history_audio_over_limit::<tauri::Wry>,
+            commands::export_history_audio::<tauri::Wry>,
             commands::request_media_control,
             commands::apply_dictation_replacements,
             commands::fit_dictation_text,

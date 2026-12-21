@@ -9,6 +9,7 @@ mod download_pollers;
 mod error;
 mod ext;
 mod found_models;
+mod foundry;
 mod hold;
 mod model;
 mod server;
@@ -66,6 +67,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::release_model_hold::<Wry>,
             commands::set_model_unload,
             commands::set_network_proxy,
+            commands::foundry_local_endpoint,
         ])
         .events(tauri_specta::collect_events![
             types::DownloadProgressPayload,

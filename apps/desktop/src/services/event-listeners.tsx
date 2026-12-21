@@ -33,6 +33,7 @@ import {
 } from "~/stt/capabilities";
 import { markRecordingStartedFromDetection } from "~/stt/detected-recordings";
 import { handleForgottenMeetingNotification } from "~/stt/forgotten-meeting-stop";
+import { resolveLiveLanguages, useLiveLanguage } from "~/stt/live-language";
 import { buildRenderTranscriptRequestFromRows } from "~/stt/render-transcript";
 import { parseSpeakerContext } from "~/stt/speaker-context";
 
@@ -371,17 +372,25 @@ function LiveCaptureConfigSyncReady({
         return;
       }
 
-      const languages = spokenLanguageHints(
-        getLiveConfigLanguages(
-          settingsValues.ai_language,
-          settingsValues.spoken_languages,
-        ),
-        {
+      const settingsLanguages = getLiveConfigLanguages(
+        settingsValues.ai_language,
+        settingsValues.spoken_languages,
+      );
+      // Languages picked during this meeting are explicit, so they apply even
+      // where Settings let the engine detect the language.
+      const choice = useLiveLanguage.getState().choice;
+      const picked =
+        choice?.sessionId === live.sessionId &&
+        (choice.mine !== "" || choice.theirs !== "")
+          ? resolveLiveLanguages(settingsLanguages, choice)
+          : null;
+      const languages =
+        picked?.languages ??
+        spokenLanguageHints(settingsLanguages, {
           auto: settingsValues.spoken_language_auto,
           provider: settingsValues.current_stt_provider,
           model: settingsValues.current_stt_model,
-        },
-      );
+        });
       const liveConfig = await getLiveTranscriptionConfig({
         provider: settingsValues.current_stt_provider,
         model: settingsValues.current_stt_model,
@@ -401,6 +410,7 @@ function LiveCaptureConfigSyncReady({
       const nextConfig: CaptureConfigUpdate = {
         session_id: live.sessionId,
         languages: liveConfig.languages,
+        channel_languages: picked?.channel_languages ?? null,
         participant_human_ids: participantHumanIds,
         self_human_id: selfHumanId,
         speaker_assignments:
@@ -517,6 +527,7 @@ function LiveCaptureConfigSyncReady({
       syncTranscriptSubscription();
       schedulePush();
     });
+    const unsubscribeLanguage = useLiveLanguage.subscribe(schedulePush);
     syncTranscriptSubscription();
     void liveQueryClient
       .subscribe<CaptureIdentitySqlRow>(CAPTURE_IDENTITY_SQL, [], {
@@ -552,6 +563,7 @@ function LiveCaptureConfigSyncReady({
         clearTimeout(timeoutId);
       }
       unsubscribeListener();
+      unsubscribeLanguage();
       void unsubscribeDatabase?.();
       void unsubscribeTranscript?.();
     };

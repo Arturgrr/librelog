@@ -26,6 +26,7 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { askInAnswerPanel, assistantQuestion } from "./answer-panel";
 import { showDictationChanges } from "./changes";
+import { ClamshellMicrophone } from "./clamshell-microphone";
 import { chooseCleanupPrompt, useCleanupPrompts } from "./cleanup-prompts";
 import { copyDictation, keepOnClipboard } from "./clipboard";
 import { codeCommandsOn } from "./code-commands";
@@ -43,6 +44,7 @@ import { recordDictation } from "./history/store";
 import {
   hudPositionBesideAnnotate,
   normalizeHudBottomGap,
+  useHudAppearance,
   normalizeHudPosition,
 } from "./hud-position";
 import { InputChannels } from "./input-channels";
@@ -59,9 +61,16 @@ import {
   MAX_SCREEN_TERMS,
   modeRules,
   useDictationModes,
+  spokenMode,
   withMode,
 } from "./modes";
 import { contextExcluded, extraContext, readMoreContext } from "./more-context";
+import {
+  AUDIO_MODEL_DEADLINE_MS,
+  audioDictationSystemPrompt,
+  transcribeWithAudioModel,
+  useAudioDictationModel,
+} from "./multimodal";
 import { DictationMute } from "./mute";
 import {
   finishDictationOutput,
@@ -101,8 +110,11 @@ import {
   shortcutsReleased,
   useDictationStatus,
 } from "./state";
+import { takeTaughtDictation } from "./teach";
 import { appendDictationToFile } from "./to-file";
 import { TranslationFailed, translateDictation } from "./translate";
+import { rememberInsertion } from "./undo";
+import { readVoiceCommand, runVoiceCommand } from "./voice-commands";
 import {
   hasVoiceEditDraft,
   openVoiceEditPreview,
@@ -193,6 +205,7 @@ export function DictationLifecycle() {
       <WarmMicrophone />
       <DictationMute />
       <SoundSettings />
+      <ClamshellMicrophone />
       <ActiveDictation />
     </TranscriptRetention>
   );
@@ -459,6 +472,8 @@ function ActiveDictation() {
   // Privacy Mode keeps what is on screen and what was said out of learning.
   const privacy = useConfigValue("privacy_mode");
   const learning = useConfigValue("dictation_learning") && !privacy;
+  const learnPunctuation =
+    useConfigValue("dictation_learn_punctuation") && !privacy;
   const cleanup = useConfigValue("dictation_cleanup");
   const voiceEdit = useConfigValue("dictation_voice_edit");
   const context = useConfigValue("dictation_context") && !privacy;
@@ -469,6 +484,7 @@ function ActiveDictation() {
   const modeRestore = useConfigValue("dictation_mode_restore");
   const model = useLanguageModel();
   const cleanupModel = useDictationCleanupModel();
+  const audioModel = useAudioDictationModel();
   const prewarmCleanup = useDictationCleanupPrewarm();
   const preferences = useCleanupPreferences();
   const weights = useConfigValue("dictation_term_weights");
@@ -493,12 +509,16 @@ function ActiveDictation() {
   const hudPosition = useConfigValue("dictation_hud_position");
   const hudFollowPointer = useConfigValue("dictation_hud_follow_pointer");
   const hudBottomGap = useConfigValue("dictation_hud_bottom_gap");
+  const hudLook = useHudAppearance();
   const outputMode = useConfigValue("dictation_output_mode");
   const outputFile = useConfigValue("dictation_output_file");
   const addCopiedText = useConfigValue("dictation_add_copied_text");
   const returnToApp = useConfigValue("dictation_return_to_app");
   const translateTo = useConfigValue("dictation_translate_to");
   const answerPanel = useConfigValue("dictation_answer_panel");
+  const voiceCommands = useConfigValue("dictation_voice_commands");
+  const voiceCommandWord = useConfigValue("dictation_voice_command_word");
+  const spokenModeSwitch = useConfigValue("dictation_spoken_mode_switch");
   const voiceEditPreview = useConfigValue("dictation_voice_edit_preview");
   const audio = {
     behavior: useConfigValue("dictation_audio_behavior"),
@@ -531,6 +551,7 @@ function ActiveDictation() {
     cleanupPrompts,
     cleanupPrompt,
     learning,
+    learnPunctuation,
     cleanup,
     voiceEdit,
     spoken,
@@ -541,6 +562,7 @@ function ActiveDictation() {
     modeRestore,
     model,
     cleanupModel,
+    audioModel,
     prewarmCleanup,
     preferences,
     weights,
@@ -550,6 +572,7 @@ function ActiveDictation() {
     hudPosition,
     hudFollowPointer,
     hudBottomGap,
+    hudLook,
     audio,
     meetingActive,
     excludeFromMeeting,
@@ -560,6 +583,9 @@ function ActiveDictation() {
     returnToApp,
     translateTo,
     answerPanel,
+    voiceCommands,
+    voiceCommandWord,
+    spokenModeSwitch,
     voiceEditPreview,
     outputRules,
     stopPhrase,
@@ -587,6 +613,7 @@ function ActiveDictation() {
     cleanupPrompts,
     cleanupPrompt,
     learning,
+    learnPunctuation,
     cleanup,
     voiceEdit,
     spoken,
@@ -597,6 +624,7 @@ function ActiveDictation() {
     modeRestore,
     model,
     cleanupModel,
+    audioModel,
     prewarmCleanup,
     preferences,
     weights,
@@ -606,6 +634,7 @@ function ActiveDictation() {
     hudPosition,
     hudFollowPointer,
     hudBottomGap,
+    hudLook,
     audio,
     meetingActive,
     excludeFromMeeting,
@@ -616,6 +645,9 @@ function ActiveDictation() {
     returnToApp,
     translateTo,
     answerPanel,
+    voiceCommands,
+    voiceCommandWord,
+    spokenModeSwitch,
     voiceEditPreview,
     outputRules,
     stopPhrase,
@@ -714,6 +746,12 @@ function ActiveDictation() {
     const answeredInPanel = new WeakSet<object>();
     // Instructions that changed a voice edit's draft in its preview.
     const revisedDraft = new WeakSet<object>();
+    // Dictations that were a voice command, run instead of typed.
+    const commanded = new WeakSet<object>();
+    // Dictations that taught a Dictionary term how it is said.
+    const taught = new WeakSet<object>();
+    // Written and cleaned by the audio model, so cleanup doesn't run again.
+    const cleanedByAudio = new WeakSet<object>();
     // What was said for a voice edit, shown in its preview.
     const editInstructions = new WeakMap<object, string>();
     // Translated after cleanup and replacements, which work on the words as
@@ -932,6 +970,7 @@ function ActiveDictation() {
         const sendPhrase = typed ? current.current.sendPhrase : null;
         const {
           learning,
+          learnPunctuation,
           cleanup,
           voiceEdit,
           spoken,
@@ -980,6 +1019,7 @@ function ActiveDictation() {
         // options that need it and only where its privacy allows.
         const read =
           (learning ||
+            learnPunctuation ||
             voiceEdit ||
             context ||
             screenVocabulary ||
@@ -1010,9 +1050,10 @@ function ActiveDictation() {
             }),
           )
           .catch(() => null);
-        const field = learning
-          ? read.then((read) => read?.text ?? null)
-          : Promise.resolve(null);
+        const field =
+          learning || learnPunctuation
+            ? read.then((read) => read?.text ?? null)
+            : Promise.resolve(null);
         // Heard by speech-to-text for this dictation only, never kept.
         const screenTerms = screenVocabulary
           ? read.then(
@@ -1031,6 +1072,7 @@ function ActiveDictation() {
           hudPosition,
           hudFollowPointer,
           hudBottomGap,
+          hudLook,
         } = current.current;
         useDictationStatus.setState({ error: null });
         const meeting = meetingRecording().catch(() => true);
@@ -1139,6 +1181,7 @@ function ActiveDictation() {
           ),
           followPointer: hudFollowPointer,
           bottomGap: normalizeHudBottomGap(hudBottomGap),
+          ...(hudLook && { appearance: hudLook }),
         });
         if (shown.status === "ok") hudShown = true;
         else console.error("Dictation indicator could not show:", shown.error);
@@ -1387,6 +1430,48 @@ function ActiveDictation() {
         context,
       ) => {
         if (context.speech) await connectedTo(context.speech, signal);
+        // The experimental multimodal mode: one audio-model call instead of
+        // speech-to-text plus cleanup. A voice memo (kept as said), a voice
+        // edit (the words are an instruction) or any failure goes the usual
+        // way.
+        const { audioModel } = current.current;
+        if (
+          audioModel &&
+          !context.memo &&
+          !context.speech &&
+          !(await context.read)?.selectedText
+        ) {
+          try {
+            const prompt = chooseCleanupPrompt({
+              prompts: current.current.cleanupPrompts,
+              active: current.current.cleanupPrompt,
+              mode: await context.mode,
+            });
+            const cleaned = await transcribeWithAudioModel({
+              model: audioModel.model,
+              path: filePath,
+              system: audioDictationSystemPrompt({
+                languages: current.current.languages,
+                terms: await keywords(await context.screenTerms, true),
+                instructions: prompt?.prompt,
+              }),
+              signal,
+              deadlineMs: AUDIO_MODEL_DEADLINE_MS,
+            });
+            if (cleaned) {
+              cleanedByAudio.add(context);
+              return {
+                text: cleaned,
+                provider: audioModel.provider,
+                model: audioModel.modelId,
+                language: null,
+              };
+            }
+          } catch (error) {
+            signal.throwIfAborted();
+            console.error("[dictation] audio model", error);
+          }
+        }
         let text = "";
         let reported: string | null = null;
         // Shorter to send, and no long silence for the model to fill in.
@@ -1437,6 +1522,31 @@ function ActiveDictation() {
         const text = await withoutEndingPhrases(heard, context);
         if (!disposed && !context.print)
           useDictationStatus.setState({ lastHeard: text });
+        // Saying a Dictionary term being taught is kept as how the model
+        // hears it, never typed.
+        if (!context.memo && !context.print && takeTaughtDictation(text)) {
+          taught.add(context);
+          return { text, edit: false };
+        }
+        const command =
+          current.current.voiceCommands && !context.memo && !context.print
+            ? await readVoiceCommand(text, current.current.voiceCommandWord)
+            : null;
+        if (command) {
+          commanded.add(context);
+          void runVoiceCommand(command).catch((error: unknown) =>
+            toast.error(String(error)),
+          );
+          return { text, edit: false };
+        }
+        // A mode's spoken word said first chooses that mode for this
+        // dictation, over the one of the app in front.
+        const spokenSwitch =
+          current.current.spokenModeSwitch && !context.memo
+            ? spokenMode(text, current.current.modes)
+            : null;
+        const mode = spokenSwitch?.mode ?? (await context.mode);
+        const words = spokenSwitch?.text ?? text;
         // Read as the text arrives, so a prompt switched to while recording
         // rewrites this dictation. A voice memo is saved as said.
         const prompt = context.memo
@@ -1444,7 +1554,7 @@ function ActiveDictation() {
           : chooseCleanupPrompt({
               prompts: current.current.cleanupPrompts,
               active: current.current.cleanupPrompt,
-              mode: await context.mode,
+              mode,
             });
         // With a voice edit's draft open, what is said next changes it.
         if (
@@ -1479,12 +1589,20 @@ function ActiveDictation() {
         try {
           const refined = await refineTranscript({
             operationId: context.operationId,
-            text,
+            text: words,
             terms: await keywords(),
-            options: { ...(await context.options), prompt: prompt?.prompt },
+            options: {
+              ...(spokenSwitch
+                ? withMode(await context.options, spokenSwitch.mode)
+                : await context.options),
+              prompt: prompt?.prompt,
+            },
             field: await context.read,
             models: {
-              cleanup: current.current.cleanupModel,
+              // Already cleaned: only the spoken commands and replacements run.
+              cleanup: cleanedByAudio.has(context)
+                ? null
+                : current.current.cleanupModel,
               edit: current.current.model,
             },
             signal,
@@ -1519,11 +1637,23 @@ function ActiveDictation() {
           const typedLive =
             !edit &&
             !answeredInPanel.has(context) &&
+            !commanded.has(context) &&
+            !taught.has(context) &&
             !revisedDraft.has(context) &&
             !context.print &&
             !context.sending;
           if (await context.liveTyper.finish(typedLive ? text : null))
             return text;
+        }
+        if (taught.has(context)) {
+          doneLabel = t`Pronunciation learned`;
+          copied.add(context);
+          return text;
+        }
+        if (commanded.has(context)) {
+          doneLabel = t`Voice command`;
+          copied.add(context);
+          return text;
         }
         if (answeredInPanel.has(context)) {
           doneLabel = t`Answered in a panel`;
@@ -1604,7 +1734,7 @@ function ActiveDictation() {
             : await sendAfterInsert().catch(() => null);
         if (spoken) waitToSend(true);
         try {
-          return unwrap(
+          const inserted = unwrap(
             await dictation.insertDictation(
               text,
               fingerprint
@@ -1619,6 +1749,9 @@ function ActiveDictation() {
                 ),
             ),
           );
+          // A rewritten selection can't be undone by erasing it.
+          rememberInsertion(edit ? null : inserted);
+          return inserted;
         } finally {
           if (spoken) waitToSend(false);
           await keepOnClipboard(text).catch(console.error);

@@ -257,6 +257,14 @@ pub async fn set_network_proxy(mode: String, proxy_url: Option<String>) -> Resul
     anlg_file::set_proxy_mode(mode).map_err(|error| error.to_string())
 }
 
+/// The OpenAI-compatible endpoint of Foundry Local when it runs on this
+/// Windows computer; None elsewhere or when it isn't running.
+#[tauri::command]
+#[specta::specta]
+pub async fn foundry_local_endpoint() -> Result<Option<String>, String> {
+    Ok(crate::foundry::endpoint().await)
+}
+
 /// Ends a hold from `holdModel`; the model may then go idle.
 #[tauri::command]
 #[specta::specta]

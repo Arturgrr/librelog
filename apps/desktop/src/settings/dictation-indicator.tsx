@@ -11,6 +11,9 @@ import {
 
 import {
   HUD_BOTTOM_GAP,
+  HUD_OPACITY,
+  HUD_SCALES,
+  hudAppearance,
   hudPositions,
   normalizeHudBottomGap,
   normalizeHudPosition,
@@ -130,6 +133,124 @@ export function DictationIndicatorSetting() {
           )}
         </SettingRow>
       )}
+      {position !== "hidden" && <DictationIndicatorLook />}
     </div>
+  );
+}
+
+/**
+ * The indicator's size, opacity, colour and motion. On macOS only the
+ * opacity and motion apply so far.
+ */
+function DictationIndicatorLook() {
+  const { t } = useLingui();
+  const mac = platform() === "macos";
+  const look = hudAppearance({
+    scale: useConfigValue("dictation_hud_scale"),
+    opacity: useConfigValue("dictation_hud_opacity"),
+    color: useConfigValue("dictation_hud_color"),
+    reduceMotion: useConfigValue("dictation_hud_reduce_motion"),
+  });
+  const setScale = useSetSettingValue("dictation_hud_scale");
+  const setOpacity = useSetSettingValue("dictation_hud_opacity");
+  const color = useConfigValue("dictation_hud_color");
+  const setColor = useSetSettingValue("dictation_hud_color");
+  const reduceMotion = useConfigValue("dictation_hud_reduce_motion");
+  const setReduceMotion = useSetSettingValue("dictation_hud_reduce_motion");
+  const opacity = look?.opacity ?? HUD_OPACITY.max;
+  const sizes = { 80: t`Small`, 100: t`Usual`, 125: t`Large` };
+  return (
+    <>
+      {!mac && (
+        <SettingRow
+          id="dictation-hud-size"
+          title={<Trans>Indicator size</Trans>}
+        >
+          {(labelProps) => (
+            <Select
+              value={String(look?.scale ?? 100)}
+              onValueChange={(value) => setScale(Number(value))}
+            >
+              <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {HUD_SCALES.map((scale) => (
+                  <SelectItem key={scale} value={String(scale)}>
+                    {sizes[scale]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </SettingRow>
+      )}
+      <SettingRow
+        id="dictation-hud-opacity"
+        title={<Trans>Indicator opacity</Trans>}
+      >
+        {(labelProps) => (
+          <div className="flex w-full items-center gap-2">
+            <input
+              {...labelProps}
+              type="range"
+              min={HUD_OPACITY.min}
+              max={HUD_OPACITY.max}
+              step={5}
+              value={opacity}
+              onChange={(event) =>
+                setOpacity(Number(event.currentTarget.value))
+              }
+              className="accent-foreground min-w-0 flex-1 cursor-pointer"
+            />
+            <span className="text-muted-foreground w-12 text-right text-xs tabular-nums">
+              {t`${opacity}%`}
+            </span>
+          </div>
+        )}
+      </SettingRow>
+      {!mac && (
+        <SettingRow
+          id="dictation-hud-color"
+          title={<Trans>Indicator color</Trans>}
+          description={
+            <Trans>The color of the line that follows your voice.</Trans>
+          }
+        >
+          {(labelProps) => (
+            <div className="flex items-center gap-2">
+              <input
+                {...labelProps}
+                type="color"
+                value={/^#[0-9a-f]{6}$/iu.test(color) ? color : "#161616"}
+                onChange={(event) => setColor(event.currentTarget.value)}
+                className="h-8 w-12 cursor-pointer rounded-sm border"
+              />
+              {color && (
+                <button
+                  type="button"
+                  className="text-muted-foreground text-xs underline"
+                  onClick={() => setColor("")}
+                >
+                  <Trans>System</Trans>
+                </button>
+              )}
+            </div>
+          )}
+        </SettingRow>
+      )}
+      <SettingSwitchRow
+        id="dictation-hud-still"
+        title={<Trans>Still indicator</Trans>}
+        description={
+          <Trans>
+            Shows the indicator without its animations, as when your system
+            reduces motion.
+          </Trans>
+        }
+        checked={reduceMotion}
+        onChange={setReduceMotion}
+      />
+    </>
   );
 }

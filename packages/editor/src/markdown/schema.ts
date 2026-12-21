@@ -6,6 +6,13 @@ import {
 } from "prosemirror-model";
 
 import { DEFAULT_EDITOR_WIDTH } from "../image-markdown";
+import {
+  calloutNodeSpec,
+  mathBlockNodeSpec,
+  tableOfContentsNodeSpec,
+  toggleNodeSpec,
+  toggleSummaryNodeSpec,
+} from "../node-views/block-specs";
 import { sourceRefNodeSpec } from "../node-views/source-ref-spec";
 
 // ---------------------------------------------------------------------------
@@ -355,6 +362,12 @@ const nodes: Record<string, NodeSpec> = {
       ];
     },
   },
+
+  callout: calloutNodeSpec,
+  toggle: toggleNodeSpec,
+  toggleSummary: toggleSummaryNodeSpec,
+  tableOfContents: tableOfContentsNodeSpec,
+  mathBlock: mathBlockNodeSpec,
 };
 
 const marks: Record<string, MarkSpec> = {

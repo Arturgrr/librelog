@@ -163,6 +163,10 @@ struct StartRequest {
     max_duration_s: u32,
     #[serde(default)]
     labels: Labels,
+    #[serde(default)]
+    scale: Option<f64>,
+    #[serde(default)]
+    max_height: Option<u32>,
 }
 
 #[derive(Default, Deserialize)]
@@ -504,6 +508,9 @@ impl Recorder {
                 },
             },
         };
+        let scaled = (request.scale.is_some() || request.max_height.is_some())
+            .then(|| crate::recording_size(size.0, size.1, request.scale, request.max_height))
+            .filter(|scaled| gst::even_size(*scaled) != gst::even_size(size));
         let mut failures = Vec::new();
         for encoder in encoders {
             if cancel.cancelled() {
@@ -533,6 +540,7 @@ impl Recorder {
                 encoder,
                 out: file.as_raw_fd(),
                 size,
+                scaled,
             };
             let args = gst::record_args(&recording);
             // The movie's time starts with the pipeline that records it.

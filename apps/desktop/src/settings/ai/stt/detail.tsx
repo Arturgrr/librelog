@@ -7,6 +7,7 @@ import type { SttEntry } from "./browse";
 import { usesFreeformSttModel } from "./catalog";
 import { SttModelCompare } from "./compare";
 import { FoundModels } from "./found-models";
+import { FoundryLocalSetup } from "./foundry-local";
 import { languageSupportKey, type LanguageSupport } from "./language-support";
 import { LocalFileModel } from "./local-file-model";
 import { LanguageSupportLine, ModeChip, SttModelRow } from "./model-rows";
@@ -81,6 +82,11 @@ export function SttProviderDetail({
             currentProvider={current?.provider}
             promptToSelect={promptToSelect}
           />
+          {provider.id === "openai_compatible" ? (
+            <FoundryLocalSetup
+              onSelect={(model) => onSelect(provider.id, model)}
+            />
+          ) : null}
         </DetailSection>
       )}
 

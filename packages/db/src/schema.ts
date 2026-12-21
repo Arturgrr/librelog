@@ -668,6 +668,7 @@ export const chatGroups = sqliteTable("chat_groups", {
   createdAt: text("created_at").notNull().default(currentTimestamp),
   updatedAt: text("updated_at").notNull().default(currentTimestamp),
   deletedAt: text("deleted_at"),
+  archivedAt: text("archived_at"),
 });
 
 export const chatMessages = sqliteTable(

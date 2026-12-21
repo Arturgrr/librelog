@@ -906,3 +906,85 @@ mod tests {
         assert!(insertable("a\0b").is_err());
     }
 }
+
+/// Takes `inserted`, the last dictation typed, back out of the focused field, only while it
+/// still sits right before the caret with nothing selected.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn undo_dictation(
+    inserted: String,
+    exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
+) -> Result<(), String> {
+    crate::insertion::undo(inserted, exclusions).await
+}
+
+/// `habits` with what correcting `inserted` into `kept` taught about the person's punctuation,
+/// or `None` when it taught nothing.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn learn_dictation_punctuation(
+    inserted: String,
+    kept: String,
+    habits: Option<String>,
+) -> Option<String> {
+    anlg_dictation_core::punctuation::learn_punctuation(&inserted, &kept, habits.as_deref())
+}
+
+/// The command `text` says after the command `word`, if it is one.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn parse_voice_command(
+    text: String,
+    word: Option<String>,
+) -> Option<anlg_dictation_core::voice_command::VoiceCommand> {
+    anlg_dictation_core::voice_command::parse_voice_command(&text, word.as_deref())
+}
+
+/// Runs a spoken command the person confirmed.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn run_voice_command(
+    command: anlg_dictation_core::voice_command::VoiceCommand,
+) -> Result<(), String> {
+    crate::voice_command::run(command).await
+}
+
+/// The microphone dictation records from while a laptop's lid is closed; `None` for the usual.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_clamshell_microphone(device: Option<String>) {
+    crate::lid::set_clamshell_microphone(device);
+}
+
+/// The kept recordings among `newest_first` past `max_bytes` in all, oldest last.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn history_audio_over_limit<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    newest_first: Vec<String>,
+    max_bytes: u64,
+) -> Result<Vec<String>, String> {
+    let directory = crate::history::directory(&app).map_err(|error| error.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::history::over_limit(&directory, &newest_first, max_bytes)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())
+}
+
+/// Saves every kept recording in a ZIP at `destination`; returns how many.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn export_history_audio<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    destination: String,
+) -> Result<u32, String> {
+    let directory = crate::history::directory(&app).map_err(|error| error.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::history::export_zip(&directory, std::path::Path::new(&destination))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())
+}

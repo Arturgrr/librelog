@@ -11,6 +11,7 @@ swift!(fn _wait_for_dictation_paste_read(timeout: f64) -> Bool);
 swift!(fn _press_dictation_return() -> SRString);
 swift!(fn _press_dictation_shift_return() -> SRString);
 swift!(fn _press_dictation_command_return() -> SRString);
+swift!(fn _press_dictation_key(code: isize, command: Bool, count: isize) -> SRString);
 swift!(fn _set_dictation_insertion(json: &SRString));
 swift!(fn _dictation_field_facts() -> SRString);
 swift!(fn _dictation_field_read(window: isize, deep: Bool) -> SRString);
@@ -48,6 +49,14 @@ pub fn press_command_return() -> Result<(), String> {
 /// the last insertion's field to the next line.
 pub fn press_shift_return() -> Result<(), String> {
     let value = unsafe { _press_dictation_shift_return() }.to_string();
+    if value.is_empty() { Ok(()) } else { Err(value) }
+}
+
+/// Presses the key with virtual key code `code`, with Command when `command`, `count` times where
+/// focus is now, unless it is a secure field. Waits for the shortcut's keys to come up, so call
+/// it off the main thread.
+pub fn press_key(code: u16, command: bool, count: usize) -> Result<(), String> {
+    let value = unsafe { _press_dictation_key(code as isize, command, count as isize) }.to_string();
     if value.is_empty() { Ok(()) } else { Err(value) }
 }
 

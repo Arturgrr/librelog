@@ -43,6 +43,7 @@ import {
   toggleIgnoredApp,
 } from "./notification-app-options";
 
+import { CameraDetectionSetting } from "~/settings/general/camera-detection";
 import { useSetSettingValues } from "~/settings/queries";
 import { SettingRow, SettingSwitchRow } from "~/settings/setting-row";
 import {
@@ -339,6 +340,8 @@ export function NotificationSettingsView() {
                 )}
               </form.Field>
             )}
+
+            <CameraDetectionSetting disabled={notificationsDisabled} />
 
             <form.Field name="notification_detect">
               {(field) => (

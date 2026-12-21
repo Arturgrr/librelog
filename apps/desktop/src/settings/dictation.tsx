@@ -43,6 +43,7 @@ import { ShortcutModeExplainer } from "./dictation-shortcut-modes";
 import { DictationSoundSettings } from "./dictation-sounds";
 import { DictationSpokenSettings } from "./dictation-spoken";
 import { DictationVoiceFilterSettings } from "./dictation-voice-filter";
+import { DictationWritingSettings } from "./dictation-writing";
 
 import { useDictationShortcutEntries } from "~/dictation/shortcut-modes";
 import { useDictationStatus } from "~/dictation/state";
@@ -228,11 +229,25 @@ export function SettingsDictation() {
           }
           captureLabel={t`New shortcut to open the scratchpad`}
         />
+        <DictationActionShortcut
+          setting="dictation_undo_shortcut"
+          id="undo-dictation-shortcut"
+          title={<Trans>Undo last dictation</Trans>}
+          description={
+            <Trans>
+              Erases the text your last dictation typed, as long as it is still
+              right before the cursor and you haven't typed after it. Works
+              where Librelog can read the field.
+            </Trans>
+          }
+          captureLabel={t`New shortcut to undo the last dictation`}
+        />
         <DictationTypedTextSettings />
         <DictationPresetSettings />
         <DictationSendSettings />
         <DictationSendPhraseSettings />
         <DictationSpokenSettings />
+        <DictationWritingSettings />
         <DictationAiSettings />
         <DictationCleanupPromptSettings />
         <DictationModeSettings />

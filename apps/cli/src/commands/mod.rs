@@ -1,3 +1,4 @@
+pub mod app_settings;
 pub mod dictation;
 pub mod doctor;
 pub mod local_transcribe;
@@ -11,6 +12,7 @@ pub mod summarize;
 pub mod transcribe;
 pub mod vocabulary;
 
+pub mod meeting_dashboard;
 pub mod meeting_delete;
 pub mod meeting_hold;
 pub mod meeting_live;

@@ -31,6 +31,11 @@ pub static SUPPORTED_MODELS: &[LocalModel] = &[
     LocalModel::Gguf(GgufModel::Canary1bV2),
     LocalModel::Gguf(GgufModel::Canary180mFlash),
     LocalModel::Gguf(GgufModel::VoxtralMini3B),
+    LocalModel::Gguf(GgufModel::Orukeet),
+    LocalModel::Gguf(GgufModel::UnderdogBark3Pro),
+    LocalModel::Gguf(GgufModel::UnderdogBark3Clean),
+    LocalModel::Gguf(GgufModel::QwenCleoAsr),
+    LocalModel::Gguf(GgufModel::SenseVoiceSmall),
 ];
 
 #[derive(serde::Serialize, serde::Deserialize)]

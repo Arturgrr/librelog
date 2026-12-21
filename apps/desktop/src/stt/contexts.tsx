@@ -2,6 +2,8 @@ import React, { createContext, useContext, useRef } from "react";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/shallow";
 
+import { useMeetingAppLog } from "./app-window-log";
+import { useCameraMeetingDetect } from "./camera-detect";
 import { useHandleDetectEvents } from "./detect-events";
 import { useForgottenMeetingStop } from "./forgotten-meeting-stop";
 import { useMicrophoneFailover } from "./microphone-priority";
@@ -29,6 +31,8 @@ export const ListenerProvider = ({
   store: ListenerStore;
 }) => {
   useHandleDetectEvents(store);
+  useCameraMeetingDetect(store);
+  useMeetingAppLog(store);
   useRecordingTimeLimit(store);
   useForgottenMeetingStop(store);
   useSystemAudioSilenceWarning(store);

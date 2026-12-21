@@ -51,6 +51,12 @@ pub async fn run(mut args: Args) -> Result<u8> {
                 commands::meeting_status::run(&api, follow, json).await?;
                 return Ok(0);
             }
+            if let cli::MeetingCommand::Dashboard { interval } = command {
+                let db = db::open_write(&args).await?;
+                commands::meeting_dashboard::run(&db, std::time::Duration::from_secs(interval))
+                    .await?;
+                return Ok(0);
+            }
             if matches!(&command, cli::MeetingCommand::InitializeManaged) {
                 commands::meeting_delete::initialize_managed(&args, json).await?;
                 return Ok(0);
@@ -135,6 +141,8 @@ pub async fn run(mut args: Args) -> Result<u8> {
             commands::dictation::control(&api, command, json).await?
         }
         cli::Command::Vocabulary { command } => vocabulary(&args, command, json).await?,
+        cli::Command::Settings { command } => app_settings(&args, command, json).await?,
+        cli::Command::Annotations { command } => annotations_command(&args, command, json)?,
         cli::Command::Transcribe {
             file,
             language,
@@ -205,7 +213,12 @@ async fn vocabulary(args: &Args, command: cli::VocabularyCommand, json: bool) ->
         let db = db::open_write(args).await?;
         let result = vocabulary::edit(&db, &command).await?;
         db.pool().close().await;
-        (result, Some(tell_app_settings_changed(args).await))
+        let keys = [
+            commands::vocabulary::TERMS,
+            commands::vocabulary::SOUNDS_LIKE,
+            commands::vocabulary::REPLACEMENTS,
+        ];
+        (result, Some(tell_app_settings_changed(args, &keys).await))
     } else {
         (vocabulary::read(&db::open(args).await?).await?, None)
     };
@@ -225,6 +238,154 @@ async fn vocabulary(args: &Args, command: cli::VocabularyCommand, json: bool) ->
         );
     }
     output::emit(&text);
+    Ok(())
+}
+
+fn annotations_command(args: &Args, command: cli::AnnotationCommand, json: bool) -> Result<()> {
+    let root = annotations::root_for(&db::resolve_path(args)?);
+    let failed = |error: annotations::Error| match error {
+        annotations::Error::None | annotations::Error::NotFound(_) => {
+            Error::NotFound(error.to_string())
+        }
+        annotations::Error::Invalid(reason) => Error::InvalidRequest(reason),
+        annotations::Error::Read(reason) => Error::operation("read annotation", reason),
+    };
+    match command {
+        cli::AnnotationCommand::List { limit } => {
+            let list = annotations::list(&root, Some(limit));
+            output::emit(&if json {
+                output::json("annotations.list", &list, None)?
+            } else if list.annotations.is_empty() {
+                "No annotations.".to_string()
+            } else {
+                list.annotations
+                    .iter()
+                    .map(|item| {
+                        let place = item.window_title.as_deref().or(item.app.as_deref());
+                        match place {
+                            Some(place) => {
+                                format!("{}  {}s  {place}", item.id, item.duration_ms / 1_000)
+                            }
+                            None => format!("{}  {}s", item.id, item.duration_ms / 1_000),
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            });
+        }
+        cli::AnnotationCommand::Get { id } => {
+            let (detail, _) = annotations::get(&root, id.as_deref()).map_err(failed)?;
+            output::emit(&if json {
+                output::json("annotations.get", &detail, None)?
+            } else {
+                format!(
+                    "{}\n\nContact sheet: {}\nKey frames:\n{}",
+                    detail.summary.trim_end(),
+                    detail.contact_sheet,
+                    detail.key_frames.join("\n")
+                )
+            });
+        }
+        cli::AnnotationCommand::Frame {
+            id,
+            frame,
+            region,
+            out,
+            force,
+        } => {
+            let (frame, png) =
+                annotations::frame(&root, Some(&id), frame, region).map_err(failed)?;
+            create_output(&out, force).and_then(|mut file| {
+                std::io::Write::write_all(&mut file, &png)
+                    .map_err(|error| Error::operation("write frame", error.to_string()))
+            })?;
+            output::emit(&if json {
+                output::json("annotations.frame", &frame, None)?
+            } else {
+                format!(
+                    "Saved frame {} ({}) to {}",
+                    frame.frame,
+                    frame.event,
+                    out.display()
+                )
+            });
+        }
+        cli::AnnotationCommand::Bundle { id, out, force } => {
+            let (id, files, zip) = annotations::bundle(&root, Some(&id)).map_err(failed)?;
+            create_output(&out, force).and_then(|mut file| {
+                std::io::Write::write_all(&mut file, &zip)
+                    .map_err(|error| Error::operation("write bundle", error.to_string()))
+            })?;
+            let data = serde_json::json!({ "id": id, "files": files, "path": out });
+            output::emit(&if json {
+                output::json("annotations.bundle", &data, None)?
+            } else {
+                format!("Packed {files} files of {id} into {}", out.display())
+            });
+        }
+    }
+    Ok(())
+}
+
+/// A new file at `path`, or the existing one emptied with `force`.
+fn create_output(path: &std::path::Path, force: bool) -> Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true);
+    if force {
+        options.create(true).truncate(true);
+    } else {
+        options.create_new(true);
+    }
+    options.open(path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            Error::OutputExists(path.to_path_buf())
+        } else {
+            Error::operation("write output", error.to_string())
+        }
+    })
+}
+
+async fn app_settings(args: &Args, command: cli::SettingCommand, json: bool) -> Result<()> {
+    use commands::app_settings;
+    match command {
+        cli::SettingCommand::List => {
+            let values = app_settings::list(&db::open(args).await?).await?;
+            output::emit(&if json {
+                output::json("settings.list", &values, None)?
+            } else {
+                app_settings::render(&values)
+            });
+        }
+        cli::SettingCommand::Get { key } => {
+            let value = app_settings::get(&db::open(args).await?, &key).await?;
+            output::emit(&if json {
+                output::json("settings.get", &value, None)?
+            } else {
+                app_settings::render(std::slice::from_ref(&value))
+            });
+        }
+        cli::SettingCommand::Set { key, value } => {
+            let db = db::open_write(args).await?;
+            let written = app_settings::set(&db, &key, &value).await;
+            db.pool().close().await;
+            let written = written?;
+            let live = tell_app_settings_changed(args, &[written.setting.key.as_str()]).await;
+            if json {
+                let mut data = serde_json::to_value(&written)
+                    .map_err(|error| Error::operation("serialize output", error.to_string()))?;
+                data["applied_in_running_app"] = live.into();
+                output::emit(&output::json("settings.set", &data, None)?);
+                return Ok(());
+            }
+            let mut text = app_settings::render(std::slice::from_ref(&written));
+            if !live {
+                text.push_str(
+                    "\n\nSaved. Librelog uses it the next time it reads its settings: restart it, or turn on Settings > Developers > Local transcription API so changes apply at once.",
+                );
+            }
+            output::emit(&text);
+        }
+    }
     Ok(())
 }
 
@@ -281,16 +442,11 @@ async fn tell_app_data_changed(args: &Args, tables: &[&str]) -> bool {
     .is_ok()
 }
 
-/// Whether the running app was told to read the vocabulary again.
-async fn tell_app_settings_changed(args: &Args) -> bool {
+/// Whether the running app was told to read these settings again.
+async fn tell_app_settings_changed(args: &Args, keys: &[&str]) -> bool {
     let Ok(api) = local_api::connect(args) else {
         return false;
     };
-    let keys = [
-        commands::vocabulary::TERMS,
-        commands::vocabulary::SOUNDS_LIKE,
-        commands::vocabulary::REPLACEMENTS,
-    ];
     api.post_json(
         "/v1/settings/changed",
         Some(serde_json::json!({ "keys": keys })),

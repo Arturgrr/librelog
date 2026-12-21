@@ -10,6 +10,7 @@ mod managed_settings;
 mod pilot_usage_ops;
 mod session_audio_ops;
 mod session_content_ops;
+mod session_extra_folder_ops;
 mod session_hold;
 mod session_lifecycle_ops;
 mod session_move_ops;
@@ -42,6 +43,7 @@ pub use managed_settings::*;
 pub use pilot_usage_ops::*;
 pub use session_audio_ops::*;
 pub use session_content_ops::*;
+pub use session_extra_folder_ops::*;
 pub use session_hold::*;
 pub use session_lifecycle_ops::*;
 pub use session_move_ops::*;
@@ -492,6 +494,18 @@ pub const APP_MIGRATION_STEPS: &[anlg_db_migrate::MigrationStep] = &[
     anlg_db_migrate::MigrationStep {
         id: "20261221120000_dictation_history_pins_and_timings",
         sql: include_str!("../migrations/20261221120000_dictation_history_pins_and_timings.sql"),
+    },
+    anlg_db_migrate::MigrationStep {
+        id: "20261221130000_session_extra_folders",
+        sql: include_str!("../migrations/20261221130000_session_extra_folders.sql"),
+    },
+    anlg_db_migrate::MigrationStep {
+        id: "20261221140000_chat_group_archive",
+        sql: include_str!("../migrations/20261221140000_chat_group_archive.sql"),
+    },
+    anlg_db_migrate::MigrationStep {
+        id: "20261221153000_session_app_log",
+        sql: include_str!("../migrations/20261221153000_session_app_log.sql"),
     },
 ];
 

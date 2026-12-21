@@ -102,6 +102,11 @@ export const SETTINGS_INDEX = {
     title: msg`Microphone detection`,
     keywords: msg`detect meeting microphone automatic`,
   },
+  "camera-detection": {
+    tab: "notifications",
+    title: msg`Camera detection`,
+    keywords: msg`detect meeting camera webcam video call record`,
+  },
   "do-not-disturb": {
     tab: "notifications",
     title: msg`Respect Do-Not-Disturb mode`,
@@ -152,6 +157,11 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Avoid Bluetooth headset microphone`,
     keywords: msg`bluetooth headset airpods microphone`,
+  },
+  "clamshell-microphone": {
+    tab: "dictation",
+    title: msg`Microphone with the lid closed`,
+    keywords: msg`clamshell lid closed laptop external display monitor microphone`,
   },
   "microphone-input-channel": {
     tab: "dictation",
@@ -208,6 +218,26 @@ export const SETTINGS_INDEX = {
     title: msg`Indicator height`,
     keywords: msg`indicator hud dock taskbar bottom gap offset`,
   },
+  "dictation-hud-size": {
+    tab: "dictation",
+    title: msg`Indicator size`,
+    keywords: msg`indicator hud size bigger smaller scale`,
+  },
+  "dictation-hud-opacity": {
+    tab: "dictation",
+    title: msg`Indicator opacity`,
+    keywords: msg`indicator hud opacity transparency transparent`,
+  },
+  "dictation-hud-color": {
+    tab: "dictation",
+    title: msg`Indicator color`,
+    keywords: msg`indicator hud color colour accent`,
+  },
+  "dictation-hud-still": {
+    tab: "dictation",
+    title: msg`Still indicator`,
+    keywords: msg`indicator hud animation motion still reduce`,
+  },
   "while-dictating": {
     tab: "dictation",
     title: msg`While dictating`,
@@ -250,6 +280,11 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Scratchpad`,
     keywords: msg`floating notes window quick note always on top shortcut tabs`,
+  },
+  "undo-dictation-shortcut": {
+    tab: "dictation",
+    title: msg`Undo last dictation`,
+    keywords: msg`undo erase remove delete last dictation shortcut`,
   },
   "keep-last-on-clipboard": {
     tab: "dictation",
@@ -347,6 +382,11 @@ export const SETTINGS_INDEX = {
     title: msg`Skip AI for short dictations`,
     keywords: msg`short quick fast instant words cleanup`,
   },
+  "audio-model-dictation": {
+    tab: "dictation",
+    title: msg`Transcribe and clean in one step`,
+    keywords: msg`multimodal audio model gemini gpt audio one step experimental`,
+  },
   "show-what-changed": {
     tab: "dictation",
     title: msg`Show what changed`,
@@ -361,6 +401,31 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Writing style`,
     keywords: msg`style tone casual formal`,
+  },
+  "chinese-script": {
+    tab: "dictation",
+    title: msg`Chinese characters`,
+    keywords: msg`chinese simplified traditional mandarin 中文 简体 繁體 convert`,
+  },
+  "chinese-spacing": {
+    tab: "dictation",
+    title: msg`Space Chinese from English`,
+    keywords: msg`chinese english mixed spacing pangu`,
+  },
+  "learn-punctuation": {
+    tab: "dictation",
+    title: msg`Learn my punctuation`,
+    keywords: msg`punctuation period comma habits corrections learn`,
+  },
+  "spoken-mode-switch": {
+    tab: "dictation",
+    title: msg`Choose a mode by voice`,
+    keywords: msg`mode switch spoken word voice trigger`,
+  },
+  "voice-commands": {
+    tab: "dictation",
+    title: msg`Voice commands`,
+    keywords: msg`command open app scroll go back control computer`,
   },
   "clean-up-with-ai": {
     tab: "dictation",
@@ -436,6 +501,16 @@ export const SETTINGS_INDEX = {
     tab: "dictation-history",
     title: msg`Keep dictation audio`,
     keywords: msg`recording audio wav history`,
+  },
+  "dictation-audio-retention": {
+    tab: "dictation-history",
+    title: msg`Keep audio for`,
+    keywords: msg`audio recording retention delete days storage`,
+  },
+  "dictation-audio-max-size": {
+    tab: "dictation-history",
+    title: msg`Most audio kept`,
+    keywords: msg`audio size limit gb disk storage zip export`,
   },
   "stop-on-silence": {
     tab: "dictation",
@@ -563,6 +638,11 @@ export const SETTINGS_INDEX = {
     title: msg`Word radar`,
     keywords: msg`alert watch words name mention keyword notify said`,
   },
+  "meeting-app-log": {
+    tab: "meetings",
+    title: msg`Log apps used during meetings`,
+    keywords: msg`app window log activity front focus history`,
+  },
   "meeting-audio-source": {
     tab: "meetings",
     title: msg`Meeting audio`,
@@ -622,6 +702,11 @@ export const SETTINGS_INDEX = {
     tab: "assistant",
     title: msg`MCP servers`,
     keywords: msg`mcp tools servers codex claude code integrations external chat`,
+  },
+  "chat-skills": {
+    tab: "assistant",
+    title: msg`Skills`,
+    keywords: msg`skills skill.md instructions workflows chat assistant upload`,
   },
   "semantic-search": {
     tab: "assistant",

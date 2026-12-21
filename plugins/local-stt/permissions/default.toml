@@ -23,4 +23,5 @@ permissions = [
     "allow-release-model-hold",
     "allow-set-model-unload",
     "allow-set-network-proxy",
+    "allow-foundry-local-endpoint",
 ]

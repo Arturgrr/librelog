@@ -53,7 +53,7 @@ librelog --json meetings status
 
 `meetings status` needs the app's local transcription API on; it says whether a meeting is recording, its input levels and the progress of the last meeting's final transcription. `--follow` prints each change.
 
-`meetings live` exits with `not_found` (exit code 2) when no meeting is being recorded. With `--follow --json` it prints one turn per line until the recording stops.
+`meetings live` exits with `not_found` (exit code 2) when no meeting is being recorded. `meetings dashboard` is an interactive terminal view for people, not agents: suggest it, don't run it. With `--follow --json` it prints one turn per line until the recording stops.
 
 JSON success responses contain `schema_version`, `command`, `data`, and optional `pagination`. Continue from `pagination.next_offset` only when more context is necessary.
 
@@ -113,6 +113,27 @@ librelog --json vocabulary replacements remove "my email"
 
 Vocabulary edits change the user's Dictionary: make them only when asked. Limits: 64 characters per term or spelling, 500 terms, 16 spellings per term, 100 replacements. `applied_in_running_app: false` means the app uses the change after it next reads its settings.
 
+### Annotations
+
+```bash
+librelog --json annotations list --limit 5
+librelog --json annotations get ANNOTATION_ID
+librelog --json annotations frame ANNOTATION_ID 2 --region 0.5,0,0.5,0.5 --out frame.png
+librelog --json annotations bundle ANNOTATION_ID --out annotation.zip
+```
+
+`annotations frame` saves a key frame, or a region of it as fractions of the frame, to read small text the contact sheet shrinks. `annotations bundle` packs the whole annotation into one zip. `--out` refuses an existing file without `--force`.
+
+### Settings
+
+```bash
+librelog --json settings list
+librelog --json settings get dictation_sound_volume
+librelog --json settings set auto_summary false
+```
+
+`settings set` changes the user's app: only when they ask. It accepts only the keys `settings list` shows, with a value of their type and range. `applied_in_running_app: false` means the app uses the change after it next reads its settings.
+
 ### Notes and folders
 
 Write notes only when the user asks: these commands change the user's data directly, without a proposal to review.
@@ -125,7 +146,10 @@ librelog --json notes append NOTE_ID --body "Follow up on Friday"
 librelog --json notes rename NOTE_ID "Call prep with ACME"
 librelog --json notes move NOTE_ID "Clients/ACME"
 librelog --json notes move NOTE_ID
+librelog --json notes live "Decision: ship on Friday" --author "Claude"
 ```
+
+`notes live` writes a line stamped with the time into the recording at the end of the note of the meeting being recorded now; follow the meeting with `meetings live --follow` and note decisions, questions or action items as they come up, only when the user asked you to. It fails with `not_found` when nothing is recording.
 
 `notes create` and `notes move` need an existing folder; create it first with `notes create-folder`. `notes move` without a path takes the note out of every folder. `--body-file -` reads standard input. To replace a memo or summary that already has content, stage a proposal instead. `applied_in_running_app: false` means the app shows the change after it next loads the list.
 

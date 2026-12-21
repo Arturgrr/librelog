@@ -46,6 +46,11 @@ const DEFAULT_EXTERNAL_STT_MODELS: Record<string, string> = {
   google_generative_ai: "gemini-3.5-transcribe-live",
   aws_transcribe: "amazon-transcribe",
   revai: "machine",
+  scaleway: "whisper-large-v3",
+  tinfoil: "whisper-large-v3-turbo",
+  fishaudio: "transcribe-2-pro",
+  sarvam: "saaras:v3",
+  zoom_scribe: "zoom-scribe-multilingual",
 };
 
 export function getDefaultSttModel(provider?: string | null) {

@@ -269,6 +269,52 @@ export function getSerializer(): MarkdownSerializer {
         state.closeBlock(node);
       },
 
+      callout(state, node) {
+        state.wrapBlock("> ", null, node, () => {
+          const title = node.attrs.title ? ` ${node.attrs.title}` : "";
+          state.write(`[!${node.attrs.kind || "note"}]${title}`);
+          // A blank quoted line keeps the marker its own paragraph, so a body
+          // starting with a table or code block is not swallowed by it.
+          state.closeBlock(node);
+          state.renderContent(node);
+        });
+      },
+
+      toggle(state, node) {
+        state.write(node.attrs.open ? "<details open>" : "<details>");
+        state.ensureNewLine();
+        node.forEach((child, _offset, index) => {
+          if (child.type.name === "toggleSummary") {
+            state.write("<summary>");
+            state.renderInline(child);
+            state.write("</summary>");
+            state.closeBlock(child);
+          } else {
+            state.render(child, node, index);
+          }
+        });
+        state.write("</details>");
+        state.closeBlock(node);
+      },
+
+      toggleSummary(state, node) {
+        state.renderInline(node);
+        state.closeBlock(node);
+      },
+
+      tableOfContents(state, node) {
+        state.write("[[toc]]");
+        state.closeBlock(node);
+      },
+
+      mathBlock(state, node) {
+        state.write("$$\n");
+        state.text(node.textContent, false);
+        state.ensureNewLine();
+        state.write("$$");
+        state.closeBlock(node);
+      },
+
       sourceRef() {},
 
       "mention-@"(state, node) {

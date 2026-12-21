@@ -37,6 +37,8 @@ struct AnnotateRecordingPlan {
   var systemAudio = false
   /// The default microphone, as its own track.
   var microphone = false
+  /// HEVC instead of H.264: smaller files, fewer players.
+  var hevc = false
 
   var movieURL: URL { outputURL ?? dir.appendingPathComponent(AnnotateFiles.video) }
 }
@@ -123,7 +125,7 @@ final class AnnotateRecorder: NSObject, SCStreamDelegate, SCStreamOutput,
 
     let recording = SCRecordingOutputConfiguration()
     recording.outputURL = plan.movieURL
-    recording.videoCodecType = .h264
+    recording.videoCodecType = plan.hevc ? .hevc : .h264
     recording.outputFileType = .mp4
     let output = SCRecordingOutput(configuration: recording, delegate: self)
     do {

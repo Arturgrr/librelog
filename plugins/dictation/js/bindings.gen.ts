@@ -391,6 +391,70 @@ async pruneHistoryAudio(referenced: string[]) : Promise<Result<null, string>> {
 }
 },
 /**
+ * Takes `inserted`, the last dictation typed, back out of the focused field, only while it
+ * still sits right before the caret with nothing selected.
+ */
+async undoDictation(inserted: string, exclusions: ContextExclusions | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|undo_dictation", { inserted, exclusions }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * `habits` with what correcting `inserted` into `kept` taught about the person's punctuation,
+ * or `None` when it taught nothing.
+ */
+async learnDictationPunctuation(inserted: string, kept: string, habits: string | null) : Promise<string | null> {
+    return await TAURI_INVOKE("plugin:dictation|learn_dictation_punctuation", { inserted, kept, habits });
+},
+/**
+ * The command `text` says after the command `word`, if it is one.
+ */
+async parseVoiceCommand(text: string, word: string | null) : Promise<VoiceCommand | null> {
+    return await TAURI_INVOKE("plugin:dictation|parse_voice_command", { text, word });
+},
+/**
+ * Runs a spoken command the person confirmed.
+ */
+async runVoiceCommand(command: VoiceCommand) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|run_voice_command", { command }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The microphone dictation records from while a laptop's lid is closed; `None` for the usual.
+ */
+async setClamshellMicrophone(device: string | null) : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|set_clamshell_microphone", { device });
+},
+/**
+ * The kept recordings among `newest_first` past `max_bytes` in all, oldest last.
+ */
+async historyAudioOverLimit(newestFirst: string[], maxBytes: number) : Promise<Result<string[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|history_audio_over_limit", { newestFirst, maxBytes }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saves every kept recording in a ZIP at `destination`; returns how many.
+ */
+async exportHistoryAudio(destination: string) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|export_history_audio", { destination }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Asks macOS to let "Pause media" control each known media player that is
  * running, prompting for any it has not asked about yet, and says where each
  * stands. Empty on other platforms.
@@ -602,6 +666,28 @@ text: string;
  */
 join: boolean }
 /**
+ * What each side of a call speaks, when the two differ: `mic` is the
+ * local microphone, `remote` everyone heard through the computer. Either
+ * list empty means that side speaks the session's `languages`.
+ */
+export type ChannelLanguages = { mic?: string[]; remote?: string[] }
+/**
+ * How a dictation's Chinese is written, as the person chose.
+ */
+export type ChineseOutput = { 
+/**
+ * The script Chinese characters are converted to; `None` leaves them as heard.
+ */
+script: ChineseScript | null; 
+/**
+ * A space between Chinese and Latin letters or digits next to it.
+ */
+spacing: boolean }
+/**
+ * The script Chinese is written in.
+ */
+export type ChineseScript = "simplified" | "traditional"
+/**
  * The clipboard phrase, turned on: the person's own phrase, or `None` for the phrases of the
  * languages they dictate in.
  */
@@ -780,6 +866,26 @@ export type FuzzySensitivity =
  */
 "high"
 /**
+ * How the dictation HUD looks, from the dictation settings.
+ */
+export type HudAppearance = { 
+/**
+ * Percent of its usual size.
+ */
+scale: number; 
+/**
+ * Percent opaque.
+ */
+opacity: number; 
+/**
+ * The scope's line as 0xRRGGBB; none keeps the system's look.
+ */
+color: number | null; 
+/**
+ * Still, as with the system's reduced motion, whatever the system says.
+ */
+reduceMotion: boolean }
+/**
  * What the dictation HUD is told, as Hex's indicator events: the HUD keeps
  * its own clock for how long each look shows.
  */
@@ -788,7 +894,7 @@ export type HudEvent =
  * A recording starts: the HUD appears where `position` says and follows
  * the microphone. Builds that send no position mean the top.
  */
-{ type: "started"; position?: HudPosition; followPointer?: boolean; bottomGap?: number | null } | 
+{ type: "started"; position?: HudPosition; followPointer?: boolean; bottomGap?: number | null; appearance?: HudAppearance | null } | 
 /**
  * The recording ended and its text is on the way.
  */
@@ -941,7 +1047,7 @@ export type LevelUpdate =
  * took the microphone, or the microphone stopped.
  */
 { type: "ended" }
-export type ListenParams = { model?: string | null; channels?: number; sample_rate?: number; languages?: string[]; keywords?: string[]; keyword_boost?: KeywordBoost; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; mic_num_speakers?: number | null; custom_query?: Partial<{ [key in string]: string }> | null }
+export type ListenParams = { model?: string | null; channels?: number; sample_rate?: number; languages?: string[]; keywords?: string[]; keyword_boost?: KeywordBoost; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; mic_num_speakers?: number | null; channel_languages?: ChannelLanguages | null; custom_query?: Partial<{ [key in string]: string }> | null }
 /**
  * Whether macOS lets this app pause and resume a media player, under
  * Privacy & Security > Automation in System Settings.
@@ -1005,7 +1111,16 @@ signature: string | null;
 /**
  * The phrase that becomes the clipboard's text; `None` while it is off.
  */
-clipboardPhrase: ClipboardPhrase | null }
+clipboardPhrase: ClipboardPhrase | null; 
+/**
+ * Chinese in the person's script, spaced from English; `None` leaves it as heard.
+ */
+chinese?: ChineseOutput | null; 
+/**
+ * The punctuation habits learned from the person's corrections, as stored; `None` while
+ * learning punctuation is off.
+ */
+punctuation?: string | null }
 /**
  * What the reply is checked against; passed back unchanged with the reply.
  */
@@ -1456,6 +1571,14 @@ skipAiBelowWords?: number }
  * A Dictionary term and the spellings a transcript may show instead of it.
  */
 export type VocabularyEntry = { term: string; soundsLike?: string[] }
+/**
+ * What a spoken command asks for.
+ */
+export type VoiceCommand = 
+/**
+ * Open the app with this name; the person confirms first.
+ */
+{ type: "open"; app: string } | { type: "scrollDown" } | { type: "scrollUp" } | { type: "goBack" }
 /**
  * Rewrite by voice, turned on: the person's own phrase, or `None` for the phrases of the
  * languages they dictate in.

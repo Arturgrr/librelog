@@ -184,6 +184,18 @@ async audioTrim(sessionId: string, startMs: number, endMs: number) : Promise<Res
 }
 },
 /**
+ * Saves `start_ms`..`end_ms` of the session's recording as an MP3 at
+ * `target_path`; the recording itself is not changed.
+ */
+async audioExportClip(sessionId: string, startMs: number, endMs: number, targetPath: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|audio_export_clip", { sessionId, startMs, endMs, targetPath }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Whether the session has a cut that is neither kept nor undone.
  */
 async audioTrimPending(sessionId: string) : Promise<Result<boolean, string>> {

@@ -100,6 +100,8 @@ pub enum Error {
     NotFound(String),
     #[error("could not read the annotation: {0}")]
     Read(String),
+    #[error("{0}")]
+    Invalid(String),
 }
 
 /// `name`, as the manifest gives it, when it is a file inside `dir`: a
@@ -119,11 +121,9 @@ fn inside(dir: &Path, name: &str) -> Option<PathBuf> {
     (real.starts_with(dir.canonicalize().ok()?) && real.is_file()).then_some(path)
 }
 
-/// The annotation `id`, or the newest, with its contact sheet's bytes when
-/// they are small enough to return as an image. Ids are folder names, never
-/// paths.
-pub fn get(root: &Path, id: Option<&str>) -> Result<(AnnotationDetail, Option<Vec<u8>>), Error> {
-    let entry = match id {
+/// The annotation `id`, or the newest. Ids are folder names, never paths.
+fn entry(root: &Path, id: Option<&str>) -> Result<anlg_annotate_core::library::Entry, Error> {
+    Ok(match id {
         None => anlg_annotate_core::library::latest(root).ok_or(Error::None)?,
         Some(id) => {
             let valid = id.starts_with(anlg_annotate_core::BUNDLE_PREFIX)
@@ -137,7 +137,14 @@ pub fn get(root: &Path, id: Option<&str>) -> Result<(AnnotationDetail, Option<Ve
                 .map_err(|_| Error::NotFound(id.to_owned()))?;
             anlg_annotate_core::library::Entry { dir, annotation }
         }
-    };
+    })
+}
+
+/// The annotation `id`, or the newest, with its contact sheet's bytes when
+/// they are small enough to return as an image. Ids are folder names, never
+/// paths.
+pub fn get(root: &Path, id: Option<&str>) -> Result<(AnnotationDetail, Option<Vec<u8>>), Error> {
+    let entry = entry(root, id)?;
     let dir = &entry.dir;
     let path = |name: &str| inside(dir, name).map(|path| path.to_string_lossy().into_owned());
     let summary = std::fs::read_to_string(dir.join(anlg_annotate_core::SUMMARY_FILE))
@@ -167,6 +174,217 @@ pub fn get(root: &Path, id: Option<&str>) -> Result<(AnnotationDetail, Option<Ve
         audio: annotation.audio.as_deref().and_then(path),
     };
     Ok((detail, sheet))
+}
+
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+pub struct GetAnnotationFrameInput {
+    /// An id from list_annotations; the newest annotation when omitted.
+    pub id: Option<String>,
+    /// The key frame's number, as drawn on it and listed in the summary (1 is the first).
+    pub frame: u32,
+    /// A part of the frame to zoom into, as fractions of its width and height; the whole frame
+    /// when omitted.
+    pub region: Option<Region>,
+}
+
+/// A rectangle as fractions (0 to 1) of the frame, from its top-left corner.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize, Serialize, schemars::JsonSchema)]
+pub struct Region {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl std::str::FromStr for Region {
+    type Err = String;
+
+    /// `X,Y,WIDTH,HEIGHT`, each a fraction such as `0.5,0,0.5,0.5` for the top-right quarter.
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let parts = text
+            .split(',')
+            .map(|part| part.trim().parse::<f64>())
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| "use X,Y,WIDTH,HEIGHT as fractions, such as 0.5,0,0.5,0.5".to_string())?;
+        let [x, y, width, height] = parts[..] else {
+            return Err("use four numbers: X,Y,WIDTH,HEIGHT".into());
+        };
+        Ok(Self {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct AnnotationFrame {
+    pub id: String,
+    pub frame: u32,
+    /// When the frame was on screen, in ms from the start of the annotation.
+    pub t_ms: u64,
+    /// Why it was chosen: the marks drawn on it, or a scene change.
+    pub event: String,
+    /// What was said around it.
+    pub said: Option<String>,
+    /// The key frame file, at full size.
+    pub file: String,
+    /// The part of the frame returned, in pixels of the full frame.
+    pub crop: PixelRect,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+pub struct PixelRect {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// The pixels `region` covers in a `width` × `height` frame: at least one pixel, inside it.
+fn pixels(region: Option<Region>, width: u32, height: u32) -> Result<PixelRect, Error> {
+    let Some(region) = region else {
+        return Ok(PixelRect {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        });
+    };
+    let fractions = [region.x, region.y, region.width, region.height];
+    if fractions.iter().any(|value| !(0.0..=1.0).contains(value))
+        || region.width == 0.0
+        || region.height == 0.0
+        || region.x + region.width > 1.0 + f64::EPSILON
+        || region.y + region.height > 1.0 + f64::EPSILON
+    {
+        return Err(Error::Invalid(
+            "the region must lie inside the frame, as fractions from 0 to 1".into(),
+        ));
+    }
+    let x = ((region.x * f64::from(width)).floor() as u32).min(width - 1);
+    let y = ((region.y * f64::from(height)).floor() as u32).min(height - 1);
+    let right = ((region.x + region.width) * f64::from(width)).ceil() as u32;
+    let bottom = ((region.y + region.height) * f64::from(height)).ceil() as u32;
+    Ok(PixelRect {
+        x,
+        y,
+        width: right.clamp(x + 1, width) - x,
+        height: bottom.clamp(y + 1, height) - y,
+    })
+}
+
+/// One key frame of an annotation as a PNG, or the part of it `region` names, so an agent can
+/// look closer at what was marked than the contact sheet shows.
+pub fn frame(
+    root: &Path,
+    id: Option<&str>,
+    number: u32,
+    region: Option<Region>,
+) -> Result<(AnnotationFrame, Vec<u8>), Error> {
+    let entry = entry(root, id)?;
+    let keyframe = entry
+        .annotation
+        .keyframes
+        .iter()
+        .find(|keyframe| keyframe.index == number as usize)
+        .ok_or_else(|| {
+            Error::Invalid(format!(
+                "frame {number} not found; this annotation has {} key frames",
+                entry.annotation.keyframes.len()
+            ))
+        })?;
+    let path = inside(&entry.dir, &keyframe.file)
+        .ok_or_else(|| Error::Read("the key frame is not in the annotation's folder".into()))?;
+    let bytes = std::fs::read(&path).map_err(|error| Error::Read(error.to_string()))?;
+    let image =
+        anlg_annotate_core::decode_png(&bytes).map_err(|error| Error::Read(error.to_string()))?;
+    let crop = pixels(region, image.width, image.height)?;
+    let png = if region.is_none() {
+        bytes
+    } else {
+        let row = image.width as usize * 4;
+        let mut rgba = Vec::with_capacity(crop.width as usize * crop.height as usize * 4);
+        for y in crop.y..crop.y + crop.height {
+            let start = y as usize * row + crop.x as usize * 4;
+            rgba.extend_from_slice(&image.rgba[start..start + crop.width as usize * 4]);
+        }
+        anlg_annotate_core::encode_png(&anlg_annotate_core::RgbaFrame::new(
+            keyframe.t,
+            crop.width,
+            crop.height,
+            rgba,
+        ))
+        .map_err(|error| Error::Read(error.to_string()))?
+    };
+    Ok((
+        AnnotationFrame {
+            id: entry.annotation.id.clone(),
+            frame: number,
+            t_ms: keyframe.t,
+            event: keyframe.event.clone(),
+            said: keyframe.said.clone(),
+            file: path.to_string_lossy().into_owned(),
+            crop,
+        },
+        png,
+    ))
+}
+
+/// Writes the whole annotation folder (manifest, summary, key frames, contact sheet and the
+/// media retention kept) into one zip, to hand to an agent or another person as a single file.
+/// Returns the annotation's id, how many files went in and the zip's bytes.
+pub fn bundle(root: &Path, id: Option<&str>) -> Result<(String, usize, Vec<u8>), Error> {
+    use std::io::Write as _;
+
+    let entry = entry(root, id)?;
+    let read = |error: std::io::Error| Error::Read(error.to_string());
+    let mut files = Vec::new();
+    collect_files(&entry.dir, &entry.dir, &mut files).map_err(read)?;
+    files.sort();
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    let prefix = entry.annotation.id.clone();
+    for relative in &files {
+        let name = format!(
+            "{prefix}/{}",
+            relative
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/")
+        );
+        zip.start_file(name, options)
+            .map_err(|error| Error::Read(error.to_string()))?;
+        zip.write_all(&std::fs::read(entry.dir.join(relative)).map_err(read)?)
+            .map_err(read)?;
+    }
+    let zip = zip
+        .finish()
+        .map_err(|error| Error::Read(error.to_string()))?;
+    Ok((prefix, files.len(), zip.into_inner()))
+}
+
+/// Regular files under `dir`, relative to `base`; links are left out so the zip holds only what
+/// the folder itself contains.
+fn collect_files(base: &Path, dir: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    for item in std::fs::read_dir(dir)? {
+        let item = item?;
+        let kind = item.file_type()?;
+        if kind.is_dir() {
+            collect_files(base, &item.path(), files)?;
+        } else if kind.is_file() {
+            files.push(
+                item.path()
+                    .strip_prefix(base)
+                    .map(Path::to_path_buf)
+                    .unwrap_or_default(),
+            );
+        }
+    }
+    Ok(())
 }
 
 pub fn base64_png(bytes: &[u8]) -> String {
@@ -201,5 +419,78 @@ mod tests {
         ] {
             assert_eq!(inside(&dir, tampered), None, "{tampered}");
         }
+    }
+
+    #[test]
+    fn region_is_the_pixels_it_covers_inside_the_frame() {
+        let whole = PixelRect {
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 50,
+        };
+        assert_eq!(pixels(None, 100, 50).unwrap(), whole);
+        assert_eq!(
+            pixels(Some("0.5,0,0.5,0.5".parse().unwrap()), 100, 50).unwrap(),
+            PixelRect {
+                x: 50,
+                y: 0,
+                width: 50,
+                height: 25
+            }
+        );
+        for bad in ["0.8,0,0.5,0.5", "0,0,0,1", "-0.1,0,0.5,0.5"] {
+            assert!(
+                pixels(Some(bad.parse().unwrap()), 100, 50).is_err(),
+                "{bad}"
+            );
+        }
+        assert!("1,2,3".parse::<Region>().is_err());
+    }
+
+    fn annotation(root: &Path) -> PathBuf {
+        let id = "annotation-1";
+        let dir = root.join(id);
+        std::fs::create_dir_all(dir.join("frames")).unwrap();
+        let frame = anlg_annotate_core::RgbaFrame::new(0, 4, 2, (0..32).collect());
+        let png = anlg_annotate_core::encode_png(&frame).unwrap();
+        std::fs::write(dir.join("frames/frame-01.png"), &png).unwrap();
+        std::fs::write(dir.join("contact-sheet.png"), &png).unwrap();
+        std::fs::write(dir.join(anlg_annotate_core::SUMMARY_FILE), "# Summary").unwrap();
+        let manifest = serde_json::json!({
+            "version": 1, "id": id, "createdAtMs": 1, "durationMs": 1000,
+            "target": { "width": 4.0, "height": 2.0, "scale": 1.0 },
+            "transcript": { "source": "none", "text": "" },
+            "strokes": [], "marks": [],
+            "keyframes": [{ "index": 1, "t": 500, "reason": "scene_change", "file": "frames/frame-01.png", "event": "scene changed" }],
+            "contactSheet": "contact-sheet.png"
+        });
+        std::fs::write(dir.join(anlg_annotate_core::MANIFEST), manifest.to_string()).unwrap();
+        dir
+    }
+
+    #[test]
+    fn crops_a_key_frame_and_bundles_the_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = annotation(root.path());
+        anlg_annotate_core::library::read(&dir)
+            .expect("the fixture matches annotate-core's manifest");
+        let region = Some("0.5,0.5,0.5,0.5".parse().unwrap());
+        let (frame, png) = frame(root.path(), None, 1, region).unwrap();
+        assert_eq!(frame.t_ms, 500);
+        let cropped = anlg_annotate_core::decode_png(&png).unwrap();
+        assert_eq!((cropped.width, cropped.height), (2, 1));
+        // Bottom-right 2×1 of a 4×2 frame: pixels 6 and 7, bytes 24..32.
+        assert_eq!(cropped.rgba, (24..32).collect::<Vec<u8>>());
+        assert!(super::frame(root.path(), None, 2, None).is_err());
+
+        let (id, count, zip) = bundle(root.path(), Some("annotation-1")).unwrap();
+        assert_eq!((id.as_str(), count), ("annotation-1", 4));
+        let archive = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
+        assert!(
+            archive
+                .file_names()
+                .any(|name| name == "annotation-1/frames/frame-01.png")
+        );
     }
 }

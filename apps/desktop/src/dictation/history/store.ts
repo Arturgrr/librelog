@@ -88,6 +88,34 @@ const RETENTION_MS: Partial<Record<DictationHistoryRetention, number>> = {
   week: 7 * DAY_MS,
   month: 30 * DAY_MS,
 };
+/** How long kept audio stays: as long as its entry, or less. */
+export const DICTATION_AUDIO_RETENTIONS = [
+  "history",
+  "day",
+  "week",
+  "month",
+] as const;
+export type DictationAudioRetention =
+  (typeof DICTATION_AUDIO_RETENTIONS)[number];
+export const DICTATION_AUDIO_MAX_GB = [0, 0.5, 1, 2, 5, 10] as const;
+const GB = 1024 ** 3;
+
+export function normalizeAudioRetention(
+  value: unknown,
+): DictationAudioRetention {
+  return (
+    DICTATION_AUDIO_RETENTIONS.find((option) => option === value) ?? "history"
+  );
+}
+
+/** Entries created before this lose their audio; null keeps it with them. */
+export function audioRetentionCutoff(
+  retention: DictationAudioRetention,
+  now = Date.now(),
+) {
+  return retention === "history" ? null : retentionCutoff(retention, now);
+}
+
 const AUDIO_FILE_NAME = /^[A-Za-z0-9-]{1,64}\.wav$/u;
 // A dictation that could not be transcribed is kept this long, with its
 // audio, so it can be retried.
@@ -122,6 +150,14 @@ async function loadSettings() {
       resolveConfigValue("dictation_history_retention", stored),
     ),
     keepAudio: resolveConfigValue("dictation_history_keep_audio", stored),
+    audioRetention: normalizeAudioRetention(
+      resolveConfigValue("dictation_audio_retention", stored),
+    ),
+    audioMaxBytes:
+      Math.max(
+        0,
+        Number(resolveConfigValue("dictation_audio_max_gb", stored)) || 0,
+      ) * GB,
     excludedApps: resolveConfigValue("dictation_history_excluded_apps", stored),
     privacy: resolveConfigValue("privacy_mode", stored),
   };
@@ -384,8 +420,48 @@ export function purgeExpiredDictations(now = Date.now()): Promise<void> {
         params: [new Date(now - FAILED_RETENTION_MS).toISOString()],
       },
     ]);
+    await limitAudio(now);
     await pruneAudio();
   });
+}
+
+/**
+ * Lets go of kept audio older than its own retention, then of the oldest
+ * past the size limit; the text stays. Pinned dictations keep theirs, and a
+ * dictation that failed keeps its audio to be transcribed again.
+ */
+async function limitAudio(now: number) {
+  const { audioRetention, audioMaxBytes } = await loadSettings();
+  const cutoff = audioRetentionCutoff(audioRetention, now);
+  if (cutoff)
+    await executeTransaction([
+      {
+        sql: `UPDATE dictation_history SET audio_path = NULL
+          WHERE audio_path IS NOT NULL AND pinned = 0 AND ${HAS_TEXT}
+            AND created_at < ?`,
+        params: [cutoff],
+      },
+    ]);
+  if (audioMaxBytes <= 0) return;
+  const rows = await liveQueryClient.execute<{ audio_path: string }>(
+    `SELECT audio_path FROM dictation_history
+      WHERE audio_path IS NOT NULL AND pinned = 0 AND ${HAS_TEXT}
+      ORDER BY created_at DESC, id DESC`,
+  );
+  const names = rows
+    .map((row) => row.audio_path)
+    .filter((name) => AUDIO_FILE_NAME.test(name));
+  const over = unwrap(
+    await dictation.historyAudioOverLimit(names, audioMaxBytes),
+  );
+  if (over.length === 0) return;
+  await executeTransaction([
+    {
+      sql: `UPDATE dictation_history SET audio_path = NULL
+        WHERE audio_path IN (${over.map(() => "?").join(", ")})`,
+      params: over,
+    },
+  ]);
 }
 
 /**

@@ -3,6 +3,7 @@
 
 @import "./prosemirror/nodes/task-list.css";
 @import "./prosemirror/nodes/table.css";
+@import "./prosemirror/nodes/blocks.css";
 @import "./prosemirror/nodes/search.css";
 @import "./prosemirror/nodes/ai-highlight.css";
 @import "./prosemirror/nodes/hashtag.css";

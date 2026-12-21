@@ -170,6 +170,11 @@ msgstr ""
 msgid "{0} – {1}"
 msgstr ""
 
+#. placeholder {0}: heard.term
+#: src/settings/dictionary/index.tsx
+msgid "{0} can't hold another misheard spelling"
+msgstr ""
+
 #. placeholder {0}: status.commandName
 #: src/settings/developers/cli.tsx
 msgid "{0} could not be installed"
@@ -275,6 +280,10 @@ msgstr ""
 msgid "{failedLabel} could not transcribe this recording. Trying {fallbackLabel} instead."
 msgstr ""
 
+#: src/dictation/history/audio-limits.tsx
+msgid "{gb} GB"
+msgstr ""
+
 #: src/settings/dictionary/packs-ui.tsx
 msgid "{have} of {total}"
 msgstr ""
@@ -346,6 +355,10 @@ msgstr ""
 #: src/meeting-float/labels.ts
 #: src/meeting-float/overlay/bar.tsx
 msgid "{notice}. Open Librelog to retry or change devices."
+msgstr ""
+
+#: src/settings/dictation-indicator.tsx
+msgid "{opacity}%"
 msgstr ""
 
 #: src/settings/general/storage/disk-usage.tsx
@@ -431,6 +444,10 @@ msgstr ""
 msgid "{rest} is using the microphone in exclusive mode. Close it, or turn off \"Allow applications to take exclusive control of this device\" in the microphone's properties in Windows Sound settings."
 msgstr ""
 
+#: src/dictation/history/annotation-item.tsx
+msgid "{seconds} s"
+msgstr ""
+
 #: src/settings/dictionary/files.tsx
 msgid "{shown}, and more"
 msgstr ""
@@ -444,8 +461,22 @@ msgstr ""
 msgid "{sizeLabel} · downloaded"
 msgstr ""
 
+#. placeholder {0}: heard.term
+#: src/settings/dictionary/index.tsx
+msgid "{spelling} is already a misheard spelling of {0}"
+msgstr ""
+
+#. placeholder {0}: heard.term
+#: src/settings/dictionary/index.tsx
+msgid "{spelling} will now be written as {0}"
+msgstr ""
+
 #: src/session/components/note-input/audio-drop-target.tsx
 msgid "{supportedAudioFormats} audio"
+msgstr ""
+
+#: src/chat/components/chat-panel.tsx
+msgid "{title} (branch)"
 msgstr ""
 
 #: src/sidebar/toast/undo-delete-toast.tsx
@@ -497,6 +528,7 @@ msgstr ""
 msgid "0 to 2. Lower is more focused."
 msgstr ""
 
+#: src/dictation/history/audio-limits.tsx
 #: src/dictation/history/page.tsx
 #: src/settings/general/audio-settings.tsx
 msgid "1 day"
@@ -523,6 +555,7 @@ msgstr ""
 msgid "1 recording queued. It becomes a note once it's transcribed."
 msgstr ""
 
+#: src/dictation/history/audio-limits.tsx
 #: src/settings/general/audio-settings.tsx
 msgid "1 week"
 msgstr ""
@@ -563,6 +596,7 @@ msgstr ""
 msgid "3 seconds"
 msgstr ""
 
+#: src/dictation/history/audio-limits.tsx
 #: src/dictation/history/page.tsx
 #: src/settings/stats/date-range.tsx
 msgid "30 days"
@@ -744,6 +778,7 @@ msgid "Actions"
 msgstr ""
 
 #: src/settings/stats/index.tsx
+#: src/settings/stats/share-card-dialog.tsx
 msgid "Active days"
 msgstr ""
 
@@ -885,6 +920,10 @@ msgstr ""
 msgid "Add file"
 msgstr ""
 
+#: src/i18n/component-labels.tsx
+msgid "Add headings to build the table of contents."
+msgstr ""
+
 #: src/settings/general/spoken-languages.tsx
 msgid "Add language"
 msgstr "Magdagdag ng wika"
@@ -959,6 +998,10 @@ msgstr ""
 
 #: src/settings/developers/skills.tsx
 msgid "Add skill to…"
+msgstr ""
+
+#: src/settings/chat-skills.tsx
+msgid "Add SKILL.md"
 msgstr ""
 
 #: src/settings/general/spoken-languages.tsx
@@ -1181,6 +1224,11 @@ msgstr ""
 msgid "All time"
 msgstr ""
 
+#. placeholder {0}: date.format(now)
+#: src/settings/stats/share-card-dialog.tsx
+msgid "All time, as of {0}"
+msgstr ""
+
 #: src/chat/components/message/tool/mcp-call.tsx
 msgid "Allow"
 msgstr ""
@@ -1246,6 +1294,10 @@ msgstr ""
 msgid "Also copied to the clipboard."
 msgstr ""
 
+#: src/session/components/folder-picker.tsx
+msgid "Also keep in {path}"
+msgstr ""
+
 #: src/settings/dictionary/meeting-suggestions.tsx
 msgid "Also misheard as: {heard}"
 msgstr ""
@@ -1289,6 +1341,11 @@ msgstr ""
 
 #: src/session/components/note-input/enhanced/streaming.tsx
 msgid "Analyzing structure..."
+msgstr ""
+
+#. placeholder {0}: shown.titles.length - MAX_TITLES
+#: src/sidebar/timeline/date-rail.tsx
+msgid "and {0} more"
 msgstr ""
 
 #: src/dictation/changes.ts
@@ -1337,8 +1394,16 @@ msgstr ""
 msgid "Annotate shortcut"
 msgstr ""
 
+#: src/dictation/history/annotation-item.tsx
+msgid "Annotation"
+msgstr ""
+
 #: src/annotate/lifecycle.tsx
 msgid "Annotation ready"
+msgstr ""
+
+#: src/dictation/history/page.tsx
+msgid "Annotations"
 msgstr ""
 
 #: src/i18n/external-messages.ts
@@ -1428,6 +1493,10 @@ msgstr "App"
 msgid "App icon"
 msgstr ""
 
+#: src/settings/search-index.ts
+msgid "app window log activity front focus history"
+msgstr ""
+
 #: src/settings/appearance/index.tsx
 #: src/sidebar/settings-nav-groups.ts
 msgid "Appearance"
@@ -1455,6 +1524,10 @@ msgstr ""
 
 #: src/settings/automations/workflow-builder.tsx
 msgid "Applies to"
+msgstr ""
+
+#: src/session/components/outer-header/live-language.tsx
+msgid "Applies to your microphone and the call audio separately when the transcription service listens to them apart."
 msgstr ""
 
 #: src/session/components/outer-header/overflow/assign-speakers-dialog.tsx
@@ -1500,6 +1573,23 @@ msgstr ""
 msgid "Apps send it as \"Authorization: Bearer\" with every request. It is kept in your system's secure storage."
 msgstr ""
 
+#: src/session/components/outer-header/overflow/app-log-dialog.tsx
+msgid "Apps used during the meeting"
+msgstr ""
+
+#: src/session/components/outer-header/overflow/app-log-dialog.tsx
+msgid "Apps used…"
+msgstr ""
+
+#: src/chat/components/toolbar-controls.tsx
+msgid "Archive chat"
+msgstr ""
+
+#. placeholder {0}: archivedChatGroups.length
+#: src/chat/components/toolbar-controls.tsx
+msgid "Archived chats ({0})"
+msgstr ""
+
 #: src/stt/detect-events.ts
 msgid "Are you in a meeting?"
 msgstr ""
@@ -1508,12 +1598,21 @@ msgstr ""
 msgid "Arrow"
 msgstr ""
 
+#: src/settings/dictation-writing.tsx
+msgid "As heard"
+msgstr ""
+
 #: src/session/components/note-input/regenerate-summary.tsx
+#: src/session/components/outer-header/live-language.tsx
 msgid "As in Settings"
 msgstr ""
 
 #: src/settings/dictation-modes.tsx
 msgid "As in your settings"
+msgstr ""
+
+#: src/dictation/history/audio-limits.tsx
+msgid "As long as the dictation"
 msgstr ""
 
 #: src/settings/dictation-translate.tsx
@@ -1595,6 +1694,10 @@ msgstr ""
 
 #: src/settings/capture.tsx
 msgid "At most; smaller areas keep their size."
+msgstr ""
+
+#: src/settings/capture.tsx
+msgid "At most; smaller screens keep their size."
 msgstr ""
 
 #: src/templates/auto-format-examples-dialog.tsx
@@ -1682,6 +1785,10 @@ msgstr ""
 msgid "Audio kept to finish your transcript"
 msgstr ""
 
+#: src/settings/search-index.ts
+msgid "audio recording retention delete days storage"
+msgstr ""
+
 #: src/store/zustand/listener/general-live.ts
 msgid "Audio retry failed"
 msgstr ""
@@ -1696,6 +1803,10 @@ msgstr ""
 
 #: src/stt/start-failure.ts
 msgid "Audio settings"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "audio size limit gb disk storage zip export"
 msgstr ""
 
 #: src/lock/screen.tsx
@@ -1840,6 +1951,10 @@ msgstr ""
 msgid "Batch transcription mode"
 msgstr ""
 
+#: src/chat/components/body/empty.tsx
+msgid "Be my live coach for this meeting. My goal is in my notes for it; if I didn't write one, ask me for it in one line and stop. From the latest minutes of the transcript, where the latest timestamp is now, give me two or three short, concrete tips for what to say or ask next to reach the goal, and one thing to avoid. Keep it brief enough to read while I talk."
+msgstr ""
+
 #: src/settings/general/sound-check.tsx
 msgid "Before a call, check that your microphone hears you, that Librelog records your computer's audio, and whether your microphone picks up your speakers."
 msgstr ""
@@ -1909,6 +2024,10 @@ msgstr ""
 
 #: src/settings/general/notification.tsx
 msgid "Bounce app icon"
+msgstr ""
+
+#: src/chat/components/message/normal.tsx
+msgid "Branch from here"
 msgstr ""
 
 #: src/settings/dictation-spoken.tsx
@@ -1985,6 +2104,15 @@ msgstr ""
 msgid "Call your assistant by name"
 msgstr ""
 
+#: src/i18n/component-labels.tsx
+msgid "Callout"
+msgstr ""
+
+#: src/settings/general/camera-detection.tsx
+#: src/settings/search-index.ts
+msgid "Camera detection"
+msgstr ""
+
 #: src/settings/ai/stt/model-rows.tsx
 msgid "Can transcribe while the meeting is happening."
 msgstr ""
@@ -2000,6 +2128,7 @@ msgstr ""
 
 #: src/capture/editor/index.tsx
 #: src/capture/linux/area.tsx
+#: src/chat/components/message/tool/change-setting.tsx
 #: src/i18n/native-labels.tsx
 #: src/session/components/note-input/regenerate-summary.tsx
 #: src/session/components/note-input/transcript/highlights.tsx
@@ -2147,6 +2276,18 @@ msgstr ""
 msgid "Change"
 msgstr ""
 
+#: src/chat/components/message/tool/change-setting.tsx
+msgid "Change a setting"
+msgstr ""
+
+#: src/chat/components/message/tool/change-setting.tsx
+msgid "Change a setting?"
+msgstr ""
+
+#: src/i18n/component-labels.tsx
+msgid "Change callout type"
+msgstr ""
+
 #: src/lock/auth.ts
 msgid "change lock settings"
 msgstr ""
@@ -2158,6 +2299,10 @@ msgstr ""
 #: src/contacts/details.tsx
 #: src/contacts/organization-details.tsx
 msgid "Change photo"
+msgstr ""
+
+#: src/chat/components/message/tool/change-setting.tsx
+msgid "Change setting"
 msgstr ""
 
 #: src/settings/annotate.tsx
@@ -2198,6 +2343,7 @@ msgstr ""
 msgid "chapters topics sections"
 msgstr ""
 
+#: src/chat/components/chat-panel.tsx
 #: src/settings/dictation-modes.tsx
 msgid "Chat"
 msgstr ""
@@ -2291,6 +2437,19 @@ msgstr ""
 msgid "China"
 msgstr ""
 
+#: src/settings/dictation-writing.tsx
+#: src/settings/search-index.ts
+msgid "Chinese characters"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "chinese english mixed spacing pangu"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "chinese simplified traditional mandarin 中文 简体 繁體 convert"
+msgstr ""
+
 #: src/dictation/picker-screen.tsx
 msgid "Choose"
 msgstr ""
@@ -2333,6 +2492,11 @@ msgstr ""
 
 #: src/settings/diagnostics.tsx
 msgid "Choose a microphone"
+msgstr ""
+
+#: src/settings/dictation-writing.tsx
+#: src/settings/search-index.ts
+msgid "Choose a mode by voice"
 msgstr ""
 
 #: src/onboarding/dictation.tsx
@@ -2518,6 +2682,10 @@ msgstr ""
 
 #: src/onboarding/model-setup.tsx
 msgid "Chosen:"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "clamshell lid closed laptop external display monitor microphone"
 msgstr ""
 
 #: src/settings/dictation-sounds.tsx
@@ -2709,6 +2877,14 @@ msgstr ""
 msgid "Click the window you want."
 msgstr ""
 
+#: src/session/components/outer-header/overflow/trim-recording-dialog.tsx
+msgid "Clip"
+msgstr ""
+
+#: src/session/components/outer-header/overflow/trim-recording-dialog.tsx
+msgid "Clip saved. Save another…"
+msgstr ""
+
 #: src/settings/dictation-cleanup.tsx
 msgid "Clipboard"
 msgstr ""
@@ -2795,12 +2971,20 @@ msgstr ""
 msgid "Cloud · your key"
 msgstr ""
 
+#: src/chat/components/body/empty.tsx
+msgid "Coach me toward my goal."
+msgstr ""
+
 #: src/i18n/component-labels.tsx
 msgid "Code Block"
 msgstr ""
 
 #: src/ai/cli-model.ts
 msgid "Codex (codex exec)"
+msgstr ""
+
+#: src/i18n/component-labels.tsx
+msgid "Collapse"
 msgstr ""
 
 #: src/meeting-float/labels.ts
@@ -2836,8 +3020,16 @@ msgstr ""
 msgid "Combining {partCount} parts..."
 msgstr ""
 
+#: src/settings/dictation-writing.tsx
+msgid "command"
+msgstr ""
+
 #: src/settings/mcp-servers.tsx
 msgid "Command"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "command open app scroll go back control computer"
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -2847,6 +3039,10 @@ msgstr ""
 #: src/settings/general/command-palette-shortcut.tsx
 #: src/settings/search-index.ts
 msgid "Command palette shortcut"
+msgstr ""
+
+#: src/settings/dictation-writing.tsx
+msgid "Command word"
 msgstr ""
 
 #: src/settings/dictation-cleanup.tsx
@@ -2941,6 +3137,11 @@ msgstr ""
 msgid "Connected"
 msgstr ""
 
+#. placeholder {0}: detect.data.endpoint
+#: src/settings/ai/stt/foundry-local.tsx
+msgid "Connected to {0}, but it serves no Whisper model yet. Load one, for example with <0>foundry model run whisper-tiny</0>."
+msgstr ""
+
 #: src/settings/ai/shared/provider-connection.tsx
 msgid "Connected with your existing subscription."
 msgstr ""
@@ -3009,6 +3210,10 @@ msgstr ""
 msgid "Continue from a previous meeting…"
 msgstr ""
 
+#: src/chat/components/message/normal.tsx
+msgid "Continue in a new chat from this answer"
+msgstr ""
+
 #: src/onboarding/model-setup.tsx
 msgid "Continue to Intelligence"
 msgstr ""
@@ -3030,6 +3235,7 @@ msgid "Conversation figures include imported transcripts and exclude deleted con
 msgstr ""
 
 #: src/settings/stats/index.tsx
+#: src/settings/stats/share-card-dialog.tsx
 msgid "Conversations"
 msgstr ""
 
@@ -3050,6 +3256,7 @@ msgstr ""
 #: src/dictation/typed-text.tsx
 #: src/session/documents/dialog.tsx
 #: src/settings/dictation.tsx
+#: src/settings/general/crash-report-dialog.tsx
 msgid "Copied"
 msgstr ""
 
@@ -3074,11 +3281,16 @@ msgstr ""
 #: src/settings/capture-recent.tsx
 #: src/settings/developers/transcription-api.tsx
 #: src/settings/developers/webhooks.tsx
+#: src/settings/general/crash-report-dialog.tsx
 msgid "Copy"
 msgstr ""
 
 #: src/session/components/note-input/transcript/live-copy-actions.tsx
 msgid "Copy all"
+msgstr ""
+
+#: src/dictation/history/annotation-item.tsx
+msgid "Copy annotation summary"
 msgstr ""
 
 #: src/dictation/history/page.tsx
@@ -3095,6 +3307,10 @@ msgstr ""
 
 #: src/session/components/note-input/transcript/live-copy-actions.tsx
 msgid "Copy for agent"
+msgstr ""
+
+#: src/settings/stats/share-card-dialog.tsx
+msgid "Copy image"
 msgstr ""
 
 #: src/settings/dictation.tsx
@@ -3198,6 +3414,10 @@ msgstr ""
 msgid "Could not connect to the local speech-to-text model."
 msgstr ""
 
+#: src/dictation/history/annotation-item.tsx
+msgid "Could not copy the annotation."
+msgstr ""
+
 #: src/dictation/history/page.tsx
 msgid "Could not copy the audio of this dictation."
 msgstr ""
@@ -3208,6 +3428,10 @@ msgstr ""
 
 #: src/dictation/history/page.tsx
 msgid "Could not copy the dictations. Select the text to copy it."
+msgstr ""
+
+#: src/settings/stats/share-card-dialog.tsx
+msgid "Could not copy the image. Save it as a file instead."
 msgstr ""
 
 #: src/settings/developers/cli.tsx
@@ -3322,6 +3546,10 @@ msgstr ""
 msgid "Could not make the GIF, so the recording was kept as a movie at {path}: {reason}"
 msgstr ""
 
+#: src/dictation/history/annotation-item.tsx
+msgid "Could not open the annotation's folder."
+msgstr ""
+
 #: src/chat/components/message/tool/drafts.tsx
 msgid "Could not open your calendar app"
 msgstr ""
@@ -3344,6 +3572,10 @@ msgstr ""
 
 #: src/settings/general/storage/disk-usage.tsx
 msgid "Could not read or free the space used"
+msgstr ""
+
+#: src/settings/general/crash-report-dialog.tsx
+msgid "Could not read the log. Try again."
 msgstr ""
 
 #: src/i18n/external-messages.ts
@@ -3409,6 +3641,10 @@ msgstr ""
 
 #: src/i18n/external-messages.ts
 msgid "Could not save the capture in {dir}: {reason}. It was kept at {path}."
+msgstr ""
+
+#: src/settings/stats/share-card-dialog.tsx
+msgid "Could not save the card. Please try again."
 msgstr ""
 
 #: src/shared/edit-note-dialog.tsx
@@ -3934,6 +4170,10 @@ msgstr ""
 msgid "Deleted template"
 msgstr ""
 
+#: src/dictation/history/audio-limits.tsx
+msgid "Deletes the recordings sooner than their text. Pinned dictations keep theirs."
+msgstr ""
+
 #: src/settings/search-index.ts
 msgid "demo example sample meetings try test onboarding"
 msgstr ""
@@ -3954,6 +4194,10 @@ msgstr ""
 
 #: src/settings/diagnostics.tsx
 msgid "Desktop shortcuts"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "detect meeting camera webcam video call record"
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -4014,6 +4258,14 @@ msgstr ""
 msgid "Dictate something for a few seconds first: the test times the models on your latest dictation."
 msgstr ""
 
+#: src/settings/dictionary/index.tsx
+msgid "Dictate the term now"
+msgstr ""
+
+#: src/settings/dictionary/index.tsx
+msgid "Dictate the term once, and what your speech model writes for it is kept as a misheard spelling"
+msgstr ""
+
 #: src/settings/dictation-shortcut-extra.tsx
 #: src/settings/search-index.ts
 msgid "Dictate with AI cleanup"
@@ -4031,6 +4283,7 @@ msgstr ""
 #: src/onboarding/index.tsx
 #: src/settings/dictation.tsx
 #: src/settings/stats/dictation-section.tsx
+#: src/settings/stats/share-card-dialog.tsx
 #: src/sidebar/settings-nav-groups.ts
 msgid "Dictation"
 msgstr ""
@@ -4164,6 +4417,7 @@ msgstr ""
 #: src/dictation/picker-screen.tsx
 #: src/settings/general/storage/spreadsheet-export-row.tsx
 #: src/settings/stats/dictation-section.tsx
+#: src/settings/stats/share-card-dialog.tsx
 msgid "Dictations"
 msgstr ""
 
@@ -4686,6 +4940,10 @@ msgstr ""
 msgid "Ellipse"
 msgstr ""
 
+#: src/settings/dictation-modes.tsx
+msgid "email"
+msgstr ""
+
 #: src/contacts/details.tsx
 #: src/dictation/cleanup-prompts.ts
 #: src/settings/dictation-cleanup-prompts.tsx
@@ -4875,6 +5133,10 @@ msgstr ""
 msgid "Environment variables, one per line: API_KEY=…"
 msgstr ""
 
+#: src/settings/dictation.tsx
+msgid "Erases the text your last dictation typed, as long as it is still right before the cursor and you haven't typed after it. Works where Librelog can read the field."
+msgstr ""
+
 #: src/settings/ai/shared/provider-list.tsx
 msgid "Error"
 msgstr ""
@@ -4947,6 +5209,10 @@ msgstr ""
 msgid "Every week"
 msgstr ""
 
+#: src/dictation/history/page.tsx
+msgid "Everything"
+msgstr ""
+
 #: src/settings/ai/llm/models.tsx
 msgid "Exact model ID, as the provider names it"
 msgstr ""
@@ -4971,6 +5237,10 @@ msgstr ""
 msgid "Exclude apps from detection"
 msgstr ""
 
+#: src/i18n/component-labels.tsx
+msgid "Expand"
+msgstr ""
+
 #: src/meeting-float/labels.ts
 #: src/meeting-float/overlay/bar.tsx
 msgid "Expand live transcript"
@@ -4982,6 +5252,10 @@ msgstr ""
 
 #: src/settings/ai/llm/builtin.tsx
 msgid "Experimental"
+msgstr ""
+
+#: src/settings/dictation-audio-model.tsx
+msgid "Experimental. An audio model from Gemini or OpenAI hears the recording and writes the cleaned text in one call, instead of speech-to-text followed by cleanup. If it fails or takes longer than 20 seconds, the dictation goes through speech-to-text as usual. Voice memos and edits by voice always use speech-to-text."
 msgstr ""
 
 #: src/settings/dictation-spoken.tsx
@@ -5012,6 +5286,10 @@ msgstr ""
 
 #: src/session/components/outer-header/overflow/index.tsx
 msgid "Export Audio as One Track…"
+msgstr ""
+
+#: src/dictation/history/audio-limits.tsx
+msgid "Export audio as ZIP"
 msgstr ""
 
 #: src/automations/starters.tsx
@@ -5106,6 +5384,10 @@ msgstr ""
 msgid "Favorite template"
 msgstr ""
 
+#: src/chat/components/body/empty.tsx
+msgid "Feedback on how I did."
+msgstr ""
+
 #: src/i18n/native-labels.tsx
 #: src/main/windows-title-bar.tsx
 #: src/settings/dictation-output.tsx
@@ -5182,6 +5464,10 @@ msgstr ""
 #: src/dictation/action-shortcuts.tsx
 #: src/dictation/paste-last.tsx
 msgid "Finish dictating before pasting your last dictation."
+msgstr ""
+
+#: src/dictation/action-shortcuts.tsx
+msgid "Finish dictating before undoing your last dictation."
 msgstr ""
 
 #: src/dictation/paste-last.tsx
@@ -5369,6 +5655,10 @@ msgstr ""
 msgid "Forget all voices…"
 msgstr ""
 
+#: src/settings/dictation-writing.tsx
+msgid "Forget learned punctuation"
+msgstr ""
+
 #: src/settings/general/known-voices.tsx
 msgid "Forget the voice of {name}"
 msgstr ""
@@ -5398,8 +5688,16 @@ msgstr ""
 msgid "Format selection"
 msgstr ""
 
+#: src/i18n/component-labels.tsx
+msgid "Formula"
+msgstr ""
+
 #: src/settings/ai/stt/found-models.tsx
 msgid "Found on this computer"
+msgstr ""
+
+#: src/settings/ai/stt/foundry-local.tsx
+msgid "Foundry Local isn't running. Start it with <0>foundry service start</0>, load a Whisper model, and try again."
 msgstr ""
 
 #: src/settings/capture.tsx
@@ -5436,6 +5734,10 @@ msgstr ""
 
 #: src/settings/ai/stt/found-models.tsx
 msgid "From the Hugging Face cache. Librelog uses these files where they are and cannot check them; use only files you trust."
+msgstr ""
+
+#: src/settings/capture.tsx
+msgid "Full"
 msgstr ""
 
 #: src/main/windows-title-bar.tsx
@@ -5508,6 +5810,10 @@ msgstr ""
 #: src/settings/assistant.tsx
 #: src/settings/mcp-servers.tsx
 msgid "Give it a name."
+msgstr ""
+
+#: src/chat/components/body/empty.tsx
+msgid "Give me feedback on how I did in this meeting, as a coach would. Judge it against the goal in my notes if I wrote one. Say what went well and what to do differently next time, each point tied to a moment in the transcript, and how much of the time I spoke compared to the others."
 msgstr ""
 
 #: src/settings/dictation-translate.tsx
@@ -5685,6 +5991,10 @@ msgstr ""
 msgid "Help needs a chat model. This computer can't run Librelog's built-in models, so set up a provider or a local model such as Ollama in Settings › Intelligence."
 msgstr ""
 
+#: src/settings/capture.tsx
+msgid "HEVC makes smaller files at the same quality, but some players and sites cannot open it."
+msgstr ""
+
 #: src/chat/components/body/empty.tsx
 msgid "Hi, I'm Librelog AI. Set up a language model and I'll be ready to help."
 msgstr ""
@@ -5704,6 +6014,10 @@ msgstr ""
 
 #: src/settings/general/notification.tsx
 msgid "Hide all notification panels, Dock alerts, and completion sounds."
+msgstr ""
+
+#: src/chat/components/toolbar-controls.tsx
+msgid "Hide archived chats"
 msgstr ""
 
 #: src/meeting-float/labels.ts
@@ -5736,6 +6050,10 @@ msgstr ""
 #: src/meeting-float/labels.ts
 #: src/meeting-float/overlay/live-caption.tsx
 msgid "Hide transcript"
+msgstr ""
+
+#: src/session/components/note-input/header-transcript.tsx
+msgid "Hide where the model was unsure"
 msgstr ""
 
 #: src/settings/privacy/index.tsx
@@ -5822,6 +6140,7 @@ msgid "Hooks saved"
 msgstr ""
 
 #: src/settings/stats/index.tsx
+#: src/settings/stats/share-card-dialog.tsx
 msgid "Hours transcribed"
 msgstr ""
 
@@ -6052,12 +6371,25 @@ msgstr ""
 
 #: src/settings/dictation-indicator.tsx
 #: src/settings/search-index.ts
+msgid "Indicator color"
+msgstr ""
+
+#: src/settings/dictation-indicator.tsx
+#: src/settings/search-index.ts
 msgid "Indicator follows the pointer"
 msgstr ""
 
 #: src/settings/dictation-indicator.tsx
 #: src/settings/search-index.ts
 msgid "Indicator height"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "indicator hud animation motion still reduce"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "indicator hud color colour accent"
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -6069,7 +6401,25 @@ msgid "indicator hud mouse cursor pointer monitor display"
 msgstr ""
 
 #: src/settings/search-index.ts
+msgid "indicator hud opacity transparency transparent"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "indicator hud size bigger smaller scale"
+msgstr ""
+
+#: src/settings/dictation-indicator.tsx
+#: src/settings/search-index.ts
+msgid "Indicator opacity"
+msgstr ""
+
+#: src/settings/search-index.ts
 msgid "indicator overlay hud notch"
+msgstr ""
+
+#: src/settings/dictation-indicator.tsx
+#: src/settings/search-index.ts
+msgid "Indicator size"
 msgstr ""
 
 #. placeholder {0}: index + 1
@@ -6109,6 +6459,10 @@ msgstr ""
 
 #: src/sidebar/settings-nav-groups.ts
 msgid "Insights"
+msgstr ""
+
+#: src/settings/stats/share-card-dialog.tsx
+msgid "Insights card preview"
 msgstr ""
 
 #: src/settings/developers/cli.tsx
@@ -6170,6 +6524,10 @@ msgstr ""
 msgid "Invalid dictation shortcut: {rest}"
 msgstr ""
 
+#: src/session/components/outer-header/metadata/participants/chip.tsx
+msgid "Invited, but didn't speak and wasn't mentioned"
+msgstr ""
+
 #: src/session/components/note-input/transcript/versions.tsx
 msgid "It cannot be brought back."
 msgstr ""
@@ -6202,6 +6560,10 @@ msgstr ""
 msgid "Join our community and stay updated:"
 msgstr ""
 
+#: src/sidebar/timeline/date-rail.tsx
+msgid "Jump to a date"
+msgstr ""
+
 #: src/settings/dictation-sounds.tsx
 msgid "Kalimba"
 msgstr ""
@@ -6222,6 +6584,11 @@ msgstr ""
 #: src/dictation/history/page.tsx
 #: src/settings/search-index.ts
 msgid "Keep at most"
+msgstr ""
+
+#: src/dictation/history/audio-limits.tsx
+#: src/settings/search-index.ts
+msgid "Keep audio for"
 msgstr ""
 
 #: src/dictation/history/page.tsx
@@ -6369,6 +6736,10 @@ msgstr ""
 msgid "Language and speech model"
 msgstr ""
 
+#: src/session/components/outer-header/live-language.tsx
+msgid "Language from now on"
+msgstr ""
+
 #: src/settings/search-index.ts
 msgid "language locale transcription"
 msgstr ""
@@ -6403,6 +6774,7 @@ msgid "Languages"
 msgstr ""
 
 #: src/capture/editor/toolbar.tsx
+#: src/settings/dictation-indicator.tsx
 msgid "Large"
 msgstr ""
 
@@ -6458,6 +6830,11 @@ msgstr ""
 msgid "Learn how to fix this"
 msgstr ""
 
+#: src/settings/dictation-writing.tsx
+#: src/settings/search-index.ts
+msgid "Learn my punctuation"
+msgstr ""
+
 #: src/settings/dictation-vad.tsx
 msgid "Least sensitive"
 msgstr ""
@@ -6473,6 +6850,10 @@ msgstr ""
 
 #: src/settings/privacy/index.tsx
 msgid "Leave every Librelog window out of screen sharing, screenshots and screen recordings, as the recording indicators already are. You still see them on your screen."
+msgstr ""
+
+#: src/settings/dictation-writing.tsx
+msgid "Leave it empty to use \"command\" and \"comando\". Pick a word you won't start ordinary dictations with."
 msgstr ""
 
 #: src/settings/dictation-phrases.tsx
@@ -6598,6 +6979,10 @@ msgstr ""
 msgid "Librelog can't capture the screen."
 msgstr ""
 
+#: src/i18n/external-messages.ts
+msgid "Librelog can't read this field, so it can't check what it would erase."
+msgstr ""
+
 #: src/settings/diagnostics.tsx
 msgid "Librelog can't record other people in calls until you allow computer audio."
 msgstr ""
@@ -6620,6 +7005,10 @@ msgstr ""
 
 #: src/settings/developers/cli.tsx
 msgid "Librelog CLI"
+msgstr ""
+
+#: src/settings/general/crash-report-dialog.tsx
+msgid "Librelog could not do that. Select the text to copy it."
 msgstr ""
 
 #: src/services/audio-cleanup.ts
@@ -7024,6 +7413,11 @@ msgstr ""
 msgid "Locked note"
 msgstr ""
 
+#: src/settings/general/meeting-app-log.tsx
+#: src/settings/search-index.ts
+msgid "Log apps used during meetings"
+msgstr ""
+
 #: src/settings/general/timezone.tsx
 msgid "London"
 msgstr ""
@@ -7257,6 +7651,10 @@ msgstr ""
 msgid "Meeting info"
 msgstr ""
 
+#: src/session/components/outer-header/live-language.tsx
+msgid "Meeting language"
+msgstr ""
+
 #: src/settings/general/meeting-shortcut.tsx
 #: src/settings/search-index.ts
 msgid "Meeting shortcut"
@@ -7269,6 +7667,7 @@ msgstr ""
 #: src/chat/scope/scope-bar.tsx
 #: src/settings/general/index.tsx
 #: src/settings/general/storage/spreadsheet-export-row.tsx
+#: src/settings/stats/share-card-dialog.tsx
 #: src/sidebar/settings-nav-groups.ts
 msgid "Meetings"
 msgstr "Mga Pagpupulong"
@@ -7318,6 +7717,10 @@ msgstr ""
 
 #: src/session/components/note-input/header-raw.tsx
 msgid "Memos"
+msgstr ""
+
+#: src/session/components/outer-header/metadata/participants/chip.tsx
+msgid "Mentioned, but didn't speak"
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -7387,6 +7790,11 @@ msgstr ""
 msgid "microphone warm open latency"
 msgstr ""
 
+#: src/settings/dictation-microphone.tsx
+#: src/settings/search-index.ts
+msgid "Microphone with the lid closed"
+msgstr ""
+
 #: src/shared/long-load-gate.tsx
 msgid "Migrating your local database ({current} of {total}). This may take a few minutes."
 msgstr ""
@@ -7448,6 +7856,10 @@ msgstr ""
 
 #: src/settings/dictation-shortcut.tsx
 msgid "Mode for {keys}"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "mode switch spoken word voice trigger"
 msgstr ""
 
 #: src/session/components/note-input/regenerate-summary.tsx
@@ -7536,6 +7948,11 @@ msgstr ""
 msgid "Moscow"
 msgstr ""
 
+#: src/dictation/history/audio-limits.tsx
+#: src/settings/search-index.ts
+msgid "Most audio kept"
+msgstr ""
+
 #: src/settings/stats/insights.tsx
 msgid "Most conversations: {busiestDay}"
 msgstr ""
@@ -7605,6 +8022,10 @@ msgid "Multilingual"
 msgstr ""
 
 #: src/settings/search-index.ts
+msgid "multimodal audio model gemini gpt audio one step experimental"
+msgstr ""
+
+#: src/settings/search-index.ts
 msgid "music spotify pause media playback"
 msgstr ""
 
@@ -7650,6 +8071,10 @@ msgstr ""
 
 #: src/sidebar/automations.tsx
 msgid "My automations"
+msgstr ""
+
+#: src/settings/stats/share-card-dialog.tsx
+msgid "My Librelog insights"
 msgstr ""
 
 #: src/contacts/details.tsx
@@ -7863,6 +8288,10 @@ msgstr ""
 msgid "New shortcut to repeat the last dictation"
 msgstr ""
 
+#: src/settings/dictation.tsx
+msgid "New shortcut to undo the last dictation"
+msgstr ""
+
 #: src/settings/note-types/index.tsx
 msgid "New subtype name"
 msgstr ""
@@ -7957,6 +8386,10 @@ msgstr ""
 
 #: src/i18n/external-messages.ts
 msgid "No annotation is recording."
+msgstr ""
+
+#: src/i18n/external-messages.ts
+msgid "No app with that name was found."
 msgstr ""
 
 #: src/settings/general/notification.tsx
@@ -8083,6 +8516,7 @@ msgstr ""
 msgid "No key"
 msgstr ""
 
+#: src/dictation/history/audio-limits.tsx
 #: src/dictation/history/page.tsx
 msgid "No limit"
 msgstr ""
@@ -8446,6 +8880,10 @@ msgstr ""
 msgid "Note types"
 msgstr ""
 
+#: src/settings/general/meeting-app-log.tsx
+msgid "Note which app was in front while a meeting recorded, to see later what you had open. Stays on this device."
+msgstr ""
+
 #: src/contacts/details.tsx
 #: src/settings/dictation-modes.tsx
 #: src/settings/dictation-spoken.tsx
@@ -8577,6 +9015,10 @@ msgstr ""
 msgid "Of each sound's own level."
 msgstr ""
 
+#: src/settings/capture.tsx
+msgid "Of the screen's pixels the movie keeps."
+msgstr ""
+
 #: src/settings/dictation-audio.tsx
 msgid "Of the volume your computer had when dictation started."
 msgstr ""
@@ -8587,6 +9029,7 @@ msgstr ""
 
 #: src/dictation/history/page.tsx
 #: src/settings/capture.tsx
+#: src/settings/dictation-audio-model.tsx
 #: src/settings/dictation-insertion.tsx
 #: src/settings/dictation-microphone.tsx
 #: src/settings/dictation-modes.tsx
@@ -8603,6 +9046,10 @@ msgstr ""
 #: src/settings/dictionary/strength.tsx
 msgctxt "dictionary strength"
 msgid "Off"
+msgstr ""
+
+#: src/settings/general/camera-detection.tsx
+msgid "Offer to record when an app turns your camera on, as in a video call. Works on Windows and Linux."
 msgstr ""
 
 #: src/settings/ai/llm/models.tsx
@@ -8755,6 +9202,7 @@ msgid "open"
 msgstr ""
 
 #: src/capture/linux/cards.tsx
+#: src/dictation/voice-commands.ts
 #: src/settings/todo/permission.tsx
 #: src/stt/detect-events.ts
 msgid "Open"
@@ -8777,6 +9225,10 @@ msgstr ""
 msgid "Open {app}"
 msgstr ""
 
+#: src/dictation/voice-commands.ts
+msgid "Open {app}?"
+msgstr ""
+
 #: src/chat/components/body/empty.tsx
 msgid "Open AI Settings"
 msgstr ""
@@ -8791,6 +9243,10 @@ msgstr ""
 
 #: src/settings/general/storage/data-location.tsx
 msgid "Open folder"
+msgstr ""
+
+#: src/settings/general/crash-report-dialog.tsx
+msgid "Open GitHub issue"
 msgstr ""
 
 #: src/chat/components/message/tool/drafts.tsx
@@ -8880,6 +9336,10 @@ msgstr ""
 
 #: src/editor-bridge/source-ref-view.tsx
 msgid "Open your notes"
+msgstr ""
+
+#: src/i18n/external-messages.ts
+msgid "Opening apps by voice isn't available on Windows yet."
 msgstr ""
 
 #: src/settings/ai/llm/subscriptions/connect.tsx
@@ -9028,6 +9488,10 @@ msgstr ""
 
 #: src/settings/search-index.ts
 msgid "password manager privacy exclude apps history"
+msgstr ""
+
+#: src/dictation/history/audio-limits.tsx
+msgid "Past this size, the oldest recordings are deleted first. Their text stays."
 msgstr ""
 
 #: src/dictation/picker-screen.tsx
@@ -9352,8 +9816,16 @@ msgstr ""
 msgid "Prefer to pay per use?"
 msgstr ""
 
+#: src/settings/general/crash-report-dialog.tsx
+msgid "Prepare a private report"
+msgstr ""
+
 #: src/chat/components/message/tool/search-meetings.tsx
 msgid "Preparing search..."
+msgstr ""
+
+#: src/settings/general/crash-report-dialog.tsx
+msgid "Preparing the report…"
 msgstr ""
 
 #: src/session/components/outer-header/overflow/export-modal.tsx
@@ -9483,6 +9955,10 @@ msgstr ""
 msgid "privacy pause history capture incognito private"
 msgstr ""
 
+#: src/settings/general/crash-report-dialog.tsx
+msgid "Problem report"
+msgstr ""
+
 #: src/dictation/history/compare.tsx
 msgid "Process with"
 msgstr ""
@@ -9537,6 +10013,10 @@ msgstr ""
 msgid "Prompt update failed"
 msgstr ""
 
+#: src/dictation/lifecycle.tsx
+msgid "Pronunciation learned"
+msgstr ""
+
 #: src/session/queries/proposals.ts
 msgid "Proposal not found"
 msgstr ""
@@ -9558,7 +10038,15 @@ msgid "proxy direct connection firewall vpn corporate network download"
 msgstr ""
 
 #: src/settings/search-index.ts
+msgid "punctuation period comma habits corrections learn"
+msgstr ""
+
+#: src/settings/search-index.ts
 msgid "punctuation symbols comma period"
+msgstr ""
+
+#: src/settings/dictation-writing.tsx
+msgid "Puts a space between Chinese and the English words or numbers you say in the same sentence, as in \"我用 Python 写\"."
 msgstr ""
 
 #: src/settings/dictation-insertion.tsx
@@ -9649,6 +10137,10 @@ msgstr ""
 
 #: src/session/components/note-input/transcript/actions.ts
 msgid "Re-transcription failed"
+msgstr ""
+
+#: src/chat/components/message/normal.tsx
+msgid "Read aloud"
 msgstr ""
 
 #: src/onboarding/permissions.tsx
@@ -9744,6 +10236,10 @@ msgstr ""
 msgid "Recent dictations"
 msgstr ""
 
+#: src/settings/general/crash-report-dialog.tsx
+msgid "Recent log lines with file paths, emails, links, keys, and the titles and names saved in Librelog replaced. Read it before sharing: nothing is sent until you submit the issue on GitHub."
+msgstr ""
+
 #: src/settings/ai/stt/compare.tsx
 #: src/settings/ai/stt/index.tsx
 msgid "Recommended"
@@ -9810,6 +10306,10 @@ msgstr ""
 
 #: src/settings/general/permissions.tsx
 msgid "Record your voice in meetings and calls."
+msgstr ""
+
+#: src/dictation/history/annotation-item.tsx
+msgid "Recorded without narration"
 msgstr ""
 
 #: src/session/components/outer-header/overflow/index.tsx
@@ -10020,6 +10520,7 @@ msgstr ""
 #. placeholder {0}: material.filename
 #. placeholder {0}: mode.name
 #: src/folders/folder-editor.tsx
+#: src/settings/chat-skills.tsx
 #: src/settings/dictation-cleanup-prompts.tsx
 #: src/settings/dictation-modes.tsx
 #: src/settings/mcp-servers.tsx
@@ -10058,6 +10559,10 @@ msgstr ""
 #. placeholder {0}: index + 1
 #: src/templates/auto-format-examples-dialog.tsx
 msgid "Remove example {0}"
+msgstr ""
+
+#: src/session/components/folder-picker.tsx
+msgid "Remove from {path}"
 msgstr ""
 
 #: src/settings/dictation-spoken.tsx
@@ -10243,6 +10748,10 @@ msgstr ""
 msgid "Resize image from right"
 msgstr ""
 
+#: src/settings/capture.tsx
+msgid "Resolution"
+msgstr ""
+
 #: src/settings/general/notification.tsx
 #: src/settings/search-index.ts
 msgid "Respect Do-Not-Disturb mode"
@@ -10424,6 +10933,10 @@ msgstr ""
 msgid "Running {0}…"
 msgstr ""
 
+#: src/settings/ai/stt/foundry-local.tsx
+msgid "Running Microsoft Foundry Local? Librelog can find its address and the Whisper models it has loaded."
+msgstr ""
+
 #: src/settings/ai/shared/provider-detail.tsx
 #: src/settings/ai/stt/model-rows.tsx
 msgid "Runs after the recording finishes, not during the meeting."
@@ -10443,6 +10956,10 @@ msgstr ""
 
 #: src/settings/ai/llm/builtin.tsx
 msgid "Runs with a short context and leaves little memory for other apps."
+msgstr ""
+
+#: src/settings/dictation-microphone.tsx
+msgid "Same as above"
 msgstr ""
 
 #: src/settings/dictation-cleanup.tsx
@@ -10484,6 +11001,10 @@ msgstr ""
 
 #: src/chat/components/message/normal.tsx
 msgid "Save answer as Markdown"
+msgstr ""
+
+#: src/settings/stats/share-card-dialog.tsx
+msgid "Save as SVG"
 msgstr ""
 
 #: src/capture/editor/toolbar.tsx
@@ -10538,6 +11059,10 @@ msgstr ""
 msgid "Save the screenshot as"
 msgstr ""
 
+#: src/session/components/outer-header/overflow/trim-recording-dialog.tsx
+msgid "Save this part as a clip…"
+msgstr ""
+
 #: src/settings/capture.tsx
 msgid "Save to a folder"
 msgstr ""
@@ -10554,6 +11079,10 @@ msgstr ""
 #. placeholder {0}: exportFile.data
 #: src/settings/general/storage/spreadsheet-export-row.tsx
 msgid "Saved {0} rows."
+msgstr ""
+
+#: src/dictation/history/audio-limits.tsx
+msgid "Saved {count} recordings."
 msgstr ""
 
 #: src/dictation/lifecycle.tsx
@@ -10575,6 +11104,10 @@ msgstr ""
 
 #: src/settings/dictation-shortcut-extra.tsx
 msgid "Saves what you say as a new note in Librelog instead of typing it, so you can capture an idea without opening the app. It starts and stops as your first shortcut does."
+msgstr ""
+
+#: src/session/components/outer-header/overflow/trim-recording-dialog.tsx
+msgid "Saving clip…"
 msgstr ""
 
 #: src/settings/ai/shared/provider-connection.tsx
@@ -10607,6 +11140,10 @@ msgstr ""
 
 #: src/settings/dictation-cleanup-prompts.tsx
 msgid "Say what to do with each dictation, such as \"Write this as an email\". Your Dictionary and Writing style still apply."
+msgstr ""
+
+#: src/settings/capture.tsx
+msgid "Scale"
 msgstr ""
 
 #: src/scratchpad/screen.tsx
@@ -11096,6 +11633,22 @@ msgstr ""
 msgid "Set up Intelligence in Settings before regenerating this summary."
 msgstr ""
 
+#: src/chat/components/message/tool/change-setting.tsx
+msgid "Setting already set"
+msgstr ""
+
+#: src/chat/components/message/tool/change-setting.tsx
+msgid "Setting change canceled"
+msgstr ""
+
+#: src/chat/components/message/tool/change-setting.tsx
+msgid "Setting changed"
+msgstr ""
+
+#: src/chat/components/message/tool/change-setting.tsx
+msgid "Setting not changed"
+msgstr ""
+
 #: src/settings/dictation.tsx
 msgid "Setting up dictation…"
 msgstr ""
@@ -11111,6 +11664,14 @@ msgstr ""
 
 #: src/settings/ai/llm/shared.tsx
 msgid "Setup guide"
+msgstr ""
+
+#: src/settings/stats/share-card-dialog.tsx
+msgid "Share card"
+msgstr ""
+
+#: src/settings/stats/share-card-dialog.tsx
+msgid "Share your insights"
 msgstr ""
 
 #: src/stt/meeting-screen-records.ts
@@ -11223,10 +11784,15 @@ msgid "Show in Finder"
 msgstr ""
 
 #: src/annotate/lifecycle.tsx
+#: src/dictation/history/annotation-item.tsx
 #: src/settings/ai/llm/builtin.tsx
 #: src/settings/ai/stt/model-rows.tsx
 #: src/sidebar/timeline/item.tsx
 msgid "Show in folder"
+msgstr ""
+
+#: src/dictation/history/page.tsx
+msgid "Show in history"
 msgstr ""
 
 #: src/settings/general/app-settings.tsx
@@ -11300,6 +11866,10 @@ msgstr ""
 msgid "Show when a summary is ready."
 msgstr ""
 
+#: src/session/components/note-input/header-transcript.tsx
+msgid "Show where the model was unsure"
+msgstr ""
+
 #: src/settings/dictation.tsx
 msgid "Show words in the floating panel as you speak. Uses a live connection to your selected transcription provider when supported; an on-device model transcribes what you said again every second or so, which uses more of your computer. Text is inserted when you finish."
 msgstr ""
@@ -11308,6 +11878,10 @@ msgstr ""
 #. placeholder {1}: result?.models.length ?? 0
 #: src/settings/ai/llm/models.tsx
 msgid "Showing {0} of {1} models."
+msgstr ""
+
+#: src/settings/dictation-indicator.tsx
+msgid "Shows the indicator without its animations, as when your system reduces motion."
 msgstr ""
 
 #: src/settings/dictation-shortcut.tsx
@@ -11359,6 +11933,10 @@ msgstr ""
 msgid "Silence that ends speech"
 msgstr ""
 
+#: src/settings/dictation-writing.tsx
+msgid "Simplified"
+msgstr ""
+
 #: src/settings/general/timezone.tsx
 msgid "Singapore"
 msgstr ""
@@ -11371,6 +11949,15 @@ msgstr ""
 
 #: src/settings/developers/skills.tsx
 msgid "Skill installed"
+msgstr ""
+
+#: src/settings/chat-skills.tsx
+#: src/settings/search-index.ts
+msgid "Skills"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "skills skill.md instructions workflows chat assistant upload"
 msgstr ""
 
 #: src/onboarding/shared.tsx
@@ -11401,6 +11988,7 @@ msgid "slash commands chat templates shortcuts"
 msgstr ""
 
 #: src/capture/editor/toolbar.tsx
+#: src/settings/dictation-indicator.tsx
 msgid "Small"
 msgstr ""
 
@@ -11541,6 +12129,11 @@ msgstr ""
 msgid "Space"
 msgstr ""
 
+#: src/settings/dictation-writing.tsx
+#: src/settings/search-index.ts
+msgid "Space Chinese from English"
+msgstr ""
+
 #: src/settings/general/storage/disk-usage.tsx
 msgid "Space used"
 msgstr ""
@@ -11635,6 +12228,10 @@ msgstr ""
 msgid "Split the transcript into topics while you record, using your Intelligence model. Sends new transcript to it about every three minutes."
 msgstr ""
 
+#: src/session/components/outer-header/metadata/participants/chip.tsx
+msgid "Spoke in this meeting"
+msgstr ""
+
 #: src/settings/dictation-spoken.tsx
 msgid "Spoken commands"
 msgstr ""
@@ -11652,6 +12249,10 @@ msgstr ""
 #: src/settings/dictation-spoken.tsx
 #: src/settings/search-index.ts
 msgid "Spoken symbols"
+msgstr ""
+
+#: src/settings/dictation-modes.tsx
+msgid "Spoken word"
 msgstr ""
 
 #: src/settings/general/storage/legacy-cleanup.tsx
@@ -11673,6 +12274,14 @@ msgstr ""
 
 #: src/settings/ai/llm/models.tsx
 msgid "Start {providerName} to see its models."
+msgstr ""
+
+#: src/settings/dictation-writing.tsx
+msgid "Start a dictation with a mode's spoken word, such as \"email, …\", to use that mode for it. Set each mode's word in Modes."
+msgstr ""
+
+#: src/settings/dictation-writing.tsx
+msgid "Start a dictation with the command word to control the computer instead of typing: \"command, open Firefox\" (asks first), \"command, scroll down\", \"scroll up\" or \"go back\". In Portuguese, \"comando, abrir …\", \"rolar para baixo\", \"rolar para cima\" or \"voltar\"."
 msgstr ""
 
 #: src/i18n/native-labels.tsx
@@ -11781,6 +12390,11 @@ msgstr ""
 msgid "Still in a meeting?"
 msgstr ""
 
+#: src/settings/dictation-indicator.tsx
+#: src/settings/search-index.ts
+msgid "Still indicator"
+msgstr ""
+
 #: src/annotate/lifecycle.tsx
 #: src/audio-player/timeline.tsx
 #: src/composer/index.tsx
@@ -11830,6 +12444,10 @@ msgstr ""
 
 #: src/shared/command-palette/actions.ts
 msgid "Stop meeting"
+msgstr ""
+
+#: src/chat/components/message/normal.tsx
+msgid "Stop reading"
 msgstr ""
 
 #: src/settings/general/meeting-auto-stop.tsx
@@ -12116,6 +12734,7 @@ msgid "Synced"
 msgstr ""
 
 #: src/settings/appearance/theme.tsx
+#: src/settings/dictation-indicator.tsx
 msgid "System"
 msgstr ""
 
@@ -12146,6 +12765,14 @@ msgstr ""
 
 #: src/settings/general/network-proxy.tsx
 msgid "System proxy"
+msgstr ""
+
+#: src/i18n/component-labels.tsx
+msgid "Table of contents"
+msgstr ""
+
+#: src/i18n/component-labels.tsx
+msgid "Table of Contents"
 msgstr ""
 
 #: src/settings/appearance/sidebar-item-fields.tsx
@@ -12192,6 +12819,14 @@ msgstr ""
 
 #: src/settings/developers/skills.tsx
 msgid "Teach coding agents when and how to use the Librelog CLI and MCP"
+msgstr ""
+
+#: src/settings/dictionary/index.tsx
+msgid "Teach pronunciation: {term}"
+msgstr ""
+
+#: src/settings/chat-skills.tsx
+msgid "Teach the chat a workflow with a SKILL.md file. The chat sees each skill's name and description, and reads its instructions when a request needs them. They're sent to your AI model with the chat."
 msgstr ""
 
 #: src/settings/appearance/accent-color.tsx
@@ -12342,6 +12977,10 @@ msgstr ""
 msgid "The annotation is still being prepared."
 msgstr ""
 
+#: src/session/components/outer-header/overflow/app-log-dialog.tsx
+msgid "The app in front while the meeting recorded."
+msgstr ""
+
 #: src/i18n/external-messages.ts
 msgid "The app may not have inserted all of the dictation. Check the field, or copy your last dictation from Settings > Dictation."
 msgstr ""
@@ -12386,6 +13025,14 @@ msgstr ""
 
 #: src/i18n/external-messages.ts
 msgid "The capture was kept at {path}, but {problem}"
+msgstr ""
+
+#: src/settings/stats/share-card-dialog.tsx
+msgid "The card shows only totals: no titles, names, apps or text. It stays on this computer unless you copy or save it."
+msgstr ""
+
+#: src/settings/dictation-indicator.tsx
+msgid "The color of the line that follows your voice."
 msgstr ""
 
 #: src/settings/diagnostics.tsx
@@ -12608,6 +13255,10 @@ msgstr ""
 msgid "The ones in use"
 msgstr ""
 
+#: src/session/components/outer-header/live-language.tsx
+msgid "The other side of the call speaks"
+msgstr ""
+
 #: src/shared/control.tsx
 msgid "The page you're looking for doesn't exist."
 msgstr ""
@@ -12664,12 +13315,20 @@ msgstr ""
 msgid "The recording reached the 12-hour limit."
 msgstr ""
 
+#: src/session/components/outer-header/live-language.tsx
+msgid "The same language"
+msgstr ""
+
 #: src/stt/meeting-screen-video.ts
 msgid "The screen isn't being recorded"
 msgstr ""
 
 #: src/settings/annotate.tsx
 msgid "The screen under the pointer."
+msgstr ""
+
+#: src/settings/capture.tsx
+msgid "The screen's own"
 msgstr ""
 
 #: src/settings/dictionary/model-notice.tsx
@@ -12734,6 +13393,10 @@ msgstr ""
 
 #: src/templates/file-actions.ts
 msgid "The template could not be saved: {message}"
+msgstr ""
+
+#: src/i18n/external-messages.ts
+msgid "The text before the cursor is no longer your last dictation, so nothing was erased."
 msgstr ""
 
 #: src/settings/dictionary/replacements.tsx
@@ -12853,6 +13516,10 @@ msgstr ""
 
 #: src/dictation/action-shortcuts.tsx
 msgid "There's no dictation to repeat yet."
+msgstr ""
+
+#: src/dictation/undo.ts
+msgid "There's no dictation to undo."
 msgstr ""
 
 #: src/settings/dictation-cleanup.tsx
@@ -13188,6 +13855,7 @@ msgid "Time range"
 msgstr ""
 
 #: src/settings/stats/dictation-section.tsx
+#: src/settings/stats/share-card-dialog.tsx
 msgid "Time saved"
 msgstr ""
 
@@ -13241,6 +13909,10 @@ msgstr ""
 msgid "Today"
 msgstr ""
 
+#: src/i18n/component-labels.tsx
+msgid "Toggle"
+msgstr ""
+
 #: src/i18n/native-labels.tsx
 msgid "Toggle Full Screen"
 msgstr ""
@@ -13289,8 +13961,17 @@ msgstr ""
 msgid "Top-p"
 msgstr ""
 
+#: src/settings/dictation-writing.tsx
+msgid "Traditional"
+msgstr ""
+
 #: src/dictation/history/page.tsx
 msgid "Transcribe again"
+msgstr ""
+
+#: src/settings/dictation-audio-model.tsx
+#: src/settings/search-index.ts
+msgid "Transcribe and clean in one step"
 msgstr ""
 
 #: src/settings/general/watched-folder.tsx
@@ -13309,6 +13990,10 @@ msgstr ""
 #. placeholder {0}: formatMs(entry.transcribeMs)
 #: src/dictation/history/page.tsx
 msgid "Transcribed in {0}"
+msgstr ""
+
+#: src/settings/stats/share-card-dialog.tsx
+msgid "Transcribed on my own computer with Librelog"
 msgstr ""
 
 #. placeholder {0}: formatLanguageList(languages, i18n)
@@ -13473,11 +14158,11 @@ msgid "Trim"
 msgstr ""
 
 #: src/session/components/outer-header/overflow/trim-recording-dialog.tsx
-msgid "Trim recording"
+msgid "Trim or clip recording"
 msgstr ""
 
 #: src/session/components/outer-header/overflow/index.tsx
-msgid "Trim Recording…"
+msgid "Trim or Clip Recording…"
 msgstr ""
 
 #: src/session/components/outer-header/overflow/trim-recording-dialog.tsx
@@ -13664,6 +14349,15 @@ msgstr ""
 msgid "Undo"
 msgstr ""
 
+#: src/settings/search-index.ts
+msgid "undo erase remove delete last dictation shortcut"
+msgstr ""
+
+#: src/settings/dictation.tsx
+#: src/settings/search-index.ts
+msgid "Undo last dictation"
+msgstr ""
+
 #: src/session/components/outer-header/overflow/trim-recording-dialog.tsx
 msgid "Undo trim"
 msgstr ""
@@ -13692,6 +14386,7 @@ msgstr ""
 msgid "Unknown date"
 msgstr ""
 
+#: src/chat/components/message/tool/change-setting.tsx
 #: src/chat/components/message/tool/edit-summary.tsx
 #: src/chat/components/message/tool/generic.tsx
 #: src/chat/components/message/tool/shared.tsx
@@ -13809,6 +14504,7 @@ msgstr ""
 #: src/settings/trash.tsx
 #: src/shared/note-details-form.tsx
 #: src/shared/open-note-dialog.tsx
+#: src/sidebar/timeline/date-rail.tsx
 #: src/sidebar/timeline/item.tsx
 #: src/sidebar/toast/undo-delete-toast.tsx
 #: src/store/zustand/live-title.ts
@@ -13959,6 +14655,10 @@ msgid "Use [Deepgram](https://deepgram.com) for transcriptions. If you want to u
 msgstr ""
 
 #: src/settings/ai/stt/provider-context.ts
+msgid "Use [Fish Audio](https://fish.audio) directly to transcribe after recording, with speaker labels. **Transcribe 2 Pro** receives the meeting title, participants and Dictionary terms as key terms. Fish Audio accepts up to 60 minutes per request, so Librelog sends longer recordings in parts."
+msgstr ""
+
+#: src/settings/ai/stt/provider-context.ts
 msgid "Use [Gemini 3.5 Transcribe](https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-3-5-transcribe/) with a Google AI Studio API key. **3.5 Transcribe Live** captions during recording (preview sessions last up to 10 minutes). **3.5 Transcribe** runs after recording with speaker labels and word timestamps; Librelog splits files past 15 minutes."
 msgstr ""
 
@@ -13999,6 +14699,14 @@ msgid "Use [Rev AI](https://docs.rev.ai/api/asynchronous/get-started) asynchrono
 msgstr ""
 
 #: src/settings/ai/stt/provider-context.ts
+msgid "Use [Sarvam AI](https://www.sarvam.ai) Saaras or Saarika, strongest on Indian languages and English as spoken in India. Sarvam takes up to 30 seconds per request, so Librelog splits recordings automatically. With more than one spoken language selected, Sarvam detects the language itself."
+msgstr ""
+
+#: src/settings/ai/stt/provider-context.ts
+msgid "Use [Scaleway Generative APIs](https://www.scaleway.com/en/docs/generative-apis/) with your own API secret key to transcribe after recording. Librelog sends the selected language and the meeting title, participants and Dictionary terms as hints. A project-scoped endpoint (`https://api.scaleway.ai/<project-id>/v1`) also works as the Base URL."
+msgstr ""
+
+#: src/settings/ai/stt/provider-context.ts
 msgid "Use [SiliconFlow](https://docs.siliconflow.com/en/api-reference/audio/create-audio-transcriptions) for batch transcription. The default endpoint is the international service; use `https://api.siliconflow.cn/v1` under Advanced for a China-region API key."
 msgstr ""
 
@@ -14011,10 +14719,20 @@ msgid "Use [Speechmatics](https://docs.speechmatics.com/speech-to-text/batch/qui
 msgstr ""
 
 #: src/settings/ai/stt/provider-context.ts
+msgid "Use [Tinfoil](https://tinfoil.sh), which runs open models inside secure enclaves, to transcribe after recording. Librelog talks to its OpenAI-compatible API directly and does not verify the enclave attestation the way Tinfoil's own SDKs do."
+msgstr ""
+
+#: src/settings/ai/stt/provider-context.ts
 msgid "Use [Z.AI GLM ASR](https://docs.z.ai/guides/audio/glm-asr-2512) for batch transcription. Librelog automatically splits recordings to fit Z.AI's 30-second upload limit."
 msgstr ""
 
+#: src/settings/ai/stt/provider-context.ts
+msgid "Use [Zoom Scribe](https://developers.zoom.us/docs/ai-services/scribe/) with your Zoom AI Services API key to transcribe after recording. Each request is limited to 2 MB, so Librelog sends the audio in parts of up to 80 seconds. **Multilingual** detects languages automatically; the other models use their own language. The meeting title, participants and Dictionary terms are sent as vocabulary."
+msgstr ""
+
 #. placeholder {0}: server.name
+#. placeholder {0}: skill.name
+#: src/settings/chat-skills.tsx
 #: src/settings/mcp-servers.tsx
 msgid "Use {0} in the chat"
 msgstr ""
@@ -14102,6 +14820,10 @@ msgstr ""
 
 #: src/settings/dictation-shortcut-extra.tsx
 msgid "Use Escape"
+msgstr ""
+
+#: src/settings/ai/stt/foundry-local.tsx
+msgid "Use Foundry Local"
 msgstr ""
 
 #: src/settings/ai/shared/credential-error.ts
@@ -14199,6 +14921,10 @@ msgid "Uses at most half of this Mac’s memory."
 msgstr ""
 
 #: src/settings/ai/llm/provider-context.ts
+msgid "Uses Scaleway Generative APIs with your own API secret key. Chat and summary requests, including notes, transcripts and participants, go to `api.scaleway.ai`. A project-scoped endpoint (`https://api.scaleway.ai/<project-id>/v1`) also works under Advanced."
+msgstr ""
+
+#: src/settings/ai/llm/provider-context.ts
 msgid "Uses SiliconFlow's **OpenAI-compatible API**. The default endpoint is the international service; use `https://api.siliconflow.cn/v1` under Advanced for a China-region API key."
 msgstr ""
 
@@ -14208,6 +14934,10 @@ msgstr ""
 
 #: src/settings/ai/stt/provider-context.ts
 msgid "Uses the speech recognition built into macOS. Audio stays on this Mac."
+msgstr ""
+
+#: src/settings/ai/llm/provider-context.ts
+msgid "Uses Tinfoil's **OpenAI-compatible API**, which runs open models inside secure enclaves. Librelog does not verify the enclave attestation the way Tinfoil's own SDKs do."
 msgstr ""
 
 #: src/settings/ai/llm/provider-context.ts
@@ -14240,6 +14970,10 @@ msgstr ""
 
 #: src/stt/useRunBatch.ts
 msgid "Using a batch transcription provider"
+msgstr ""
+
+#: src/settings/dictation-indicator.tsx
+msgid "Usual"
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -14275,6 +15009,10 @@ msgstr ""
 msgid "Video and audio are deleted after 7 days, the rest of each annotation after 30."
 msgstr ""
 
+#: src/settings/capture.tsx
+msgid "Video format"
+msgstr ""
+
 #: src/i18n/native-labels.tsx
 #: src/main/windows-title-bar.tsx
 msgid "View"
@@ -14308,8 +15046,17 @@ msgstr ""
 msgid "vocabulary boost weight terms keywords"
 msgstr ""
 
+#: src/dictation/lifecycle.tsx
+msgid "Voice command"
+msgstr ""
+
 #: src/settings/search-index.ts
 msgid "voice command rewrite AI"
+msgstr ""
+
+#: src/settings/dictation-writing.tsx
+#: src/settings/search-index.ts
+msgid "Voice commands"
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -14431,6 +15178,10 @@ msgstr ""
 
 #: src/settings/automations/workflow-builder.tsx
 msgid "Weekly recap: the last 7 days"
+msgstr ""
+
+#: src/settings/stats/share-card-dialog.tsx
+msgid "Weekly streak"
 msgstr ""
 
 #. placeholder {0}: stats.streak
@@ -14572,8 +15323,16 @@ msgstr ""
 msgid "When you dictate"
 msgstr ""
 
+#: src/settings/dictation-writing.tsx
+msgid "When you fix only the punctuation of a dictation, such as taking off the last period or adding a comma after a word, Librelog notices it. After the same fix three times, it punctuates that way for you. Fixing it back once forgets it. Works where Librelog can read the field."
+msgstr ""
+
 #: src/settings/dictation-microphone.tsx
 msgid "When your default microphone is a Bluetooth headset, dictate and narrate annotations with your computer's built-in or wired microphone instead, so what plays in the headset doesn't drop to call quality. A microphone you choose above is always used."
+msgstr ""
+
+#: src/settings/dictation-microphone.tsx
+msgid "When your laptop's lid is closed, as with an external display, dictate with this microphone instead of the one muffled under the lid."
 msgstr ""
 
 #: src/settings/ai/stt/index.tsx
@@ -14658,6 +15417,10 @@ msgstr ""
 msgid "with"
 msgstr ""
 
+#: src/settings/dictation-modes.tsx
+msgid "With \"Choose a mode by voice\" on, starting a dictation with this word uses this mode for it, in any app."
+msgstr ""
+
 #: src/dictation/history/page.tsx
 msgid "Without processing"
 msgstr ""
@@ -14676,10 +15439,12 @@ msgid "Word timing"
 msgstr ""
 
 #: src/settings/stats/dictation-section.tsx
+#: src/settings/stats/share-card-dialog.tsx
 msgid "Words"
 msgstr ""
 
 #: src/settings/stats/dictation-section.tsx
+#: src/settings/stats/share-card-dialog.tsx
 msgid "Words per minute"
 msgstr ""
 
@@ -14749,6 +15514,10 @@ msgstr ""
 msgid "Writes a word your dictation spelled a little differently, or that sounds like a term, as the term, such as \"Kubernetis\" for \"Kubernetes\". Higher catches more, but may change a word you meant. Short terms and numbers are left alone."
 msgstr ""
 
+#: src/settings/dictation-writing.tsx
+msgid "Writes Chinese in Simplified or Traditional characters, whichever your speech model heard. Each character is converted on its own, so a rare word may need a fix."
+msgstr ""
+
 #: src/settings/dictation-modes.tsx
 #: src/settings/dictation-spoken.tsx
 #: src/settings/search-index.ts
@@ -14767,6 +15536,7 @@ msgstr ""
 msgid "Yellow"
 msgstr ""
 
+#: src/stt/camera-detect.ts
 #: src/stt/detect-events.ts
 msgid "Yes"
 msgstr ""
@@ -14787,6 +15557,10 @@ msgstr ""
 
 #: src/settings/todo/permission.tsx
 msgid "You can"
+msgstr ""
+
+#: src/settings/chat-skills.tsx
+msgid "You can add up to {MAX_SKILLS} skills."
 msgstr ""
 
 #: src/onboarding/model-setup.tsx
@@ -14895,6 +15669,10 @@ msgstr ""
 
 #: src/settings/stats/insights.tsx
 msgid "Your busiest weekdays are tied at {peakCount} conversations each in the selected period."
+msgstr ""
+
+#: src/stt/camera-detect.ts
+msgid "Your camera turned on. Are you in a meeting?"
 msgstr ""
 
 #: src/settings/dictation-ai.tsx
@@ -15076,6 +15854,11 @@ msgstr ""
 
 #: src/settings/dictation-phrases.tsx
 msgid "Your signature"
+msgstr ""
+
+#. placeholder {0}: heard.term
+#: src/settings/dictionary/index.tsx
+msgid "Your speech model already writes {0} correctly"
 msgstr ""
 
 #: src/settings/general/index.tsx

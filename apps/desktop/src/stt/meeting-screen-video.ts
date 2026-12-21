@@ -4,6 +4,7 @@ import { commands as captureCommands } from "@anlg/plugin-capture";
 import { commands as fsSyncCommands } from "@anlg/plugin-fs-sync";
 import { toast } from "@anlg/ui/components/ui/toast";
 
+import { recordingQuality } from "~/capture/flow";
 import { executeTransaction } from "~/db";
 import { enqueueDatabaseWrite } from "~/db/write-queue";
 import { catalogLocalNoteAttachment } from "~/session/attachments";
@@ -38,9 +39,8 @@ export async function startMeetingScreenVideo({
   sessionId: string;
 }): Promise<() => Promise<void>> {
   const nothing = async () => {};
-  if (
-    !resolveConfigValue("meeting_screen_video", await getStoredSettingValues())
-  ) {
+  const stored = await getStoredSettingValues();
+  if (!resolveConfigValue("meeting_screen_video", stored)) {
     return nothing;
   }
   const started = await captureCommands
@@ -48,6 +48,14 @@ export async function startMeetingScreenVideo({
       mode: "fullscreen",
       output: "mp4",
       fps: 30,
+      ...recordingQuality({
+        recordScale: resolveConfigValue("capture_record_scale", stored),
+        recordMaxHeight: resolveConfigValue(
+          "capture_record_max_height",
+          stored,
+        ),
+        recordCodec: resolveConfigValue("capture_record_codec", stored),
+      }),
       showCursor: true,
       microphone: false,
       systemAudio: false,

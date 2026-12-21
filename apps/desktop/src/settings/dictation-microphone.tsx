@@ -122,6 +122,9 @@ export function DictationMicrophoneSettings() {
           onChange={setAvoidBluetooth}
         />
       ) : null}
+      {os === "macos" || os === "linux" ? (
+        <ClamshellMicrophoneRow devices={microphones.data ?? []} />
+      ) : null}
       {os === "macos" ? (
         <SettingSwitchRow
           id="voice-isolation"
@@ -470,3 +473,47 @@ function levelFraction(peak: number) {
   if (peak <= 0) return 0;
   return Math.min(1, Math.max(0, (20 * Math.log10(peak) + 60) / 60));
 }
+
+/** The microphone dictation records from while a laptop's lid is closed. */
+function ClamshellMicrophoneRow({ devices }: { devices: string[] }) {
+  const { t } = useLingui();
+  const value = useConfigValue("dictation_clamshell_microphone");
+  const setValue = useSetSettingValue("dictation_clamshell_microphone");
+  const options =
+    value && !devices.includes(value) ? [value, ...devices] : devices;
+  return (
+    <SettingRow
+      id="clamshell-microphone"
+      title={<Trans>Microphone with the lid closed</Trans>}
+      description={
+        <Trans>
+          When your laptop's lid is closed, as with an external display, dictate
+          with this microphone instead of the one muffled under the lid.
+        </Trans>
+      }
+    >
+      {(labelProps) => (
+        <Select
+          value={value || CLAMSHELL_SAME}
+          onValueChange={(next) =>
+            setValue(next === CLAMSHELL_SAME ? "" : next)
+          }
+        >
+          <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={CLAMSHELL_SAME}>{t`Same as above`}</SelectItem>
+            {options.map((device) => (
+              <SelectItem key={device} value={device}>
+                {device}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </SettingRow>
+  );
+}
+
+const CLAMSHELL_SAME = "__same__";

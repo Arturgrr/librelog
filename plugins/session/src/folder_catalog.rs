@@ -92,6 +92,13 @@ pub async fn rename_folder_catalog(
     )
     .await
     .map_err(|error| error.to_string())?;
+    anlg_db_app::rewrite_session_extra_folder_paths(
+        &mut transaction,
+        &request.old_path,
+        &request.new_path,
+    )
+    .await
+    .map_err(|error| error.to_string())?;
 
     transaction
         .commit()
@@ -115,6 +122,9 @@ pub async fn delete_folder_catalog(
         .await
         .map_err(|error| error.to_string())?;
     anlg_db_app::clear_session_folder_paths(&mut transaction, &request.path)
+        .await
+        .map_err(|error| error.to_string())?;
+    anlg_db_app::remove_session_extra_folders_under(&mut transaction, &request.path)
         .await
         .map_err(|error| error.to_string())?;
 

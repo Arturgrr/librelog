@@ -108,7 +108,19 @@ pub async fn list_sessions(
         query.push_bind(format!("{folder_path}/"));
         query.push(" AND folder_path < ");
         query.push_bind(format!("{folder_path}0"));
-        query.push("))");
+        query.push(")");
+        if crate::has_session_extra_folders(pool).await? {
+            query.push(
+                " OR id IN (SELECT session_id FROM session_extra_folders WHERE folder_path = ",
+            );
+            query.push_bind(folder_path);
+            query.push(" OR (folder_path > ");
+            query.push_bind(format!("{folder_path}/"));
+            query.push(" AND folder_path < ");
+            query.push_bind(format!("{folder_path}0"));
+            query.push("))");
+        }
+        query.push(")");
     }
 
     query.push(
@@ -535,6 +547,14 @@ mod tests {
         .execute(db.pool())
         .await
         .unwrap();
+        // Filed elsewhere, but also in the folder.
+        sqlx::query(
+            "INSERT INTO session_extra_folders (session_id, folder_path)
+             VALUES ('unfiled', 'Projects/Launch/Design'), ('launch-sibling', 'Projects/Launch 3')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
 
         let listed = list_sessions(
             db.pool(),
@@ -558,6 +578,7 @@ mod tests {
             vec![
                 ("launch", "Projects/Launch"),
                 ("launch-design", "Projects/Launch/Design"),
+                ("unfiled", ""),
             ]
         );
     }

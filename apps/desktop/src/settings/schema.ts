@@ -93,6 +93,13 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "avoid_bluetooth_microphone"],
     default: true as boolean,
   },
+  // The microphone dictation records from while a laptop's lid is closed;
+  // "" keeps the usual one.
+  dictation_clamshell_microphone: {
+    type: "string",
+    path: ["dictation", "clamshell_microphone"],
+    default: "" as string,
+  },
   // Before shortcut modes, whether every shortcut toggled. Still the mode of
   // a shortcut with none stored, and kept to the first one's for older builds.
   dictation_hands_free: {
@@ -152,6 +159,13 @@ export const SETTING_DEFINITIONS = {
   dictation_paste_raw_shortcut: {
     type: "string",
     path: ["dictation", "paste_raw_shortcut"],
+    default: "" as string,
+  },
+  // Takes the last dictation back out of the field, only while it still sits
+  // right before the cursor.
+  dictation_undo_shortcut: {
+    type: "string",
+    path: ["dictation", "undo_shortcut"],
     default: "" as string,
   },
   // Holding this key mutes a dictation without ending it; taken from other
@@ -434,6 +448,28 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "hud_bottom_gap"],
     default: 24 as number,
   },
+  // The indicator's look: percent of its size and opacity, the scope's colour
+  // ("" for the system's) and stillness whatever the system says.
+  dictation_hud_scale: {
+    type: "number",
+    path: ["dictation", "hud_scale"],
+    default: 100 as number,
+  },
+  dictation_hud_opacity: {
+    type: "number",
+    path: ["dictation", "hud_opacity"],
+    default: 100 as number,
+  },
+  dictation_hud_color: {
+    type: "string",
+    path: ["dictation", "hud_color"],
+    default: "" as string,
+  },
+  dictation_hud_reduce_motion: {
+    type: "boolean",
+    path: ["dictation", "hud_reduce_motion"],
+    default: false as boolean,
+  },
   // At most this many unpinned dictations stay in History; 0 keeps any number.
   dictation_history_max_count: {
     type: "number",
@@ -444,6 +480,19 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "history_retention"],
     default: "week" as string,
+  },
+  // How long kept audio stays, apart from the text: "history" follows the
+  // history's retention.
+  dictation_audio_retention: {
+    type: "string",
+    path: ["dictation", "audio_retention"],
+    default: "history" as string,
+  },
+  // The most kept audio in GB, the oldest going first; 0 for no limit.
+  dictation_audio_max_gb: {
+    type: "number",
+    path: ["dictation", "audio_max_gb"],
+    default: 0 as number,
   },
   dictation_history_keep_audio: {
     type: "boolean",
@@ -500,6 +549,18 @@ export const SETTING_DEFINITIONS = {
   dictation_cleanup_model: {
     type: "string",
     path: ["dictation", "cleanup_model"],
+    default: "" as string,
+  },
+  // Experimental multimodal mode: an audio model transcribes and cleans a
+  // dictation in one call. Empty model leaves it off.
+  dictation_audio_model_provider: {
+    type: "string",
+    path: ["dictation", "audio_model_provider"],
+    default: "" as string,
+  },
+  dictation_audio_model: {
+    type: "string",
+    path: ["dictation", "audio_model"],
     default: "" as string,
   },
   // Seconds cleanup waits for the model before typing the words as said.
@@ -575,6 +636,48 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["dictation", "spoken_acronyms"],
     default: false as boolean,
+  },
+  // Saying a mode's word first ("email, …") uses that mode for the dictation.
+  dictation_spoken_mode_switch: {
+    type: "boolean",
+    path: ["dictation", "spoken_mode_switch"],
+    default: false as boolean,
+  },
+  // A dictation that starts with the command word opens an app, scrolls or
+  // goes back instead of being typed; "" for "command" and "comando".
+  dictation_voice_commands: {
+    type: "boolean",
+    path: ["dictation", "voice_commands"],
+    default: false as boolean,
+  },
+  dictation_voice_command_word: {
+    type: "string",
+    path: ["dictation", "voice_command_word"],
+    default: "" as string,
+  },
+  // Chinese in "simplified" or "traditional" characters; "off" as heard.
+  dictation_chinese_script: {
+    type: "string",
+    path: ["dictation", "chinese_script"],
+    default: "off" as string,
+  },
+  // A space between Chinese and English words or numbers.
+  dictation_chinese_spacing: {
+    type: "boolean",
+    path: ["dictation", "chinese_spacing"],
+    default: false as boolean,
+  },
+  // Learns punctuation habits from the person's corrections; the habits
+  // learned are kept as dictation-core counts them.
+  dictation_learn_punctuation: {
+    type: "boolean",
+    path: ["dictation", "learn_punctuation"],
+    default: false as boolean,
+  },
+  dictation_punctuation_habits: {
+    type: "string",
+    path: ["dictation", "punctuation_habits"],
+    default: "" as string,
   },
   dictation_spoken_disfluencies: {
     type: "boolean",
@@ -869,6 +972,21 @@ export const SETTING_DEFINITIONS = {
     path: ["capture", "record_fps"],
     default: 30 as number,
   },
+  capture_record_scale: {
+    type: "number",
+    path: ["capture", "record_scale"],
+    default: 1 as number,
+  },
+  capture_record_max_height: {
+    type: "number",
+    path: ["capture", "record_max_height"],
+    default: 0 as number,
+  },
+  capture_record_codec: {
+    type: "string",
+    path: ["capture", "record_codec"],
+    default: "h264" as string,
+  },
   capture_record_cursor: {
     type: "boolean",
     path: ["capture", "record_cursor"],
@@ -1064,6 +1182,12 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "transcript_hide_fillers"],
     default: true as boolean,
   },
+  // Colors words the transcription model was unsure of, where it says so.
+  transcript_show_confidence: {
+    type: "boolean",
+    path: ["general", "transcript_show_confidence"],
+    default: false as boolean,
+  },
   transcript_retention: {
     type: "string",
     path: ["general", "transcript_retention"],
@@ -1113,6 +1237,11 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["notification", "detect"],
     default: true as boolean,
+  },
+  camera_meeting_detect: {
+    type: "boolean",
+    path: ["notification", "detect_camera"],
+    default: false as boolean,
   },
   notification_summary_complete: {
     type: "boolean",
@@ -1269,6 +1398,11 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "meeting_word_radar"],
     default: "[]" as string,
   },
+  meeting_app_log: {
+    type: "boolean",
+    path: ["general", "meeting_app_log"],
+    default: false as boolean,
+  },
   ai_language: {
     type: "string",
     path: ["language", "ai_language"],
@@ -1395,6 +1529,13 @@ export const SETTING_DEFINITIONS = {
   chat_mcp_servers: {
     type: "string",
     path: ["chat", "mcp_servers"],
+    default: "[]" as string,
+  },
+  // Skills (SKILL.md files) the person added for the chat: JSON
+  // `[{ id, name, description, content, enabled }]`.
+  chat_skills: {
+    type: "string",
+    path: ["chat", "skills"],
     default: "[]" as string,
   },
   ignored_platforms: {

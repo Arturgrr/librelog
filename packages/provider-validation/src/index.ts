@@ -64,6 +64,8 @@ const OPENAI_COMPATIBLE_STT = new Set([
   "mistral",
   "aquavoice",
   "meta",
+  "scaleway",
+  "tinfoil",
 ]);
 const NON_OPENAI_LLM = new Set(["claude", "builtin", "apple_foundation"]);
 // The API root of a well-known host pasted without its version path, for
@@ -148,6 +150,10 @@ export function usesDeferredProviderAuthentication(
       "alebex",
       "nvidia",
       "amazon_bedrock",
+      // No key-check endpoint that answers like an OpenAI /models route.
+      "fishaudio",
+      "sarvam",
+      "zoom_scribe",
     ].includes(provider)
   );
 }

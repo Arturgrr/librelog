@@ -769,6 +769,7 @@ dependencies = [
  "ringbuf",
  "rodio",
  "serial_test",
+ "sysinfo",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -6968,6 +6969,7 @@ dependencies = [
  "transcribe-gguf",
  "url",
  "uuid",
+ "zip 2.4.2",
 ]
 
 [[package]]
@@ -8863,6 +8865,7 @@ dependencies = [
  "tracing-subscriber",
  "transcribe-soniqo",
  "transcribe-speechanalyzer",
+ "unicode-normalization",
  "url",
  "user-error",
  "uuid",
@@ -13111,6 +13114,7 @@ dependencies = [
  "windows 0.62.2",
  "x11rb",
  "zbus",
+ "zip 2.4.2",
 ]
 
 [[package]]
@@ -13392,6 +13396,7 @@ dependencies = [
  "transcribe-gguf-local",
  "transcribe-soniqo",
  "transcribe-speechanalyzer",
+ "url",
  "whisper-local-model",
 ]
 

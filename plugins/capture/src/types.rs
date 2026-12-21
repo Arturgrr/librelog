@@ -147,6 +147,56 @@ pub struct RecordingRequest {
     /// [`crate::MAX_LONG_RECORDING_S`].
     #[serde(default)]
     pub max_duration_s: Option<u32>,
+    /// Share of the screen's pixels the movie keeps, from 0.25 to 1; none
+    /// for all of them.
+    #[serde(default)]
+    pub scale: Option<f64>,
+    /// The movie's height at most, in pixels (720, 1080, 1440, 2160…); none
+    /// for the screen's own.
+    #[serde(default)]
+    pub max_height: Option<u32>,
+    #[serde(default)]
+    pub codec: VideoCodec,
+}
+
+/// How a movie is compressed. HEVC makes smaller files at the same quality,
+/// but older players and some sites cannot open it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum VideoCodec {
+    #[default]
+    H264,
+    Hevc,
+}
+
+impl VideoCodec {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::H264 => "h264",
+            Self::Hevc => "hevc",
+        }
+    }
+}
+
+/// The movie's pixel size for a `width`×`height` capture: scaled by
+/// `scale` (0.25 to 1), then down to `max_height` if taller, keeping the
+/// shape and even sides as encoders want. Never scaled up.
+pub fn recording_size(
+    width: u32,
+    height: u32,
+    scale: Option<f64>,
+    max_height: Option<u32>,
+) -> (u32, u32) {
+    let mut factor = scale
+        .filter(|scale| scale.is_finite())
+        .map_or(1.0, |scale| scale.clamp(0.25, 1.0));
+    if let Some(max_height) = max_height.filter(|max| *max >= 2)
+        && f64::from(height) * factor > f64::from(max_height)
+    {
+        factor = f64::from(max_height) / f64::from(height.max(1));
+    }
+    let even = |value: u32| (((f64::from(value) * factor).round() as u32) & !1).max(2);
+    (even(width), even(height))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -332,4 +382,23 @@ pub enum AreaChoice {
     /// A window instead, picked in the desktop's dialog.
     Window,
     Cancel,
+}
+
+#[cfg(test)]
+mod recording_size_tests {
+    use super::recording_size;
+
+    #[test]
+    fn a_movie_is_scaled_then_capped_and_never_grows() {
+        assert_eq!(recording_size(2880, 1800, None, None), (2880, 1800));
+        assert_eq!(recording_size(2880, 1800, Some(0.5), None), (1440, 900));
+        assert_eq!(recording_size(2880, 1800, None, Some(1080)), (1728, 1080));
+        assert_eq!(
+            recording_size(2880, 1800, Some(0.5), Some(1080)),
+            (1440, 900)
+        );
+        assert_eq!(recording_size(1280, 720, None, Some(2160)), (1280, 720));
+        assert_eq!(recording_size(1281, 721, Some(9.0), None), (1280, 720));
+        assert_eq!(recording_size(1000, 1000, Some(0.01), None), (250, 250));
+    }
 }

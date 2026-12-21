@@ -289,6 +289,14 @@ export function updateSession(
       });
     }
 
+    if (changes.folder_id !== undefined) {
+      // Moving a note into one of its extra folders makes that its main one.
+      statements.push({
+        sql: `DELETE FROM session_extra_folders WHERE session_id = ? AND folder_path = ?`,
+        params: [sessionId, changes.folder_id],
+      });
+    }
+
     let noteMetadata: string | undefined;
     if (changes.raw_md !== undefined) {
       const existing =

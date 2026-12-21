@@ -181,6 +181,42 @@ describe("timeline utils", () => {
     ]);
   });
 
+  test("filterTimelineSessionsByFolder includes notes also filed in the folder", () => {
+    const table: TimelineSessionsTable = {
+      "session-also": {
+        title: "Kickoff",
+        created_at: "2024-01-15T11:00:00.000Z",
+        folder_id: "Clients/ACME",
+        extra_folder_ids: ["Projects/Launch"],
+      },
+      "session-extra-only": {
+        title: "Notes",
+        created_at: "2024-01-15T12:00:00.000Z",
+        folder_id: "",
+        extra_folder_ids: ["Projects/Launch/Design"],
+      },
+      "session-sibling": {
+        title: "Other",
+        created_at: "2024-01-15T13:00:00.000Z",
+        folder_id: "",
+        extra_folder_ids: ["Projects/Launch 2"],
+      },
+    };
+
+    expect(
+      Object.keys(filterTimelineSessionsByFolder(table, "Projects") ?? {}),
+    ).toEqual(["session-also", "session-extra-only", "session-sibling"]);
+    expect(
+      Object.keys(
+        filterTimelineSessionsByFolder(table, "Projects/Launch") ?? {},
+      ),
+    ).toEqual(["session-also", "session-extra-only"]);
+    // Extra folders don't take a note out of the unfiled list.
+    expect(
+      Object.keys(filterTimelineSessionsByFolder(table, "") ?? {}),
+    ).toEqual(["session-extra-only", "session-sibling"]);
+  });
+
   test("filterTimelineSessionsByFolder can isolate unfiled notes", () => {
     const filtered = filterTimelineSessionsByFolder(
       {

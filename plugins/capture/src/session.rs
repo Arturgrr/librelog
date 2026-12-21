@@ -552,6 +552,9 @@ impl Session {
                 .max_duration_s
                 .map_or(MAX_RECORDING_S, |limit| limit.clamp(1, crate::MAX_LONG_RECORDING_S)),
             "labels": request.labels.recording_json(),
+            "scale": request.scale.filter(|scale| scale.is_finite()).map(|scale| scale.clamp(0.25, 1.0)),
+            "max_height": request.max_height,
+            "codec": request.codec.as_str(),
         })
         .to_string();
         let native = self.native.clone();

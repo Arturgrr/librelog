@@ -28,9 +28,11 @@ import { createNamedFolder } from "~/session/folder-catalog";
 import { resolvedFolderIcon } from "~/session/folder-icon";
 import { normalizeFolderPath } from "~/session/folders";
 import {
+  setSessionExtraFolder,
   useFolderIcons,
   useFolderPaths,
   useSession,
+  useSessionExtraFolders,
   useUpdateSession,
 } from "~/session/queries";
 import { foldersNavigationEvent } from "~/shared/folders-navigation";
@@ -56,6 +58,7 @@ export function FolderPicker({
     useSession(sessionId)?.folder_id ?? "",
   );
   const folderIcons = useFolderIcons();
+  const extraCount = useSessionExtraFolders(sessionId).length;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -92,6 +95,11 @@ export function FolderPicker({
               {currentPath}
             </span>
           ) : null}
+          {currentPath && extraCount > 0 ? (
+            <span className="shrink-0 text-[11px] text-neutral-500 @max-[480px]:sr-only">
+              +{extraCount}
+            </span>
+          ) : null}
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -125,6 +133,12 @@ export function FolderPickerContent({
   const folderPaths = useFolderPaths();
   const folderIcons = useFolderIcons();
   const updateSession = useUpdateSession(sessionId ?? "");
+  // Only a note's own picker files it in extra folders; pickers that choose
+  // a folder for something else just pick one.
+  const managesExtraFolders = Boolean(sessionId) && !onSelectFolder;
+  const extraFolders = useSessionExtraFolders(
+    managesExtraFolders ? (sessionId ?? "") : "",
+  );
   const openNew = useTabs((state) => state.openNew);
   const setSelectedPath = useFolderSelection((state) => state.setSelectedPath);
   const currentPath = normalizeFolderPath(selectedPath ?? folderId) ?? "";
@@ -223,7 +237,7 @@ export function FolderPickerContent({
                     onSelect={() =>
                       handleSelect(path === currentPath ? "" : path)
                     }
-                    className="cursor-pointer"
+                    className="group cursor-pointer"
                   >
                     <TemplateIconGlyph
                       icon={resolvedFolderIcon(path, folderIcons)}
@@ -232,6 +246,12 @@ export function FolderPickerContent({
                     <span className="min-w-0 flex-1 truncate">{path}</span>
                     {path === currentPath ? (
                       <Check className="size-4 shrink-0" />
+                    ) : managesExtraFolders && sessionId ? (
+                      <ExtraFolderToggle
+                        sessionId={sessionId}
+                        path={path}
+                        included={extraFolders.includes(path)}
+                      />
                     ) : null}
                   </CommandItem>
                 ))}
@@ -266,6 +286,47 @@ export function FolderPickerContent({
         <CaretRight className="h-3.5 w-3.5" />
       </button>
     </div>
+  );
+}
+
+/** Files the note in another folder too, without moving it there. */
+function ExtraFolderToggle({
+  sessionId,
+  path,
+  included,
+}: {
+  sessionId: string;
+  path: string;
+  included: boolean;
+}) {
+  const { t } = useLingui();
+  const label = included ? t`Remove from ${path}` : t`Also keep in ${path}`;
+  return (
+    <button
+      type="button"
+      aria-pressed={included}
+      aria-label={label}
+      title={label}
+      // The row itself moves the note; this button only adds or removes it.
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        void setSessionExtraFolder(sessionId, path, !included).catch(
+          (error: unknown) =>
+            console.error("[folder-picker] failed to update folders", error),
+        );
+      }}
+      className={cn([
+        "flex size-5 shrink-0 items-center justify-center rounded [&_svg]:size-3.5",
+        "hover:bg-hover",
+        included
+          ? "text-muted-foreground"
+          : "text-muted-foreground/0 group-hover:text-muted-foreground focus-visible:text-muted-foreground group-data-[selected=true]:text-muted-foreground",
+        focusRingClassName,
+      ])}
+    >
+      {included ? <Check /> : <Plus />}
+    </button>
   );
 }
 

@@ -34,6 +34,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::audio_peaks::<tauri::Wry>,
             commands::audio_export_single_track::<tauri::Wry>,
             commands::audio_trim::<tauri::Wry>,
+            commands::audio_export_clip::<tauri::Wry>,
             commands::audio_trim_pending::<tauri::Wry>,
             commands::audio_trim_keep::<tauri::Wry>,
             commands::audio_trim_undo::<tauri::Wry>,

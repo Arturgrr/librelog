@@ -273,6 +273,8 @@ function HeaderViewTranscriptActive({
   }, [sessionId, startListening]);
   const hideFillers = useConfigValue("transcript_hide_fillers");
   const setHideFillers = useSetSettingValue("transcript_hide_fillers");
+  const showConfidence = useConfigValue("transcript_show_confidence");
+  const setShowConfidence = useSetSettingValue("transcript_show_confidence");
   const contextMenu = useMemo<MenuItemDef[]>(() => {
     const items: MenuItemDef[] = [
       {
@@ -291,6 +293,14 @@ function HeaderViewTranscriptActive({
         ? t`Show hesitations (literal transcript)`
         : t`Hide hesitations like “um”`,
       action: () => setHideFillers(!hideFillers),
+    });
+
+    items.push({
+      id: `toggle-confidence-${sessionId}`,
+      text: showConfidence
+        ? t`Hide where the model was unsure`
+        : t`Show where the model was unsure`,
+      action: () => setShowConfidence(!showConfidence),
     });
 
     if (sessionMode === "inactive" || sessionMode === "running_batch") {
@@ -363,6 +373,8 @@ function HeaderViewTranscriptActive({
     sessionMode,
     sessionId,
     setHideFillers,
+    setShowConfidence,
+    showConfidence,
     t,
   ]);
   const showContextMenu = useNativeContextMenu(contextMenu);

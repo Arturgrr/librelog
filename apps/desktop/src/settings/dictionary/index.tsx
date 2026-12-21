@@ -6,6 +6,7 @@ import type { VocabularyEntry } from "@anlg/plugin-dictation";
 import {
   BookOpen,
   Check,
+  Microphone,
   MinusCircle,
   PencilSimple,
   Plus,
@@ -14,6 +15,7 @@ import {
 import { Button } from "@anlg/ui/components/ui/button";
 import { Input } from "@anlg/ui/components/ui/input";
 import { Switch } from "@anlg/ui/components/ui/switch";
+import { toast } from "@anlg/ui/components/ui/toast";
 import { cn } from "@anlg/utils";
 
 import {
@@ -40,6 +42,12 @@ import {
 } from "./strength";
 
 import { parseSuggestions, settleSuggestion } from "~/dictation/learning";
+import {
+  startTeaching,
+  stopTeaching,
+  taughtSpelling,
+  useTeachPronunciation,
+} from "~/dictation/teach";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
@@ -86,6 +94,7 @@ export function SettingsDictionary() {
       <SettingsPageTitle title={<Trans>Dictionary</Trans>} />
       <div className="flex flex-col gap-2">
         <DictionarySettings entries={entries} usage={usage} onSave={save} />
+        <TaughtPronunciation entries={entries} onSave={save} />
         <DictionaryModelNotice
           terms={active.map((entry) => entry.term)}
           replacements={replacements.map((replacement) => replacement.from)}
@@ -310,6 +319,7 @@ function DictionaryEntryRow({
   const { t } = useLingui();
   const { term } = entry;
   const spellings = entry.soundsLike ?? [];
+  const teaching = useTeachPronunciation((state) => state.teaching === term);
   const [draft, setDraft] = useState<{
     term: string;
     soundsLike: string;
@@ -401,6 +411,11 @@ function DictionaryEntryRow({
       <span className="text-muted-foreground min-w-0 flex-1 truncate text-sm">
         {spellings.join(", ")}
       </span>
+      {teaching && (
+        <span className="text-primary shrink-0 text-xs" role="status">
+          <Trans>Dictate the term now</Trans>
+        </span>
+      )}
       {uses !== undefined && (
         <span
           className="text-muted-foreground shrink-0 text-xs tabular-nums"
@@ -410,6 +425,23 @@ function DictionaryEntryRow({
         </span>
       )}
       <div className="flex items-center">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={cn([
+            "size-7 shrink-0 transition-opacity focus-visible:opacity-100",
+            teaching
+              ? "text-primary"
+              : "text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100",
+          ])}
+          onClick={() => (teaching ? stopTeaching() : startTeaching(term))}
+          aria-pressed={teaching}
+          aria-label={t`Teach pronunciation: ${term}`}
+          title={t`Dictate the term once, and what your speech model writes for it is kept as a misheard spelling`}
+        >
+          <Microphone className="size-4" />
+        </Button>
         <Button
           type="button"
           variant="ghost"
@@ -433,6 +465,57 @@ function DictionaryEntryRow({
       </div>
     </div>
   );
+}
+
+/**
+ * Keeps what the speech model wrote while you taught a term how you say it
+ * as one of the term's misheard spellings.
+ */
+function TaughtPronunciation({
+  entries,
+  onSave,
+}: {
+  entries: DictionaryItem[];
+  onSave: (entries: DictionaryItem[]) => void;
+}) {
+  const { t } = useLingui();
+  const heard = useTeachPronunciation((state) => state.heard);
+
+  useEffect(() => {
+    if (!heard) return;
+    useTeachPronunciation.setState({ heard: null });
+    const entry = entries.find((item) => item.term === heard.term);
+    if (!entry) return;
+    const spelling = taughtSpelling(heard.term, heard.text);
+    const spellings = entry.soundsLike ?? [];
+    if (!spelling) {
+      toast.info(t`Your speech model already writes ${heard.term} correctly`);
+      return;
+    }
+    if (
+      spellings.some(
+        (known) => known.toLocaleLowerCase() === spelling.toLocaleLowerCase(),
+      )
+    ) {
+      toast.info(
+        t`${spelling} is already a misheard spelling of ${heard.term}`,
+      );
+      return;
+    }
+    const soundsLike = cleanSoundsLike(entry.term, [...spellings, spelling]);
+    if (soundsLike.length === spellings.length) {
+      toast.error(t`${heard.term} can't hold another misheard spelling`);
+      return;
+    }
+    onSave(
+      entries.map((item) =>
+        item.term === entry.term ? { ...item, soundsLike } : item,
+      ),
+    );
+    toast.success(t`${spelling} will now be written as ${heard.term}`);
+  }, [heard, entries, onSave, t]);
+
+  return null;
 }
 
 export function ProblemMessage({ problem }: { problem: Problem | null }) {

@@ -9,6 +9,7 @@ use crate::{Error, Result};
 pub enum Written {
     Note(Box<MeetingListItem>),
     Folder(anlg_agent_access::CreatedFolder),
+    LiveNote(anlg_agent_access::LiveNote),
 }
 
 pub fn operation(command: &NoteCommand) -> &'static str {
@@ -18,6 +19,7 @@ pub fn operation(command: &NoteCommand) -> &'static str {
         NoteCommand::Rename { .. } => "notes.rename",
         NoteCommand::Move { .. } => "notes.move",
         NoteCommand::CreateFolder { .. } => "notes.create_folder",
+        NoteCommand::Live { .. } => "notes.live",
     }
 }
 
@@ -72,6 +74,13 @@ pub async fn write(db: &anlg_db_core::Db, command: NoteCommand) -> Result<Writte
         NoteCommand::CreateFolder { path } => {
             Written::Folder(anlg_agent_access::create_folder(pool, &path).await?)
         }
+        NoteCommand::Live { text, author } => Written::LiveNote(
+            anlg_agent_access::add_live_note(
+                pool,
+                anlg_agent_access::LiveNoteInput { text, author },
+            )
+            .await?,
+        ),
     })
 }
 
@@ -90,6 +99,7 @@ pub fn render(written: &Written) -> String {
         }
         Written::Folder(folder) if folder.created => format!("Created {}", folder.path),
         Written::Folder(folder) => format!("{} already exists", folder.path),
+        Written::LiveNote(note) => format!("{}\n  {}", note.markdown, note.meeting_id),
     }
 }
 
@@ -97,6 +107,7 @@ pub fn to_json(written: &Written) -> Result<serde_json::Value> {
     match written {
         Written::Note(note) => serde_json::to_value(note),
         Written::Folder(folder) => serde_json::to_value(folder),
+        Written::LiveNote(note) => serde_json::to_value(note),
     }
     .map_err(|error| Error::operation("serialize output", error.to_string()))
 }

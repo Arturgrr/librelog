@@ -1,0 +1,251 @@
+[
+  {
+    "key": "theme",
+    "type": "string",
+    "options": [
+      "system",
+      "light",
+      "dark"
+    ],
+    "synced": true,
+    "default": "system",
+    "description": "App color theme"
+  },
+  {
+    "key": "auto_summary",
+    "type": "boolean",
+    "default": true,
+    "description": "Summarize meetings when they end"
+  },
+  {
+    "key": "summary_use_main_language",
+    "type": "boolean",
+    "default": false,
+    "description": "Write summaries in the app's main language"
+  },
+  {
+    "key": "auto_stop_meetings",
+    "type": "boolean",
+    "default": true,
+    "description": "Stop recording when the call ends"
+  },
+  {
+    "key": "meeting_silence_stop_minutes",
+    "type": "number",
+    "min": 0,
+    "max": 240,
+    "integer": true,
+    "default": 0,
+    "description": "Stop a meeting after this many silent minutes (0 never)"
+  },
+  {
+    "key": "meeting_max_duration_hours",
+    "type": "number",
+    "min": 0,
+    "max": 24,
+    "integer": true,
+    "default": 0,
+    "description": "Stop a meeting after this many hours (0 never)"
+  },
+  {
+    "key": "transcript_hide_fillers",
+    "type": "boolean",
+    "default": true,
+    "description": "Hide filler words such as um in transcripts"
+  },
+  {
+    "key": "remember_speakers",
+    "type": "boolean",
+    "default": true,
+    "description": "Recognize known voices in new meetings"
+  },
+  {
+    "key": "show_floating_bar",
+    "type": "boolean",
+    "default": false,
+    "description": "Show the floating bar while recording"
+  },
+  {
+    "key": "floating_bar_opacity",
+    "type": "number",
+    "min": 0.2,
+    "max": 1,
+    "default": 0.78,
+    "description": "Floating bar opacity (0.2-1)"
+  },
+  {
+    "key": "show_tray_icon",
+    "type": "boolean",
+    "default": true,
+    "description": "Show the tray or menu bar icon"
+  },
+  {
+    "key": "start_in_tray",
+    "type": "boolean",
+    "default": false,
+    "description": "Start without opening the window"
+  },
+  {
+    "key": "sidebar_show_tags",
+    "type": "boolean",
+    "synced": true,
+    "default": false,
+    "description": "Show tags in the sidebar"
+  },
+  {
+    "key": "notification_detect",
+    "type": "boolean",
+    "default": true,
+    "description": "Notify when a meeting is detected"
+  },
+  {
+    "key": "notification_summary_complete",
+    "type": "boolean",
+    "default": true,
+    "description": "Notify when a summary is ready"
+  },
+  {
+    "key": "notification_completion_sound",
+    "type": "boolean",
+    "default": true,
+    "description": "Play a sound when a summary is ready"
+  },
+  {
+    "key": "respect_dnd",
+    "type": "boolean",
+    "default": false,
+    "description": "Stay quiet while Do Not Disturb is on"
+  },
+  {
+    "key": "dictation_enabled",
+    "type": "boolean",
+    "default": false,
+    "description": "Dictation shortcut is on"
+  },
+  {
+    "key": "dictation_sounds",
+    "type": "boolean",
+    "default": true,
+    "description": "Play sounds when dictation starts and stops"
+  },
+  {
+    "key": "dictation_sound_volume",
+    "type": "number",
+    "min": 0,
+    "max": 100,
+    "integer": true,
+    "default": 100,
+    "description": "Dictation sound volume (0-100)"
+  },
+  {
+    "key": "dictation_live_preview",
+    "type": "boolean",
+    "default": false,
+    "description": "Show the words while dictating"
+  },
+  {
+    "key": "dictation_hands_free",
+    "type": "boolean",
+    "default": true,
+    "description": "Double press the shortcut to dictate hands-free"
+  },
+  {
+    "key": "dictation_hud_position",
+    "type": "string",
+    "options": [
+      "top",
+      "bottom",
+      "hidden",
+      "notch"
+    ],
+    "default": "top",
+    "description": "Where the dictation indicator shows (notch: macOS only)"
+  },
+  {
+    "key": "dictation_hud_follow_pointer",
+    "type": "boolean",
+    "default": false,
+    "description": "Show the dictation indicator on the screen with the pointer"
+  },
+  {
+    "key": "dictation_style",
+    "type": "string",
+    "options": [
+      "literal",
+      "polished",
+      "casual",
+      "notes"
+    ],
+    "default": "literal",
+    "description": "How dictated text is written"
+  },
+  {
+    "key": "dictation_cleanup",
+    "type": "boolean",
+    "default": false,
+    "description": "Clean up dictation with AI"
+  },
+  {
+    "key": "dictation_remove_fillers",
+    "type": "boolean",
+    "default": false,
+    "description": "Remove filler words from dictation"
+  },
+  {
+    "key": "dictation_spoken_formatting",
+    "type": "boolean",
+    "default": false,
+    "description": "Spoken commands such as new line format dictation"
+  },
+  {
+    "key": "dictation_spoken_symbols",
+    "type": "boolean",
+    "default": false,
+    "description": "Spoken symbol names type the symbol"
+  },
+  {
+    "key": "dictation_spoken_emoji",
+    "type": "boolean",
+    "default": false,
+    "description": "Spoken emoji names type the emoji"
+  },
+  {
+    "key": "dictation_spoken_acronyms",
+    "type": "boolean",
+    "default": false,
+    "description": "Letters spoken one by one become an acronym"
+  },
+  {
+    "key": "dictation_paragraphs",
+    "type": "boolean",
+    "default": false,
+    "description": "Split long dictations into paragraphs"
+  },
+  {
+    "key": "dictation_paste_last_enabled",
+    "type": "boolean",
+    "default": true,
+    "description": "Shortcut that pastes the last dictation is on"
+  },
+  {
+    "key": "dictation_keep_on_clipboard",
+    "type": "boolean",
+    "default": false,
+    "description": "Keep dictated text on the clipboard"
+  },
+  {
+    "key": "dictation_return_to_app",
+    "type": "boolean",
+    "default": true,
+    "description": "Type into the app that was active when dictation started"
+  },
+  {
+    "key": "dictation_silence_stop_seconds",
+    "type": "number",
+    "min": 0,
+    "max": 60,
+    "integer": true,
+    "default": 0,
+    "description": "Stop hands-free dictation after this many silent seconds (0 never)"
+  }
+]

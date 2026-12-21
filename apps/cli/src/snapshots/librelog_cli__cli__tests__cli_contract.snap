@@ -600,6 +600,27 @@ expression: canonicalize_json(contract)
           "synopsis": "librelog meetings live [--minutes] [-f] [--interval] [-h]"
         },
         {
+          "about": "Watch the meeting being recorded in the terminal, and type lines to add timestamped notes",
+          "name": "librelog meetings dashboard",
+          "options": [
+            {
+              "default": "2",
+              "flags": "--interval",
+              "help": "Seconds between redraws (1-60)",
+              "is_flag": false,
+              "required": false,
+              "value_name": "INTERVAL"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog meetings dashboard [--interval] [-h]"
+        },
+        {
           "about": "Export a meeting to Markdown or JSON, or its transcript as SRT or WebVTT subtitles",
           "arguments": [
             {
@@ -799,6 +820,32 @@ expression: canonicalize_json(contract)
             }
           ],
           "synopsis": "librelog notes create-folder [-h] <path>"
+        },
+        {
+          "about": "Add a line, stamped with the time into the recording, to the note of the meeting being recorded",
+          "arguments": [
+            {
+              "name": "TEXT",
+              "required": true
+            }
+          ],
+          "name": "librelog notes live",
+          "options": [
+            {
+              "flags": "--author",
+              "help": "Who writes it, such as the agent's name",
+              "is_flag": false,
+              "required": false,
+              "value_name": "AUTHOR"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog notes live [--author] [-h] <text>"
         }
       ],
       "synopsis": "librelog notes [-h] <command>"
@@ -1368,6 +1415,208 @@ expression: canonicalize_json(contract)
         }
       ],
       "synopsis": "librelog vocabulary [-h] <command>"
+    },
+    {
+      "about": "Read screen annotations, zoom into their key frames and pack one into a single file",
+      "name": "librelog annotations",
+      "options": [
+        {
+          "flags": "-h, --help",
+          "help": "Print help",
+          "is_flag": false,
+          "required": false
+        }
+      ],
+      "subcommands": [
+        {
+          "about": "List annotations, newest first",
+          "name": "librelog annotations list",
+          "options": [
+            {
+              "default": "20",
+              "flags": "--limit",
+              "help": "Maximum results (1-100)",
+              "is_flag": false,
+              "required": false,
+              "value_name": "LIMIT"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog annotations list [--limit] [-h]"
+        },
+        {
+          "about": "Show an annotation's summary, transcript and file paths, the newest without an id",
+          "arguments": [
+            {
+              "name": "ID",
+              "required": false
+            }
+          ],
+          "name": "librelog annotations get",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog annotations get [-h] [id]"
+        },
+        {
+          "about": "Save one key frame as a PNG, or only a region of it to look closer",
+          "arguments": [
+            {
+              "help": "Key frame number, as drawn on it (1 is the first)",
+              "name": "FRAME",
+              "required": true
+            },
+            {
+              "help": "Annotation id from `annotations list`",
+              "name": "ID",
+              "required": true
+            }
+          ],
+          "name": "librelog annotations frame",
+          "options": [
+            {
+              "flags": "--region",
+              "help": "Fractions of the frame from its top-left, such as 0.5,0,0.5,0.5 for the top-right quarter",
+              "is_flag": false,
+              "required": false,
+              "value_name": "X,Y,W,H"
+            },
+            {
+              "flags": "-o, --out",
+              "is_flag": false,
+              "required": true,
+              "value_name": "FILE"
+            },
+            {
+              "flags": "--force",
+              "help": "Replace an existing output file",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog annotations frame [--region] <-o> [--force] [-h] <frame> <id>"
+        },
+        {
+          "about": "Pack an annotation's folder into one zip file",
+          "arguments": [
+            {
+              "help": "Annotation id from `annotations list`",
+              "name": "ID",
+              "required": true
+            }
+          ],
+          "name": "librelog annotations bundle",
+          "options": [
+            {
+              "flags": "-o, --out",
+              "is_flag": false,
+              "required": true,
+              "value_name": "FILE"
+            },
+            {
+              "flags": "--force",
+              "help": "Replace an existing output file",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog annotations bundle <-o> [--force] [-h] <id>"
+        }
+      ],
+      "synopsis": "librelog annotations [-h] <command>"
+    },
+    {
+      "about": "Read and change the app settings agents may change",
+      "name": "librelog settings",
+      "options": [
+        {
+          "flags": "-h, --help",
+          "help": "Print help",
+          "is_flag": false,
+          "required": false
+        }
+      ],
+      "subcommands": [
+        {
+          "about": "List the settings this command can change, with their values and allowed values",
+          "name": "librelog settings list",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog settings list [-h]"
+        },
+        {
+          "about": "Show one setting's value",
+          "arguments": [
+            {
+              "name": "KEY",
+              "required": true
+            }
+          ],
+          "name": "librelog settings get",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog settings get [-h] <key>"
+        },
+        {
+          "about": "Change a setting; the running app applies it at once when its local API is on",
+          "arguments": [
+            {
+              "name": "KEY",
+              "required": true
+            },
+            {
+              "help": "true or false, a number, or one of the setting's choices",
+              "name": "VALUE",
+              "required": true
+            }
+          ],
+          "name": "librelog settings set",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog settings set [-h] <key> <value>"
+        }
+      ],
+      "synopsis": "librelog settings [-h] <command>"
     },
     {
       "about": "Transcribe an audio file on this computer, through the app when it runs",

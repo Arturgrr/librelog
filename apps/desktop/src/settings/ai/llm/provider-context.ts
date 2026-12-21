@@ -37,6 +37,8 @@ export const LLM_PROVIDER_CONTEXT: Partial<
   moonshot: msg`Paste a Moonshot **API key**. The default endpoint is the international service and can be changed under Advanced.`,
   zai: msg`Uses Z.AI's **OpenAI-compatible GLM API**. The default endpoint is the international service and can be changed under Advanced.`,
   alibaba_cloud: msg`Uses Alibaba Cloud Model Studio's **OpenAI-compatible API**. The default endpoint is the Singapore region; change the Base URL under Advanced when your API key belongs to another region.`,
+  scaleway: msg`Uses Scaleway Generative APIs with your own API secret key. Chat and summary requests, including notes, transcripts and participants, go to \`api.scaleway.ai\`. A project-scoped endpoint (\`https://api.scaleway.ai/<project-id>/v1\`) also works under Advanced.`,
+  tinfoil: msg`Uses Tinfoil's **OpenAI-compatible API**, which runs open models inside secure enclaves. Librelog does not verify the enclave attestation the way Tinfoil's own SDKs do.`,
   siliconflow: msg`Uses SiliconFlow's **OpenAI-compatible API**. The default endpoint is the international service; use \`https://api.siliconflow.cn/v1\` under Advanced for a China-region API key.`,
   azure_openai: msg`Enter your **Azure OpenAI endpoint** (e.g. \`https://your-resource.openai.azure.com\`) as the Base URL and your **API key**. [Report issues](${ISSUES_URL})`,
   azure_ai: msg`Enter your **Azure AI Foundry endpoint** as the Base URL and your **API key**. Supports Claude and other models deployed via Azure AI Foundry. [Report issues](${ISSUES_URL})`,

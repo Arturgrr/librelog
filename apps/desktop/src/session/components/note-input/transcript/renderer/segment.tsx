@@ -82,6 +82,7 @@ export const SegmentRenderer = memo(
     editMode?: boolean;
   }) => {
     const hideFillers = useConfigValue("transcript_hide_fillers");
+    const showConfidence = useConfigValue("transcript_show_confidence");
     const lines = useMemo(
       () =>
         groupWordsIntoLines(
@@ -188,6 +189,7 @@ export const SegmentRenderer = memo(
                           Boolean(word.id) && word.id === search.activeMatchId
                         }
                         marked={isMarked(offsetMs + word.start_ms)}
+                        showConfidence={showConfidence}
                       />
                     </Fragment>
                   ))}

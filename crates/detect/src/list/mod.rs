@@ -1,3 +1,6 @@
+mod camera;
+pub use camera::list_camera_using_apps;
+
 #[cfg(target_os = "macos")]
 mod macos;
 

@@ -11,6 +11,9 @@ import {
   CircleNotch,
   Copy,
   DownloadSimple,
+  GitBranch,
+  SpeakerHigh,
+  SpeakerX,
 } from "@anlg/ui/components/icons";
 import { streamdownIcons } from "@anlg/ui/components/streamdown-icons";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
@@ -71,6 +74,40 @@ export function answerFileName(text: string): string {
   return `${slug || "answer"}.md`;
 }
 
+/**
+ * Reads an answer aloud with the system's own voices (the Web Speech API),
+ * so nothing leaves the computer. Where the WebView has no voices (Linux's
+ * WebKitGTK) the button is not shown.
+ */
+function useReadAloud(text: () => string) {
+  const [speaking, setSpeakingState] = useState(false);
+  // The unmount cleanup reads the latest state, not the first render's.
+  const speakingRef = useRef(false);
+  const setSpeaking = (value: boolean) => {
+    speakingRef.current = value;
+    setSpeakingState(value);
+  };
+  const available =
+    typeof window !== "undefined" && "speechSynthesis" in window;
+  useMountEffect(() => () => {
+    if (speakingRef.current) window.speechSynthesis.cancel();
+  });
+  const toggle = () => {
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    if (speaking) {
+      setSpeaking(false);
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(text());
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => setSpeaking(false);
+    synth.speak(utterance);
+    setSpeaking(true);
+  };
+  return { available, speaking, toggle };
+}
+
 async function exportAnswer(text: string) {
   const path = await save({
     defaultPath: answerFileName(text),
@@ -84,9 +121,11 @@ async function exportAnswer(text: string) {
 export function NormalMessage({
   message,
   handleReload,
+  onBranch,
 }: {
   message: AnlgUIMessage;
   handleReload?: () => void;
+  onBranch?: () => void;
 }) {
   const { t } = useLingui();
   const isUser = message.role === "user";
@@ -101,6 +140,9 @@ export function NormalMessage({
     ? message.parts
     : message.parts.filter((part) => !isActivityPart(part));
   const [copied, setCopied] = useState(false);
+  const readAloud = useReadAloud(() =>
+    getMessageText(message).replace(/[#*_`>|]/g, ""),
+  );
   const copiedResetTimeoutRef = useRef<number | null>(null);
 
   useMountEffect(() => {
@@ -185,6 +227,32 @@ export function NormalMessage({
               >
                 <DownloadSimple size={14} />
               </button>
+              {readAloud.available && (
+                <button
+                  onClick={readAloud.toggle}
+                  className="text-muted-foreground hover:text-foreground p-1 transition-colors"
+                  aria-label={
+                    readAloud.speaking ? t`Stop reading` : t`Read aloud`
+                  }
+                  title={readAloud.speaking ? t`Stop reading` : t`Read aloud`}
+                >
+                  {readAloud.speaking ? (
+                    <SpeakerX size={14} />
+                  ) : (
+                    <SpeakerHigh size={14} />
+                  )}
+                </button>
+              )}
+              {onBranch && (
+                <button
+                  onClick={onBranch}
+                  className="text-muted-foreground hover:text-foreground p-1 transition-colors"
+                  aria-label={t`Branch from here`}
+                  title={t`Continue in a new chat from this answer`}
+                >
+                  <GitBranch size={14} />
+                </button>
+              )}
               {handleReload && (
                 <button
                   onClick={handleReload}

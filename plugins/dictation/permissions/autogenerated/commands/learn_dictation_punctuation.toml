@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-learn-dictation-punctuation"
+description = "Enables the learn_dictation_punctuation command without any pre-configured scope."
+commands.allow = ["learn_dictation_punctuation"]
+
+[[permission]]
+identifier = "deny-learn-dictation-punctuation"
+description = "Denies the learn_dictation_punctuation command without any pre-configured scope."
+commands.deny = ["learn_dictation_punctuation"]

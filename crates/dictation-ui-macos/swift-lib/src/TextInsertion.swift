@@ -648,6 +648,32 @@ public func pressDictationReturn() -> SRString {
   return SRString(onMain { DictationTarget.shared.pressReturn() })
 }
 
+@_cdecl("_press_dictation_key")
+public func pressDictationKey(code: Int, command: Bool, count: Int) -> SRString {
+  guard KeyboardInput.waitForModifierRelease() else { return SRString(Message.shortcutHeld) }
+  return SRString(
+    onMain { () -> String in
+      guard AXIsProcessTrusted(), let focus = Focus.current(), !focus.isSecure else {
+        return Message.focusChanged
+      }
+      guard let source = CGEventSource(stateID: .combinedSessionState) else {
+        return Message.failed
+      }
+      let flags: CGEventFlags = command ? .maskCommand : []
+      for _ in 0..<max(count, 0) {
+        guard
+          let down = CGEvent(
+            keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: true),
+          let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: false)
+        else { return Message.failed }
+        down.flags = flags
+        up.flags = flags
+        KeyboardInput.post([down, up])
+      }
+      return ""
+    })
+}
+
 @_cdecl("_press_dictation_command_return")
 public func pressDictationCommandReturn() -> SRString {
   guard KeyboardInput.waitForModifierRelease() else { return SRString(Message.shortcutHeld) }

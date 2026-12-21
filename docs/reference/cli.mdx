@@ -21,7 +21,7 @@ The installed command is `librelog`.
 
 ## Meeting data
 
-Every command reads and writes Librelog's database on this computer. There is no hosted service or account. The CLI's network requests are the `dictation`, `transcribe`, `process`, vocabulary and note commands' requests to the running desktop app on `127.0.0.1`, and `summarize`'s request to the AI provider it uses.
+Every command reads and writes Librelog's database on this computer. There is no hosted service or account. The CLI's network requests are the `dictation`, `transcribe`, `process`, vocabulary, settings and note commands' requests to the running desktop app on `127.0.0.1`, and `summarize`'s request to the AI provider it uses.
 
 A meeting [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) in the desktop app is never listed, and reading, exporting or deleting it by ID reports that it wasn't found. Proposals on it are hidden too.
 
@@ -37,6 +37,7 @@ A meeting [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) 
 | `meetings note ID` | `--kind note\|summary\|all` | The selected note documents. Defaults to `note`. |
 | `meetings transcript ID` | `--limit 1..500`, `--offset NUMBER` | A bounded transcript word page. Defaults to 200 words from offset 0. |
 | `meetings live` | `--minutes 1..240`, `-f, --follow`, `--interval 1..60` | The last minutes of the meeting Librelog is recording now, as `Speaker: text` paragraphs, read from what the app has saved so far, with no need for the app's local API. Defaults to the last 5 minutes, counted back from the last word heard. `--follow` prints those minutes and then each new turn every `--interval` seconds (default 2) until the recording stops, and waits for a recording to start when none is under way; with `--json` it prints one turn per line (`meeting_id`, `speaker`, `text`, `start_ms`, `end_ms`). Without `--follow`, no meeting being recorded exits with `not_found` (status 2). A sensitive meeting is never shown. |
+| `meetings dashboard` | `--interval 1..60` | A live view of the meeting being recorded, redrawn every `--interval` seconds (default 2) in the terminal: how long it has been recording, the last turns heard and the end of its note. Type a line and press Enter to add it to the note, stamped with the time into the recording, as `notes live` does. Waits when nothing is recording; needs a terminal and has no `--json` output. Ctrl+C quits. |
 | `meetings status` | `-f, --follow` | What the running app's meeting recorder is doing, through its [local transcription API](/reference/transcription-api): `phase` (`inactive`, `starting`, `recording` or `finalizing`), `sessionId`, `startedAt`, `seconds`, `paused`, `muted`, the microphone and computer audio `levels` (0 to 1) and `finalTranscription` (`sessionId`, `state` `pending`, `running`, `done` or `failed`, `progress` 0 to 1, `step`, `error`) for the last meeting recorded. `--follow` prints each change until interrupted; with `--json`, one `{"meeting": ...}` object per line, levels included. Fails with `local_api_unavailable` (status 5) when the API is off. |
 | `meetings history ID` | `--limit 1..200`, `--offset NUMBER` | A page of meetings from the same recurring series. Defaults to 20 from offset 0. |
 | `meetings export ID` | `--format markdown\|json\|srt\|vtt`, `-o, --output FILE`, `--force`, `--no-frontmatter` | A complete meeting export, including transcripts, or the transcript alone as SRT or WebVTT subtitles. Defaults to Markdown on stdout. Existing files require `--force`. |
@@ -56,6 +57,7 @@ These commands write notes and folders to the database directly, so they also wo
 | `notes rename ID TITLE` | — | Changes the note's title. |
 | `notes move ID [PATH]` | — | Moves the note into an existing folder, or out of every folder when `PATH` is left out. |
 | `notes create-folder PATH` | — | Creates the folder, such as `Projects/Launch`, with any parent folders it needs. |
+| `notes live TEXT` | `--author NAME` | Adds a line such as `**[12:34]** TEXT _(NAME)_` to the end of the note of the meeting being recorded now, stamped with the time into the recording. Fails with `not_found` when nothing is recording; a sensitive meeting never counts. |
 
 `--body-file -` reads the Markdown from standard input. Markdown headings, lists, task lists, links, code and emphasis become the editor's formatting. With `--json`, `data` holds the note (as in `meetings list`) or the folder (`path`, and `created: false` when it already existed), and `applied_in_running_app`.
 
@@ -63,6 +65,8 @@ These commands write notes and folders to the database directly, so they also wo
 librelog notes create-folder "Clients/ACME"
 librelog notes create --title "Call prep" --body "- Pricing\n- Timeline" --folder "Clients/ACME"
 pbpaste | librelog notes append 3f2a... --body-file -
+librelog meetings live --follow   # in one terminal, while an agent notes what it hears:
+librelog notes live "Decision: ship on Friday" --author Claude
 ```
 
 ## Proposal commands
@@ -141,6 +145,27 @@ The Dictionary terms, their misheard spellings and the replacements dictation us
 | `vocabulary replacements remove FROM` | — | Removes a replacement. |
 
 Terms match without regard to case or repeated spaces. An edit that would pass a limit changes nothing. With `--json`, an edit's `data` holds the whole vocabulary and `applied_in_running_app`.
+
+### Annotations
+
+| Command | Options | Result |
+| --- | --- | --- |
+| `annotations list` | `--limit` | The [annotations](/annotate) on this computer, newest first. |
+| `annotations get [ID]` | — | One annotation's summary, transcript and file paths, the newest without `ID`. |
+| `annotations frame ID FRAME` | `--region X,Y,W,H`, `--out FILE`, `--force` | Saves key frame `FRAME` (the number drawn on it) as a PNG, or only the region given as fractions of the frame from its top-left, such as `0.5,0,0.5,0.5` for the top-right quarter. |
+| `annotations bundle ID` | `--out FILE`, `--force` | Packs the annotation's folder (manifest, summary, key frames, contact sheet, and the video and audio while retention keeps them) into one zip file. |
+
+These commands read the `annotations` folder beside the database and never change it. `--out` refuses an existing file unless `--force` is given.
+
+### Settings
+
+| Command | Options | Result |
+| --- | --- | --- |
+| `settings list` | — | The settings the CLI can change, each with its value, type, allowed values and default. |
+| `settings get KEY` | — | One setting's value. |
+| `settings set KEY VALUE` | — | Changes the setting. `VALUE` is `true` or `false`, a number within the setting's range, or one of its choices. |
+
+Only the settings `settings list` shows can be changed, the same ones the in-app chat can change after you confirm: appearance, notifications, meeting and dictation behavior. Settings that delete data (retention), run commands (hooks), open the network (the local API, proxy) or hold your own text are left out. With `--json`, `settings set` adds `applied_in_running_app`.
 
 ## JSON response contract
 

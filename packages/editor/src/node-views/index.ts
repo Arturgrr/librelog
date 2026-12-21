@@ -22,6 +22,7 @@ export {
   parseImageMetadata,
   ResizableImageView,
 } from "./image-view";
+export { CalloutView, TableOfContentsView, ToggleView } from "./block-views";
 export { mentionNodeSpec, MentionNodeView } from "./mention-view";
 export { sessionNodeSpec } from "./session-spec";
 export { sourceRefNodeSpec } from "./source-ref-spec";

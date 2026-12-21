@@ -19,6 +19,7 @@ import {
   getAdditionalSpokenLanguages,
 } from "./language";
 import { MainLanguageView } from "./main-language";
+import { MeetingAppLogSetting } from "./meeting-app-log";
 import { MeetingAudioSettings } from "./meeting-audio";
 import { MeetingAutoStopSettings } from "./meeting-auto-stop";
 import { MeetingSettingsView } from "./meeting-settings";
@@ -416,6 +417,7 @@ function SettingsSectionContent({
             <MeetingAutoStopSettings />
             <MeetingAudioSettings />
             <MeetingWordRadarSetting />
+            <MeetingAppLogSetting />
             <ContactSuggestionsSetting />
           </div>
 

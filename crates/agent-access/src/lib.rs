@@ -16,8 +16,9 @@ pub use semantic::{
 };
 mod live;
 pub use live::{
-    DEFAULT_LIVE_MINUTES, LiveTranscript, LiveTranscriptInput, LiveTurn, MAX_LIVE_MINUTES,
-    live_transcript, live_transcript_since, render_turns,
+    DEFAULT_LIVE_MINUTES, LiveNote, LiveNoteInput, LiveTranscript, LiveTranscriptInput, LiveTurn,
+    MAX_LIVE_MINUTES, MAX_LIVE_NOTE_CHARS, add_live_note, live_transcript, live_transcript_since,
+    render_turns,
 };
 mod watched_folder;
 pub use search::{MeetingSearchPage, MeetingSearchResult, SearchMeetingsInput, search_meetings};

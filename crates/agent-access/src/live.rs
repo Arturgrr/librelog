@@ -217,6 +217,101 @@ pub fn render_turns(turns: &[LiveTurn]) -> String {
         .join("\n\n")
 }
 
+/// The most characters one live note holds.
+pub const MAX_LIVE_NOTE_CHARS: usize = 2_000;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct LiveNoteInput {
+    #[schemars(description = "What to note, as Markdown on one line; at most 2000 characters")]
+    pub text: String,
+    #[schemars(
+        description = "Who writes the note, such as the agent's name; shown after it. Optional"
+    )]
+    pub author: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct LiveNote {
+    pub meeting_id: String,
+    pub title: String,
+    /// How far into the recording the note was written.
+    pub elapsed_ms: i64,
+    /// The line added to the end of the meeting's note.
+    pub markdown: String,
+}
+
+/// Adds a timestamped line to the note of the meeting being recorded, so an
+/// agent following it (`live_transcript_since`) can write down what it
+/// noticed as the meeting goes; `NotFound` when nothing is recording.
+pub async fn add_live_note(pool: &SqlitePool, input: LiveNoteInput) -> Result<LiveNote> {
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_millis() as i64);
+    add_live_note_at(pool, input, now_ms).await
+}
+
+async fn add_live_note_at(
+    pool: &SqlitePool,
+    input: LiveNoteInput,
+    now_ms: i64,
+) -> Result<LiveNote> {
+    let text = one_line(&input.text);
+    if text.is_empty() {
+        return Err(Error::Invalid("there is no text to note".into()));
+    }
+    if text.chars().count() > MAX_LIVE_NOTE_CHARS {
+        return Err(Error::Invalid(format!(
+            "a live note holds at most {MAX_LIVE_NOTE_CHARS} characters"
+        )));
+    }
+    let meeting_id = recording_meeting(pool)
+        .await?
+        .ok_or_else(|| Error::NotFound("meeting being recorded".to_string()))?;
+    let export = crate::get_meeting_export(pool, meeting_id.clone()).await?;
+    let started_at_ms = export
+        .transcripts
+        .iter()
+        .map(|transcript| transcript.started_at_ms)
+        .max()
+        .unwrap_or(now_ms);
+    let elapsed_ms = (now_ms - started_at_ms).max(0);
+    let seconds = elapsed_ms / 1_000;
+    let stamp = if seconds >= 3_600 {
+        format!(
+            "{}:{:02}:{:02}",
+            seconds / 3_600,
+            seconds / 60 % 60,
+            seconds % 60
+        )
+    } else {
+        format!("{:02}:{:02}", seconds / 60, seconds % 60)
+    };
+    let author = input
+        .author
+        .as_deref()
+        .map(one_line)
+        .map(|author| author.chars().take(40).collect::<String>())
+        .filter(|author| !author.is_empty());
+    let markdown = match author {
+        Some(author) => format!("**[{stamp}]** {text} _({author})_"),
+        None => format!("**[{stamp}]** {text}"),
+    };
+    crate::notes::append_to_note(pool, &meeting_id, &markdown).await?;
+    Ok(LiveNote {
+        meeting_id,
+        title: export.meeting.title,
+        elapsed_ms,
+        markdown,
+    })
+}
+
+/// Joins lines so a note can't add headings or blocks of its own.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -313,6 +408,39 @@ mod tests {
         assert!(matches!(
             live_transcript(db.pool(), LiveTranscriptInput::default()).await,
             Err(Error::NotFound(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn notes_the_meeting_being_recorded_with_its_time() {
+        let db = test_db().await;
+        let input = LiveNoteInput {
+            text: "Decision:\n ship on Friday".into(),
+            author: Some("Claude".into()),
+        };
+        assert!(matches!(
+            add_live_note_at(db.pool(), input.clone(), 1_000_000).await,
+            Err(Error::NotFound(_))
+        ));
+        record(&db, "open", false).await;
+        let note = add_live_note_at(db.pool(), input, 1_000_000 + 754_000)
+            .await
+            .unwrap();
+        assert_eq!(note.meeting_id, "open");
+        assert_eq!(
+            note.markdown,
+            "**[12:34]** Decision: ship on Friday _(Claude)_"
+        );
+        let body: String = sqlx::query_scalar(
+            "SELECT body FROM session_documents WHERE session_id = 'open' AND kind = 'note'",
+        )
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
+        assert!(body.contains("ship on Friday"), "{body}");
+        assert!(matches!(
+            add_live_note_at(db.pool(), LiveNoteInput::default(), 0).await,
+            Err(Error::Invalid(_))
         ));
     }
 }

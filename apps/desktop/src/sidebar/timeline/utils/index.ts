@@ -26,6 +26,8 @@ export type TimelineSessionRow = {
   title?: string | null;
   created_at?: string | null;
   folder_id?: string | null;
+  /** Folders the note is also filed in, besides its main `folder_id`. */
+  extra_folder_ids?: string[];
   locked?: boolean | number | null;
   tags?: string[];
 };
@@ -207,8 +209,14 @@ export function filterTimelineSessionsByFolder(
   }
 
   return Object.fromEntries(
-    Object.entries(timelineSessionsTable).filter(([, row]) =>
-      folderPathMatchesFilter(row.folder_id, folderFilter),
+    Object.entries(timelineSessionsTable).filter(
+      ([, row]) =>
+        folderPathMatchesFilter(row.folder_id, folderFilter) ||
+        // A note with extra folders but no main one still counts as unfiled.
+        (folderFilter !== "" &&
+          (row.extra_folder_ids ?? []).some((path) =>
+            folderPathMatchesFilter(path, folderFilter),
+          )),
     ),
   );
 }

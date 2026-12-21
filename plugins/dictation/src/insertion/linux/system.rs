@@ -243,6 +243,10 @@ fn wtype(chord: Chord) -> Result<(), String> {
             "-M", "ctrl", "-M", "shift", "-k", "v", "-m", "shift", "-m", "ctrl",
         ],
         Chord::ShiftInsert => vec!["-M", "shift", "-k", "Insert", "-m", "shift"],
+        Chord::Backspace => vec!["-k", "BackSpace"],
+        Chord::PageDown => vec!["-k", "Page_Down"],
+        Chord::PageUp => vec!["-k", "Page_Up"],
+        Chord::AltLeft => vec!["-M", "alt", "-k", "Left", "-m", "alt"],
     };
     run_wtype(&args)
 }
@@ -298,6 +302,11 @@ const XK_SHIFT_L: u32 = 0xffe1;
 const XK_V: u32 = 0x76;
 const XK_RETURN: u32 = 0xff0d;
 const XK_INSERT: u32 = 0xff63;
+const XK_BACKSPACE: u32 = 0xff08;
+const XK_PAGE_DOWN: u32 = 0xff56;
+const XK_PAGE_UP: u32 = 0xff55;
+const XK_ALT_L: u32 = 0xffe9;
+const XK_LEFT: u32 = 0xff51;
 const KEY_PRESS: u8 = 2;
 const KEY_RELEASE: u8 = 3;
 /// How long a paste waits for the shortcut's modifiers to come up.
@@ -318,6 +327,10 @@ fn xtest(chord: Chord) -> Result<(), String> {
         Chord::Paste => vec![control, v],
         Chord::TerminalPaste => vec![control, shift, v],
         Chord::ShiftInsert => vec![shift, keycode(XK_INSERT)?],
+        Chord::Backspace => vec![keycode(XK_BACKSPACE)?],
+        Chord::PageDown => vec![keycode(XK_PAGE_DOWN)?],
+        Chord::PageUp => vec![keycode(XK_PAGE_UP)?],
+        Chord::AltLeft => vec![keycode(XK_ALT_L)?, keycode(XK_LEFT)?],
     };
     let result = xtest_press(&connection, root, &keys);
     connection.sync().map_err(|e| e.to_string())?;

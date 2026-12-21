@@ -36,6 +36,8 @@ vi.mock("~/session/queries", () => ({
   useSession: () => ({ folder_id: "" }),
   useFolderIcons: () => ({}),
   useFolderPaths: () => [],
+  useSessionExtraFolders: () => [],
+  setSessionExtraFolder: vi.fn(),
   useUpdateSession: () => vi.fn(),
 }));
 

@@ -32,6 +32,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-std", "macros", "rt-multi-thread"] }
 url = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 # On-device transcription where the app offers it. Decoding only: no audio
 # devices, so the CLI needs no ALSA on Linux.

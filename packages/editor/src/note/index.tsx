@@ -38,11 +38,14 @@ import {
   type AttachmentResolver,
   AttachmentEditingContext,
   AttachmentResolverContext,
+  CalloutView,
   FileAttachmentView,
   getNodeViewFallbackTag,
   MentionNodeView,
   ResizableImageView,
+  TableOfContentsView,
   TaskItemView,
+  ToggleView,
   withNodeViewErrorBoundary,
 } from "../node-views";
 import {
@@ -232,6 +235,15 @@ const baseNodeViews = {
   }),
   taskItem: withNodeViewErrorBoundary<HTMLLIElement>(TaskItemView, {
     name: "taskItem",
+  }),
+  callout: withNodeViewErrorBoundary<HTMLDivElement>(CalloutView, {
+    name: "callout",
+  }),
+  toggle: withNodeViewErrorBoundary<HTMLDivElement>(ToggleView, {
+    name: "toggle",
+  }),
+  tableOfContents: withNodeViewErrorBoundary<HTMLElement>(TableOfContentsView, {
+    name: "tableOfContents",
   }),
 };
 

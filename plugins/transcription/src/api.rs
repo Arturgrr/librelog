@@ -123,6 +123,10 @@ pub struct CaptureParams {
     /// Labels the call's voices live when the engine does not. Experimental.
     #[serde(default)]
     pub live_diarization: bool,
+    /// What each side of the call speaks when they differ; `languages`
+    /// covers both.
+    #[serde(default)]
+    pub channel_languages: Option<owhisper_interface::ChannelLanguages>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -135,6 +139,8 @@ pub struct CaptureConfigUpdate {
     pub self_human_id: Option<String>,
     #[serde(default)]
     pub speaker_assignments: Vec<anlg_transcript::IdentityAssignment>,
+    #[serde(default)]
+    pub channel_languages: Option<owhisper_interface::ChannelLanguages>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, specta::Type, tauri_specta::Event)]
@@ -329,6 +335,7 @@ impl From<CaptureParams> for listener::actors::SessionParams {
             // once the capture is active; a new transcript has none yet.
             speaker_assignments: Vec::new(),
             live_diarization: value.live_diarization,
+            channel_languages: value.channel_languages,
         }
     }
 }
@@ -341,6 +348,7 @@ impl From<CaptureConfigUpdate> for listener::actors::SessionConfigUpdate {
             participant_human_ids: value.participant_human_ids,
             self_human_id: value.self_human_id,
             speaker_assignments: value.speaker_assignments,
+            channel_languages: value.channel_languages,
         }
     }
 }
@@ -539,6 +547,7 @@ mod tests {
             self_human_id: None,
             pause_media: None,
             live_diarization: false,
+            channel_languages: None,
         }
     }
 

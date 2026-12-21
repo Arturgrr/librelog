@@ -92,6 +92,73 @@ pub(crate) fn prune(directory: &Path, referenced: &[String]) -> Result<(), Error
     Ok(())
 }
 
+/// The kept recordings among `newest_first` that go so the rest fit in `max_bytes`: the newest
+/// are kept while they fit, and the oldest go. One that can't be read keeps its place.
+pub(crate) fn over_limit(
+    directory: &Path,
+    newest_first: &[String],
+    max_bytes: u64,
+) -> Result<Vec<String>, Error> {
+    for name in newest_first {
+        validate(name)?;
+    }
+    let sizes: Vec<u64> = newest_first
+        .iter()
+        .map(|name| {
+            std::fs::metadata(directory.join(name))
+                .map(|metadata| metadata.len())
+                .unwrap_or(0)
+        })
+        .collect();
+    Ok(past_limit(&sizes, max_bytes)
+        .into_iter()
+        .map(|index| newest_first[index].clone())
+        .collect())
+}
+
+/// The indices past the first run of `sizes` that fits in `max_bytes`.
+fn past_limit(sizes: &[u64], max_bytes: u64) -> Vec<usize> {
+    let mut total = 0u64;
+    let mut over = Vec::new();
+    for (index, size) in sizes.iter().enumerate() {
+        total = total.saturating_add(*size);
+        if !over.is_empty() || total > max_bytes {
+            over.push(index);
+        }
+    }
+    over
+}
+
+/// Writes every kept recording into a ZIP at `destination` and returns how many went in.
+pub(crate) fn export_zip(directory: &Path, destination: &Path) -> Result<u32, Error> {
+    let failed = |error: &dyn std::fmt::Display| Error::Recording(error.to_string());
+    let file = std::fs::File::create(destination).map_err(|error| failed(&error))?;
+    let mut zip = zip::ZipWriter::new(file);
+    // WAV barely compresses; storing it is as small and much faster.
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Stored)
+        .large_file(true);
+    let mut names: Vec<String> = match std::fs::read_dir(directory) {
+        Ok(entries) => entries
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| validate(name).is_ok())
+            .collect(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(failed(&error)),
+    };
+    names.sort();
+    for name in &names {
+        zip.start_file(name.as_str(), options)
+            .map_err(|error| failed(&error))?;
+        let mut source =
+            std::fs::File::open(directory.join(name)).map_err(|error| failed(&error))?;
+        std::io::copy(&mut source, &mut zip).map_err(|error| failed(&error))?;
+    }
+    zip.finish().map_err(|error| failed(&error))?;
+    Ok(names.len() as u32)
+}
+
 fn file_name(id: &str) -> Result<String, Error> {
     if is_id(id) {
         Ok(format!("{id}{EXTENSION}"))
@@ -188,6 +255,14 @@ fn remove(path: &Path) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_oldest_recordings_go_past_the_size_limit() {
+        assert_eq!(past_limit(&[10, 10, 10], 25), [2]);
+        assert_eq!(past_limit(&[10, 30, 5], 25), [1, 2]);
+        assert!(past_limit(&[10, 10], 20).is_empty());
+        assert_eq!(past_limit(&[30], 0), [0]);
+    }
 
     fn recording(directory: &Path) -> String {
         let path = directory.join("librelog-dictation-test.wav");
