@@ -24,6 +24,7 @@ import { commands as transcription } from "@anlg/plugin-transcription";
 import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
+import { askInAnswerPanel, assistantQuestion } from "./answer-panel";
 import { showDictationChanges } from "./changes";
 import { chooseCleanupPrompt, useCleanupPrompts } from "./cleanup-prompts";
 import { copyDictation, keepOnClipboard } from "./clipboard";
@@ -96,6 +97,13 @@ import {
   useDictationStatus,
 } from "./state";
 import { appendDictationToFile } from "./to-file";
+import { TranslationFailed, translateDictation } from "./translate";
+import {
+  hasVoiceEditDraft,
+  openVoiceEditPreview,
+  reviseDraft,
+  reviseVoiceEditDraft,
+} from "./voice-edit-preview";
 
 import {
   useDictationCleanupModel,
@@ -457,6 +465,9 @@ function ActiveDictation() {
   const outputFile = useConfigValue("dictation_output_file");
   const addCopiedText = useConfigValue("dictation_add_copied_text");
   const returnToApp = useConfigValue("dictation_return_to_app");
+  const translateTo = useConfigValue("dictation_translate_to");
+  const answerPanel = useConfigValue("dictation_answer_panel");
+  const voiceEditPreview = useConfigValue("dictation_voice_edit_preview");
   const audio = {
     behavior: useConfigValue("dictation_audio_behavior"),
     duckVolume: useConfigValue("dictation_audio_duck_volume"),
@@ -514,6 +525,9 @@ function ActiveDictation() {
     outputFile,
     addCopiedText,
     returnToApp,
+    translateTo,
+    answerPanel,
+    voiceEditPreview,
     outputRules,
     stopPhrase,
     sendPhrase,
@@ -566,6 +580,9 @@ function ActiveDictation() {
     outputFile,
     addCopiedText,
     returnToApp,
+    translateTo,
+    answerPanel,
+    voiceEditPreview,
     outputRules,
     stopPhrase,
     sendPhrase,
@@ -658,6 +675,31 @@ function ActiveDictation() {
     // Dictations whose words were an instruction to edit a selection that
     // could not be carried out: they are not text to type or paste.
     const failedEdits = new WeakSet<object>();
+    // Questions for the assistant, answered in its panel instead of typed.
+    const answeredInPanel = new WeakSet<object>();
+    // Instructions that changed a voice edit's draft in its preview.
+    const revisedDraft = new WeakSet<object>();
+    // What was said for a voice edit, shown in its preview.
+    const editInstructions = new WeakMap<object, string>();
+    // Translated after cleanup and replacements, which work on the words as
+    // said; a failed translation types them as said, with a notice.
+    const translatedText = async (text: string, signal: AbortSignal) => {
+      const target = current.current.translateTo;
+      if (!target) return text;
+      try {
+        return await translateDictation({
+          model: current.current.cleanupModel,
+          text,
+          target,
+          deadlineMs: current.current.preferences.deadlineMs,
+          signal,
+        });
+      } catch (error) {
+        if (!(error instanceof TranslationFailed)) throw error;
+        if (!disposed) toast.warning(error.message);
+        return text;
+      }
+    };
     // Dictations "Copy only" left on the clipboard or saved as a note: nothing
     // was typed to learn from, and the HUD says where the text went.
     const copied = new WeakSet<object>();
@@ -1346,6 +1388,36 @@ function ActiveDictation() {
               active: current.current.cleanupPrompt,
               mode: await context.mode,
             });
+        // With a voice edit's draft open, what is said next changes it.
+        if (
+          current.current.voiceEditPreview &&
+          hasVoiceEditDraft() &&
+          !context.memo &&
+          !context.print
+        ) {
+          revisedDraft.add(context);
+          void reviseVoiceEditDraft(text);
+          return { text, edit: false };
+        }
+        // A question for the assistant is answered in its panel, never typed.
+        const question =
+          current.current.answerPanel && !context.memo && !context.print
+            ? assistantQuestion(text, current.current.preferences.assistantName)
+            : null;
+        if (question) {
+          const [field, extra] = await Promise.all([
+            context.read,
+            context.extra,
+          ]);
+          answeredInPanel.add(context);
+          void askInAnswerPanel({
+            question,
+            model: current.current.model,
+            selection: field?.selectedText,
+            clipboard: extra?.clipboard,
+          }).catch((error: unknown) => toast.error(String(error)));
+          return { text, edit: false };
+        }
         try {
           const refined = await refineTranscript({
             operationId: context.operationId,
@@ -1361,14 +1433,16 @@ function ActiveDictation() {
             extraContext: extraContext(await context.extra, await context.read),
           });
           if (refined.notice && !disposed) toast.warning(refined.notice);
+          if (refined.edit) editInstructions.set(context, text);
           if (refined.edit || context.memo) return refined;
-          void showDictationChanges(text, refined.text).catch(console.error);
+          const translated = await translatedText(refined.text, signal);
+          void showDictationChanges(text, translated).catch(console.error);
           const finished = await finishDictationOutput(
-            refined.text,
+            translated,
             context.output,
           ).catch((error: unknown) => {
             console.error("[dictation] signature and clipboard", error);
-            return refined.text;
+            return translated;
           });
           return {
             ...refined,
@@ -1381,6 +1455,48 @@ function ActiveDictation() {
       },
       asHeard: withoutEndingPhrases,
       insert: async (text, { context, edit }) => {
+        if (answeredInPanel.has(context)) {
+          doneLabel = t`Answered in a panel`;
+          copied.add(context);
+          return text;
+        }
+        if (revisedDraft.has(context)) {
+          doneLabel = t`Draft changed`;
+          copied.add(context);
+          return text;
+        }
+        // A voice edit waits in its preview, to be changed further and
+        // written over the selection only once confirmed.
+        if (edit && current.current.voiceEditPreview) {
+          const [field, options, returning] = await Promise.all([
+            context.read,
+            context.options,
+            context.returning?.start ?? frontForReturn(),
+          ]);
+          await openVoiceEditPreview({
+            original: field?.selection ?? "",
+            draft: text,
+            instruction: editInstructions.get(context) ?? "",
+            fingerprint: field?.fingerprint ?? null,
+            exclusions: context.exclusions,
+            returnTo: returning ?? null,
+            revise: (draft, instruction, signal) =>
+              reviseDraft({
+                draft,
+                instruction,
+                field,
+                options,
+                models: {
+                  cleanup: current.current.cleanupModel,
+                  edit: current.current.model,
+                },
+                signal,
+              }),
+          });
+          doneLabel = t`Draft in a panel`;
+          copied.add(context);
+          return text;
+        }
         const toFile =
           current.current.outputMode === "file" &&
           current.current.outputFile.trim() !== "";

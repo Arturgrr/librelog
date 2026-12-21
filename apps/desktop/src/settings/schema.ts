@@ -212,6 +212,40 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "assistant_name"],
     default: "" as string,
   },
+  // Answers "Hey <name>, …" questions in a floating panel instead of typing
+  // the answer. Experimental, so off until turned on.
+  dictation_answer_panel: {
+    type: "boolean",
+    path: ["dictation", "answer_panel"],
+    default: false as boolean,
+  },
+  // Shows a voice edit as a draft in a floating panel, changed by more
+  // instructions and typed over the selection only once confirmed.
+  // Experimental, so off until turned on.
+  dictation_voice_edit_preview: {
+    type: "boolean",
+    path: ["dictation", "voice_edit_preview"],
+    default: false as boolean,
+  },
+  // Language code each dictation is translated into before it is typed;
+  // empty types it in the language it was spoken in.
+  dictation_translate_to: {
+    type: "string",
+    path: ["dictation", "translate_to"],
+    default: "" as string,
+  },
+  // Opens the floating scratchpad from any app; empty leaves it unbound.
+  dictation_scratchpad_shortcut: {
+    type: "string",
+    path: ["dictation", "scratchpad_shortcut"],
+    default: "" as string,
+  },
+  // The scratchpad's tabs, as JSON: [{ id, title, text }].
+  scratchpad_tabs: {
+    type: "string",
+    path: ["scratchpad", "tabs"],
+    default: "" as string,
+  },
   dictation_sounds: {
     type: "boolean",
     path: ["dictation", "sounds"],
@@ -1211,6 +1245,13 @@ export const SETTING_DEFINITIONS = {
     path: ["personalization", "dictionary_sounds_like"],
     default: "[]" as string,
   },
+  // JSON `[{ term, soundsLike }]`: Dictionary terms turned off. Kept out of
+  // the terms so everything that reads them skips these without knowing.
+  personalization_dictionary_disabled: {
+    type: "string",
+    path: ["personalization", "dictionary_disabled"],
+    default: "[]" as string,
+  },
   // JSON `[{ from, to }]`: a phrase said in dictation and what is typed instead.
   personalization_dictionary_replacements: {
     type: "string",
@@ -1257,6 +1298,13 @@ export const SETTING_DEFINITIONS = {
   auto_summary: {
     type: "boolean",
     path: ["ai", "auto_summary"],
+    default: true as boolean,
+  },
+  // After a summary of a meeting in no folder, asks the model which of the
+  // existing folders fits it and offers to move it there.
+  summary_suggest_folder: {
+    type: "boolean",
+    path: ["ai", "summary_suggest_folder"],
     default: true as boolean,
   },
   // Indexes meetings with a local sentence model, downloaded when turned
@@ -1351,6 +1399,13 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "local_model_prewarm"],
     default: false as boolean,
   },
+  // Experimental: the built-in model server drafts tokens from the prompt
+  // (prompt lookup decoding). The local LLM plugin reads it at each start.
+  local_llm_speculative: {
+    type: "boolean",
+    path: ["ai", "local_llm_speculative"],
+    default: false as boolean,
+  },
   // The model a failed transcription is tried again with; empty for none.
   stt_fallback_provider: {
     type: "string",
@@ -1371,6 +1426,19 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "week_start"],
     synced: true,
   },
+  // How the app's own requests reach the internet: "system" (the system's
+  // proxy, if any), "direct" or "custom" with `network_proxy_url`. Servers on
+  // this computer are always reached directly.
+  network_proxy: {
+    type: "string",
+    path: ["general", "network_proxy"],
+    default: "system" as string,
+  },
+  network_proxy_url: {
+    type: "string",
+    path: ["general", "network_proxy_url"],
+    default: "" as string,
+  },
   selected_template_id: {
     type: "string",
     path: ["general", "selected_template_id"],
@@ -1389,6 +1457,24 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["automations", "workflows_extended"],
     default: "" as string,
+  },
+  // A profile of your work for AI agents (priorities, people, glossary),
+  // written from your recent meetings and read by the MCP server.
+  agent_profile_doc: {
+    type: "string",
+    path: ["automations", "agent_profile_doc"],
+    default: "" as string,
+  },
+  agent_profile_updated_at: {
+    type: "string",
+    path: ["automations", "agent_profile_updated_at"],
+    default: "" as string,
+  },
+  // Rewrites the agent profile once a week while the app is open.
+  agent_profile_auto_update: {
+    type: "boolean",
+    path: ["automations", "agent_profile_auto_update"],
+    default: false as boolean,
   },
   automation_markdown_export_enabled: {
     type: "boolean",

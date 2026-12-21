@@ -505,6 +505,43 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "openWorldHint": false,
         "readOnlyHint": true
       },
+      "description": "Get the user's profile for AI agents: their priorities, the people they work with, active projects, a glossary of their terms and their preferences, as Markdown written by Librelog from their recent meetings and possibly edited by them. Read it first to understand who you are working for. Empty until the user writes it in Librelog's Automations settings.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_agent_profile",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "The profile of the user's work that the desktop app writes from their meetings.",
+        "properties": {
+          "profile": {
+            "description": "Markdown with the user's priorities, people, projects, glossary and preferences; empty\nuntil it is written.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When it was last written, as an RFC 3339 time; null until then.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "title": "AgentProfile",
+        "type": "object"
+      },
+      "title": "Get agent profile"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
       "description": "Get one screen annotation, the newest when id is omitted: its summary (what was said and marked on each numbered key frame), the transcript, the contact sheet as an image, the key frame paths, and the video and audio paths while retention keeps them. Read the summary beside the image.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

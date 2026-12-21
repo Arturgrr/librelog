@@ -26,6 +26,8 @@ pub use watched_folder::{
 };
 mod recording_import;
 pub use recording_import::*;
+mod recording_link;
+pub use recording_link::{ImportRecordingLinkInput, import_recording_link};
 mod subtitles;
 pub use subtitles::{SubtitleFormat, cue_text, escape_vtt, render_subtitles};
 mod transcript_render;

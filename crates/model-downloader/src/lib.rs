@@ -6,6 +6,7 @@ mod downloads_registry;
 mod error;
 mod manager;
 mod model;
+mod network_error;
 mod runtime;
 mod task_join;
 mod trash_file;

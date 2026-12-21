@@ -62,6 +62,11 @@ export const SETTINGS_INDEX = {
     title: msg`Week starts on`,
     keywords: msg`calendar monday sunday`,
   },
+  "network-proxy": {
+    tab: "app",
+    title: msg`Network proxy`,
+    keywords: msg`proxy direct connection firewall vpn corporate network download`,
+  },
   "interface-size": {
     tab: "appearance",
     title: msg`Interface size`,
@@ -221,6 +226,11 @@ export const SETTINGS_INDEX = {
     keywords: msg`repeat again reprocess redo shortcut`,
     shortcut: true,
   },
+  "scratchpad-shortcut": {
+    tab: "dictation",
+    title: msg`Scratchpad`,
+    keywords: msg`floating notes window quick note always on top shortcut tabs`,
+  },
   "keep-last-on-clipboard": {
     tab: "dictation",
     title: msg`Keep last dictation on the clipboard`,
@@ -347,10 +357,25 @@ export const SETTINGS_INDEX = {
     title: msg`Rewrite by voice`,
     keywords: msg`voice command rewrite AI`,
   },
+  "answer-panel": {
+    tab: "dictation",
+    title: msg`Answer questions in a panel`,
+    keywords: msg`assistant question ask voice floating panel answer experimental`,
+  },
+  "translate-dictation": {
+    tab: "dictation",
+    title: msg`Translate dictation`,
+    keywords: msg`translation language translate output English Portuguese`,
+  },
   "edit-selection-by-voice": {
     tab: "dictation",
     title: msg`Edit selected text by voice`,
     keywords: msg`selection edit voice AI`,
+  },
+  "voice-edit-preview": {
+    tab: "dictation",
+    title: msg`Preview edits by voice`,
+    keywords: msg`voice edit draft panel confirm insert rewrite selection`,
   },
   "use-screen": {
     tab: "dictation",
@@ -432,6 +457,16 @@ export const SETTINGS_INDEX = {
     title: msg`Transcribe audio from a folder`,
     keywords: msg`watched folder voice memos import automatic phone`,
   },
+  "sample-meetings": {
+    tab: "meetings",
+    title: msg`Sample meetings`,
+    keywords: msg`demo example sample meetings try test onboarding`,
+  },
+  "import-recordings": {
+    tab: "meetings",
+    title: msg`Import recordings`,
+    keywords: msg`import audio video files batch queue url link download transcribe`,
+  },
   "stop-when-meeting-ends": {
     tab: "meetings",
     title: msg`Stop when meeting ends`,
@@ -446,6 +481,11 @@ export const SETTINGS_INDEX = {
     tab: "meetings",
     title: msg`Summarize automatically`,
     keywords: msg`summary automatic generate meeting ends`,
+  },
+  "suggest-folder": {
+    tab: "meetings",
+    title: msg`Suggest a folder`,
+    keywords: msg`folder file organize summary AI move`,
   },
   "meeting-shortcut": {
     tab: "meetings",

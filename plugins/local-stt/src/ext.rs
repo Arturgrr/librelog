@@ -70,9 +70,11 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
     async fn apply_stored_device_preference(&self) -> bool {
         #[cfg(feature = "gguf")]
         {
-            let stored = stored_device_preference(self.manager.app_handle()).await;
-            let changed = anlg_transcribe_gguf::device_preference() != stored;
+            let (stored, gpu) = stored_device_preference(self.manager.app_handle()).await;
+            let changed = anlg_transcribe_gguf::device_preference() != stored
+                || anlg_transcribe_gguf::chosen_gpu() != gpu;
             anlg_transcribe_gguf::set_device_preference(stored);
+            anlg_transcribe_gguf::set_chosen_gpu(gpu);
             changed
         }
         #[cfg(not(feature = "gguf"))]
@@ -1005,9 +1007,9 @@ async fn start_internal_server(
 #[cfg(feature = "gguf")]
 async fn stored_device_preference<R: Runtime>(
     app: &tauri::AppHandle<R>,
-) -> crate::SttDevicePreference {
+) -> (crate::SttDevicePreference, Option<String>) {
     let Some(db) = app.try_state::<tauri_plugin_db::ManagedState>() else {
-        return crate::SttDevicePreference::default();
+        return (crate::SttDevicePreference::default(), None);
     };
     let stored: Option<String> = match sqlx::query_scalar(
         "SELECT value_json FROM app_settings WHERE id = 'local_stt_device'",
@@ -1024,13 +1026,25 @@ async fn stored_device_preference<R: Runtime>(
     parse_device_preference(stored.as_deref())
 }
 
-/// `value_json` of the `local_stt_device` row: `"auto"`, `"gpu"` or `"cpu"`.
-/// Anything else, or no row, is Auto.
+/// `value_json` of the `local_stt_device` row: `"auto"`, `"gpu"`, `"cpu"`,
+/// or `"gpu:<device id>"` for one GPU of several, with that id. Anything
+/// else, or no row, is Auto.
 #[cfg_attr(not(feature = "gguf"), allow(dead_code))]
-fn parse_device_preference(value_json: Option<&str>) -> crate::SttDevicePreference {
-    value_json
-        .and_then(|value| serde_json::from_str(value).ok())
-        .unwrap_or_default()
+fn parse_device_preference(
+    value_json: Option<&str>,
+) -> (crate::SttDevicePreference, Option<String>) {
+    let value: Option<String> = value_json.and_then(|value| serde_json::from_str(value).ok());
+    match value.as_deref() {
+        Some(value) => match value.strip_prefix("gpu:") {
+            Some(id) if !id.is_empty() => (crate::SttDevicePreference::Gpu, Some(id.to_string())),
+            _ => (
+                serde_json::from_value(serde_json::Value::String(value.to_string()))
+                    .unwrap_or_default(),
+                None,
+            ),
+        },
+        None => (crate::SttDevicePreference::default(), None),
+    }
 }
 
 /// Tells the engine how long to keep its model loaded, in the background:
@@ -1086,9 +1100,21 @@ mod tests {
             (Some(r#""gpu""#), crate::SttDevicePreference::Gpu),
             (Some(r#""cpu""#), crate::SttDevicePreference::Cpu),
             (Some(r#""vulkan""#), crate::SttDevicePreference::Auto),
+            (Some(r#""gpu:""#), crate::SttDevicePreference::Auto),
             (Some("not json"), crate::SttDevicePreference::Auto),
         ] {
-            assert_eq!(parse_device_preference(stored), expected, "{stored:?}");
+            assert_eq!(
+                parse_device_preference(stored),
+                (expected, None),
+                "{stored:?}"
+            );
         }
+        assert_eq!(
+            parse_device_preference(Some(r#""gpu:AMD Radeon|vulkan|1002:73bf""#)),
+            (
+                crate::SttDevicePreference::Gpu,
+                Some("AMD Radeon|vulkan|1002:73bf".to_string())
+            )
+        );
     }
 }

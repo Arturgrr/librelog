@@ -28,6 +28,8 @@ import {
   withTranscriptionChoice,
 } from "~/stt/transcription-targets";
 
+// Mirrors RECORDING_EXTENSIONS in crates/agent-access: video files are read
+// for their audio track.
 export const AUDIO_EXTENSIONS = [
   "wav",
   "mp3",
@@ -37,6 +39,12 @@ export const AUDIO_EXTENSIONS = [
   "flac",
   "webm",
   "aac",
+  "aiff",
+  "aif",
+  "caf",
+  "mov",
+  "m4v",
+  "mkv",
 ];
 const AUDIO_TRANSFER_EXTENSIONS = [...AUDIO_EXTENSIONS, "qta"];
 const TRANSCRIPT_EXTENSIONS = ["vtt", "srt"];

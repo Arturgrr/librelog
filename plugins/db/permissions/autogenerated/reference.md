@@ -6,6 +6,8 @@ Default permissions for the plugin
 
 - `allow-cleanup-recording-imports`
 - `allow-scan-watched-folder`
+- `allow-import-recordings`
+- `allow-import-recording-link`
 - `allow-apply-session-ingest`
 - `allow-execute`
 - `allow-execute-proxy`
@@ -340,6 +342,58 @@ Enables the get_startup_status command without any pre-configured scope.
 <td>
 
 Denies the get_startup_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:allow-import-recording-link`
+
+</td>
+<td>
+
+Enables the import_recording_link command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-import-recording-link`
+
+</td>
+<td>
+
+Denies the import_recording_link command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:allow-import-recordings`
+
+</td>
+<td>
+
+Enables the import_recordings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-import-recordings`
+
+</td>
+<td>
+
+Denies the import_recordings command without any pre-configured scope.
 
 </td>
 </tr>

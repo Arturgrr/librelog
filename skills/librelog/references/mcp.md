@@ -20,6 +20,7 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `decline_proposal`              | Discard a pending proposal without changing the meeting. Applied proposals cannot be declined.                             |
 | `list_annotations`              | List the user's screen annotations (screen recording, red ink, narration), newest first.                                   |
 | `get_annotation`                | Read one annotation, the newest without `id`: its summary, transcript, contact sheet image and file paths.                 |
+| `get_agent_profile`             | Read the user's profile: priorities, people, projects, glossary and preferences, written from their meetings.              |
 
 Meeting objects include `folder_path`; it is `null` for meetings outside a folder.
 

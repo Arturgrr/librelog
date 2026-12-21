@@ -14,6 +14,11 @@ pub struct Launch<'a> {
     /// The server unloads the model after this much idleness if Librelog
     /// has not stopped it first, for example after Librelog was killed.
     pub sleep_idle_seconds: u64,
+    /// Drafts tokens by looking up n-grams already in the context (prompt
+    /// lookup decoding) and lets the model verify them in one pass. Cleanup
+    /// and summaries mostly repeat their input, so drafts are often right;
+    /// the output is the same as without it.
+    pub speculative: bool,
 }
 
 /// The server's arguments. Never `--tools`, `--mcp-servers-*`, `--agent` or
@@ -37,6 +42,10 @@ pub fn server_args(launch: &Launch<'_>) -> Vec<OsString> {
         "--sleep-idle-seconds".as_ref(),
         launch.sleep_idle_seconds.to_string().as_ref(),
     ]);
+    if launch.speculative {
+        // No draft model to download: the drafts come from the context.
+        push(&["--spec-type".as_ref(), "ngram-simple".as_ref()]);
+    }
     args
 }
 
@@ -96,6 +105,7 @@ mod tests {
             port: 41234,
             context: 16_384,
             sleep_idle_seconds: 360,
+            speculative: false,
         });
         let args: Vec<&str> = args.iter().map(|arg| arg.to_str().unwrap()).collect();
         let value = |flag: &str| {
@@ -123,6 +133,33 @@ mod tests {
                 "{forbidden}"
             );
         }
+    }
+
+    #[test]
+    fn speculative_decoding_drafts_from_the_context_only_when_asked() {
+        let launch = |speculative| {
+            server_args(&Launch {
+                model_path: Path::new("/models/llm/Qwen3-4B-Q4_K_M.gguf"),
+                alias: "qwen3-4b",
+                port: 41234,
+                context: 16_384,
+                sleep_idle_seconds: 360,
+                speculative,
+            })
+            .into_iter()
+            .map(|arg| arg.into_string().unwrap())
+            .collect::<Vec<_>>()
+        };
+        assert!(!launch(false).iter().any(|arg| arg.starts_with("--spec")));
+        let args = launch(true);
+        let index = args.iter().position(|arg| arg == "--spec-type").unwrap();
+        assert_eq!(args[index + 1], "ngram-simple");
+        // Never a draft model: that would be a second, unpinned download.
+        assert!(
+            !args
+                .iter()
+                .any(|arg| arg == "-md" || arg == "--model-draft")
+        );
     }
 
     // An inherited LLAMA_ARG_TOOLS=all would give prompts a shell.

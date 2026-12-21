@@ -10,6 +10,10 @@ import {
   ArrowsInSimple,
   ArrowsOutSimple,
   CaretDown,
+  Microphone,
+  MicrophoneSlash,
+  Pause,
+  Play,
   Square,
   WarningCircle,
   X,
@@ -37,11 +41,15 @@ import {
 export function FloatingBarOverlay({
   state,
   onStop,
+  onSetPaused,
+  onSetMicMuted,
   onToggleExpanded,
   onHide,
 }: {
   state: FloatingBarState;
   onStop: () => void;
+  onSetPaused: (paused: boolean) => void;
+  onSetMicMuted: (muted: boolean) => void;
   onToggleExpanded: (expanded: boolean) => void;
   onHide: () => void;
 }) {
@@ -133,6 +141,8 @@ export function FloatingBarOverlay({
               isExpanded={isExpanded}
               colors={colors}
               onStop={onStop}
+              onSetPaused={onSetPaused}
+              onSetMicMuted={onSetMicMuted}
               onToggleExpanded={onToggleExpanded}
               onHide={onHide}
             />
@@ -148,6 +158,8 @@ function FloatingControls({
   isExpanded,
   colors,
   onStop,
+  onSetPaused,
+  onSetMicMuted,
   onToggleExpanded,
   onHide,
 }: {
@@ -155,6 +167,8 @@ function FloatingControls({
   isExpanded: boolean;
   colors: BarColors;
   onStop: () => void;
+  onSetPaused: (paused: boolean) => void;
+  onSetMicMuted: (muted: boolean) => void;
   onToggleExpanded: (expanded: boolean) => void;
   onHide: () => void;
 }) {
@@ -171,6 +185,60 @@ function FloatingControls({
       }
     >
       <StopControl state={state} colors={colors} onStop={onStop} />
+      <button
+        type="button"
+        data-tauri-drag-region="false"
+        aria-label={state.paused ? t`Resume recording` : t`Pause recording`}
+        title={state.paused ? t`Resume recording` : t`Pause recording`}
+        aria-pressed={state.paused}
+        onClick={() => onSetPaused(!state.paused)}
+        className={CONTROL_CLASS_NAME}
+        style={{
+          width: FLOATING_BAR_COMPACT_ICON_SIZE,
+          height: FLOATING_BAR_COMPACT_ICON_SIZE,
+          borderRadius: FLOATING_BAR_CONTROL_RADIUS,
+          color: state.paused ? colors.danger : colors.content,
+        }}
+      >
+        {state.paused ? (
+          <Play size={14} weight="bold" />
+        ) : (
+          <Pause size={14} weight="bold" />
+        )}
+      </button>
+      <button
+        type="button"
+        data-tauri-drag-region="false"
+        aria-label={
+          state.micMutedByYou
+            ? t`Unmute your microphone`
+            : state.micMuted
+              ? t`Keep your microphone muted`
+              : t`Mute your microphone`
+        }
+        title={
+          state.micMutedByYou
+            ? t`Your microphone is left out of the recording until you unmute it`
+            : state.micMuted
+              ? t`Muted in your call app. Mute here to keep it muted after you unmute there`
+              : t`Leave your microphone out of the recording. The call audio keeps recording`
+        }
+        aria-pressed={state.micMutedByYou}
+        onClick={() => onSetMicMuted(!state.micMutedByYou)}
+        className={CONTROL_CLASS_NAME}
+        style={{
+          width: FLOATING_BAR_COMPACT_ICON_SIZE,
+          height: FLOATING_BAR_COMPACT_ICON_SIZE,
+          borderRadius: FLOATING_BAR_CONTROL_RADIUS,
+          color: state.micMuted ? colors.danger : colors.content,
+        }}
+      >
+        {state.micMuted ? (
+          <MicrophoneSlash size={14} weight="bold" />
+        ) : (
+          <Microphone size={14} weight="bold" />
+        )}
+      </button>
       {state.liveCaptionToggleVisible ? (
         <button
           type="button"

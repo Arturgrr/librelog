@@ -12,6 +12,7 @@ import { Button } from "@anlg/ui/components/ui/button";
 import { cn } from "@anlg/utils";
 
 import { FolderPicker } from "../folder-picker";
+import { FolderSuggestion } from "../folder-suggestion";
 import { RecordingIcon, useHasTranscript } from "../shared";
 import { TitleInput } from "../title-input";
 import { OverflowButton } from "./overflow";
@@ -98,6 +99,7 @@ export function OuterHeader({
           <div className="max-w-56 min-w-0 shrink">
             <TitleInput key={tab.id} tab={tab} variant="breadcrumb" />
           </div>
+          <FolderSuggestion sessionId={sessionId} />
         </div>
       ) : null}
       <div

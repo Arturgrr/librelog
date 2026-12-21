@@ -412,11 +412,15 @@ pub(super) fn named(
     extra: Option<&ExtraContext>,
     instructions: Option<&str>,
 ) -> Prompt {
+    // The chosen prompt is where the person writes `{{vocabulary}}`, as their own instructions
+    // are for cleanup.
+    let (terms, instruction) = place_vocabulary(terms, Some(instruction));
+    let instruction = instruction.unwrap_or_default();
     let system = format!(
         "{NAMED_INTRO}{WRITTEN_FORMS}{REWRITE_RULES}{}{}{}{}{}",
         screen_block(screen),
         extra_block(extra),
-        terms_block(terms),
+        terms,
         misheard_block(vocabulary),
         background(instructions),
     );
@@ -458,6 +462,33 @@ mod vocabulary_variable_tests {
             Some("Be brief."),
             false,
         );
+        assert!(
+            prompt
+                .system
+                .contains("Terms to spell exactly: Librelog, Ada")
+        );
+    }
+
+    #[test]
+    fn vocabulary_variable_places_the_terms_in_a_chosen_prompt() {
+        let terms = vec!["Librelog".to_string(), "Ada".to_string()];
+        let prompt = super::named(
+            "hi",
+            "Write an email. Spell {{vocabulary}} exactly.",
+            &terms,
+            &[],
+            None,
+            None,
+            None,
+        );
+        assert!(
+            prompt
+                .prompt
+                .contains("Write an email. Spell Librelog, Ada exactly.")
+        );
+        assert!(!prompt.system.contains("Terms to spell exactly"));
+
+        let prompt = super::named("hi", "Write an email.", &terms, &[], None, None, None);
         assert!(
             prompt
                 .system

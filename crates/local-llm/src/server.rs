@@ -97,6 +97,8 @@ pub struct LaunchRequest {
     pub model: String,
     pub model_path: PathBuf,
     pub context: u32,
+    /// Prompt lookup decoding ([`crate::args::Launch::speculative`]).
+    pub speculative: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -138,6 +140,7 @@ struct Status {
 struct Running {
     generation: u64,
     endpoint: Endpoint,
+    speculative: bool,
     stop_tx: Option<oneshot::Sender<()>>,
     /// How the process ended, once it has.
     exited: watch::Receiver<Option<String>>,
@@ -204,6 +207,7 @@ impl ServerManager {
         if let Some(current) = running.as_ref()
             && current.endpoint.model == request.model
             && current.endpoint.context == request.context
+            && current.speculative == request.speculative
             && current.exited.borrow().is_none()
         {
             current.touch(inner.now_ms());
@@ -372,6 +376,7 @@ impl Inner {
                     port,
                     context: request.context,
                     sleep_idle_seconds: config.sleep_idle_seconds(),
+                    speculative: request.speculative,
                 }))
                 .env_clear()
                 .envs(server_environment(std::env::vars_os(), &api_key))
@@ -418,6 +423,7 @@ impl Inner {
                     model: request.model.clone(),
                     context: request.context,
                 },
+                speculative: request.speculative,
                 stop_tx: Some(stop_tx),
                 exited: exited.clone(),
                 activity: Arc::new(AtomicU64::new(this.now_ms())),

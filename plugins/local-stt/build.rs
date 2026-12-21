@@ -20,6 +20,7 @@ const COMMANDS: &[&str] = &[
     "hold_model",
     "release_model_hold",
     "set_model_unload",
+    "set_network_proxy",
 ];
 
 fn main() {

@@ -487,6 +487,22 @@ function releaseRecoveredAudio(id: string, audio: string): Promise<void> {
   });
 }
 
+/**
+ * Makes `finalText`, the entry's transcript processed again, its final text;
+ * the text it replaces becomes the newest version.
+ */
+export function replaceDictationFinalText(
+  id: string,
+  finalText: string,
+): Promise<void> {
+  return updateTexts(id, (entry) =>
+    adopt(
+      { ...entry, versions: [current(entry), ...entry.versions] },
+      { ...current(entry), finalText, createdAt: new Date().toISOString() },
+    ),
+  );
+}
+
 /** Swaps version `index` with the entry's current text. */
 export function restoreDictationVersion(
   id: string,

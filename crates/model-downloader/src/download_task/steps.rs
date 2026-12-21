@@ -52,6 +52,37 @@ pub(super) async fn download<M: DownloadableModel>(
     .await
 }
 
+/// Whether the part file is already the whole download: as large as the model
+/// says and matching its CRC32 or SHA-256. A size alone proves too little.
+pub(super) async fn complete_part_file<M: DownloadableModel>(
+    params: &DownloadTaskParams<M>,
+) -> bool {
+    let Some(expected) = Expected::of(&params.model) else {
+        return false;
+    };
+    let (Some(size), true) = (
+        expected.size,
+        expected.crc32.is_some() || expected.sha256.is_some(),
+    ) else {
+        return false;
+    };
+    let on_disk = fs::metadata(&params.destination)
+        .await
+        .map(|metadata| metadata.len())
+        .ok();
+    if on_disk != Some(size) {
+        return false;
+    }
+    let path = params.destination.clone();
+    let matches = tokio::task::spawn_blocking(move || verify_file(&path, &expected).is_ok())
+        .await
+        .unwrap_or(false);
+    if matches {
+        tracing::info!(key = params.key, "model_download_reused_part_file");
+    }
+    matches
+}
+
 pub(super) async fn verify_checksum<M: DownloadableModel>(
     params: &DownloadTaskParams<M>,
     expected: Expected,

@@ -65,6 +65,28 @@ export async function scanWatchedFolder(input: {
   return invoke("plugin:db|scan_watched_folder", input);
 }
 
+export type QueuedRecording = {
+  source: string;
+  meeting_id: string | null;
+  error: string | null;
+};
+
+/** Queues each recording as its own meeting, reporting each file. */
+export async function importRecordings(input: {
+  filePaths: string[];
+  folderPath: string | null;
+}): Promise<QueuedRecording[]> {
+  return invoke("plugin:db|import_recordings", input);
+}
+
+/** Downloads a linked recording and queues it; returns the meeting id. */
+export async function importRecordingLink(input: {
+  url: string;
+  folderPath: string | null;
+}): Promise<string> {
+  return invoke("plugin:db|import_recording_link", input);
+}
+
 export async function listMeetings(
   input: ListMeetingsInput,
 ): Promise<MeetingPage> {

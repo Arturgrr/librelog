@@ -194,6 +194,19 @@ export function SettingsDictation() {
           }
           captureLabel={t`New shortcut to repeat the last dictation`}
         />
+        <DictationActionShortcut
+          setting="dictation_scratchpad_shortcut"
+          id="scratchpad-shortcut"
+          title={<Trans>Scratchpad</Trans>}
+          description={
+            <Trans>
+              Opens a small notes window that stays in front of other apps, with
+              tabs, and puts it away when pressed again. Dictate into it like
+              any field. Notes stay on this computer.
+            </Trans>
+          }
+          captureLabel={t`New shortcut to open the scratchpad`}
+        />
         <DictationTypedTextSettings />
         <DictationPresetSettings />
         <DictationSendSettings />

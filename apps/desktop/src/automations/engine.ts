@@ -232,6 +232,7 @@ async function executeWorkflowStep(
     case "move_to_folder":
       return moveToFolder(sessionId, step.folderPath);
     case "summary_template":
+    case "meeting_digest":
       return "";
   }
 }

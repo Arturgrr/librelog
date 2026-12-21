@@ -5,6 +5,7 @@ use crate::download_task::failure::{cleanup_for_failure, forget_task};
 use crate::download_task::steps::{ChecksumError, Expected, FinalizeError};
 use crate::download_task_progress::make_progress_callback;
 use crate::model::DownloadableModel;
+use crate::network_error;
 
 mod failure;
 mod params;
@@ -26,7 +27,10 @@ pub(crate) fn spawn_download_task<M: DownloadableModel>(
         let progress_callback =
             make_progress_callback(params.runtime.clone(), params.model.clone());
 
-        if let Err(error) = steps::download(&params, progress_callback).await {
+        // A download that arrived whole but failed afterwards (verifying,
+        // unpacking) is used again instead of fetched again, once it checks out.
+        let reused = steps::complete_part_file(&params).await;
+        if !reused && let Err(error) = steps::download(&params, progress_callback).await {
             match log_download_error(&error) {
                 // Cancelled, by the user or by a download replacing this one.
                 None => fail_task(&params, None).await,
@@ -93,17 +97,14 @@ fn log_download_error(error: &anlg_file::Error) -> Option<String> {
 
     tracing::error!(error = %error, "model_download_error");
 
+    if let Some(problem) = network_error::classify(error) {
+        tracing::warn!(?problem, "model_download_network_problem");
+        return Some(network_error::describe(problem, &anlg_file::proxy_mode()));
+    }
     let reason = match error {
-        anlg_file::Error::ReqwestError(e) => {
-            if e.is_timeout() {
-                "Download timed out. Please check your internet connection and try again."
-                    .to_string()
-            } else if e.is_connect() {
-                "Could not connect to the download server. Please check your internet connection."
-                    .to_string()
-            } else {
-                format!("Network error: {}", e)
-            }
+        anlg_file::Error::ReqwestError(e) => format!("Network error: {}", e),
+        anlg_file::Error::HttpStatus { status, .. } => {
+            format!("The download server answered HTTP {status}. Try again later.")
         }
         anlg_file::Error::FileIOError(e) => {
             format!("File system error: {}", e)

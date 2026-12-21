@@ -168,6 +168,10 @@ Lists the [annotations](/annotate) recorded on this computer, newest first. Each
 
 Optional parameter: `id`, from `list_annotations`; the newest annotation when omitted. Returns the `summary` (what was said and marked on each numbered key frame), the `transcript`, the paths of the `contact_sheet` and `key_frames`, and of the `video` and `audio` while retention keeps them (`null` once removed). The contact sheet also comes back as PNG image content beside the JSON.
 
+### `get_agent_profile`
+
+No parameters. Returns `profile`, Markdown with the user's priorities, the people they work with, active projects, a glossary and preferences, and `updated_at` (`null` until written). The desktop app writes it from the last month of meetings (sensitive and locked notes left out) when the user asks, or weekly with **Update every week** on, in Settings › Automations; the user can edit it. `profile` is empty until then.
+
 ## Resources
 
 | URI | MIME type | Content |

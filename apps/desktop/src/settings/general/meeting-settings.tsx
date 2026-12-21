@@ -6,7 +6,9 @@ import {
   ForgotToRecordSetting,
 } from "./auto-record-apps";
 
+import { useSetSettingValue } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
+import { useConfigValue } from "~/shared/config";
 
 interface SettingItem {
   value: boolean;
@@ -109,6 +111,7 @@ export function MeetingSettingsView({
         checked={autoSummary.value}
         onChange={autoSummary.onChange}
       />
+      <SuggestFolderSetting />
       <SettingSwitchRow
         id="live-chapters"
         title={<Trans>Live chapters</Trans>}
@@ -132,5 +135,24 @@ export function MeetingSettingsView({
         onChange={floatingBar.onChange}
       />
     </div>
+  );
+}
+
+function SuggestFolderSetting() {
+  const checked = useConfigValue("summary_suggest_folder");
+  const setChecked = useSetSettingValue("summary_suggest_folder");
+  return (
+    <SettingSwitchRow
+      id="suggest-folder"
+      title={<Trans>Suggest a folder</Trans>}
+      description={
+        <Trans>
+          After the summary of a meeting in no folder, ask your Intelligence
+          model which of your folders fits it, and offer to move it there.
+        </Trans>
+      }
+      checked={checked}
+      onChange={setChecked}
+    />
   );
 }

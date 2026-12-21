@@ -393,6 +393,32 @@ Denies the delete_transcribed_capture_audio command without any pre-configured s
 <tr>
 <td>
 
+`transcription:allow-expire-session-transcripts`
+
+</td>
+<td>
+
+Enables the expire_session_transcripts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-expire-session-transcripts`
+
+</td>
+<td>
+
+Denies the expire_session_transcripts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `transcription:allow-export-to-vtt`
 
 </td>

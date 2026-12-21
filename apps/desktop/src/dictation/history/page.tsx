@@ -29,6 +29,7 @@ import {
 } from "@anlg/ui/components/ui/select";
 import { cn } from "@anlg/utils";
 
+import { CleanUpAgain, CompareVersions } from "./compare";
 import {
   useDictationHistory,
   useRetranscribe,
@@ -722,6 +723,8 @@ function HistoryItem({
               </div>
             </dl>
           )}
+          {!failed && <CompareVersions entry={entry} />}
+          {!failed && <CleanUpAgain entry={entry} />}
           {entry.audioPath && <KeptAudio fileName={entry.audioPath} />}
           {entry.audioPath && <CopyAudio fileName={entry.audioPath} />}
           {entry.audioPath && <TranscribeAgain entry={entry} />}

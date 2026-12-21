@@ -56,6 +56,7 @@ const JSON_ARRAY_KEYS = new Set<SettingKey>([
   "spoken_languages",
   "personalization_dictionary_terms",
   "personalization_dictionary_sounds_like",
+  "personalization_dictionary_disabled",
   "ignored_platforms",
   "included_platforms",
   "dictation_send_after_paste_apps",

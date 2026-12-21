@@ -57,6 +57,7 @@ version = "0.1.0"
 dependencies = [
  "db-app",
  "db-core",
+ "file",
  "schemars 1.2.1",
  "serde",
  "serde_json",
@@ -69,6 +70,7 @@ dependencies = [
  "tokio",
  "tracing",
  "transcript",
+ "url",
  "uuid",
 ]
 
@@ -3665,6 +3667,7 @@ dependencies = [
  "typst",
  "typst-assets",
  "typst-pdf",
+ "zip 2.4.2",
 ]
 
 [[package]]
@@ -3775,6 +3778,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "url",
  "wiremock",
 ]
 

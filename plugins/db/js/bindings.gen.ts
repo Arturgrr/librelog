@@ -26,6 +26,26 @@ async scanWatchedFolder(folder: string, extensions: string[], folderPath: string
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Queues each recording as its own meeting; one bad file does not stop the
+ * rest.
+ */
+async importRecordings(filePaths: string[], folderPath: string | null) : Promise<Result<QueuedRecording[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|import_recordings", { filePaths, folderPath }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async importRecordingLink(url: string, folderPath: string | null) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|import_recording_link", { url, folderPath }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async listMeetings(input: ListMeetingsInput) : Promise<Result<MeetingPage, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:db|list_meetings", { input }) };
@@ -209,6 +229,10 @@ export type MeetingPage = { meetings: MeetingListItem[]; pagination: Pagination 
 export type Pagination = { offset: number; limit: number; returned: number; total: number | null; next_offset: number | null }
 export type Participant = { human_id: string; display_name: string; email: string; role: string; job_title: string; organization_id: string; organization_name: string }
 export type QueryEvent = { event: "result"; data: JsonValue[] } | { event: "error"; data: string }
+/**
+ * What became of one recording handed to the import queue.
+ */
+export type QueuedRecording = { source: string; meeting_id: string | null; error: string | null }
 export type SessionIngestApplyResult = "applied" | "already_applied" | "rejected"
 export type StartupPhase = "preparing_database" | "migrating_database" | "importing_legacy_data" | "ready" | "failed"
 export type StartupStatus = { phase: StartupPhase; migrationCurrent: number | null; migrationTotal: number | null }

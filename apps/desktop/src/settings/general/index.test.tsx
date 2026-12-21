@@ -24,6 +24,7 @@ vi.mock("@tanstack/react-query", () => ({
     variables: undefined,
     mutate: vi.fn(),
   }),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 
 vi.mock("~/settings/queries", () => ({
@@ -55,6 +56,7 @@ vi.mock("./meeting-shortcut", () => ({ MeetingShortcutSetting: () => null }));
 vi.mock("./microphone-priority", () => ({
   MicrophonePrioritySetting: () => null,
 }));
+vi.mock("./network-proxy", () => ({ NetworkProxySetting: () => null }));
 vi.mock("./notification", () => ({ NotificationSettingsView: () => null }));
 vi.mock("./permissions", () => ({ Permissions: () => null }));
 vi.mock("./sound-check", () => ({ SoundCheckSetting: () => null }));

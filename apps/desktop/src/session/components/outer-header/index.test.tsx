@@ -39,6 +39,10 @@ vi.mock("~/session/queries", () => ({
   useUpdateSession: () => vi.fn(),
 }));
 
+vi.mock("../folder-suggestion", () => ({
+  FolderSuggestion: () => null,
+}));
+
 vi.mock("./overflow", () => ({
   OverflowButton: () => <button type="button">More</button>,
 }));

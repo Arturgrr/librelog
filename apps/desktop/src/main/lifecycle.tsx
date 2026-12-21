@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { useLanguageModel, useLanguageModelFactory } from "~/ai/hooks";
 import { AnnotateLifecycle, AnnotateRetention } from "~/annotate/lifecycle";
+import { ScheduledAutomations } from "~/automations/scheduled";
 import { CaptureLifecycle } from "~/capture/lifecycle";
 import { useSessionTab } from "~/chat/components/use-session-tab";
 import { buildChatTools } from "~/chat/tools";
@@ -23,6 +24,7 @@ import { initEnhancerService } from "~/services/enhancer";
 import { TranscriptRetention } from "~/services/transcript-retention";
 import { LiveChaptersLifecycle } from "~/session/chapters/lifecycle";
 import { TrashPurge } from "~/session/trash-purge";
+import { NetworkProxyLifecycle } from "~/settings/general/network-proxy";
 import { useConfigValue } from "~/shared/config";
 import { useDesktopTabLifecycle } from "~/shared/desktop-tab-lifecycle";
 import { PrivacyModeLifecycle } from "~/shared/privacy-mode";
@@ -30,6 +32,7 @@ import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
 import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
+import { MeetingModelPrewarm } from "~/stt/meeting-model-prewarm";
 import { MeetingShortcutLifecycle } from "~/stt/meeting-shortcut";
 import { MicrophoneDevicesWatch } from "~/stt/microphone-priority";
 import { RecordingImportWorker } from "~/stt/recording-import";
@@ -61,6 +64,7 @@ export function useClassicMainLifecycle() {
 export function ClassicMainServices() {
   return (
     <>
+      <NetworkProxyLifecycle />
       <LiveCaptureRecovery />
       <BatchTranscriptionRecovery />
       <RecordingImportWorker />
@@ -73,6 +77,7 @@ export function ClassicMainServices() {
       <PasteLastLifecycle />
       <TypedTextLifecycle />
       <MeetingShortcutLifecycle />
+      <MeetingModelPrewarm />
       <DictationPresetLifecycle />
       <ActionShortcutsLifecycle />
       <RecentDictationsTray />
@@ -87,6 +92,7 @@ export function ClassicMainServices() {
       <EnhancerInit />
       <LiveChaptersLifecycle />
       <TranscriptionApiLifecycle />
+      <ScheduledAutomations />
     </>
   );
 }

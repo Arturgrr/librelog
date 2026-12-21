@@ -11,6 +11,8 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteRouteImport } from './routes/app/route'
 import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AppVoiceEditPreviewRouteImport } from './routes/app/voice-edit-preview'
+import { Route as AppScratchpadRouteImport } from './routes/app/scratchpad'
 import { Route as AppOnboardingRouteImport } from './routes/app/onboarding'
 import { Route as AppLiveCaptionRouteImport } from './routes/app/live-caption'
 import { Route as AppFloatingBarRouteImport } from './routes/app/floating-bar'
@@ -18,6 +20,7 @@ import { Route as AppDictationPickerRouteImport } from './routes/app/dictation-p
 import { Route as AppComposerRouteImport } from './routes/app/composer'
 import { Route as AppCaptureCardsRouteImport } from './routes/app/capture-cards'
 import { Route as AppCaptureAreaRouteImport } from './routes/app/capture-area'
+import { Route as AppAnswerPanelRouteImport } from './routes/app/answer-panel'
 import { Route as AppNoteSessionIdRouteImport } from './routes/app/note.$sessionId'
 import { Route as AppMainLayoutRouteImport } from './routes/app/main/_layout'
 import { Route as AppCaptureEditorIdRouteImport } from './routes/app/capture-editor.$id'
@@ -31,6 +34,16 @@ const AppRouteRoute = AppRouteRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppVoiceEditPreviewRoute = AppVoiceEditPreviewRouteImport.update({
+  id: '/voice-edit-preview',
+  path: '/voice-edit-preview',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppScratchpadRoute = AppScratchpadRouteImport.update({
+  id: '/scratchpad',
+  path: '/scratchpad',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppOnboardingRoute = AppOnboardingRouteImport.update({
@@ -68,6 +81,11 @@ const AppCaptureAreaRoute = AppCaptureAreaRouteImport.update({
   path: '/capture-area',
   getParentRoute: () => AppRouteRoute,
 } as any)
+const AppAnswerPanelRoute = AppAnswerPanelRouteImport.update({
+  id: '/answer-panel',
+  path: '/answer-panel',
+  getParentRoute: () => AppRouteRoute,
+} as any)
 const AppNoteSessionIdRoute = AppNoteSessionIdRouteImport.update({
   id: '/note/$sessionId',
   path: '/note/$sessionId',
@@ -91,6 +109,7 @@ const AppMainLayoutIndexRoute = AppMainLayoutIndexRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/app': typeof AppRouteRouteWithChildren
+  '/app/answer-panel': typeof AppAnswerPanelRoute
   '/app/capture-area': typeof AppCaptureAreaRoute
   '/app/capture-cards': typeof AppCaptureCardsRoute
   '/app/composer': typeof AppComposerRoute
@@ -98,6 +117,8 @@ export interface FileRoutesByFullPath {
   '/app/floating-bar': typeof AppFloatingBarRoute
   '/app/live-caption': typeof AppLiveCaptionRoute
   '/app/onboarding': typeof AppOnboardingRoute
+  '/app/scratchpad': typeof AppScratchpadRoute
+  '/app/voice-edit-preview': typeof AppVoiceEditPreviewRoute
   '/app/': typeof AppIndexRoute
   '/app/capture-editor/$id': typeof AppCaptureEditorIdRoute
   '/app/main': typeof AppMainLayoutRouteWithChildren
@@ -105,6 +126,7 @@ export interface FileRoutesByFullPath {
   '/app/main/': typeof AppMainLayoutIndexRoute
 }
 export interface FileRoutesByTo {
+  '/app/answer-panel': typeof AppAnswerPanelRoute
   '/app/capture-area': typeof AppCaptureAreaRoute
   '/app/capture-cards': typeof AppCaptureCardsRoute
   '/app/composer': typeof AppComposerRoute
@@ -112,6 +134,8 @@ export interface FileRoutesByTo {
   '/app/floating-bar': typeof AppFloatingBarRoute
   '/app/live-caption': typeof AppLiveCaptionRoute
   '/app/onboarding': typeof AppOnboardingRoute
+  '/app/scratchpad': typeof AppScratchpadRoute
+  '/app/voice-edit-preview': typeof AppVoiceEditPreviewRoute
   '/app': typeof AppIndexRoute
   '/app/capture-editor/$id': typeof AppCaptureEditorIdRoute
   '/app/note/$sessionId': typeof AppNoteSessionIdRoute
@@ -120,6 +144,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/app': typeof AppRouteRouteWithChildren
+  '/app/answer-panel': typeof AppAnswerPanelRoute
   '/app/capture-area': typeof AppCaptureAreaRoute
   '/app/capture-cards': typeof AppCaptureCardsRoute
   '/app/composer': typeof AppComposerRoute
@@ -127,6 +152,8 @@ export interface FileRoutesById {
   '/app/floating-bar': typeof AppFloatingBarRoute
   '/app/live-caption': typeof AppLiveCaptionRoute
   '/app/onboarding': typeof AppOnboardingRoute
+  '/app/scratchpad': typeof AppScratchpadRoute
+  '/app/voice-edit-preview': typeof AppVoiceEditPreviewRoute
   '/app/': typeof AppIndexRoute
   '/app/capture-editor/$id': typeof AppCaptureEditorIdRoute
   '/app/main/_layout': typeof AppMainLayoutRouteWithChildren
@@ -137,6 +164,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/app'
+    | '/app/answer-panel'
     | '/app/capture-area'
     | '/app/capture-cards'
     | '/app/composer'
@@ -144,6 +172,8 @@ export interface FileRouteTypes {
     | '/app/floating-bar'
     | '/app/live-caption'
     | '/app/onboarding'
+    | '/app/scratchpad'
+    | '/app/voice-edit-preview'
     | '/app/'
     | '/app/capture-editor/$id'
     | '/app/main'
@@ -151,6 +181,7 @@ export interface FileRouteTypes {
     | '/app/main/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/app/answer-panel'
     | '/app/capture-area'
     | '/app/capture-cards'
     | '/app/composer'
@@ -158,6 +189,8 @@ export interface FileRouteTypes {
     | '/app/floating-bar'
     | '/app/live-caption'
     | '/app/onboarding'
+    | '/app/scratchpad'
+    | '/app/voice-edit-preview'
     | '/app'
     | '/app/capture-editor/$id'
     | '/app/note/$sessionId'
@@ -165,6 +198,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/app'
+    | '/app/answer-panel'
     | '/app/capture-area'
     | '/app/capture-cards'
     | '/app/composer'
@@ -172,6 +206,8 @@ export interface FileRouteTypes {
     | '/app/floating-bar'
     | '/app/live-caption'
     | '/app/onboarding'
+    | '/app/scratchpad'
+    | '/app/voice-edit-preview'
     | '/app/'
     | '/app/capture-editor/$id'
     | '/app/main/_layout'
@@ -197,6 +233,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/app/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/voice-edit-preview': {
+      id: '/app/voice-edit-preview'
+      path: '/voice-edit-preview'
+      fullPath: '/app/voice-edit-preview'
+      preLoaderRoute: typeof AppVoiceEditPreviewRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/scratchpad': {
+      id: '/app/scratchpad'
+      path: '/scratchpad'
+      fullPath: '/app/scratchpad'
+      preLoaderRoute: typeof AppScratchpadRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/app/onboarding': {
@@ -248,6 +298,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCaptureAreaRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/app/answer-panel': {
+      id: '/app/answer-panel'
+      path: '/answer-panel'
+      fullPath: '/app/answer-panel'
+      preLoaderRoute: typeof AppAnswerPanelRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/app/note/$sessionId': {
       id: '/app/note/$sessionId'
       path: '/note/$sessionId'
@@ -292,6 +349,7 @@ const AppMainLayoutRouteWithChildren = AppMainLayoutRoute._addFileChildren(
 )
 
 interface AppRouteRouteChildren {
+  AppAnswerPanelRoute: typeof AppAnswerPanelRoute
   AppCaptureAreaRoute: typeof AppCaptureAreaRoute
   AppCaptureCardsRoute: typeof AppCaptureCardsRoute
   AppComposerRoute: typeof AppComposerRoute
@@ -299,6 +357,8 @@ interface AppRouteRouteChildren {
   AppFloatingBarRoute: typeof AppFloatingBarRoute
   AppLiveCaptionRoute: typeof AppLiveCaptionRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
+  AppScratchpadRoute: typeof AppScratchpadRoute
+  AppVoiceEditPreviewRoute: typeof AppVoiceEditPreviewRoute
   AppIndexRoute: typeof AppIndexRoute
   AppCaptureEditorIdRoute: typeof AppCaptureEditorIdRoute
   AppMainLayoutRoute: typeof AppMainLayoutRouteWithChildren
@@ -306,6 +366,7 @@ interface AppRouteRouteChildren {
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
+  AppAnswerPanelRoute: AppAnswerPanelRoute,
   AppCaptureAreaRoute: AppCaptureAreaRoute,
   AppCaptureCardsRoute: AppCaptureCardsRoute,
   AppComposerRoute: AppComposerRoute,
@@ -313,6 +374,8 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppFloatingBarRoute: AppFloatingBarRoute,
   AppLiveCaptionRoute: AppLiveCaptionRoute,
   AppOnboardingRoute: AppOnboardingRoute,
+  AppScratchpadRoute: AppScratchpadRoute,
+  AppVoiceEditPreviewRoute: AppVoiceEditPreviewRoute,
   AppIndexRoute: AppIndexRoute,
   AppCaptureEditorIdRoute: AppCaptureEditorIdRoute,
   AppMainLayoutRoute: AppMainLayoutRouteWithChildren,

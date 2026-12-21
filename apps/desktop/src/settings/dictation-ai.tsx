@@ -16,6 +16,10 @@ import {
   DictationCleanupSettings,
 } from "~/settings/dictation-cleanup";
 import { DictationAssistantNameSetting } from "~/settings/dictation-phrases";
+import {
+  DictationAnswerPanelSetting,
+  DictationTranslationSetting,
+} from "~/settings/dictation-translate";
 import { useSetSettingValue } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
@@ -106,6 +110,8 @@ export function DictationAiSettings() {
       />
       {voicePrompt && <VoicePromptPhrase />}
       <DictationAssistantNameSetting />
+      <DictationAnswerPanelSetting />
+      <DictationTranslationSetting />
       <SettingSwitchRow
         id="edit-selection-by-voice"
         title={<Trans>Edit selected text by voice</Trans>}
@@ -127,6 +133,7 @@ export function DictationAiSettings() {
         checked={voiceEdit}
         onChange={setVoiceEdit}
       />
+      {voiceEdit && <VoiceEditPreviewSetting />}
       <SettingSwitchRow
         id="use-screen"
         title={<Trans>Use what's on screen</Trans>}
@@ -348,4 +355,24 @@ function lines(value: string) {
     .map((line) => line.trim())
     .filter(Boolean)
     .slice(0, MAX_EXCLUSIONS);
+}
+
+function VoiceEditPreviewSetting() {
+  const checked = useConfigValue("dictation_voice_edit_preview");
+  const setChecked = useSetSettingValue("dictation_voice_edit_preview");
+  return (
+    <SettingSwitchRow
+      id="voice-edit-preview"
+      title={<Trans>Preview edits by voice</Trans>}
+      description={
+        <Trans>
+          Show the edited text in a floating panel first. Dictate or type more
+          changes, then choose Insert to write it over your selection.
+          Experimental.
+        </Trans>
+      }
+      checked={checked}
+      onChange={setChecked}
+    />
+  );
 }

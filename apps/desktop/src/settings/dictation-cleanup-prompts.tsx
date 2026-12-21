@@ -315,6 +315,13 @@ function PromptEditor({
                 placeholder={t`What your AI model does with each dictation`}
                 onChange={(event) => field.handleChange(event.target.value)}
               />
+              <span className="text-muted-foreground text-xs">
+                <Trans>
+                  Write <code>{"{{vocabulary}}"}</code> where your Dictionary's
+                  terms should go. Without it, they are listed after your
+                  prompt.
+                </Trans>
+              </span>
             </label>
           )}
         </form.Field>

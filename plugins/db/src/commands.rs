@@ -44,6 +44,60 @@ pub(crate) async fn scan_watched_folder(
         .map_err(|error| error.to_string())
 }
 
+/// What became of one recording handed to the import queue.
+#[derive(serde::Serialize, specta::Type)]
+pub(crate) struct QueuedRecording {
+    source: String,
+    meeting_id: Option<String>,
+    error: Option<String>,
+}
+
+/// Queues each recording as its own meeting; one bad file does not stop the
+/// rest.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn import_recordings(
+    state: tauri::State<'_, ManagedState>,
+    file_paths: Vec<String>,
+    folder_path: Option<String>,
+) -> Result<Vec<QueuedRecording>, String> {
+    let mut queued = Vec::with_capacity(file_paths.len());
+    for file_path in file_paths {
+        let result = anlg_agent_access::import_recording(
+            state.pool(),
+            anlg_agent_access::ImportRecordingInput {
+                file_path: file_path.clone(),
+                title: None,
+                folder_path: folder_path.clone(),
+                request_key: None,
+            },
+        )
+        .await;
+        queued.push(QueuedRecording {
+            source: file_path,
+            meeting_id: result.as_ref().ok().map(|job| job.meeting_id.clone()),
+            error: result.err().map(|error| error.to_string()),
+        });
+    }
+    Ok(queued)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn import_recording_link(
+    state: tauri::State<'_, ManagedState>,
+    url: String,
+    folder_path: Option<String>,
+) -> Result<String, String> {
+    anlg_agent_access::import_recording_link(
+        state.pool(),
+        anlg_agent_access::ImportRecordingLinkInput { url, folder_path },
+    )
+    .await
+    .map(|job| job.meeting_id)
+    .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn list_meetings(

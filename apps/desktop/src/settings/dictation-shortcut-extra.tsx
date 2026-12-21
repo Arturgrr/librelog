@@ -368,7 +368,10 @@ export function DictationActionShortcut({
   description,
   captureLabel,
 }: {
-  setting: "dictation_paste_raw_shortcut" | "dictation_repeat_shortcut";
+  setting:
+    | "dictation_paste_raw_shortcut"
+    | "dictation_repeat_shortcut"
+    | "dictation_scratchpad_shortcut";
   id: SettingId;
   title: React.ReactNode;
   description: React.ReactNode;

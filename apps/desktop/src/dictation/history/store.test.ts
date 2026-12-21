@@ -49,6 +49,7 @@ import {
   purgeExpiredDictations,
   recentDictations,
   recordDictation,
+  replaceDictationFinalText,
   replaceDictationText,
   restoreDictationVersion,
   setDictationPinned,
@@ -391,5 +392,21 @@ describe("dictation history store", () => {
       "model-2",
       "soniqo-parakeet-batch",
     ]);
+  });
+
+  it("keeps the transcript when cleanup runs again, and the old final text as a version", async () => {
+    await recordDictation(dictation("entry"));
+    await replaceDictationFinalText("entry", "Entry, cleaned again.");
+
+    expect(rows()[0]).toMatchObject({
+      raw_text: "um entry",
+      final_text: "Entry, cleaned again.",
+      model: "soniqo-parakeet-batch",
+    });
+    expect(
+      (JSON.parse(rows()[0].versions_json) as { final_text: string }[]).map(
+        (version) => version.final_text,
+      ),
+    ).toEqual(["entry."]);
   });
 });

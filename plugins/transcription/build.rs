@@ -57,6 +57,7 @@ const COMMANDS: &[&str] = &[
     "save_batch_transcript",
     "reconcile_refined_speaker_clusters",
     "clear_session_transcript",
+    "expire_session_transcripts",
     "restore_transcript_version",
     "spell_meeting_words",
     "spell_meeting_text",

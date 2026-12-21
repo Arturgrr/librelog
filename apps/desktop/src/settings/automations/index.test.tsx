@@ -48,6 +48,8 @@ const mocks = vi.hoisted(() => ({
   toastSuccess: vi.fn(),
 }));
 
+vi.mock("./agent-profile", () => ({ AgentProfileSection: () => null }));
+
 vi.mock("~/automations/actions", () => ({
   useRemoveStarterDraft: () => ({ mutate: mocks.removeStarterDraft }),
   useDeleteChatAutomation: () => ({ mutate: mocks.deleteChatAutomation }),

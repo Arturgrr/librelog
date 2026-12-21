@@ -44,6 +44,7 @@ import { waitForTypedTextCleanup } from "./typed-text";
 
 import { useDictationCleanupModel } from "~/ai/hooks/useLLMConnection";
 import { localizeExternalMessage } from "~/i18n/external-messages";
+import { toggleScratchpad } from "~/scratchpad/open";
 import {
   getStoredSettingValues,
   setSettingValues,
@@ -61,6 +62,7 @@ export const useActionShortcutsStatus = create<{ error: string | null }>(
 
 const PASTE_RAW = "paste-raw";
 const REPEAT = "repeat";
+const SCRATCHPAD = "scratchpad";
 const PROMPT = "prompt:";
 
 let registration: Promise<void> = Promise.resolve();
@@ -86,15 +88,18 @@ function describe(error: unknown) {
 export function actionShortcuts({
   pasteRaw,
   repeat,
+  scratchpad = "",
   prompts,
 }: {
   pasteRaw: string;
   repeat: string;
+  scratchpad?: string;
   prompts: readonly CleanupPrompt[];
 }): ActionShortcut[] {
   return [
     { id: PASTE_RAW, shortcut: pasteRaw },
     { id: REPEAT, shortcut: repeat },
+    { id: SCRATCHPAD, shortcut: scratchpad },
     ...prompts.map((prompt) => ({
       id: `${PROMPT}${prompt.id}`,
       shortcut: prompt.shortcut,
@@ -106,6 +111,7 @@ export function useActionShortcuts() {
   return actionShortcuts({
     pasteRaw: useConfigValue("dictation_paste_raw_shortcut"),
     repeat: useConfigValue("dictation_repeat_shortcut"),
+    scratchpad: useConfigValue("dictation_scratchpad_shortcut"),
     prompts: useCleanupPrompts(),
   });
 }
@@ -331,6 +337,10 @@ function ActionRequests() {
       .listen(({ payload }) => {
         if (payload.id === PASTE_RAW) void pasteRaw();
         else if (payload.id === REPEAT) void repeat();
+        else if (payload.id === SCRATCHPAD)
+          void toggleScratchpad().catch((error) =>
+            toast.error(describe(error)),
+          );
         else if (payload.id.startsWith(PROMPT))
           void switchCleanupPrompt(payload.id.slice(PROMPT.length)).catch(
             (error) => toast.error(describe(error)),

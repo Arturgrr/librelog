@@ -12,6 +12,8 @@ import {
   parseChatgptResidency,
 } from "./oauth";
 
+import { withNetworkProxy } from "~/shared/network-proxy";
+
 export function createSubscriptionFetch(
   providerId: string,
   storedApiKey: string,
@@ -33,7 +35,14 @@ export function createSubscriptionFetch(
       const body = requestUrl(input).includes("/messages")
         ? claudeMessagesBody(init?.body)
         : init?.body;
-      return tauriFetch(input as RequestInfo | URL, { ...init, headers, body });
+      return tauriFetch(
+        input as RequestInfo | URL,
+        withNetworkProxy(input as RequestInfo | URL, {
+          ...init,
+          headers,
+          body,
+        }),
+      );
     }
 
     headers.set("Authorization", `Bearer ${token}`);
@@ -62,10 +71,13 @@ export function createSubscriptionFetch(
       const body = url.includes("/responses")
         ? chatgptResponsesBody(init?.body)
         : init?.body;
-      return tauriFetch(url, { ...init, headers, body });
+      return tauriFetch(url, withNetworkProxy(url, { ...init, headers, body }));
     }
 
-    return tauriFetch(input as RequestInfo | URL, { ...init, headers });
+    return tauriFetch(
+      input as RequestInfo | URL,
+      withNetworkProxy(input as RequestInfo | URL, { ...init, headers }),
+    );
   };
 
   return fetchImpl;

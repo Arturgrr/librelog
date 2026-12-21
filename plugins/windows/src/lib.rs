@@ -365,6 +365,8 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             events::WebviewHealthCheck,
             events::FloatingBarStop,
             events::FloatingBarOpenMain,
+            events::FloatingBarSetPaused,
+            events::FloatingBarSetMicMuted,
             events::FloatingBarOverlayState,
             events::FloatingBarOverlayAmplitude,
             events::LiveCaptionOverlayState,

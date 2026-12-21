@@ -457,6 +457,51 @@ impl LibrelogMcpServer {
             .map_err(command_error)?;
         structured(&proposal)
     }
+
+    #[tool(
+        title = "Get agent profile",
+        description = "Get the user's profile for AI agents: their priorities, the people they work with, active projects, a glossary of their terms and their preferences, as Markdown written by Librelog from their recent meetings and possibly edited by them. Read it first to understand who you are working for. Empty until the user writes it in Librelog's Automations settings.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<AgentProfile>(),
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn get_agent_profile(&self) -> std::result::Result<CallToolResult, McpError> {
+        let mut connection = self.db.pool().acquire().await.map_err(internal_error)?;
+        let profile = crate::settings::text(
+            &mut connection,
+            "agent_profile_doc",
+            &["automations", "agent_profile_doc"],
+        )
+        .await
+        .map_err(internal_error)?
+        .unwrap_or_default();
+        let updated_at = crate::settings::text(
+            &mut connection,
+            "agent_profile_updated_at",
+            &["automations", "agent_profile_updated_at"],
+        )
+        .await
+        .map_err(internal_error)?
+        .filter(|value| !value.is_empty());
+        structured(&AgentProfile {
+            profile,
+            updated_at,
+        })
+    }
+}
+
+/// The profile of the user's work that the desktop app writes from their meetings.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct AgentProfile {
+    /// Markdown with the user's priorities, people, projects, glossary and preferences; empty
+    /// until it is written.
+    profile: String,
+    /// When it was last written, as an RFC 3339 time; null until then.
+    updated_at: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -954,6 +999,7 @@ mod tests {
             [
                 "decline_proposal",
                 "export_meeting",
+                "get_agent_profile",
                 "get_annotation",
                 "get_live_transcript",
                 "get_meeting",
@@ -1110,7 +1156,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 18);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 19);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

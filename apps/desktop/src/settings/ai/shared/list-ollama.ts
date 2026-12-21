@@ -12,6 +12,8 @@ import {
   REQUEST_TIMEOUT,
 } from "./list-common";
 
+import { withNetworkProxy } from "~/shared/network-proxy";
+
 export async function listOllamaModels(
   baseUrl: string,
   _apiKey: string,
@@ -46,10 +48,10 @@ const createOllamaClient = (baseUrl: string) =>
     const ollamaFetch: typeof fetch = async (input, init) => {
       const headers = new Headers(init?.headers);
       headers.set("Origin", ollamaOrigin);
-      return tauriFetch(input as RequestInfo | URL, {
-        ...init,
-        headers,
-      });
+      return tauriFetch(
+        input as RequestInfo | URL,
+        withNetworkProxy(input as RequestInfo | URL, { ...init, headers }),
+      );
     };
     return new Ollama({ host, fetch: ollamaFetch });
   });

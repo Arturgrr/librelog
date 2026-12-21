@@ -11,6 +11,7 @@ import { AboutSettingsView } from "./about";
 import { AppSettingsView } from "./app-settings";
 import { AudioSettingsView } from "./audio-settings";
 import { CommandPaletteShortcutSetting } from "./command-palette-shortcut";
+import { ImportRecordingsSettings } from "./import-recordings";
 import { KnownVoices } from "./known-voices";
 import {
   CORE_TRANSCRIPTION_LANGUAGE_CODES,
@@ -22,8 +23,10 @@ import { MeetingAutoStopSettings } from "./meeting-auto-stop";
 import { MeetingSettingsView } from "./meeting-settings";
 import { MeetingShortcutSetting } from "./meeting-shortcut";
 import { MicrophonePrioritySetting } from "./microphone-priority";
+import { NetworkProxySetting } from "./network-proxy";
 import { NotificationSettingsView } from "./notification";
 import { Permissions } from "./permissions";
+import { SampleMeetingsSetting } from "./sample-meetings";
 import { SoundCheckSetting } from "./sound-check";
 import { SpokenLanguagesView } from "./spoken-languages";
 import { StorageSettingsView } from "./storage";
@@ -349,6 +352,13 @@ function SettingsSectionContent({
             </div>
           </div>
 
+          <div>
+            <h2 className="mb-4 font-sans text-lg font-semibold">
+              <Trans>Network</Trans>
+            </h2>
+            <NetworkProxySetting />
+          </div>
+
           <StorageSettingsView />
 
           <AboutSettingsView />
@@ -442,6 +452,8 @@ function SettingsSectionContent({
             <KnownVoices />
           </div>
           <WatchedFolderSettings />
+          <ImportRecordingsSettings />
+          <SampleMeetingsSetting />
         </>
       )}
     </div>

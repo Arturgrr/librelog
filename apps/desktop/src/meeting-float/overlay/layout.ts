@@ -16,6 +16,7 @@ export const FLOATING_BAR_CONTROL_RADIUS = FLOATING_BAR_COMPACT_ICON_SIZE / 2;
 export const FLOATING_BAR_COMPACT_RADIUS = FLOATING_BAR_COMPACT_HEIGHT / 2;
 export const FLOATING_BAR_EXPANDED_RADIUS = 21;
 
+/** Stop, the pause and mute toggles, expand when shown, and hide. */
 export function compactControlsWidth(showsExpand: boolean) {
   const stopAndExpand = showsExpand
     ? FLOATING_BAR_COMPACT_STOP_WIDTH +
@@ -23,6 +24,7 @@ export function compactControlsWidth(showsExpand: boolean) {
       FLOATING_BAR_COMPACT_ICON_SIZE
     : FLOATING_BAR_COMPACT_SOLO_STOP_WIDTH;
   return (
-    stopAndExpand + FLOATING_BAR_COMPACT_GAP + FLOATING_BAR_COMPACT_ICON_SIZE
+    stopAndExpand +
+    3 * (FLOATING_BAR_COMPACT_GAP + FLOATING_BAR_COMPACT_ICON_SIZE)
   );
 }

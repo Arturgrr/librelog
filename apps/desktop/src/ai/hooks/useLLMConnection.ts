@@ -126,6 +126,19 @@ export const useDictationCleanupPrewarm = (): (() => void) => {
   }, [conn, cli]);
 };
 
+/**
+ * Loads the selected AI model ahead of time when it runs on this computer, so
+ * a meeting's summary doesn't wait for it. Returns a function that starts
+ * loading it; it does nothing for a model elsewhere.
+ */
+export const useLanguageModelPrewarm = (): (() => void) => {
+  const { conn } = useLLMConnection();
+  return useMemo(() => {
+    if (!conn) return () => {};
+    return () => void prewarmLanguageModel(conn).catch(() => {});
+  }, [conn]);
+};
+
 /** Asks a model running on this computer to load, without generating. */
 export async function prewarmLanguageModel(
   conn: Pick<LLMConnectionInfo, "providerId" | "modelId" | "baseUrl">,
