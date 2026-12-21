@@ -92,7 +92,7 @@ async fn a_row_rewritten_after_its_push_stays_pending() {
 #[tokio::test]
 async fn a_sealed_change_hides_the_row_and_opens_with_the_space_key() {
     let a = app_db().await;
-    write_session(a.pool(), "s1", "Secret plans").await;
+    write_session(a.pool(), "session-in-the-clear", "Secret plans").await;
     let row = pending(a.pool(), 100).await.unwrap().remove(0);
     let key = anlg_e2ee::WorkspaceKey::generate().unwrap();
     let writer = writer_id("3f1c2a9e-0000-4000-8000-00000000abcd");
@@ -100,7 +100,7 @@ async fn a_sealed_change_hides_the_row_and_opens_with_the_space_key() {
     let change = to_sealed_change(&key, "space", &writer, 1, &row, 5).unwrap();
     assert!(change.table.is_none());
     assert!(!change.payload.contains("Secret plans"));
-    assert!(!change.record_id.contains("s1"));
+    assert!(!change.record_id.contains("session-in-the-clear"));
 
     let opened = open_change(&change, "space", Some(&key)).unwrap();
     assert_eq!(opened.table, "sessions");
