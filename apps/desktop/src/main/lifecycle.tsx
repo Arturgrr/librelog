@@ -39,6 +39,7 @@ import { RecordingImportWorker } from "~/stt/recording-import";
 import { TranscriptionApiLifecycle } from "~/stt/transcription-api/lifecycle";
 import { WatchedFolderWorker } from "~/stt/watched-folder";
 import { MainListenerControlBridge } from "~/stt/window-control";
+import { WindowRecordingDrop } from "~/stt/window-recording-drop";
 
 export function useClassicMainLifecycle() {
   const openNew = useTabs((state) => state.openNew);
@@ -68,6 +69,7 @@ export function ClassicMainServices() {
       <LiveCaptureRecovery />
       <BatchTranscriptionRecovery />
       <RecordingImportWorker />
+      <WindowRecordingDrop />
       <WatchedFolderWorker />
       <MainListenerControlBridge />
       <ShortcutPauseSync />

@@ -9,7 +9,7 @@ use tokio::sync::oneshot;
 
 use super::bridge::Bridge;
 use super::http::{self, ApiState, Policy, Queue};
-use super::{API_VERSION, TranscriptionApiConfig, TranscriptionApiStatus};
+use super::{API_VERSION, MeetingStatus, TranscriptionApiConfig, TranscriptionApiStatus};
 
 /// Where a running server tells the CLI and other local tools its address and
 /// token: beside the app's database, readable only by its owner, and removed
@@ -62,6 +62,8 @@ pub(crate) struct TranscriptionApi {
     token: Arc<RwLock<String>>,
     policy: Arc<RwLock<Policy>>,
     queue: Arc<Queue>,
+    /// Kept across restarts, so a new server knows the meeting at once.
+    meeting: tokio::sync::watch::Sender<MeetingStatus>,
     running: tokio::sync::Mutex<Option<Running>>,
     error: std::sync::Mutex<Option<String>>,
 }
@@ -73,6 +75,7 @@ impl TranscriptionApi {
             token: Arc::default(),
             policy: Arc::default(),
             queue: Queue::new(),
+            meeting: tokio::sync::watch::Sender::default(),
             running: tokio::sync::Mutex::new(None),
             error: std::sync::Mutex::new(None),
         }
@@ -143,6 +146,7 @@ impl TranscriptionApi {
             .prefix("librelog-transcription-api-")
             .tempdir()
             .map_err(|error| format!("Could not create a folder for uploads: {error}"))?;
+        let (shutdown, mut stopped) = tokio::sync::watch::channel(());
         let router = http::router(ApiState {
             backend: Arc::new(self.bridge.clone()),
             token: Arc::clone(&self.token),
@@ -150,8 +154,9 @@ impl TranscriptionApi {
             policy: Arc::clone(&self.policy),
             queue: Arc::clone(&self.queue),
             uploads: Arc::new(uploads),
+            meeting: self.meeting.subscribe(),
+            stopping: shutdown.subscribe(),
         });
-        let (shutdown, mut stopped) = tokio::sync::watch::channel(());
         let (released_sender, released) = oneshot::channel();
         let listener = Listener {
             inner: listener,
@@ -198,6 +203,16 @@ impl TranscriptionApi {
         {
             signal_stop(running);
         }
+    }
+
+    /// Tells the server, and every caller following the meeting, what it is
+    /// doing now; an unchanged status wakes no one.
+    pub(crate) fn set_meeting(&self, status: MeetingStatus) {
+        self.meeting.send_if_modified(|current| {
+            let changed = *current != status;
+            *current = status;
+            changed
+        });
     }
 
     pub(crate) async fn status(&self) -> TranscriptionApiStatus {

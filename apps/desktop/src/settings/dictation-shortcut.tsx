@@ -37,6 +37,7 @@ import { useDictationStatus } from "~/dictation/state";
 import { waitForTypedTextCleanup } from "~/dictation/typed-text";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { ShortcutModeSelect } from "~/settings/dictation-shortcut-modes";
+import { SecureInputNotice } from "~/settings/secure-input-notice";
 import { useConfigValue } from "~/shared/config";
 import { waitForMeetingShortcutCleanup } from "~/stt/meeting-shortcut";
 
@@ -527,6 +528,7 @@ export function DictationShortcuts({
         </p>
       )}
       {paused && <PausedShortcuts />}
+      {mac && <SecureInputNotice />}
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"

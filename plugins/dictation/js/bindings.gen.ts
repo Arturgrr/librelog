@@ -141,6 +141,52 @@ async setVadTuning(threshold: number, minSilenceMs: number) : Promise<void> {
     await TAURI_INVOKE("plugin:dictation|set_vad_tuning", { threshold, minSilenceMs });
 },
 /**
+ * Which input each multi-channel microphone records, by device name,
+ * counted from 1; a device left out records the mix of all of them. A
+ * microphone kept open reopens on its new input.
+ */
+async setInputChannels(channels: Partial<{ [key in string]: number }>) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|set_input_channels", { channels }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The microphone `microphone_device` opens as and how many input channels
+ * it has, so Settings offers a choice of input only on an audio interface.
+ */
+async microphoneChannels(microphoneDevice: string | null) : Promise<Result<MicrophoneChannels, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|microphone_channels", { microphoneDevice }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Restarts macOS's audio service after asking for an administrator's
+ * password, for a microphone that will not open or switch; then reopens the
+ * microphone kept open. Fails elsewhere.
+ */
+async restartCoreAudio() : Promise<Result<AudioReset, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|restart_core_audio") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The app holding macOS's Secure Keyboard Entry, which keeps shortcuts
+ * watched through the event tap (Fn, a side modifier, a double tap) from
+ * seeing keys; none while it is off, its owner is unknown, or elsewhere.
+ */
+async secureInputHolder() : Promise<string | null> {
+    return await TAURI_INVOKE("plugin:dictation|secure_input_holder");
+},
+/**
  * Which of `candidates` (BCP-47 codes, the languages the person speaks) a
  * dictation's `text` is in, as given; none for text too short to tell or
  * fewer than two candidates.
@@ -519,6 +565,14 @@ export type AudioBehavior = { type: "nothing" } |
  */
 { type: "pauseMedia"; browsers: boolean }
 /**
+ * What came of asking to restart the audio service.
+ */
+export type AudioReset = "restarted" | 
+/**
+ * The person dismissed the password prompt.
+ */
+"cancelled"
+/**
  * How a dictation lands at the caret.
  */
 export type CaretFit = { 
@@ -885,6 +939,7 @@ export type MediaControl = "allowed" | "denied" |
  * macOS asks only while the player runs.
  */
 "notRunning"
+export type MicrophoneChannels = { device: string; channels: number }
 /**
  * The microphone a dictation records from, and the Bluetooth default it
  * passed over to do so.

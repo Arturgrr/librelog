@@ -191,6 +191,16 @@ pub trait AudioProvider: Send + Sync {
 
     fn probe_mic(&self, device: Option<String>) -> Result<(), Error>;
     fn probe_speaker(&self) -> Result<(), Error>;
+
+    /// The microphone `device` opens as (the default when there is none,
+    /// or it is gone), by name, and how many input channels it delivers.
+    fn mic_channels(&self, device: Option<String>) -> Result<(String, u16), Error> {
+        Ok((device.unwrap_or_else(|| self.default_device_name()), 1))
+    }
+
+    /// Which input each multi-channel microphone records, by device name,
+    /// counted from 1; a device left out records the mix of all of them.
+    fn set_input_channels(&self, _channels: std::collections::HashMap<String, u16>) {}
 }
 
 #[cfg(test)]

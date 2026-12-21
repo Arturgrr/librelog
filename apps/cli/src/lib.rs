@@ -46,6 +46,11 @@ pub async fn run(mut args: Args) -> Result<u8> {
                 commands::meeting_delete::run(&args, id, if_export_sha256, json).await?;
                 return Ok(0);
             }
+            if let cli::MeetingCommand::Status { follow } = command {
+                let api = local_api::connect(&args)?;
+                commands::meeting_status::run(&api, follow, json).await?;
+                return Ok(0);
+            }
             if matches!(&command, cli::MeetingCommand::InitializeManaged) {
                 commands::meeting_delete::initialize_managed(&args, json).await?;
                 return Ok(0);
@@ -94,11 +99,18 @@ pub async fn run(mut args: Args) -> Result<u8> {
             let db = db::open_write(&args).await?;
             commands::proposals::run(&db, command, json).await?
         }
+        cli::Command::Speakers { command } => speakers(&args, command, json).await?,
         cli::Command::Mcp => {
             let db = std::sync::Arc::new(db::open_write(&args).await?);
             let database = db::resolve_path(&args)?;
             let annotations = annotations::root_for(&database);
-            mcp::serve(db, annotations, semantic::models_base(&database)).await?
+            mcp::serve(
+                db,
+                annotations,
+                semantic::models_base(&database),
+                local_api::discovery_path(&args)?,
+            )
+            .await?
         }
         cli::Command::Dictation {
             command:
@@ -237,6 +249,22 @@ async fn notes(args: &Args, command: cli::NoteCommand, json: bool) -> Result<()>
     }
     output::emit(&text);
     Ok(())
+}
+
+async fn speakers(args: &Args, command: cli::SpeakerCommand, json: bool) -> Result<()> {
+    let operation = commands::speakers::operation(&command);
+    if let cli::SpeakerCommand::List { .. } = command {
+        let speakers = commands::speakers::run(&db::open(args).await?, command).await?;
+        return commands::speakers::emit(operation, &speakers, json);
+    }
+    let db = db::open_write(args).await?;
+    let written = commands::speakers::run(&db, command).await;
+    db.pool().close().await;
+    let written = written?;
+    // The app shows the new names at once when it is told; otherwise the
+    // next time it loads the meeting.
+    tell_app_data_changed(args, &anlg_agent_access::SPEAKER_TABLES).await;
+    commands::speakers::emit(operation, &written, json)
 }
 
 /// Whether the running app was told to show what the CLI wrote.

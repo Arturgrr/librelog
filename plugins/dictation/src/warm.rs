@@ -419,7 +419,7 @@ impl WarmMicrophone {
             wanted.chunk_size,
             wanted.voice_isolation,
         )
-        .map_err(|error| Error::Capture(error.to_string()))?;
+        .map_err(crate::microphone::open_error)?;
         let Counts { reopens, silent } = counts;
         let mut silence = DigitalSilence::new(
             SAMPLE_RATE,

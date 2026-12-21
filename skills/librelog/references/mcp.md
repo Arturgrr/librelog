@@ -13,6 +13,8 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `get_recurring_meeting_history` | Find meetings from the same recurring series as a known meeting.                                                           |
 | `get_live_transcript`           | Read the last `minutes` (default 5) of the meeting being recorded now. Errors when none is being recorded.                 |
 | `export_meeting`                | Read the complete meeting record including transcripts. Use only when smaller reads are insufficient.                      |
+| `list_meeting_speakers`         | List who spoke in a meeting, most words first, with `status` `confirmed`, `proposed`, `suggested` or `unnamed`.            |
+| `propose_speaker_name`          | Propose who a speaker is (`name` or `human_id`). A person confirms or discards it; never claim the name is confirmed.      |
 | `propose_summary_edit`          | Stage a complete summary replacement. Pass `target_id` when multiple summaries exist.                                      |
 | `propose_memo_edit`             | Stage a complete memo replacement.                                                                                         |
 | `list_proposals`                | List staged proposals. Defaults to `status: pending`.                                                                      |

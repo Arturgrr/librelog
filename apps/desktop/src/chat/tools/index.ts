@@ -24,6 +24,7 @@ import {
   buildListFoldersTool,
   buildMoveMeetingsToFolderTool,
 } from "./folders";
+import { buildReviewMeetingsTool, type reviewMeetings } from "./meeting-report";
 import {
   buildGetMeetingTool,
   buildGetMeetingTranscriptTool,
@@ -96,6 +97,10 @@ export const buildChatTools = (deps: ToolDependencies) => ({
   get_recurring_meeting_history: withToolLogging(
     "get_recurring_meeting_history",
     buildGetRecurringMeetingHistoryTool(),
+  ),
+  review_meetings: withToolLogging(
+    "review_meetings",
+    buildReviewMeetingsTool(),
   ),
   search_meeting_content: withToolLogging(
     "search_meeting_content",
@@ -195,6 +200,10 @@ type LocalTools = {
   get_recurring_meeting_history: {
     input: GetRecurringMeetingHistoryInput;
     output: MeetingPage;
+  };
+  review_meetings: {
+    input: InferToolInput<ReturnType<typeof buildReviewMeetingsTool>>;
+    output: Awaited<ReturnType<typeof reviewMeetings>>;
   };
   search_meeting_content: {
     input: { query: string; meeting_ids?: string[]; limit?: number };

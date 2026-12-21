@@ -17,6 +17,8 @@ struct LibrelogMcpServer {
     /// The desktop app's annotations folder.
     annotations: std::path::PathBuf,
     semantic: crate::semantic::QueryEmbedder,
+    /// The running app's discovery file, to tell it about writes it shows.
+    local_api: Option<std::path::PathBuf>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -45,11 +47,37 @@ impl LibrelogMcpServer {
             db,
             annotations,
             semantic: crate::semantic::QueryEmbedder::new("models".into()),
+            local_api: None,
         }
     }
 
     fn with_semantic(self, semantic: crate::semantic::QueryEmbedder) -> Self {
         Self { semantic, ..self }
+    }
+
+    fn with_local_api(self, discovery: std::path::PathBuf) -> Self {
+        Self {
+            local_api: Some(discovery),
+            ..self
+        }
+    }
+
+    /// Tells the running app, when there is one, to show what a tool wrote.
+    async fn tell_app_data_changed(&self, tables: &[&str]) {
+        let Some(api) = self
+            .local_api
+            .as_deref()
+            .and_then(|path| crate::local_api::LocalApi::from_discovery(path).ok())
+        else {
+            return;
+        };
+        let _ = api
+            .post_json(
+                "/v1/data/changed",
+                Some(serde_json::json!({ "tables": tables })),
+                Some(crate::local_api::QUICK_TIMEOUT),
+            )
+            .await;
     }
 }
 
@@ -333,6 +361,50 @@ impl LibrelogMcpServer {
             .await
             .map_err(command_error)?;
         structured(&export)
+    }
+
+    #[tool(
+        title = "List meeting speakers",
+        description = "List who spoke in an Librelog meeting, most words first: the name the transcript shows, whether a person confirmed it, any proposed or suggested name, word count and the first words they said. Use speaker_id or number with propose_speaker_name.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::MeetingSpeakers>(),
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn list_meeting_speakers(
+        &self,
+        Parameters(input): Parameters<access::ListMeetingSpeakersInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let speakers = access::list_meeting_speakers(self.db.pool(), input)
+            .await
+            .map_err(command_error)?;
+        structured(&speakers)
+    }
+
+    #[tool(
+        title = "Propose speaker name",
+        description = "Propose who a meeting speaker is, by name or by an existing contact's human_id. The transcript shows the proposal as the speaker's name, marked proposed, until a person confirms or discards it in Librelog or with `librelog speakers confirm`; it never replaces a name a person chose. A name with no matching contact creates one.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::MeetingSpeakers>(),
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn propose_speaker_name(
+        &self,
+        Parameters(input): Parameters<access::NameMeetingSpeakerInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let speakers =
+            access::name_meeting_speaker(self.db.pool(), input, access::SpeakerNaming::Proposed)
+                .await
+                .map_err(command_error)?;
+        self.tell_app_data_changed(&access::SPEAKER_TABLES).await;
+        structured(&speakers)
     }
 
     #[tool(
@@ -678,9 +750,11 @@ pub async fn serve(
     db: Arc<anlg_db_core::Db>,
     annotations: std::path::PathBuf,
     models_base: std::path::PathBuf,
+    local_api: std::path::PathBuf,
 ) -> crate::Result<()> {
     let running = LibrelogMcpServer::with_annotations(db, annotations)
         .with_semantic(crate::semantic::QueryEmbedder::new(models_base))
+        .with_local_api(local_api)
         .serve(rmcp::transport::stdio())
         .await
         .map_err(|error| Error::operation("start MCP server", error.to_string()))?;
@@ -1010,9 +1084,11 @@ mod tests {
                 "import_recording",
                 "list_annotations",
                 "list_folders",
+                "list_meeting_speakers",
                 "list_meetings",
                 "list_proposals",
                 "propose_memo_edit",
+                "propose_speaker_name",
                 "propose_summary_edit",
                 "search_meetings",
                 "semantic_search",
@@ -1055,6 +1131,7 @@ mod tests {
                 "propose_summary_edit"
                     | "propose_memo_edit"
                     | "decline_proposal"
+                    | "propose_speaker_name"
                     | "import_recording"
             );
             assert_eq!(annotations.read_only_hint, Some(!write_tool));
@@ -1156,7 +1233,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 19);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 21);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

@@ -64,6 +64,8 @@ The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share
 | `GET /v1/health` | `status`, `api_version`, `app_version`, the `model` (`id`, `provider`, `ready`), whether it is `busy` and how many requests are `queued`. |
 | `GET /v1/dictation/status` | The state of dictation. See [Control dictation](#control-dictation). |
 | `POST /v1/dictation/start`, `/stop`, `/toggle`, `/cancel` | Drive dictation as its shortcut does. |
+| `GET /v1/meeting/status` | What the meeting recorder is doing. See [Meeting status](#meeting-status). |
+| `GET /v1/meeting/events` | The same status as server-sent events, one each time it changes. |
 | `POST /v1/settings/changed` | Tells the app to read settings another program changed in its database. |
 
 ## Transcribe a file
@@ -185,6 +187,29 @@ A start may also name a microphone, as `{"microphone": "MacBook Pro Microphone"}
 | 503 | `unavailable` | Dictation didn't answer. |
 
 `POST /v1/settings/changed` with `{"keys": ["personalization_dictionary_terms"]}` makes the app read those settings again from its database, as `librelog vocabulary` does after an edit. It accepts up to 32 setting keys of lowercase letters, digits and `_`, and ignores keys it doesn't know.
+
+## Meeting status
+
+`GET /v1/meeting/status` answers `{"meeting": {...}}` with:
+
+| Field | Meaning |
+| --- | --- |
+| `phase` | `inactive`, `starting`, `recording` or `finalizing` (the recording stopped and is being saved). |
+| `sessionId` | The meeting being recorded or finalized, or `null`. |
+| `startedAt` | When the recording started, as RFC 3339, or `null`. |
+| `seconds` | Seconds recorded, leaving out paused time. |
+| `paused`, `muted` | Whether the recording is paused, and whether the microphone is left out. |
+| `levels` | `mic` and `speaker` (the computer's audio) input levels from 0 to 1, refreshed about four times a second while recording. |
+| `finalTranscription` | For the last meeting recorded, the full transcription that runs once the recording stops: `sessionId`, `state` (`pending`, `running`, `done` or `failed`), `progress` from 0 to 1, `step` (such as `transcribing` or `refining_speakers`) and `error`. `null` when there is none. |
+
+`GET /v1/meeting/events` keeps the connection open and sends a `status` event with the same `{"meeting": {...}}` data at once, then one each time it changes. A client that reads slowly gets the latest status, not every one in between. The stream ends when the API is turned off. From a browser, use `fetch` with the `Authorization` header and read the body, since `EventSource` can't send it.
+
+```bash
+curl -N http://127.0.0.1:47810/v1/meeting/events \
+  -H "Authorization: Bearer $LIBRELOG_TOKEN"
+```
+
+`librelog meetings status`, with `--follow` for the stream, prints the same.
 
 ## Limits and queue
 

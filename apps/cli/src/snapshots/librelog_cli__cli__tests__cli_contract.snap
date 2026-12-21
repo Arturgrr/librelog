@@ -546,6 +546,25 @@ expression: canonicalize_json(contract)
           "synopsis": "librelog meetings history [--limit] [--offset] [-h] <id>"
         },
         {
+          "about": "Show whether Librelog is recording a meeting, its input levels and final transcription, or follow them",
+          "name": "librelog meetings status",
+          "options": [
+            {
+              "flags": "-f, --follow",
+              "help": "Print each change until interrupted, as the running app reports it",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog meetings status [-f] [-h]"
+        },
+        {
           "about": "Show the last minutes of the meeting Librelog is recording now, or follow it as it goes",
           "name": "librelog meetings live",
           "options": [
@@ -924,6 +943,134 @@ expression: canonicalize_json(contract)
         }
       ],
       "synopsis": "librelog proposals [-h] <command>"
+    },
+    {
+      "about": "List a meeting's speakers and name, confirm or discard who they are",
+      "name": "librelog speakers",
+      "options": [
+        {
+          "flags": "-h, --help",
+          "help": "Print help",
+          "is_flag": false,
+          "required": false
+        }
+      ],
+      "subcommands": [
+        {
+          "about": "List who spoke in a meeting, most words first, and whether each name is confirmed",
+          "name": "librelog speakers list",
+          "options": [
+            {
+              "flags": "--meeting",
+              "is_flag": false,
+              "required": true,
+              "value_name": "MEETING_ID"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog speakers list <--meeting> [-h]"
+        },
+        {
+          "about": "Name a speaker, reusing the contact with that name or creating one",
+          "arguments": [
+            {
+              "help": "The person's name",
+              "name": "NAME",
+              "required": false
+            },
+            {
+              "help": "Speaker id or number from `speakers list`",
+              "name": "SPEAKER",
+              "required": true
+            }
+          ],
+          "name": "librelog speakers name",
+          "options": [
+            {
+              "flags": "--meeting",
+              "is_flag": false,
+              "required": true,
+              "value_name": "MEETING_ID"
+            },
+            {
+              "flags": "--human-id",
+              "help": "An existing contact's id, instead of a name",
+              "is_flag": false,
+              "required": false,
+              "value_name": "ID"
+            },
+            {
+              "flags": "--propose",
+              "help": "Save it as a proposal to confirm or discard later, as an agent's guess",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog speakers name <--meeting> [--human-id] [--propose] [-h] [name] <speaker>"
+        },
+        {
+          "about": "Keep a speaker's proposed or suggested name",
+          "arguments": [
+            {
+              "name": "SPEAKER",
+              "required": true
+            }
+          ],
+          "name": "librelog speakers confirm",
+          "options": [
+            {
+              "flags": "--meeting",
+              "is_flag": false,
+              "required": true,
+              "value_name": "MEETING_ID"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog speakers confirm <--meeting> [-h] <speaker>"
+        },
+        {
+          "about": "Drop a speaker's proposed name, keeping any name a person chose",
+          "arguments": [
+            {
+              "name": "SPEAKER",
+              "required": true
+            }
+          ],
+          "name": "librelog speakers discard",
+          "options": [
+            {
+              "flags": "--meeting",
+              "is_flag": false,
+              "required": true,
+              "value_name": "MEETING_ID"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog speakers discard <--meeting> [-h] <speaker>"
+        }
+      ],
+      "synopsis": "librelog speakers [-h] <command>"
     },
     {
       "about": "Run the Librelog MCP server over stdio",

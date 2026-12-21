@@ -1073,6 +1073,21 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "microphone_device"],
     default: "" as string,
   },
+  // JSON object of microphone name to the input it records, counted from 1,
+  // for audio interfaces with a different source on each input; a microphone
+  // left out records the mix of all its inputs.
+  // Suggests people from the macOS Contacts app while adding participants;
+  // off by default, since it asks for access to the address book.
+  participants_from_macos_contacts: {
+    type: "boolean",
+    path: ["general", "participants_from_macos_contacts"],
+    default: false as boolean,
+  },
+  microphone_input_channels: {
+    type: "string",
+    path: ["general", "microphone_input_channels"],
+    default: "{}" as string,
+  },
   notification_disabled: {
     type: "boolean",
     path: ["notification", "disabled"],
@@ -1397,6 +1412,13 @@ export const SETTING_DEFINITIONS = {
   local_model_prewarm: {
     type: "boolean",
     path: ["ai", "local_model_prewarm"],
+    default: false as boolean,
+  },
+  // Experimental: Settings offers a speed test of the downloaded on-device
+  // models, timed on a kept dictation, and suggests the one that keeps up.
+  local_stt_speed_test: {
+    type: "boolean",
+    path: ["ai", "local_stt_speed_test"],
     default: false as boolean,
   },
   // Experimental: the built-in model server drafts tokens from the prompt

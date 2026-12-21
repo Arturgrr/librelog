@@ -108,6 +108,21 @@ Accepts required string `meeting_id`. Returns the complete structured meeting re
 
 When available, `speakers` provides the names referenced by transcript speaker assignments, and `speaker_context` records microphone and call context. These fields are optional; older meetings may omit them.
 
+### `list_meeting_speakers`
+
+Accepts required string `meeting_id`. Returns `speakers`, most words first, each with `speaker_id`, `number`, the `label` the transcript shows, `human_id`, `is_self`, `status`, `suggested_name`, `channel` (`mic`, `call` or `mixed`), `word_count`, a `sample` of their first words and `first_word_ms` (milliseconds into the meeting). `status` is `confirmed` when a person chose the name, `proposed` for an automatic or agent guess, `suggested` for the call app's guess, and `unnamed` otherwise.
+
+### `propose_speaker_name`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `meeting_id` | string | required | A returned Librelog meeting ID. |
+| `speaker` | string | required | A `speaker_id` or `number` from `list_meeting_speakers`. |
+| `name` | string | — | The person's name. A contact with this exact name is reused; otherwise one is created. |
+| `human_id` | string | — | An existing contact's ID, instead of `name`. |
+
+Saves a guess of who the speaker is and returns the meeting's speakers again. The transcript shows the guess as the speaker's name, with `status: proposed`, until a person confirms or discards it in Librelog or with `librelog speakers confirm` or `librelog speakers discard`. It never replaces a name a person chose. Speaker IDs change when a name changes, so list the speakers again before the next call.
+
 ### `propose_summary_edit`
 
 | Parameter | Type | Default | Notes |

@@ -38,6 +38,30 @@ async importRecordings(filePaths: string[], folderPath: string | null) : Promise
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Writes one base64 chunk of a recording dropped on the window; `first`
+ * starts the file over.
+ */
+async appendDroppedRecording(uploadId: string, fileName: string, chunk: string, first: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|append_dropped_recording", { uploadId, fileName, chunk, first }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Queues a dropped recording, written by `append_dropped_recording`, as its
+ * own meeting, then removes the upload.
+ */
+async importDroppedRecording(uploadId: string, fileName: string, folderPath: string | null) : Promise<Result<QueuedRecording, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|import_dropped_recording", { uploadId, fileName, folderPath }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async importRecordingLink(url: string, folderPath: string | null) : Promise<Result<string, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:db|import_recording_link", { url, folderPath }) };

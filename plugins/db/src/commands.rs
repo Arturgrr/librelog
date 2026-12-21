@@ -82,6 +82,51 @@ pub(crate) async fn import_recordings(
     Ok(queued)
 }
 
+/// Writes one base64 chunk of a recording dropped on the window; `first`
+/// starts the file over.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn append_dropped_recording(
+    upload_id: String,
+    file_name: String,
+    chunk: String,
+    first: bool,
+) -> Result<(), String> {
+    let path = crate::dropped::upload_path(&crate::dropped::root(), &upload_id, &file_name)?;
+    tokio::task::spawn_blocking(move || crate::dropped::append_chunk(&path, &chunk, first))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Queues a dropped recording, written by `append_dropped_recording`, as its
+/// own meeting, then removes the upload.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn import_dropped_recording(
+    state: tauri::State<'_, ManagedState>,
+    upload_id: String,
+    file_name: String,
+    folder_path: Option<String>,
+) -> Result<QueuedRecording, String> {
+    let path = crate::dropped::upload_path(&crate::dropped::root(), &upload_id, &file_name)?;
+    let result = anlg_agent_access::import_recording(
+        state.pool(),
+        anlg_agent_access::ImportRecordingInput {
+            file_path: path.to_string_lossy().into_owned(),
+            title: None,
+            folder_path,
+            request_key: None,
+        },
+    )
+    .await;
+    crate::dropped::discard(&path);
+    Ok(QueuedRecording {
+        source: file_name,
+        meeting_id: result.as_ref().ok().map(|job| job.meeting_id.clone()),
+        error: result.err().map(|error| error.to_string()),
+    })
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn import_recording_link(

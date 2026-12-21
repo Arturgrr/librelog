@@ -19,7 +19,13 @@ librelog --json proposals list --meeting MEETING_ID
 librelog --json proposals create --meeting MEETING_ID --kind summary --content "Replacement markdown"
 librelog --json proposals show PROPOSAL_ID
 librelog --json proposals decline PROPOSAL_ID
+librelog --json speakers list --meeting MEETING_ID
+librelog --json speakers name 2 "Ana Lima" --meeting MEETING_ID --propose
+librelog --json speakers confirm 2 --meeting MEETING_ID
+librelog --json speakers discard 2 --meeting MEETING_ID
 ```
+
+`speakers name --propose` saves a guess the user confirms or discards; propose rather than name a speaker unless the user says who it is. Speaker numbers change after a change, so list them again.
 
 `proposals create` stages a pending edit. Do not claim the meeting changed. A human applies or declines it in the Librelog desktop app.
 
@@ -42,7 +48,10 @@ Read the meeting being recorded right now (the last 5 minutes by default), or fo
 ```bash
 librelog --json meetings live --minutes 5
 librelog meetings live --follow
+librelog --json meetings status
 ```
+
+`meetings status` needs the app's local transcription API on; it says whether a meeting is recording, its input levels and the progress of the last meeting's final transcription. `--follow` prints each change.
 
 `meetings live` exits with `not_found` (exit code 2) when no meeting is being recorded. With `--follow --json` it prints one turn per line until the recording stops.
 

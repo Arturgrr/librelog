@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Channel } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
 import { useState } from "react";
@@ -21,6 +21,8 @@ import {
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { cn } from "@anlg/utils";
 
+import { parseInputChannels } from "~/dictation/input-channels";
+import { restartMacAudio } from "~/dictation/restart-audio";
 import { AudioDeviceRow } from "~/settings/general/audio-settings";
 import { useSetSettingValue } from "~/settings/queries";
 import {
@@ -87,6 +89,7 @@ export function DictationMicrophoneSettings() {
         devices={microphones.data ?? []}
         onChange={setMicrophone}
       />
+      <InputChannelRow device={microphone || null} />
       {used && passedOver ? (
         <p className="text-muted-foreground text-xs">
           <Trans>
@@ -150,6 +153,77 @@ export function DictationMicrophoneSettings() {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * Which input of an audio interface Librelog records, offered only for a
+ * microphone with more than one; the mix of all of them records otherwise.
+ * Asked only with microphone access, so it never prompts.
+ */
+function InputChannelRow({ device }: { device: string | null }) {
+  const { t } = useLingui();
+  const mac = platform() === "macos";
+  const permission = usePermission("microphone");
+  const stored = useConfigValue("microphone_input_channels");
+  const setStored = useSetSettingValue("microphone_input_channels");
+  const microphone = useQuery({
+    queryKey: ["microphone-channels", device],
+    queryFn: async () => {
+      const result = await dictation.microphoneChannels(device);
+      if (result.status === "error") throw new Error(result.error);
+      return result.data;
+    },
+    enabled: !mac || permission.status === "authorized",
+    refetchInterval: 10_000,
+  });
+  const opened = microphone.data;
+  if (!opened || opened.channels < 2) return null;
+
+  const chosen = parseInputChannels(stored);
+  const input = chosen[opened.device];
+  const value =
+    input !== undefined && input <= opened.channels ? String(input) : "all";
+  const choose = (option: string) => {
+    const others = Object.fromEntries(
+      Object.entries(chosen).filter(([name]) => name !== opened.device),
+    );
+    setStored(
+      JSON.stringify(
+        option === "all"
+          ? others
+          : { ...others, [opened.device]: Number(option) },
+      ),
+    );
+  };
+
+  return (
+    <SettingRow
+      id="microphone-input-channel"
+      title={<Trans>Input channel</Trans>}
+      description={
+        <Trans>
+          {opened.device} has {opened.channels} inputs. Record only the one your
+          microphone is plugged into, instead of all of them mixed.
+        </Trans>
+      }
+    >
+      {(labelProps) => (
+        <Select value={value} onValueChange={choose}>
+          <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t`All inputs, mixed`}</SelectItem>
+            {Array.from({ length: opened.channels }, (_, index) => (
+              <SelectItem key={index} value={String(index + 1)}>
+                {t`Input ${index + 1}`}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </SettingRow>
   );
 }
 
@@ -333,9 +407,14 @@ function LiveLevel({
             <Trans>The microphone level stopped.</Trans>
           )}
         </p>
-        <Button size="sm" variant="outline" onClick={onRetry}>
-          <Trans>Check again</Trans>
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          {state === "failed" && platform() === "macos" ? (
+            <RestartAudioButton onRestarted={onRetry} />
+          ) : null}
+          <Button size="sm" variant="outline" onClick={onRetry}>
+            <Trans>Check again</Trans>
+          </Button>
+        </div>
       </div>
     );
   }
@@ -360,6 +439,29 @@ function LiveLevel({
         />
       </div>
     </div>
+  );
+}
+
+/**
+ * Restarts macOS's audio service for a microphone that will not open, as a
+ * device switch can leave it; it asks for an administrator's password.
+ */
+function RestartAudioButton({ onRestarted }: { onRestarted: () => void }) {
+  const restart = useMutation({
+    mutationFn: restartMacAudio,
+    onSuccess: (restarted) => {
+      if (restarted) onRestarted();
+    },
+  });
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={restart.isPending}
+      onClick={() => restart.mutate()}
+    >
+      <Trans>Restart audio</Trans>
+    </Button>
   );
 }
 

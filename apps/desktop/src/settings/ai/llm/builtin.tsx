@@ -96,6 +96,7 @@ export function BuiltinModels({
   });
 
   const mac = platform() === "macos";
+  const windows = platform() === "windows";
 
   if (runtime.data && !runtime.data.available) {
     return (
@@ -106,6 +107,11 @@ export function BuiltinModels({
               Built-in models need Vulkan, which your graphics driver installs.
               Install or update the driver from your GPU’s maker, then restart
               Librelog.
+            </Trans>
+          ) : runtime.data.reason === "missing_binary" && windows ? (
+            <Trans>
+              This build of Librelog for Windows doesn’t include the model
+              server, so it can’t run built-in models.
             </Trans>
           ) : runtime.data.reason === "missing_binary" && !mac ? (
             <Trans>

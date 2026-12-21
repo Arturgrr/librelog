@@ -67,3 +67,15 @@ contacts_command!(
     crate::contacts::MergeHumansRequest,
     crate::contacts::merge_humans
 );
+
+/// People in the macOS Contacts app whose name matches `query`, for adding
+/// participants; macOS asks for access the first time. Finds nobody elsewhere.
+#[tauri::command]
+#[specta::specta]
+pub async fn search_system_contacts(
+    query: String,
+) -> Result<Vec<crate::system::SystemContact>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::system::search(&query))
+        .await
+        .map_err(|error| error.to_string())?
+}

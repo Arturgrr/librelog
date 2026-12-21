@@ -15,6 +15,7 @@ const COMMANDS: &[&str] = &[
     "set_transcription_api_model",
     "complete_transcription_api_job",
     "complete_dictation_control",
+    "set_meeting_status",
 ];
 
 fn main() {

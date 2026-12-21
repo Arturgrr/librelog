@@ -11,6 +11,7 @@ import type { AIProviderStorage } from "@anlg/store";
 import {
   rankModelsForLanguages,
   recommendOnDeviceModel,
+  transcribesOnCpu,
 } from "./on-device-recommendation";
 import {
   isDeprecatedSttModel,
@@ -18,6 +19,7 @@ import {
   PROVIDERS,
   sttModelQueries,
 } from "./shared";
+import { sttDevicesQuery } from "./speech-engine";
 
 import { providerRowId, useProviderAvailability } from "~/settings/ai/shared";
 import {
@@ -42,7 +44,8 @@ export type SttModelEntry = {
   description?: string;
   isDownloaded: boolean;
   isDeprecated: boolean;
-  recommended: "device" | "languages" | null;
+  // "cpu": the pick for the languages that keeps up without a GPU.
+  recommended: "device" | "languages" | "cpu" | null;
   sizeBytes?: number | null;
   mode: SttMode;
   languages?: string[];
@@ -90,13 +93,20 @@ export function useSttCatalog(): {
   const availability = useProviderAvailability("stt", PROVIDERS);
   const { providers: configuredProviders, isReady } =
     useAiProvidersState("stt");
-  const { local_stt_model_path, ai_language, spoken_languages } =
-    useConfigValues([
-      "local_stt_model_path",
-      "ai_language",
-      "spoken_languages",
-    ] as const);
+  const {
+    local_stt_model_path,
+    ai_language,
+    spoken_languages,
+    local_stt_device,
+  } = useConfigValues([
+    "local_stt_model_path",
+    "ai_language",
+    "spoken_languages",
+    "local_stt_device",
+  ] as const);
   const languages = getTranscriptionLanguages(ai_language, spoken_languages);
+  const sttDevices = useQuery(sttDevicesQuery);
+  const onCpu = transcribesOnCpu(sttDevices.data, local_stt_device);
 
   const deviceInfo = useQuery({
     queryKey: ["device-info"],
@@ -192,6 +202,7 @@ export function useSttCatalog(): {
               ggufModels,
               ggufDownloaded,
               languages,
+              onCpu,
             ),
           ),
         ];
@@ -291,6 +302,7 @@ function buildLanguageRankedModelEntries(
   models: SttModelInfo[],
   downloads: Array<{ data?: boolean }>,
   languages: readonly string[],
+  cpu: boolean,
 ): SttModelEntry[] {
   const { order, recommended } = rankModelsForLanguages(
     models.map((model) => ({
@@ -298,7 +310,9 @@ function buildLanguageRankedModelEntries(
       languages: model.languages,
     })),
     languages,
+    { cpu },
   );
+  const badge = cpu ? ("cpu" as const) : ("languages" as const);
 
   return models
     .map((model, index) => ({
@@ -308,7 +322,7 @@ function buildLanguageRankedModelEntries(
       description: model.description || undefined,
       sizeBytes: model.size_bytes,
       isDeprecated: false,
-      recommended: model.key === recommended ? ("languages" as const) : null,
+      recommended: model.key === recommended ? badge : null,
       mode: model.supports_realtime ? ("live" as const) : ("batch" as const),
       languages: model.languages,
       license: model.license,

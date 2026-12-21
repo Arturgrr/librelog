@@ -1,5 +1,6 @@
 mod async_ring;
 mod capture;
+mod input_channel;
 mod mic;
 mod norm;
 mod rt_ring;
@@ -9,6 +10,7 @@ mod voice_processing;
 #[cfg(target_os = "windows")]
 mod wasapi_mic;
 
+pub use input_channel::set_input_channels;
 pub use mic::*;
 pub use norm::*;
 pub use speaker::*;
@@ -291,6 +293,15 @@ impl AudioProvider for ActualAudio {
             .stream()
             .map_err(|error| Error::SpeakerStreamInitializationFailed(error.to_string()))?;
         Ok(())
+    }
+
+    fn mic_channels(&self, device: Option<String>) -> Result<(String, u16), Error> {
+        let input = MicInput::new(device)?;
+        Ok((input.device_name(), input.channels()))
+    }
+
+    fn set_input_channels(&self, channels: std::collections::HashMap<String, u16>) {
+        set_input_channels(channels);
     }
 }
 

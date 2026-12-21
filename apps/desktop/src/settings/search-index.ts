@@ -153,6 +153,11 @@ export const SETTINGS_INDEX = {
     title: msg`Avoid Bluetooth headset microphone`,
     keywords: msg`bluetooth headset airpods microphone`,
   },
+  "microphone-input-channel": {
+    tab: "dictation",
+    title: msg`Input channel`,
+    keywords: msg`audio interface input channel mono stereo multichannel`,
+  },
   "live-preview": {
     tab: "dictation",
     title: msg`Live transcript preview`,
@@ -492,6 +497,11 @@ export const SETTINGS_INDEX = {
     title: msg`Meeting shortcut`,
     keywords: msg`shortcut hotkey start stop recording keyboard`,
     shortcut: true,
+  },
+  "participants-from-contacts": {
+    tab: "meetings",
+    title: msg`Suggest participants from Contacts`,
+    keywords: msg`contacts address book participants people macos`,
   },
   "meeting-silence-stop": {
     tab: "meetings",

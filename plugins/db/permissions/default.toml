@@ -4,6 +4,8 @@ permissions = [
   "allow-cleanup-recording-imports",
   "allow-scan-watched-folder",
   "allow-import-recordings",
+  "allow-append-dropped-recording",
+  "allow-import-dropped-recording",
   "allow-import-recording-link",
   "allow-apply-session-ingest",
   "allow-execute",

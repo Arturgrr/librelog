@@ -16,6 +16,10 @@ Default permissions for the plugin
 - `allow-set-microphone-options`
 - `allow-set-dictation-muted`
 - `allow-set-vad-tuning`
+- `allow-set-input-channels`
+- `allow-microphone-channels`
+- `allow-restart-core-audio`
+- `allow-secure-input-holder`
 - `allow-detect-dictation-language`
 - `allow-dictation-microphone`
 - `allow-start-input-level`
@@ -797,6 +801,32 @@ Denies the may_read_dictation_for_fitting command without any pre-configured sco
 <tr>
 <td>
 
+`dictation:allow-microphone-channels`
+
+</td>
+<td>
+
+Enables the microphone_channels command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-microphone-channels`
+
+</td>
+<td>
+
+Denies the microphone_channels command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-prepare-dictation-refinement`
 
 </td>
@@ -1005,6 +1035,32 @@ Denies the resolve_dictation_refinement command without any pre-configured scope
 <tr>
 <td>
 
+`dictation:allow-restart-core-audio`
+
+</td>
+<td>
+
+Enables the restart_core_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-restart-core-audio`
+
+</td>
+<td>
+
+Denies the restart_core_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-running-apps`
 
 </td>
@@ -1024,6 +1080,32 @@ Enables the running_apps command without any pre-configured scope.
 <td>
 
 Denies the running_apps command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-secure-input-holder`
+
+</td>
+<td>
+
+Enables the secure_input_holder command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-secure-input-holder`
+
+</td>
+<td>
+
+Denies the secure_input_holder command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1076,6 +1158,32 @@ Enables the set_dictation_muted command without any pre-configured scope.
 <td>
 
 Denies the set_dictation_muted command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-set-input-channels`
+
+</td>
+<td>
+
+Enables the set_input_channels command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-set-input-channels`
+
+</td>
+<td>
+
+Denies the set_input_channels command without any pre-configured scope.
 
 </td>
 </tr>

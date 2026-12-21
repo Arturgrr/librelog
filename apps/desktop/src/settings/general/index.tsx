@@ -11,6 +11,7 @@ import { AboutSettingsView } from "./about";
 import { AppSettingsView } from "./app-settings";
 import { AudioSettingsView } from "./audio-settings";
 import { CommandPaletteShortcutSetting } from "./command-palette-shortcut";
+import { ContactSuggestionsSetting } from "./contact-suggestions";
 import { ImportRecordingsSettings } from "./import-recordings";
 import { KnownVoices } from "./known-voices";
 import {
@@ -413,6 +414,7 @@ function SettingsSectionContent({
             <MeetingShortcutSetting />
             <MeetingAutoStopSettings />
             <MeetingAudioSettings />
+            <ContactSuggestionsSetting />
           </div>
 
           <div>

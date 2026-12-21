@@ -6,10 +6,20 @@ import SwiftRs
 private enum Message {
   static let accessibility =
     "Enable Librelog in System Settings > Privacy & Security > Accessibility to insert dictation into other apps."
-  static let secureAtStart =
-    "Dictation is unavailable in password fields and while Secure Keyboard Entry is on."
-  static let secureAtInsert =
-    "Dictation is unavailable in password fields and while Secure Keyboard Entry is on. Copy your last dictation from Settings > Dictation."
+  static var secureAtStart: String { secure("") }
+  static var secureAtInsert: String {
+    secure(" Copy your last dictation from Settings > Dictation.")
+  }
+
+  /// Names the app holding Secure Keyboard Entry when it is known, so the person knows what to
+  /// close or switch off.
+  private static func secure(_ suffix: String) -> String {
+    let base =
+      SecureInput.holderName().map {
+        "Dictation is unavailable in password fields and while Secure Keyboard Entry is on in \($0)."
+      } ?? "Dictation is unavailable in password fields and while Secure Keyboard Entry is on."
+    return base + suffix
+  }
   static let shortcutHeld =
     "Release the shortcut keys before inserting text. Copy your last dictation from Settings > Dictation."
   static let failed =
@@ -151,6 +161,18 @@ private enum SecureInput {
   static func isOn(in pid: pid_t) -> Bool {
     guard IsSecureEventInputEnabled() else { return false }
     return owner().map { $0 == pid } ?? true
+  }
+
+  /// The name of the app holding secure keyboard entry, nil while it is off or its owner is
+  /// unknown.
+  static func holderName() -> String? {
+    guard IsSecureEventInputEnabled(), let pid = owner() else { return nil }
+    if let name = NSRunningApplication(processIdentifier: pid)?.localizedName { return name }
+    // Background processes, such as a password manager's helper, have no app name.
+    var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard proc_name(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+    let name = String(cString: buffer)
+    return name.isEmpty ? nil : name
   }
 
   /// The process macOS records as having turned secure keyboard entry on for this login session.
@@ -645,6 +667,11 @@ public func dictationFieldRead(window: Int, deep: Bool) -> SRString {
 @_cdecl("_dictation_window_text")
 public func dictationWindowText(max: Int) -> SRString {
   SRString(onMain { FieldReader.windowText(max: max) })
+}
+
+@_cdecl("_dictation_secure_input_holder")
+public func dictationSecureInputHolder() -> SRString {
+  SRString(SecureInput.holderName() ?? "")
 }
 
 @_cdecl("_dictation_browser_url")

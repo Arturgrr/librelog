@@ -1,3 +1,4 @@
+use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
@@ -7,9 +8,11 @@ use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Multipart, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use futures_util::StreamExt;
 use serde_json::json;
 use tokio::sync::Semaphore;
 
@@ -18,7 +21,8 @@ use super::format::{self, Transcript};
 use super::request::{self, Upload};
 use super::{
     API_VERSION, DictationControlAction, DictationControlOutcome, DictationControlRequest,
-    TranscriptionApiJob, TranscriptionApiJobOutcome, TranscriptionApiProcessing, token,
+    MeetingStatus, TranscriptionApiJob, TranscriptionApiJobOutcome, TranscriptionApiProcessing,
+    token,
 };
 
 pub(crate) const TRANSCRIPTIONS_PATH: &str = "/v1/audio/transcriptions";
@@ -28,6 +32,8 @@ pub(crate) const DICTATION_STATUS_PATH: &str = "/v1/dictation/status";
 pub(crate) const SETTINGS_CHANGED_PATH: &str = "/v1/settings/changed";
 pub(crate) const DATA_CHANGED_PATH: &str = "/v1/data/changed";
 pub(crate) const TEXT_PROCESS_PATH: &str = "/v1/text/process";
+pub(crate) const MEETING_STATUS_PATH: &str = "/v1/meeting/status";
+pub(crate) const MEETING_EVENTS_PATH: &str = "/v1/meeting/events";
 /// The most text one request may process, in characters.
 const MAX_PROCESS_TEXT_CHARS: usize = 20_000;
 
@@ -217,6 +223,10 @@ pub(crate) struct ApiState {
     pub queue: Arc<Queue>,
     /// Kept by every job until the app lets go of its file.
     pub uploads: Arc<tempfile::TempDir>,
+    pub meeting: tokio::sync::watch::Receiver<MeetingStatus>,
+    /// Changes when the server stops, which ends every event stream: a
+    /// graceful shutdown would otherwise wait on them forever.
+    pub stopping: tokio::sync::watch::Receiver<()>,
 }
 
 impl ApiState {
@@ -238,6 +248,8 @@ pub(crate) fn router(state: ApiState) -> Router {
         )
         .route(TEXT_PROCESS_PATH, post(process_text))
         .route(DICTATION_STATUS_PATH, get(dictation_status))
+        .route(MEETING_STATUS_PATH, get(meeting_status))
+        .route(MEETING_EVENTS_PATH, get(meeting_events))
         .route(
             "/v1/dictation/start",
             post(|state: State<ApiState>, body: Bytes| {
@@ -677,6 +689,38 @@ async fn control(
     }
 }
 
+async fn meeting_status(State(state): State<ApiState>) -> Json<serde_json::Value> {
+    Json(json!({ "meeting": *state.meeting.borrow() }))
+}
+
+/// Server-sent events: a `status` event with the current status, then one
+/// each time it changes. A caller that reads slowly skips to the latest.
+async fn meeting_events(
+    State(state): State<ApiState>,
+) -> Sse<impl futures_util::Stream<Item = Result<Event, Infallible>>> {
+    let first = state.meeting.borrow().clone();
+    let changes = futures_util::stream::unfold(
+        (state.meeting, state.stopping),
+        |(mut meeting, mut stopping)| async move {
+            tokio::select! {
+                changed = meeting.changed() => changed.ok()?,
+                _ = stopping.changed() => return None,
+            }
+            let status = meeting.borrow_and_update().clone();
+            Some((status, (meeting, stopping)))
+        },
+    );
+    let events = futures_util::stream::once(async { first })
+        .chain(changes)
+        .map(|status| {
+            Ok(Event::default()
+                .event("status")
+                .json_data(json!({ "meeting": status }))
+                .unwrap_or_default())
+        });
+    Sse::new(events).keep_alive(KeepAlive::default())
+}
+
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ChangedSettings {
@@ -871,6 +915,8 @@ mod tests {
     struct Server {
         url: String,
         fake: Arc<FakeBackend>,
+        meeting: tokio::sync::watch::Sender<MeetingStatus>,
+        stopping: tokio::sync::watch::Sender<()>,
     }
 
     async fn serve(delay: Duration, max_upload_bytes: usize) -> Server {
@@ -886,6 +932,8 @@ mod tests {
         });
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
+        let meeting = tokio::sync::watch::Sender::default();
+        let (stopping, _) = tokio::sync::watch::channel(());
         let app = router(ApiState {
             backend: Arc::new(Arc::clone(&fake)),
             token: Arc::new(RwLock::new(TOKEN.into())),
@@ -896,11 +944,15 @@ mod tests {
             })),
             queue: Queue::new(),
             uploads: Arc::new(tempfile::tempdir().unwrap()),
+            meeting: meeting.subscribe(),
+            stopping: stopping.subscribe(),
         });
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         Server {
             url: format!("http://127.0.0.1:{port}"),
             fake,
+            meeting,
+            stopping,
         }
     }
 
@@ -1321,5 +1373,88 @@ mod tests {
             server.fake.settings.lock().unwrap().last().unwrap(),
             &["sessions".to_string(), "session_documents".to_string()]
         );
+    }
+
+    /// Reads the stream until it holds a whole event, and returns its data.
+    async fn next_event(response: &mut reqwest::Response, buffer: &mut String) -> Option<String> {
+        loop {
+            if let Some(end) = buffer.find("\n\n") {
+                let event: String = buffer.drain(..end + 2).collect();
+                if let Some(data) = event.lines().find_map(|line| line.strip_prefix("data: ")) {
+                    return Some(data.to_string());
+                }
+                continue;
+            }
+            let chunk = tokio::time::timeout(Duration::from_secs(5), response.chunk())
+                .await
+                .unwrap()
+                .unwrap()?;
+            buffer.push_str(std::str::from_utf8(&chunk).unwrap());
+        }
+    }
+
+    #[tokio::test]
+    async fn the_meeting_status_is_read_and_followed_until_the_server_stops() {
+        let server = serve(Duration::ZERO, 1024 * 1024).await;
+        let client = reqwest::Client::new();
+        let url = |path: &str| format!("{}{path}", server.url);
+
+        let status: serde_json::Value = client
+            .get(url(MEETING_STATUS_PATH))
+            .bearer_auth(TOKEN)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(status["meeting"]["phase"], "inactive");
+        assert_eq!(status["meeting"]["sessionId"], serde_json::Value::Null);
+
+        let refused = client.get(url(MEETING_EVENTS_PATH)).send().await.unwrap();
+        assert_eq!(refused.status(), 401);
+
+        let mut events = client
+            .get(url(MEETING_EVENTS_PATH))
+            .bearer_auth(TOKEN)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(events.headers()[header::CONTENT_TYPE], "text/event-stream");
+        let mut buffer = String::new();
+        let first: serde_json::Value =
+            serde_json::from_str(&next_event(&mut events, &mut buffer).await.unwrap()).unwrap();
+        assert_eq!(first["meeting"]["phase"], "inactive");
+
+        server.meeting.send_replace(MeetingStatus {
+            phase: super::super::MeetingPhase::Recording,
+            session_id: Some("session-1".into()),
+            started_at: Some("2026-12-21T10:00:00Z".into()),
+            seconds: 3,
+            levels: super::super::MeetingLevels {
+                mic: 0.5,
+                speaker: 0.25,
+            },
+            ..MeetingStatus::default()
+        });
+        let recording: serde_json::Value =
+            serde_json::from_str(&next_event(&mut events, &mut buffer).await.unwrap()).unwrap();
+        assert_eq!(recording["meeting"]["phase"], "recording");
+        assert_eq!(recording["meeting"]["sessionId"], "session-1");
+        assert_eq!(recording["meeting"]["levels"]["mic"], 0.5);
+
+        let polled: serde_json::Value = client
+            .get(url(MEETING_STATUS_PATH))
+            .bearer_auth(TOKEN)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(polled["meeting"]["startedAt"], "2026-12-21T10:00:00Z");
+
+        server.stopping.send_replace(());
+        assert_eq!(next_event(&mut events, &mut buffer).await, None);
     }
 }

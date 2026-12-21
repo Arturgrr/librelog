@@ -7,6 +7,8 @@ Default permissions for the plugin
 - `allow-cleanup-recording-imports`
 - `allow-scan-watched-folder`
 - `allow-import-recordings`
+- `allow-append-dropped-recording`
+- `allow-import-dropped-recording`
 - `allow-import-recording-link`
 - `allow-apply-session-ingest`
 - `allow-execute`
@@ -33,6 +35,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`db:allow-append-dropped-recording`
+
+</td>
+<td>
+
+Enables the append_dropped_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-append-dropped-recording`
+
+</td>
+<td>
+
+Denies the append_dropped_recording command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -342,6 +370,32 @@ Enables the get_startup_status command without any pre-configured scope.
 <td>
 
 Denies the get_startup_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:allow-import-dropped-recording`
+
+</td>
+<td>
+
+Enables the import_dropped_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-import-dropped-recording`
+
+</td>
+<td>
+
+Denies the import_dropped_recording command without any pre-configured scope.
 
 </td>
 </tr>

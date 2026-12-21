@@ -10,6 +10,7 @@ import {
   ListChecks,
   MagnifyingGlass,
   Sparkle,
+  UsersThree,
 } from "@anlg/ui/components/icons";
 import { cn } from "@anlg/utils";
 
@@ -67,30 +68,57 @@ export function ChatBodyEmpty({
         },
       ]
     : [];
-  const meetingSuggestions = [
-    ...summarySuggestions,
+  // Without a meeting, the chat can report across all of them.
+  const reportSuggestions = [
     {
-      label: t`List action items.`,
-      icon: ListChecks,
-      prompt: hasContext
-        ? t`What are my action items from this meeting?`
-        : t`What are my outstanding action items across my meetings?`,
+      label: t`Commitments by person.`,
+      icon: UsersThree,
+      prompt: t`Report the commitments people made in my meetings of the last 30 days, grouped by person: what each one committed to, the due date if one was said, whether it is done, and the meeting it came from.`,
     },
     {
-      label: t`Draft follow-up email.`,
-      icon: Envelope,
-      prompt: hasContext
-        ? t`Draft a follow-up email to the participants`
-        : t`Draft a follow-up email for my most recent meeting.`,
-    },
-    {
-      label: t`Find key decisions.`,
+      label: t`Decisions and open questions.`,
       icon: MagnifyingGlass,
-      prompt: hasContext
-        ? t`What were the key decisions that have been made?`
-        : t`What key decisions were made in my recent meetings?`,
+      prompt: t`Report the decisions made and the questions still open across my meetings of the last 30 days, each with its meeting and date. Leave out questions a later meeting answered.`,
+    },
+    {
+      label: t`Follow a topic across meetings.`,
+      icon: ClockCounterClockwise,
+      prompt: t`Ask me which topic to follow. Then find every meeting where it came up and report, oldest first, what was said, decided and left open each time, citing the meetings.`,
     },
   ];
+  const meetingSuggestions = hasContext
+    ? [
+        ...summarySuggestions,
+        {
+          label: t`List action items.`,
+          icon: ListChecks,
+          prompt: t`What are my action items from this meeting?`,
+        },
+        {
+          label: t`Draft follow-up email.`,
+          icon: Envelope,
+          prompt: t`Draft a follow-up email to the participants`,
+        },
+        {
+          label: t`Find key decisions.`,
+          icon: MagnifyingGlass,
+          prompt: t`What were the key decisions that have been made?`,
+        },
+      ]
+    : [
+        ...summarySuggestions,
+        {
+          label: t`List action items.`,
+          icon: ListChecks,
+          prompt: t`What are my outstanding action items across my meetings?`,
+        },
+        {
+          label: t`Draft follow-up email.`,
+          icon: Envelope,
+          prompt: t`Draft a follow-up email for my most recent meeting.`,
+        },
+        ...reportSuggestions,
+      ];
   const suggestions = isLiveMeeting
     ? liveMeetingSuggestions
     : meetingSuggestions;

@@ -45,6 +45,7 @@ import {
   normalizeHudBottomGap,
   normalizeHudPosition,
 } from "./hud-position";
+import { InputChannels } from "./input-channels";
 import { InsertionOptions } from "./insertion-options";
 import { reportedLanguage, useLanguageSuggestion } from "./language-suggestion";
 import {
@@ -80,6 +81,10 @@ import {
   VoiceEditFailed,
   type RefineOptions,
 } from "./refine";
+import {
+  isMicrophoneOpenFailure,
+  restartMacAudioAction,
+} from "./restart-audio";
 import { returnTarget } from "./return-to-app";
 import { sendAfterInsert } from "./send";
 import {
@@ -184,6 +189,7 @@ export function DictationLifecycle() {
     <TranscriptRetention>
       <InsertionOptions />
       <MicrophoneOptions />
+      <InputChannels />
       <WarmMicrophone />
       <DictationMute />
       <SoundSettings />
@@ -716,11 +722,17 @@ function ActiveDictation() {
     };
     const onError = (error: unknown) => {
       if (disposed) return;
-      const message = localizeExternalMessage(
-        error instanceof Error ? error.message : String(error),
-      );
+      const raw = error instanceof Error ? error.message : String(error);
+      const message = localizeExternalMessage(raw);
       useDictationStatus.setState({ error: message });
-      toast.error(message);
+      // A Mac microphone that will not open often needs coreaudiod restarted,
+      // which asks for a password, so it is only offered.
+      toast.error(
+        message,
+        platform() === "macos" && isMicrophoneOpenFailure(raw)
+          ? { action: restartMacAudioAction() }
+          : undefined,
+      );
     };
     // Through the speakers a cue would reach the microphone, so it never plays
     // while a meeting records: it would leak into the call and its recording.

@@ -16,6 +16,7 @@ swift!(fn _dictation_field_facts() -> SRString);
 swift!(fn _dictation_field_read(window: isize, deep: Bool) -> SRString);
 swift!(fn _dictation_window_text(max: isize) -> SRString);
 swift!(fn _dictation_browser_url() -> SRString);
+swift!(fn _dictation_secure_input_holder() -> SRString);
 
 pub fn capture_target() -> Result<String, String> {
     let value = unsafe { _capture_dictation_target() }.to_string();
@@ -92,6 +93,14 @@ pub fn window_text(max_chars: usize) -> Option<String> {
 pub fn browser_url() -> Option<String> {
     non_empty(swift_rs::autoreleasepool!({
         unsafe { _dictation_browser_url() }.to_string()
+    }))
+}
+
+/// The name of the app holding Secure Keyboard Entry, which keeps an event tap from seeing keys,
+/// or `None` while it is off or its owner is unknown.
+pub fn secure_input_holder() -> Option<String> {
+    non_empty(swift_rs::autoreleasepool!({
+        unsafe { _dictation_secure_input_holder() }.to_string()
     }))
 }
 

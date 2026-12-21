@@ -270,6 +270,100 @@ pub(crate) async fn set_microphone_options<R: tauri::Runtime>(
     .map_err(|error| error.to_string())
 }
 
+/// Which input each multi-channel microphone records, by device name,
+/// counted from 1; a device left out records the mix of all of them. A
+/// microphone kept open reopens on its new input.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_input_channels<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    channels: std::collections::HashMap<String, u16>,
+) -> Result<(), String> {
+    app.state::<Arc<dyn anlg_audio::AudioProvider>>()
+        .set_input_channels(channels);
+    let recorder = app.clone();
+    tauri::async_runtime::spawn_blocking(move || recorder.state::<Recorder>().reopen_microphone())
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+/// The microphone `microphone_device` opens as and how many input channels
+/// it has, so Settings offers a choice of input only on an audio interface.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn microphone_channels<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    microphone_device: Option<String>,
+) -> Result<MicrophoneChannels, String> {
+    let audio = app
+        .state::<Arc<dyn anlg_audio::AudioProvider>>()
+        .inner()
+        .clone();
+    let (device, channels) =
+        tauri::async_runtime::spawn_blocking(move || audio.mic_channels(microphone_device))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+    Ok(MicrophoneChannels { device, channels })
+}
+
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MicrophoneChannels {
+    pub device: String,
+    pub channels: u16,
+}
+
+/// How long coreaudiod takes to come back once launchd starts it again,
+/// before the microphone kept open reopens.
+const CORE_AUDIO_RESTART: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Restarts macOS's audio service after asking for an administrator's
+/// password, for a microphone that will not open or switch; then reopens the
+/// microphone kept open. Fails elsewhere.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn restart_core_audio<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<crate::audio_reset::AudioReset, String> {
+    let reset = tauri::async_runtime::spawn_blocking(crate::audio_reset::restart_core_audio)
+        .await
+        .map_err(|error| error.to_string())??;
+    if reset == crate::audio_reset::AudioReset::Restarted {
+        tokio::time::sleep(CORE_AUDIO_RESTART).await;
+        let recorder = app.clone();
+        let reopened = tauri::async_runtime::spawn_blocking(move || {
+            recorder.state::<Recorder>().reopen_microphone()
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+        if let Err(error) = reopened {
+            tracing::warn!(%error, "the microphone did not reopen after restarting audio");
+        }
+    }
+    Ok(reset)
+}
+
+/// The app holding macOS's Secure Keyboard Entry, which keeps shortcuts
+/// watched through the event tap (Fn, a side modifier, a double tap) from
+/// seeing keys; none while it is off, its owner is unknown, or elsewhere.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn secure_input_holder() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        tauri::async_runtime::spawn_blocking(anlg_dictation_ui_macos::secure_input_holder)
+            .await
+            .ok()
+            .flatten()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
 /// Tunes the speech detector that decides whether a dictation holds speech:
 /// `threshold` (0.1-0.9) is how sure it must be, lower hearing quieter speech;
 /// `min_silence_ms` is how long a silence ends speech.

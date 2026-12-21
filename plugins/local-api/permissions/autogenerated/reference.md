@@ -20,6 +20,7 @@ Default permissions for the plugin
 - `allow-set-transcription-api-model`
 - `allow-complete-transcription-api-job`
 - `allow-complete-dictation-control`
+- `allow-set-meeting-status`
 
 ## Permission Table
 
@@ -260,6 +261,32 @@ Enables the regenerate_transcription_api_token command without any pre-configure
 <td>
 
 Denies the regenerate_transcription_api_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-set-meeting-status`
+
+</td>
+<td>
+
+Enables the set_meeting_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-set-meeting-status`
+
+</td>
+<td>
+
+Denies the set_meeting_status command without any pre-configured scope.
 
 </td>
 </tr>

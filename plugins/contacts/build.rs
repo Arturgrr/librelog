@@ -9,6 +9,7 @@ const COMMANDS: &[&str] = &[
     "toggle_contact_pin",
     "reorder_pinned_contacts",
     "merge_humans",
+    "search_system_contacts",
 ];
 
 fn main() {

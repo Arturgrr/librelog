@@ -17,6 +17,17 @@ import { useConfigValue } from "~/shared/config";
 
 const STT_DEVICES_QUERY_KEY = ["local-stt", "devices"] as const;
 
+export const sttDevicesQuery = {
+  queryKey: STT_DEVICES_QUERY_KEY,
+  queryFn: async () => {
+    const result = await localSttCommands.listSttDevices();
+    if (result.status === "error") {
+      throw new Error(result.error);
+    }
+    return result.data;
+  },
+};
+
 // The values of `local_stt_device`, which the local STT plugin reads when it
 // loads a model: "auto", "gpu" (the best GPU), "cpu", or "gpu:<device id>"
 // for one GPU of several.
@@ -38,16 +49,7 @@ export function SpeechEngineSection() {
   const stored = useConfigValue("local_stt_device");
   const preference = parseDevicePreference(stored);
 
-  const devices = useQuery({
-    queryKey: STT_DEVICES_QUERY_KEY,
-    queryFn: async () => {
-      const result = await localSttCommands.listSttDevices();
-      if (result.status === "error") {
-        throw new Error(result.error);
-      }
-      return result.data;
-    },
-  });
+  const devices = useQuery(sttDevicesQuery);
   const refresh = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: STT_DEVICES_QUERY_KEY }),

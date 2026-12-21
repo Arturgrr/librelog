@@ -1,3 +1,4 @@
+mod audio_reset;
 mod commands;
 mod denoise;
 mod environment;
@@ -52,6 +53,10 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::set_microphone_options::<tauri::Wry>,
             commands::set_dictation_muted::<tauri::Wry>,
             commands::set_vad_tuning,
+            commands::set_input_channels::<tauri::Wry>,
+            commands::microphone_channels::<tauri::Wry>,
+            commands::restart_core_audio::<tauri::Wry>,
+            commands::secure_input_holder,
             commands::detect_dictation_language,
             commands::dictation_microphone::<tauri::Wry>,
             commands::start_input_level::<tauri::Wry>,

@@ -166,7 +166,24 @@ export function localizeExternalMessage(message: string): string {
   const captureMessage = localizeCaptureMessage(text);
   if (captureMessage !== null) return captureMessage;
 
-  let rest = detail("microphone capture failed: ");
+  const secure =
+    /^Dictation is unavailable in password fields and while Secure Keyboard Entry is on in (.+?)\.( Copy your last dictation from Settings > Dictation\.)?$/.exec(
+      text,
+    );
+  if (secure) {
+    const app = secure[1];
+    return secure[2]
+      ? t`Dictation is unavailable in password fields and while Secure Keyboard Entry is on in ${app}. Copy your last dictation from Settings > Dictation.`
+      : t`Dictation is unavailable in password fields and while Secure Keyboard Entry is on in ${app}.`;
+  }
+  if (text === "the microphone is held in exclusive mode by another app")
+    return t`Another app is using the microphone in exclusive mode. Close it, or turn off "Allow applications to take exclusive control of this device" in the microphone's properties in Windows Sound settings.`;
+  let rest = detail(
+    "the microphone is held in exclusive mode by another app: ",
+  );
+  if (rest !== null)
+    return t`${rest} is using the microphone in exclusive mode. Close it, or turn off "Allow applications to take exclusive control of this device" in the microphone's properties in Windows Sound settings.`;
+  rest = detail("microphone capture failed: ");
   if (rest !== null) return t`Microphone capture failed: ${rest}`;
   rest = detail("voice recording failed: ");
   if (rest !== null) return t`Voice recording failed: ${rest}`;

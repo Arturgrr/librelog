@@ -45,6 +45,10 @@ impl Args {
             } | Command::Meetings {
                 command: MeetingCommand::Import { .. },
                 ..
+            } | Command::Speakers {
+                command: SpeakerCommand::Name { .. }
+                    | SpeakerCommand::Confirm { .. }
+                    | SpeakerCommand::Discard { .. },
             } | Command::Mcp
                 | Command::Notes { .. }
                 | Command::Vocabulary {
@@ -77,6 +81,11 @@ pub enum Command {
     Proposals {
         #[command(subcommand)]
         command: ProposalCommand,
+    },
+    /// List a meeting's speakers and name, confirm or discard who they are
+    Speakers {
+        #[command(subcommand)]
+        command: SpeakerCommand,
     },
     /// Run the Librelog MCP server over stdio
     Mcp,
@@ -351,6 +360,51 @@ impl Processing {
 }
 
 #[derive(Debug, Subcommand)]
+pub enum SpeakerCommand {
+    /// List who spoke in a meeting, most words first, and whether each name is confirmed
+    List {
+        #[arg(long = "meeting")]
+        meeting_id: String,
+    },
+    /// Name a speaker, reusing the contact with that name or creating one
+    Name {
+        #[arg(long = "meeting")]
+        meeting_id: String,
+        #[arg(help = "Speaker id or number from `speakers list`")]
+        speaker: String,
+        #[arg(
+            required_unless_present = "human_id",
+            conflicts_with = "human_id",
+            help = "The person's name"
+        )]
+        name: Option<String>,
+        #[arg(
+            long,
+            value_name = "ID",
+            help = "An existing contact's id, instead of a name"
+        )]
+        human_id: Option<String>,
+        #[arg(
+            long,
+            help = "Save it as a proposal to confirm or discard later, as an agent's guess"
+        )]
+        propose: bool,
+    },
+    /// Keep a speaker's proposed or suggested name
+    Confirm {
+        #[arg(long = "meeting")]
+        meeting_id: String,
+        speaker: String,
+    },
+    /// Drop a speaker's proposed name, keeping any name a person chose
+    Discard {
+        #[arg(long = "meeting")]
+        meeting_id: String,
+        speaker: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 pub enum ProposalCommand {
     /// Stage a summary or memo replacement for desktop review
     Create {
@@ -538,6 +592,15 @@ pub enum MeetingCommand {
         limit: u32,
         #[arg(long, default_value_t = 0, help = "Number of meetings to skip")]
         offset: u32,
+    },
+    /// Show whether Librelog is recording a meeting, its input levels and final transcription, or follow them
+    Status {
+        #[arg(
+            short,
+            long,
+            help = "Print each change until interrupted, as the running app reports it"
+        )]
+        follow: bool,
     },
     /// Show the last minutes of the meeting Librelog is recording now, or follow it as it goes
     Live {

@@ -85,7 +85,7 @@ fn download_extension(url: &url::Url, content_type: Option<&str>) -> Option<Stri
 
 /// The file name in the link, without its extension, as the meeting title.
 fn title_from_link(url: &url::Url) -> Option<String> {
-    let segment = url.path_segments()?.filter(|s| !s.is_empty()).next_back()?;
+    let segment = url.path_segments()?.rev().find(|s| !s.is_empty())?;
     let decoded = percent_decode(segment);
     let stem = Path::new(&decoded)
         .file_stem()?
