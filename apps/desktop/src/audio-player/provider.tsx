@@ -339,8 +339,8 @@ export function AudioPlayerProvider({
       data: false,
     });
     queryClient.setQueryData(["audio", sessionId, "url"], {
-      status: "error",
-      error: "audio_path_not_found",
+      result: { status: "error", error: "audio_path_not_found" },
+      loadedAt: Date.now(),
     });
     void queryClient.invalidateQueries({
       queryKey: ["audio", sessionId, "exist"],

@@ -45,6 +45,7 @@ import { ExportModal } from "./export-modal";
 import { Listening } from "./listening";
 import { LockNote } from "./lock-note";
 import { SensitiveNote } from "./sensitive-note";
+import { TrimRecordingDialog } from "./trim-recording-dialog";
 
 import { useAudioPlayer } from "~/audio-player";
 import { DEVICE_AUTH_REASON } from "~/lock/auth";
@@ -85,6 +86,8 @@ export function OverflowButton({
   const [exportOpenCount, setExportOpenCount] = useState(0);
   const [isAssignSpeakersOpen, setIsAssignSpeakersOpen] = useState(false);
   const [assignSpeakersOpenCount, setAssignSpeakersOpenCount] = useState(0);
+  const [isTrimOpen, setIsTrimOpen] = useState(false);
+  const [trimOpenCount, setTrimOpenCount] = useState(0);
   const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
   const [hasOpenedVersionHistory, setHasOpenedVersionHistory] = useState(false);
   const [isDocumentsOpen, setIsDocumentsOpen] = useState(false);
@@ -140,6 +143,11 @@ export function OverflowButton({
     setOpen(false);
     setAssignSpeakersOpenCount((count) => count + 1);
     requestAnimationFrame(() => setIsAssignSpeakersOpen(true));
+  };
+  const openTrim = () => {
+    setOpen(false);
+    setTrimOpenCount((count) => count + 1);
+    requestAnimationFrame(() => setIsTrimOpen(true));
   };
   const openVersionHistory = () => {
     setOpen(false);
@@ -352,6 +360,14 @@ export function OverflowButton({
                 </span>
               </DropdownMenuItem>
             )}
+            {showRetranscribeAction && (
+              <DropdownMenuItem onClick={openTrim} className="cursor-pointer">
+                <Waveform />
+                <span>
+                  <Trans>Trim Recording…</Trans>
+                </span>
+              </DropdownMenuItem>
+            )}
             {showAssignSpeakers && (
               <DropdownMenuItem
                 onClick={openAssignSpeakers}
@@ -425,6 +441,14 @@ export function OverflowButton({
           sessionId={sessionId}
           open={isAssignSpeakersOpen}
           onOpenChange={setIsAssignSpeakersOpen}
+        />
+      )}
+      {trimOpenCount > 0 && (
+        <TrimRecordingDialog
+          key={trimOpenCount}
+          sessionId={sessionId}
+          open={isTrimOpen}
+          onOpenChange={setIsTrimOpen}
         />
       )}
       {followUpPickerOpenCount > 0 && (

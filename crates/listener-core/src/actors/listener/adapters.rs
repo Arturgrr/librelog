@@ -700,6 +700,7 @@ mod tests {
             speaker_assignments: vec![],
             live_transcript: Default::default(),
             mic_isolated: false,
+            live_diarization: false,
         }
     }
 

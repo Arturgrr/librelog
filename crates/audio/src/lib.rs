@@ -7,6 +7,7 @@ use futures_util::{Stream, StreamExt};
 pub mod level;
 pub mod silence;
 pub mod sound_check;
+pub mod voice_filter;
 
 #[derive(thiserror::Error, Debug, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -201,6 +202,37 @@ pub trait AudioProvider: Send + Sync {
     /// Which input each multi-channel microphone records, by device name,
     /// counted from 1; a device left out records the mix of all of them.
     fn set_input_channels(&self, _channels: std::collections::HashMap<String, u16>) {}
+
+    /// The output devices and playing apps a meeting can record from instead
+    /// of all the computer's audio. Empty where the platform offers no choice.
+    fn speaker_sources(&self) -> Vec<SpeakerSourceOption> {
+        Vec::new()
+    }
+
+    /// Where the next meeting takes the computer's audio from: empty for all
+    /// of it, `device:<id>` or `app:<id>` from [`Self::speaker_sources`].
+    fn set_speaker_source(&self, _source: &str) {}
+
+    /// Plays mono `samples` through the default output; dropping the sender
+    /// or sending on it stops them.
+    fn play_samples(&self, _samples: Vec<f32>, _sample_rate: u32) -> std::sync::mpsc::Sender<()> {
+        std::sync::mpsc::channel().0
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SpeakerSourceKind {
+    Device,
+    App,
+}
+
+/// A place a meeting can take the computer's audio from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpeakerSourceOption {
+    pub kind: SpeakerSourceKind,
+    /// The id that goes after `device:` or `app:`.
+    pub id: String,
+    pub name: String,
 }
 
 #[cfg(test)]

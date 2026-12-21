@@ -416,6 +416,7 @@ impl Recorder {
         let task_reading = reading.clone();
         let task = tauri::async_runtime::spawn(async move {
             let stop_updates = updates.clone();
+            let piece_updates = updates.clone();
             let packet = match &preview {
                 Some(config) if config.faster => FAST_PREVIEW_CHUNK_SIZE,
                 _ => PREVIEW_CHUNK_SIZE,
@@ -423,7 +424,9 @@ impl Recorder {
             let preview = preview
                 .zip(updates)
                 .map(|(config, updates)| Preview::start(config, updates));
-            let pieces = pieces.filter(|_| preview.is_none()).map(Pieces::start);
+            let pieces = pieces
+                .filter(|_| preview.is_none())
+                .map(|config| Pieces::start(config, piece_updates));
             let result = record_to_file(
                 stream,
                 Stop {

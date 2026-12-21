@@ -7,6 +7,11 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { isAgentProfileStale, updateAgentProfile } from "./agent-profile";
 import { loadDigestSessionIds, writeDigest } from "./digest";
+import {
+  isKnowledgeBaseStale,
+  parseKnowledgeTopics,
+  updateKnowledgeBase,
+} from "./knowledge-base";
 import { digestStart, isScheduleDue } from "./schedule";
 import type { AutomationRunRecord } from "./types";
 import {
@@ -28,7 +33,8 @@ import { createSession } from "~/session/queries/creation";
 import { getStoredSettingValues } from "~/settings/queries";
 
 const CHECK_INTERVAL_MS = 60 * 1000;
-// A failed profile update waits this long before it is tried again.
+// A failed profile or knowledge base update waits this long before it is
+// tried again.
 const PROFILE_RETRY_MS = 60 * 60 * 1000;
 
 /** Scheduled workflows whose time has come, as of `now`. */
@@ -126,7 +132,8 @@ export async function runScheduledWorkflow(
 /**
  * Checks every minute while the app is open for scheduled workflows that are
  * due, and runs them one at a time with the selected AI model; also rewrites
- * the agent profile weekly when its automatic update is on.
+ * the agent profile weekly and adds new meetings to the knowledge base daily
+ * when their automatic updates are on.
  */
 export function ScheduledAutomations() {
   const model = useLanguageModel();
@@ -136,6 +143,7 @@ export function ScheduledAutomations() {
   useMountEffect(() => {
     let running = false;
     let profileTriedAt = 0;
+    let knowledgeTriedAt = 0;
     const check = async () => {
       if (running) return;
       running = true;
@@ -159,6 +167,20 @@ export function ScheduledAutomations() {
           await updateAgentProfile({
             model,
             current: values.agent_profile_doc ?? "",
+            now,
+          });
+        }
+        if (
+          model &&
+          values.knowledge_base_enabled === true &&
+          isKnowledgeBaseStale(values.knowledge_base_updated_at ?? "", now) &&
+          now.getTime() - knowledgeTriedAt >= PROFILE_RETRY_MS
+        ) {
+          knowledgeTriedAt = now.getTime();
+          await updateKnowledgeBase({
+            model,
+            topics: parseKnowledgeTopics(values.knowledge_base_topics),
+            updatedAt: values.knowledge_base_updated_at ?? "",
             now,
           });
         }

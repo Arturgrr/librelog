@@ -28,6 +28,8 @@ Default permissions for the plugin
 - `allow-set-dictation-insertion`
 - `allow-insert-text`
 - `allow-insert-dictation`
+- `allow-type-dictation-live`
+- `allow-finish-live-typing`
 - `allow-dictation-return-target`
 - `allow-read-dictation-field`
 - `allow-frontmost-app`
@@ -482,6 +484,32 @@ Enables the finish_dictation_output command without any pre-configured scope.
 <td>
 
 Denies the finish_dictation_output command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-finish-live-typing`
+
+</td>
+<td>
+
+Enables the finish_live_typing command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-finish-live-typing`
+
+</td>
+<td>
+
+Denies the finish_live_typing command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1496,6 +1524,32 @@ Enables the suggest_dictation_terms command without any pre-configured scope.
 <td>
 
 Denies the suggest_dictation_terms command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-type-dictation-live`
+
+</td>
+<td>
+
+Enables the type_dictation_live command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-type-dictation-live`
+
+</td>
+<td>
+
+Denies the type_dictation_live command without any pre-configured scope.
 
 </td>
 </tr>

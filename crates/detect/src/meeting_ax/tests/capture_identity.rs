@@ -208,3 +208,24 @@ fn test_extract_chat_messages_retains_newest_eighty_rows() {
     assert_eq!(messages.first().unwrap().text, "message 5");
     assert_eq!(messages.last().unwrap().text, "message 84");
 }
+
+#[test]
+fn test_process_app_identity_matches_windows_microphone_ids() {
+    for (name, id, display) in [
+        ("ms-teams.exe", "ms-teams", "ms-teams"),
+        ("Zoom.EXE", "zoom", "Zoom"),
+        ("chrome", "chrome", "chrome"),
+    ] {
+        let app = process_app_identity(&MeetingApp {
+            id: "com.example.canonical".to_string(),
+            name: name.to_string(),
+        });
+        assert_eq!((app.id.as_str(), app.name.as_str()), (id, display));
+    }
+
+    let unnamed = MeetingApp {
+        id: "com.google.Chrome".to_string(),
+        name: ".exe".to_string(),
+    };
+    assert_eq!(process_app_identity(&unnamed).id, "com.google.Chrome");
+}

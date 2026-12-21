@@ -27,6 +27,7 @@ import { MessageTimestamp } from "./timestamp";
 import { Tool } from "./tool";
 import type { Part } from "./types";
 
+import { MCP_TOOL_PREFIX } from "~/chat/mcp/servers";
 import { hasRenderableContent } from "~/chat/message-content";
 import type { AnlgUIMessage } from "~/chat/types";
 import {
@@ -211,7 +212,9 @@ function isActivityPart(part: AnlgUIMessage["parts"][number]) {
     (part.type.startsWith("tool-") || part.type === "dynamic-tool") &&
     part.type !== "tool-edit_memo" &&
     part.type !== "tool-edit_summary" &&
-    part.type !== "tool-update_prompt_template"
+    part.type !== "tool-update_prompt_template" &&
+    // Kept out of the folded activity so a call waiting for consent shows.
+    !part.type.startsWith(`tool-${MCP_TOOL_PREFIX}`)
   );
 }
 

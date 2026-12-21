@@ -14,6 +14,8 @@ export const BROWSER_AUTO_STOP_APP_IDS = new Set([
   "com.brave.Browser.beta",
   "com.brave.Browser.nightly",
   "com.brave.Browser.origin",
+  // Windows names a browser on the microphone after its executable.
+  "brave",
   "com.duckduckgo.macos.browser",
   "chrome",
   "comet",
@@ -245,6 +247,9 @@ const MIC_APP_NOTIFICATION_OVERRIDES = [
       "Cisco-Systems.Spark",
       "com.cisco.webex",
       "com.cisco.webexmeetingsapp",
+      // Windows: the Webex app's media host and Webex Meetings' process.
+      "ciscocollabhost",
+      "atmgr",
     ]),
     names: new Set(["cisco webex", "webex", "webex helper", "webex meetings"]),
     displayName: "Webex",
@@ -272,7 +277,7 @@ const MIC_APP_NOTIFICATION_OVERRIDES = [
     iconResource: "kakaotalk",
   },
   {
-    ids: new Set(["net.whatsapp.WhatsApp"]),
+    ids: new Set(["net.whatsapp.WhatsApp", "whatsapp.root"]),
     names: new Set(["whatsapp", "whatsapp helper"]),
     displayName: "WhatsApp",
     meetingPlatform: MEETING_PLATFORMS.whatsapp,

@@ -12,12 +12,14 @@
 //! and gets the paste.
 
 mod accessible;
+mod live;
 mod paste;
 mod remote;
 mod route;
 mod system;
 
 pub use accessible::focused_field;
+pub use live::{finish as finish_live_typing, update as type_live};
 pub use remote::set_data_dir;
 pub use system::{copy_file, x11_activate, x11_active_window, x11_session};
 

@@ -23,6 +23,8 @@ const COMMANDS: &[&str] = &[
     "set_dictation_insertion",
     "insert_text",
     "insert_dictation",
+    "type_dictation_live",
+    "finish_live_typing",
     "dictation_return_target",
     "read_dictation_field",
     "frontmost_app",

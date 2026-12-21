@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-type-dictation-live"
+description = "Enables the type_dictation_live command without any pre-configured scope."
+commands.allow = ["type_dictation_live"]
+
+[[permission]]
+identifier = "deny-type-dictation-live"
+description = "Denies the type_dictation_live command without any pre-configured scope."
+commands.deny = ["type_dictation_live"]

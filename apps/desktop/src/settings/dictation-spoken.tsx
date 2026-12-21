@@ -35,6 +35,8 @@ export function DictationSpokenSettings() {
   const setEmoji = useSetSettingValue("dictation_spoken_emoji");
   const acronyms = useConfigValue("dictation_spoken_acronyms");
   const setAcronyms = useSetSettingValue("dictation_spoken_acronyms");
+  const disfluencies = useConfigValue("dictation_spoken_disfluencies");
+  const setDisfluencies = useSetSettingValue("dictation_spoken_disfluencies");
   const trigger = useConfigValue("dictation_symbol_trigger");
   const setTrigger = useSetSettingValue("dictation_symbol_trigger");
   const paragraphs = useConfigValue("dictation_paragraphs");
@@ -121,6 +123,21 @@ export function DictationSpokenSettings() {
         }
         checked={acronyms}
         onChange={setAcronyms}
+      />
+      <SettingSwitchRow
+        id="spoken-disfluencies"
+        title={<Trans>Clean up what I say</Trans>}
+        description={
+          <Trans>
+            Experimental. Drops repeated words ("I I think"), words cut off and
+            restarted, and what you correct out loud ("at 3, no, at 4" becomes
+            "at 4"), in English and Portuguese, without AI. It only removes
+            words you said, and leaves anything it isn't sure about, such as
+            names, numbers and "that that".
+          </Trans>
+        }
+        checked={disfluencies}
+        onChange={setDisfluencies}
       />
       <SettingSwitchRow
         id="symbols-after-a-word"

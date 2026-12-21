@@ -5,6 +5,7 @@
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use anlg_audio::voice_filter::{VoiceFilter, VoiceFilterMode};
 use anlg_audio::{AudioProvider, CaptureStream, sound_check};
 use futures_util::StreamExt;
 use tauri::Manager;
@@ -150,4 +151,32 @@ pub async fn check_sound_output<R: tauri::Runtime>(
         echo: mic.as_ref().is_some_and(heard),
         microphone_available: mic.is_some(),
     })
+}
+
+/// Records a few seconds from `device` and plays them back through the voice
+/// filter in `mode`, so you can hear what a call would hear while you dictate.
+#[tauri::command]
+#[specta::specta]
+pub async fn preview_voice_filter<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    mode: String,
+    device: Option<String>,
+) -> Result<(), String> {
+    let mode =
+        VoiceFilterMode::parse(&mode).ok_or_else(|| format!("unknown voice filter: {mode}"))?;
+    let audio = audio(&app);
+    let chunk_size = anlg_audio_utils::chunk_size_for_stt(SAMPLE_RATE);
+    let stream = audio
+        .open_mic_capture(device, SAMPLE_RATE, chunk_size)
+        .map_err(|error| error.to_string())?;
+    let end = Instant::now() + LISTEN;
+    let (mut samples, _) = collect(stream, Side::Mic, end, end)
+        .await
+        .ok_or_else(|| "The microphone delivered no sound.".to_string())?;
+    VoiceFilter::new(mode, SAMPLE_RATE).process(&mut samples, true);
+    let duration = Duration::from_secs_f64(samples.len() as f64 / f64::from(SAMPLE_RATE));
+    let playing = audio.play_samples(samples, SAMPLE_RATE);
+    tokio::time::sleep(duration).await;
+    drop(playing);
+    Ok(())
 }

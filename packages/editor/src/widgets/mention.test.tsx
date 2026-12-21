@@ -1,8 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
-
 import { Schema } from "prosemirror-model";
 import { EditorState, TextSelection } from "prosemirror-state";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { findMention, type MentionItem, useMentionSearch } from "./mention";
 

@@ -187,6 +187,10 @@ Optional parameter: `id`, from `list_annotations`; the newest annotation when om
 
 No parameters. Returns `profile`, Markdown with the user's priorities, the people they work with, active projects, a glossary and preferences, and `updated_at` (`null` until written). The desktop app writes it from the last month of meetings (sensitive and locked notes left out) when the user asks, or weekly with **Update every week** on, in Settings › Automations; the user can edit it. `profile` is empty until then.
 
+### `search_knowledge_base`
+
+Optional parameters: `query`, words a topic's title or facts must all contain, and `limit` (1 to 20, default 8). Returns `topics`, each with its `title`, `updatedAt` and `facts` (newest first, only those that match the query), and each fact with its `text`, the `sessionId` and `meetingTitle` of the meeting it came from, and its `date`. Without a query, the most recently updated topics. The desktop app adds facts from new meetings (sensitive and locked notes left out) once a day with **Knowledge base › Update every day** on, in Settings › Automations; `topics` is empty until then.
+
 ## Resources
 
 | URI | MIME type | Content |

@@ -1,9 +1,11 @@
 pub mod actors;
 mod events;
+mod live_diarization;
 mod live_transcript;
 mod runtime;
 
 pub use events::*;
+pub use live_diarization::{LiveDiarizer, SpeakerEmbedder};
 pub use live_transcript::*;
 pub use runtime::*;
 

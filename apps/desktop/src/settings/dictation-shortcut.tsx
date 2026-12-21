@@ -278,7 +278,12 @@ export function ShortcutCaptureHint({
           </Trans>
         )}{" "}
         {platform() === "linux" && (
-          <Trans>On Wayland, shortcuts need a key with modifiers.</Trans>
+          <Trans>
+            On Wayland, shortcuts need a key with modifiers. For a modifier key
+            alone, turn on Local transcription API in Settings {">"} Developers
+            and bind <code>librelog dictation toggle</code> to the key in your
+            desktop's keyboard settings.
+          </Trans>
         )}
       </p>
     );

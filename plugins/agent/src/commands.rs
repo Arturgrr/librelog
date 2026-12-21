@@ -41,3 +41,50 @@ pub fn cancel_prompt(request_id: String) -> Result<(), String> {
     anlg_agent_core::cancel_prompt(&request_id);
     Ok(())
 }
+
+/// The tools of one of the person's MCP servers, starting it if it isn't running.
+#[tauri::command]
+#[specta::specta]
+pub async fn mcp_list_tools(
+    manager: tauri::State<'_, anlg_mcp_client::Manager>,
+    server: anlg_mcp_client::McpServerConfig,
+) -> Result<Vec<anlg_mcp_client::McpTool>, String> {
+    manager
+        .list_tools(&server)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn mcp_call_tool(
+    manager: tauri::State<'_, anlg_mcp_client::Manager>,
+    server: anlg_mcp_client::McpServerConfig,
+    tool: String,
+    args: serde_json::Value,
+) -> Result<anlg_mcp_client::McpCallResult, String> {
+    manager
+        .call_tool(&server, &tool, args)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// Stops a server that was removed or turned off.
+#[tauri::command]
+#[specta::specta]
+pub async fn mcp_disconnect(
+    manager: tauri::State<'_, anlg_mcp_client::Manager>,
+    server_id: String,
+) -> Result<(), String> {
+    manager.disconnect(&server_id).await;
+    Ok(())
+}
+
+/// The servers set up in Codex and Claude Code, to offer for import.
+#[tauri::command]
+#[specta::specta]
+pub fn mcp_import_servers() -> Result<Vec<anlg_mcp_client::ImportedServer>, String> {
+    Ok(dirs::home_dir()
+        .map(|home| anlg_mcp_client::import_servers(&home))
+        .unwrap_or_default())
+}

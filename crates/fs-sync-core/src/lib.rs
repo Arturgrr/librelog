@@ -206,6 +206,54 @@ impl FsSyncCore {
         })
     }
 
+    /// Moves a file into the session's attachments, such as a screen recording too large to
+    /// pass as bytes: it is copied in (the source may be on another volume), hashed on the way,
+    /// and the source removed once the copy is whole.
+    pub fn attachment_import(
+        &self,
+        session_id: &str,
+        source: &std::path::Path,
+        filename: &str,
+    ) -> Result<AttachmentImportResult> {
+        use sha2::{Digest, Sha256};
+        use std::io::{Read, Write};
+
+        let session_dir = self.resolve_session_dir(session_id)?;
+        let attachments_dir = session_dir.join("attachments");
+        std::fs::create_dir_all(&attachments_dir)?;
+        let safe_filename = sanitize_filename(filename)?;
+        let mut input = std::fs::File::open(source)?;
+        let mut hasher = Sha256::new();
+        let mut size_bytes: u64 = 0;
+        let (file_path, final_filename) =
+            write_unique_file_with(&attachments_dir, &safe_filename, &[], |file, _| {
+                let mut buffer = vec![0; 1 << 20];
+                loop {
+                    let read = input.read(&mut buffer)?;
+                    if read == 0 {
+                        break;
+                    }
+                    hasher.update(&buffer[..read]);
+                    file.write_all(&buffer[..read])?;
+                    size_bytes += read as u64;
+                }
+                file.sync_all()
+            })?;
+        if let Err(error) = std::fs::remove_file(source) {
+            tracing::warn!(%error, "imported attachment's source could not be removed");
+        }
+        Ok(AttachmentImportResult {
+            path: file_path.to_string_lossy().to_string(),
+            attachment_id: final_filename,
+            size_bytes,
+            sha256: hasher
+                .finalize()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+        })
+    }
+
     pub fn attachment_list(&self, session_id: &str) -> Result<Vec<AttachmentInfo>> {
         let session_dir = self.resolve_session_dir(session_id)?;
         let attachments_dir = session_dir.join("attachments");
@@ -677,6 +725,31 @@ mod tests {
             matches!(result, Err(Error::Path(message)) if message == "folder_delete_root_not_allowed")
         );
         temp.child("sessions").assert(predicates::path::exists());
+    }
+
+    #[test]
+    fn attachment_import_moves_the_file_in_and_hashes_it() {
+        let temp = TempDir::new().unwrap();
+        temp.child("sessions")
+            .child(UUID_1)
+            .create_dir_all()
+            .unwrap();
+        let source = temp.child("recording.mp4");
+        source.write_str("hello").unwrap();
+
+        let core = FsSyncCore::new(temp.path().to_path_buf());
+        let imported = core
+            .attachment_import(UUID_1, source.path(), "screen.mp4")
+            .unwrap();
+
+        assert_eq!(imported.attachment_id, "screen.mp4");
+        assert_eq!(imported.size_bytes, 5);
+        assert_eq!(
+            imported.sha256,
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+        );
+        assert_eq!(std::fs::read_to_string(&imported.path).unwrap(), "hello");
+        source.assert(predicates::path::missing());
     }
 
     #[test]

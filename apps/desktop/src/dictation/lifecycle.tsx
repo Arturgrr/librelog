@@ -354,6 +354,31 @@ function TranscriptRetention({ children }: { children: React.ReactNode }) {
   return children;
 }
 
+// Live typing (Labs, Linux): the live preview's settled words typed into the
+// focused field as they come, one edit at a time and in order. Once a type
+// fails it stops; the finished dictation then goes in as usual.
+function liveTyper() {
+  const token = crypto.randomUUID();
+  let queue = Promise.resolve(true);
+  let finished: Promise<boolean> | null = null;
+  return {
+    type(text: string) {
+      if (finished) return;
+      queue = queue.then((typing) =>
+        typing
+          ? dictation.typeDictationLive(token, text).catch(() => false)
+          : false,
+      );
+    },
+    finish(text: string | null) {
+      finished ??= queue.then(() =>
+        dictation.finishLiveTyping(token, text).catch(() => false),
+      );
+      return finished;
+    },
+  };
+}
+
 function unwrap<T>(
   result: { status: "ok"; data: T } | { status: "error"; error: string },
 ): T {
@@ -415,6 +440,7 @@ function ActiveDictation() {
   const microphone = useMicrophoneDevice();
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
   const livePreview = useConfigValue("dictation_live_preview");
+  const liveTyping = useConfigValue("dictation_live_typing");
   const fasterLiveText = useConfigValue("dictation_faster_live_text");
   const dictionary = useConfigValue("personalization_dictionary_terms");
   const dictionaryStrength = useConfigValue(
@@ -490,6 +516,7 @@ function ActiveDictation() {
     microphone,
     avoidBluetooth,
     livePreview,
+    liveTyping,
     fasterLiveText,
     languages,
     preset,
@@ -545,6 +572,7 @@ function ActiveDictation() {
     microphone,
     avoidBluetooth,
     livePreview,
+    liveTyping,
     fasterLiveText,
     languages,
     preset,
@@ -657,6 +685,7 @@ function ActiveDictation() {
       createdAt: string;
       app: Promise<{ name: string; id: string | null } | null>;
       copied: CopiedText | null;
+      typer: ReturnType<typeof liveTyper> | null;
     } | null = null;
     // The mode of the shortcut whose press starts the next capture, and
     // whether a shortcut started it at all: the CLI starts one too.
@@ -994,6 +1023,7 @@ function ActiveDictation() {
           microphone: chosenMicrophone,
           avoidBluetooth,
           livePreview,
+          liveTyping,
           fasterLiveText,
           conn,
           languages,
@@ -1063,11 +1093,13 @@ function ActiveDictation() {
             : null;
         // An on-device model without live text transcribes a long dictation
         // a piece at a time while it records, so the stop waits for less.
+        // With the live preview on, it also previews the words as they are
+        // spoken.
         const pieces =
           conn &&
           listen &&
           getBatchProvider(conn.provider, conn.model) === "whispercpp"
-            ? listen
+            ? { ...listen, liveText: livePreview }
             : null;
         const preview =
           conn && listen && !pieces
@@ -1123,6 +1155,15 @@ function ActiveDictation() {
             : null;
         const capture = {
           stopped: false,
+          typer:
+            liveTyping &&
+            livePreview &&
+            typed &&
+            !copyOnly &&
+            !memo &&
+            platform() === "linux"
+              ? liveTyper()
+              : null,
           returning,
           cancelled: false,
           preview: conn &&
@@ -1236,6 +1277,9 @@ function ActiveDictation() {
                       ? ` ${update.partial}`
                       : update.partial,
                 });
+                // Only settled words are typed: tentative ones change too
+                // often to be rewritten in someone's field.
+                if (update.text) capture.typer?.type(update.text);
               }),
               environment,
               {
@@ -1281,6 +1325,7 @@ function ActiveDictation() {
           screenTerms,
           ending,
           output,
+          liveTyper: capture.typer,
           releaseModel: heldModel,
         };
       },
@@ -1324,6 +1369,7 @@ function ActiveDictation() {
       cancel: async () => {
         releaseModel();
         const capture = live;
+        void capture?.typer?.finish(null);
         // Like the stop cue, it plays once quieted audio is back.
         if (capture) capture.cancelled = true;
         capture?.copied?.watch.stop();
@@ -1467,6 +1513,18 @@ function ActiveDictation() {
       },
       asHeard: withoutEndingPhrases,
       insert: async (text, { context, edit }) => {
+        // The words typed live become the dictation's text in place; any
+        // other ending takes them out of the field first.
+        if (context.liveTyper) {
+          const typedLive =
+            !edit &&
+            !answeredInPanel.has(context) &&
+            !revisedDraft.has(context) &&
+            !context.print &&
+            !context.sending;
+          if (await context.liveTyper.finish(typedLive ? text : null))
+            return text;
+        }
         if (answeredInPanel.has(context)) {
           doneLabel = t`Answered in a panel`;
           copied.add(context);
@@ -1571,6 +1629,8 @@ function ActiveDictation() {
       },
       onJobFinished: async (job) => {
         job.context.releaseModel();
+        // A dictation that ended without inserting leaves no words typed live.
+        if (!job.inserted) void job.context.liveTyper?.finish(null);
         const { print } = job.context;
         print?.settle(printResult(job));
         if (job.cancelled) {

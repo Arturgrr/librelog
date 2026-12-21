@@ -2554,6 +2554,105 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "openWorldHint": false,
         "readOnlyHint": true
       },
+      "description": "Search the user's knowledge base: topic pages (projects, clients, decisions, processes) of facts Librelog's AI kept from their meetings, newest facts first, each with the meeting it came from. Give words to find topics whose title or facts hold all of them, or leave the query out to list the most recently updated topics. Empty until the user turns the knowledge base on in Librelog's Automations settings.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "limit": {
+            "description": "How many topics to return, 1 to 20; 8 by default.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "query": {
+            "description": "Words the topic's title or facts contain; leave out to list topics.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "search_knowledge_base",
+      "outputSchema": {
+        "$defs": {
+          "KnowledgeFact": {
+            "properties": {
+              "date": {
+                "type": "string"
+              },
+              "meetingTitle": {
+                "type": "string"
+              },
+              "sessionId": {
+                "description": "The meeting it came from, for get_meeting.",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "sessionId",
+              "meetingTitle",
+              "date"
+            ],
+            "type": "object"
+          },
+          "KnowledgeTopic": {
+            "description": "A topic page as the desktop app stores it (`automations/knowledge-base.ts`).",
+            "properties": {
+              "facts": {
+                "description": "Newest first.",
+                "items": {
+                  "$ref": "#/$defs/KnowledgeFact"
+                },
+                "type": "array"
+              },
+              "title": {
+                "type": "string"
+              },
+              "updatedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "facts",
+              "updatedAt"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "topics": {
+            "items": {
+              "$ref": "#/$defs/KnowledgeTopic"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "topics"
+        ],
+        "title": "KnowledgeBase",
+        "type": "object"
+      },
+      "title": "Search knowledge base"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
       "description": "Find Librelog meetings by words in their title, notes, summaries or transcript (every word must appear), by a participant or speaker name or email (person), and by date (from and to, YYYY-MM-DD in UTC; to includes the whole day). Combine filters freely and scope with folder_path. Each result says where it matched and quotes the text around the first word. Pass next_offset as offset to continue.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

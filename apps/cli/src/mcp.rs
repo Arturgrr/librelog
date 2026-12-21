@@ -564,6 +564,105 @@ impl LibrelogMcpServer {
             updated_at,
         })
     }
+
+    #[tool(
+        title = "Search knowledge base",
+        description = "Search the user's knowledge base: topic pages (projects, clients, decisions, processes) of facts Librelog's AI kept from their meetings, newest facts first, each with the meeting it came from. Give words to find topics whose title or facts hold all of them, or leave the query out to list the most recently updated topics. Empty until the user turns the knowledge base on in Librelog's Automations settings.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<KnowledgeBase>(),
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn search_knowledge_base(
+        &self,
+        Parameters(input): Parameters<SearchKnowledgeBaseInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let mut connection = self.db.pool().acquire().await.map_err(internal_error)?;
+        let stored = crate::settings::text(
+            &mut connection,
+            "knowledge_base_topics",
+            &["automations", "knowledge_base_topics"],
+        )
+        .await
+        .map_err(internal_error)?
+        .unwrap_or_default();
+        let topics: Vec<KnowledgeTopic> = serde_json::from_str(&stored).unwrap_or_default();
+        structured(&KnowledgeBase {
+            topics: search_knowledge(
+                topics,
+                input.query.as_deref().unwrap_or_default(),
+                input.limit.unwrap_or(8).clamp(1, 20),
+            ),
+        })
+    }
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct SearchKnowledgeBaseInput {
+    /// Words the topic's title or facts contain; leave out to list topics.
+    query: Option<String>,
+    /// How many topics to return, 1 to 20; 8 by default.
+    limit: Option<usize>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct KnowledgeBase {
+    topics: Vec<KnowledgeTopic>,
+}
+
+/// A topic page as the desktop app stores it (`automations/knowledge-base.ts`).
+#[derive(Debug, Clone, Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct KnowledgeTopic {
+    title: String,
+    /// Newest first.
+    facts: Vec<KnowledgeFact>,
+    updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+struct KnowledgeFact {
+    text: String,
+    /// The meeting it came from, for get_meeting.
+    session_id: String,
+    meeting_title: String,
+    date: String,
+}
+
+/// The topics whose title or facts hold every word of `query`, with only the facts that do,
+/// best first; the first `limit` topics, most recently updated first, for an empty query.
+fn search_knowledge(topics: Vec<KnowledgeTopic>, query: &str, limit: usize) -> Vec<KnowledgeTopic> {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        return topics.into_iter().take(limit).collect();
+    }
+    let mut found: Vec<(usize, KnowledgeTopic)> = topics
+        .into_iter()
+        .filter_map(|mut topic| {
+            let title = topic.title.to_lowercase();
+            topic.facts.retain(|fact| {
+                let text = format!("{title} {}", fact.text.to_lowercase());
+                words.iter().all(|word| text.contains(word.as_str()))
+            });
+            let score = words
+                .iter()
+                .filter(|word| title.contains(word.as_str()))
+                .count()
+                * 10
+                + topic.facts.len();
+            (!topic.facts.is_empty()).then_some((score, topic))
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found
+        .into_iter()
+        .take(limit)
+        .map(|(_, topic)| topic)
+        .collect()
 }
 
 /// The profile of the user's work that the desktop app writes from their meetings.
@@ -851,6 +950,40 @@ mod tests {
     use serde_json::Value;
 
     #[test]
+    fn the_knowledge_base_finds_topics_by_title_or_fact_with_only_the_matching_facts() {
+        let fact = |text: &str| KnowledgeFact {
+            text: text.into(),
+            session_id: "m1".into(),
+            meeting_title: "Sync".into(),
+            date: "2026-12-20".into(),
+        };
+        let topics = vec![
+            KnowledgeTopic {
+                title: "Hiring".into(),
+                facts: vec![
+                    fact("Two designers start in January."),
+                    fact("Budget is fixed."),
+                ],
+                updated_at: "2026-12-21".into(),
+            },
+            KnowledgeTopic {
+                title: "Acme launch".into(),
+                facts: vec![fact("Launch moved to May.")],
+                updated_at: "2026-12-20".into(),
+            },
+        ];
+        let found = search_knowledge(topics.clone(), "Designers", 5);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].facts.len(), 1);
+        assert_eq!(
+            search_knowledge(topics.clone(), "acme", 5)[0].title,
+            "Acme launch"
+        );
+        assert_eq!(search_knowledge(topics.clone(), "", 1).len(), 1);
+        assert!(search_knowledge(topics, "nothing", 5).is_empty());
+    }
+
+    #[test]
     fn parses_supported_resource_uris_and_bounds_transcript_limit() {
         assert_eq!(
             parse_resource_uri("librelog://meetings/meeting-1").unwrap(),
@@ -1090,6 +1223,7 @@ mod tests {
                 "propose_memo_edit",
                 "propose_speaker_name",
                 "propose_summary_edit",
+                "search_knowledge_base",
                 "search_meetings",
                 "semantic_search",
             ]
@@ -1233,7 +1367,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 21);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 22);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

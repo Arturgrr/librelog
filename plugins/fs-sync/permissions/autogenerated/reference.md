@@ -24,6 +24,10 @@ Default permissions for the fs-sync plugin
 - `allow-audio-path`
 - `allow-audio-peaks`
 - `allow-audio-export-single-track`
+- `allow-audio-trim`
+- `allow-audio-trim-pending`
+- `allow-audio-trim-keep`
+- `allow-audio-trim-undo`
 - `allow-audio-copy`
 - `allow-session-dir`
 - `allow-load-session-content`
@@ -32,6 +36,7 @@ Default permissions for the fs-sync plugin
 - `allow-chat-dir`
 - `allow-entity-dir`
 - `allow-attachment-save`
+- `allow-attachment-import`
 - `allow-attachment-list`
 - `allow-attachment-read`
 - `allow-attachment-remove`
@@ -48,6 +53,32 @@ Default permissions for the fs-sync plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`fs-sync:allow-attachment-import`
+
+</td>
+<td>
+
+Enables the attachment_import command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:deny-attachment-import`
+
+</td>
+<td>
+
+Denies the attachment_import command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -461,6 +492,110 @@ Enables the audio_source_metadata command without any pre-configured scope.
 <td>
 
 Denies the audio_source_metadata command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:allow-audio-trim`
+
+</td>
+<td>
+
+Enables the audio_trim command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:deny-audio-trim`
+
+</td>
+<td>
+
+Denies the audio_trim command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:allow-audio-trim-keep`
+
+</td>
+<td>
+
+Enables the audio_trim_keep command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:deny-audio-trim-keep`
+
+</td>
+<td>
+
+Denies the audio_trim_keep command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:allow-audio-trim-pending`
+
+</td>
+<td>
+
+Enables the audio_trim_pending command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:deny-audio-trim-pending`
+
+</td>
+<td>
+
+Denies the audio_trim_pending command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:allow-audio-trim-undo`
+
+</td>
+<td>
+
+Enables the audio_trim_undo command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:deny-audio-trim-undo`
+
+</td>
+<td>
+
+Denies the audio_trim_undo command without any pre-configured scope.
 
 </td>
 </tr>

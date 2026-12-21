@@ -86,6 +86,40 @@ pub(crate) async fn insert_dictation(
     crate::insertion::insert_dictation(text, mode, exclusions, send, return_to).await
 }
 
+/// Types the words a dictation has said so far into the focused field, in
+/// place of what it typed live before (Linux, GTK fields: see
+/// `insertion::linux::live`). `false` once it can't type live.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn type_dictation_live(token: String, text: String) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        crate::insertion::type_live(&token, &text).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (token, text);
+        false
+    }
+}
+
+/// Ends a dictation's live typing: its finished text replaces what it typed,
+/// or `None` removes it. `true` when the field holds the text, so it needs no
+/// other insertion.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn finish_live_typing(token: String, text: Option<String>) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        crate::insertion::finish_live_typing(&token, text.as_deref()).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (token, text);
+        false
+    }
+}
+
 /// The app in front now, read as a dictation starts and as its recording ends, so its
 /// insertion returns to the app it started in only when another came forward meanwhile;
 /// `None` when it can't be told.

@@ -163,6 +163,11 @@ export const SETTINGS_INDEX = {
     title: msg`Live transcript preview`,
     keywords: msg`live words streaming preview`,
   },
+  "live-typing": {
+    tab: "dictation",
+    title: msg`Type live into the field`,
+    keywords: msg`live typing type as you speak wayland linux gtk`,
+  },
   "faster-live-text": {
     tab: "dictation",
     title: msg`Faster live text`,
@@ -172,6 +177,16 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Dictation sounds`,
     keywords: msg`sounds beep cue volume`,
+  },
+  "voice-filter": {
+    tab: "dictation",
+    title: msg`Voice filter for calls (experimental)`,
+    keywords: msg`voice filter virtual microphone call muffle mute robot dictating`,
+  },
+  "voice-filter-mode": {
+    tab: "dictation",
+    title: msg`Filter`,
+    keywords: msg`voice filter mode muffled quiet muted robot preview`,
   },
   "dictation-sound-output": {
     tab: "dictation",
@@ -306,6 +321,11 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Spelled acronyms`,
     keywords: msg`acronym letters spell initials abbreviation`,
+  },
+  "spoken-disfluencies": {
+    tab: "dictation",
+    title: msg`Clean up what I say`,
+    keywords: msg`disfluencies repetitions false starts corrections stutter cleanup tagger`,
   },
   "symbols-after-a-word": {
     tab: "dictation",
@@ -482,6 +502,11 @@ export const SETTINGS_INDEX = {
     title: msg`Capture shared screens in Memos`,
     keywords: msg`screen share screenshot slides`,
   },
+  "meeting-screen-video": {
+    tab: "meetings",
+    title: msg`Record the screen in meetings`,
+    keywords: msg`screen video recording meeting record display note experimental`,
+  },
   "auto-summary": {
     tab: "meetings",
     title: msg`Summarize automatically`,
@@ -533,6 +558,21 @@ export const SETTINGS_INDEX = {
     title: msg`Leave dictation out of the meeting`,
     keywords: msg`dictation microphone transcript exclude`,
   },
+  "meeting-word-radar": {
+    tab: "meetings",
+    title: msg`Word radar`,
+    keywords: msg`alert watch words name mention keyword notify said`,
+  },
+  "meeting-audio-source": {
+    tab: "meetings",
+    title: msg`Meeting audio`,
+    keywords: msg`system audio app output device source speaker record only one app`,
+  },
+  "meeting-live-diarization": {
+    tab: "meetings",
+    title: msg`Separate voices live (experimental)`,
+    keywords: msg`diarization speakers voices live labels who is speaking`,
+  },
   "microphone-priority": {
     tab: "meetings",
     title: msg`Microphone order`,
@@ -577,6 +617,11 @@ export const SETTINGS_INDEX = {
     tab: "assistant",
     title: msg`Saved prompts`,
     keywords: msg`slash commands chat templates shortcuts`,
+  },
+  "mcp-servers": {
+    tab: "assistant",
+    title: msg`MCP servers`,
+    keywords: msg`mcp tools servers codex claude code integrations external chat`,
   },
   "semantic-search": {
     tab: "assistant",

@@ -65,6 +65,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::set_dictation_insertion,
             commands::insert_text,
             commands::insert_dictation,
+            commands::type_dictation_live,
+            commands::finish_live_typing,
             commands::dictation_return_target,
             commands::read_dictation_field,
             commands::frontmost_app,

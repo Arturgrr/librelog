@@ -39,6 +39,10 @@ pub struct SessionParams {
     /// live segments name speakers the same way the settled render does.
     #[serde(default)]
     pub speaker_assignments: Vec<IdentityAssignment>,
+    /// Labels the call's voices as they speak when the engine returns no
+    /// speakers of its own. Experimental: off unless the person turns it on.
+    #[serde(default)]
+    pub live_diarization: bool,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -184,6 +188,7 @@ mod tests {
             participant_human_ids: vec![],
             self_human_id: None,
             speaker_assignments: vec![],
+            live_diarization: false,
         }
     }
 

@@ -25,6 +25,8 @@ permissions = [
   "allow-set-dictation-insertion",
   "allow-insert-text",
   "allow-insert-dictation",
+  "allow-type-dictation-live",
+  "allow-finish-live-typing",
   "allow-dictation-return-target",
   "allow-read-dictation-field",
   "allow-frontmost-app",

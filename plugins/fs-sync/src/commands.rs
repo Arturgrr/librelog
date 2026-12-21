@@ -478,6 +478,60 @@ pub(crate) async fn audio_export_single_track<R: tauri::Runtime>(
     })
 }
 
+/// Cuts the session's recording to `start_ms`..`end_ms`. The original is kept
+/// until [`audio_trim_keep`] or [`audio_trim_undo`].
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn audio_trim<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+    start_ms: u64,
+    end_ms: u64,
+) -> Result<(), String> {
+    let _guard = app.fs_sync().lock_session_audio(&session_id).await;
+    let session_dir = resolve_session_dir(&app, &session_id)?;
+    spawn_blocking!({
+        crate::audio::trim(&session_dir, start_ms, end_ms).map_err(|error| error.to_string())
+    })?;
+    remove_audio_peaks_cache(&app, &session_id);
+    Ok(())
+}
+
+/// Whether the session has a cut that is neither kept nor undone.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn audio_trim_pending<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+) -> Result<bool, String> {
+    let session_dir = resolve_session_dir(&app, &session_id)?;
+    Ok(crate::audio::untrimmed_path(&session_dir).is_some())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn audio_trim_keep<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+) -> Result<(), String> {
+    let _guard = app.fs_sync().lock_session_audio(&session_id).await;
+    let session_dir = resolve_session_dir(&app, &session_id)?;
+    spawn_blocking!({ crate::audio::keep_trim(&session_dir).map_err(|error| error.to_string()) })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn audio_trim_undo<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+) -> Result<(), String> {
+    let _guard = app.fs_sync().lock_session_audio(&session_id).await;
+    let session_dir = resolve_session_dir(&app, &session_id)?;
+    spawn_blocking!({ crate::audio::undo_trim(&session_dir).map_err(|error| error.to_string()) })?;
+    remove_audio_peaks_cache(&app, &session_id);
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn audio_peaks<R: tauri::Runtime>(
@@ -632,6 +686,29 @@ pub(crate) async fn attachment_save<R: tauri::Runtime>(
     // there, and the `$APPDATA/**` entry only covers the bundle-identifier
     // folder this app does not use for its data. Allow this exact file
     // instead of widening the static scope config.
+    scope
+        .allow_file(&result.path)
+        .map_err(|error| error.to_string())?;
+    Ok(result)
+}
+
+/// Moves a file the app wrote elsewhere, such as a meeting's screen recording, into the
+/// session's attachments.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn attachment_import<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+    source_path: String,
+    filename: String,
+) -> Result<crate::AttachmentImportResult, String> {
+    let scope = app.asset_protocol_scope();
+    let result = spawn_blocking!({
+        app.fs_sync()
+            .attachment_import(&session_id, std::path::Path::new(&source_path), &filename)
+            .map_err(|e| e.to_string())
+    })?;
+    // See attachment_save above.
     scope
         .allow_file(&result.path)
         .map_err(|error| error.to_string())?;

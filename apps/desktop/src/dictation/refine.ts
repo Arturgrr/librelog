@@ -68,6 +68,7 @@ export function useSpokenRules(presetLanguage?: string): SpokenRules {
     symbols: useConfigValue("dictation_spoken_symbols"),
     emoji: useConfigValue("dictation_spoken_emoji"),
     acronyms: useConfigValue("dictation_spoken_acronyms"),
+    disfluencies: useConfigValue("dictation_spoken_disfluencies"),
     symbolTrigger: useSymbolTrigger(),
   };
 }

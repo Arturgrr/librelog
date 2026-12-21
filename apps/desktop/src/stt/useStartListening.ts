@@ -17,6 +17,7 @@ import {
   startMeetingRecordingDisclosure,
 } from "./meeting-disclosure";
 import { startMeetingScreenCapture } from "./meeting-screen-capture";
+import { startMeetingScreenVideo } from "./meeting-screen-video";
 import { useMicrophoneDevice } from "./microphone-priority";
 import {
   classifyStartFailure,
@@ -89,6 +90,7 @@ export function useStartListeningState(
     "consent_auto_send_chat",
   );
   const pauseMedia = useConfigValue("meeting_pause_media");
+  const liveDiarization = useConfigValue("meeting_live_diarization");
 
   const start = useListener((state) => state.start);
   const stop = useListener((state) => state.stop);
@@ -200,6 +202,7 @@ export function useStartListeningState(
           self_human_id: session?.user_id || null,
           live_transcript: lifecycle.liveTranscript,
           pause_media: pauseMedia,
+          live_diarization: liveDiarization,
         },
         {
           handlePersist: lifecycle.handlePersist,
@@ -293,8 +296,18 @@ export function useStartListeningState(
       },
     });
     const stopScreenCapture = startMeetingScreenCapture({ sessionId });
+    const stopScreenVideo = startMeetingScreenVideo({ sessionId }).catch(
+      (error: unknown) => {
+        console.warn("[listener] failed to record the screen", error);
+        return async () => {};
+      },
+    );
     setStopMeetingChatCapture(async () => {
-      await Promise.all([stopChatCapture(), stopScreenCapture()]);
+      await Promise.all([
+        stopChatCapture(),
+        stopScreenCapture(),
+        stopScreenVideo.then((stop) => stop()),
+      ]);
     });
 
     if (meetingDisclosureAutoSendChat) {
@@ -319,6 +332,7 @@ export function useStartListeningState(
     openNew,
     participantHumanIds,
     pauseMedia,
+    liveDiarization,
     session,
     sessionId,
     setStopMeetingChatCapture,

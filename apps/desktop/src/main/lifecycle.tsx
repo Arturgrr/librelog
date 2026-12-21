@@ -32,6 +32,7 @@ import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
 import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
+import { MeetingAudioSourceSync } from "~/stt/meeting-audio-source";
 import { MeetingModelPrewarm } from "~/stt/meeting-model-prewarm";
 import { MeetingShortcutLifecycle } from "~/stt/meeting-shortcut";
 import { MicrophoneDevicesWatch } from "~/stt/microphone-priority";
@@ -40,6 +41,7 @@ import { TranscriptionApiLifecycle } from "~/stt/transcription-api/lifecycle";
 import { WatchedFolderWorker } from "~/stt/watched-folder";
 import { MainListenerControlBridge } from "~/stt/window-control";
 import { WindowRecordingDrop } from "~/stt/window-recording-drop";
+import { WordRadarLifecycle } from "~/stt/word-radar-lifecycle";
 
 export function useClassicMainLifecycle() {
   const openNew = useTabs((state) => state.openNew);
@@ -80,6 +82,7 @@ export function ClassicMainServices() {
       <TypedTextLifecycle />
       <MeetingShortcutLifecycle />
       <MeetingModelPrewarm />
+      <MeetingAudioSourceSync />
       <DictationPresetLifecycle />
       <ActionShortcutsLifecycle />
       <RecentDictationsTray />
@@ -93,6 +96,7 @@ export function ClassicMainServices() {
       <ToolRegistration />
       <EnhancerInit />
       <LiveChaptersLifecycle />
+      <WordRadarLifecycle />
       <TranscriptionApiLifecycle />
       <ScheduledAutomations />
     </>

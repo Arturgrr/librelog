@@ -23,6 +23,7 @@ import { MeetingAudioSettings } from "./meeting-audio";
 import { MeetingAutoStopSettings } from "./meeting-auto-stop";
 import { MeetingSettingsView } from "./meeting-settings";
 import { MeetingShortcutSetting } from "./meeting-shortcut";
+import { MeetingWordRadarSetting } from "./meeting-word-radar";
 import { MicrophonePrioritySetting } from "./microphone-priority";
 import { NetworkProxySetting } from "./network-proxy";
 import { NotificationSettingsView } from "./notification";
@@ -414,6 +415,7 @@ function SettingsSectionContent({
             <MeetingShortcutSetting />
             <MeetingAutoStopSettings />
             <MeetingAudioSettings />
+            <MeetingWordRadarSetting />
             <ContactSuggestionsSetting />
           </div>
 

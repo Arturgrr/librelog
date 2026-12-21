@@ -17,6 +17,7 @@ import { CreateBriefSuggestion } from "./create-brief-suggestion";
 import { useNoteFileHandlerConfig } from "./file-handler";
 import { MeetingChatHighlights } from "./meeting-chat-highlights";
 import { MeetingScreenGallery } from "./meeting-screen-gallery";
+import { MeetingScreenVideoPlayer } from "./meeting-screen-video";
 
 import { useAudioPlayer } from "~/audio-player";
 import { AppLinkView } from "~/editor-bridge/app-link-view";
@@ -312,6 +313,7 @@ export const RawEditor = forwardRef<
               </div>
             ) : null}
           </div>
+          <MeetingScreenVideoPlayer sessionId={sessionId} />
           <MeetingScreenGallery sessionId={sessionId} />
           <MeetingChatHighlights sessionId={sessionId} />
         </>

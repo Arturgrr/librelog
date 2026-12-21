@@ -271,6 +271,22 @@ async insertDictation(text: string, mode: InsertMode, exclusions: ContextExclusi
 }
 },
 /**
+ * Types the words a dictation has said so far into the focused field, in
+ * place of what it typed live before (Linux, GTK fields: see
+ * `insertion::linux::live`). `false` once it can't type live.
+ */
+async typeDictationLive(token: string, text: string) : Promise<boolean> {
+    return await TAURI_INVOKE("plugin:dictation|type_dictation_live", { token, text });
+},
+/**
+ * Ends a dictation's live typing: its finished text replaces what it typed,
+ * or `None` removes it. `true` when the field holds the text, so it needs no
+ * other insertion.
+ */
+async finishLiveTyping(token: string, text: string | null) : Promise<boolean> {
+    return await TAURI_INVOKE("plugin:dictation|finish_live_typing", { token, text });
+},
+/**
  * The app in front now, read as a dictation starts and as its recording ends, so its
  * insertion returns to the app it started in only when another came forward meanwhile;
  * `None` when it can't be told.
@@ -998,7 +1014,12 @@ export type PendingRefinement = { kind: RefineKind; raw: string; selection: stri
  * Where the pieces of a dictation are transcribed: the on-device server's
  * `/v1/listen`, as the whole recording would be.
  */
-export type PiecesConfig = { baseUrl: string; params: ListenParams }
+export type PiecesConfig = { baseUrl: string; params: ListenParams; 
+/**
+ * Also show the words in the dictation indicator while they are spoken,
+ * transcribed by the same model.
+ */
+liveText?: boolean }
 export type PlayerControl = { player: string; control: MediaControl }
 export type PreviewConfig = { provider: string; baseUrl: string; apiKey: string; params: ListenParams; 
 /**
@@ -1334,7 +1355,12 @@ emoji?: boolean;
 /**
  * Letters spelled one by one ("A P I") become the acronym ("API").
  */
-acronyms?: boolean }
+acronyms?: boolean; 
+/**
+ * Repetitions, false starts and spoken corrections ("at 3, no, at 4") leave, in English and
+ * Portuguese, only where a guard is sure the cut is safe.
+ */
+disfluencies?: boolean }
 /**
  * What is said after the trigger word, and what is typed for it.
  */

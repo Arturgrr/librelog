@@ -229,7 +229,7 @@ fn test_teams_sharing_toolbar_keeps_the_call_validated() {
     });
     assert!(native_meeting_window_is_validated(
         &MeetingPlatform::MicrosoftTeams,
-        &[node(1, "AXButton", "Stop sharing", bounds)],
+        &[node(1, "AXButton", "Stop sharing", bounds.clone())],
     ));
     assert!(!native_meeting_window_is_validated(
         &MeetingPlatform::MicrosoftTeams,

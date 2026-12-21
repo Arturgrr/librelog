@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-finish-live-typing"
+description = "Enables the finish_live_typing command without any pre-configured scope."
+commands.allow = ["finish_live_typing"]
+
+[[permission]]
+identifier = "deny-finish-live-typing"
+description = "Denies the finish_live_typing command without any pre-configured scope."
+commands.deny = ["finish_live_typing"]

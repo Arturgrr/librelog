@@ -8,6 +8,7 @@
 
 mod acronyms;
 mod code;
+mod disfluency;
 mod emoji;
 mod fillers;
 mod formatting;
@@ -46,6 +47,10 @@ pub struct SpokenRules {
     /// Letters spelled one by one ("A P I") become the acronym ("API").
     #[serde(default)]
     pub acronyms: bool,
+    /// Repetitions, false starts and spoken corrections ("at 3, no, at 4") leave, in English and
+    /// Portuguese, only where a guard is sure the cut is safe.
+    #[serde(default)]
+    pub disfluencies: bool,
 }
 
 /// Symbols said after a trigger word: the built-in names of the dictated languages and the
@@ -130,14 +135,17 @@ fn ordinary_in(languages: &[Language], word: &str) -> bool {
         .any(|language| language.ordinary().contains(&word))
 }
 
-/// `text` with the spoken commands `rules` asks for applied: hesitations first, then slash
-/// commands and file mentions, then symbols named after the trigger word, then line breaks,
-/// quotes and parentheses, then symbols.
+/// `text` with the spoken commands `rules` asks for applied: hesitations first, then
+/// disfluencies, then slash commands and file mentions, then symbols named after the trigger
+/// word, then line breaks, quotes and parentheses, then symbols.
 pub fn apply_spoken_rules(text: &str, rules: &SpokenRules) -> String {
     let languages = rules.languages();
     let mut text = text.to_owned();
     if rules.fillers {
         text = fillers::apply(&text, &rules.languages, &rules.filler_words);
+    }
+    if rules.disfluencies {
+        text = disfluency::apply(&text, &languages);
     }
     if rules.code {
         text = code::apply(&text);

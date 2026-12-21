@@ -548,7 +548,9 @@ impl Session {
             "microphone": request.microphone,
             "system_audio": request.system_audio,
             "countdown_s": request.countdown_s.min(10),
-            "max_duration_s": MAX_RECORDING_S,
+            "max_duration_s": request
+                .max_duration_s
+                .map_or(MAX_RECORDING_S, |limit| limit.clamp(1, crate::MAX_LONG_RECORDING_S)),
             "labels": request.labels.recording_json(),
         })
         .to_string();

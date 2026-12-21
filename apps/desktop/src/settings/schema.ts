@@ -31,6 +31,12 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "live_preview"],
     default: false as boolean,
   },
+  // Labs, Linux: the live preview's words typed into GTK fields as spoken.
+  dictation_live_typing: {
+    type: "boolean",
+    path: ["dictation", "live_typing"],
+    default: false as boolean,
+  },
   dictation_faster_live_text: {
     type: "boolean",
     path: ["dictation", "faster_live_text"],
@@ -568,6 +574,11 @@ export const SETTING_DEFINITIONS = {
   dictation_spoken_acronyms: {
     type: "boolean",
     path: ["dictation", "spoken_acronyms"],
+    default: false as boolean,
+  },
+  dictation_spoken_disfluencies: {
+    type: "boolean",
+    path: ["dictation", "spoken_disfluencies"],
     default: false as boolean,
   },
   // JSON string[]: the person's own hesitations, words or phrases, dropped
@@ -1225,6 +1236,39 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "meeting_exclude_dictation"],
     default: false as boolean,
   },
+  // JSON string[] of words or phrases that raise an alert when the other side
+  // of a recording meeting says them. Empty turns the radar off.
+  // Experimental: labels the call's voices live for engines that return no
+  // speakers, with an embedding of each finished stretch of call audio.
+  meeting_live_diarization: {
+    type: "boolean",
+    path: ["general", "meeting_live_diarization"],
+    default: false as boolean,
+  },
+  // Where a meeting takes the computer's audio from: "" for all of it, or a
+  // `device:<id>` / `app:<name>` value from listMeetingAudioSources.
+  meeting_audio_source: {
+    type: "string",
+    path: ["general", "meeting_audio_source"],
+    default: "" as string,
+  },
+  // Experimental voice filter for calls while dictating. Off by default: only
+  // its preview works until Librelog ships a virtual microphone.
+  voice_filter_enabled: {
+    type: "boolean",
+    path: ["dictation", "voice_filter_enabled"],
+    default: false as boolean,
+  },
+  voice_filter_mode: {
+    type: "string",
+    path: ["dictation", "voice_filter_mode"],
+    default: "muffled" as string,
+  },
+  meeting_word_radar: {
+    type: "string",
+    path: ["general", "meeting_word_radar"],
+    default: "[]" as string,
+  },
   ai_language: {
     type: "string",
     path: ["language", "ai_language"],
@@ -1345,6 +1389,12 @@ export const SETTING_DEFINITIONS = {
   chat_saved_prompts: {
     type: "string",
     path: ["chat", "saved_prompts"],
+    default: "[]" as string,
+  },
+  // The person's own MCP servers, whose tools the chat can call (JSON list).
+  chat_mcp_servers: {
+    type: "string",
+    path: ["chat", "mcp_servers"],
     default: "[]" as string,
   },
   ignored_platforms: {
@@ -1497,6 +1547,32 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["automations", "agent_profile_auto_update"],
     default: false as boolean,
+  },
+  // Records the whole screen, without sound, while a meeting records and
+  // attaches the video to the note; experimental, so off by default.
+  meeting_screen_video: {
+    type: "boolean",
+    path: ["general", "meeting_screen_video"],
+    default: false as boolean,
+  },
+  // Adds facts from new meetings to topic pages once a day while the app is
+  // open; off by default, since it sends meetings to the AI model.
+  knowledge_base_enabled: {
+    type: "boolean",
+    path: ["automations", "knowledge_base_enabled"],
+    default: false as boolean,
+  },
+  // JSON KnowledgeTopic[] (automations/knowledge-base.ts).
+  knowledge_base_topics: {
+    type: "string",
+    path: ["automations", "knowledge_base_topics"],
+    default: "[]" as string,
+  },
+  // Where the next update starts reading meetings.
+  knowledge_base_updated_at: {
+    type: "string",
+    path: ["automations", "knowledge_base_updated_at"],
+    default: "" as string,
   },
   automation_markdown_export_enabled: {
     type: "boolean",

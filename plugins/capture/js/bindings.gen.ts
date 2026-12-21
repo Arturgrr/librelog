@@ -579,6 +579,11 @@ export type RecordingRequest = {
   folder: string | null;
   showCard: boolean;
   labels: CaptureLabels;
+  /**
+   * A longer limit than the usual 30 minutes, for a meeting's screen recording; at most
+   * [`crate::MAX_LONG_RECORDING_S`].
+   */
+  maxDurationS?: number | null;
 };
 export type RecordingStart =
   | { status: "recording"; output: RecordingOutput }

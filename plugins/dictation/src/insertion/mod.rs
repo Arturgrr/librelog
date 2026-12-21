@@ -18,7 +18,8 @@ mod linux;
 mod output;
 #[cfg(target_os = "linux")]
 pub use linux::{
-    copy_file, focused_field, set_data_dir, x11_activate, x11_active_window, x11_session,
+    copy_file, finish_live_typing, focused_field, set_data_dir, type_live, x11_activate,
+    x11_active_window, x11_session,
 };
 pub use output::{InsertMethod, InsertionOptions, set as set_options};
 #[cfg(any(test, target_os = "windows"))]

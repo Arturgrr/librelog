@@ -24,6 +24,7 @@ import {
   buildListFoldersTool,
   buildMoveMeetingsToFolderTool,
 } from "./folders";
+import { buildSearchKnowledgeBaseTool } from "./knowledge-base";
 import { buildReviewMeetingsTool, type reviewMeetings } from "./meeting-report";
 import {
   buildGetMeetingTool,
@@ -126,6 +127,10 @@ export const buildChatTools = (deps: ToolDependencies) => ({
     "search_contacts",
     buildSearchContactsTool(deps),
   ),
+  search_knowledge_base: withToolLogging(
+    "search_knowledge_base",
+    buildSearchKnowledgeBaseTool(),
+  ),
   edit_memo: withToolLogging("edit_memo", buildEditMemoTool(deps)),
   edit_summary: withToolLogging("edit_summary", buildEditSummaryTool(deps)),
   apply_session_correction: withToolLogging(
@@ -157,6 +162,10 @@ export const buildChatTools = (deps: ToolDependencies) => ({
 });
 
 type LocalTools = {
+  search_knowledge_base: {
+    input: InferToolInput<ReturnType<typeof buildSearchKnowledgeBaseTool>>;
+    output: InferToolOutput<ReturnType<typeof buildSearchKnowledgeBaseTool>>;
+  };
   search_dictations: {
     input: InferToolInput<ReturnType<typeof buildSearchDictationsTool>>;
     output: InferToolOutput<ReturnType<typeof buildSearchDictationsTool>>;
