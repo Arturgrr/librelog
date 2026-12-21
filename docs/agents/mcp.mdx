@@ -45,6 +45,33 @@ For a custom database path:
 }
 ```
 
+## Choose what each agent reads
+
+An agent reads nothing until you give it access. The first time it calls Librelog, it appears in **Settings → Developers → Agents** and is told to wait for you. There, choose:
+
+- which meetings it reads: all of them, or those in some folders or with some tags;
+- whether it reads your screen annotations, and may answer and resolve them;
+- whether it may write notes, which is off by default.
+
+Changes apply on its next call. Turn an agent off with its switch, or remove it to make it start over. **History** lists what each agent read and wrote in the last 90 days, and undoes the notes, next steps and annotation changes it made.
+
+To give the same app two sets of permissions, such as one per project, name each connection:
+
+```json
+{
+  "mcpServers": {
+    "librelog": {
+      "command": "librelog",
+      "args": ["mcp", "--connection", "Acme project"]
+    }
+  }
+}
+```
+
+Connections configured before Librelog 0.20 also need this choice once.
+
+<Note>These limits apply to the MCP server. An agent that can run commands on your computer can also use the `librelog` CLI, which reads the whole library.</Note>
+
 ## Use tools deliberately
 
 Start with `list_meetings`, then pass a returned `id` to `get_meeting`. Call `get_meeting_transcript` only when the notes and summaries do not answer the question. Report only meetings the tools return. An empty search only establishes that no meetings matched; do not invent titles.

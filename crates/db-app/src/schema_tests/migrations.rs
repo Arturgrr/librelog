@@ -85,6 +85,8 @@ async fn migrations_apply_cleanly() {
             "_anlg_schema_compat",
             "_sqlx_migrations",
             "action_items",
+            "agent_activity",
+            "agent_connections",
             "app_settings",
             "attachment_local_state",
             "attachment_transfer_jobs",

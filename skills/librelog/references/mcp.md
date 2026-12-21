@@ -26,6 +26,16 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `get_annotation_frame`          | Read one key `frame` at full size, or a `region` of it, as an image, to look closer than the contact sheet.                |
 | `get_agent_profile`             | Read the user's profile: priorities, people, projects, glossary and preferences, written from their meetings.              |
 | `search_knowledge_base`         | Search topic pages of facts kept from the user's meetings, each fact with its meeting.                                     |
+| `list_next_steps`               | List open (or `done`, `all`) action items, newest meeting first.                                                           |
+| `complete_next_step`            | Mark a next step done, or open again with `done: false`. Needs permission to write notes.                                  |
+| `create_note`                   | Create a note from Markdown, in one of the connection's folders. Needs permission to write notes.                          |
+| `append_to_note`                | Add Markdown to the end of a note. Needs permission to write notes.                                                        |
+| `get_context`                   | Read everything about a `person`, a project's `folder_path` or a `tag` at once.                                            |
+| `whats_new`                     | Read what changed since this connection last asked, or `since` a time.                                                     |
+| `resolve_annotation`            | Mark an annotation resolved when its task is done, with a `comment` and a `link`.                                          |
+| `reply_to_annotation`           | Reply on an annotation without resolving it.                                                                               |
+
+The user chooses in the app which folders, tags or meetings each connection reads. When a tool answers that the connection has no access, is turned off or may not write, tell the user to change it in Settings > Developers and stop: do not read the same data through the CLI or the database instead.
 
 Meeting objects include `folder_path`; it is `null` for meetings outside a folder.
 

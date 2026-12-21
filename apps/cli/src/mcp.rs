@@ -3,8 +3,8 @@ use std::sync::Arc;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::*;
 use rmcp::{
-    ErrorData as McpError, RoleServer, ServerHandler, ServiceExt, service::RequestContext, tool,
-    tool_handler, tool_router,
+    ErrorData as McpError, RoleServer, ServerHandler, ServiceExt, prompt, prompt_handler,
+    prompt_router, service::RequestContext, tool, tool_handler, tool_router,
 };
 use serde::Serialize;
 
@@ -19,7 +19,44 @@ struct LibrelogMcpServer {
     semantic: crate::semantic::QueryEmbedder,
     /// The running app's discovery file, to tell it about writes it shows.
     local_api: Option<std::path::PathBuf>,
+    /// The name given with `--connection`; the agent's own name otherwise.
+    connection_key: Option<String>,
+    /// The calling agent's connection, read again before every call so a
+    /// change in the app applies at once. Fixed in tests.
+    connection: Arc<std::sync::Mutex<Option<access::AgentConnection>>>,
+    fixed_connection: bool,
 }
+
+/// Tools that need the annotations permission.
+const ANNOTATION_TOOLS: &[&str] = &[
+    "list_annotations",
+    "get_annotation",
+    "get_annotation_frame",
+    "resolve_annotation",
+    "reply_to_annotation",
+];
+/// Tools that change notes, and need the permission to write them.
+const NOTE_WRITE_TOOLS: &[&str] = &[
+    "add_live_note",
+    "create_note",
+    "append_to_note",
+    "complete_next_step",
+    "import_recording",
+];
+/// Tools that log their own writes, with how to undo them.
+const SELF_LOGGED_TOOLS: &[&str] = &[
+    "add_live_note",
+    "create_note",
+    "append_to_note",
+    "complete_next_step",
+    "resolve_annotation",
+    "reply_to_annotation",
+    "whats_new",
+];
+/// Tools whose answers draw on every meeting at once.
+const ALL_MEETINGS_TOOLS: &[&str] = &["get_agent_profile", "search_knowledge_base"];
+
+const KEEP_ACTIVITY_DAYS: i64 = 90;
 
 #[derive(Debug, PartialEq, Eq)]
 enum ResourceRequest {
@@ -40,6 +77,24 @@ impl LibrelogMcpServer {
     #[cfg(test)]
     fn new(db: Arc<anlg_db_core::Db>) -> Self {
         Self::with_annotations(db, std::path::PathBuf::from("annotations"))
+            .with_fixed_connection(access::AgentScope::everything())
+    }
+
+    #[cfg(test)]
+    fn with_fixed_connection(self, scope: access::AgentScope) -> Self {
+        *self.connection.lock().unwrap() = Some(access::AgentConnection {
+            id: "test".into(),
+            name: "Test".into(),
+            enabled: true,
+            scope: Some(scope),
+            last_checked_at: None,
+            last_used_at: None,
+            created_at: String::new(),
+        });
+        Self {
+            fixed_connection: true,
+            ..self
+        }
     }
 
     fn with_annotations(db: Arc<anlg_db_core::Db>, annotations: std::path::PathBuf) -> Self {
@@ -48,7 +103,141 @@ impl LibrelogMcpServer {
             annotations,
             semantic: crate::semantic::QueryEmbedder::new("models".into()),
             local_api: None,
+            connection_key: None,
+            connection: Arc::new(std::sync::Mutex::new(None)),
+            fixed_connection: false,
         }
+    }
+
+    fn with_connection_key(self, key: Option<String>) -> Self {
+        Self {
+            connection_key: key.filter(|key| !key.trim().is_empty()),
+            ..self
+        }
+    }
+
+    /// The calling agent's connection, or an error that tells the person
+    /// where to give it access.
+    async fn authorize(
+        &self,
+        context: &RequestContext<RoleServer>,
+    ) -> std::result::Result<access::AgentConnection, McpError> {
+        if self.fixed_connection {
+            return Ok(self.conn());
+        }
+        let client = context
+            .peer
+            .peer_info()
+            .map(|info| info.client_info.clone());
+        let key = self
+            .connection_key
+            .clone()
+            .or_else(|| client.as_ref().map(|c| c.name.clone()))
+            .filter(|key| !key.trim().is_empty())
+            .unwrap_or_else(|| "agent".into());
+        let name = self
+            .connection_key
+            .clone()
+            .or_else(|| client.as_ref().and_then(|c| c.title.clone()))
+            .unwrap_or_else(|| key.clone());
+        let connection = access::open_connection(self.db.pool(), &key, &name)
+            .await
+            .map_err(command_error)?;
+        *self.connection.lock().unwrap() = Some(connection.clone());
+        if !connection.enabled {
+            return Err(McpError::invalid_request(
+                format!(
+                    "{} is turned off in Librelog: the person can turn it on again in Settings > Developers.",
+                    connection.name
+                ),
+                None,
+            ));
+        }
+        if connection.scope.is_none() {
+            self.tell_app_data_changed(&["agent_connections"]).await;
+            return Err(McpError::invalid_request(
+                format!(
+                    "{} has no access yet: in the Librelog app, open Settings > Developers, find it under Agents and choose which folders, tags or meetings it may read. Then call this again.",
+                    connection.name
+                ),
+                None,
+            ));
+        }
+        Ok(connection)
+    }
+
+    /// The connection of the current call.
+    fn conn(&self) -> access::AgentConnection {
+        self.connection
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(|| access::AgentConnection {
+                id: String::new(),
+                name: String::new(),
+                enabled: false,
+                scope: None,
+                last_checked_at: None,
+                last_used_at: None,
+                created_at: String::new(),
+            })
+    }
+
+    fn scope(&self) -> access::MeetingScope {
+        self.conn().meetings()
+    }
+
+    async fn require_meeting(&self, meeting_id: &str) -> std::result::Result<(), McpError> {
+        self.scope()
+            .require_meeting(self.db.pool(), meeting_id)
+            .await
+            .map_err(command_error)
+    }
+
+    /// Records one call in the agent's history, which the app shows.
+    async fn log(
+        &self,
+        tool: &str,
+        kind: access::AgentActivityKind,
+        target: Option<&str>,
+        summary: &str,
+        undo: Option<&access::AgentUndo>,
+    ) {
+        let connection = self.conn();
+        if connection.id.is_empty() {
+            return;
+        }
+        let write = kind == access::AgentActivityKind::Write;
+        let _ = access::log_activity(
+            self.db.pool(),
+            &connection,
+            tool,
+            kind,
+            target,
+            summary,
+            undo,
+        )
+        .await;
+        if write {
+            self.tell_app_data_changed(&["agent_activity"]).await;
+        }
+    }
+
+    async fn wrote(
+        &self,
+        tool: &str,
+        target: Option<&str>,
+        summary: &str,
+        undo: Option<access::AgentUndo>,
+    ) {
+        self.log(
+            tool,
+            access::AgentActivityKind::Write,
+            target,
+            summary,
+            undo.as_ref(),
+        )
+        .await;
     }
 
     fn with_semantic(self, semantic: crate::semantic::QueryEmbedder) -> Self {
@@ -94,9 +283,11 @@ impl LibrelogMcpServer {
         Parameters(input): Parameters<annotations::ListAnnotationsInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
         let root = self.annotations.clone();
-        let list = tokio::task::spawn_blocking(move || annotations::list(&root, input.limit))
-            .await
-            .map_err(internal_error)?;
+        let list = tokio::task::spawn_blocking(move || {
+            annotations::list(&root, input.limit, input.status.as_deref())
+        })
+        .await
+        .map_err(internal_error)?;
         structured(&list)
     }
 
@@ -172,6 +363,9 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::ImportRecordingInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
+        self.scope()
+            .require_writable_folder(input.folder_path.as_deref())
+            .map_err(command_error)?;
         structured(
             &access::import_recording(self.db.pool(), input)
                 .await
@@ -211,9 +405,14 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::ListMeetingsInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let page = access::list_meetings(self.db.pool(), input)
+        let mut page = access::list_meetings(self.db.pool(), input)
             .await
             .map_err(command_error)?;
+        self.scope()
+            .retain(self.db.pool(), &mut page.meetings, |m| &m.id)
+            .await
+            .map_err(command_error)?;
+        page.pagination.returned = page.meetings.len();
         structured(&page)
     }
 
@@ -232,9 +431,14 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::SearchMeetingsInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let page = access::search_meetings(self.db.pool(), input)
+        let mut page = access::search_meetings(self.db.pool(), input)
             .await
             .map_err(command_error)?;
+        self.scope()
+            .retain(self.db.pool(), &mut page.meetings, |m| &m.meeting.id)
+            .await
+            .map_err(command_error)?;
+        page.pagination.returned = page.meetings.len();
         structured(&page)
     }
 
@@ -253,16 +457,20 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::SemanticSearchInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let page =
-            self.semantic
-                .search(self.db.pool(), input)
-                .await
-                .map_err(|error| match error {
-                    Error::InvalidRequest(reason) | Error::SemanticSearchUnavailable(reason) => {
-                        McpError::invalid_params(reason, None)
-                    }
-                    other => internal_error(other),
-                })?;
+        let mut page = self
+            .semantic
+            .search(self.db.pool(), input)
+            .await
+            .map_err(|error| match error {
+                Error::InvalidRequest(reason) | Error::SemanticSearchUnavailable(reason) => {
+                    McpError::invalid_params(reason, None)
+                }
+                other => internal_error(other),
+            })?;
+        self.scope()
+            .retain(self.db.pool(), &mut page.meetings, |m| &m.meeting.id)
+            .await
+            .map_err(command_error)?;
         structured(&page)
     }
 
@@ -281,9 +489,12 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::ListFoldersInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let page = access::list_folders(self.db.pool(), input)
+        let mut page = access::list_folders(self.db.pool(), input)
             .await
             .map_err(command_error)?;
+        let scope = self.scope();
+        page.folders.retain(|f| scope.shows_folder(&f.path));
+        page.pagination.returned = page.folders.len();
         structured(&page)
     }
 
@@ -350,6 +561,7 @@ impl LibrelogMcpServer {
         let live = access::live_transcript(self.db.pool(), input)
             .await
             .map_err(command_error)?;
+        self.require_meeting(&live.meeting_id).await?;
         structured(&live)
     }
 
@@ -368,10 +580,24 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::LiveNoteInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
+        let live = access::live_transcript(
+            self.db.pool(),
+            access::LiveTranscriptInput { minutes: Some(1) },
+        )
+        .await
+        .map_err(command_error)?;
+        self.require_meeting(&live.meeting_id).await?;
         let note = access::add_live_note(self.db.pool(), input)
             .await
             .map_err(command_error)?;
         self.tell_app_data_changed(&access::NOTE_TABLES).await;
+        self.wrote(
+            "add_live_note",
+            Some(&note.meeting_id),
+            "Added a live note",
+            None,
+        )
+        .await;
         structured(&note)
     }
 
@@ -390,9 +616,14 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::GetRecurringMeetingHistoryInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let page = access::get_recurring_meeting_history(self.db.pool(), input)
+        let mut page = access::get_recurring_meeting_history(self.db.pool(), input)
             .await
             .map_err(command_error)?;
+        self.scope()
+            .retain(self.db.pool(), &mut page.meetings, |m| &m.id)
+            .await
+            .map_err(command_error)?;
+        page.pagination.returned = page.meetings.len();
         structured(&page)
     }
 
@@ -536,9 +767,14 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::ListProposalsInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let page = access::list_proposals(self.db.pool(), input)
+        let mut page = access::list_proposals(self.db.pool(), input)
             .await
             .map_err(command_error)?;
+        self.scope()
+            .retain(self.db.pool(), &mut page.proposals, |p| &p.meeting_id)
+            .await
+            .map_err(command_error)?;
+        page.pagination.returned = page.proposals.len();
         structured(&page)
     }
 
@@ -560,6 +796,7 @@ impl LibrelogMcpServer {
         let proposal = access::get_proposal(self.db.pool(), input)
             .await
             .map_err(command_error)?;
+        self.require_meeting(&proposal.meeting_id).await?;
         structured(&proposal)
     }
 
@@ -578,10 +815,313 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::DeclineProposalInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
+        let proposal = access::get_proposal(
+            self.db.pool(),
+            access::GetProposalInput {
+                proposal_id: input.proposal_id.clone(),
+            },
+        )
+        .await
+        .map_err(command_error)?;
+        self.require_meeting(&proposal.meeting_id).await?;
         let proposal = access::decline_proposal(self.db.pool(), input)
             .await
             .map_err(command_error)?;
         structured(&proposal)
+    }
+
+    #[tool(
+        title = "List next steps",
+        description = "List next steps (action items) from the meetings this connection reads, newest meeting first: open ones by default, or done or all. Narrow to one meeting or by words.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::NextStepList>(),
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn list_next_steps(
+        &self,
+        Parameters(input): Parameters<access::ListNextStepsInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        structured(
+            &access::list_next_steps(self.db.pool(), &self.scope(), input)
+                .await
+                .map_err(command_error)?,
+        )
+    }
+
+    #[tool(
+        title = "Complete next step",
+        description = "Mark a next step done, or open again with done=false. Needs the person's permission to edit notes on this connection. The person can undo it in the app.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<WriteResult>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn complete_next_step(
+        &self,
+        Parameters(input): Parameters<CompleteNextStepInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let scope = self.scope();
+        let id = input.next_step_id;
+        let done = input.done.unwrap_or(true);
+        access::get_next_step(self.db.pool(), &scope, &id)
+            .await
+            .map_err(command_error)?;
+        let before = access::next_step_done(self.db.pool(), &id)
+            .await
+            .map_err(command_error)?;
+        let step = access::set_next_step_done(self.db.pool(), &scope, &id, done)
+            .await
+            .map_err(command_error)?;
+        self.tell_app_data_changed(&["action_items"]).await;
+        let summary = if done {
+            "Marked a next step done"
+        } else {
+            "Opened a next step again"
+        };
+        self.wrote(
+            "complete_next_step",
+            Some(&id),
+            summary,
+            Some(access::AgentUndo::NextStep {
+                id: id.clone(),
+                done: before,
+            }),
+        )
+        .await;
+        write_result(&step)
+    }
+
+    #[tool(
+        title = "Create note",
+        description = "Create a note from Markdown in one of this connection's folders. Needs the person's permission to create notes on this connection. The person can undo it in the app.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<WriteResult>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
+    )]
+    async fn create_note(
+        &self,
+        Parameters(input): Parameters<CreateNoteInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        self.scope()
+            .require_writable_folder(input.folder_path.as_deref())
+            .map_err(command_error)?;
+        if let Some(folder) = input
+            .folder_path
+            .as_deref()
+            .filter(|f| !f.trim().is_empty())
+        {
+            access::create_folder(self.db.pool(), folder)
+                .await
+                .map_err(command_error)?;
+        }
+        let title = input.title.clone();
+        let note = access::create_note(
+            self.db.pool(),
+            access::CreateNoteInput {
+                title: input.title,
+                markdown: input.markdown,
+                folder_path: input.folder_path,
+            },
+        )
+        .await
+        .map_err(command_error)?;
+        self.tell_app_data_changed(&access::NOTE_TABLES).await;
+        self.wrote(
+            "create_note",
+            Some(&note.id),
+            &format!("Created the note {title}"),
+            Some(access::AgentUndo::DeleteNote {
+                meeting_id: note.id.clone(),
+            }),
+        )
+        .await;
+        write_result(&note)
+    }
+
+    #[tool(
+        title = "Add to note",
+        description = "Add Markdown to the end of a note or meeting note this connection reads. Needs the person's permission to edit notes on this connection. The person can undo it in the app.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<WriteResult>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
+    )]
+    async fn append_to_note(
+        &self,
+        Parameters(input): Parameters<AppendInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        self.require_meeting(&input.meeting_id).await?;
+        let before = access::note_snapshot(self.db.pool(), &input.meeting_id)
+            .await
+            .map_err(command_error)?;
+        let note = access::append_to_note(self.db.pool(), &input.meeting_id, &input.markdown)
+            .await
+            .map_err(command_error)?;
+        let undo = match before {
+            Some(before) => Some(before),
+            None => access::note_snapshot(self.db.pool(), &input.meeting_id)
+                .await
+                .map_err(command_error)?
+                .and_then(|after| match after {
+                    access::AgentUndo::RestoreNote { document_id, .. } => {
+                        Some(access::AgentUndo::DeleteNoteDocument { document_id })
+                    }
+                    _ => None,
+                }),
+        };
+        self.tell_app_data_changed(&access::NOTE_TABLES).await;
+        self.wrote(
+            "append_to_note",
+            Some(&input.meeting_id),
+            "Added to a note",
+            undo,
+        )
+        .await;
+        write_result(&note)
+    }
+
+    #[tool(
+        title = "Get context",
+        description = "Everything about a person or a project at once: their meetings newest first with participants and the start of each summary, and the next steps still open. Name a person, a folder_path (the project) or a tag; several narrow it.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::Context>(),
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn get_context(
+        &self,
+        Parameters(input): Parameters<access::GetContextInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        structured(
+            &access::get_context(self.db.pool(), &self.scope(), input)
+                .await
+                .map_err(command_error)?,
+        )
+    }
+
+    #[tool(
+        title = "What's new",
+        description = "What changed since this connection last asked (or since a time): new or edited meetings and, when allowed, new or answered annotations. Call it at the start of a session to catch up without reading everything.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<WhatsNew>(),
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
+    )]
+    async fn whats_new(
+        &self,
+        Parameters(input): Parameters<WhatsNewInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let connection = self.conn();
+        let now_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as i64;
+        let since = input
+            .since
+            .filter(|since| !since.trim().is_empty())
+            .or(connection.last_checked_at.clone())
+            .unwrap_or_else(|| access::iso_from_ms(now_ms - 7 * 24 * 60 * 60 * 1000));
+        let meetings =
+            access::meetings_changed_since(self.db.pool(), &connection.meetings(), &since, 100)
+                .await
+                .map_err(command_error)?;
+        let annotations = if connection.reads_annotations() {
+            let root = self.annotations.clone();
+            let since = since.clone();
+            tokio::task::spawn_blocking(move || {
+                annotations::list(&root, Some(annotations::MAX_LIMIT), None)
+                    .annotations
+                    .into_iter()
+                    .filter(|a| {
+                        access::iso_from_ms(a.created_at_ms as i64) > since
+                            || a.replies.iter().any(|r| r.created_at > since)
+                    })
+                    .collect()
+            })
+            .await
+            .map_err(internal_error)?
+        } else {
+            Vec::new()
+        };
+        let checked_at = access::iso_from_ms(now_ms);
+        if !connection.id.is_empty() {
+            access::set_last_checked(self.db.pool(), &connection.id, &checked_at)
+                .await
+                .map_err(command_error)?;
+        }
+        self.log(
+            "whats_new",
+            access::AgentActivityKind::Read,
+            None,
+            &format!(
+                "Caught up: {} meetings, {} annotations",
+                meetings.len(),
+                annotations.len()
+            ),
+            None,
+        )
+        .await;
+        structured(&WhatsNew {
+            since,
+            checked_at,
+            meetings,
+            annotations,
+        })
+    }
+
+    #[tool(
+        title = "Resolve annotation",
+        description = "Mark an annotation resolved once its task is done, with an optional reply saying what was done (and a link, such as the pull request); resolved=false opens it again. The person sees it in the app and can undo it.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::AnnotationReview>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn resolve_annotation(
+        &self,
+        Parameters(input): Parameters<ResolveAnnotationInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let folder = access::annotation_folder(&self.annotations, &input.annotation_id)
+            .map_err(command_error)?;
+        let name = self.conn().name;
+        let before = access::read_review(&folder);
+        if let Some(comment) = input.comment.as_deref().filter(|c| !c.trim().is_empty()) {
+            access::add_annotation_reply(&folder, &name, true, comment, input.link.clone())
+                .map_err(command_error)?;
+        }
+        let resolved = input.resolved.unwrap_or(true);
+        access::set_annotation_resolved(&folder, resolved, &name).map_err(command_error)?;
+        self.wrote(
+            "resolve_annotation",
+            Some(&input.annotation_id),
+            if resolved {
+                "Resolved an annotation"
+            } else {
+                "Opened an annotation again"
+            },
+            Some(access::AgentUndo::AnnotationReview {
+                annotation_id: input.annotation_id.clone(),
+                previous: before,
+            }),
+        )
+        .await;
+        structured(&access::read_review(&folder).unwrap_or_default())
+    }
+
+    #[tool(
+        title = "Reply to annotation",
+        description = "Reply on an annotation with what you found or did, optionally with a link (a pull request, an issue). The person sees it in the app.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::AnnotationReviewReply>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
+    )]
+    async fn reply_to_annotation(
+        &self,
+        Parameters(input): Parameters<ReplyInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let folder = access::annotation_folder(&self.annotations, &input.annotation_id)
+            .map_err(command_error)?;
+        let (reply, before) =
+            access::add_annotation_reply(&folder, &self.conn().name, true, &input.body, input.link)
+                .map_err(command_error)?;
+        self.wrote(
+            "reply_to_annotation",
+            Some(&input.annotation_id),
+            "Replied to an annotation",
+            Some(access::AgentUndo::AnnotationReview {
+                annotation_id: input.annotation_id.clone(),
+                previous: before,
+            }),
+        )
+        .await;
+        structured(&reply)
     }
 
     #[tool(
@@ -744,27 +1284,261 @@ struct ProposeMemoInput {
     content: String,
 }
 
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct ResolveAnnotationInput {
+    #[schemars(description = "Annotation id from list_annotations")]
+    annotation_id: String,
+    #[schemars(description = "true (default) marks it resolved; false opens it again")]
+    resolved: Option<bool>,
+    #[schemars(description = "Optional reply saying what was done")]
+    comment: Option<String>,
+    #[schemars(description = "Optional link for the reply, such as the pull request")]
+    link: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct ReplyInput {
+    #[schemars(description = "Annotation id from list_annotations")]
+    annotation_id: String,
+    #[schemars(description = "The reply, in Markdown: what you found or did")]
+    body: String,
+    #[schemars(description = "Optional link, such as a pull request or issue")]
+    link: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct CompleteNextStepInput {
+    #[schemars(description = "Next step id from list_next_steps")]
+    next_step_id: String,
+    #[schemars(description = "true (default) marks it done; false opens it again")]
+    done: Option<bool>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct CreateNoteInput {
+    #[schemars(description = "The note's title")]
+    title: String,
+    #[schemars(description = "The note's text in Markdown")]
+    markdown: Option<String>,
+    #[schemars(description = "Folder path for the note, inside this connection's folders")]
+    folder_path: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct AppendInput {
+    #[schemars(description = "Meeting or note id")]
+    meeting_id: String,
+    #[schemars(description = "Markdown added to the end of the note")]
+    markdown: String,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct WhatsNewInput {
+    #[schemars(
+        description = "ISO 8601 time; defaults to this connection's last whats_new call, or seven days ago"
+    )]
+    since: Option<String>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct WhatsNew {
+    since: String,
+    checked_at: String,
+    #[schemars(with = "Vec<serde_json::Value>")]
+    meetings: Vec<access::MeetingListItem>,
+    annotations: Vec<annotations::AnnotationListItem>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct WriteResult {
+    #[schemars(with = "serde_json::Value")]
+    result: serde_json::Value,
+    /// The person can undo this from the agent's history in the Librelog app.
+    undoable: bool,
+}
+
+fn write_result(value: &impl Serialize) -> std::result::Result<CallToolResult, McpError> {
+    structured(&WriteResult {
+        result: serde_json::to_value(value).map_err(internal_error)?,
+        undoable: true,
+    })
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct FixAnnotationArgs {
+    /// The annotation to fix; the newest open one when left out.
+    annotation_id: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct PrepareMeetingArgs {
+    /// Who the meeting is with, or what it is about.
+    with: String,
+}
+
+#[prompt_router]
+impl LibrelogMcpServer {
+    #[prompt(
+        name = "fix_annotation",
+        description = "Fix the bug or change a screen annotation shows, then reply on it and resolve it."
+    )]
+    async fn fix_annotation(
+        &self,
+        Parameters(args): Parameters<FixAnnotationArgs>,
+    ) -> Vec<PromptMessage> {
+        let which = match args.annotation_id {
+            Some(id) => format!("the annotation {id} (get_annotation)"),
+            None => "the newest open annotation (list_annotations with status open, then get_annotation)".into(),
+        };
+        vec![PromptMessage::new_text(
+            Role::User,
+            format!(
+                "Read {which} from Librelog: its summary, the contact sheet and any key frame you need (get_annotation_frame). \
+                 Work out what I pointed at and said, find it in this project's code and fix it. \
+                 When done, call resolve_annotation with a short comment on what changed and the link to the pull request or commit. \
+                 If you cannot fix it, reply_to_annotation with what you found and leave it open."
+            ),
+        )]
+    }
+
+    #[prompt(
+        name = "review_open_annotations",
+        description = "Go through every open annotation, fix what you can and answer each one."
+    )]
+    async fn review_open_annotations(&self) -> Vec<PromptMessage> {
+        vec![PromptMessage::new_text(
+            Role::User,
+            "List my open annotations in Librelog (list_annotations with status open). For each one, read it (get_annotation), \
+             group the ones about the same problem, and fix them in this project one at a time. \
+             Resolve each fixed annotation with a comment and the link to the change; reply on the others with what is blocking them."
+                .to_string(),
+        )]
+    }
+
+    #[prompt(
+        name = "prepare_meeting",
+        description = "Prepare for a meeting with a person or about a project from earlier meetings."
+    )]
+    async fn prepare_meeting(
+        &self,
+        Parameters(args): Parameters<PrepareMeetingArgs>,
+    ) -> Vec<PromptMessage> {
+        vec![PromptMessage::new_text(
+            Role::User,
+            format!(
+                "I have a meeting with or about \"{}\". Use get_context in Librelog (as a person, then as a folder or tag if that finds nothing) \
+                 and read the latest meetings it returns. Give me: what we decided before, the open next steps and who owns them, \
+                 questions still unanswered, and three points to raise. Cite each meeting by title and date.",
+                args.with
+            ),
+        )]
+    }
+
+    #[prompt(
+        name = "catch_up",
+        description = "Summarize what changed in my meetings and annotations since the last time."
+    )]
+    async fn catch_up(&self) -> Vec<PromptMessage> {
+        vec![PromptMessage::new_text(
+            Role::User,
+            "Call whats_new in Librelog. Summarize the new and edited meetings (decisions and next steps) and any new or answered annotations, \
+             newest first, and list the next steps that are now mine (list_next_steps)."
+                .to_string(),
+        )]
+    }
+}
+
 #[tool_handler]
+#[prompt_handler]
 impl ServerHandler for LibrelogMcpServer {
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> std::result::Result<CallToolResponse, McpError> {
+        let connection = self.authorize(&context).await?;
+        let tool = request.name.to_string();
+        let scope = connection.scope.clone().unwrap_or_default();
+        if ANNOTATION_TOOLS.contains(&tool.as_str()) && !scope.annotations {
+            return Err(McpError::invalid_params(
+                "this connection doesn't read annotations; the person can allow it in Librelog, in Settings > Developers",
+                None,
+            ));
+        }
+        if NOTE_WRITE_TOOLS.contains(&tool.as_str()) && !scope.write_notes {
+            return Err(McpError::invalid_params(
+                "this connection reads only; the person can let it create and edit notes in Librelog, in Settings > Developers",
+                None,
+            ));
+        }
+        if ALL_MEETINGS_TOOLS.contains(&tool.as_str()) && !scope.meetings.all_meetings {
+            return Err(McpError::invalid_params(
+                "this draws on every meeting, and this connection reads only some of them",
+                None,
+            ));
+        }
+        let target = request.arguments.as_ref().and_then(|args| {
+            [
+                "meeting_id",
+                "annotation_id",
+                "id",
+                "proposal_id",
+                "next_step_id",
+            ]
+            .iter()
+            .find_map(|key| args.get(*key).and_then(|v| v.as_str()).map(str::to_string))
+        });
+        if let Some(meeting_id) = request
+            .arguments
+            .as_ref()
+            .and_then(|args| args.get("meeting_id"))
+            .and_then(|v| v.as_str())
+        {
+            self.require_meeting(meeting_id).await?;
+        }
+        let tcc = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
+        let result = Self::tool_router().call(tcc).await;
+        if result.is_ok() && !SELF_LOGGED_TOOLS.contains(&tool.as_str()) {
+            let write = NOTE_WRITE_TOOLS.contains(&tool.as_str())
+                || tool.starts_with("propose_")
+                || tool == "decline_proposal";
+            self.log(
+                &tool,
+                if write {
+                    access::AgentActivityKind::Write
+                } else {
+                    access::AgentActivityKind::Read
+                },
+                target.as_deref(),
+                "",
+                None,
+            )
+            .await;
+        }
+        result
+    }
+
     fn get_info(&self) -> ServerInfo {
         ServerInfo::new(
             ServerCapabilities::builder()
                 .enable_tools()
+                .enable_prompts()
                 .enable_resources()
                 .build(),
         )
         .with_protocol_version(ProtocolVersion::V_2026_07_28)
         .with_server_info(Implementation::new("librelog", crate::VERSION))
         .with_instructions(
-            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes and add_live_note writes a timestamped line in its note when the user asks you to take notes. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes and add_live_note writes a timestamped line in its note when the user asks you to take notes. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, complete_next_step); respect a refusal and tell them where to change it instead of looking for another way in. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
         )
     }
 
     async fn list_resources(
         &self,
         params: Option<PaginatedRequestParams>,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> std::result::Result<ListResourcesResult, McpError> {
+        self.authorize(&context).await?;
         let offset = params
             .and_then(|params| params.cursor)
             .map(|cursor| {
@@ -774,7 +1548,7 @@ impl ServerHandler for LibrelogMcpServer {
             })
             .transpose()?
             .unwrap_or(0);
-        let page = access::list_meetings(
+        let mut page = access::list_meetings(
             self.db.pool(),
             access::ListMeetingsInput {
                 query: None,
@@ -786,6 +1560,10 @@ impl ServerHandler for LibrelogMcpServer {
         )
         .await
         .map_err(command_error)?;
+        self.scope()
+            .retain(self.db.pool(), &mut page.meetings, |m| &m.id)
+            .await
+            .map_err(command_error)?;
         let next_cursor = page.pagination.next_offset.map(|offset| offset.to_string());
         let resources = page
             .meetings
@@ -831,9 +1609,17 @@ impl ServerHandler for LibrelogMcpServer {
     async fn read_resource(
         &self,
         params: ReadResourceRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> std::result::Result<ReadResourceResponse, McpError> {
+        self.authorize(&context).await?;
         let request = parse_resource_uri(&params.uri)?;
+        match &request {
+            ResourceRequest::Meeting { meeting_id }
+            | ResourceRequest::Transcript { meeting_id, .. } => {
+                self.require_meeting(meeting_id).await?;
+            }
+            ResourceRequest::Series { .. } => {}
+        }
         let contents = match request {
             ResourceRequest::Meeting { meeting_id } => {
                 let meeting =
@@ -861,7 +1647,7 @@ impl ServerHandler for LibrelogMcpServer {
                 ResourceContents::text(page.text, params.uri).with_mime_type("text/plain")
             }
             ResourceRequest::Series { series_id } => {
-                let page = access::list_meetings(
+                let mut page = access::list_meetings(
                     self.db.pool(),
                     access::ListMeetingsInput {
                         query: None,
@@ -873,6 +1659,10 @@ impl ServerHandler for LibrelogMcpServer {
                 )
                 .await
                 .map_err(command_error)?;
+                self.scope()
+                    .retain(self.db.pool(), &mut page.meetings, |m| &m.id)
+                    .await
+                    .map_err(command_error)?;
                 let text = page
                     .meetings
                     .into_iter()
@@ -904,10 +1694,13 @@ pub async fn serve(
     annotations: std::path::PathBuf,
     models_base: std::path::PathBuf,
     local_api: std::path::PathBuf,
+    connection: Option<String>,
 ) -> crate::Result<()> {
+    let _ = access::prune_activity(db.pool(), KEEP_ACTIVITY_DAYS).await;
     let running = LibrelogMcpServer::with_annotations(db, annotations)
         .with_semantic(crate::semantic::QueryEmbedder::new(models_base))
         .with_local_api(local_api)
+        .with_connection_key(connection)
         .serve(rmcp::transport::stdio())
         .await
         .map_err(|error| Error::operation("start MCP server", error.to_string()))?;
@@ -1160,6 +1953,7 @@ mod tests {
         let list = server
             .list_annotations(Parameters(annotations::ListAnnotationsInput {
                 limit: None,
+                status: None,
             }))
             .await
             .unwrap()
@@ -1259,11 +2053,15 @@ mod tests {
             tool_names,
             [
                 "add_live_note",
+                "append_to_note",
+                "complete_next_step",
+                "create_note",
                 "decline_proposal",
                 "export_meeting",
                 "get_agent_profile",
                 "get_annotation",
                 "get_annotation_frame",
+                "get_context",
                 "get_live_transcript",
                 "get_meeting",
                 "get_meeting_transcript",
@@ -1275,13 +2073,17 @@ mod tests {
                 "list_folders",
                 "list_meeting_speakers",
                 "list_meetings",
+                "list_next_steps",
                 "list_proposals",
                 "propose_memo_edit",
                 "propose_speaker_name",
                 "propose_summary_edit",
+                "reply_to_annotation",
+                "resolve_annotation",
                 "search_knowledge_base",
                 "search_meetings",
                 "semantic_search",
+                "whats_new",
             ]
         );
         let mcp_docs = include_str!("../../../docs/reference/mcp.mdx");
@@ -1324,10 +2126,20 @@ mod tests {
                     | "decline_proposal"
                     | "propose_speaker_name"
                     | "import_recording"
+                    | "create_note"
+                    | "append_to_note"
+                    | "complete_next_step"
+                    | "resolve_annotation"
+                    | "reply_to_annotation"
             );
+            let idempotent = match tool.name.as_ref() {
+                "complete_next_step" | "resolve_annotation" => true,
+                "whats_new" => false,
+                _ => !write_tool,
+            };
             assert_eq!(annotations.read_only_hint, Some(!write_tool));
             assert_eq!(annotations.destructive_hint, Some(false));
-            assert_eq!(annotations.idempotent_hint, Some(!write_tool));
+            assert_eq!(annotations.idempotent_hint, Some(idempotent));
             assert_eq!(
                 annotations.open_world_hint,
                 Some(tool.name == "import_recording")
@@ -1380,6 +2192,139 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_agent_reads_and_writes_only_what_the_person_chose() {
+        let db = Arc::new(anlg_db_core::Db::connect_memory_plain().await.unwrap());
+        anlg_db_app::prepare_schema(&db).await.unwrap();
+        for (id, folder) in [("in", "Clients/Acme"), ("out", "Private")] {
+            sqlx::query(
+                "INSERT INTO sessions (id, title, started_at, folder_path) VALUES (?, 'Planning', '2026-07-13', ?)",
+            )
+            .bind(id)
+            .bind(folder)
+            .execute(db.pool())
+            .await
+            .unwrap();
+        }
+        let root = tempfile::tempdir().unwrap();
+        let (server_transport, client_transport) = tokio::io::duplex(64 * 1024);
+        let server = LibrelogMcpServer::with_annotations(db.clone(), root.path().to_path_buf())
+            .with_connection_key(Some("Claude Code".into()));
+        let server_handle = tokio::spawn(async move { server.serve(server_transport).await });
+        let client = ().serve(client_transport).await.unwrap();
+        let call = |name: &'static str, arguments: serde_json::Value| {
+            client.call_tool(
+                CallToolRequestParams::new(name)
+                    .with_arguments(arguments.as_object().unwrap().clone()),
+            )
+        };
+
+        let denied = call("list_meetings", serde_json::json!({}))
+            .await
+            .unwrap_err();
+        assert!(denied.to_string().contains("no access yet"));
+        assert!(client.list_all_resources().await.is_err());
+
+        let choose = |write_notes: bool| access::UpdateAgentConnection {
+            scope: Some(access::AgentScope {
+                meetings: access::MeetingScope {
+                    folders: vec!["Clients".into()],
+                    ..Default::default()
+                },
+                annotations: false,
+                write_notes,
+            }),
+            ..Default::default()
+        };
+        access::update_connection(db.pool(), "claude-code", choose(false))
+            .await
+            .unwrap();
+        let page = call("list_meetings", serde_json::json!({}))
+            .await
+            .unwrap()
+            .structured_content
+            .unwrap();
+        assert_eq!(page["meetings"].as_array().unwrap().len(), 1);
+        assert_eq!(page["meetings"][0]["id"], "in");
+        let resources = client.list_all_resources().await.unwrap();
+        assert_eq!(resources.len(), 1);
+        for (tool, arguments) in [
+            ("get_meeting", serde_json::json!({ "meeting_id": "out" })),
+            ("export_meeting", serde_json::json!({ "meeting_id": "out" })),
+            ("list_annotations", serde_json::json!({})),
+            ("search_knowledge_base", serde_json::json!({})),
+            (
+                "append_to_note",
+                serde_json::json!({ "meeting_id": "in", "markdown": "Hi" }),
+            ),
+        ] {
+            assert!(call(tool, arguments).await.is_err(), "{tool} was allowed");
+        }
+
+        access::update_connection(db.pool(), "claude-code", choose(true))
+            .await
+            .unwrap();
+        assert!(
+            call(
+                "create_note",
+                serde_json::json!({ "title": "Plan", "folder_path": "Private" })
+            )
+            .await
+            .is_err()
+        );
+        call(
+            "create_note",
+            serde_json::json!({ "title": "Plan", "markdown": "One", "folder_path": "Clients/Acme" }),
+        )
+        .await
+        .unwrap();
+        let count = async || -> i64 {
+            sqlx::query_scalar("SELECT COUNT(*) FROM sessions WHERE deleted_at IS NULL")
+                .fetch_one(db.pool())
+                .await
+                .unwrap()
+        };
+        assert_eq!(count().await, 3);
+        let writes = access::list_activity(
+            db.pool(),
+            access::ListAgentActivityInput {
+                writes: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(writes.len(), 1);
+        access::undo_activity(db.pool(), root.path(), &writes[0].id)
+            .await
+            .unwrap();
+        assert_eq!(count().await, 2);
+
+        access::update_connection(
+            db.pool(),
+            "claude-code",
+            access::UpdateAgentConnection {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let off = call("list_meetings", serde_json::json!({}))
+            .await
+            .unwrap_err();
+        assert!(off.to_string().contains("turned off"));
+
+        client.cancel().await.unwrap();
+        server_handle
+            .await
+            .unwrap()
+            .unwrap()
+            .cancel()
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
     async fn current_client_discovers_and_lists_tools_without_initialize() {
         let db = Arc::new(anlg_db_core::Db::connect_memory_plain().await.unwrap());
         anlg_db_app::prepare_schema(&db).await.unwrap();
@@ -1424,7 +2369,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 24);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 32);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

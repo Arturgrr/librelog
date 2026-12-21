@@ -192,9 +192,10 @@ Checks the resolved database path, read-only access, and required schema without
 
 ```bash
 librelog mcp
+librelog mcp --connection "Acme project"
 ```
 
-Starts the local MCP server over stdio. Meeting reads are idempotent. Proposal tools stage or decline pending edits without applying them to the meeting.
+Starts the local MCP server over stdio. An agent reads nothing until you [choose what it may read](/agents/mcp#choose-what-each-agent-reads) in **Settings → Developers → Agents**. `--connection NAME` (or `LIBRELOG_MCP_CONNECTION`) sets the name it appears under there; without it, the agent's own name is used. Meeting reads are idempotent. Proposal tools stage or decline pending edits without applying them to the meeting.
 
 <Warning>
   Do not write other output to the server's stdout. Anything else written there corrupts the MCP stdio protocol stream.

@@ -106,7 +106,7 @@ pub async fn run(mut args: Args) -> Result<u8> {
             commands::proposals::run(&db, command, json).await?
         }
         cli::Command::Speakers { command } => speakers(&args, command, json).await?,
-        cli::Command::Mcp => {
+        cli::Command::Mcp { connection } => {
             let db = std::sync::Arc::new(db::open_write(&args).await?);
             let database = db::resolve_path(&args)?;
             let annotations = annotations::root_for(&database);
@@ -115,6 +115,7 @@ pub async fn run(mut args: Args) -> Result<u8> {
                 annotations,
                 semantic::models_base(&database),
                 local_api::discovery_path(&args)?,
+                connection.clone(),
             )
             .await?
         }
@@ -252,7 +253,7 @@ fn annotations_command(args: &Args, command: cli::AnnotationCommand, json: bool)
     };
     match command {
         cli::AnnotationCommand::List { limit } => {
-            let list = annotations::list(&root, Some(limit));
+            let list = annotations::list(&root, Some(limit), None);
             output::emit(&if json {
                 output::json("annotations.list", &list, None)?
             } else if list.annotations.is_empty() {

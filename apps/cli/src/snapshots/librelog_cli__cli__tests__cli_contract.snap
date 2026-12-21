@@ -1124,13 +1124,20 @@ expression: canonicalize_json(contract)
       "name": "librelog mcp",
       "options": [
         {
+          "flags": "--connection",
+          "help": "The name this agent connection goes by in the app's Developers settings, where the person chooses what it reads; the agent's own name when left out",
+          "is_flag": false,
+          "required": false,
+          "value_name": "NAME"
+        },
+        {
           "flags": "-h, --help",
           "help": "Print help",
           "is_flag": false,
           "required": false
         }
       ],
-      "synopsis": "librelog mcp [-h]"
+      "synopsis": "librelog mcp [--connection] [-h]"
     },
     {
       "about": "Control dictation in the running app and read its history",

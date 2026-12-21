@@ -50,3 +50,5 @@ A generic client configuration is:
 ```
 
 The Librelog agent plugin configures this server for you. Restart the client after changing its MCP configuration.
+
+The first call answers that the connection has no access yet. Ask the user to open Settings > Developers in the desktop app and choose, under Agents, which folders, tags or meetings it reads. `librelog mcp --connection NAME` gives the connection its own name there, to keep separate permissions per project.

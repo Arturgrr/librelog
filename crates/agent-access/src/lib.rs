@@ -37,12 +37,21 @@ pub use speakers::{
     NameMeetingSpeakerInput, SPEAKER_TABLES, SpeakerNaming, confirm_meeting_speaker,
     discard_meeting_speaker_proposal, list_meeting_speakers, name_meeting_speaker,
 };
+mod connections;
+pub use connections::{
+    AgentActivity, AgentActivityKind, AgentConnection, AgentScope, AgentUndo, AnnotationReview,
+    AnnotationReviewReply, ListAgentActivityInput, REVIEW_FILE, UpdateAgentConnection,
+    add_annotation_reply, annotation_folder, connection_id, delete_connection, get_connection,
+    list_activity, list_connections, log_activity, next_step_done, note_snapshot, open_connection,
+    prune_activity, read_review, set_annotation_resolved, set_last_checked, undo_activity,
+    update_connection, write_review,
+};
 mod transcript_render;
 mod workflow;
 pub use workflow::{
     Context, ContextMeeting, GetContextInput, ListNextStepsInput, MeetingScope, NextStep,
-    NextStepList, get_context, get_next_step, iso_from_ms, list_next_steps,
-    meetings_changed_since, set_next_step_done,
+    NextStepList, get_context, get_next_step, iso_from_ms, list_next_steps, meetings_changed_since,
+    set_next_step_done,
 };
 
 use schemars::JsonSchema;

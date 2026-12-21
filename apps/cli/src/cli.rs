@@ -49,7 +49,7 @@ impl Args {
                 command: SpeakerCommand::Name { .. }
                     | SpeakerCommand::Confirm { .. }
                     | SpeakerCommand::Discard { .. },
-            } | Command::Mcp
+            } | Command::Mcp { .. }
                 | Command::Notes { .. }
                 | Command::Settings {
                     command: SettingCommand::Set { .. },
@@ -91,7 +91,13 @@ pub enum Command {
         command: SpeakerCommand,
     },
     /// Run the Librelog MCP server over stdio
-    Mcp,
+    Mcp {
+        /// The name this agent connection goes by in the app's Developers settings,
+        /// where the person chooses what it reads; the agent's own name when
+        /// left out.
+        #[arg(long, env = "LIBRELOG_MCP_CONNECTION", value_name = "NAME")]
+        connection: Option<String>,
+    },
     /// Control dictation in the running app and read its history
     Dictation {
         #[command(subcommand)]
