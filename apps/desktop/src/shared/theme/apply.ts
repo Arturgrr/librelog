@@ -1,3 +1,4 @@
+import { refreshDocumentAccent } from "./accent";
 import { resolveIsDarkMode, type ThemePreference } from "./resolve";
 
 import { getStoredSettingValues } from "~/settings/queries";
@@ -41,6 +42,7 @@ export function applyDocumentTheme(
 ): boolean {
   const isDark = resolveIsDarkMode(theme, prefersDark);
   document.documentElement.classList.toggle("dark", isDark);
+  refreshDocumentAccent();
   return isDark;
 }
 

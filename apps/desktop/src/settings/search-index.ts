@@ -67,6 +67,11 @@ export const SETTINGS_INDEX = {
     title: msg`Interface size`,
     keywords: msg`zoom scale text size bigger smaller`,
   },
+  "accent-color": {
+    tab: "appearance",
+    title: msg`Accent color`,
+    keywords: msg`color colour theme highlight blue green purple`,
+  },
   "time-format": {
     tab: "appearance",
     title: msg`Use 24-hour time`,

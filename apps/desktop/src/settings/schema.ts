@@ -973,6 +973,13 @@ export const SETTING_DEFINITIONS = {
     default: "system" as string,
     synced: true,
   },
+  // An `AccentColor` of `~/shared/theme/accent`.
+  accent_color: {
+    type: "string",
+    path: ["general", "accent_color"],
+    default: "default" as string,
+    synced: true,
+  },
   // Per device: a comfortable size depends on the display.
   zoom_factor: {
     type: "number",
