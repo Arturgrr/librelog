@@ -174,3 +174,33 @@ async fn a_new_space_gets_the_whole_library_and_the_newest_version_wins() {
         assert!(!is_newer(&mut conn, &row, "w").await.unwrap(), "{table}");
     }
 }
+
+#[tokio::test]
+async fn a_pull_waits_for_another_writer() {
+    let source = app_db().await;
+    write_session(source.pool(), "s1", "Synced").await;
+    let rows: Vec<IncomingRow> = pending(source.pool(), 100)
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| open_change(&to_plain_change(row, 1), "space", None).unwrap())
+        .collect();
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = anlg_db_core::Db::connect_local_plain(dir.path().join("app.db"))
+        .await
+        .unwrap();
+    anlg_db_app::prepare_schema(&db).await.unwrap();
+    let mut other = db.pool().begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let pool = db.pool().clone();
+    let pull = tokio::spawn(async move { apply(&pool, &rows, Waiting::Keep).await });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    sqlx::query("INSERT INTO app_settings (id, value_json) VALUES ('other', '1')")
+        .execute(&mut *other)
+        .await
+        .unwrap();
+    other.commit().await.unwrap();
+
+    pull.await.unwrap().unwrap();
+    assert_eq!(sessions(db.pool()).await[0].1, "Synced");
+}

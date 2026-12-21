@@ -684,6 +684,11 @@ async fn put_key_grants(
     }
     let now = now_ms();
     let mut tx = state.db.pool().begin().await?;
+    // Writers of a space take turns from here: this reads before it writes.
+    sqlx::query("UPDATE spaces SET head_seq = head_seq WHERE id = $1")
+        .bind(&space_id)
+        .execute(&mut *tx)
+        .await?;
     for grant in &body.grants {
         let member: Option<String> = sqlx::query_scalar(
             "SELECT role FROM space_members WHERE space_id = $1 AND user_id = $2",

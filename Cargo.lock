@@ -11541,6 +11541,7 @@ dependencies = [
  "serde_json",
  "server-protocol",
  "sqlx",
+ "tempfile",
  "thiserror 2.0.18",
  "tokio",
 ]
