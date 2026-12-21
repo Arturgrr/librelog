@@ -60,9 +60,10 @@ axum = { workspace = true, features = ["ws"] }
 tower-http = { workspace = true, features = ["cors", "trace"] }
 
 reqwest = { workspace = true }
-tokio = { workspace = true, features = ["rt", "macros"] }
+tokio = { workspace = true, features = ["rt", "macros", "process", "time"] }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
+url = { workspace = true }
 
 anlg-supervisor = { workspace = true }
 ractor = { workspace = true, features = ["async-trait"] }

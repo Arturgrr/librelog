@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use crate::ext::{SoundControl, to_speaker};
@@ -27,6 +27,10 @@ pub enum SoundSet {
     Soft,
     Wood,
     Analog,
+    /// Librelog's own tones, rising to start and falling to stop.
+    RiseFall,
+    /// The person's own sound files, one per moment.
+    Custom,
 }
 
 #[derive(
@@ -42,8 +46,24 @@ pub enum DictationCue {
     Cancel,
 }
 
+/// A sound's encoded file: built in, or one the person chose.
+#[derive(Clone)]
+pub(crate) enum SoundBytes {
+    Static(&'static [u8]),
+    Shared(Arc<[u8]>),
+}
+
+impl AsRef<[u8]> for SoundBytes {
+    fn as_ref(&self) -> &[u8] {
+        match self {
+            SoundBytes::Static(bytes) => bytes,
+            SoundBytes::Shared(bytes) => bytes,
+        }
+    }
+}
+
 pub(crate) struct CueSound {
-    pub(crate) bytes: &'static [u8],
+    pub(crate) bytes: SoundBytes,
     /// Silence the file opens with, skipped so the cue sounds when asked for.
     pub(crate) lead_in: Duration,
 }
@@ -51,7 +71,13 @@ pub(crate) struct CueSound {
 macro_rules! set_sound {
     ($set:literal, $cue:literal) => {
         Some(CueSound {
-            bytes: include_bytes!(concat!("../sounds/sets/", $set, "/", $cue, ".ogg")),
+            bytes: SoundBytes::Static(include_bytes!(concat!(
+                "../sounds/sets/",
+                $set,
+                "/",
+                $cue,
+                ".ogg"
+            ))),
             lead_in: Duration::ZERO,
         })
     };
@@ -75,11 +101,11 @@ pub(crate) fn cue_sound(set: SoundSet, cue: DictationCue) -> Option<CueSound> {
         // These open with about 90 ms and 60 ms of silence.
         SoundSet::Librelog => match cue {
             DictationCue::Start => Some(CueSound {
-                bytes: include_bytes!("../sounds/start_recording.ogg"),
+                bytes: SoundBytes::Static(include_bytes!("../sounds/start_recording.ogg")),
                 lead_in: Duration::from_millis(90),
             }),
             DictationCue::Stop => Some(CueSound {
-                bytes: include_bytes!("../sounds/stop_recording.ogg"),
+                bytes: SoundBytes::Static(include_bytes!("../sounds/stop_recording.ogg")),
                 lead_in: Duration::from_millis(60),
             }),
             DictationCue::Done | DictationCue::Error | DictationCue::Cancel => None,
@@ -95,7 +121,60 @@ pub(crate) fn cue_sound(set: SoundSet, cue: DictationCue) -> Option<CueSound> {
         SoundSet::Soft => full_set!("soft", cue),
         SoundSet::Wood => full_set!("wood", cue),
         SoundSet::Analog => full_set!("analog", cue),
+        SoundSet::RiseFall => Some(CueSound {
+            bytes: SoundBytes::Static(crate::synth::rise_fall(cue)),
+            lead_in: Duration::ZERO,
+        }),
+        SoundSet::Custom => CUSTOM
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .get(&cue)
+            .map(|bytes| CueSound {
+                bytes: SoundBytes::Shared(bytes.clone()),
+                lead_in: Duration::ZERO,
+            }),
     }
+}
+
+/// The person's own sounds, by moment, for the Custom set.
+static CUSTOM: LazyLock<Mutex<HashMap<DictationCue, Arc<[u8]>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// A sound file larger than this is refused: a cue is a second or two.
+pub const MAX_CUSTOM_SOUND_BYTES: u64 = 5 * 1024 * 1024;
+
+/// Loads the person's sound for `cue` from `path`, or clears it when `None`.
+/// A file that is too large or doesn't decode as audio is refused.
+pub fn set_custom_sound(cue: DictationCue, path: Option<&std::path::Path>) -> Result<(), String> {
+    let mut custom = CUSTOM.lock().unwrap_or_else(|error| error.into_inner());
+    let Some(path) = path else {
+        custom.remove(&cue);
+        return Ok(());
+    };
+    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if size > MAX_CUSTOM_SOUND_BYTES {
+        return Err("This sound file is larger than 5 MB.".into());
+    }
+    let bytes: Arc<[u8]> = std::fs::read(path).map_err(|e| e.to_string())?.into();
+    rodio::Decoder::try_from(std::io::Cursor::new(SoundBytes::Shared(bytes.clone())))
+        .map_err(|_| "This file isn't a sound Librelog can play.".to_string())?;
+    custom.insert(cue, bytes);
+    Ok(())
+}
+
+/// Where dictation's sounds play: an output by name, or the default one.
+static OUTPUT: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
+
+pub fn set_output(name: Option<String>) {
+    *OUTPUT.lock().unwrap_or_else(|error| error.into_inner()) =
+        name.filter(|name| !name.trim().is_empty());
+}
+
+fn output() -> Option<String> {
+    OUTPUT
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone()
 }
 
 fn level(volume: f32) -> f32 {
@@ -115,7 +194,7 @@ static PLAYING: LazyLock<Mutex<HashMap<DictationCue, Sender<SoundControl>>>> =
 pub fn play_cue(set: SoundSet, cue: DictationCue, volume: f32) -> Option<Receiver<()>> {
     let volume = level(volume);
     let sound = cue_sound(set, cue).filter(|_| volume > 0.0)?;
-    let (control, started) = to_speaker(sound.bytes, false, volume, sound.lead_in);
+    let (control, started) = to_speaker(sound.bytes, false, volume, sound.lead_in, output());
     let previous = PLAYING
         .lock()
         .unwrap_or_else(|error| error.into_inner())
@@ -156,7 +235,7 @@ pub fn preview(set: SoundSet, volume: f32) {
 mod tests {
     use super::*;
 
-    const SETS: [SoundSet; 7] = [
+    const SETS: [SoundSet; 8] = [
         SoundSet::Librelog,
         SoundSet::Classic,
         SoundSet::Kalimba,
@@ -164,6 +243,7 @@ mod tests {
         SoundSet::Soft,
         SoundSet::Wood,
         SoundSet::Analog,
+        SoundSet::RiseFall,
     ];
     const CUES: [DictationCue; 5] = [
         DictationCue::Start,
@@ -184,7 +264,7 @@ mod tests {
                     );
                     continue;
                 };
-                let decoder = rodio::Decoder::try_from(std::io::Cursor::new(sound.bytes))
+                let decoder = rodio::Decoder::try_from(std::io::Cursor::new(sound.bytes.clone()))
                     .unwrap_or_else(|error| panic!("{set:?} {cue:?}: {error}"));
                 assert!(decoder.count() > 0, "{set:?} {cue:?} is empty");
             }
@@ -195,5 +275,22 @@ mod tests {
     fn nothing_plays_at_zero_volume_or_for_a_cue_the_set_lacks() {
         assert!(play_cue(SoundSet::Kalimba, DictationCue::Start, 0.0).is_none());
         assert!(play_cue(SoundSet::Librelog, DictationCue::Done, 1.0).is_none());
+    }
+
+    #[test]
+    fn a_custom_sound_must_decode_and_can_be_cleared() {
+        let dir = std::env::temp_dir().join(format!("sfx-custom-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bad = dir.join("bad.ogg");
+        std::fs::write(&bad, b"not audio").unwrap();
+        assert!(set_custom_sound(DictationCue::Cancel, Some(&bad)).is_err());
+
+        let good = dir.join("good.wav");
+        std::fs::write(&good, crate::synth::rise_fall(DictationCue::Start)).unwrap();
+        set_custom_sound(DictationCue::Cancel, Some(&good)).unwrap();
+        assert!(cue_sound(SoundSet::Custom, DictationCue::Cancel).is_some());
+        set_custom_sound(DictationCue::Cancel, None).unwrap();
+        assert!(cue_sound(SoundSet::Custom, DictationCue::Cancel).is_none());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

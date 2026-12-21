@@ -72,6 +72,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::set_retention::<tauri::Wry>,
             commands::annotations_dir::<tauri::Wry>,
             commands::latest::<tauri::Wry>,
+            commands::list::<tauri::Wry>,
             commands::surface::<tauri::Wry>,
             commands::ink_pointer::<tauri::Wry>,
             commands::ink_escape::<tauri::Wry>,

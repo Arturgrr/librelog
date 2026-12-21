@@ -23,7 +23,7 @@ Never query or modify Librelog's SQLite database directly. The CLI and MCP serve
 3. Get the meeting before requesting its transcript. Notes, summaries, participants, and action items often contain enough context.
 4. Ask for recurring history only when the task needs earlier meetings in the same series.
 
-See `references/cli.md` for CLI commands and `references/mcp.md` for MCP tools.
+See `references/cli.md` for CLI commands and `references/mcp.md` for MCP tools. For meeting prep, a debrief, a recap or a weekly review, follow `references/workflows.md`.
 
 ## Ground answers in tool output
 

@@ -53,6 +53,15 @@ pub struct AttachmentSaveResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
+pub struct AttachmentImportResult {
+    pub path: String,
+    pub attachment_id: String,
+    pub size_bytes: u64,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
 pub struct AttachmentInfo {
     pub attachment_id: String,
     pub path: String,

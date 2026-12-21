@@ -1,10 +1,11 @@
 use std::collections::HashSet;
 
 use anlg_db_app::{
-    load_render_humans, load_session_render_participant_ids, load_session_render_transcripts,
+    load_render_humans, load_session_call_naming, load_session_render_participant_ids,
+    load_session_render_transcripts,
 };
 use anlg_transcript::{
-    RenderTranscriptHuman, RenderTranscriptRequest, RenderedTranscriptSegment,
+    CallSides, RenderTranscriptHuman, RenderTranscriptRequest, RenderedTranscriptSegment,
     StoredLiveTranscriptDelta, StoredSpeakerHint, materialize_live_transcript,
     normalize_stored_transcript, parse_stored_speaker_hints, render_input_from_stored,
     render_transcript_segments,
@@ -99,25 +100,42 @@ pub async fn render_session_transcript(
         return Ok(None);
     }
 
-    let humans = load_render_humans(&mut transaction, &human_ids)
+    let humans: Vec<RenderTranscriptHuman> = load_render_humans(&mut transaction, &human_ids)
         .await
         .map_err(|error| error.to_string())?
         .into_iter()
         .map(|(human_id, name)| RenderTranscriptHuman { human_id, name })
         .collect();
+    let (title, self_name) = load_session_call_naming(&mut transaction, &request.session_id)
+        .await
+        .map_err(|error| error.to_string())?;
     transaction
         .commit()
         .await
         .map_err(|error| error.to_string())?;
 
-    let segments = render_transcript_segments(RenderTranscriptRequest {
+    let mut naming_humans = humans.clone();
+    if let (Some(self_id), Some(name)) = (&self_human_id, self_name) {
+        naming_humans.push(RenderTranscriptHuman {
+            human_id: self_id.clone(),
+            name,
+        });
+    }
+    let mut segments = render_transcript_segments(RenderTranscriptRequest {
         transcripts,
-        participant_human_ids,
-        self_human_id,
+        participant_human_ids: participant_human_ids.clone(),
+        self_human_id: self_human_id.clone(),
         humans,
         speaker_context: None,
         preview: None,
     });
+    CallSides {
+        title: title.as_deref(),
+        self_human_id: self_human_id.as_deref(),
+        humans: &naming_humans,
+        participant_human_ids: &participant_human_ids,
+    }
+    .apply(&mut segments);
     Ok(Some(RenderedSessionTranscript {
         segments,
         started_at,

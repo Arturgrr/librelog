@@ -87,6 +87,9 @@ describe("getFloatingRouteState", () => {
       liveCaptionPosition: "topCenter",
       liveCaptionMinimized: true,
       liveCaptionToggleVisible: false,
+      paused: false,
+      micMuted: false,
+      micMutedByYou: false,
       transcriptBubbles: [],
       transcriptNotice: null,
     });

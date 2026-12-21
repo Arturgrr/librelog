@@ -46,6 +46,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             transcription_api::commands::set_transcription_api_model,
             transcription_api::commands::complete_transcription_api_job,
             transcription_api::commands::complete_dictation_control,
+            transcription_api::commands::set_meeting_status,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

@@ -35,6 +35,8 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
             interval,
         } => super::meeting_live::run(db, minutes, follow, interval, json).await,
         MeetingCommand::Delete { .. }
+        | MeetingCommand::Dashboard { .. }
+        | MeetingCommand::Status { .. }
         | MeetingCommand::Capabilities
         | MeetingCommand::InitializeManaged => {
             unreachable!("handled before opening a data source")

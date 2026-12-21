@@ -1202,3 +1202,52 @@ fn unicode_minus_with_markdown_punctuation_does_not_panic_or_corrupt_text() {
 
     assert_eq!(tiptap_json_to_md(&json).unwrap().trim_end(), text);
 }
+
+#[test]
+fn test_rich_blocks_to_markdown() {
+    let json = serde_json::json!({
+        "type": "doc",
+        "content": [
+            { "type": "tableOfContents" },
+            {
+                "type": "callout",
+                "attrs": { "kind": "warning", "title": "Heads up" },
+                "content": [
+                    { "type": "paragraph", "content": [{ "type": "text", "text": "Careful" }] }
+                ]
+            },
+            {
+                "type": "toggle",
+                "attrs": { "open": false },
+                "content": [
+                    { "type": "toggleSummary", "content": [{ "type": "text", "text": "More" }] },
+                    { "type": "paragraph", "content": [{ "type": "text", "text": "Hidden" }] }
+                ]
+            },
+            {
+                "type": "mathBlock",
+                "content": [{ "type": "text", "text": "x^2" }]
+            }
+        ]
+    });
+
+    insta::assert_snapshot!(to_md(json), @r"
+    [[toc]]
+
+    > [!warning] Heads up
+    >
+    > Careful
+
+    <details>
+
+    <summary>More</summary>
+
+    Hidden
+
+    </details>
+
+    $$
+    x^2
+    $$
+    ");
+}

@@ -205,6 +205,17 @@ export const commands = {
     }
   },
   /**
+   * Every finished annotation, newest first, for the history.
+   */
+  async list(): Promise<Result<Listed[], string>> {
+    try {
+      return { status: "ok", data: await TAURI_INVOKE("plugin:annotate|list") };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
    * What the Linux ink overlay and capsule show; null while nothing records
    * there, and always elsewhere.
    */
@@ -438,6 +449,24 @@ export type InkMode =
    * The pointer inks while its button is down.
    */
   | "drag";
+/**
+ * A finished annotation as the history lists it, next to the dictations.
+ */
+export type Listed = {
+  id: string;
+  dir: string;
+  /**
+   * Milliseconds since the Unix epoch; a float so it crosses to JS as a number.
+   */
+  createdAtMs: number;
+  durationMs: number;
+  /**
+   * What was said while recording; empty without narration.
+   */
+  narration: string;
+  summary: string;
+  contactSheet: string;
+};
 export type Phase = "idle" | "starting" | "recording" | "finishing";
 export type Retention = "week" | "month" | "forever";
 export type Started = {

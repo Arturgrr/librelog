@@ -556,6 +556,11 @@ impl MicInput {
         self.config.sample_rate()
     }
 
+    /// How many input channels the device delivers.
+    pub fn channels(&self) -> u16 {
+        self.config.channels()
+    }
+
     /// Opens and stops a stream at another rate the device lists, so a device
     /// left on a clock that delivers only zeros (a call app let go of it)
     /// renegotiates it; the real stream then opens in the format read before,
@@ -584,7 +589,7 @@ impl MicInput {
             .device()
             .id()
             .map_err(|error| crate::Error::MicStreamInitializationFailed(error.to_string()))?;
-        crate::wasapi_mic::open(id.1, self.capture.bluetooth.clone())
+        crate::wasapi_mic::open(id.1, self.device_name(), self.capture.bluetooth.clone())
     }
 
     fn renegotiate_sample_rate(&self) {
@@ -650,6 +655,7 @@ impl MicInput {
         let startup_permit = StartupPermit::acquire_within(wait)?;
         let config = self.config.clone();
         let device = self.capture.handles.device().clone();
+        let pick = crate::input_channel::picked(&self.device_name(), config.channels().into());
         let (drop_tx, drop_rx) = std::sync::mpsc::channel();
         let (init_tx, init_rx) = std::sync::mpsc::channel();
 
@@ -667,9 +673,11 @@ impl MicInput {
         let dropped_for_thread = dropped_samples.clone();
 
         let capture_thread = std::thread::spawn(move || {
+            #[allow(clippy::too_many_arguments)]
             fn build_stream<S: ToSample<f32> + SizedSample>(
                 device: &cpal::Device,
                 config: &cpal::SupportedStreamConfig,
+                pick: Option<usize>,
                 mut producer: HeapProd<f32>,
                 waker: Arc<AtomicWaker>,
                 wake_pending: Arc<AtomicBool>,
@@ -686,6 +694,7 @@ impl MicInput {
                         let stats = crate::rt_ring::push_interleaved_downmix_to_mono_ringbuf(
                             data,
                             channels,
+                            pick,
                             &mut scratch,
                             &mut producer,
                         );
@@ -713,6 +722,7 @@ impl MicInput {
                     cpal::SampleFormat::I8 => build_stream::<i8>(
                         &device,
                         &config,
+                        pick,
                         producer,
                         waker_for_thread.clone(),
                         wake_pending_for_thread.clone(),
@@ -722,6 +732,7 @@ impl MicInput {
                     cpal::SampleFormat::I16 => build_stream::<i16>(
                         &device,
                         &config,
+                        pick,
                         producer,
                         waker_for_thread.clone(),
                         wake_pending_for_thread.clone(),
@@ -731,6 +742,7 @@ impl MicInput {
                     cpal::SampleFormat::I32 => build_stream::<i32>(
                         &device,
                         &config,
+                        pick,
                         producer,
                         waker_for_thread.clone(),
                         wake_pending_for_thread.clone(),
@@ -740,6 +752,7 @@ impl MicInput {
                     cpal::SampleFormat::F32 => build_stream::<f32>(
                         &device,
                         &config,
+                        pick,
                         producer,
                         waker_for_thread.clone(),
                         wake_pending_for_thread.clone(),

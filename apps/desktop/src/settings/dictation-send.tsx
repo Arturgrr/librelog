@@ -59,8 +59,50 @@ export function DictationSendSettings() {
           </Select>
         )}
       </SettingRow>
+      {mode !== "off" && <SendKeySetting />}
       {mode === "apps" && <SendApps />}
     </div>
+  );
+}
+
+const SEND_KEYS = ["return", "modifiedReturn"] as const;
+
+function SendKeySetting() {
+  const { t } = useLingui();
+  const stored = useConfigValue("dictation_send_key");
+  const value = SEND_KEYS.find((key) => key === stored) ?? "return";
+  const setKey = useSetSettingValue("dictation_send_key");
+  const mac = platform() === "macos";
+  const labels = {
+    return: t`Return`,
+    modifiedReturn: mac ? t`Command-Return` : t`Ctrl+Enter`,
+  };
+
+  return (
+    <SettingRow
+      id="send-key"
+      title={<Trans>Key that sends</Trans>}
+      description={
+        <Trans>
+          Some apps add a new line on Return and send with a modifier instead.
+        </Trans>
+      }
+    >
+      {(labelProps) => (
+        <Select value={value} onValueChange={setKey}>
+          <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SEND_KEYS.map((key) => (
+              <SelectItem key={key} value={key}>
+                {labels[key]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </SettingRow>
   );
 }
 

@@ -431,6 +431,44 @@ function RecordingSettings() {
           { value: "60", label: t`60 fps` },
         ]}
       />
+      <Choice
+        setting="capture_record_scale"
+        title={<Trans>Scale</Trans>}
+        description={<Trans>Of the screen's pixels the movie keeps.</Trans>}
+        options={[
+          { value: "1", label: t`Full` },
+          { value: "0.75", label: "75%" },
+          { value: "0.5", label: "50%" },
+        ]}
+      />
+      <Choice
+        setting="capture_record_max_height"
+        title={<Trans>Resolution</Trans>}
+        description={<Trans>At most; smaller screens keep their size.</Trans>}
+        options={[
+          { value: "0", label: t`The screen's own` },
+          { value: "2160", label: "2160p (4K)" },
+          { value: "1440", label: "1440p" },
+          { value: "1080", label: "1080p" },
+          { value: "720", label: "720p" },
+        ]}
+      />
+      {captureOnLinux() ? null : (
+        <Choice
+          setting="capture_record_codec"
+          title={<Trans>Video format</Trans>}
+          description={
+            <Trans>
+              HEVC makes smaller files at the same quality, but some players and
+              sites cannot open it.
+            </Trans>
+          }
+          options={[
+            { value: "h264", label: "H.264" },
+            { value: "hevc", label: "HEVC (H.265)" },
+          ]}
+        />
+      )}
       <Switch
         setting="capture_record_cursor"
         title={<Trans>Show the pointer</Trans>}

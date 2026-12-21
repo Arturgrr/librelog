@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-import-recording-link"
+description = "Enables the import_recording_link command without any pre-configured scope."
+commands.allow = ["import_recording_link"]
+
+[[permission]]
+identifier = "deny-import-recording-link"
+description = "Denies the import_recording_link command without any pre-configured scope."
+commands.deny = ["import_recording_link"]

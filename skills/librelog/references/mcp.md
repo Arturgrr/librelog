@@ -12,7 +12,10 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `get_meeting_transcript`        | Read a transcript page. Start with `limit: 200`; continue from `pagination.next_offset` only as needed.                    |
 | `get_recurring_meeting_history` | Find meetings from the same recurring series as a known meeting.                                                           |
 | `get_live_transcript`           | Read the last `minutes` (default 5) of the meeting being recorded now. Errors when none is being recorded.                 |
+| `add_live_note`                 | Add a timestamped line (`text`, optional `author`) to the note of the meeting being recorded, when asked.                  |
 | `export_meeting`                | Read the complete meeting record including transcripts. Use only when smaller reads are insufficient.                      |
+| `list_meeting_speakers`         | List who spoke in a meeting, most words first, with `status` `confirmed`, `proposed`, `suggested` or `unnamed`.            |
+| `propose_speaker_name`          | Propose who a speaker is (`name` or `human_id`). A person confirms or discards it; never claim the name is confirmed.      |
 | `propose_summary_edit`          | Stage a complete summary replacement. Pass `target_id` when multiple summaries exist.                                      |
 | `propose_memo_edit`             | Stage a complete memo replacement.                                                                                         |
 | `list_proposals`                | List staged proposals. Defaults to `status: pending`.                                                                      |
@@ -20,6 +23,9 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `decline_proposal`              | Discard a pending proposal without changing the meeting. Applied proposals cannot be declined.                             |
 | `list_annotations`              | List the user's screen annotations (screen recording, red ink, narration), newest first.                                   |
 | `get_annotation`                | Read one annotation, the newest without `id`: its summary, transcript, contact sheet image and file paths.                 |
+| `get_annotation_frame`          | Read one key `frame` at full size, or a `region` of it, as an image, to look closer than the contact sheet.                |
+| `get_agent_profile`             | Read the user's profile: priorities, people, projects, glossary and preferences, written from their meetings.              |
+| `search_knowledge_base`         | Search topic pages of facts kept from the user's meetings, each fact with its meeting.                                     |
 
 Meeting objects include `folder_path`; it is `null` for meetings outside a folder.
 

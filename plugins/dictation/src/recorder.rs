@@ -181,6 +181,18 @@ impl Recorder {
         Ok(())
     }
 
+    /// Closes a microphone kept open, and opens it again when it stays open
+    /// regardless, so a change in what it records takes effect now.
+    pub fn reopen_microphone(&self) -> Result<(), Error> {
+        let mut policy = lock(&self.policy);
+        policy.generation += 1;
+        self.warm.set(None)?;
+        match &policy.always {
+            Some(always) => self.warm.set(Some(always.clone())),
+            None => Ok(()),
+        }
+    }
+
     /// With the microphone kept open after dictations, opens it on
     /// `microphone_device` for this one, or keeps the one still open, and
     /// cancels its close.
@@ -404,6 +416,7 @@ impl Recorder {
         let task_reading = reading.clone();
         let task = tauri::async_runtime::spawn(async move {
             let stop_updates = updates.clone();
+            let piece_updates = updates.clone();
             let packet = match &preview {
                 Some(config) if config.faster => FAST_PREVIEW_CHUNK_SIZE,
                 _ => PREVIEW_CHUNK_SIZE,
@@ -411,7 +424,9 @@ impl Recorder {
             let preview = preview
                 .zip(updates)
                 .map(|(config, updates)| Preview::start(config, updates));
-            let pieces = pieces.filter(|_| preview.is_none()).map(Pieces::start);
+            let pieces = pieces
+                .filter(|_| preview.is_none())
+                .map(|config| Pieces::start(config, piece_updates));
             let result = record_to_file(
                 stream,
                 Stop {
@@ -591,7 +606,7 @@ fn open_cold(
         CHUNK_SIZE,
         voice_isolation,
     )
-    .map_err(|error| Error::Capture(error.to_string()))?;
+    .map_err(crate::microphone::open_error)?;
     Ok(stream
         .map(|frame| {
             frame

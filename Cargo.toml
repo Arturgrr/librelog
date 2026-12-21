@@ -80,6 +80,7 @@ anlg-listener2-core = { path = "crates/listener2-core", package = "listener2-cor
 anlg-local-llm = { path = "crates/local-llm", package = "local-llm" }
 anlg-local-model = { path = "crates/local-model", package = "local-model" }
 anlg-local-stt-core = { path = "crates/local-stt-core", package = "local-stt-core" }
+anlg-mcp-client = { path = "crates/mcp-client", package = "mcp-client" }
 anlg-model-downloader = { path = "crates/model-downloader", package = "model-downloader" }
 anlg-mp3 = { path = "crates/mp3", package = "mp3" }
 anlg-notification = { path = "crates/notification", package = "notification" }
@@ -260,6 +261,7 @@ markdown = "1"
 mdast_util_to_markdown = { path = "crates/tiptap/vendor/mdast_util_to_markdown" }
 minijinja = "2.7.0"
 minijinja-contrib = "2.7.0"
+trash = "5"
 
 opentelemetry = "0.32"
 opentelemetry_sdk = "0.32"
@@ -292,6 +294,7 @@ objc2 = "0.6"
 objc2-app-kit = "0.3.2"
 objc2-application-services = "0.3.2"
 objc2-av-foundation = "0.3.2"
+objc2-contacts = "0.3.2"
 objc2-core-foundation = "0.3.2"
 objc2-core-graphics = "0.3.2"
 objc2-core-location = "0.3.2"

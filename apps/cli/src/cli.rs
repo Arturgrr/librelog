@@ -43,10 +43,17 @@ impl Args {
             Command::Proposals {
                 command: ProposalCommand::Create { .. } | ProposalCommand::Decline { .. },
             } | Command::Meetings {
-                command: MeetingCommand::Import { .. },
+                command: MeetingCommand::Import { .. } | MeetingCommand::Dashboard { .. },
                 ..
+            } | Command::Speakers {
+                command: SpeakerCommand::Name { .. }
+                    | SpeakerCommand::Confirm { .. }
+                    | SpeakerCommand::Discard { .. },
             } | Command::Mcp
                 | Command::Notes { .. }
+                | Command::Settings {
+                    command: SettingCommand::Set { .. },
+                }
                 | Command::Vocabulary {
                     command: VocabularyCommand::Add { .. }
                         | VocabularyCommand::Remove { .. }
@@ -78,6 +85,11 @@ pub enum Command {
         #[command(subcommand)]
         command: ProposalCommand,
     },
+    /// List a meeting's speakers and name, confirm or discard who they are
+    Speakers {
+        #[command(subcommand)]
+        command: SpeakerCommand,
+    },
     /// Run the Librelog MCP server over stdio
     Mcp,
     /// Control dictation in the running app and read its history
@@ -89,6 +101,16 @@ pub enum Command {
     Vocabulary {
         #[command(subcommand)]
         command: VocabularyCommand,
+    },
+    /// Read screen annotations, zoom into their key frames and pack one into a single file
+    Annotations {
+        #[command(subcommand)]
+        command: AnnotationCommand,
+    },
+    /// Read and change the app settings agents may change
+    Settings {
+        #[command(subcommand)]
+        command: SettingCommand,
     },
     /// Transcribe an audio file on this computer, through the app when it runs
     Transcribe {
@@ -107,6 +129,15 @@ pub enum Command {
         out: Option<PathBuf>,
         #[arg(long, requires = "out", help = "Replace an existing output file")]
         force: bool,
+    },
+    /// Process a text with dictation's rules or AI cleanup in the running app
+    Process {
+        /// The text, or - (or nothing) to read standard input
+        text: Option<String>,
+        #[arg(long, value_enum, default_value_t = Processing::Rules)]
+        processing: Processing,
+        #[arg(long, help = "Language code such as en or pt-BR")]
+        language: Option<String>,
     },
     /// Summarize an audio file or a transcript with the configured AI provider
     Summarize {
@@ -205,6 +236,12 @@ pub enum NoteCommand {
         #[arg(value_name = "PATH")]
         path: String,
     },
+    /// Add a line, stamped with the time into the recording, to the note of the meeting being recorded
+    Live {
+        text: String,
+        #[arg(long, help = "Who writes it, such as the agent's name")]
+        author: Option<String>,
+    },
 }
 
 #[derive(Debug, clap::Args)]
@@ -239,6 +276,10 @@ pub enum DictationCommand {
         /// Wait for the dictation to end and print its text instead of typing it
         #[arg(long)]
         print: bool,
+        /// Record this dictation from another microphone, by its name as
+        /// Settings > Audio lists it
+        #[arg(long, value_name = "NAME")]
+        mic: Option<String>,
     },
     /// Stop recording and type the text, as releasing the shortcut does
     Stop,
@@ -281,6 +322,57 @@ pub enum VocabularyCommand {
     Replacements {
         #[command(subcommand)]
         command: ReplacementCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AnnotationCommand {
+    /// List annotations, newest first
+    List {
+        #[arg(long, default_value_t = crate::annotations::DEFAULT_LIMIT, value_parser = clap::value_parser!(u32).range(1..=100), help = "Maximum results (1-100)")]
+        limit: u32,
+    },
+    /// Show an annotation's summary, transcript and file paths, the newest without an id
+    Get { id: Option<String> },
+    /// Save one key frame as a PNG, or only a region of it to look closer
+    Frame {
+        #[arg(help = "Annotation id from `annotations list`")]
+        id: String,
+        #[arg(help = "Key frame number, as drawn on it (1 is the first)")]
+        frame: u32,
+        #[arg(
+            long,
+            value_name = "X,Y,W,H",
+            help = "Fractions of the frame from its top-left, such as 0.5,0,0.5,0.5 for the top-right quarter"
+        )]
+        region: Option<crate::annotations::Region>,
+        #[arg(short, long, value_name = "FILE")]
+        out: PathBuf,
+        #[arg(long, help = "Replace an existing output file")]
+        force: bool,
+    },
+    /// Pack an annotation's folder into one zip file
+    Bundle {
+        #[arg(help = "Annotation id from `annotations list`")]
+        id: String,
+        #[arg(short, long, value_name = "FILE")]
+        out: PathBuf,
+        #[arg(long, help = "Replace an existing output file")]
+        force: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SettingCommand {
+    /// List the settings this command can change, with their values and allowed values
+    List,
+    /// Show one setting's value
+    Get { key: String },
+    /// Change a setting; the running app applies it at once when its local API is on
+    Set {
+        key: String,
+        #[arg(help = "true or false, a number, or one of the setting's choices")]
+        value: String,
     },
 }
 
@@ -335,6 +427,51 @@ impl Processing {
             Self::Cleanup => "cleanup",
         }
     }
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SpeakerCommand {
+    /// List who spoke in a meeting, most words first, and whether each name is confirmed
+    List {
+        #[arg(long = "meeting")]
+        meeting_id: String,
+    },
+    /// Name a speaker, reusing the contact with that name or creating one
+    Name {
+        #[arg(long = "meeting")]
+        meeting_id: String,
+        #[arg(help = "Speaker id or number from `speakers list`")]
+        speaker: String,
+        #[arg(
+            required_unless_present = "human_id",
+            conflicts_with = "human_id",
+            help = "The person's name"
+        )]
+        name: Option<String>,
+        #[arg(
+            long,
+            value_name = "ID",
+            help = "An existing contact's id, instead of a name"
+        )]
+        human_id: Option<String>,
+        #[arg(
+            long,
+            help = "Save it as a proposal to confirm or discard later, as an agent's guess"
+        )]
+        propose: bool,
+    },
+    /// Keep a speaker's proposed or suggested name
+    Confirm {
+        #[arg(long = "meeting")]
+        meeting_id: String,
+        speaker: String,
+    },
+    /// Drop a speaker's proposed name, keeping any name a person chose
+    Discard {
+        #[arg(long = "meeting")]
+        meeting_id: String,
+        speaker: String,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -526,6 +663,15 @@ pub enum MeetingCommand {
         #[arg(long, default_value_t = 0, help = "Number of meetings to skip")]
         offset: u32,
     },
+    /// Show whether Librelog is recording a meeting, its input levels and final transcription, or follow them
+    Status {
+        #[arg(
+            short,
+            long,
+            help = "Print each change until interrupted, as the running app reports it"
+        )]
+        follow: bool,
+    },
     /// Show the last minutes of the meeting Librelog is recording now, or follow it as it goes
     Live {
         #[arg(long, default_value_t = anlg_agent_access::DEFAULT_LIVE_MINUTES, value_parser = clap::value_parser!(u32).range(1..=anlg_agent_access::MAX_LIVE_MINUTES as i64), help = "Minutes back from the last word heard (1-240)")]
@@ -537,6 +683,11 @@ pub enum MeetingCommand {
         )]
         follow: bool,
         #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u64).range(1..=60), requires = "follow", help = "Seconds between checks while following (1-60)")]
+        interval: u64,
+    },
+    /// Watch the meeting being recorded in the terminal, and type lines to add timestamped notes
+    Dashboard {
+        #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u64).range(1..=60), help = "Seconds between redraws (1-60)")]
         interval: u64,
     },
     /// Export a meeting to Markdown or JSON, or its transcript as SRT or WebVTT subtitles
@@ -717,7 +868,13 @@ mod tests {
         else {
             panic!("expected dictation command");
         };
-        assert!(matches!(command, DictationCommand::Start { print: true }));
+        assert!(matches!(
+            command,
+            DictationCommand::Start {
+                print: true,
+                mic: None
+            }
+        ));
 
         let Command::Vocabulary { command } = Args::parse_from([
             "librelog",

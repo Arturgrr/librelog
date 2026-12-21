@@ -392,7 +392,7 @@ function buildDocumentStatement({
   };
 }
 
-async function loadLocalWorkspaceId(): Promise<string> {
+export async function loadLocalWorkspaceId(): Promise<string> {
   const [binding] = await liveQueryClient.execute<{
     workspace_id: string | null;
   }>(
@@ -409,7 +409,7 @@ async function loadLocalWorkspaceId(): Promise<string> {
   return binding.workspace_id;
 }
 
-function normalizeUserId(
+export function normalizeUserId(
   userId: string | null | undefined,
   workspaceId: string,
 ): string {

@@ -21,7 +21,7 @@ use wasapi::{
 use crate::async_ring::RingbufAsyncReader;
 use crate::rt_ring::{PushStats, push_f32le_bytes_first_channel_to_ringbuf};
 
-use super::{BUFFER_SIZE, CHUNK_SIZE};
+use super::{BUFFER_SIZE, CHUNK_SIZE, SpeakerSource, SpeakerSourceKind, SpeakerSourceOption};
 
 const DEFAULT_SAMPLE_RATE: u32 = 44_100;
 const ENDPOINT_POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -38,6 +38,56 @@ impl SpeakerInput {
 
     pub fn sample_rate(&self) -> u32 {
         DEFAULT_SAMPLE_RATE
+    }
+
+    /// Output devices, then the apps playing sound now. Recording one app
+    /// uses process loopback (Windows 10 2004 or later), which also hears
+    /// the processes it started, as browsers and Electron apps play from a
+    /// child process.
+    pub fn list_sources() -> Vec<SpeakerSourceOption> {
+        let _ = initialize_mta();
+        let Ok(enumerator) = DeviceEnumerator::new() else {
+            return Vec::new();
+        };
+        let Ok(collection) = enumerator.get_device_collection(&Direction::Render) else {
+            return Vec::new();
+        };
+        let devices: Vec<Device> = collection
+            .into_iter()
+            .filter_map(|device| device.ok())
+            .collect();
+        let mut options: Vec<SpeakerSourceOption> = devices
+            .iter()
+            .filter_map(|device| {
+                Some(SpeakerSourceOption {
+                    kind: SpeakerSourceKind::Device,
+                    id: device.get_id().ok()?,
+                    name: device.get_friendlyname().ok()?,
+                })
+            })
+            .collect();
+        let system = process_names();
+        let own = std::process::id();
+        for device in &devices {
+            for pid in render_session_pids(device) {
+                if pid == own {
+                    continue;
+                }
+                let Some(name) = system.get(&pid) else {
+                    continue;
+                };
+                if !options.iter().any(|known| {
+                    known.kind == SpeakerSourceKind::App && known.id.eq_ignore_ascii_case(name)
+                }) {
+                    options.push(SpeakerSourceOption {
+                        kind: SpeakerSourceKind::App,
+                        id: name.clone(),
+                        name: name.clone(),
+                    });
+                }
+            }
+        }
+        options
     }
 
     pub fn stream(self) -> Result<SpeakerStream> {
@@ -194,13 +244,28 @@ fn capture_audio_loop(
 
         let enumerator =
             DeviceEnumerator::new().context("Failed to create WASAPI device enumerator")?;
+        // One app's sound when Settings pick it and it is running; else the
+        // output device, as before.
+        if let SpeakerSource::App(name) = super::speaker_source() {
+            match find_app_root_pid(&name) {
+                Some(pid) => match open_process_loopback_capture(pid, &name) {
+                    Ok(capture) => return Ok((enumerator, capture, true)),
+                    Err(err) => tracing::warn!(
+                        error = %err,
+                        app = %name,
+                        "wasapi_process_loopback_failed_recording_the_device"
+                    ),
+                },
+                None => tracing::warn!(app = %name, "wasapi_process_loopback_app_not_running"),
+            }
+        }
         let device = open_render_device(&enumerator)?;
         let capture = open_loopback_capture(device)?;
 
-        Ok((enumerator, capture))
+        Ok((enumerator, capture, false))
     })();
 
-    let (enumerator, mut capture) = match setup_result {
+    let (enumerator, mut capture, one_app) = match setup_result {
         Ok(values) => values,
         Err(err) => {
             let _ = init_tx.send(Err(anyhow::anyhow!(err.to_string())));
@@ -224,7 +289,8 @@ fn capture_audio_loop(
     let mut scratch = vec![0.0f32; crate::rt_ring::DEFAULT_SCRATCH_LEN];
 
     while running.load(Ordering::Acquire) {
-        if Instant::now() >= next_endpoint_poll {
+        // One app's sound follows the app wherever it plays, not an endpoint.
+        if !one_app && Instant::now() >= next_endpoint_poll {
             next_endpoint_poll = Instant::now() + ENDPOINT_POLL_INTERVAL;
             if let Some(device) = poll_render_endpoint_switch(&enumerator, &mut follower) {
                 match open_loopback_capture(device) {
@@ -355,6 +421,109 @@ fn open_loopback_capture(device: Device) -> Result<LoopbackCapture> {
     })
 }
 
+/// Process ids with an audio session on `device`, playing or not.
+fn render_session_pids(device: &Device) -> Vec<u32> {
+    let Ok(manager) = device.get_iaudiosessionmanager() else {
+        return Vec::new();
+    };
+    let Ok(sessions) = manager.get_audiosessionenumerator() else {
+        return Vec::new();
+    };
+    let Ok(count) = sessions.get_count() else {
+        return Vec::new();
+    };
+    (0..count)
+        .filter_map(|index| sessions.get_session(index).ok())
+        .filter(|session| !matches!(session.get_state(), Ok(SessionState::Expired)))
+        .filter_map(|session| session.get_process_id().ok())
+        .filter(|pid| *pid != 0)
+        .collect()
+}
+
+/// Every process's executable stem (`Zoom` for `Zoom.exe`), by id.
+fn process_names() -> std::collections::HashMap<u32, String> {
+    let mut system = sysinfo::System::new();
+    system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    system
+        .processes()
+        .iter()
+        .filter_map(|(pid, process)| {
+            let name = process.name().to_string_lossy();
+            let stem = name.strip_suffix(".exe").unwrap_or(&name).to_string();
+            (!stem.is_empty()).then_some((pid.as_u32(), stem))
+        })
+        .collect()
+}
+
+/// The top process of the app named `name`: one whose parent is not the
+/// same app, so its whole tree is heard.
+fn find_app_root_pid(name: &str) -> Option<u32> {
+    let mut system = sysinfo::System::new();
+    system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+    let stem = |process: &sysinfo::Process| {
+        let name = process.name().to_string_lossy().to_string();
+        name.strip_suffix(".exe").unwrap_or(&name).to_string()
+    };
+    let matching: Vec<(&sysinfo::Pid, &sysinfo::Process)> = system
+        .processes()
+        .iter()
+        .filter(|(_, process)| stem(process).eq_ignore_ascii_case(name))
+        .collect();
+    matching
+        .iter()
+        .find(|(_, process)| {
+            process
+                .parent()
+                .and_then(|parent| system.process(parent))
+                .is_none_or(|parent| !stem(parent).eq_ignore_ascii_case(name))
+        })
+        .or_else(|| matching.first())
+        .map(|(pid, _)| pid.as_u32())
+}
+
+fn open_process_loopback_capture(pid: u32, name: &str) -> Result<LoopbackCapture> {
+    let mut audio_client = AudioClient::new_application_loopback_client(pid, true)
+        .context("Failed to open WASAPI process loopback")?;
+    // Process loopback has no mix format; it converts to the one asked for.
+    let format = WaveFormat::new(
+        32,
+        32,
+        &SampleType::Float,
+        DEFAULT_SAMPLE_RATE as usize,
+        2,
+        None,
+    );
+    let mode = StreamMode::EventsShared {
+        autoconvert: true,
+        buffer_duration_hns: 200_000,
+    };
+    audio_client
+        .initialize_client(&format, &Direction::Capture, &mode)
+        .context("Failed to initialize WASAPI process loopback")?;
+    let event = audio_client
+        .set_get_eventhandle()
+        .context("Failed to create WASAPI event handle")?;
+    let capture_client = audio_client
+        .get_audiocaptureclient()
+        .context("Failed to get WASAPI capture client")?;
+    audio_client
+        .start_stream()
+        .context("Failed to start WASAPI process loopback")?;
+    Ok(LoopbackCapture {
+        audio_client,
+        event,
+        capture_client,
+        format: WasapiCaptureFormat {
+            sample_rate: DEFAULT_SAMPLE_RATE,
+            channels: 2,
+            sample_type: SampleType::Float,
+            bits_per_sample: 32,
+        },
+        device_id: format!("process:{pid}"),
+        device_name: Some(name.to_string()),
+    })
+}
+
 fn open_endpoint_loopback_client(device: &Device) -> Result<(AudioClient, WaveFormat, i64)> {
     let audio_client = device
         .get_iaudioclient()
@@ -398,6 +567,14 @@ fn drain_packets(capture_client: &wasapi::AudioCaptureClient, queue: &mut VecDeq
 }
 
 fn open_render_device(enumerator: &DeviceEnumerator) -> Result<Device> {
+    // A chosen device that is unplugged falls back to following the meeting, so the call still
+    // records.
+    if let SpeakerSource::Device(id) = super::speaker_source()
+        && let Ok(device) = enumerator.get_device(&id)
+    {
+        return Ok(device);
+    }
+
     let default = enumerator
         .get_default_device(&Direction::Render)
         .context("Failed to get default render device")?;

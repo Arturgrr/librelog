@@ -16,8 +16,9 @@ pub use semantic::{
 };
 mod live;
 pub use live::{
-    DEFAULT_LIVE_MINUTES, LiveTranscript, LiveTranscriptInput, LiveTurn, MAX_LIVE_MINUTES,
-    live_transcript, live_transcript_since, render_turns,
+    DEFAULT_LIVE_MINUTES, LiveNote, LiveNoteInput, LiveTranscript, LiveTranscriptInput, LiveTurn,
+    MAX_LIVE_MINUTES, MAX_LIVE_NOTE_CHARS, add_live_note, live_transcript, live_transcript_since,
+    render_turns,
 };
 mod watched_folder;
 pub use search::{MeetingSearchPage, MeetingSearchResult, SearchMeetingsInput, search_meetings};
@@ -26,8 +27,16 @@ pub use watched_folder::{
 };
 mod recording_import;
 pub use recording_import::*;
+mod recording_link;
+pub use recording_link::{ImportRecordingLinkInput, import_recording_link};
 mod subtitles;
 pub use subtitles::{SubtitleFormat, cue_text, escape_vtt, render_subtitles};
+mod speakers;
+pub use speakers::{
+    ListMeetingSpeakersInput, MeetingSpeaker, MeetingSpeakerInput, MeetingSpeakers,
+    NameMeetingSpeakerInput, SPEAKER_TABLES, SpeakerNaming, confirm_meeting_speaker,
+    discard_meeting_speaker_proposal, list_meeting_speakers, name_meeting_speaker,
+};
 mod transcript_render;
 
 use schemars::JsonSchema;

@@ -494,6 +494,39 @@ const _PROVIDERS = [
     },
   },
   {
+    id: "scaleway",
+    displayName: "Scaleway",
+    badge: null,
+    icon: <ProviderBrandImage src="/assets/scaleway-mark.svg" alt="Scaleway" />,
+    baseUrl: "https://api.scaleway.ai/v1",
+    requirements: [{ kind: "requires_config", fields: ["api_key"] }],
+    links: {
+      models: {
+        label: msg`Available models`,
+        url: "https://www.scaleway.com/en/docs/generative-apis/reference-content/supported-models/",
+      },
+      setup: {
+        label: msg`API setup`,
+        url: "https://console.scaleway.com/iam/api-keys",
+      },
+    },
+  },
+  {
+    id: "tinfoil",
+    displayName: "Tinfoil",
+    badge: null,
+    icon: <Shuffle />,
+    baseUrl: "https://inference.tinfoil.sh/v1",
+    requirements: [{ kind: "requires_config", fields: ["api_key"] }],
+    links: {
+      models: {
+        label: msg`Available models`,
+        url: "https://docs.tinfoil.sh/models/catalog",
+      },
+      setup: { label: msg`API setup`, url: "https://tinfoil.sh/dashboard" },
+    },
+  },
+  {
     id: "amazon_bedrock",
     displayName: "Amazon Bedrock",
     badge: null,
@@ -715,6 +748,8 @@ const PROVIDER_ORDER = [
   "fireworks",
   "cloudflare_workers_ai",
   "cerebras",
+  "scaleway",
+  "tinfoil",
   "lmstudio",
   "unsloth",
   "apple_foundation",

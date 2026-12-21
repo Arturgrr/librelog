@@ -9,6 +9,12 @@ import type {
   MeetingPage,
 } from "@anlg/plugin-db";
 
+import {
+  buildAddDictionaryTermsTool,
+  buildAddReplacementTool,
+  buildRenameMeetingTool,
+  buildSearchDictationsTool,
+} from "./dictations";
 import { buildDraftCalendarEventTool, buildDraftEmailTool } from "./drafts";
 import { buildEditMemoTool } from "./edit-memo";
 import { buildEditSummaryTool } from "./edit-summary";
@@ -18,6 +24,8 @@ import {
   buildListFoldersTool,
   buildMoveMeetingsToFolderTool,
 } from "./folders";
+import { buildSearchKnowledgeBaseTool } from "./knowledge-base";
+import { buildReviewMeetingsTool, type reviewMeetings } from "./meeting-report";
 import {
   buildGetMeetingTool,
   buildGetMeetingTranscriptTool,
@@ -37,8 +45,10 @@ import {
   type SemanticSearchToolOutput,
 } from "./semantic-search";
 import { buildApplySessionCorrectionTool } from "./session-correction";
+import { buildChangeSettingTool, buildGetSettingsTool } from "./settings";
 import type { ContactSearchResult, ToolDependencies } from "./types";
 
+import { buildLoadSkillTool } from "~/chat/skills";
 import type { SearchFilters } from "~/search/contexts/engine/types";
 
 export type { ToolDependencies };
@@ -91,6 +101,10 @@ export const buildChatTools = (deps: ToolDependencies) => ({
     "get_recurring_meeting_history",
     buildGetRecurringMeetingHistoryTool(),
   ),
+  review_meetings: withToolLogging(
+    "review_meetings",
+    buildReviewMeetingsTool(),
+  ),
   search_meeting_content: withToolLogging(
     "search_meeting_content",
     buildSearchMeetingContentTool(deps),
@@ -115,6 +129,10 @@ export const buildChatTools = (deps: ToolDependencies) => ({
     "search_contacts",
     buildSearchContactsTool(deps),
   ),
+  search_knowledge_base: withToolLogging(
+    "search_knowledge_base",
+    buildSearchKnowledgeBaseTool(),
+  ),
   edit_memo: withToolLogging("edit_memo", buildEditMemoTool(deps)),
   edit_summary: withToolLogging("edit_summary", buildEditSummaryTool(deps)),
   apply_session_correction: withToolLogging(
@@ -125,6 +143,22 @@ export const buildChatTools = (deps: ToolDependencies) => ({
     "move_meeting_contents",
     buildMoveMeetingContentsTool(deps),
   ),
+  search_dictations: withToolLogging(
+    "search_dictations",
+    buildSearchDictationsTool(),
+  ),
+  add_dictionary_terms: withToolLogging(
+    "add_dictionary_terms",
+    buildAddDictionaryTermsTool(),
+  ),
+  add_replacement: withToolLogging(
+    "add_replacement",
+    buildAddReplacementTool(),
+  ),
+  rename_meeting: withToolLogging("rename_meeting", buildRenameMeetingTool()),
+  get_settings: withToolLogging("get_settings", buildGetSettingsTool()),
+  load_skill: withToolLogging("load_skill", buildLoadSkillTool()),
+  change_setting: withToolLogging("change_setting", buildChangeSettingTool()),
   draft_email: withToolLogging("draft_email", buildDraftEmailTool()),
   draft_calendar_event: withToolLogging(
     "draft_calendar_event",
@@ -133,6 +167,38 @@ export const buildChatTools = (deps: ToolDependencies) => ({
 });
 
 type LocalTools = {
+  load_skill: {
+    input: InferToolInput<ReturnType<typeof buildLoadSkillTool>>;
+    output: InferToolOutput<ReturnType<typeof buildLoadSkillTool>>;
+  };
+  get_settings: {
+    input: InferToolInput<ReturnType<typeof buildGetSettingsTool>>;
+    output: InferToolOutput<ReturnType<typeof buildGetSettingsTool>>;
+  };
+  change_setting: {
+    input: InferToolInput<ReturnType<typeof buildChangeSettingTool>>;
+    output: InferToolOutput<ReturnType<typeof buildChangeSettingTool>>;
+  };
+  search_knowledge_base: {
+    input: InferToolInput<ReturnType<typeof buildSearchKnowledgeBaseTool>>;
+    output: InferToolOutput<ReturnType<typeof buildSearchKnowledgeBaseTool>>;
+  };
+  search_dictations: {
+    input: InferToolInput<ReturnType<typeof buildSearchDictationsTool>>;
+    output: InferToolOutput<ReturnType<typeof buildSearchDictationsTool>>;
+  };
+  add_dictionary_terms: {
+    input: InferToolInput<ReturnType<typeof buildAddDictionaryTermsTool>>;
+    output: InferToolOutput<ReturnType<typeof buildAddDictionaryTermsTool>>;
+  };
+  add_replacement: {
+    input: InferToolInput<ReturnType<typeof buildAddReplacementTool>>;
+    output: InferToolOutput<ReturnType<typeof buildAddReplacementTool>>;
+  };
+  rename_meeting: {
+    input: InferToolInput<ReturnType<typeof buildRenameMeetingTool>>;
+    output: InferToolOutput<ReturnType<typeof buildRenameMeetingTool>>;
+  };
   list_folders: {
     input: InferToolInput<ReturnType<typeof buildListFoldersTool>>;
     output: InferToolOutput<ReturnType<typeof buildListFoldersTool>>;
@@ -160,6 +226,10 @@ type LocalTools = {
   get_recurring_meeting_history: {
     input: GetRecurringMeetingHistoryInput;
     output: MeetingPage;
+  };
+  review_meetings: {
+    input: InferToolInput<ReturnType<typeof buildReviewMeetingsTool>>;
+    output: Awaited<ReturnType<typeof reviewMeetings>>;
   };
   search_meeting_content: {
     input: { query: string; meeting_ids?: string[]; limit?: number };

@@ -330,7 +330,12 @@ export function getSttModelTranscriptionMode(
     provider === "revai" ||
     provider === "pyannote" ||
     provider === "aquavoice" ||
-    provider === "cohere"
+    provider === "cohere" ||
+    provider === "scaleway" ||
+    provider === "tinfoil" ||
+    provider === "fishaudio" ||
+    provider === "sarvam" ||
+    provider === "zoom_scribe"
   ) {
     return "batch";
   }
@@ -595,6 +600,8 @@ const LANGUAGE_DETECTING_MODELS = new Set([
   "gguf-whisper-tiny",
   "gguf-granite-speech-5.0",
   "gguf-voxtral-mini-3b",
+  "gguf-orukeet",
+  "gguf-sensevoice-small",
   "soniqo-parakeet-batch",
   "soniqo-qwen3-small",
   "soniqo-qwen3-large",

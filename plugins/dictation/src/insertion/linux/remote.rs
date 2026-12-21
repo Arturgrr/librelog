@@ -45,6 +45,11 @@ const XK_SHIFT_L: i32 = 0xffe1;
 const XK_V: i32 = 0x76;
 const XK_RETURN: i32 = 0xff0d;
 const XK_INSERT: i32 = 0xff63;
+const XK_BACKSPACE: i32 = 0xff08;
+const XK_PAGE_DOWN: i32 = 0xff56;
+const XK_PAGE_UP: i32 = 0xff55;
+const XK_ALT_L: i32 = 0xffe9;
+const XK_LEFT: i32 = 0xff51;
 /// Linux input event codes, for a keyboard layout where the keysyms find no
 /// key (Russian, Greek): the keys where V and Return are on a US layout.
 const KEY_LEFTCTRL: i32 = 29;
@@ -52,6 +57,11 @@ const KEY_LEFTSHIFT: i32 = 42;
 const KEY_V: i32 = 47;
 const KEY_ENTER: i32 = 28;
 const KEY_INSERT: i32 = 110;
+const KEY_BACKSPACE: i32 = 14;
+const KEY_PAGEDOWN: i32 = 109;
+const KEY_PAGEUP: i32 = 104;
+const KEY_LEFTALT: i32 = 56;
+const KEY_LEFT: i32 = 105;
 
 static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
 static STATE: std::sync::Mutex<State> = std::sync::Mutex::new(State {
@@ -445,12 +455,29 @@ fn chord_keys(chord: Chord, by_keycode: bool) -> Vec<(Key, KeyState)> {
     } else {
         [XK_CONTROL_L, XK_SHIFT_L, XK_V, XK_RETURN, XK_INSERT].map(Key::Sym)
     };
+    let [backspace, page_down, page_up, alt, left] = if by_keycode {
+        [
+            KEY_BACKSPACE,
+            KEY_PAGEDOWN,
+            KEY_PAGEUP,
+            KEY_LEFTALT,
+            KEY_LEFT,
+        ]
+        .map(Key::Code)
+    } else {
+        [XK_BACKSPACE, XK_PAGE_DOWN, XK_PAGE_UP, XK_ALT_L, XK_LEFT].map(Key::Sym)
+    };
     let (modifiers, key) = match chord {
         Chord::Return => (vec![], enter),
         Chord::ShiftReturn => (vec![shift], enter),
+        Chord::ControlReturn => (vec![control], enter),
         Chord::Paste => (vec![control], v),
         Chord::TerminalPaste => (vec![control, shift], v),
         Chord::ShiftInsert => (vec![shift], insert),
+        Chord::Backspace => (vec![], backspace),
+        Chord::PageDown => (vec![], page_down),
+        Chord::PageUp => (vec![], page_up),
+        Chord::AltLeft => (vec![alt], left),
     };
     let mut keys: Vec<_> = modifiers
         .iter()

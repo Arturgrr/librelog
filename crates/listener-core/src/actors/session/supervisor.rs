@@ -379,6 +379,7 @@ async fn update_config(
     state.ctx.params.participant_human_ids = update.participant_human_ids;
     state.ctx.params.self_human_id = update.self_human_id;
     state.ctx.params.speaker_assignments = update.speaker_assignments;
+    state.ctx.params.channel_languages = update.channel_languages;
 
     if should_refresh_listener {
         refresh_listener(myself, state).await;
@@ -443,6 +444,7 @@ async fn refresh_listener_on_isolation_change(
 
 fn update_requires_listener_refresh(current: &SessionParams, update: &SessionConfigUpdate) -> bool {
     current.languages != update.languages
+        || current.channel_languages != update.channel_languages
         || expected_speaker_count(
             &current.participant_human_ids,
             current.self_human_id.as_deref(),
@@ -875,6 +877,8 @@ mod tests {
                 participant_human_ids: vec![],
                 self_human_id: None,
                 speaker_assignments: vec![],
+                live_diarization: false,
+                channel_languages: None,
             },
             app_dir: std::env::temp_dir(),
             started_at_instant: Instant::now(),
@@ -913,6 +917,7 @@ mod tests {
                 .collect(),
             self_human_id: self_human_id.map(ToString::to_string),
             speaker_assignments: vec![],
+            channel_languages: None,
         }
     }
 

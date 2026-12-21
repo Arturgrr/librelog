@@ -139,6 +139,14 @@ async completeDictationControl(id: string, outcome: DictationControlOutcome) : P
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+async setMeetingStatus(status: MeetingStatus) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|set_meeting_status", { status }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -197,7 +205,11 @@ export type DictationControlRequest = { id: string; action: DictationControlActi
 /**
  * The dictation it starts answers with its text instead of typing it.
  */
-print: boolean }
+print: boolean; 
+/**
+ * The microphone a start records from for that dictation only, by name.
+ */
+microphone?: string | null }
 export type DictationControlState = { 
 /**
  * Dictation is turned on in Settings.
@@ -225,12 +237,54 @@ export type MarkdownExportOptions = { include_memo: boolean; include_summary: bo
  * Writes the memo, summary and action items to `<name>.notes.md` beside
  * the transcript instead of into the same file.
  */
-separate_notes_file: boolean;
+separate_notes_file: boolean; 
 /**
  * Starts each file with a YAML header (title, date, people, tags, tasks
  * and decisions) that Obsidian and scripts can read.
  */
 include_frontmatter: boolean }
+export type MeetingLevels = { mic: number; speaker: number }
+export type MeetingPhase = "inactive" | "starting" | "recording" | "finalizing"
+/**
+ * What the meeting recorder is doing, as `GET /v1/meeting/status` reports
+ * it. The desktop app sends it with `set_meeting_status` as it changes.
+ */
+export type MeetingStatus = { phase: MeetingPhase; 
+/**
+ * The session being recorded, or the last one while it is finalized.
+ */
+sessionId: string | null; 
+/**
+ * When the recording started, as RFC 3339.
+ */
+startedAt: string | null; 
+/**
+ * Seconds recorded so far, leaving out paused time.
+ */
+seconds: number; paused: boolean; muted: boolean; 
+/**
+ * Input levels from 0 to 1, refreshed a few times a second.
+ */
+levels: MeetingLevels; 
+/**
+ * The full transcription that runs over the recording once it stops,
+ * for the last meeting recorded.
+ */
+finalTranscription: MeetingTranscriptionProgress | null }
+export type MeetingTranscriptionProgress = { sessionId: string; state: MeetingTranscriptionState; 
+/**
+ * From 0 to 1.
+ */
+progress: number; 
+/**
+ * What it is doing, such as `transcribing` or `refining_speakers`.
+ */
+step: string | null; error: string | null }
+export type MeetingTranscriptionState = 
+/**
+ * Waiting for the recording to finish being saved.
+ */
+"pending" | "running" | "done" | "failed"
 /**
  * How the desktop app starts the server; it reads these from its settings.
  */
@@ -247,7 +301,11 @@ export type TranscriptionApiJob = { id: string; filePath: string;
 /**
  * The language the caller asked for; `None` uses the app's languages.
  */
-language: string | null; processing: TranscriptionApiProcessing }
+language: string | null; processing: TranscriptionApiProcessing; 
+/**
+ * Text to process instead of a file to transcribe; `file_path` is empty.
+ */
+text?: string | null }
 /**
  * The caller went away or the job ran out of time: the app stops it.
  */

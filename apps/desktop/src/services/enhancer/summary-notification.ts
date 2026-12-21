@@ -2,6 +2,9 @@ import { t } from "@lingui/core/macro";
 
 import { commands as notificationCommands } from "@anlg/plugin-notification";
 
+import { isAppContentLocked } from "~/lock/store";
+import { getStoredSettingValues } from "~/settings/queries";
+import { resolveConfigValue } from "~/shared/config";
 import { shouldShowNotification } from "~/shared/notification-policy";
 import { isAppWindowInactive } from "~/shared/window-activity";
 
@@ -24,7 +27,11 @@ export async function showSummaryReadyNotification(
     return;
   }
 
-  const title = sessionTitle?.trim();
+  const stored = await getStoredSettingValues();
+  // A locked app keeps note titles out of notifications.
+  const title = isAppContentLocked(resolveConfigValue("lock_app", stored))
+    ? undefined
+    : sessionTitle?.trim();
 
   try {
     const result = await notificationCommands.showNotification({

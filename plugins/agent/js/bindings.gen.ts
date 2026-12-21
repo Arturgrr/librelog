@@ -52,6 +52,47 @@ async cancelPrompt(requestId: string) : Promise<Result<null, string>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The tools of one of the person's MCP servers, starting it if it isn't running.
+ */
+async mcpListTools(server: McpServerConfig) : Promise<Result<McpTool[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|mcp_list_tools", { server }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async mcpCallTool(server: McpServerConfig, tool: string, args: JsonValue) : Promise<Result<McpCallResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|mcp_call_tool", { server, tool, args }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Stops a server that was removed or turned off.
+ */
+async mcpDisconnect(serverId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|mcp_disconnect", { serverId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The servers set up in Codex and Claude Code, to offer for import.
+ */
+async mcpImportServers() : Promise<Result<ImportedServer[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|mcp_import_servers") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -66,8 +107,31 @@ async cancelPrompt(requestId: string) : Promise<Result<null, string>> {
 /** user-defined types **/
 
 export type HealthCheckResponse = { providers: ProviderHealth[] }
+export type ImportedServer = { 
+/**
+ * `codex` or `claude`.
+ */
+source: string; server: McpServerConfig }
 export type InstallCliRequest = { provider: ProviderKind }
 export type InstallCliResponse = { provider: ProviderKind; targetPath: string; message: string }
+export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
+export type McpCallResult = { 
+/**
+ * The result's content blocks as MCP sends them (`{ type: "text", text }`, images…).
+ */
+content: JsonValue[]; structured_content: JsonValue | null; is_error: boolean }
+export type McpServerConfig = { id: string; name: string; transport: McpTransport }
+export type McpTool = { name: string; title: string | null; description: string | null; 
+/**
+ * The JSON Schema of the tool's arguments.
+ */
+input_schema: JsonValue; 
+/**
+ * Whether the server says the tool only reads. A hint the server could get wrong, so the
+ * app still lets the person ask before every call.
+ */
+read_only: boolean }
+export type McpTransport = { kind: "stdio"; command: string; args?: string[]; env?: Partial<{ [key in string]: string }> } | { kind: "http"; url: string; headers?: Partial<{ [key in string]: string }> }
 export type PromptRequest = { provider: ProviderKind; 
 /**
  * The tool's own model name ("haiku"); `None` for the tool's default.

@@ -7,6 +7,7 @@ import {
   LegacyMigrationCleanupRow,
   useLegacyMigrationCleanup,
 } from "./legacy-cleanup";
+import { SpreadsheetExportRow } from "./spreadsheet-export-row";
 
 export function StorageSettingsView() {
   const { visible } = useLegacyMigrationCleanup();
@@ -19,6 +20,7 @@ export function StorageSettingsView() {
       <div className="flex flex-col gap-3">
         <DataLocationRow />
         <ExportLocationRow />
+        <SpreadsheetExportRow />
         <DiskUsageRow />
         {visible && <LegacyMigrationCleanupRow />}
       </div>

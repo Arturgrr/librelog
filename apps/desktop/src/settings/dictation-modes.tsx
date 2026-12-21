@@ -195,6 +195,7 @@ function ModeEditor({
       presetId: mode.presetId ?? KEEP,
       promptId: mode.promptId ?? KEEP,
       codeCommands: toChoice(mode.codeCommands),
+      trigger: mode.trigger ?? "",
     },
     onSubmit: ({ value }) =>
       onSave({
@@ -209,6 +210,7 @@ function ModeEditor({
         presetId: value.presetId === KEEP ? null : value.presetId,
         promptId: value.promptId === KEEP ? null : value.promptId,
         codeCommands: fromChoice(value.codeCommands),
+        trigger: value.trigger.trim(),
       }),
   });
   const choices = [
@@ -247,6 +249,26 @@ function ModeEditor({
               <Input
                 value={field.state.value}
                 placeholder={t`Chat`}
+                onChange={(event) => field.handleChange(event.target.value)}
+              />
+            </label>
+          )}
+        </form.Field>
+        <form.Field name="trigger">
+          {(field) => (
+            <label className="flex flex-col gap-2 text-sm">
+              <span>
+                <Trans>Spoken word</Trans>
+              </span>
+              <span className="text-muted-foreground text-xs">
+                <Trans>
+                  With "Choose a mode by voice" on, starting a dictation with
+                  this word uses this mode for it, in any app.
+                </Trans>
+              </span>
+              <Input
+                value={field.state.value}
+                placeholder={t`email`}
                 onChange={(event) => field.handleChange(event.target.value)}
               />
             </label>

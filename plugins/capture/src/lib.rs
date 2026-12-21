@@ -36,6 +36,8 @@ use tauri_specta::Event;
 use session::Session;
 
 const PLUGIN_NAME: &str = "capture";
+/// The longest a recording may ask to run: a long meeting.
+pub const MAX_LONG_RECORDING_S: u32 = 6 * 60 * 60;
 /// How long quitting waits to keep a recording (or cancel a selector):
 /// inside the app's 10 s wait for the frontend and its 12 s hard exit.
 const SHUTDOWN_WITHIN: Duration = Duration::from_secs(9);

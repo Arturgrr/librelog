@@ -11,19 +11,25 @@ import { AboutSettingsView } from "./about";
 import { AppSettingsView } from "./app-settings";
 import { AudioSettingsView } from "./audio-settings";
 import { CommandPaletteShortcutSetting } from "./command-palette-shortcut";
+import { ContactSuggestionsSetting } from "./contact-suggestions";
+import { ImportRecordingsSettings } from "./import-recordings";
 import { KnownVoices } from "./known-voices";
 import {
   CORE_TRANSCRIPTION_LANGUAGE_CODES,
   getAdditionalSpokenLanguages,
 } from "./language";
 import { MainLanguageView } from "./main-language";
+import { MeetingAppLogSetting } from "./meeting-app-log";
 import { MeetingAudioSettings } from "./meeting-audio";
 import { MeetingAutoStopSettings } from "./meeting-auto-stop";
 import { MeetingSettingsView } from "./meeting-settings";
 import { MeetingShortcutSetting } from "./meeting-shortcut";
+import { MeetingWordRadarSetting } from "./meeting-word-radar";
 import { MicrophonePrioritySetting } from "./microphone-priority";
+import { NetworkProxySetting } from "./network-proxy";
 import { NotificationSettingsView } from "./notification";
 import { Permissions } from "./permissions";
+import { SampleMeetingsSetting } from "./sample-meetings";
 import { SoundCheckSetting } from "./sound-check";
 import { SpokenLanguagesView } from "./spoken-languages";
 import { StorageSettingsView } from "./storage";
@@ -48,6 +54,7 @@ const SETTINGS_FORM_KEYS = [
   "auto_stop_meetings",
   "show_app_in_dock",
   "show_tray_icon",
+  "start_in_tray",
   "notification_detect",
   "consent_auto_send_chat",
   "capture_meeting_chat",
@@ -72,6 +79,7 @@ function useSettingsForm(storedSettings: StoredSettingValues) {
       auto_stop_meetings: settingsValue.auto_stop_meetings,
       show_app_in_dock: settingsValue.show_app_in_dock,
       show_tray_icon: settingsValue.show_tray_icon,
+      start_in_tray: settingsValue.start_in_tray,
       notification_detect: settingsValue.notification_detect,
       consent_auto_send_chat: settingsValue.consent_auto_send_chat,
       capture_meeting_chat: settingsValue.capture_meeting_chat,
@@ -111,6 +119,7 @@ function useSettingsForm(storedSettings: StoredSettingValues) {
         auto_stop_meetings: normalizedValue.auto_stop_meetings,
         show_app_in_dock: normalizedValue.show_app_in_dock,
         show_tray_icon: normalizedValue.show_tray_icon,
+        start_in_tray: normalizedValue.start_in_tray,
         notification_detect: normalizedValue.notification_detect,
         consent_auto_send_chat: normalizedValue.consent_auto_send_chat,
         capture_meeting_chat: normalizedValue.capture_meeting_chat,
@@ -247,6 +256,10 @@ function SettingsSectionContent({
                   onChange: (value) =>
                     submitFieldValue("show_tray_icon", value),
                 }}
+                startInTray={{
+                  value: values.start_in_tray,
+                  onChange: (value) => submitFieldValue("start_in_tray", value),
+                }}
                 trayIconsHidden={trayIcons.data === false}
               />
             )}
@@ -342,6 +355,13 @@ function SettingsSectionContent({
             </div>
           </div>
 
+          <div>
+            <h2 className="mb-4 font-sans text-lg font-semibold">
+              <Trans>Network</Trans>
+            </h2>
+            <NetworkProxySetting />
+          </div>
+
           <StorageSettingsView />
 
           <AboutSettingsView />
@@ -396,6 +416,9 @@ function SettingsSectionContent({
             <MeetingShortcutSetting />
             <MeetingAutoStopSettings />
             <MeetingAudioSettings />
+            <MeetingWordRadarSetting />
+            <MeetingAppLogSetting />
+            <ContactSuggestionsSetting />
           </div>
 
           <div>
@@ -435,6 +458,8 @@ function SettingsSectionContent({
             <KnownVoices />
           </div>
           <WatchedFolderSettings />
+          <ImportRecordingsSettings />
+          <SampleMeetingsSetting />
         </>
       )}
     </div>

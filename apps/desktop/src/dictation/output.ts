@@ -1,6 +1,7 @@
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 
 import {
+  type ChineseScript,
   commands as dictation,
   type OutputRules,
   type SendPhrase,
@@ -12,22 +13,35 @@ import { useConfigValue } from "~/shared/config";
 /** The longest signature dictation-core appends, in characters. */
 export const MAX_SIGNATURE_LENGTH = 200;
 
+/** One of the Chinese scripts, or null for Chinese as heard. */
+export function chineseScript(stored: unknown): ChineseScript | null {
+  return stored === "simplified" || stored === "traditional" ? stored : null;
+}
+
 /**
- * The signature and clipboard phrase the person turned on, for dictations in
- * `languages`; null while both are off.
+ * The signature, clipboard phrase, Chinese script and learned punctuation
+ * the person turned on, for dictations in `languages`; null while all are off.
  */
 export function useOutputRules(languages: string[]): OutputRules | null {
   const signature = useConfigValue("dictation_signature");
   const signatureText = useConfigValue("dictation_signature_text");
   const clipboard = useConfigValue("dictation_clipboard_phrase");
   const clipboardText = useConfigValue("dictation_clipboard_phrase_text");
+  const script = chineseScript(useConfigValue("dictation_chinese_script"));
+  const spacing = useConfigValue("dictation_chinese_spacing") === true;
+  const learnPunctuation = useConfigValue("dictation_learn_punctuation");
+  const habits = useConfigValue("dictation_punctuation_habits");
   const text = signature ? signatureText?.trim() || null : null;
-  if (!text && !clipboard) return null;
+  const chinese = script || spacing ? { script, spacing } : null;
+  const punctuation = learnPunctuation === true && habits ? habits : null;
+  if (!text && !clipboard && !chinese && !punctuation) return null;
   return {
     signature: text,
     clipboardPhrase: clipboard
       ? { phrase: clipboardText?.trim() || null, languages }
       : null,
+    ...(chinese && { chinese }),
+    ...(punctuation && { punctuation }),
   };
 }
 

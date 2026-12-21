@@ -39,6 +39,17 @@ pub(crate) async fn list_mic_using_applications<R: tauri::Runtime>(
     app.detect().list_mic_using_applications()
 }
 
+/// Apps with a camera open now, or `None` where the platform cannot tell.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn list_camera_using_applications<R: tauri::Runtime>(
+    _app: tauri::AppHandle<R>,
+) -> Result<Option<Vec<anlg_detect::InstalledApp>>, String> {
+    tauri::async_runtime::spawn_blocking(anlg_detect::list_camera_using_apps)
+        .await
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn list_default_ignored_bundle_ids<R: tauri::Runtime>(

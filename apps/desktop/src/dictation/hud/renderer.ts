@@ -64,7 +64,12 @@ export function createHudRenderer(canvas: HTMLCanvasElement) {
   const vertices = gl.createVertexArray();
 
   return {
-    draw(model: HudModel, dark: boolean, scale: number) {
+    draw(
+      model: HudModel,
+      dark: boolean,
+      scale: number,
+      accent: number | null = null,
+    ) {
       const width = Math.round(canvas.clientWidth * scale);
       const height = Math.round(canvas.clientHeight * scale);
       if (canvas.width !== width || canvas.height !== height) {
@@ -73,7 +78,7 @@ export function createHudRenderer(canvas: HTMLCanvasElement) {
       }
       const scope = model.scope;
       const pose = scope.pose();
-      const colors = palette(dark, pose);
+      const colors = palette(dark, pose, accent);
       gl.viewport(0, 0, width, height);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);

@@ -20,6 +20,7 @@ interface AppSettingsViewProps {
   automaticUpdates: SettingItem;
   showAppInDock: SettingItem;
   showTrayIcon: SettingItem;
+  startInTray?: SettingItem;
   /** The desktop shows no tray icons: GNOME without AppIndicator. */
   trayIconsHidden?: boolean;
 }
@@ -30,6 +31,7 @@ export function AppSettingsView({
   automaticUpdates,
   showAppInDock,
   showTrayIcon,
+  startInTray,
   trayIconsHidden = false,
 }: AppSettingsViewProps) {
   const currentPlatform = platform();
@@ -99,6 +101,26 @@ export function AppSettingsView({
             checked={showTrayIcon.value}
             onChange={showTrayIcon.onChange}
           />
+          {startInTray && showTrayIcon.value && !trayIconsHidden && (
+            <SettingSwitchRow
+              id="start-in-tray"
+              title={
+                isMacos ? (
+                  <Trans>Open in the menu bar only</Trans>
+                ) : (
+                  <Trans>Open in the tray only</Trans>
+                )
+              }
+              description={
+                <Trans>
+                  Librelog starts without opening its window. Open it from the
+                  icon when you need it.
+                </Trans>
+              }
+              checked={startInTray.value}
+              onChange={startInTray.onChange}
+            />
+          )}
         </div>
       </section>
     </div>

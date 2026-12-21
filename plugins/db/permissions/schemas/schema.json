@@ -295,6 +295,18 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the append_dropped_recording command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-append-dropped-recording",
+          "markdownDescription": "Enables the append_dropped_recording command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the append_dropped_recording command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-append-dropped-recording",
+          "markdownDescription": "Denies the append_dropped_recording command without any pre-configured scope."
+        },
+        {
           "description": "Enables the apply_session_ingest command without any pre-configured scope.",
           "type": "string",
           "const": "allow-apply-session-ingest",
@@ -439,6 +451,42 @@
           "markdownDescription": "Denies the get_startup_status command without any pre-configured scope."
         },
         {
+          "description": "Enables the import_dropped_recording command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-import-dropped-recording",
+          "markdownDescription": "Enables the import_dropped_recording command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the import_dropped_recording command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-import-dropped-recording",
+          "markdownDescription": "Denies the import_dropped_recording command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the import_recording_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-import-recording-link",
+          "markdownDescription": "Enables the import_recording_link command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the import_recording_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-import-recording-link",
+          "markdownDescription": "Denies the import_recording_link command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the import_recordings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-import-recordings",
+          "markdownDescription": "Enables the import_recordings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the import_recordings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-import-recordings",
+          "markdownDescription": "Denies the import_recordings command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_meetings command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-meetings",
@@ -511,10 +559,10 @@
           "markdownDescription": "Denies the wait_until_ready command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-import-recordings`\n- `allow-append-dropped-recording`\n- `allow-import-dropped-recording`\n- `allow-import-recording-link`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-import-recordings`\n- `allow-append-dropped-recording`\n- `allow-import-dropped-recording`\n- `allow-import-recording-link`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`"
         }
       ]
     }

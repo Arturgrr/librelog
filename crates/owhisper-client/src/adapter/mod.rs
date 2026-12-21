@@ -15,6 +15,7 @@ pub mod deepgram;
 mod deepgram_compat;
 pub(crate) mod elevenlabs;
 mod fireworks;
+pub(crate) mod fishaudio;
 mod gladia;
 mod google_cloud;
 pub(crate) mod google_generative_ai;
@@ -22,6 +23,7 @@ mod gradium;
 mod groq;
 pub mod http;
 mod inworld;
+pub(crate) mod keyword_limits;
 mod language;
 pub(crate) mod meta;
 mod mistral;
@@ -35,15 +37,19 @@ mod openrouter;
 mod owhisper;
 mod pyannote;
 mod revai;
+mod sarvam;
+mod scaleway;
 mod siliconflow;
 pub(crate) mod smallestai;
 pub(crate) mod soniox;
 mod speechmatics;
+mod tinfoil;
 mod together;
 mod whispercpp;
 mod wisprflow;
 mod xai;
 mod zai;
+mod zoom_scribe;
 
 pub use alebex::*;
 pub use amazon_bedrock::*;
@@ -57,6 +63,7 @@ pub use dashscope::*;
 pub use deepgram::*;
 pub use elevenlabs::*;
 pub use fireworks::*;
+pub use fishaudio::*;
 pub use gladia::*;
 pub use google_cloud::*;
 pub use google_generative_ai::*;
@@ -74,15 +81,19 @@ pub use openai_compatible::*;
 pub use openrouter::*;
 pub use pyannote::*;
 pub use revai::*;
+pub use sarvam::SarvamAdapter;
+pub use scaleway::*;
 pub use siliconflow::*;
 pub use smallestai::*;
 pub use soniox::*;
 pub use speechmatics::*;
+pub use tinfoil::*;
 pub use together::*;
 pub use whispercpp::*;
 pub use wisprflow::*;
 pub use xai::*;
 pub use zai::*;
+pub use zoom_scribe::*;
 
 use std::collections::{BTreeSet, HashSet};
 use std::future::Future;
@@ -513,6 +524,16 @@ pub enum AdapterKind {
     Nari,
     #[strum(serialize = "smallestai")]
     SmallestAI,
+    #[strum(serialize = "scaleway")]
+    Scaleway,
+    #[strum(serialize = "tinfoil")]
+    Tinfoil,
+    #[strum(serialize = "fishaudio")]
+    FishAudio,
+    #[strum(serialize = "sarvam")]
+    Sarvam,
+    #[strum(serialize = "zoom_scribe")]
+    ZoomScribe,
 }
 
 impl AdapterKind {
@@ -584,6 +605,24 @@ impl AdapterKind {
             return Self::Zai;
         }
 
+        if host_matches(base_url, |host| host == "api.scaleway.ai") {
+            return Self::Scaleway;
+        }
+        if host_matches(base_url, |host| {
+            host == "tinfoil.sh" || host.ends_with(".tinfoil.sh")
+        }) {
+            return Self::Tinfoil;
+        }
+        if host_matches(base_url, |host| host == "api.fish.audio") {
+            return Self::FishAudio;
+        }
+        if host_matches(base_url, |host| host == "api.sarvam.ai") {
+            return Self::Sarvam;
+        }
+        if ZoomScribeAdapter::is_scribe_url(base_url) {
+            return Self::ZoomScribe;
+        }
+
         if host_matches(base_url, |host| {
             host == "generativelanguage.googleapis.com"
                 || host.ends_with(".generativelanguage.googleapis.com")
@@ -611,13 +650,28 @@ impl AdapterKind {
                 OPENAI_COMPATIBLE_MAX_UPLOAD_BYTES,
                 openai_batch_max_duration(model),
             ),
-            Self::Groq | Self::Together | Self::Xai | Self::AmazonBedrock => (
+            Self::Groq
+            | Self::Together
+            | Self::Xai
+            | Self::AmazonBedrock
+            | Self::Scaleway
+            | Self::Tinfoil => (
                 OPENAI_COMPATIBLE_MAX_UPLOAD_BYTES,
                 OPENAI_COMPATIBLE_MAX_DURATION,
             ),
             Self::GoogleGenerativeAi => (20 * 1024 * 1024, Duration::from_secs(15 * 60)),
             Self::Zai => (OPENAI_COMPATIBLE_MAX_UPLOAD_BYTES, Duration::from_secs(25)),
             Self::SiliconFlow => (50 * 1024 * 1024, Duration::from_secs(50 * 60)),
+            // Fish Audio accepts at most 60 minutes per request.
+            Self::FishAudio => (50 * 1024 * 1024, Duration::from_secs(55 * 60)),
+            // Sarvam's synchronous REST route stops at 30 seconds of audio.
+            Self::Sarvam => (OPENAI_COMPATIBLE_MAX_UPLOAD_BYTES, Duration::from_secs(29)),
+            // The whole base64 JSON body must fit in 2 MB; 80 s of the 64 kbps
+            // MP3 segments stays well inside that.
+            Self::ZoomScribe => (
+                ZoomScribeAdapter::MAX_AUDIO_BYTES as u64,
+                Duration::from_secs(80),
+            ),
             // Six-minute API limit; PCM16 mono at 16 kHz also stays below 25 MB.
             Self::WisprFlow => (u64::MAX, Duration::from_secs(350)),
             // Pre-recorded requests cap at 250 MB and time out after 10 minutes,
@@ -651,6 +705,11 @@ impl AdapterKind {
             | Self::RevAi
             | Self::Speechmatics
             | Self::Together
+            | Self::Scaleway
+            | Self::Tinfoil
+            | Self::FishAudio
+            | Self::Sarvam
+            | Self::ZoomScribe
             | Self::OpenAICompatible => false,
             Self::Inworld
             | Self::Gradium
@@ -714,7 +773,12 @@ impl AdapterKind {
             | Self::Groq
             | Self::RevAi
             | Self::Speechmatics
-            | Self::Together => LanguageSupport::NotSupported,
+            | Self::Together
+            | Self::Scaleway
+            | Self::Tinfoil
+            | Self::FishAudio
+            | Self::Sarvam
+            | Self::ZoomScribe => LanguageSupport::NotSupported,
             Self::Xai => XaiAdapter::language_support_live(languages),
             Self::Nari => NariAdapter::language_support_live(languages, model),
             Self::SmallestAI => SmallestAIAdapter::language_support_live(languages, model),
@@ -767,6 +831,11 @@ impl AdapterKind {
             Self::GoogleGenerativeAi => {
                 GoogleGenerativeAiAdapter::language_support_batch(languages)
             }
+            Self::Scaleway => ScalewayAdapter::language_support_batch(languages),
+            Self::Tinfoil => TinfoilAdapter::language_support_batch(languages),
+            Self::FishAudio => FishAudioAdapter::language_support_batch(languages),
+            Self::Sarvam => SarvamAdapter::language_support_batch(languages),
+            Self::ZoomScribe => ZoomScribeAdapter::language_support_batch(languages, model),
         }
     }
 

@@ -55,6 +55,8 @@ describe("pt-BR rendering", () => {
               transcriptBubbles: [],
             }}
             onStop={() => {}}
+            onSetPaused={() => {}}
+            onSetMicMuted={() => {}}
             onToggleExpanded={() => {}}
             onHide={() => {}}
           />

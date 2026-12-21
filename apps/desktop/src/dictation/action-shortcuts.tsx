@@ -21,7 +21,11 @@ import {
 } from "./cleanup-prompts";
 import { codeCommandsOn } from "./code-commands";
 import { latestDictation } from "./history/store";
-import { normalizeHudBottomGap, normalizeHudPosition } from "./hud-position";
+import {
+  normalizeHudBottomGap,
+  normalizeHudPosition,
+  useHudAppearance,
+} from "./hud-position";
 import { rankDictationKeywords } from "./learning";
 import { waitForDictationCleanup } from "./lifecycle";
 import {
@@ -41,9 +45,11 @@ import {
 } from "./refine";
 import { shortcutsReleased, useDictationStatus } from "./state";
 import { waitForTypedTextCleanup } from "./typed-text";
+import { undoLastDictation } from "./undo";
 
 import { useDictationCleanupModel } from "~/ai/hooks/useLLMConnection";
 import { localizeExternalMessage } from "~/i18n/external-messages";
+import { toggleScratchpad } from "~/scratchpad/open";
 import {
   getStoredSettingValues,
   setSettingValues,
@@ -61,6 +67,8 @@ export const useActionShortcutsStatus = create<{ error: string | null }>(
 
 const PASTE_RAW = "paste-raw";
 const REPEAT = "repeat";
+const SCRATCHPAD = "scratchpad";
+const UNDO = "undo";
 const PROMPT = "prompt:";
 
 let registration: Promise<void> = Promise.resolve();
@@ -86,15 +94,21 @@ function describe(error: unknown) {
 export function actionShortcuts({
   pasteRaw,
   repeat,
+  scratchpad = "",
+  undo = "",
   prompts,
 }: {
   pasteRaw: string;
   repeat: string;
+  scratchpad?: string;
+  undo?: string;
   prompts: readonly CleanupPrompt[];
 }): ActionShortcut[] {
   return [
     { id: PASTE_RAW, shortcut: pasteRaw },
     { id: REPEAT, shortcut: repeat },
+    { id: SCRATCHPAD, shortcut: scratchpad },
+    { id: UNDO, shortcut: undo },
     ...prompts.map((prompt) => ({
       id: `${PROMPT}${prompt.id}`,
       shortcut: prompt.shortcut,
@@ -106,6 +120,8 @@ export function useActionShortcuts() {
   return actionShortcuts({
     pasteRaw: useConfigValue("dictation_paste_raw_shortcut"),
     repeat: useConfigValue("dictation_repeat_shortcut"),
+    scratchpad: useConfigValue("dictation_scratchpad_shortcut"),
+    undo: useConfigValue("dictation_undo_shortcut"),
     prompts: useCleanupPrompts(),
   });
 }
@@ -137,6 +153,23 @@ async function lastHeard() {
     latest?.text.trim() ||
     useDictationStatus.getState().lastHeard.trim()
   );
+}
+
+async function undo() {
+  if (busy) return;
+  if (isDictating()) {
+    toast.error(t`Finish dictating before undoing your last dictation.`);
+    return;
+  }
+  busy = true;
+  try {
+    const notice = await undoLastDictation();
+    if (notice) toast(localizeExternalMessage(notice));
+  } catch (error) {
+    toast.error(describe(error));
+  } finally {
+    busy = false;
+  }
 }
 
 async function pasteRaw() {
@@ -241,6 +274,7 @@ function ActionRequests() {
     hudPosition: useConfigValue("dictation_hud_position"),
     hudFollowPointer: useConfigValue("dictation_hud_follow_pointer"),
     hudBottomGap: useConfigValue("dictation_hud_bottom_gap"),
+    hudLook: useHudAppearance(),
     model: useDictationCleanupModel(),
     preferences: useCleanupPreferences(),
     spoken: useSpokenRules(preset?.language),
@@ -275,6 +309,7 @@ function ActionRequests() {
           position: normalizeHudPosition(choices.hudPosition, platform()),
           followPointer: choices.hudFollowPointer,
           bottomGap: normalizeHudBottomGap(choices.hudBottomGap),
+          ...(choices.hudLook && { appearance: choices.hudLook }),
         });
         hudShown = shown.status === "ok";
         if (hudShown) await dictation.hud({ type: "processing" });
@@ -331,6 +366,11 @@ function ActionRequests() {
       .listen(({ payload }) => {
         if (payload.id === PASTE_RAW) void pasteRaw();
         else if (payload.id === REPEAT) void repeat();
+        else if (payload.id === UNDO) void undo();
+        else if (payload.id === SCRATCHPAD)
+          void toggleScratchpad().catch((error) =>
+            toast.error(describe(error)),
+          );
         else if (payload.id.startsWith(PROMPT))
           void switchCleanupPrompt(payload.id.slice(PROMPT.length)).catch(
             (error) => toast.error(describe(error)),

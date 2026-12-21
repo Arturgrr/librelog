@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-cue-output"
+description = "Enables the set_cue_output command without any pre-configured scope."
+commands.allow = ["set_cue_output"]
+
+[[permission]]
+identifier = "deny-set-cue-output"
+description = "Denies the set_cue_output command without any pre-configured scope."
+commands.deny = ["set_cue_output"]

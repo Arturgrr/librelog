@@ -85,6 +85,18 @@ async mergeHumans(request: MergeHumansRequest) : Promise<Result<null, string>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * People in the macOS Contacts app whose name matches `query`, for adding
+ * participants; macOS asks for access the first time. Finds nobody elsewhere.
+ */
+async searchSystemContacts(query: string) : Promise<Result<SystemContact[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:contacts|search_system_contacts", { query }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -105,6 +117,14 @@ export type MergeHumansRequest = { selected_human_id: string; duplicate_human_id
 export type PinnedContactEntry = { kind: ContactKind; id: string }
 export type ReorderPinnedContactsRequest = { contacts: PinnedContactEntry[] }
 export type SoftDeleteContactRequest = { kind: ContactKind; contact_id: string }
+/**
+ * One person from the system's address book.
+ */
+export type SystemContact = { name: string; 
+/**
+ * The first email address, or empty.
+ */
+email: string; organization: string; jobTitle: string }
 export type ToggleContactPinRequest = { kind: ContactKind; contact_id: string }
 export type UpdateContactAvatarRequest = { kind: ContactKind; contact_id: string; avatar_data_url: string | null }
 export type UpdateHumanContactSummaryRequest = { human_id: string; summary_json: string }

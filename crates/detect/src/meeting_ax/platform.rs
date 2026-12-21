@@ -94,6 +94,27 @@ pub(super) fn meeting_app_alias_key(id: &str) -> String {
     basename.to_ascii_lowercase()
 }
 
+// Windows names an app on the microphone after its executable, `ms-teams`
+// for ms-teams.exe (crates/detect/src/list/windows.rs). An inspection names
+// the app the same way, so the app can be matched to the microphone event it
+// answers, while its platform is still classified by the canonical id.
+#[cfg(any(test, target_os = "windows"))]
+pub(super) fn process_app_identity(app: &MeetingApp) -> MeetingApp {
+    let name = app.name.trim();
+    let stem = name
+        .get(name.len().saturating_sub(4)..)
+        .filter(|suffix| suffix.eq_ignore_ascii_case(".exe"))
+        .map_or(name, |_| &name[..name.len() - 4])
+        .trim();
+    if stem.is_empty() {
+        return app.clone();
+    }
+    MeetingApp {
+        id: stem.to_ascii_lowercase(),
+        name: stem.to_string(),
+    }
+}
+
 pub(super) fn canonicalize_meeting_app_id(id: &str) -> String {
     let trimmed = id.trim();
     if MEETING_APP_BUNDLES

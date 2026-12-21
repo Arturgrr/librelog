@@ -76,6 +76,12 @@ export function FloatingBarOverlayScreen() {
         onStop={() => {
           void windowsEvents.floatingBarStop.emit({});
         }}
+        onSetPaused={(paused) => {
+          void windowsEvents.floatingBarSetPaused.emit({ paused });
+        }}
+        onSetMicMuted={(muted) => {
+          void windowsEvents.floatingBarSetMicMuted.emit({ muted });
+        }}
         onToggleExpanded={(expanded) => {
           void windowsEvents.floatingBarSettingsChange.emit({
             floatingBarOpacity: null,

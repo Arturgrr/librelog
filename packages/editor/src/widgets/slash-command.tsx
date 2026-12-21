@@ -14,6 +14,7 @@ import {
   useEditorState,
 } from "@handlewithcare/react-prosemirror";
 import { setBlockType } from "prosemirror-commands";
+import type { Node as PMNode } from "prosemirror-model";
 import { wrapInList } from "prosemirror-schema-list";
 import type { EditorState, Transaction } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
@@ -21,7 +22,9 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import {
+  CaretRight,
   Code,
+  Info,
   ListBullets,
   ListChecks,
   ListNumbers,
@@ -29,6 +32,8 @@ import {
   Quotes,
   TextHOne,
   TextHThree,
+  TextAlignLeft,
+  Textbox,
   TextHTwo,
   TextT,
 } from "@anlg/ui/components/icons";
@@ -62,6 +67,23 @@ function clearSlashAndRun(
   const tr = view.state.tr.delete(from, to);
   view.dispatch(tr);
   command(view.state, (tr) => view.dispatch(tr));
+}
+
+// Swaps the block holding the slash for new nodes; the builder receives that
+// block (minus the slash) so its text can carry over.
+function replaceCurrentBlock(
+  view: EditorView,
+  from: number,
+  to: number,
+  build: (block: PMNode) => PMNode | PMNode[],
+) {
+  view.dispatch(view.state.tr.delete(from, to));
+  const { $from } = view.state.selection;
+  const blockStart = $from.start($from.depth) - 1;
+  const blockEnd = $from.end($from.depth) + 1;
+  view.dispatch(
+    view.state.tr.replaceWith(blockStart, blockEnd, build($from.parent)),
+  );
 }
 
 const SLASH_COMMANDS: SlashCommandItem[] = [
@@ -206,6 +228,66 @@ const SLASH_COMMANDS: SlashCommandItem[] = [
       view.dispatch(
         view.state.tr.replaceWith(blockStart, blockEnd, [hr, paragraph]),
       );
+    },
+  },
+  {
+    id: "callout",
+    label: "Callout",
+    description: "Highlighted note box",
+    icon: Info,
+    keywords: ["callout", "note", "info", "tip", "warning", "admonition"],
+    action(view, from, to) {
+      clearSlashAndRun(view, from, to, (state, dispatch) => {
+        const { $from, $to } = state.selection;
+        const range = $from.blockRange($to);
+        if (!range) return false;
+        if (dispatch) {
+          dispatch(
+            state.tr.wrap(range, [
+              { type: schema.nodes.callout, attrs: { kind: "note" } },
+            ]),
+          );
+        }
+        return true;
+      });
+    },
+  },
+  {
+    id: "toggle",
+    label: "Toggle",
+    description: "Collapsible section",
+    icon: CaretRight,
+    keywords: ["toggle", "collapse", "details", "fold", "accordion"],
+    action(view, from, to) {
+      replaceCurrentBlock(view, from, to, (paragraph) =>
+        schema.nodes.toggle.create({ open: true }, [
+          schema.nodes.toggleSummary.create(null, paragraph.content),
+          schema.nodes.paragraph.create(),
+        ]),
+      );
+    },
+  },
+  {
+    id: "tableOfContents",
+    label: "Table of Contents",
+    description: "Links to the headings",
+    icon: TextAlignLeft,
+    keywords: ["toc", "table", "contents", "outline", "summary"],
+    action(view, from, to) {
+      replaceCurrentBlock(view, from, to, () => [
+        schema.nodes.tableOfContents.create(),
+        schema.nodes.paragraph.create(),
+      ]);
+    },
+  },
+  {
+    id: "mathBlock",
+    label: "Formula",
+    description: "LaTeX math block",
+    icon: Textbox,
+    keywords: ["math", "formula", "equation", "latex", "tex"],
+    action(view, from, to) {
+      clearSlashAndRun(view, from, to, setBlockType(schema.nodes.mathBlock));
     },
   },
 ];

@@ -56,6 +56,7 @@ const JSON_ARRAY_KEYS = new Set<SettingKey>([
   "spoken_languages",
   "personalization_dictionary_terms",
   "personalization_dictionary_sounds_like",
+  "personalization_dictionary_disabled",
   "ignored_platforms",
   "included_platforms",
   "dictation_send_after_paste_apps",
@@ -255,6 +256,16 @@ export function reloadSettingsWrittenElsewhere(keys: string[]): Promise<void> {
         params: known,
       },
     ]);
+    // Settings that reach the system (autostart, Dock, detection) only
+    // change there when their side effect runs.
+    const stored = await getStoredSettingValues();
+    applySettingSideEffects(
+      Object.fromEntries(
+        known
+          .filter((key) => stored.hasValues.has(key as SettingKey))
+          .map((key) => [key, stored.values[key as SettingKey]]),
+      ) as SettingValues,
+    );
   });
 }
 

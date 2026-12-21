@@ -101,6 +101,11 @@ export function useAudioPlayer() {
   return context;
 }
 
+/** The player, or null outside a note that has one. */
+export function useOptionalAudioPlayer() {
+  return useContext(AudioPlayerContext);
+}
+
 export function useAudioTime(): TimeSnapshot {
   const { timeStore } = useAudioPlayer();
   return useSyncExternalStore(timeStore.subscribe, timeStore.getSnapshot);
@@ -334,8 +339,8 @@ export function AudioPlayerProvider({
       data: false,
     });
     queryClient.setQueryData(["audio", sessionId, "url"], {
-      status: "error",
-      error: "audio_path_not_found",
+      result: { status: "error", error: "audio_path_not_found" },
+      loadedAt: Date.now(),
     });
     void queryClient.invalidateQueries({
       queryKey: ["audio", sessionId, "exist"],

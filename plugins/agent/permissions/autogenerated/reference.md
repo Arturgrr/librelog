@@ -9,6 +9,10 @@ Default permissions for the plugin
 - `allow-uninstall-cli`
 - `allow-run-prompt`
 - `allow-cancel-prompt`
+- `allow-mcp-list-tools`
+- `allow-mcp-call-tool`
+- `allow-mcp-disconnect`
+- `allow-mcp-import-servers`
 
 ## Permission Table
 
@@ -93,6 +97,110 @@ Enables the install_cli command without any pre-configured scope.
 <td>
 
 Denies the install_cli command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:allow-mcp-call-tool`
+
+</td>
+<td>
+
+Enables the mcp_call_tool command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-mcp-call-tool`
+
+</td>
+<td>
+
+Denies the mcp_call_tool command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:allow-mcp-disconnect`
+
+</td>
+<td>
+
+Enables the mcp_disconnect command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-mcp-disconnect`
+
+</td>
+<td>
+
+Denies the mcp_disconnect command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:allow-mcp-import-servers`
+
+</td>
+<td>
+
+Enables the mcp_import_servers command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-mcp-import-servers`
+
+</td>
+<td>
+
+Denies the mcp_import_servers command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:allow-mcp-list-tools`
+
+</td>
+<td>
+
+Enables the mcp_list_tools command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-mcp-list-tools`
+
+</td>
+<td>
+
+Denies the mcp_list_tools command without any pre-configured scope.
 
 </td>
 </tr>

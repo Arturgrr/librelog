@@ -277,7 +277,7 @@ async fn stop_tree(child: &mut Child) {
 
 /// Where command-line tools are looked for: the app's own `PATH`, then the folders installers
 /// use, which an app opened from the Dock or Start menu doesn't have on its `PATH`.
-fn search_path(path: Option<OsString>, home: Option<&Path>) -> Vec<PathBuf> {
+pub fn search_path(path: Option<OsString>, home: Option<&Path>) -> Vec<PathBuf> {
     let mut folders: Vec<PathBuf> = path
         .map(|path| std::env::split_paths(&path).collect())
         .unwrap_or_default();
@@ -303,7 +303,7 @@ fn search_path(path: Option<OsString>, home: Option<&Path>) -> Vec<PathBuf> {
     folders
 }
 
-fn find(name: &str, folders: &[PathBuf]) -> Option<PathBuf> {
+pub fn find(name: &str, folders: &[PathBuf]) -> Option<PathBuf> {
     let names: &[String] = &if cfg!(windows) {
         vec![format!("{name}.exe"), format!("{name}.cmd")]
     } else {

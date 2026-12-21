@@ -42,6 +42,9 @@ const NB_WHISPER = "gguf-nb-whisper-medium";
 const IVRIT_WHISPER = "gguf-ivrit-whisper-large-v3-turbo";
 const NEMOTRON = "gguf-nemotron-3.5-asr";
 const KB_WHISPER = "gguf-kb-whisper-medium";
+const WHISPER_SMALL = "gguf-whisper-small";
+const VOXTRAL = "gguf-voxtral-mini-3b";
+const CANARY_1B = "gguf-canary-1b-v2";
 
 // Hex's picks per spoken language (src/transcription/models.rs), best first,
 // without the models Librelog does not offer (Parakeet Unified English and
@@ -107,6 +110,28 @@ export function modelCoversLanguages(
   );
 }
 
+// Without a usable GPU these picks are too slow to keep up with speech: Whisper
+// large-v3-turbo's encoder is the large one, and Cohere Transcribe, Voxtral
+// and Canary 1B are 1-3B models. Whisper Small (244M) stands in for the
+// turbo, as it covers the same languages; the others leave the picks, so a
+// lighter pick for the language leads. Fine-tunes stay: they are the only
+// good model for their language.
+const CPU_SUBSTITUTES = new Map<string, string | null>([
+  [WHISPER_TURBO, WHISPER_SMALL],
+  [COHERE, null],
+  [VOXTRAL, null],
+  [CANARY_1B, null],
+]);
+
+function forCpu(choices: readonly string[]) {
+  const light = choices.flatMap((id) => {
+    const substitute = CPU_SUBSTITUTES.get(id);
+    if (substitute === undefined) return [id];
+    return substitute === null ? [] : [substitute];
+  });
+  return [...new Set(light)];
+}
+
 function choicesForLanguage(
   language: string | undefined,
   models: readonly LanguageModelCandidate[],
@@ -138,13 +163,17 @@ function choicesForLanguage(
 /// Orders downloadable models for the spoken languages, the first language
 /// leading: its picks that cover every language, then the other models that
 /// cover them, then the rest. Models missing from the catalog are skipped.
+/// With `cpu`, transcription has no usable GPU, so the picks are the lighter
+/// models that keep up on a CPU.
 export function rankModelsForLanguages(
   models: readonly LanguageModelCandidate[],
   languages: readonly string[],
+  { cpu = false }: { cpu?: boolean } = {},
 ) {
   const coversAll = (model: LanguageModelCandidate) =>
     modelCoversLanguages(model.languages, languages);
-  const picks = choicesForLanguage(languages[0], models).flatMap((id) =>
+  const choices = choicesForLanguage(languages[0], models);
+  const picks = (cpu ? forCpu(choices) : choices).flatMap((id) =>
     models.filter((model) => model.id === id && coversAll(model)),
   );
   const others = models.filter((model) => !picks.includes(model));
@@ -157,4 +186,20 @@ export function rankModelsForLanguages(
       ...others.filter((model) => !coversAll(model)),
     ].map((model) => model.id),
   };
+}
+
+export type SttDeviceCandidate = { kind: "gpu" | "cpu"; failed: boolean };
+
+/// Whether on-device transcription runs on the CPU: it was chosen, there is
+/// no GPU, or Auto sets aside every GPU because each failed before. Unknown
+/// devices count as a GPU, so the recommendations only change once known.
+export function transcribesOnCpu(
+  devices: readonly SttDeviceCandidate[] | undefined,
+  preference: string,
+) {
+  if (preference === "cpu") return true;
+  if (!devices) return false;
+  const gpus = devices.filter((device) => device.kind === "gpu");
+  if (gpus.length === 0) return true;
+  return preference === "auto" && gpus.every((device) => device.failed);
 }

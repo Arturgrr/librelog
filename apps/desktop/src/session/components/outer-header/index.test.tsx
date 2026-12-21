@@ -36,8 +36,15 @@ vi.mock("~/session/queries", () => ({
   useSession: () => ({ folder_id: "" }),
   useFolderIcons: () => ({}),
   useFolderPaths: () => [],
+  useSessionExtraFolders: () => [],
+  setSessionExtraFolder: vi.fn(),
   useUpdateSession: () => vi.fn(),
 }));
+
+vi.mock("../folder-suggestion", () => ({
+  FolderSuggestion: () => null,
+}));
+vi.mock("../backlinks", () => ({ Backlinks: () => null }));
 
 vi.mock("./overflow", () => ({
   OverflowButton: () => <button type="button">More</button>,

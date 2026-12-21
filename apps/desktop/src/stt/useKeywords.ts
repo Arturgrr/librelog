@@ -18,6 +18,7 @@ type KeywordSnapshotSqlRow = {
   raw_md: string;
   title: string;
   participant_names_json: string;
+  company_terms_json: string;
 };
 
 export async function getSessionKeywords({
@@ -47,7 +48,38 @@ export async function getSessionKeywords({
               AND COALESCE(NULLIF(human.name, ''), participant.display_name) <> ''
             ORDER BY name, participant.id
           )
-        ), '[]') AS participant_names_json
+        ), '[]') AS participant_names_json,
+        COALESCE((
+          SELECT json_group_array(term)
+          FROM (
+            SELECT DISTINCT term FROM (
+              SELECT organization.name AS term
+              FROM session_participants AS participant
+              JOIN humans AS human
+                ON human.id = participant.human_id
+                AND human.deleted_at IS NULL
+              JOIN organizations AS organization
+                ON organization.id = human.organization_id
+                AND organization.deleted_at IS NULL
+              WHERE participant.session_id = session.id
+                AND participant.source <> 'excluded'
+                AND participant.deleted_at IS NULL
+              UNION ALL
+              SELECT 'email:' || human.email AS term
+              FROM session_participants AS participant
+              JOIN humans AS human
+                ON human.id = participant.human_id
+                AND human.deleted_at IS NULL
+              WHERE participant.session_id = session.id
+                AND participant.human_id <> session.owner_user_id
+                AND participant.source <> 'excluded'
+                AND participant.deleted_at IS NULL
+                AND COALESCE(human.email, '') <> ''
+            )
+            WHERE COALESCE(term, '') <> ''
+            ORDER BY term
+          )
+        ), '[]') AS company_terms_json
       FROM sessions AS session
       LEFT JOIN session_documents AS note
         ON note.id = session.id
@@ -62,9 +94,66 @@ export async function getSessionKeywords({
   return buildKeywords({
     rawMd: snapshot?.raw_md,
     title: snapshot?.title,
-    sessionParticipantTerms: parseStringList(snapshot?.participant_names_json),
+    sessionParticipantTerms: [
+      ...parseStringList(snapshot?.participant_names_json),
+      ...companyTerms(parseStringList(snapshot?.company_terms_json)),
+    ],
     dictionaryTerms,
   });
+}
+
+// Mail providers whose domain says nothing about where someone works.
+const PERSONAL_MAIL_DOMAINS = new Set([
+  "gmail",
+  "googlemail",
+  "outlook",
+  "hotmail",
+  "live",
+  "msn",
+  "yahoo",
+  "icloud",
+  "me",
+  "mac",
+  "aol",
+  "proton",
+  "protonmail",
+  "pm",
+  "gmx",
+  "zoho",
+  "yandex",
+  "mail",
+  "fastmail",
+  "hey",
+  "tutanota",
+  "uol",
+  "bol",
+  "terra",
+  "ig",
+]);
+
+/**
+ * The companies of a meeting's participants, as hints for the provider: each
+ * organization's name, and the name in a work email's domain
+ * (`ana@acme.com.br` gives "Acme").
+ */
+export function companyTerms(terms: string[]): string[] {
+  const companies: string[] = [];
+  for (const term of terms) {
+    if (!term.startsWith("email:")) {
+      companies.push(term);
+      continue;
+    }
+    const domain = term.slice("email:".length).split("@")[1]?.toLowerCase();
+    if (!domain) continue;
+    const labels = domain.split(".").filter(Boolean);
+    // The label before the public suffix: acme.com, acme.com.br, acme.co.uk.
+    const suffixLength =
+      labels.length > 2 && labels[labels.length - 2].length <= 3 ? 2 : 1;
+    const name = labels[labels.length - 1 - suffixLength];
+    if (!name || PERSONAL_MAIL_DOMAINS.has(name)) continue;
+    companies.push(name.charAt(0).toUpperCase() + name.slice(1));
+  }
+  return companies;
 }
 
 export function buildKeywords({
@@ -84,9 +173,11 @@ export function buildKeywords({
       ? extractKeywordsFromMarkdown(sourceText)
       : { keywords: [], keyphrases: [] };
 
+  // The Dictionary keeps terms in the order they were added; the newest are
+  // the likeliest to come up, so they go first when a provider cuts the list.
   return normalizeKeywordList([
     ...sessionParticipantTerms,
-    ...dictionaryTerms,
+    ...[...dictionaryTerms].reverse(),
     ...keywords,
     ...keyphrases,
   ]).slice(0, MAX_TRANSCRIPTION_HINTS);

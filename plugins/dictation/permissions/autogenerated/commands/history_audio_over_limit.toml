@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-history-audio-over-limit"
+description = "Enables the history_audio_over_limit command without any pre-configured scope."
+commands.allow = ["history_audio_over_limit"]
+
+[[permission]]
+identifier = "deny-history-audio-over-limit"
+description = "Denies the history_audio_over_limit command without any pre-configured scope."
+commands.deny = ["history_audio_over_limit"]

@@ -17,6 +17,7 @@ Default permissions for the plugin
 - `allow-set-retention`
 - `allow-annotations-dir`
 - `allow-latest`
+- `allow-list`
 - `allow-surface`
 - `allow-ink-pointer`
 - `allow-ink-escape`
@@ -264,6 +265,32 @@ Enables the latest command without any pre-configured scope.
 <td>
 
 Denies the latest command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`annotate:allow-list`
+
+</td>
+<td>
+
+Enables the list command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`annotate:deny-list`
+
+</td>
+<td>
+
+Denies the list command without any pre-configured scope.
 
 </td>
 </tr>

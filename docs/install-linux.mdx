@@ -37,7 +37,13 @@ On Wayland sessions Librelog's windows run through XWayland for now, so the dict
    dnf installs the libraries Librelog needs from Fedora's repositories: WebKitGTK, GTK, PipeWire, the PulseAudio and ALSA client libraries, the GStreamer plugins, the Vulkan loader and the AppIndicator library.
 3. Open Librelog from the app grid and follow the setup screen.
 
-The RPM is not signed with a GPG key. Check it against the release's checksums before you install it (see [Verify the download](#verify-the-download)).
+Releases that list `RPM-GPG-KEY-librelog.asc` among their files ship a GPG-signed RPM; Fedora 45 and later refuse unsigned packages by default. Import the key once, before the first install:
+
+```bash
+sudo rpm --import https://github.com/Arturgrr/librelog/releases/latest/download/RPM-GPG-KEY-librelog.asc
+```
+
+A release without that file ships an unsigned RPM. Check it against the release's checksums before you install it (see [Verify the download](#verify-the-download)).
 
 To remove Librelog, run `sudo dnf remove librelog`.
 

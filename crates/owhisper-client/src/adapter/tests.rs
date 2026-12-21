@@ -110,6 +110,37 @@ fn test_adapter_kind_from_url_and_languages() {
             Some("glm-asr-2512"),
             AdapterKind::Zai,
         ),
+        (
+            "https://api.scaleway.ai/v1",
+            &[Fr],
+            Some("whisper-large-v3"),
+            AdapterKind::Scaleway,
+        ),
+        (
+            "https://inference.tinfoil.sh/v1",
+            &[En],
+            None,
+            AdapterKind::Tinfoil,
+        ),
+        (
+            "https://api.fish.audio/v1",
+            &[En],
+            Some("transcribe-2-pro"),
+            AdapterKind::FishAudio,
+        ),
+        ("https://api.sarvam.ai", &[Hi], None, AdapterKind::Sarvam),
+        (
+            "https://api.zoom.us/v2/aiservices/scribe",
+            &[En],
+            None,
+            AdapterKind::ZoomScribe,
+        ),
+        (
+            "https://api.zoom.us/v2/meetings",
+            &[En],
+            None,
+            AdapterKind::Deepgram,
+        ),
     ];
 
     for (url, langs, model, expected) in cases {
@@ -162,6 +193,11 @@ fn test_has_live_mode() {
         AdapterKind::RevAi,
         AdapterKind::Speechmatics,
         AdapterKind::Together,
+        AdapterKind::Scaleway,
+        AdapterKind::Tinfoil,
+        AdapterKind::FishAudio,
+        AdapterKind::Sarvam,
+        AdapterKind::ZoomScribe,
     ];
     for kind in batch_only {
         assert!(

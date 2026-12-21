@@ -42,9 +42,12 @@ import {
 import { ShortcutModeExplainer } from "./dictation-shortcut-modes";
 import { DictationSoundSettings } from "./dictation-sounds";
 import { DictationSpokenSettings } from "./dictation-spoken";
+import { DictationVoiceFilterSettings } from "./dictation-voice-filter";
+import { DictationWritingSettings } from "./dictation-writing";
 
 import { useDictationShortcutEntries } from "~/dictation/shortcut-modes";
 import { useDictationStatus } from "~/dictation/state";
+import { DictationVadSettings } from "~/settings/dictation-vad";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { useSetSettingValue } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
@@ -58,6 +61,8 @@ export function SettingsDictation() {
   const entries = useDictationShortcutEntries();
   const livePreview = useConfigValue("dictation_live_preview");
   const setLivePreview = useSetSettingValue("dictation_live_preview");
+  const liveTyping = useConfigValue("dictation_live_typing");
+  const setLiveTyping = useSetSettingValue("dictation_live_typing");
   const fasterLiveText = useConfigValue("dictation_faster_live_text");
   const setFasterLiveText = useSetSettingValue("dictation_faster_live_text");
   const warmMicrophone = useConfigValue("dictation_warm_microphone");
@@ -134,13 +139,30 @@ export function SettingsDictation() {
           description={
             <Trans>
               Show words in the floating panel as you speak. Uses a live
-              connection to your selected transcription provider when supported.
-              Text is inserted when you finish.
+              connection to your selected transcription provider when supported;
+              an on-device model transcribes what you said again every second or
+              so, which uses more of your computer. Text is inserted when you
+              finish.
             </Trans>
           }
           checked={livePreview}
           onChange={setLivePreview}
         />
+        {livePreview && platform() === "linux" && (
+          <SettingSwitchRow
+            id="live-typing"
+            title={<Trans>Type live into the field (experimental)</Trans>}
+            description={
+              <Trans>
+                Type the preview's words into the field as you speak, then
+                replace them with the finished text. Works in GTK apps' text
+                fields; elsewhere, the text is inserted when you finish.
+              </Trans>
+            }
+            checked={liveTyping}
+            onChange={setLiveTyping}
+          />
+        )}
         <SettingSwitchRow
           id="faster-live-text"
           title={<Trans>Faster live text</Trans>}
@@ -160,9 +182,11 @@ export function SettingsDictation() {
             <DictationSilenceStopSetting />
           </>
         )}
+        <DictationVadSettings />
         <DictationSoundSettings />
         <DictationIndicatorSetting />
         <DictationAudioSettings />
+        <DictationVoiceFilterSettings />
         <DictationOutputSettings />
         <DictationInsertionSettings />
         <DictationOutputExtrasSettings />
@@ -192,11 +216,38 @@ export function SettingsDictation() {
           }
           captureLabel={t`New shortcut to repeat the last dictation`}
         />
+        <DictationActionShortcut
+          setting="dictation_scratchpad_shortcut"
+          id="scratchpad-shortcut"
+          title={<Trans>Scratchpad</Trans>}
+          description={
+            <Trans>
+              Opens a small notes window that stays in front of other apps, with
+              tabs, and puts it away when pressed again. Dictate into it like
+              any field. Notes stay on this computer.
+            </Trans>
+          }
+          captureLabel={t`New shortcut to open the scratchpad`}
+        />
+        <DictationActionShortcut
+          setting="dictation_undo_shortcut"
+          id="undo-dictation-shortcut"
+          title={<Trans>Undo last dictation</Trans>}
+          description={
+            <Trans>
+              Erases the text your last dictation typed, as long as it is still
+              right before the cursor and you haven't typed after it. Works
+              where Librelog can read the field.
+            </Trans>
+          }
+          captureLabel={t`New shortcut to undo the last dictation`}
+        />
         <DictationTypedTextSettings />
         <DictationPresetSettings />
         <DictationSendSettings />
         <DictationSendPhraseSettings />
         <DictationSpokenSettings />
+        <DictationWritingSettings />
         <DictationAiSettings />
         <DictationCleanupPromptSettings />
         <DictationModeSettings />

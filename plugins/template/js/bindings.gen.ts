@@ -126,7 +126,7 @@ partialSummaries?: string[] }
 export type Event = { name: string }
 export type Grammar = { task: "enhance"; sections: string[] | null } | { task: "title" } | { task: "tags" } | { task: "email-to-name" }
 export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
-export type Participant = { name: string; jobTitle: string | null }
+export type Participant = { name: string; jobTitle: string | null; organization?: string | null }
 export type PendingAutoEnhanceGuard = { generation: string; expected_body: string; expected_body_format: string }
 export type PrepareGeneratedSummaryRequest = { text: string; tag_sources: string[] }
 export type PreparedGeneratedSummary = { text: string; tag_names: string[]; text_with_tags: string }

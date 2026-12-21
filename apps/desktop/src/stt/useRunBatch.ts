@@ -292,6 +292,11 @@ const DIRECT_BATCH_PROVIDERS: Set<TranscriptionParams["provider"]> = new Set([
   "xai",
   "smallestai",
   "wisprflow",
+  "scaleway",
+  "tinfoil",
+  "fishaudio",
+  "sarvam",
+  "zoom_scribe",
 ]);
 
 const STOPPED_TRANSCRIPTION_ERROR_MESSAGE = "Transcription stopped.";

@@ -1,5 +1,6 @@
 mod async_ring;
 mod capture;
+mod input_channel;
 mod mic;
 mod norm;
 mod rt_ring;
@@ -9,6 +10,7 @@ mod voice_processing;
 #[cfg(target_os = "windows")]
 mod wasapi_mic;
 
+pub use input_channel::set_input_channels;
 pub use mic::*;
 pub use norm::*;
 pub use speaker::*;
@@ -38,6 +40,28 @@ impl AudioOutput {
                     let _ = rx.recv_timeout(std::time::Duration::from_secs(3600));
                     player.stop();
                 }
+            }
+        });
+
+        tx
+    }
+
+    pub fn samples(samples: Vec<f32>, sample_rate: u32) -> std::sync::mpsc::Sender<()> {
+        use rodio::{Player, buffer::SamplesBuffer};
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let Some(rate) = std::num::NonZero::new(sample_rate) else {
+            return tx;
+        };
+        let duration =
+            std::time::Duration::from_secs_f64(samples.len() as f64 / sample_rate as f64);
+
+        std::thread::spawn(move || {
+            if let Ok(stream) = anlg_audio_utils::open_default_playback_sink() {
+                let player = Player::connect_new(stream.mixer());
+                player.append(SamplesBuffer::new(rodio::nz!(1u16), rate, samples));
+                let _ = rx.recv_timeout(duration);
+                player.stop();
             }
         });
 
@@ -291,6 +315,27 @@ impl AudioProvider for ActualAudio {
             .stream()
             .map_err(|error| Error::SpeakerStreamInitializationFailed(error.to_string()))?;
         Ok(())
+    }
+
+    fn play_samples(&self, samples: Vec<f32>, sample_rate: u32) -> std::sync::mpsc::Sender<()> {
+        AudioOutput::samples(samples, sample_rate)
+    }
+
+    fn speaker_sources(&self) -> Vec<SpeakerSourceOption> {
+        list_speaker_sources()
+    }
+
+    fn set_speaker_source(&self, source: &str) {
+        set_speaker_source(SpeakerSource::parse(source));
+    }
+
+    fn mic_channels(&self, device: Option<String>) -> Result<(String, u16), Error> {
+        let input = MicInput::new(device)?;
+        Ok((input.device_name(), input.channels()))
+    }
+
+    fn set_input_channels(&self, channels: std::collections::HashMap<String, u16>) {
+        set_input_channels(channels);
     }
 }
 

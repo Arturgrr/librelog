@@ -1,0 +1,49 @@
+---
+title: "Use Librelog from the Shortcuts app"
+description: "Start dictation, clean up text, save notes and open settings from shortcuts on macOS."
+---
+
+The Shortcuts app on macOS runs Librelog through its [CLI](/reference/cli) with the **Run Shell Script** action, and opens its settings pages with [deep links](/reference/deep-links). A shortcut can then sit in the menu bar, run from Spotlight or Siri, or be bound to a key in **System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts**.
+
+Librelog does not offer its own actions in the Shortcuts library yet; the steps below use the actions Shortcuts already has.
+
+## Before you start
+
+<Steps>
+  <Step title="Install the CLI">
+    Open **Settings → Developers** and select **Install** beside **Librelog CLI**. It is installed as `~/.local/bin/librelog`. Shortcuts does not read your shell's `PATH`, so the scripts below use that full path.
+  </Step>
+  <Step title="Turn on the local transcription API">
+    The dictation and `process` commands talk to the running app. Turn on **Settings → Developers → Local transcription API**. Commands that only read or write your notes work without it, even with the app closed.
+  </Step>
+  <Step title="Allow shell scripts">
+    In Shortcuts, open **Settings → Advanced** and turn on **Allow Running Scripts**.
+  </Step>
+</Steps>
+
+## Recipes
+
+Add a **Run Shell Script** action, set **Shell** to `zsh`, and paste the script. Where a script reads text, set **Pass Input** to **to stdin**.
+
+| Shortcut | Script |
+| --- | --- |
+| Start or stop dictating | `~/.local/bin/librelog dictation toggle` |
+| Cancel the dictation | `~/.local/bin/librelog dictation cancel` |
+| Dictate into the shortcut | `~/.local/bin/librelog dictation start --print` |
+| Clean up text with dictation's AI | `~/.local/bin/librelog process --processing cleanup` |
+| Save text as a new note | `~/.local/bin/librelog notes create --title "From Shortcuts" --body "$(cat)"` |
+| Add a line to the meeting being recorded | `~/.local/bin/librelog notes live "$(cat)" --author Shortcuts` |
+| Copy the latest annotation (summary and file paths) | `~/.local/bin/librelog annotations get \| pbcopy` |
+| Turn the floating meeting bar on | `~/.local/bin/librelog settings set show_floating_bar true` |
+
+**Dictate into the shortcut** waits until you stop dictating with the shortcut or `dictation stop`, then passes the text to the next action instead of typing it, so a shortcut can send it to Messages, Notes or a file. **Clean up text** passes the cleaned text on the same way and saves nothing to History.
+
+Run `~/.local/bin/librelog settings list` to see the setting names `settings set` accepts.
+
+## Open a settings page
+
+Add an **Open URLs** action with a link such as `librelog://settings/dictation` or `librelog://settings/dictation-history#keep-audio`. The [deep links reference](/reference/deep-links) lists every page. Links only open pages; they never change a setting or start a recording.
+
+## When a script fails
+
+Shortcuts shows the command's error. `local_api_unavailable` means the app is not running or its local transcription API is off; `dictation_off` means dictation is turned off in Settings. The [CLI reference](/reference/cli) lists every error code.

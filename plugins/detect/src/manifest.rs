@@ -5,6 +5,7 @@
 pub(crate) const COMMANDS: &[&str] = &[
     "list_installed_applications",
     "list_mic_using_applications",
+    "list_camera_using_applications",
     "set_respect_do_not_disturb",
     "set_ignored_bundle_ids",
     "set_included_bundle_ids",

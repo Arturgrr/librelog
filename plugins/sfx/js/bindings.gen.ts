@@ -24,6 +24,29 @@ async playCue(set: SoundSet, cue: DictationCue, volume: number) : Promise<boolea
 },
 async previewSet(set: SoundSet, volume: number) : Promise<void> {
     await TAURI_INVOKE("plugin:sfx|preview_set", { set, volume });
+},
+/**
+ * Where dictation's sounds play: an output by its name, or the default.
+ */
+async setCueOutput(name: string | null) : Promise<void> {
+    await TAURI_INVOKE("plugin:sfx|set_cue_output", { name });
+},
+/**
+ * The outputs dictation's sounds can play on, by name.
+ */
+async listOutputs() : Promise<string[]> {
+    return await TAURI_INVOKE("plugin:sfx|list_outputs");
+},
+/**
+ * The person's own sound for `cue` in the Custom set, or none.
+ */
+async setCustomCueSound(cue: DictationCue, path: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:sfx|set_custom_cue_sound", { cue, path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -52,7 +75,15 @@ export type SoundSet =
 /**
  * Hex's original two clicks and swish; no done or error sound.
  */
-"classic" | "kalimba" | "click" | "soft" | "wood" | "analog"
+"classic" | "kalimba" | "click" | "soft" | "wood" | "analog" | 
+/**
+ * Librelog's own tones, rising to start and falling to stop.
+ */
+"riseFall" | 
+/**
+ * The person's own sound files, one per moment.
+ */
+"custom"
 
 /** tauri-specta globals **/
 

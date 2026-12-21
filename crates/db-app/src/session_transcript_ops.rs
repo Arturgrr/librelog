@@ -108,6 +108,28 @@ pub async fn load_render_humans(
         .await
 }
 
+/// The session's title and the local user's own name, which name the two
+/// sides of a call ("Ada (you)", and the other name in "Ada <> Grace").
+pub async fn load_session_call_naming(
+    conn: &mut SqliteConnection,
+    session_id: &str,
+) -> Result<(Option<String>, Option<String>), sqlx::Error> {
+    let row: Option<(String, Option<String>)> = sqlx::query_as(
+        "SELECT session.title, NULLIF(trim(owner.name), '')
+         FROM sessions AS session
+         LEFT JOIN humans AS owner
+           ON owner.id = session.owner_user_id
+          AND owner.deleted_at IS NULL
+         WHERE session.id = ? AND session.deleted_at IS NULL",
+    )
+    .bind(session_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row
+        .map(|(title, name)| (Some(title).filter(|title| !title.trim().is_empty()), name))
+        .unwrap_or((None, None)))
+}
+
 #[cfg(test)]
 mod tests {
     use anlg_db_core::Db;

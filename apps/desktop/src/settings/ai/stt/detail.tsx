@@ -7,11 +7,13 @@ import type { SttEntry } from "./browse";
 import { usesFreeformSttModel } from "./catalog";
 import { SttModelCompare } from "./compare";
 import { FoundModels } from "./found-models";
+import { FoundryLocalSetup } from "./foundry-local";
 import { languageSupportKey, type LanguageSupport } from "./language-support";
 import { LocalFileModel } from "./local-file-model";
 import { LanguageSupportLine, ModeChip, SttModelRow } from "./model-rows";
 import { STT_PROVIDER_CONTEXT } from "./provider-context";
 import { SpeechEngineSection } from "./speech-engine";
+import { SpeedTestSection } from "./speed-test-section";
 
 import { ProviderConnectionForm, StyledStreamdown } from "~/settings/ai/shared";
 import {
@@ -47,6 +49,7 @@ export function SttProviderDetail({
 }) {
   const { i18n, t } = useLingui();
   const { provider, status, models } = entry;
+  const speedTest = useConfigValue("local_stt_speed_test");
   const context = STT_PROVIDER_CONTEXT[provider.id];
   const isCurrentProvider = current?.provider === provider.id;
   const selectable = status.configured;
@@ -79,6 +82,11 @@ export function SttProviderDetail({
             currentProvider={current?.provider}
             promptToSelect={promptToSelect}
           />
+          {provider.id === "openai_compatible" ? (
+            <FoundryLocalSetup
+              onSelect={(model) => onSelect(provider.id, model)}
+            />
+          ) : null}
         </DetailSection>
       )}
 
@@ -171,6 +179,15 @@ export function SttProviderDetail({
       {selectable &&
       (provider.id === "gguf" || provider.id === "local_file") ? (
         <SpeechEngineSection />
+      ) : null}
+
+      {selectable && provider.id === "gguf" && speedTest ? (
+        <SpeedTestSection
+          provider={provider.id}
+          models={models}
+          current={checkedModel}
+          onSelect={onSelect}
+        />
       ) : null}
 
       <p className="text-faint text-xs">

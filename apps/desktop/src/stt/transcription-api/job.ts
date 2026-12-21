@@ -140,6 +140,26 @@ export async function runTranscriptionApiJob(
   try {
     while (dictating()) await wait(POLL_MS, signal);
 
+    // A text to process needs no transcription model, only the processing.
+    if (job.text != null) {
+      const raw = job.text;
+      const cleanup = job.processing === "cleanup";
+      const processed =
+        job.processing === "none"
+          ? { text: raw, outcome: null, reason: null }
+          : processedText(await refine(raw, cleanup, signal), raw, cleanup);
+      return {
+        type: "done",
+        text: processed.text,
+        rawText: raw,
+        words: [],
+        language: job.language,
+        model: "",
+        processingOutcome: processed.outcome,
+        processingReason: processed.reason,
+      };
+    }
+
     const waitUntil = Date.now() + MODEL_WAIT_MS;
     let conn: ApiConnection | null = null;
     for (;;) {

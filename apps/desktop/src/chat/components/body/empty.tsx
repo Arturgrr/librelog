@@ -10,6 +10,9 @@ import {
   ListChecks,
   MagnifyingGlass,
   Sparkle,
+  Target,
+  Trophy,
+  UsersThree,
 } from "@anlg/ui/components/icons";
 import { cn } from "@anlg/utils";
 
@@ -52,6 +55,11 @@ export function ChatBodyEmpty({
       icon: ListChecks,
       prompt: t`What action items have come up so far in this meeting?`,
     },
+    {
+      label: t`Coach me toward my goal.`,
+      icon: Target,
+      prompt: t`Be my live coach for this meeting. My goal is in my notes for it; if I didn't write one, ask me for it in one line and stop. From the latest minutes of the transcript, where the latest timestamp is now, give me two or three short, concrete tips for what to say or ask next to reach the goal, and one thing to avoid. Keep it brief enough to read while I talk.`,
+    },
   ];
   const summarySuggestions = hasSummary
     ? [
@@ -67,30 +75,62 @@ export function ChatBodyEmpty({
         },
       ]
     : [];
-  const meetingSuggestions = [
-    ...summarySuggestions,
+  // Without a meeting, the chat can report across all of them.
+  const reportSuggestions = [
     {
-      label: t`List action items.`,
-      icon: ListChecks,
-      prompt: hasContext
-        ? t`What are my action items from this meeting?`
-        : t`What are my outstanding action items across my meetings?`,
+      label: t`Commitments by person.`,
+      icon: UsersThree,
+      prompt: t`Report the commitments people made in my meetings of the last 30 days, grouped by person: what each one committed to, the due date if one was said, whether it is done, and the meeting it came from.`,
     },
     {
-      label: t`Draft follow-up email.`,
-      icon: Envelope,
-      prompt: hasContext
-        ? t`Draft a follow-up email to the participants`
-        : t`Draft a follow-up email for my most recent meeting.`,
-    },
-    {
-      label: t`Find key decisions.`,
+      label: t`Decisions and open questions.`,
       icon: MagnifyingGlass,
-      prompt: hasContext
-        ? t`What were the key decisions that have been made?`
-        : t`What key decisions were made in my recent meetings?`,
+      prompt: t`Report the decisions made and the questions still open across my meetings of the last 30 days, each with its meeting and date. Leave out questions a later meeting answered.`,
+    },
+    {
+      label: t`Follow a topic across meetings.`,
+      icon: ClockCounterClockwise,
+      prompt: t`Ask me which topic to follow. Then find every meeting where it came up and report, oldest first, what was said, decided and left open each time, citing the meetings.`,
     },
   ];
+  const meetingSuggestions = hasContext
+    ? [
+        ...summarySuggestions,
+        {
+          label: t`List action items.`,
+          icon: ListChecks,
+          prompt: t`What are my action items from this meeting?`,
+        },
+        {
+          label: t`Draft follow-up email.`,
+          icon: Envelope,
+          prompt: t`Draft a follow-up email to the participants`,
+        },
+        {
+          label: t`Find key decisions.`,
+          icon: MagnifyingGlass,
+          prompt: t`What were the key decisions that have been made?`,
+        },
+        {
+          label: t`Feedback on how I did.`,
+          icon: Trophy,
+          prompt: t`Give me feedback on how I did in this meeting, as a coach would. Judge it against the goal in my notes if I wrote one. Say what went well and what to do differently next time, each point tied to a moment in the transcript, and how much of the time I spoke compared to the others.`,
+        },
+      ]
+    : [
+        ...summarySuggestions,
+        {
+          label: t`List action items.`,
+          icon: ListChecks,
+          prompt: t`What are my outstanding action items across my meetings?`,
+        },
+        {
+          label: t`Draft follow-up email.`,
+          icon: Envelope,
+          prompt: t`Draft a follow-up email for my most recent meeting.`,
+        },
+        ...reportSuggestions,
+      ];
   const suggestions = isLiveMeeting
     ? liveMeetingSuggestions
     : meetingSuggestions;

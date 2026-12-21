@@ -1,8 +1,9 @@
 mod commands;
 mod cues;
 mod ext;
+mod synth;
 
-pub use cues::{DictationCue, SoundSet, play_cue, preview};
+pub use cues::{DictationCue, SoundSet, play_cue, preview, set_custom_sound, set_output};
 pub use ext::*;
 
 const PLUGIN_NAME: &str = "sfx";
@@ -16,6 +17,9 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::set_volume::<tauri::Wry>,
             commands::play_cue,
             commands::preview_set,
+            commands::set_cue_output,
+            commands::list_outputs,
+            commands::set_custom_cue_sound,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

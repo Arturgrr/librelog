@@ -11,9 +11,12 @@ import {
 import { Button } from "@anlg/ui/components/ui/button";
 import { cn } from "@anlg/utils";
 
+import { Backlinks } from "../backlinks";
 import { FolderPicker } from "../folder-picker";
+import { FolderSuggestion } from "../folder-suggestion";
 import { RecordingIcon, useHasTranscript } from "../shared";
 import { TitleInput } from "../title-input";
+import { LiveLanguageToggle } from "./live-language";
 import { OverflowButton } from "./overflow";
 
 import { useAudioPlayer } from "~/audio-player";
@@ -98,6 +101,8 @@ export function OuterHeader({
           <div className="max-w-56 min-w-0 shrink">
             <TitleInput key={tab.id} tab={tab} variant="breadcrumb" />
           </div>
+          <FolderSuggestion sessionId={sessionId} />
+          <Backlinks sessionId={sessionId} />
         </div>
       ) : null}
       <div
@@ -194,6 +199,7 @@ function HeaderMeetingAction({
     <div className="relative mr-1 ml-1 flex min-w-0 shrink-0 items-center gap-1">
       {sessionMode === "active" && isMainWebviewWindow() ? (
         <>
+          <LiveLanguageToggle sessionId={sessionId} />
           <MicrophoneMuteToggle />
           <PauseToggle />
         </>

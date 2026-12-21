@@ -3,7 +3,10 @@ use std::time::Duration;
 use anlg_ws_client::client::{IntoClientRequest, Message};
 use bytes::Bytes;
 
-use super::{ListenClientDualInput, TransformedInput, forward_dual_to_single, mic_stream_params};
+use super::{
+    ListenClientDualInput, TransformedInput, forward_dual_to_single, mic_stream_params,
+    remote_stream_params,
+};
 use crate::{AssemblyAIAdapter, DeepgramAdapter, ListenClient, RealtimeSttAdapter, SonioxAdapter};
 
 #[derive(Clone, Default)]
@@ -207,6 +210,32 @@ fn mic_stream_params_overrides_speaker_counts_for_the_mic_stream() {
     assert_eq!(mic_params.num_speakers, Some(1));
     assert_eq!(mic_params.max_speakers, Some(1));
     assert_eq!(params.num_speakers, None, "shared params stay untouched");
+}
+
+#[test]
+fn split_streams_each_hear_their_side_s_languages() {
+    let en: anlg_language::Language = anlg_language::ISO639::En.into();
+    let pt: anlg_language::Language = anlg_language::ISO639::Pt.into();
+    let params = owhisper_interface::ListenParams {
+        languages: vec![en.clone(), pt.clone()],
+        channel_languages: Some(owhisper_interface::ChannelLanguages {
+            mic: vec![pt.clone()],
+            remote: vec![en.clone()],
+        }),
+        ..Default::default()
+    };
+
+    assert_eq!(mic_stream_params(&params).languages, vec![pt]);
+    assert_eq!(remote_stream_params(&params).languages, vec![en]);
+    assert_eq!(params.languages.len(), 2, "shared params stay untouched");
+
+    // A side without its own languages keeps the session's.
+    let shared = owhisper_interface::ListenParams {
+        channel_languages: Some(owhisper_interface::ChannelLanguages::default()),
+        ..params.clone()
+    };
+    assert_eq!(mic_stream_params(&shared).languages, params.languages);
+    assert_eq!(remote_stream_params(&shared).languages, params.languages);
 }
 
 #[test]

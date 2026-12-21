@@ -255,6 +255,10 @@ vi.mock("./meeting-screen-capture", () => ({
   startMeetingScreenCapture: vi.fn(() => async () => {}),
 }));
 
+vi.mock("./meeting-screen-video", () => ({
+  startMeetingScreenVideo: vi.fn(async () => async () => {}),
+}));
+
 vi.mock("./useKeywords", () => ({
   getSessionKeywords: vi.fn(async () => []),
   useKeywords: vi.fn(() => []),

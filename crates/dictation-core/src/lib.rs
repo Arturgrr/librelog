@@ -12,6 +12,7 @@
 //! selection, Hex (see THIRD_PARTY_NOTICES.md).
 
 mod caret;
+pub mod chinese;
 pub mod context;
 pub mod corrections;
 pub mod credits;
@@ -20,6 +21,7 @@ pub mod meeting;
 pub mod modes;
 mod output;
 mod paragraphs;
+pub mod punctuation;
 mod refine;
 mod replace;
 mod send_phrase;
@@ -28,7 +30,9 @@ mod stop_phrase;
 mod style;
 pub mod terms;
 mod text;
+pub mod undo;
 pub mod vocabulary;
+pub mod voice_command;
 mod voice_prompt;
 mod weights;
 

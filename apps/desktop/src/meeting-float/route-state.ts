@@ -48,6 +48,9 @@ export type FloatingRouteState = {
   liveCaptionToggleVisible: boolean;
   transcriptBubbles: FloatingTranscriptBubble[];
   transcriptNotice?: string | null;
+  paused: boolean;
+  micMuted: boolean;
+  micMutedByYou: boolean;
 };
 const FLOATING_TRANSCRIPT_OVERLAP_THRESHOLD_MS = 300;
 
@@ -103,6 +106,9 @@ export function getFloatingRouteState(
     liveCaptionPosition: settings.liveCaptionPosition,
     liveCaptionMinimized: settings.liveCaptionMinimized,
     liveCaptionToggleVisible,
+    paused: state.live.paused,
+    micMuted: state.live.muted,
+    micMutedByYou: state.live.mutedBy.you,
     transcriptBubbles:
       transcriptBubbles ??
       getFloatingTranscriptBubbles(
@@ -346,6 +352,9 @@ export function isSameFloatingRouteState(
     left?.liveCaptionMinimized === right?.liveCaptionMinimized &&
     left?.liveCaptionToggleVisible === right?.liveCaptionToggleVisible &&
     left?.title === right?.title &&
+    left?.paused === right?.paused &&
+    left?.micMuted === right?.micMuted &&
+    left?.micMutedByYou === right?.micMutedByYou &&
     (left?.transcriptNotice ?? null) === (right?.transcriptNotice ?? null) &&
     isSameFloatingTranscriptBubbles(
       left?.transcriptBubbles,

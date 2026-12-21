@@ -3,8 +3,8 @@
 //! GPU failure record, and, on Windows, the marker that spans GPU start-up.
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{OnceLock, RwLock};
 
 use crate::gpu_health::{self, GpuHealth};
 use crate::{DevicePreference, Error, SttDevice, SttDeviceKind};
@@ -19,6 +19,7 @@ struct State {
 
 static STATE: OnceLock<State> = OnceLock::new();
 static PREFERENCE: AtomicU8 = AtomicU8::new(0);
+static CHOSEN_GPU: RwLock<Option<String>> = RwLock::new(None);
 static CPU_ONLY: OnceLock<Result<bool, String>> = OnceLock::new();
 
 /// Where the GPU failure record (and the Windows start-up marker) lives, and
@@ -58,6 +59,21 @@ pub fn device_preference() -> DevicePreference {
         2 => DevicePreference::Cpu,
         _ => DevicePreference::Auto,
     }
+}
+
+/// The GPU, by [`SttDevice::id`], that the GPU preference loads on while it
+/// is present; `None` for the best GPU.
+pub fn set_chosen_gpu(id: Option<String>) {
+    *CHOSEN_GPU
+        .write()
+        .unwrap_or_else(|error| error.into_inner()) = id;
+}
+
+pub fn chosen_gpu() -> Option<String> {
+    CHOSEN_GPU
+        .read()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone()
 }
 
 /// Forgets every GPU failure, so Auto tries each GPU again.

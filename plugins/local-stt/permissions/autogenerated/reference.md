@@ -25,6 +25,8 @@ Default permissions for the plugin
 - `allow-hold-model`
 - `allow-release-model-hold`
 - `allow-set-model-unload`
+- `allow-set-network-proxy`
+- `allow-foundry-local-endpoint`
 
 ## Permission Table
 
@@ -161,6 +163,32 @@ Enables the forget_stt_gpu_failures command without any pre-configured scope.
 <td>
 
 Denies the forget_stt_gpu_failures command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:allow-foundry-local-endpoint`
+
+</td>
+<td>
+
+Enables the foundry_local_endpoint command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:deny-foundry-local-endpoint`
+
+</td>
+<td>
+
+Denies the foundry_local_endpoint command without any pre-configured scope.
 
 </td>
 </tr>
@@ -473,6 +501,32 @@ Enables the set_model_unload command without any pre-configured scope.
 <td>
 
 Denies the set_model_unload command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:allow-set-network-proxy`
+
+</td>
+<td>
+
+Enables the set_network_proxy command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:deny-set-network-proxy`
+
+</td>
+<td>
+
+Denies the set_network_proxy command without any pre-configured scope.
 
 </td>
 </tr>

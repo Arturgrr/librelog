@@ -760,6 +760,7 @@ function getParticipants(snapshot: SessionContentSnapshot): Participant[] {
     .map((participant) => ({
       name: participant.name,
       jobTitle: participant.jobTitle || null,
+      organization: participant.organization?.trim() || null,
     }));
 }
 

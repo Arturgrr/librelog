@@ -119,6 +119,10 @@ vi.mock("~/stt/contexts", () => ({
   ) => selector({ getSessionMode: () => mocks.sessionMode, live: mocks.live }),
 }));
 
+vi.mock("./useRecordedMeetingCount", () => ({
+  useRecordedMeetingCount: () => 0,
+}));
+
 vi.mock("./useDismissedToasts", () => ({
   useDismissedToasts: () => ({
     dismissToast: mocks.dismissToast,

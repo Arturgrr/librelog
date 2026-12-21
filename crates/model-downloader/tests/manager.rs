@@ -650,3 +650,56 @@ async fn download_without_room_for_the_file_and_a_margin_is_refused() {
     );
     assert!(!manager.is_downloading(&model).await);
 }
+
+#[tokio::test]
+async fn a_whole_part_file_that_matches_its_checksum_is_installed_without_downloading() {
+    let body = b"weights already on disk".to_vec();
+    let server = MockServer::start().await;
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    let runtime = TestRuntime::new();
+    let model = TestModel::with_url_and_sha256(
+        "on_disk",
+        format!("{}/on_disk.gguf", server.uri()),
+        &sha256_hex(&body),
+        body.len() as u64,
+    );
+    std::fs::write(runtime.temp_dir.path().join("on_disk.bin.part"), &body).unwrap();
+
+    let manager = ModelDownloadManager::new(runtime.clone());
+    manager.download(&model).await.unwrap();
+    wait_until_done(&manager, &model).await;
+
+    assert!(manager.is_downloaded(&model).await.unwrap());
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_refused_download_says_what_blocked_it() {
+    let server = MockServer::start().await;
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&server)
+        .await;
+    let runtime = TestRuntime::new();
+    let manager = ModelDownloadManager::new(runtime.clone());
+    let model = TestModel::with_url("blocked", format!("{}/blocked.gguf", server.uri()));
+
+    manager.download(&model).await.unwrap();
+    wait_until_done(&manager, &model).await;
+
+    let failure = runtime
+        .progress_statuses()
+        .into_iter()
+        .find_map(|status| match status {
+            DownloadStatus::Failed(reason) => Some(reason),
+            _ => None,
+        })
+        .expect("the download fails");
+    assert!(
+        failure.contains("HTTP 403") && failure.contains("proxy"),
+        "{failure}"
+    );
+}

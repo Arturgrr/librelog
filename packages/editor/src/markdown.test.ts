@@ -1006,3 +1006,110 @@ describe("schema mirror", () => {
     }
   });
 });
+
+describe("rich blocks", () => {
+  const roundtrip = (md: string) => json2md(md2json(md));
+
+  test("callout parses kind, title and body", () => {
+    const json = md2json("> [!warning] Heads up\n> Be careful");
+    expect(json.content).toEqual([
+      {
+        type: "callout",
+        attrs: { kind: "warning", title: "Heads up" },
+        content: [
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "Be careful" }],
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("callout round-trips, keeping unknown kinds", () => {
+    const md = "> [!abstract]\n>\n> Body with **bold**\n>\n> - item";
+    expect(roundtrip(md).trim()).toBe(md);
+    expect(md2json(md).content?.[0].attrs?.kind).toBe("abstract");
+  });
+
+  test("plain blockquotes stay blockquotes", () => {
+    expect(md2json("> just a quote").content?.[0].type).toBe("blockquote");
+  });
+
+  test("toggle parses summary, open state and nested blocks", () => {
+    const md =
+      "<details open>\n<summary>More *info*</summary>\n\n- a\n\n- b\n\n</details>";
+    const json = md2json(md);
+    const toggle = json.content?.[0];
+    expect(toggle?.type).toBe("toggle");
+    expect(toggle?.attrs?.open).toBe(true);
+    expect(toggle?.content?.[0]).toEqual({
+      type: "toggleSummary",
+      content: [
+        { type: "text", text: "More " },
+        { type: "text", text: "info", marks: [{ type: "italic" }] },
+      ],
+    });
+    expect(toggle?.content?.[1].type).toBe("bulletList");
+    expect(roundtrip(md).trim()).toBe(md);
+  });
+
+  test("closed and nested toggles round-trip", () => {
+    const md =
+      "<details>\n<summary>Outer</summary>\n\n<details>\n<summary>Inner</summary>\n\nDeep\n\n</details>\n\n</details>";
+    const json = md2json(md);
+    expect(json.content?.[0].attrs?.open).toBe(false);
+    expect(json.content?.[0].content?.[1].type).toBe("toggle");
+    expect(roundtrip(md).trim()).toBe(md);
+  });
+
+  test("toggle accepts a blank line before the summary", () => {
+    // The Rust converter (crates/tiptap) separates every block this way.
+    const json = md2json(
+      "<details>\n\n<summary>More</summary>\n\nHidden\n\n</details>",
+    );
+    expect(json.content?.[0].content).toEqual([
+      { type: "toggleSummary", content: [{ type: "text", text: "More" }] },
+      { type: "paragraph", content: [{ type: "text", text: "Hidden" }] },
+    ]);
+  });
+
+  test("unclosed details stays text", () => {
+    expect(md2json("<details>\nno end").content?.[0].type).toBe("paragraph");
+  });
+
+  test("table of contents round-trips", () => {
+    const md = "[[toc]]\n\n# Title";
+    expect(md2json(md).content?.[0]).toEqual({ type: "tableOfContents" });
+    expect(roundtrip(md).trim()).toBe(md);
+  });
+
+  test("math block round-trips LaTeX source", () => {
+    const md = "$$\n\\frac{a}{b}\nx^2\n$$";
+    expect(md2json(md).content?.[0]).toEqual({
+      type: "mathBlock",
+      content: [{ type: "text", text: "\\frac{a}{b}\nx^2" }],
+    });
+    expect(roundtrip(md).trim()).toBe(md);
+  });
+
+  test("single-line math block", () => {
+    expect(md2json("$$ e = mc^2 $$").content?.[0]).toEqual({
+      type: "mathBlock",
+      content: [{ type: "text", text: "e = mc^2" }],
+    });
+  });
+
+  test("note schema accepts every rich block", () => {
+    const json = md2json(
+      "[[toc]]\n\n> [!tip]\n>\n> t\n\n<details>\n<summary>s</summary>\n\nb\n\n</details>\n\n$$\nx\n$$",
+    );
+    expect(() => PMNode.fromJSON(noteSchema, json)).not.toThrow();
+    expect(json.content?.map((n) => n.type)).toEqual([
+      "tableOfContents",
+      "callout",
+      "toggle",
+      "mathBlock",
+    ]);
+  });
+});

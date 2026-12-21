@@ -176,7 +176,9 @@ final class DictationHud: NSObject {
         scopeView?.metalLayer.device = renderer.device
       }
       dark = Self.systemDark()
-      reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+      reduceMotion =
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || placing.reduceMotion
+      panel?.alphaValue = placing.opacity
       stable = ""
       tentative = ""
       notice = ""

@@ -250,7 +250,17 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Icon<'a, R, M> {
 
         #[cfg(not(target_os = "macos"))]
         {
-            let _ = show;
+            use tauri::Manager;
+            // The taskbar shows a red dot over the icon on Windows, and the launcher's badge
+            // where the desktop supports one (KDE, Unity, Dash to Dock) on Linux.
+            for window in self.manager.app_handle().webview_windows().into_values() {
+                #[cfg(target_os = "windows")]
+                let result = window.set_overlay_icon(show.then(recording_dot));
+                #[cfg(not(target_os = "windows"))]
+                let result = window.set_badge_count(show.then_some(1));
+                // A desktop without badges simply shows none.
+                let _ = result;
+            }
             Ok(())
         }
     }
@@ -421,4 +431,20 @@ impl<R: tauri::Runtime, T: tauri::Manager<R>> IconPluginExt<R> for T {
             _runtime: std::marker::PhantomData,
         }
     }
+}
+
+/// A 16 by 16 red dot for the Windows taskbar overlay.
+#[cfg(target_os = "windows")]
+fn recording_dot() -> tauri::image::Image<'static> {
+    const SIZE: u32 = 16;
+    let mut rgba = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    let center = (SIZE as f32 - 1.0) / 2.0;
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let distance = ((x as f32 - center).powi(2) + (y as f32 - center).powi(2)).sqrt();
+            let alpha = (center + 0.5 - distance).clamp(0.0, 1.0);
+            rgba.extend_from_slice(&[0xE5, 0x2B, 0x2B, (alpha * 255.0) as u8]);
+        }
+    }
+    tauri::image::Image::new_owned(rgba, SIZE, SIZE)
 }

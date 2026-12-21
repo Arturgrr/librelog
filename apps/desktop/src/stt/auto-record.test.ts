@@ -58,6 +58,34 @@ describe("getAutoRecordApps", () => {
     ).toEqual([]);
   });
 
+  // Windows names apps on the microphone after their executables, and the
+  // Accessibility walk names them the same way.
+  test("records Windows call apps named by their executables", () => {
+    const teams = { id: "ms-teams", name: "ms-teams" };
+    const webex = { id: "ciscocollabhost", name: "CiscoCollabHost" };
+    expect(
+      getAutoRecordApps({
+        selected: ["microsoftTeams", "webex"],
+        apps: [teams, webex],
+        inspections: [],
+      }),
+    ).toEqual([
+      { app: teams, name: "Microsoft Teams" },
+      { app: webex, name: "Webex" },
+    ]);
+
+    const edge = { id: "msedge", name: "msedge" };
+    const brave = { id: "brave", name: "brave" };
+    expect(needsMeetingInspection([brave], ["googleMeet"])).toBe(true);
+    expect(
+      getAutoRecordApps({
+        selected: ["googleMeet"],
+        apps: [edge],
+        inspections: [meetInspection({ app: edge })],
+      }),
+    ).toEqual([{ app: edge, name: "Google Meet" }]);
+  });
+
   test("walks Accessibility only when a browser could hold a call you chose", () => {
     expect(needsMeetingInspection([chrome], ["googleMeet"])).toBe(true);
     expect(needsMeetingInspection([chrome], ["facetime"])).toBe(false);

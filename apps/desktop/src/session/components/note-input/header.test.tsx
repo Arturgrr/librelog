@@ -594,7 +594,12 @@ describe("SessionViewSwitcher", () => {
       hoisted.audioExistsResolved = resolved;
       renderSwitcher({ currentTab: { type: "transcript" } });
 
-      expect(transcriptMenu().map((item) => item.text)).toEqual(expected);
+      expect(transcriptMenu().map((item) => item.text)).toEqual([
+        expected[0],
+        "Show hesitations (literal transcript)",
+        "Show where the model was unsure",
+        ...expected.slice(1),
+      ]);
     },
   );
 

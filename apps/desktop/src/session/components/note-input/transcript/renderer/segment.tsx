@@ -23,11 +23,13 @@ import {
 import { WordSpan } from "./word-span";
 
 import { createHighlightSegments } from "~/session/components/note-input/search/matching";
+import { useConfigValue } from "~/shared/config";
 import type { Segment, SegmentWord } from "~/stt/live-segment";
 import {
   splitTranscriptSpeaker,
   updateTranscriptSegmentText,
 } from "~/stt/queries";
+import { withoutFillerWords } from "~/stt/transcript-fillers";
 
 export type TranscriptSearchRenderState = {
   query: string;
@@ -79,9 +81,14 @@ export const SegmentRenderer = memo(
     search: TranscriptSearchRenderState;
     editMode?: boolean;
   }) => {
+    const hideFillers = useConfigValue("transcript_hide_fillers");
+    const showConfidence = useConfigValue("transcript_show_confidence");
     const lines = useMemo(
-      () => groupWordsIntoLines(segment.words),
-      [segment.words],
+      () =>
+        groupWordsIntoLines(
+          hideFillers ? withoutFillerWords(segment.words) : segment.words,
+        ),
+      [hideFillers, segment.words],
     );
     const { selectMode, isSelected } = useTranscriptSelectionState();
     const isMarked = useTranscriptHighlightRanges();
@@ -182,6 +189,7 @@ export const SegmentRenderer = memo(
                           Boolean(word.id) && word.id === search.activeMatchId
                         }
                         marked={isMarked(offsetMs + word.start_ms)}
+                        showConfidence={showConfidence}
                       />
                     </Fragment>
                   ))}

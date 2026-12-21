@@ -8,6 +8,8 @@
     <string>Librelog records system audio during meetings so it can transcribe the other participants.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
     <string>Librelog reads and updates your reminders when you sync tasks with Apple Reminders.</string>
+    <key>NSContactsUsageDescription</key>
+    <string>Librelog suggests people from your contacts when you add participants to a meeting, if you turn it on.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Librelog connects to AI and transcription servers you run on your local network.</string>
     <key>NSAppleEventsUsageDescription</key>

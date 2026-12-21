@@ -6,10 +6,20 @@ import SwiftRs
 private enum Message {
   static let accessibility =
     "Enable Librelog in System Settings > Privacy & Security > Accessibility to insert dictation into other apps."
-  static let secureAtStart =
-    "Dictation is unavailable in password fields and while Secure Keyboard Entry is on."
-  static let secureAtInsert =
-    "Dictation is unavailable in password fields and while Secure Keyboard Entry is on. Copy your last dictation from Settings > Dictation."
+  static var secureAtStart: String { secure("") }
+  static var secureAtInsert: String {
+    secure(" Copy your last dictation from Settings > Dictation.")
+  }
+
+  /// Names the app holding Secure Keyboard Entry when it is known, so the person knows what to
+  /// close or switch off.
+  private static func secure(_ suffix: String) -> String {
+    let base =
+      SecureInput.holderName().map {
+        "Dictation is unavailable in password fields and while Secure Keyboard Entry is on in \($0)."
+      } ?? "Dictation is unavailable in password fields and while Secure Keyboard Entry is on."
+    return base + suffix
+  }
   static let shortcutHeld =
     "Release the shortcut keys before inserting text. Copy your last dictation from Settings > Dictation."
   static let failed =
@@ -151,6 +161,18 @@ private enum SecureInput {
   static func isOn(in pid: pid_t) -> Bool {
     guard IsSecureEventInputEnabled() else { return false }
     return owner().map { $0 == pid } ?? true
+  }
+
+  /// The name of the app holding secure keyboard entry, nil while it is off or its owner is
+  /// unknown.
+  static func holderName() -> String? {
+    guard IsSecureEventInputEnabled(), let pid = owner() else { return nil }
+    if let name = NSRunningApplication(processIdentifier: pid)?.localizedName { return name }
+    // Background processes, such as a password manager's helper, have no app name.
+    var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard proc_name(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+    let name = String(cString: buffer)
+    return name.isEmpty ? nil : name
   }
 
   /// The process macOS records as having turned secure keyboard entry on for this login session.
@@ -297,6 +319,12 @@ private final class DictationTarget {
     return pressReturn(shift: false)
   }
 
+  /// Command-Return, which sends in apps where Return only adds a line, as [pressReturn] does.
+  func pressCommandReturn() -> String {
+    defer { lastInsertion = nil }
+    return pressReturn(shift: false, flags: .maskCommand)
+  }
+
   /// Shift-Return between the lines of one dictation: the next line goes to the same field, so
   /// the last insertion stays. Before any line is in, it goes where focus is.
   func pressShiftReturn() -> String {
@@ -306,7 +334,7 @@ private final class DictationTarget {
     return pressReturn(shift: true)
   }
 
-  private func pressReturn(shift: Bool) -> String {
+  private func pressReturn(shift: Bool, flags: CGEventFlags = []) -> String {
     guard let last = lastInsertion, AXIsProcessTrusted(), let focus = Focus.current(),
       focus.pid == last.pid, !focus.isSecure
     else { return Message.focusChanged }
@@ -315,6 +343,7 @@ private final class DictationTarget {
     }
     guard let keystroke = KeyboardInput.returnKeystroke() else { return Message.failed }
     if shift { keystroke.forEach { $0.flags = .maskShift } }
+    if !flags.isEmpty { keystroke.forEach { $0.flags = flags } }
     KeyboardInput.post(keystroke)
     return ""
   }
@@ -619,6 +648,38 @@ public func pressDictationReturn() -> SRString {
   return SRString(onMain { DictationTarget.shared.pressReturn() })
 }
 
+@_cdecl("_press_dictation_key")
+public func pressDictationKey(code: Int, command: Bool, count: Int) -> SRString {
+  guard KeyboardInput.waitForModifierRelease() else { return SRString(Message.shortcutHeld) }
+  return SRString(
+    onMain { () -> String in
+      guard AXIsProcessTrusted(), let focus = Focus.current(), !focus.isSecure else {
+        return Message.focusChanged
+      }
+      guard let source = CGEventSource(stateID: .combinedSessionState) else {
+        return Message.failed
+      }
+      let flags: CGEventFlags = command ? .maskCommand : []
+      for _ in 0..<max(count, 0) {
+        guard
+          let down = CGEvent(
+            keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: true),
+          let up = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: false)
+        else { return Message.failed }
+        down.flags = flags
+        up.flags = flags
+        KeyboardInput.post([down, up])
+      }
+      return ""
+    })
+}
+
+@_cdecl("_press_dictation_command_return")
+public func pressDictationCommandReturn() -> SRString {
+  guard KeyboardInput.waitForModifierRelease() else { return SRString(Message.shortcutHeld) }
+  return SRString(onMain { DictationTarget.shared.pressCommandReturn() })
+}
+
 @_cdecl("_dictation_field_facts")
 public func dictationFieldFacts() -> SRString {
   SRString(onMain { FieldReader.facts() })
@@ -632,6 +693,11 @@ public func dictationFieldRead(window: Int, deep: Bool) -> SRString {
 @_cdecl("_dictation_window_text")
 public func dictationWindowText(max: Int) -> SRString {
   SRString(onMain { FieldReader.windowText(max: max) })
+}
+
+@_cdecl("_dictation_secure_input_holder")
+public func dictationSecureInputHolder() -> SRString {
+  SRString(SecureInput.holderName() ?? "")
 }
 
 @_cdecl("_dictation_browser_url")

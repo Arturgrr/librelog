@@ -17,6 +17,19 @@ pub(crate) struct OpenAICompatibleBatchConfig<'a> {
     pub response_format: Option<&'a str>,
     pub timestamp_field: Option<&'a str>,
     pub include_language: bool,
+    /// Send the meeting's title, people and Dictionary terms as Whisper's
+    /// `prompt`, which steers spelling.
+    pub prompt_keywords: bool,
+}
+
+/// A Whisper `prompt` listing the terms to spell as written, within the
+/// prompt's token budget.
+pub(crate) fn keyword_prompt(keywords: &[String]) -> Option<String> {
+    let terms = crate::adapter::keyword_limits::take_keywords(
+        keywords,
+        crate::adapter::keyword_limits::WHISPER_PROMPT,
+    );
+    (!terms.is_empty()).then(|| format!("Glossary: {}.", terms.join(", ")))
 }
 
 pub(crate) fn resolve_model<'a>(params: &'a ListenParams, default_model: &'a str) -> &'a str {
@@ -48,6 +61,11 @@ pub(crate) async fn transcribe(
         && let Some(language) = params.languages.first()
     {
         form = form.text("language", language.iso639().code().to_string());
+    }
+    if config.prompt_keywords
+        && let Some(prompt) = keyword_prompt(&params.keywords)
+    {
+        form = form.text("prompt", prompt);
     }
     form = form.part("file", streaming_file_part(file_path).await?);
 

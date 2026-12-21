@@ -1,3 +1,3 @@
 [default]
 description = "Default permissions for the plugin"
-permissions = ["allow-play", "allow-stop", "allow-set-volume", "allow-play-cue", "allow-preview-set"]
+permissions = ["allow-play", "allow-stop", "allow-set-volume", "allow-play-cue", "allow-preview-set", "allow-set-cue-output", "allow-list-outputs", "allow-set-custom-cue-sound"]

@@ -160,11 +160,15 @@ const length = (text: string) => [...text].length;
  * spellings that are too long or past a term's limit are skipped.
  */
 export function mergeDictionary(
-  entries: VocabularyEntry[],
+  entries: (VocabularyEntry & { disabled?: boolean })[],
   imported: VocabularyEntry[],
-): { entries: VocabularyEntry[]; summary: ImportSummary } {
+): {
+  entries: (VocabularyEntry & { disabled?: boolean })[];
+  summary: ImportSummary;
+} {
+  // An entry turned off stays off.
   const next = entries.map((entry) => ({
-    term: entry.term,
+    ...entry,
     soundsLike: [...(entry.soundsLike ?? [])],
   }));
   const summary: ImportSummary = { added: [], updated: [], skipped: 0 };

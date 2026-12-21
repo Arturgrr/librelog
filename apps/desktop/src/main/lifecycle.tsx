@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { useLanguageModel, useLanguageModelFactory } from "~/ai/hooks";
 import { AnnotateLifecycle, AnnotateRetention } from "~/annotate/lifecycle";
+import { ScheduledAutomations } from "~/automations/scheduled";
 import { CaptureLifecycle } from "~/capture/lifecycle";
 import { useSessionTab } from "~/chat/components/use-session-tab";
 import { buildChatTools } from "~/chat/tools";
@@ -20,8 +21,10 @@ import { TypedTextLifecycle } from "~/dictation/typed-text";
 import { takePendingWelcomeSession } from "~/onboarding/welcome-note";
 import { useSearchEngine } from "~/search/contexts/engine";
 import { initEnhancerService } from "~/services/enhancer";
+import { TranscriptRetention } from "~/services/transcript-retention";
 import { LiveChaptersLifecycle } from "~/session/chapters/lifecycle";
 import { TrashPurge } from "~/session/trash-purge";
+import { NetworkProxyLifecycle } from "~/settings/general/network-proxy";
 import { useConfigValue } from "~/shared/config";
 import { useDesktopTabLifecycle } from "~/shared/desktop-tab-lifecycle";
 import { PrivacyModeLifecycle } from "~/shared/privacy-mode";
@@ -29,12 +32,16 @@ import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
 import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
+import { MeetingAudioSourceSync } from "~/stt/meeting-audio-source";
+import { MeetingModelPrewarm } from "~/stt/meeting-model-prewarm";
 import { MeetingShortcutLifecycle } from "~/stt/meeting-shortcut";
 import { MicrophoneDevicesWatch } from "~/stt/microphone-priority";
 import { RecordingImportWorker } from "~/stt/recording-import";
 import { TranscriptionApiLifecycle } from "~/stt/transcription-api/lifecycle";
 import { WatchedFolderWorker } from "~/stt/watched-folder";
 import { MainListenerControlBridge } from "~/stt/window-control";
+import { WindowRecordingDrop } from "~/stt/window-recording-drop";
+import { WordRadarLifecycle } from "~/stt/word-radar-lifecycle";
 
 export function useClassicMainLifecycle() {
   const openNew = useTabs((state) => state.openNew);
@@ -60,9 +67,11 @@ export function useClassicMainLifecycle() {
 export function ClassicMainServices() {
   return (
     <>
+      <NetworkProxyLifecycle />
       <LiveCaptureRecovery />
       <BatchTranscriptionRecovery />
       <RecordingImportWorker />
+      <WindowRecordingDrop />
       <WatchedFolderWorker />
       <MainListenerControlBridge />
       <ShortcutPauseSync />
@@ -72,19 +81,24 @@ export function ClassicMainServices() {
       <PasteLastLifecycle />
       <TypedTextLifecycle />
       <MeetingShortcutLifecycle />
+      <MeetingModelPrewarm />
+      <MeetingAudioSourceSync />
       <DictationPresetLifecycle />
       <ActionShortcutsLifecycle />
       <RecentDictationsTray />
       <AddToDictionaryLifecycle />
       <DictationHistoryRetention />
       <TrashPurge />
+      <TranscriptRetention />
       <AnnotateLifecycle />
       <AnnotateRetention />
       <CaptureLifecycle />
       <ToolRegistration />
       <EnhancerInit />
       <LiveChaptersLifecycle />
+      <WordRadarLifecycle />
       <TranscriptionApiLifecycle />
+      <ScheduledAutomations />
     </>
   );
 }
