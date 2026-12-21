@@ -36,6 +36,7 @@ import {
   useSession,
   useSessionParticipants,
 } from "~/session/queries";
+import { useParticipantOrigins } from "~/session/queries/participant-origin";
 import { useConfigValue } from "~/shared/config";
 import { useAutoCloser } from "~/shared/hooks/useAutoCloser";
 import { removeHumanSpeakerAssignments } from "~/stt/queries";
@@ -56,6 +57,7 @@ export function ParticipantInput({ sessionId }: { sessionId: string }) {
     deleteLastParticipant,
     resetInput,
   } = useParticipantInput(sessionId);
+  const origins = useParticipantOrigins(sessionId);
   const placeholder = t`Add participants`;
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -123,7 +125,11 @@ export function ParticipantInput({ sessionId }: { sessionId: string }) {
         onClick={() => inputRef.current?.focus()}
       >
         {mappingIds.map((mappingId) => (
-          <ParticipantChip key={mappingId} mappingId={mappingId} />
+          <ParticipantChip
+            key={mappingId}
+            mappingId={mappingId}
+            origins={origins}
+          />
         ))}
 
         {pendingParticipants.map((pending) => (

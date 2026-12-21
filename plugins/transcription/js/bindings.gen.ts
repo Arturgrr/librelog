@@ -609,7 +609,7 @@ transcriptionEvent: "plugin:transcription:transcription-event"
 export type BatchAlternatives = { transcript: string; confidence: number; words?: BatchWord[] }
 export type BatchChannel = { alternatives: BatchAlternatives[] }
 export type BatchErrorCode = "unknown" | "timed_out" | "audio_metadata_join_failed" | "audio_metadata_read_failed" | "batch_capability_unsupported" | "direct_batch_unsupported" | "progressive_batch_unsupported" | "direct_request_failed" | "progressive_actor_spawn_failed" | "progressive_start_cancelled" | "progressive_stopped_without_completion_signal" | "progressive_finished_without_status" | "progressive_start_failed" | "progressive_stream_error" | "progressive_stream_timeout"
-export type BatchProvider = "whispercpp" | "deepgram" | "soniox" | "assemblyai" | "fireworks" | "openai" | "openai_compatible" | "openrouter" | "siliconflow" | "zai" | "gladia" | "elevenlabs" | "pyannote" | "dashscope" | "mistral" | "meta" | "soniqo" | "applespeech" | "aquavoice" | "cartesia" | "cohere" | "aws_transcribe" | "azure_speech" | "google_cloud" | "google_generative_ai" | "groq" | "revai" | "speechmatics" | "together" | "xai" | "smallestai" | "wisprflow" | "local_diarization"
+export type BatchProvider = "whispercpp" | "deepgram" | "soniox" | "assemblyai" | "fireworks" | "openai" | "openai_compatible" | "openrouter" | "siliconflow" | "zai" | "gladia" | "elevenlabs" | "pyannote" | "dashscope" | "mistral" | "meta" | "soniqo" | "applespeech" | "aquavoice" | "cartesia" | "cohere" | "aws_transcribe" | "azure_speech" | "google_cloud" | "google_generative_ai" | "groq" | "revai" | "speechmatics" | "together" | "xai" | "smallestai" | "wisprflow" | "scaleway" | "tinfoil" | "fishaudio" | "sarvam" | "zoom_scribe" | "local_diarization"
 export type BatchRefinementOutcome = { status: "ready"; words: StoredTranscriptWord[]; speaker_hints: StoredSpeakerHint[]; replace_session: boolean; replace_transcript_id: string | null; started_at: number | null } | { status: "empty_current_capture" } | { status: "truncated" }
 export type BatchRefinementRequest = { words: StoredTranscriptWord[]; hints: StoredSpeakerHint[]; promotion: BatchTranscriptPromotion; previous_transcripts: BatchRefinementSource[] }
 export type BatchRefinementSource = { id: string; started_at: number; words: StoredTranscriptWord[]; speaker_hints: StoredSpeakerHint[] }
@@ -621,7 +621,7 @@ export type BatchTranscriptPromotion = { scope: "preserve_existing" } | { scope:
 export type BatchWord = { word: string; start: number; end: number; confidence: number; channel?: number; speaker: number | null; punctuated_word: string | null }
 export type CaptureAudioGap = { start_ms: number; end_ms: number }
 export type CaptureAudioGaps = { capture_started_at_ms: number; gaps: CaptureAudioGap[]; open_gap_started_at_ms?: number | null; awaiting_connection: boolean; storage_failed: boolean; confirmed_through_ms?: number | null }
-export type CaptureConfigUpdate = { session_id: string; languages: string[]; participant_human_ids?: string[]; self_human_id?: string | null; speaker_assignments?: IdentityAssignment[] }
+export type CaptureConfigUpdate = { session_id: string; languages: string[]; participant_human_ids?: string[]; self_human_id?: string | null; speaker_assignments?: IdentityAssignment[]; channel_languages?: ChannelLanguages | null }
 export type CaptureDataEvent = { type: "audio_amplitude"; session_id: string; mic: number; speaker: number } | { type: "mic_muted"; session_id: string; value: boolean } | { type: "capture_paused"; session_id: string; value: boolean } | { type: "mic_isolated"; session_id: string; value: boolean } | { type: "mic_dropouts"; session_id: string; ratio: number } | { type: "transcript_delta"; session_id: string; delta: LiveTranscriptDelta } | { type: "transcript_segment_delta"; session_id: string; delta: LiveTranscriptSegmentDelta }
 export type CaptureHealth = { mic: boolean | null; speaker: boolean | null; unavailable: boolean }
 export type CaptureLifecycleEvent = { type: "started"; session_id: string; requested_live_transcription: boolean; live_transcription_active: boolean; degraded: DegradedError | null } | { type: "finalizing"; session_id: string } | { type: "stopped"; session_id: string; stopped_at_ms: number; chunked_audio?: boolean; audio_path: string | null; requested_live_transcription: boolean; live_transcription_active: boolean; error: string | null }
@@ -634,7 +634,12 @@ pause_media?: boolean | null;
 /**
  * Labels the call's voices live when the engine does not. Experimental.
  */
-live_diarization?: boolean }
+live_diarization?: boolean; 
+/**
+ * What each side of the call speaks when they differ; `languages`
+ * covers both.
+ */
+channel_languages?: ChannelLanguages | null }
 export type CapturePhase = "capturing" | "finalizing"
 export type CaptureRecovery = { session_id: string; process_stopped: boolean }
 export type CaptureSnapshot = { state: CaptureState; activeSessionId: string | null; finalizingSessionIds: string[]; requestedLiveTranscription: boolean | null; liveTranscriptionActive: boolean | null; liveSegmentsSessionId?: string | null; liveSegments?: LiveTranscriptSegment[] | null; startedAtMs?: number | null; micMuted?: boolean | null; 
@@ -645,6 +650,12 @@ export type CaptureSnapshot = { state: CaptureState; activeSessionId: string | n
 paused?: boolean | null; pausedMs?: number | null; degraded?: DegradedError | null; captureHealth?: CaptureHealth | null }
 export type CaptureState = "active" | "finalizing" | "inactive"
 export type CaptureStatusEvent = { type: "audio_initializing"; session_id: string } | { type: "audio_ready"; session_id: string; device: string | null } | { type: "connecting"; session_id: string } | { type: "connected"; session_id: string; adapter: string } | { type: "audio_error"; session_id: string; error: string; device: string | null; is_fatal: boolean } | { type: "connection_error"; session_id: string; error: string }
+/**
+ * What each side of a call speaks, when the two differ: `mic` is the
+ * local microphone, `remote` everyone heard through the computer. Either
+ * list empty means that side speaks the session's `languages`.
+ */
+export type ChannelLanguages = { mic?: string[]; remote?: string[] }
 export type ChannelProfile = "DirectMic" | "RemoteParty" | "MixedCapture"
 export type CompletedTranscription = { session_id: string; response: BatchResponse }
 export type DegradedError = { type: "authentication_failed"; provider: string } | { type: "upstream_unavailable"; message: string } | { type: "connection_timeout" } | { type: "provider_configuration"; provider: string; message: string } | { type: "stream_error"; message: string }

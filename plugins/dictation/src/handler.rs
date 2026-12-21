@@ -112,6 +112,9 @@ mod webview {
         session: AtomicU32,
         placed: std::sync::Mutex<Option<Placed>>,
         placing: std::sync::Mutex<Placing>,
+        /// The compositor's focused output when the HUD last showed.
+        #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+        focused_output: std::sync::Mutex<Option<String>>,
     }
 
     /// Where the settings put the HUD.
@@ -120,6 +123,7 @@ mod webview {
         pub position: HudPosition,
         pub follow_pointer: bool,
         pub bottom_gap: Option<u16>,
+        pub appearance: Option<crate::events::HudAppearance>,
     }
 
     /// Where the window went: on which display, its corner, and whether the
@@ -145,6 +149,7 @@ mod webview {
                 session: AtomicU32::new(0),
                 placed: std::sync::Mutex::new(None),
                 placing: std::sync::Mutex::new(Placing::default()),
+                focused_output: std::sync::Mutex::new(None),
             });
             let on_ready = shared.clone();
             app.listen_any(READY, move |_| {
@@ -169,6 +174,7 @@ mod webview {
                 position,
                 follow_pointer,
                 bottom_gap,
+                appearance,
             } = event
             {
                 return shared
@@ -176,6 +182,7 @@ mod webview {
                         position,
                         follow_pointer,
                         bottom_gap,
+                        appearance,
                     })
                     .await;
             }
@@ -226,6 +233,7 @@ mod webview {
                 position: placing.position,
                 follow_pointer: placing.follow_pointer,
                 bottom_gap: placing.bottom_gap,
+                appearance: placing.appearance,
             });
             let this = self.clone();
             on_main(&self.app, move || this.place(true))?;
@@ -260,6 +268,30 @@ mod webview {
             }
         }
 
+        /// The display with focus where the pointer can't be read (Wayland), asked of the
+        /// compositor when the HUD shows and kept while it stays.
+        #[cfg(target_os = "linux")]
+        fn focused_monitor(&self, show: bool) -> Option<tauri::Monitor> {
+            let mut focused = self
+                .focused_output
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if show {
+                *focused = crate::focused_output::focused_output_name();
+            }
+            let name = focused.clone()?;
+            self.app
+                .available_monitors()
+                .ok()?
+                .into_iter()
+                .find(|monitor| monitor.name().is_some_and(|own| *own == name))
+        }
+
+        #[cfg(not(target_os = "linux"))]
+        fn focused_monitor(&self, _show: bool) -> Option<tauri::Monitor> {
+            None
+        }
+
         /// Top- or bottom-centre of the work area of the display under the
         /// pointer, or beside the pointer; `show` also orders the window in.
         fn place(&self, show: bool) -> Result<(), Error> {
@@ -274,6 +306,7 @@ mod webview {
                         .ok()
                         .flatten()
                 })
+                .or_else(|| self.focused_monitor(show))
                 .or_else(|| self.app.primary_monitor().ok().flatten());
             if let Some(monitor) = monitor {
                 let key = (monitor.position().x, monitor.position().y);
@@ -445,6 +478,7 @@ mod tests {
             position,
             follow_pointer: false,
             bottom_gap,
+            appearance: None,
         }
     }
 

@@ -13,7 +13,111 @@ fn convert_content(json: &serde_json::Value) -> Vec<mdast::Node> {
         return vec![];
     };
 
-    content.iter().filter_map(convert_node).collect()
+    content.iter().flat_map(convert_block).collect()
+}
+
+// Blocks that have no mdast equivalent are written in the same markdown
+// dialect the editor's serializer uses, so notes saved from Rust keep them.
+fn convert_block(node: &serde_json::Value) -> Vec<mdast::Node> {
+    match node.get("type").and_then(|t| t.as_str()) {
+        Some("callout") => vec![convert_callout(node)],
+        Some("toggle") => convert_toggle(node),
+        Some("tableOfContents") => vec![paragraph(vec![text("[[toc]]")])],
+        Some("mathBlock") => vec![mdast::Node::Math(mdast::Math {
+            value: collect_text(node),
+            meta: None,
+            position: None,
+        })],
+        _ => convert_node(node).into_iter().collect(),
+    }
+}
+
+fn text(value: &str) -> mdast::Node {
+    mdast::Node::Text(mdast::Text {
+        value: value.to_string(),
+        position: None,
+    })
+}
+
+fn html(value: &str) -> mdast::Node {
+    mdast::Node::Html(mdast::Html {
+        value: value.to_string(),
+        position: None,
+    })
+}
+
+fn paragraph(children: Vec<mdast::Node>) -> mdast::Node {
+    mdast::Node::Paragraph(mdast::Paragraph {
+        children,
+        position: None,
+    })
+}
+
+fn collect_text(node: &serde_json::Value) -> String {
+    node.get("content")
+        .and_then(|c| c.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|n| n.get("text").and_then(|t| t.as_str()))
+                .collect::<Vec<_>>()
+                .join("")
+        })
+        .unwrap_or_default()
+}
+
+fn convert_callout(node: &serde_json::Value) -> mdast::Node {
+    let attrs = node.get("attrs");
+    let kind = attrs
+        .and_then(|a| a.get("kind"))
+        .and_then(|k| k.as_str())
+        .filter(|k| !k.is_empty())
+        .unwrap_or("note");
+    let title = attrs
+        .and_then(|a| a.get("title"))
+        .and_then(|t| t.as_str())
+        .unwrap_or("");
+    let marker = if title.is_empty() {
+        format!("[!{kind}]")
+    } else {
+        format!("[!{kind}] {title}")
+    };
+
+    let mut children = vec![paragraph(vec![text(&marker)])];
+    children.extend(convert_content(node));
+    mdast::Node::Blockquote(mdast::Blockquote {
+        children,
+        position: None,
+    })
+}
+
+fn convert_toggle(node: &serde_json::Value) -> Vec<mdast::Node> {
+    let open = node
+        .get("attrs")
+        .and_then(|a| a.get("open"))
+        .and_then(|o| o.as_bool())
+        .unwrap_or(true);
+    let mut out = vec![html(if open { "<details open>" } else { "<details>" })];
+
+    for child in node
+        .get("content")
+        .and_then(|c| c.as_array())
+        .into_iter()
+        .flatten()
+    {
+        if child.get("type").and_then(|t| t.as_str()) == Some("toggleSummary") {
+            let summary = mdast::Node::Root(mdast::Root {
+                children: vec![paragraph(convert_inline_content(child))],
+                position: None,
+            });
+            let summary = crate::mdast_to_markdown(&summary).unwrap_or_default();
+            out.push(html(&format!("<summary>{}</summary>", summary.trim())));
+        } else {
+            out.extend(convert_block(child));
+        }
+    }
+
+    out.push(html("</details>"));
+    out
 }
 
 fn convert_node(node: &serde_json::Value) -> Option<mdast::Node> {

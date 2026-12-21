@@ -497,6 +497,25 @@ pub(crate) async fn audio_trim<R: tauri::Runtime>(
     Ok(())
 }
 
+/// Saves `start_ms`..`end_ms` of the session's recording as an MP3 at
+/// `target_path`; the recording itself is not changed.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn audio_export_clip<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+    start_ms: u64,
+    end_ms: u64,
+    target_path: String,
+) -> Result<(), String> {
+    let _guard = app.fs_sync().lock_session_audio(&session_id).await;
+    let session_dir = resolve_session_dir(&app, &session_id)?;
+    spawn_blocking!({
+        crate::audio::export_clip(&session_dir, start_ms, end_ms, &PathBuf::from(target_path))
+            .map_err(|error| error.to_string())
+    })
+}
+
 /// Whether the session has a cut that is neither kept nor undone.
 #[tauri::command]
 #[specta::specta]

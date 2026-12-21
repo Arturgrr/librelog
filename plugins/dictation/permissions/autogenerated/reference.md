@@ -41,6 +41,13 @@ Default permissions for the plugin
 - `allow-insert-text-into`
 - `allow-delete-history-audio`
 - `allow-prune-history-audio`
+- `allow-undo-dictation`
+- `allow-learn-dictation-punctuation`
+- `allow-parse-voice-command`
+- `allow-run-voice-command`
+- `allow-set-clamshell-microphone`
+- `allow-history-audio-over-limit`
+- `allow-export-history-audio`
 - `allow-request-media-control`
 - `allow-apply-dictation-replacements`
 - `allow-fit-dictation-text`
@@ -439,6 +446,32 @@ Denies the drop_dictation_ghost_text command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-export-history-audio`
+
+</td>
+<td>
+
+Enables the export_history_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-export-history-audio`
+
+</td>
+<td>
+
+Denies the export_history_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-extract-dictation-terms`
 
 </td>
@@ -562,6 +595,32 @@ Enables the frontmost_app command without any pre-configured scope.
 <td>
 
 Denies the frontmost_app command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-history-audio-over-limit`
+
+</td>
+<td>
+
+Enables the history_audio_over_limit command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-history-audio-over-limit`
+
+</td>
+<td>
+
+Denies the history_audio_over_limit command without any pre-configured scope.
 
 </td>
 </tr>
@@ -803,6 +862,32 @@ Denies the keyboard_layouts command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-learn-dictation-punctuation`
+
+</td>
+<td>
+
+Enables the learn_dictation_punctuation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-learn-dictation-punctuation`
+
+</td>
+<td>
+
+Denies the learn_dictation_punctuation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-may-read-dictation-for-fitting`
 
 </td>
@@ -848,6 +933,32 @@ Enables the microphone_channels command without any pre-configured scope.
 <td>
 
 Denies the microphone_channels command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-parse-voice-command`
+
+</td>
+<td>
+
+Enables the parse_voice_command command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-parse-voice-command`
+
+</td>
+<td>
+
+Denies the parse_voice_command command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1089,6 +1200,32 @@ Denies the restart_core_audio command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-run-voice-command`
+
+</td>
+<td>
+
+Enables the run_voice_command command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-run-voice-command`
+
+</td>
+<td>
+
+Denies the run_voice_command command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-running-apps`
 
 </td>
@@ -1134,6 +1271,32 @@ Enables the secure_input_holder command without any pre-configured scope.
 <td>
 
 Denies the secure_input_holder command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-set-clamshell-microphone`
+
+</td>
+<td>
+
+Enables the set_clamshell_microphone command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-set-clamshell-microphone`
+
+</td>
+<td>
+
+Denies the set_clamshell_microphone command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1550,6 +1713,32 @@ Enables the type_dictation_live command without any pre-configured scope.
 <td>
 
 Denies the type_dictation_live command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-undo-dictation`
+
+</td>
+<td>
+
+Enables the undo_dictation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-undo-dictation`
+
+</td>
+<td>
+
+Denies the undo_dictation command without any pre-configured scope.
 
 </td>
 </tr>

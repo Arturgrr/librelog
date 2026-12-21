@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { save } from "@tauri-apps/plugin-dialog";
 
 import { commands as fsSyncCommands } from "@anlg/plugin-fs-sync";
 import { Button } from "@anlg/ui/components/ui/button";
@@ -30,7 +31,8 @@ function unwrap<T>(
 
 /**
  * Cuts the recording down to one stretch. The original stays aside until you
- * keep the cut or undo it, so a wrong cut never loses audio.
+ * keep the cut or undo it, so a wrong cut never loses audio. The same range
+ * can instead be saved as a separate clip, leaving the recording whole.
  */
 export function TrimRecordingDialog({
   sessionId,
@@ -74,7 +76,27 @@ export function TrimRecordingDialog({
       unwrap(await fsSyncCommands.audioTrimUndo(sessionId)),
     onSuccess: refreshAudio,
   });
-  const busy = trim.isPending || keep.isPending || undo.isPending;
+  const clip = useMutation({
+    mutationFn: async (range: { startMs: number; endMs: number }) => {
+      const stamp = (ms: number) => formatClock(ms).replace(/:/g, "-");
+      const target = await save({
+        defaultPath: `${t`Clip`} ${stamp(range.startMs)}–${stamp(range.endMs)}.mp3`,
+        filters: [{ name: "MP3", extensions: ["mp3"] }],
+      });
+      if (!target) return false;
+      unwrap(
+        await fsSyncCommands.audioExportClip(
+          sessionId,
+          range.startMs,
+          range.endMs,
+          target,
+        ),
+      );
+      return true;
+    },
+  });
+  const busy =
+    trim.isPending || keep.isPending || undo.isPending || clip.isPending;
 
   const form = useForm({
     defaultValues: { start: formatClock(0), end: formatClock(durationMs) },
@@ -93,7 +115,7 @@ export function TrimRecordingDialog({
       whole: t`That is the whole recording.`,
     }[range.error];
   };
-  const failure = trim.error ?? keep.error ?? undo.error;
+  const failure = trim.error ?? keep.error ?? undo.error ?? clip.error;
 
   return (
     <Dialog
@@ -105,7 +127,7 @@ export function TrimRecordingDialog({
       <GlassDialogContent className="max-w-[420px]">
         <DialogHeader className="gap-1 text-left sm:text-left">
           <DialogTitle className="text-foreground text-[13px] leading-5 font-semibold tracking-normal">
-            <Trans>Trim recording</Trans>
+            <Trans>Trim or clip recording</Trans>
           </DialogTitle>
           <DialogDescription className="text-xs">
             {pending.data ? (
@@ -192,6 +214,23 @@ export function TrimRecordingDialog({
                     {error && (
                       <p className="text-muted-foreground text-xs">{error}</p>
                     )}
+                    <button
+                      type="button"
+                      className="text-muted-foreground self-start text-xs underline-offset-2 hover:underline disabled:opacity-50"
+                      disabled={busy || error !== null || durationMs === 0}
+                      onClick={() => {
+                        const range = trimRange(start, end, durationMs);
+                        if ("startMs" in range) clip.mutate(range);
+                      }}
+                    >
+                      {clip.isPending ? (
+                        <Trans>Saving clip…</Trans>
+                      ) : clip.data ? (
+                        <Trans>Clip saved. Save another…</Trans>
+                      ) : (
+                        <Trans>Save this part as a clip…</Trans>
+                      )}
+                    </button>
                     <DialogFooter className="grid grid-cols-2 gap-2 sm:grid-cols-2 sm:justify-normal">
                       <GlassDialogCancelButton
                         disabled={busy}

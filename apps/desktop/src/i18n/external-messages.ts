@@ -54,6 +54,14 @@ export function localizeExternalMessage(message: string): string {
       return t`Windows blocked the dictation, so nothing was inserted. Elevated apps may block text insertion. Copy your last dictation from Settings > Dictation.`;
     case "The app may not have inserted all of the dictation. Check the field, or copy your last dictation from Settings > Dictation.":
       return t`The app may not have inserted all of the dictation. Check the field, or copy your last dictation from Settings > Dictation.`;
+    case "The text before the cursor is no longer your last dictation, so nothing was erased.":
+      return t`The text before the cursor is no longer your last dictation, so nothing was erased.`;
+    case "Librelog can't read this field, so it can't check what it would erase.":
+      return t`Librelog can't read this field, so it can't check what it would erase.`;
+    case "No app with that name was found.":
+      return t`No app with that name was found.`;
+    case "Opening apps by voice isn't available on Windows yet.":
+      return t`Opening apps by voice isn't available on Windows yet.`;
     case "The selected text changed before the edit was ready. It was left unchanged.":
       return t`The selected text changed before the edit was ready. It was left unchanged.`;
     case "Dictation text is empty":

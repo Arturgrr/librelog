@@ -159,6 +159,33 @@ pub async fn press_shift_return(target: String) -> Result<(), String> {
     press_after(target, Chord::ShiftReturn).await
 }
 
+/// Presses `key` `count` times where focus is now, through the first way to send keys that takes
+/// it; the portal only once approved, as [`press_return`] does.
+pub async fn press_edit_key(key: super::EditKey, count: usize) -> Result<(), String> {
+    let chord = match key {
+        super::EditKey::Backspace => Chord::Backspace,
+        super::EditKey::PageDown => Chord::PageDown,
+        super::EditKey::PageUp => Chord::PageUp,
+        super::EditKey::Back => Chord::AltLeft,
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let paths: Vec<_> = system::key_paths()
+            .into_iter()
+            .filter(|path| *path != KeyPath::Portal || remote::approved())
+            .collect();
+        if paths.is_empty() {
+            return Err("no approved way to send keys in this session".to_string());
+        }
+        let mut keys = system::Keys(paths);
+        for _ in 0..count {
+            paste::Keyboard::send(&mut keys, chord)?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 async fn press_after(target: String, chord: Chord) -> Result<(), String> {
     let target: Target = serde_json::from_str(&target).map_err(|e| e.to_string())?;
     if !target.still_focused(&focused_target().await?) {

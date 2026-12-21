@@ -1,3 +1,4 @@
+import { useLingui } from "@lingui/react/macro";
 import { type ReactNode, useCallback, useState } from "react";
 
 import { cn } from "@anlg/utils";
@@ -15,6 +16,7 @@ import { useHelpSession } from "~/chat/help/session";
 import { HelpModelSetup } from "~/chat/help/setup";
 import { useChatAppearance } from "~/chat/hooks/use-chat-appearance";
 import { useChatContext } from "~/chat/state/chat-context";
+import { branchChatGroup, useChatGroup } from "~/chat/store/queries";
 import { useChatActions } from "~/chat/store/use-chat-actions";
 import { chatFloatingPanelClassNames } from "~/chat/surface";
 import type { ChatScope } from "~/chat/types";
@@ -148,9 +150,11 @@ export function ChatPanelFrame({
   onOpenRightPanel?: () => void;
   sessionProps: ChatSessionRenderProps | null;
 }) {
+  const { t } = useLingui();
   const { chat } = useShell();
   const { groupId, setGroupId, rollbackFailedGroup } = chat;
   const { panelClassName, toolbarSurface } = useChatAppearance();
+  const chatGroup = useChatGroup(groupId, chat.scope);
   const isFloating = layout === "floating";
   const configuredModel = useLanguageModel();
   const help = useHelpModel();
@@ -186,6 +190,21 @@ export function ChatPanelFrame({
     },
     [rollbackFailedGroup],
   );
+
+  // Only saved general chats branch: help and automation chats keep one thread.
+  const branchFrom =
+    chat.scope === "general" && groupId && chatGroup
+      ? (messageId: string) => {
+          const title = chatGroup.title || t`Chat`;
+          void branchChatGroup({
+            sourceGroupId: groupId,
+            messageId,
+            title: t`${title} (branch)`,
+          })
+            .then(chat.selectChat)
+            .catch(console.error);
+        }
+      : undefined;
 
   const { handleSendMessage } = useChatActions({
     chatScope: chat.scope,
@@ -239,6 +258,7 @@ export function ChatPanelFrame({
             status={sessionProps.status}
             error={sessionProps.error}
             onReload={sessionProps.regenerate}
+            onBranch={branchFrom}
             isModelConfigured={!!model}
             hasContext={sessionProps.contextEntities.length > 0}
             isLiveMeeting={isLiveMeeting}

@@ -1,7 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
 import { useCallback, useState } from "react";
 
-import { X } from "@anlg/ui/components/icons";
+import {
+  EnvelopeSimple,
+  Microphone,
+  Quotes,
+  X,
+} from "@anlg/ui/components/icons";
 import { Badge } from "@anlg/ui/components/ui/badge";
 import { Button } from "@anlg/ui/components/ui/button";
 
@@ -9,10 +14,24 @@ import {
   removeSessionParticipant,
   useSessionParticipant,
 } from "~/session/queries";
+import type { ParticipantOrigin } from "~/session/queries/participant-origin";
 import { useTabs } from "~/store/zustand/tabs/index";
 import { removeHumanSpeakerAssignments } from "~/stt/queries";
 
-export function ParticipantChip({ mappingId }: { mappingId: string }) {
+const ORIGIN_ICONS = {
+  spoke: Microphone,
+  mentioned: Quotes,
+  invited: EnvelopeSimple,
+} as const;
+
+export function ParticipantChip({
+  mappingId,
+  origins,
+}: {
+  mappingId: string;
+  /** How each person took part, by contact; empty before a transcript. */
+  origins?: Record<string, ParticipantOrigin>;
+}) {
   const { t } = useLingui();
   const details = useParticipantDetails(mappingId);
 
@@ -47,12 +66,32 @@ export function ParticipantChip({ mappingId }: { mappingId: string }) {
     return null;
   }
 
+  const origin =
+    !isSelf && assignedHumanId ? origins?.[assignedHumanId] : undefined;
+  const OriginIcon = origin ? ORIGIN_ICONS[origin] : null;
+  const originLabel =
+    origin === "spoke"
+      ? t`Spoke in this meeting`
+      : origin === "mentioned"
+        ? t`Mentioned, but didn't speak`
+        : origin === "invited"
+          ? t`Invited, but didn't speak and wasn't mentioned`
+          : undefined;
+
   return (
     <Badge
       variant="secondary"
       className="bg-foreground/10 hover:bg-foreground/15 relative flex cursor-pointer items-center gap-1 overflow-hidden px-2 py-0.5 text-xs"
       onClick={handleClick}
+      title={originLabel}
+      data-participant-origin={origin}
     >
+      {OriginIcon ? (
+        <OriginIcon
+          aria-label={originLabel}
+          className="text-muted-foreground relative size-3 shrink-0"
+        />
+      ) : null}
       <span className="relative">{displayName}</span>
       <Button
         type="button"

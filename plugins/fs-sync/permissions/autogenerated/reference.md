@@ -25,6 +25,7 @@ Default permissions for the fs-sync plugin
 - `allow-audio-peaks`
 - `allow-audio-export-single-track`
 - `allow-audio-trim`
+- `allow-audio-export-clip`
 - `allow-audio-trim-pending`
 - `allow-audio-trim-keep`
 - `allow-audio-trim-undo`
@@ -284,6 +285,32 @@ Enables the audio_exist command without any pre-configured scope.
 <td>
 
 Denies the audio_exist command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:allow-audio-export-clip`
+
+</td>
+<td>
+
+Enables the audio_export_clip command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:deny-audio-export-clip`
+
+</td>
+<td>
+
+Denies the audio_export_clip command without any pre-configured scope.
 
 </td>
 </tr>

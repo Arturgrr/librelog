@@ -10,6 +10,13 @@ import {
   taskListNodeSpec,
   fileAttachmentNodeSpec,
 } from "../node-views";
+import {
+  calloutNodeSpec,
+  mathBlockNodeSpec,
+  tableOfContentsNodeSpec,
+  toggleNodeSpec,
+  toggleSummaryNodeSpec,
+} from "../node-views/block-specs";
 import { clipNodeSpec } from "../plugins";
 
 const tableCellAttrs = {
@@ -213,6 +220,11 @@ const nodes: Record<string, NodeSpec> = {
   session: sessionNodeSpec,
   sourceRef: sourceRefNodeSpec,
   clip: clipNodeSpec,
+  callout: calloutNodeSpec,
+  toggle: toggleNodeSpec,
+  toggleSummary: toggleSummaryNodeSpec,
+  tableOfContents: tableOfContentsNodeSpec,
+  mathBlock: mathBlockNodeSpec,
 };
 
 const marks: Record<string, MarkSpec> = {

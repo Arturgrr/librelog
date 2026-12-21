@@ -245,6 +245,77 @@ async fn dictation_in(
     .await
 }
 
+/// A key pressed for the person: Backspace to take an undone dictation out, and the keys spoken
+/// commands press.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditKey {
+    Backspace,
+    PageDown,
+    PageUp,
+    /// Back in browsers and file managers: Alt+Left, or Command+[ on macOS.
+    Back,
+}
+
+pub const UNDO_CHANGED: &str =
+    "The text before the cursor is no longer your last dictation, so nothing was erased.";
+pub const UNDO_UNREADABLE: &str =
+    "Librelog can't read this field, so it can't check what it would erase.";
+
+/// Erases `inserted`, the last dictation typed, from the focused field, in the insertion lane,
+/// only while it still sits right before the caret with nothing selected.
+pub async fn undo(
+    inserted: String,
+    exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
+) -> Result<(), String> {
+    use field::FieldSource as _;
+    let _turn = LANE.lock().await;
+    let source = caret_source(exclusions.clone()).await;
+    let facts = source.facts().await.ok_or(UNDO_UNREADABLE)?;
+    if !anlg_dictation_core::context::may_read_for_fitting(&facts, exclusions.as_ref()) {
+        return Err(UNDO_UNREADABLE.into());
+    }
+    let read = source.read(true).await.ok_or(UNDO_UNREADABLE)?;
+    let count = anlg_dictation_core::undo::undo_backspaces(&read.before, &read.selected, &inserted)
+        .ok_or(UNDO_CHANGED)?;
+    press_edit_key(EditKey::Backspace, count).await
+}
+
+/// Presses `key` `count` times where focus is now.
+pub async fn press_edit_key(key: EditKey, count: usize) -> Result<(), String> {
+    native_edit_key(key, count).await
+}
+
+#[cfg(target_os = "macos")]
+async fn native_edit_key(key: EditKey, count: usize) -> Result<(), String> {
+    // Virtual key codes from Carbon's Events.h.
+    let (code, command) = match key {
+        EditKey::Backspace => (51, false),
+        EditKey::PageDown => (121, false),
+        EditKey::PageUp => (116, false),
+        EditKey::Back => (33, true),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        anlg_dictation_ui_macos::press_key(code, command, count)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[cfg(target_os = "linux")]
+async fn native_edit_key(key: EditKey, count: usize) -> Result<(), String> {
+    linux::press_edit_key(key, count).await
+}
+
+#[cfg(target_os = "windows")]
+async fn native_edit_key(key: EditKey, count: usize) -> Result<(), String> {
+    windows::press_edit_key(key, count).await
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+async fn native_edit_key(_key: EditKey, _count: usize) -> Result<(), String> {
+    Err("Keys can't be pressed on this system.".into())
+}
+
 /// The focused field as a dictation starts, read only as far as `request` and the privacy
 /// decision allow.
 pub async fn read_field(request: field::FieldRequest) -> field::DictationField {

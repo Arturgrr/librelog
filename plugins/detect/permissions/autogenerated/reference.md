@@ -6,6 +6,7 @@ Default permissions for the plugin
 
 - `allow-list-installed-applications`
 - `allow-list-mic-using-applications`
+- `allow-list-camera-using-applications`
 - `allow-inspect-meeting-accessibility`
 - `allow-send-meeting-chat-message`
 - `allow-capture-meeting-chat-messages`
@@ -153,6 +154,32 @@ Enables the inspect_meeting_accessibility command without any pre-configured sco
 <td>
 
 Denies the inspect_meeting_accessibility command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`detect:allow-list-camera-using-applications`
+
+</td>
+<td>
+
+Enables the list_camera_using_applications command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`detect:deny-list-camera-using-applications`
+
+</td>
+<td>
+
+Denies the list_camera_using_applications command without any pre-configured scope.
 
 </td>
 </tr>

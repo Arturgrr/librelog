@@ -550,6 +550,7 @@ describe("General Listener Slice", () => {
           end_ms: 500,
           channel: 0,
           metadata: {
+            confidence: 0.9,
             timing: {
               source: "provider_word",
             },
@@ -620,6 +621,7 @@ describe("General Listener Slice", () => {
             end_ms: 500,
             channel: 0,
             metadata: {
+              confidence: 0.9,
               timing: {
                 source: "provider_word",
               },

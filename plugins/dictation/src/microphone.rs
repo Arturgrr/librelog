@@ -14,12 +14,19 @@ pub struct MicrophoneChoice {
     pub passed_over: Option<String>,
 }
 
-/// The microphone for `explicit`, the one the person chose if any.
+/// The microphone for `explicit`, the one the person chose if any, or the one chosen for a
+/// closed lid while the lid is closed.
 pub(crate) fn choose(
     audio: &dyn anlg_audio::AudioProvider,
     explicit: Option<String>,
     avoid_bluetooth: bool,
 ) -> MicrophoneChoice {
+    if let Some(device) = crate::lid::clamshell_microphone(|| audio.list_mic_devices()) {
+        return MicrophoneChoice {
+            device: Some(device),
+            passed_over: None,
+        };
+    }
     let choice = anlg_audio_device::choose_input(
         explicit,
         avoid_bluetooth,

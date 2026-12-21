@@ -29,6 +29,8 @@ import {
 } from "@anlg/ui/components/ui/select";
 import { cn } from "@anlg/utils";
 
+import { AnnotationItem } from "./annotation-item";
+import { DictationAudioLimits } from "./audio-limits";
 import { CleanUpAgain, CompareVersions } from "./compare";
 import {
   useDictationHistory,
@@ -51,6 +53,11 @@ import {
   restoreDictationVersion,
   setDictationPinned,
 } from "./store";
+import {
+  type HistoryFilter,
+  mergeHistory,
+  useAnnotationHistory,
+} from "./unified";
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { displayModelLabel } from "~/settings/ai/stt/shared";
@@ -125,6 +132,7 @@ export function SettingsDictationHistory() {
           onChange={setKeepAudio}
           disabled={retention === "off"}
         />
+        {keepAudio && retention !== "off" && <DictationAudioLimits />}
         <SettingSwitchRow
           id="keep-cancelled-dictations"
           title={<Trans>Keep cancelled dictations</Trans>}
@@ -282,6 +290,15 @@ function History({ retention }: { retention: DictationHistoryRetention }) {
   const [selection, setSelection] = useState(EMPTY_SELECTION);
   const [deleting, setDeleting] = useState<DictationEntry[] | null>(null);
   const { entries, hasMore, isLoading } = useDictationHistory(query, limit);
+  const [filter, setFilter] = useState<HistoryFilter>("all");
+  const annotations = useAnnotationHistory(true);
+  const items = mergeHistory({
+    dictations: entries,
+    annotations,
+    hasMoreDictations: hasMore,
+    filter: annotations.length > 0 ? filter : "all",
+    search: query,
+  });
   const clear = useMutation({
     mutationFn: clearDictations,
     onSuccess: () => {
@@ -326,6 +343,33 @@ function History({ retention }: { retention: DictationHistoryRetention }) {
             setSelection(EMPTY_SELECTION);
           }}
         />
+        {annotations.length > 0 && (
+          <Select
+            value={filter}
+            onValueChange={(value) => {
+              setFilter(value as HistoryFilter);
+              setSelection(EMPTY_SELECTION);
+            }}
+          >
+            <SelectTrigger
+              className="h-8 w-auto text-xs"
+              aria-label={t`Show in history`}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">
+                <Trans>Everything</Trans>
+              </SelectItem>
+              <SelectItem value="dictations">
+                <Trans>Dictations</Trans>
+              </SelectItem>
+              <SelectItem value="annotations">
+                <Trans>Annotations</Trans>
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -388,31 +432,39 @@ function History({ retention }: { retention: DictationHistoryRetention }) {
           )}
         </div>
       )}
-      {entries.length > 0 ? (
+      {items.length > 0 ? (
         <ul className="flex flex-col gap-2">
-          {entries.map((entry) => (
-            <HistoryItem
-              key={entry.id}
-              entry={entry}
-              formatDate={formatDate}
-              expanded={expanded === entry.id}
-              onToggle={() =>
-                setExpanded(expanded === entry.id ? null : entry.id)
-              }
-              selected={selection.ids.includes(entry.id)}
-              onSelect={(range) =>
-                setSelection((current) =>
-                  selectDictation(
-                    current,
-                    entry.id,
-                    { range },
-                    entries.map((item) => item.id),
-                  ),
-                )
-              }
-              onDelete={() => askToDelete([entry])}
-            />
-          ))}
+          {items.map(({ kind, entry }) =>
+            kind === "annotation" ? (
+              <AnnotationItem
+                key={`annotation:${entry.id}`}
+                annotation={entry}
+                formatDate={formatDate}
+              />
+            ) : (
+              <HistoryItem
+                key={entry.id}
+                entry={entry}
+                formatDate={formatDate}
+                expanded={expanded === entry.id}
+                onToggle={() =>
+                  setExpanded(expanded === entry.id ? null : entry.id)
+                }
+                selected={selection.ids.includes(entry.id)}
+                onSelect={(range) =>
+                  setSelection((current) =>
+                    selectDictation(
+                      current,
+                      entry.id,
+                      { range },
+                      entries.map((item) => item.id),
+                    ),
+                  )
+                }
+                onDelete={() => askToDelete([entry])}
+              />
+            ),
+          )}
         </ul>
       ) : isLoading ? null : (
         <p className="border-border text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">
@@ -428,7 +480,7 @@ function History({ retention }: { retention: DictationHistoryRetention }) {
           )}
         </p>
       )}
-      {hasMore && (
+      {hasMore && filter !== "annotations" && (
         <Button
           variant="outline"
           size="sm"

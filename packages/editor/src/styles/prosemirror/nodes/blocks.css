@@ -1,0 +1,126 @@
+/* Callout, toggle, table of contents and formula blocks. */
+
+.ProseMirror [data-type="callout"] {
+  display: flex;
+  gap: 0.5em;
+  margin-block: 0.25em;
+  border-radius: 6px;
+  background: var(--layer-2, #f2f2f2);
+  padding: 0.625em 0.75em;
+}
+
+.ProseMirror [data-type="callout"] .callout-icon {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  padding-top: 0.2em;
+  color: var(--muted-foreground, #5c5c5c);
+  cursor: pointer;
+}
+
+.ProseMirror [data-type="callout"][data-kind="info"] .callout-icon {
+  color: #2563eb;
+}
+
+.ProseMirror [data-type="callout"][data-kind="tip"] .callout-icon,
+.ProseMirror [data-type="callout"][data-kind="success"] .callout-icon {
+  color: #16a34a;
+}
+
+.ProseMirror [data-type="callout"][data-kind="warning"] .callout-icon {
+  color: #d97706;
+}
+
+.ProseMirror [data-type="callout"][data-kind="danger"] .callout-icon {
+  color: #dc2626;
+}
+
+.ProseMirror [data-type="callout"] .callout-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ProseMirror [data-type="callout"] .callout-title {
+  font-weight: 600;
+}
+
+.ProseMirror [data-type="toggle"] {
+  display: flex;
+  gap: 0.25em;
+}
+
+.ProseMirror [data-type="toggle"] .toggle-chevron {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 1.5em;
+  color: var(--muted-foreground, #5c5c5c);
+  cursor: pointer;
+}
+
+.ProseMirror [data-type="toggle"] .toggle-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.ProseMirror [data-type="toggle-summary"] {
+  font-weight: 500;
+}
+
+/* Collapsed toggles keep only their summary line visible. */
+.ProseMirror
+  [data-type="toggle"][data-open="false"]
+  > .toggle-content
+  > :not([data-type="toggle-summary"]) {
+  display: none;
+}
+
+.ProseMirror nav[data-type="table-of-contents"] {
+  margin-block: 0.25em;
+  border-left: 2px solid var(--border-weak, #dbdbdb);
+  padding-inline-start: 0.75em;
+  font-size: 0.9375em;
+}
+
+.ProseMirror nav[data-type="table-of-contents"] .toc-title {
+  color: var(--muted-foreground, #5c5c5c);
+  font-size: 0.8125em;
+  font-weight: 500;
+}
+
+.ProseMirror nav[data-type="table-of-contents"] ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ProseMirror nav[data-type="table-of-contents"] button {
+  text-align: start;
+  color: var(--muted-foreground, #5c5c5c);
+  cursor: pointer;
+}
+
+.ProseMirror nav[data-type="table-of-contents"] button:hover {
+  color: var(--foreground, #161616);
+  text-decoration: underline;
+}
+
+.ProseMirror nav[data-type="table-of-contents"] .toc-empty {
+  color: var(--text-faint, #808080);
+}
+
+.ProseMirror nav[data-type="table-of-contents"].ProseMirror-selectednode {
+  outline: 2px solid var(--ring, #5c5c5c);
+  outline-offset: 2px;
+}
+
+.ProseMirror [data-type="math-block"] {
+  margin-block: 0.25em;
+  border-radius: 6px;
+  background: var(--layer-2, #f2f2f2);
+  padding: 0.75em;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.875em;
+  text-align: center;
+  white-space: pre-wrap;
+}

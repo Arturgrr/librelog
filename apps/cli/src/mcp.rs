@@ -101,6 +101,38 @@ impl LibrelogMcpServer {
     }
 
     #[tool(
+        title = "Get annotation frame",
+        description = "Get one numbered key frame of a screen annotation at full size as an image, or only a region of it (fractions of the frame from its top-left) to look closer at what was marked than the contact sheet shows, with when it was on screen and what was said.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<annotations::AnnotationFrame>(),
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn get_annotation_frame(
+        &self,
+        Parameters(input): Parameters<annotations::GetAnnotationFrameInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let root = self.annotations.clone();
+        let (frame, png) = tokio::task::spawn_blocking(move || {
+            annotations::frame(&root, input.id.as_deref(), input.frame, input.region)
+        })
+        .await
+        .map_err(internal_error)?
+        .map_err(|error| match error {
+            annotations::Error::Read(_) => internal_error(error),
+            _ => McpError::invalid_params(error.to_string(), None),
+        })?;
+        let mut result = structured(&frame)?;
+        result.content.push(if png.len() as u64 <= annotations::MAX_IMAGE_BYTES {
+            ContentBlock::image(annotations::base64_png(&png), "image/png")
+        } else {
+            ContentBlock::text(format!(
+                "The frame is too large to return as an image; pass a region, or open it at {}.",
+                frame.file
+            ))
+        });
+        Ok(result)
+    }
+
+    #[tool(
         title = "Get annotation",
         description = "Get one screen annotation, the newest when id is omitted: its summary (what was said and marked on each numbered key frame), the transcript, the contact sheet as an image, the key frame paths, and the video and audio paths while retention keeps them. Read the summary beside the image.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<annotations::AnnotationDetail>(),
@@ -319,6 +351,28 @@ impl LibrelogMcpServer {
             .await
             .map_err(command_error)?;
         structured(&live)
+    }
+
+    #[tool(
+        title = "Add live note",
+        description = "Add one line to the note of the meeting Librelog is recording right now, stamped with the time into the recording (such as **[12:34]** text _(author)_). Use it to write down decisions, questions or action items while following get_live_transcript, only when the user asked you to take notes. Errors when no meeting is being recorded.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::LiveNote>(),
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn add_live_note(
+        &self,
+        Parameters(input): Parameters<access::LiveNoteInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let note = access::add_live_note(self.db.pool(), input)
+            .await
+            .map_err(command_error)?;
+        self.tell_app_data_changed(&access::NOTE_TABLES).await;
+        structured(&note)
     }
 
     #[tool(
@@ -702,7 +756,7 @@ impl ServerHandler for LibrelogMcpServer {
         .with_protocol_version(ProtocolVersion::V_2026_07_28)
         .with_server_info(Implementation::new("librelog", crate::VERSION))
         .with_instructions(
-            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes and add_live_note writes a timestamped line in its note when the user asks you to take notes. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
         )
     }
 
@@ -1204,10 +1258,12 @@ mod tests {
         assert_eq!(
             tool_names,
             [
+                "add_live_note",
                 "decline_proposal",
                 "export_meeting",
                 "get_agent_profile",
                 "get_annotation",
+                "get_annotation_frame",
                 "get_live_transcript",
                 "get_meeting",
                 "get_meeting_transcript",
@@ -1263,6 +1319,7 @@ mod tests {
             let write_tool = matches!(
                 tool.name.as_ref(),
                 "propose_summary_edit"
+                    | "add_live_note"
                     | "propose_memo_edit"
                     | "decline_proposal"
                     | "propose_speaker_name"
@@ -1367,7 +1424,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 22);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 24);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

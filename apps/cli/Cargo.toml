@@ -13,6 +13,7 @@ anlg-agent-access = { workspace = true }
 anlg-annotate-core = { workspace = true }
 anlg-db-app = { workspace = true }
 anlg-db-core = { workspace = true }
+anlg-fs-sync-core = { workspace = true }
 anlg-gguf-model = { workspace = true }
 anlg-text-embedding = { workspace = true }
 
@@ -32,6 +33,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["io-std", "macros", "rt-multi-thread"] }
 url = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 # On-device transcription where the app offers it. Decoding only: no audio
 # devices, so the CLI needs no ALSA on Linux.

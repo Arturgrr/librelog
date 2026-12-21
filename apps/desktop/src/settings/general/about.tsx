@@ -7,6 +7,7 @@ import { commands as tracingCommands } from "@anlg/plugin-tracing";
 import { Badge } from "@anlg/ui/components/ui/badge";
 import { Button } from "@anlg/ui/components/ui/button";
 
+import { CrashReportButton } from "./crash-report-dialog";
 import { isBetaVersion, issueFormUrl } from "./feedback";
 import { RollBackSetting } from "./roll-back";
 
@@ -80,6 +81,7 @@ export function AboutSettingsView() {
           >
             <Trans>Report a problem</Trans>
           </Button>
+          <CrashReportButton device={device.data} />
           <Button
             variant="outline"
             disabled={!device.data}

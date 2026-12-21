@@ -7,11 +7,18 @@ import { useConfigValue } from "~/shared/config";
 
 const PURGE_INTERVAL_MS = 60 * 60 * 1000;
 
-/** Purges expired dictations at start, when retention changes, and hourly. */
+/**
+ * Purges expired dictations and audio at start, when a retention or the
+ * audio limit changes, and hourly.
+ */
 export function DictationHistoryRetention() {
   const ready = useSettingsReady();
   const retention = useConfigValue("dictation_history_retention");
-  return ready ? <Purge key={retention} /> : null;
+  const audioRetention = useConfigValue("dictation_audio_retention");
+  const audioMax = useConfigValue("dictation_audio_max_gb");
+  return ready ? (
+    <Purge key={`${retention}:${audioRetention}:${audioMax}`} />
+  ) : null;
 }
 
 function Purge() {

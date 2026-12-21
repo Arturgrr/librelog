@@ -116,6 +116,13 @@ vi.mock("./history/store", () => ({
 vi.mock("./memo", () => ({ saveVoiceMemo: mocks.saveVoiceMemo }));
 vi.mock("./mute", () => ({ DictationMute: () => null }));
 vi.mock("./sound-settings", () => ({ SoundSettings: () => null }));
+vi.mock("./clamshell-microphone", () => ({
+  ClamshellMicrophone: () => null,
+}));
+vi.mock("./multimodal", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./multimodal")>()),
+  useAudioDictationModel: () => null,
+}));
 vi.mock("./input-channels", () => ({ InputChannels: () => null }));
 vi.mock("./send", () => ({ sendAfterInsert: async () => null }));
 vi.mock("./clipboard", () => ({

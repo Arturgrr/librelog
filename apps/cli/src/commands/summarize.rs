@@ -238,6 +238,8 @@ fn default_base_url(id: &str) -> Option<&'static str> {
         "zai" => "https://api.z.ai/api/paas/v4",
         "alibaba_cloud" => "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
         "siliconflow" => "https://api.siliconflow.com/v1",
+        "scaleway" => "https://api.scaleway.ai/v1",
+        "tinfoil" => "https://inference.tinfoil.sh/v1",
         "cohere" => "https://api.cohere.ai/compatibility/v1",
         "meta" => "https://api.meta.ai/v1",
         "google_generative_ai" => "https://generativelanguage.googleapis.com/v1beta/openai",

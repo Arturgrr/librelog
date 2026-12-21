@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  hudAppearance,
   hudPositionBesideAnnotate,
   normalizeHudPosition,
 } from "./hud-position";
@@ -23,5 +24,39 @@ describe("hudPositionBesideAnnotate", () => {
     expect(hudPositionBesideAnnotate("notch", true)).toBe("bottom");
     expect(hudPositionBesideAnnotate("hidden", true)).toBe("hidden");
     expect(hudPositionBesideAnnotate("top", false)).toBe("top");
+  });
+});
+
+describe("hudAppearance", () => {
+  it("is null for the usual look and keeps values in range", () => {
+    expect(
+      hudAppearance({
+        scale: 100,
+        opacity: 100,
+        color: "",
+        reduceMotion: false,
+      }),
+    ).toBeNull();
+    expect(
+      hudAppearance({
+        scale: 125,
+        opacity: 5,
+        color: "#FF8800",
+        reduceMotion: false,
+      }),
+    ).toEqual({
+      scale: 125,
+      opacity: 30,
+      color: 0xff8800,
+      reduceMotion: false,
+    });
+    expect(
+      hudAppearance({
+        scale: 300,
+        opacity: 100,
+        color: "red",
+        reduceMotion: true,
+      }),
+    ).toEqual({ scale: 100, opacity: 100, color: null, reduceMotion: true });
   });
 });

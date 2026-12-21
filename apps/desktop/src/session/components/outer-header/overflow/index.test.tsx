@@ -119,6 +119,11 @@ vi.mock("./always-on-top", () => ({
   AlwaysOnTop: () => <button type="button">Always on Top</button>,
 }));
 
+vi.mock("./app-log-dialog", () => ({
+  AppLogMenuItem: () => null,
+  AppLogDialog: () => null,
+}));
+
 vi.mock("./assign-speakers-dialog", () => ({
   AssignSpeakersDialog: () => null,
 }));

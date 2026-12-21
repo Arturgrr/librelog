@@ -126,6 +126,8 @@ describe("getLlmProviderStatus", () => {
     ["meta", "https://api.meta.ai/v1"],
     ["fireworks", "https://api.fireworks.ai/inference/v1"],
     ["cerebras", "https://api.cerebras.ai/v1"],
+    ["scaleway", "https://api.scaleway.ai/v1"],
+    ["tinfoil", "https://inference.tinfoil.sh/v1"],
   ])("configures %s through its OpenAI-compatible endpoint", (id, baseUrl) => {
     const definition = provider(id);
     const status = getLlmProviderStatus({

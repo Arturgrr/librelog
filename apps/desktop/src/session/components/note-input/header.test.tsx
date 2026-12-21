@@ -597,6 +597,7 @@ describe("SessionViewSwitcher", () => {
       expect(transcriptMenu().map((item) => item.text)).toEqual([
         expected[0],
         "Show hesitations (literal transcript)",
+        "Show where the model was unsure",
         ...expected.slice(1),
       ]);
     },

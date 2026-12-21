@@ -33,11 +33,13 @@ export function ChatBodyNonEmpty({
   status,
   error,
   onReload,
+  onBranch,
 }: {
   messages: AnlgUIMessage[];
   status: ChatStatus;
   error?: Error;
   onReload?: () => void;
+  onBranch?: (messageId: string) => void;
 }) {
   const showErrorState = status === "error" && error;
   const lastMessage = messages[messages.length - 1];
@@ -74,6 +76,11 @@ export function ChatBodyNonEmpty({
             index === lastAssistantIndex &&
             onReload
               ? onReload
+              : undefined
+          }
+          onBranch={
+            onBranch && message.role === "assistant" && status === "ready"
+              ? () => onBranch(message.id)
               : undefined
           }
         />

@@ -45,8 +45,10 @@ import {
   type SemanticSearchToolOutput,
 } from "./semantic-search";
 import { buildApplySessionCorrectionTool } from "./session-correction";
+import { buildChangeSettingTool, buildGetSettingsTool } from "./settings";
 import type { ContactSearchResult, ToolDependencies } from "./types";
 
+import { buildLoadSkillTool } from "~/chat/skills";
 import type { SearchFilters } from "~/search/contexts/engine/types";
 
 export type { ToolDependencies };
@@ -154,6 +156,9 @@ export const buildChatTools = (deps: ToolDependencies) => ({
     buildAddReplacementTool(),
   ),
   rename_meeting: withToolLogging("rename_meeting", buildRenameMeetingTool()),
+  get_settings: withToolLogging("get_settings", buildGetSettingsTool()),
+  load_skill: withToolLogging("load_skill", buildLoadSkillTool()),
+  change_setting: withToolLogging("change_setting", buildChangeSettingTool()),
   draft_email: withToolLogging("draft_email", buildDraftEmailTool()),
   draft_calendar_event: withToolLogging(
     "draft_calendar_event",
@@ -162,6 +167,18 @@ export const buildChatTools = (deps: ToolDependencies) => ({
 });
 
 type LocalTools = {
+  load_skill: {
+    input: InferToolInput<ReturnType<typeof buildLoadSkillTool>>;
+    output: InferToolOutput<ReturnType<typeof buildLoadSkillTool>>;
+  };
+  get_settings: {
+    input: InferToolInput<ReturnType<typeof buildGetSettingsTool>>;
+    output: InferToolOutput<ReturnType<typeof buildGetSettingsTool>>;
+  };
+  change_setting: {
+    input: InferToolInput<ReturnType<typeof buildChangeSettingTool>>;
+    output: InferToolOutput<ReturnType<typeof buildChangeSettingTool>>;
+  };
   search_knowledge_base: {
     input: InferToolInput<ReturnType<typeof buildSearchKnowledgeBaseTool>>;
     output: InferToolOutput<ReturnType<typeof buildSearchKnowledgeBaseTool>>;

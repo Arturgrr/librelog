@@ -584,6 +584,17 @@ export type RecordingRequest = {
    * [`crate::MAX_LONG_RECORDING_S`].
    */
   maxDurationS?: number | null;
+  /**
+   * Share of the screen's pixels the movie keeps, from 0.25 to 1; none
+   * for all of them.
+   */
+  scale?: number | null;
+  /**
+   * The movie's height at most, in pixels (720, 1080, 1440, 2160…); none
+   * for the screen's own.
+   */
+  maxHeight?: number | null;
+  codec?: VideoCodec;
 };
 export type RecordingStart =
   | { status: "recording"; output: RecordingOutput }
@@ -630,6 +641,11 @@ export type SystemShortcuts = {
    */
   replaced: boolean;
 };
+/**
+ * How a movie is compressed. HEVC makes smaller files at the same quality,
+ * but older players and some sites cannot open it.
+ */
+export type VideoCodec = "h264" | "hevc";
 
 /** tauri-specta globals **/
 

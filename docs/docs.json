@@ -60,7 +60,7 @@
       },
       {
         "group": "Recipes",
-        "pages": ["recipes/meeting-prep"]
+        "pages": ["recipes/meeting-prep", "recipes/macos-shortcuts"]
       },
       {
         "group": "Reference",

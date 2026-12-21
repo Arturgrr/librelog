@@ -50,6 +50,7 @@ it("opens and lists a note linked to a calendar event from before calendar remov
     );
     CREATE TABLE session_tags (session_id TEXT, tag_id TEXT, deleted_at TEXT);
     CREATE TABLE tags (id TEXT, name TEXT, deleted_at TEXT);
+    CREATE TABLE session_extra_folders (session_id TEXT, folder_path TEXT);
     CREATE TABLE events (
       id TEXT, tracking_id_event TEXT, calendar_id TEXT, title TEXT,
       started_at TEXT, ended_at TEXT, deleted_at TEXT

@@ -139,8 +139,14 @@ impl<A: RealtimeSttAdapter> ListenClientBuilder<A> {
             1
         };
         let params = self.normalized_params();
-        let request = self.build_request(&adapter, &params, channels).await?;
-        let mic_adapter = (!adapter.supports_native_multichannel()).then(|| adapter.fork_session());
+        let split = !adapter.supports_native_multichannel();
+        let request = if split {
+            self.build_request(&adapter, &remote_stream_params(&params), channels)
+                .await?
+        } else {
+            self.build_request(&adapter, &params, channels).await?
+        };
+        let mic_adapter = split.then(|| adapter.fork_session());
         let mic_request = if let Some(mic_adapter) = mic_adapter.as_ref() {
             Some(
                 self.build_request(mic_adapter, &mic_stream_params(&params), channels)
@@ -482,7 +488,8 @@ impl<A: RealtimeSttAdapter> ListenClientDual<A> {
 
         let mic_params = mic_stream_params(&self.params);
         let mic_initial = mic_adapter.initial_message(self.api_key.as_deref(), &mic_params, 1);
-        let spk_initial = spk_adapter.initial_message(self.api_key.as_deref(), &self.params, 1);
+        let spk_params = remote_stream_params(&self.params);
+        let spk_initial = spk_adapter.initial_message(self.api_key.as_deref(), &spk_params, 1);
 
         let mic_connect = mic_ws.from_audio::<ListenClientIO, _>(mic_initial, mic_outbound);
         let spk_connect = spk_ws.from_audio::<ListenClientIO, _>(spk_initial, spk_outbound);
@@ -580,7 +587,30 @@ fn mic_stream_params(params: &ListenParams) -> ListenParams {
         mic_params.max_speakers = Some(mic_num_speakers);
         mic_params.min_speakers = mic_params.min_speakers.map(|min| min.min(mic_num_speakers));
     }
+    if let Some(mic) = params
+        .channel_languages
+        .as_ref()
+        .map(|languages| &languages.mic)
+        && !mic.is_empty()
+    {
+        mic_params.languages = crate::adapter::normalize_languages(mic);
+    }
     mic_params
+}
+
+/// The speaker stream of a split session hears only the other side of the
+/// call, so it gets their languages when they speak something else.
+fn remote_stream_params(params: &ListenParams) -> ListenParams {
+    let mut remote_params = params.clone();
+    if let Some(remote) = params
+        .channel_languages
+        .as_ref()
+        .map(|languages| &languages.remote)
+        && !remote.is_empty()
+    {
+        remote_params.languages = crate::adapter::normalize_languages(remote);
+    }
+    remote_params
 }
 
 fn merge_streams_with_channel_remap<S1, S2>(

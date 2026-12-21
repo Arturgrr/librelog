@@ -536,8 +536,13 @@ function hex(value: number): Rgb {
  * recording, faint graphite with the text colour passing through it while
  * processing, and danger on failure.
  */
-export function palette(dark: boolean, pose: { cool: number; fail: number }) {
-  const strong = hex(dark ? 0xfafafa : 0x161616);
+/** `accent`, 0xRRGGBB, draws the line in the person's colour; null in the system's. */
+export function palette(
+  dark: boolean,
+  pose: { cool: number; fail: number },
+  accent: number | null = null,
+) {
+  const strong = hex(accent ?? (dark ? 0xfafafa : 0x161616));
   const faint = hex(dark ? 0x5c5c5c : 0xaeaeae);
   const danger = hex(dark ? 0xf17471 : 0xb82d35);
   const plate: Rgba = [...hex(dark ? 0x191919 : 0xffffff), 1];

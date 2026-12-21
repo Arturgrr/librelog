@@ -39,6 +39,7 @@ import { toast } from "@anlg/ui/components/ui/toast";
 
 import { MetadataPanelContent } from "../metadata";
 import { AlwaysOnTop } from "./always-on-top";
+import { AppLogDialog, AppLogMenuItem } from "./app-log-dialog";
 import { AssignSpeakersDialog } from "./assign-speakers-dialog";
 import { DeleteNote } from "./delete";
 import { ExportModal } from "./export-modal";
@@ -143,6 +144,13 @@ export function OverflowButton({
     setOpen(false);
     setAssignSpeakersOpenCount((count) => count + 1);
     requestAnimationFrame(() => setIsAssignSpeakersOpen(true));
+  };
+  const [appLogOpenCount, setAppLogOpenCount] = useState(0);
+  const [isAppLogOpen, setIsAppLogOpen] = useState(false);
+  const openAppLog = () => {
+    setOpen(false);
+    setAppLogOpenCount((count) => count + 1);
+    requestAnimationFrame(() => setIsAppLogOpen(true));
   };
   const openTrim = () => {
     setOpen(false);
@@ -299,6 +307,7 @@ export function OverflowButton({
                 <Trans>Continue from a previous meeting…</Trans>
               </span>
             </DropdownMenuItem>
+            <AppLogMenuItem sessionId={sessionId} onOpen={openAppLog} />
             <DropdownMenuSeparator />
             {showListeningAction && (
               <Listening
@@ -364,7 +373,7 @@ export function OverflowButton({
               <DropdownMenuItem onClick={openTrim} className="cursor-pointer">
                 <Waveform />
                 <span>
-                  <Trans>Trim Recording…</Trans>
+                  <Trans>Trim or Clip Recording…</Trans>
                 </span>
               </DropdownMenuItem>
             )}
@@ -449,6 +458,14 @@ export function OverflowButton({
           sessionId={sessionId}
           open={isTrimOpen}
           onOpenChange={setIsTrimOpen}
+        />
+      )}
+      {appLogOpenCount > 0 && (
+        <AppLogDialog
+          key={appLogOpenCount}
+          sessionId={sessionId}
+          open={isAppLogOpen}
+          onOpenChange={setIsAppLogOpen}
         />
       )}
       {followUpPickerOpenCount > 0 && (

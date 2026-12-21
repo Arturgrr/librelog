@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-foundry-local-endpoint"
+description = "Enables the foundry_local_endpoint command without any pre-configured scope."
+commands.allow = ["foundry_local_endpoint"]
+
+[[permission]]
+identifier = "deny-foundry-local-endpoint"
+description = "Denies the foundry_local_endpoint command without any pre-configured scope."
+commands.deny = ["foundry_local_endpoint"]

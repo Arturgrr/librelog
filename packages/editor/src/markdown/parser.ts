@@ -448,6 +448,184 @@ function mentionPlugin(md: MarkdownIt) {
   );
 }
 
+function blockLine(state: StateBlock, line: number): string {
+  return state.src.slice(
+    state.bMarks[line] + state.tShift[line],
+    state.eMarks[line],
+  );
+}
+
+// Obsidian/GitHub callouts: a blockquote whose first line is `[!kind] title`.
+// Runs after inline parsing so the marker can be cut from the first paragraph
+// and the remainder re-parsed as ordinary inline content.
+function calloutPlugin(md: MarkdownIt) {
+  md.core.ruler.after("inline", "callout", (state) => {
+    const tokens = state.tokens;
+    for (let i = 0; i < tokens.length; i++) {
+      if (tokens[i].type !== "blockquote_open") continue;
+      const inline = tokens[i + 2];
+      if (tokens[i + 1]?.type !== "paragraph_open" || inline?.type !== "inline")
+        continue;
+      const match = inline.content.match(
+        /^\[!([A-Za-z]+)\][+-]?[ \t]*([^\n]*)(?:\n|$)/,
+      );
+      if (!match) continue;
+      const close = findMatchingClose(
+        tokens,
+        i,
+        "blockquote_open",
+        "blockquote_close",
+      );
+      if (close === -1) continue;
+
+      tokens[i].type = "callout_open";
+      tokens[i].attrSet("kind", match[1].toLowerCase());
+      tokens[i].attrSet("title", match[2].trim());
+      tokens[close].type = "callout_close";
+
+      const rest = inline.content.slice(match[0].length);
+      if (rest.trim()) {
+        inline.content = rest;
+        inline.children = [];
+        state.md.inline.parse(rest, state.md, state.env, inline.children);
+      } else {
+        tokens.splice(i + 1, 3);
+      }
+    }
+  });
+}
+
+// `<details><summary>…</summary> … </details>` is the toggle syntax GitHub
+// renders natively. Raw HTML is disabled in this parser, so the block is
+// recognized here and its body tokenized as regular markdown.
+function detailsPlugin(md: MarkdownIt) {
+  const openRe = /^<details(\s+open)?\s*>$/i;
+  const closeRe = /^<\/details>$/i;
+  md.block.ruler.before(
+    "html_block",
+    "details",
+    (
+      state: StateBlock,
+      startLine: number,
+      endLine: number,
+      silent: boolean,
+    ) => {
+      if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+      const open = blockLine(state, startLine).trim().match(openRe);
+      if (!open) return false;
+
+      let depth = 1;
+      let closeLine = startLine;
+      while (++closeLine < endLine) {
+        const line = blockLine(state, closeLine).trim();
+        if (openRe.test(line)) depth++;
+        else if (closeRe.test(line) && --depth === 0) break;
+      }
+      if (depth !== 0) return false;
+      if (silent) return true;
+
+      // Writers that separate every block with a blank line (the Rust
+      // converter does) put one between `<details>` and `<summary>`.
+      let summaryLine = startLine + 1;
+      while (summaryLine < closeLine && state.isEmpty(summaryLine)) {
+        summaryLine++;
+      }
+      const summary =
+        summaryLine < closeLine
+          ? blockLine(state, summaryLine)
+              .trim()
+              .match(/^<summary>(.*)<\/summary>$/i)
+          : null;
+      const bodyStart = summary ? summaryLine + 1 : startLine + 1;
+
+      const toggleOpen = state.push("toggle_open", "div", 1);
+      toggleOpen.attrSet("open", open[1] ? "true" : "false");
+      toggleOpen.map = [startLine, closeLine + 1];
+      toggleOpen.block = true;
+      state.push("toggle_summary_open", "div", 1);
+      const inline = state.push("inline", "", 0);
+      inline.content = summary?.[1].trim() ?? "";
+      inline.map = [startLine, bodyStart];
+      inline.children = [];
+      state.push("toggle_summary_close", "div", -1);
+
+      const oldLineMax = state.lineMax;
+      state.lineMax = closeLine;
+      state.md.block.tokenize(state, bodyStart, closeLine);
+      state.lineMax = oldLineMax;
+
+      state.push("toggle_close", "div", -1);
+      state.line = closeLine + 1;
+      return true;
+    },
+  );
+}
+
+function tableOfContentsPlugin(md: MarkdownIt) {
+  md.block.ruler.before(
+    "paragraph",
+    "table_of_contents",
+    (
+      state: StateBlock,
+      startLine: number,
+      _endLine: number,
+      silent: boolean,
+    ) => {
+      if (!/^\[\[toc\]\]$/i.test(blockLine(state, startLine).trim()))
+        return false;
+      if (silent) return true;
+      const token = state.push("table_of_contents", "nav", 0);
+      token.map = [startLine, startLine + 1];
+      state.line = startLine + 1;
+      return true;
+    },
+  );
+}
+
+// `$$` fenced display math, kept as LaTeX source.
+function mathBlockPlugin(md: MarkdownIt) {
+  md.block.ruler.before(
+    "paragraph",
+    "math_block",
+    (
+      state: StateBlock,
+      startLine: number,
+      endLine: number,
+      silent: boolean,
+    ) => {
+      if (state.sCount[startLine] - state.blkIndent >= 4) return false;
+      const first = blockLine(state, startLine).trim();
+      if (!first.startsWith("$$")) return false;
+
+      let content: string;
+      let lastLine = startLine;
+      if (first.length > 4 && first.endsWith("$$")) {
+        content = first.slice(2, -2).trim();
+      } else if (first === "$$") {
+        while (++lastLine < endLine) {
+          if (blockLine(state, lastLine).trim() === "$$") break;
+        }
+        if (lastLine >= endLine) return false;
+        content = state.getLines(
+          startLine + 1,
+          lastLine,
+          state.blkIndent,
+          true,
+        );
+      } else {
+        return false;
+      }
+      if (silent) return true;
+
+      const token = state.push("math_block", "div", 0);
+      token.content = content;
+      token.map = [startLine, lastLine + 1];
+      state.line = lastLine + 1;
+      return true;
+    },
+  );
+}
+
 // Markdown collapses consecutive blank lines, so empty paragraphs would be lost
 // on roundtrip. We use the line maps that markdown-it attaches to top-level
 // block tokens to detect blank lines (leading, trailing, and between blocks)
@@ -528,6 +706,10 @@ export function getParser(): MarkdownParser {
   md.use(clipPlugin);
   md.use(fileAttachmentPlugin);
   md.use(mentionPlugin);
+  md.use(calloutPlugin);
+  md.use(detailsPlugin);
+  md.use(tableOfContentsPlugin);
+  md.use(mathBlockPlugin);
   md.use(emptyParagraphsPlugin);
 
   _parser = new MarkdownParser(markdownSchema, md, {
@@ -608,6 +790,20 @@ export function getParser(): MarkdownParser {
         size: null,
       }),
     },
+    callout: {
+      block: "callout",
+      getAttrs: (tok) => ({
+        kind: tok.attrGet("kind") || "note",
+        title: tok.attrGet("title") ?? "",
+      }),
+    },
+    toggle: {
+      block: "toggle",
+      getAttrs: (tok) => ({ open: tok.attrGet("open") === "true" }),
+    },
+    toggle_summary: { block: "toggleSummary" },
+    table_of_contents: { node: "tableOfContents" },
+    math_block: { block: "mathBlock", noCloseToken: true },
     mention: {
       node: "mention-@",
       getAttrs: (tok) => ({

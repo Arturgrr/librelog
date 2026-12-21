@@ -7,7 +7,7 @@
 
 import { emit, listen } from "@tauri-apps/api/event";
 
-import type { HudEvent } from "@anlg/plugin-dictation";
+import type { HudAppearance, HudEvent } from "@anlg/plugin-dictation";
 
 import { HudModel } from "./model";
 import { createHudRenderer } from "./renderer";
@@ -34,6 +34,23 @@ let notice = "";
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 let frame = 0;
 let last: number | null = null;
+// The look this dictation's settings chose; null for the usual one.
+let look: HudAppearance | null = null;
+
+function reduceMotion() {
+  return reduceQuery.matches || (look?.reduceMotion ?? false);
+}
+
+/** Sizes and fades the scope and its live text around the plate's middle. */
+function applyLook() {
+  const root = document.documentElement;
+  root.style.opacity = look ? String(look.opacity / 100) : "";
+  root.style.transform =
+    look && look.scale !== 100 ? `scale(${look.scale / 100})` : "";
+  root.style.transformOrigin = root.classList.contains("bottom")
+    ? "50% 60px"
+    : "50% 40px";
+}
 
 function now() {
   return performance.now() / 1000;
@@ -43,8 +60,13 @@ function tick(time: number) {
   frame = 0;
   const dt = last === null ? 1 / 60 : (time - last) / 1000;
   last = time;
-  model.step(now(), dt, reduceQuery.matches);
-  renderer?.draw(model, darkQuery.matches, devicePixelRatio);
+  model.step(now(), dt, reduceMotion());
+  renderer?.draw(
+    model,
+    darkQuery.matches,
+    devicePixelRatio,
+    look?.color ?? null,
+  );
   if (!model.recording && !model.notice && !notice && !plate.hidden)
     plate.hidden = true;
   if (model.active) {
@@ -121,6 +143,8 @@ void (async () => {
       const { event } = payload;
       if (event.type === "started") {
         session = payload.session;
+        look = event.appearance ?? null;
+        applyLook();
         stable = "";
         tentative = "";
         notice = "";
@@ -142,7 +166,7 @@ void (async () => {
           notice = "";
           clearTimeout(noticeTimer);
         }
-        model.handle(event, now(), reduceQuery.matches);
+        model.handle(event, now(), reduceMotion());
         wake();
       }
       layoutLiveText();
@@ -150,6 +174,7 @@ void (async () => {
   );
   await listen<boolean>("dictation-hud:layout", ({ payload }) => {
     document.documentElement.classList.toggle("bottom", payload);
+    applyLook();
   });
   await listen<number>("dictation-hud:meter", ({ payload }) => {
     model.meter(payload);

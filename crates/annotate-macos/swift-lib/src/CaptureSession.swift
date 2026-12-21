@@ -347,9 +347,12 @@ final class CaptureSession {
     }
 
     let screen = target.screen
+    // Settings' scale and height shrink the movie; it never grows.
+    let shrink = CGFloat(
+      request.shrink(height: Int((target.region.height * screen.scale).rounded())))
     guard
       let size = CaptureGeometry.recordingSize(
-        target.region.size, scale: screen.scale,
+        target.region.size, scale: screen.scale * shrink,
         nativeWidth: Int((screen.frame.width * screen.scale).rounded()),
         nativeHeight: Int((screen.frame.height * screen.scale).rounded()))
     else {
@@ -390,7 +393,7 @@ final class CaptureSession {
       dir: url.deletingLastPathComponent(), anchorTicks: AnnotateHostClock.now(),
       outputURL: url, sourceRect: whole ? nil : target.region,
       frameRate: Int32(request.frameRate), showsCursor: request.cursor, samplesCandidates: false,
-      systemAudio: systemAudio, microphone: microphone)
+      systemAudio: systemAudio, microphone: microphone, hevc: request.hevc)
     let recorder = AnnotateRecorder()
     recorder.onFailure = { _ in
       DispatchQueue.main.async { self.streamFailed() }

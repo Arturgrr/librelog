@@ -13,6 +13,7 @@ import type { ContextRef } from "~/chat/context/entities";
 import { renderFolderContext } from "~/chat/context/folder-context";
 import { hydrateSessionContext } from "~/chat/context/session-context-hydrator";
 import { useMcpTools } from "~/chat/mcp/use-mcp-tools";
+import { parseChatSkills, skillsPrompt } from "~/chat/skills";
 import { loadHuman, loadOrganization } from "~/contacts/queries";
 import { useToolRegistry } from "~/contexts/tool";
 import { useConfigValue, useConfigValues } from "~/shared/config";
@@ -36,6 +37,7 @@ Context and local meeting tool guidance:
 - When the user asks for an email, such as a follow-up to a meeting, call draft_email with the recipients' addresses when known, a subject and the body, so they can open it in their mail app. When they ask to schedule a follow-up meeting or another event, call draft_calendar_event so they can add it to their calendar. Ask for a date when none can be inferred.
 - When the user asks what is known about a project, client, decision or other topic across meetings, try search_knowledge_base first; if it reports the knowledge base is off or finds nothing, use the meeting tools.
 - When the user asks about something they dictated into another app, call search_dictations. When they ask to add words to their Dictionary or to make dictation write one phrase for another, call add_dictionary_terms or add_replacement, and say what changed. When they ask to rename a meeting, call rename_meeting.
+- When the user asks to change an app setting, call get_settings for the key and allowed values, then change_setting; the user confirms the change in the chat. If the setting is not in get_settings, tell them where to find it in Settings instead.
 - When the user corrects note content with wording like "it's not X but Y", use apply_session_correction to update the current session summary, visible session title, and transcript unless they explicitly ask for one target only. Add uncommon names, companies, products, acronyms, or jargon from the correction to dictionaryTerms so future transcription and summaries can prefer them; skip common names. If the tool reports partial, use get_meeting or retry with the exact remaining text instead of claiming both were updated.
 - When the user asks to move a recording, transcript, or notes onto a different existing meeting, resolve both meeting IDs with list_meetings or search_meetings, then call move_meeting_contents. Default the source to the current meeting when they are looking at the misplaced recording. Do not guess IDs. If the target already has a recording or transcript, explain that and stop.
 - Do not ask the user to open or share a meeting until list_meetings, search_meetings, search_meeting_content, and get_meeting cannot find enough local context.
@@ -104,10 +106,12 @@ export function useTransport(
   const configuredModel = useLanguageModel();
   const model = modelOverride ?? configuredModel;
   const language = useConfigValue("ai_language") || "en";
-  const { profile_role, profile_about_me } = useConfigValues([
+  const { profile_role, profile_about_me, chat_skills } = useConfigValues([
     "profile_role",
     "profile_about_me",
+    "chat_skills",
   ] as const);
+  const skills = skillsPrompt(parseChatSkills(chat_skills));
   const systemPromptQuery = useQuery({
     queryKey: ["chat-system-prompt", language],
     enabled: systemPromptOverride === undefined,
@@ -136,7 +140,7 @@ export function useTransport(
     help || guidedSystemPrompt === undefined
       ? undefined
       : appendAboutMe(
-          guidedSystemPrompt,
+          skills ? `${guidedSystemPrompt}\n\n${skills}` : guidedSystemPrompt,
           formatAboutMe({ role: profile_role, aboutMe: profile_about_me }),
         );
   const isSystemPromptReady = systemPrompt !== undefined;

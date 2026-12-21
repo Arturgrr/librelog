@@ -228,6 +228,11 @@ pub(super) async fn spawn_rx_task(
         RevAi,
         Speechmatics,
         Together,
+        Scaleway,
+        Tinfoil,
+        FishAudio,
+        Sarvam,
+        ZoomScribe,
         OpenAICompatible
     ])?;
 
@@ -503,6 +508,7 @@ fn build_listen_params(args: &ListenerArgs) -> owhisper_interface::ListenParams 
         num_speakers,
         max_speakers: num_speakers,
         mic_num_speakers: args.mic_isolated.then_some(1),
+        channel_languages: args.channel_languages.clone(),
         custom_query: Some(custom_query),
         ..Default::default()
     }
@@ -683,6 +689,7 @@ mod tests {
         ListenerArgs {
             runtime: Arc::new(NoopRuntime),
             languages: vec![anlg_language::ISO639::En.into()],
+            channel_languages: None,
             onboarding: false,
             model: model.to_string(),
             base_url: base_url.to_string(),

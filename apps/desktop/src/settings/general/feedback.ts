@@ -6,11 +6,13 @@ export function isBetaVersion(version: string) {
   return version.includes("-beta.");
 }
 
-// Pre-fills only the app version, macOS version, and chip. Nothing is sent
-// until the user submits the form on GitHub.
+// Pre-fills the app version, macOS version, and chip, plus any fields the
+// person reviewed first. Nothing is sent until they submit the form on GitHub.
 export function issueFormUrl(
   template: "bug_report.yml" | "feedback.yml",
   device: { appVersion: string; osVersion: string; arch: string },
+  // Other form fields by id, such as `logs` from a scrubbed problem report.
+  fields: Record<string, string> = {},
 ) {
   const url = new URL(NEW_ISSUE_URL);
   url.searchParams.set("template", template);
@@ -24,5 +26,8 @@ export function issueFormUrl(
         ? "Intel (x86_64 build)"
         : `${device.arch} build`,
   );
+  for (const [id, value] of Object.entries(fields)) {
+    url.searchParams.set(id, value);
+  }
   return url.toString();
 }

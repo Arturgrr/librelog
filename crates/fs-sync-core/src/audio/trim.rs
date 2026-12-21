@@ -1,6 +1,7 @@
 //! Cutting a session's recording down to one stretch. The original stays next
 //! to the cut as `audio.untrimmed.<ext>` until the person keeps the cut or
-//! undoes it, so a wrong cut never loses audio.
+//! undoes it, so a wrong cut never loses audio. A clip is the same cut saved
+//! elsewhere, with the recording left as it is.
 
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
@@ -60,6 +61,39 @@ pub fn trim(session_dir: &Path, start_ms: u64, end_ms: u64) -> io::Result<()> {
         let _ = std::fs::remove_file(&partial);
     }
     swapped
+}
+
+/// Saves the part of the session's recording from `start_ms` to `end_ms` as
+/// an MP3 at `target`, leaving the recording untouched. The clip is written
+/// next to `target` first, so a failed export never leaves half a file there.
+pub fn export_clip(
+    session_dir: &Path,
+    start_ms: u64,
+    end_ms: u64,
+    target: &Path,
+) -> io::Result<()> {
+    if end_ms <= start_ms {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "audio_clip_empty_range",
+        ));
+    }
+    let source = super::path(session_dir)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "audio_path_not_found"))?;
+    let file_name = target
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "audio_clip_target_name"))?;
+    let mut partial_name = std::ffi::OsString::from(".");
+    partial_name.push(file_name);
+    partial_name.push(".part");
+    let partial = target.with_file_name(partial_name);
+
+    let written = write_range(&source, &partial, start_ms, end_ms)
+        .and_then(|()| std::fs::rename(&partial, target));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    written
 }
 
 /// Keeps the cut: the original is deleted.
@@ -239,6 +273,23 @@ mod tests {
 
         assert!(untrimmed_path(dir.path()).is_none());
         assert!(dir.path().join("audio.mp3").exists());
+    }
+
+    #[test]
+    fn a_clip_saves_the_range_and_leaves_the_recording_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        write_stereo_wav(&dir.path().join("audio.wav"), 4);
+        let out = tempfile::tempdir().unwrap();
+        let clip = out.path().join("clip.mp3");
+
+        export_clip(dir.path(), 1_000, 2_500, &clip).unwrap();
+
+        let seconds = duration_seconds(&clip);
+        assert!((1.45..1.7).contains(&seconds), "{seconds}");
+        assert!((duration_seconds(&dir.path().join("audio.wav")) - 4.0).abs() < 0.01);
+        assert!(untrimmed_path(dir.path()).is_none());
+        assert!(!out.path().join(".clip.mp3.part").exists());
+        assert!(export_clip(dir.path(), 2_000, 2_000, &clip).is_err());
     }
 
     #[test]

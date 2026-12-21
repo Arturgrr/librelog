@@ -110,10 +110,12 @@ function serial(task: () => Promise<void>) {
 
 async function learningSettings() {
   const stored = await getStoredSettingValues();
+  const privacy = resolveConfigValue("privacy_mode", stored);
   return {
-    learning:
-      resolveConfigValue("dictation_learning", stored) &&
-      !resolveConfigValue("privacy_mode", stored),
+    learning: resolveConfigValue("dictation_learning", stored) && !privacy,
+    punctuation:
+      resolveConfigValue("dictation_learn_punctuation", stored) && !privacy,
+    habits: resolveConfigValue("dictation_punctuation_habits", stored) || null,
     dictionary: resolveConfigValue("personalization_dictionary_terms", stored),
     weights: resolveConfigValue("dictation_term_weights", stored) || null,
     suggestions: parseSuggestions(
@@ -138,8 +140,9 @@ export function recordUsedTerms(text: string): Promise<void> {
 }
 
 /**
- * Suggests Dictionary terms from how the person corrected a dictation: the
- * field read when it started and again a while after `inserted` was typed.
+ * Suggests Dictionary terms, and learns punctuation habits, from how the
+ * person corrected a dictation: the field read when it started and again a
+ * while after `inserted` was typed. Each only with its learning on.
  */
 export function learnFromCorrection({
   start,
@@ -151,11 +154,24 @@ export function learnFromCorrection({
   inserted: string;
 }): Promise<void> {
   return serial(async () => {
-    const { learning, dictionary, weights, suggestions } =
+    const { learning, punctuation, habits, dictionary, weights, suggestions } =
       await learningSettings();
-    if (!learning) return;
+    if (!learning && !punctuation) return;
     const kept = await dictation.keptDictationText(start, now);
     if (!kept || kept === inserted.trim()) return;
+    if (punctuation) {
+      const learned = await dictation.learnDictationPunctuation(
+        inserted.trim(),
+        kept,
+        habits,
+      );
+      // Read again inside the write, so habits learned meanwhile stay.
+      if (learned)
+        await updateSettingValue("dictation_punctuation_habits", (current) =>
+          current === habits || !current ? learned : (current as string),
+        );
+    }
+    if (!learning) return;
     const terms = await dictation.suggestDictationTerms({
       inserted,
       kept,

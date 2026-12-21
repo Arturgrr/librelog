@@ -137,6 +137,7 @@ pub(super) async fn spawn_listener(
         ListenerArgs {
             runtime: ctx.runtime.clone(),
             languages: ctx.params.languages.clone(),
+            channel_languages: ctx.params.channel_languages.clone(),
             onboarding: ctx.params.onboarding,
             model: ctx.params.model.clone(),
             base_url: ctx.params.base_url.clone(),

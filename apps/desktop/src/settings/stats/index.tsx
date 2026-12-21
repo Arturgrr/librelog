@@ -6,6 +6,7 @@ import { DateRangeFilter } from "./date-range";
 import { DictationSection } from "./dictation-section";
 import { ConversationPatterns } from "./insights";
 import { useActivity } from "./queries";
+import { ShareInsightsButton } from "./share-card-dialog";
 import { StatCard } from "./stat-card";
 import { YearCalendar } from "./year-calendar";
 
@@ -38,7 +39,10 @@ export function SettingsInsights() {
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-8">
-      <SettingsPageTitle title={<Trans>Your insights</Trans>} />
+      <div className="flex items-center justify-between gap-3">
+        <SettingsPageTitle title={<Trans>Your insights</Trans>} />
+        {!activity.isLoading && !activity.error && <ShareInsightsButton />}
+      </div>
       {activity.error ? (
         <p role="alert" className="text-muted-foreground text-sm">
           <Trans>

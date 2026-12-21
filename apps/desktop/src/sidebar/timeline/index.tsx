@@ -17,6 +17,7 @@ import { useAnchor, useAutoScrollToAnchor } from "./anchor";
 import { TimelineBuckets } from "./buckets";
 import { TimelineNowChip } from "./chips";
 import { getFallbackIndicatorIndex, useTimelineData } from "./data";
+import { DATE_RAIL_MIN_NOTES, TimelineDateRail } from "./date-rail";
 import {
   hasSidebarNoteSelectionContext,
   isDeleteSelectionShortcut,
@@ -28,6 +29,8 @@ import {
 } from "./interaction";
 import { useTimelineSessionsTable } from "./queries";
 import { useCurrentTimeMs } from "./realtime";
+import { getItemTimestamp } from "./utils";
+import type { DateRailEntry } from "./utils/date-rail";
 
 import { useDeleteSession } from "~/session/hooks/useDeleteSession";
 import { useConfigValue } from "~/shared/config";
@@ -142,6 +145,19 @@ export const TimelineView = memo(function TimelineView({
     }
     return keys;
   }, [buckets]);
+  const dateRailEntries = useMemo(() => {
+    if (!isDateTimeline) return [];
+    const entries: DateRailEntry[] = [];
+    for (const bucket of buckets) {
+      for (const item of bucket.items) {
+        const time = getItemTimestamp(item);
+        if (time) {
+          entries.push({ id: item.id, title: item.data.title ?? "", time });
+        }
+      }
+    }
+    return entries.length >= DATE_RAIL_MIN_NOTES ? entries : [];
+  }, [buckets, isDateTimeline]);
   const flatItemKeysRef = useRef(flatItemKeys);
   flatItemKeysRef.current = flatItemKeys;
   const getFlatItemKeys = useCallback(() => flatItemKeysRef.current, []);
@@ -414,6 +430,15 @@ export const TimelineView = memo(function TimelineView({
             timezone={timezone}
           />
         </div>
+
+        {dateRailEntries.length > 0 && (
+          <TimelineDateRail
+            entries={dateRailEntries}
+            timezone={timezone}
+            scrollContainerRef={containerRef}
+            topClassName={topChromeInset ? "top-12" : "top-0"}
+          />
+        )}
 
         {!isScrolledToBottom && (
           <div

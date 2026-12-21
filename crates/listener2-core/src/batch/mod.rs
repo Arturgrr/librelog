@@ -68,6 +68,15 @@ pub enum BatchProvider {
     Xai,
     SmallestAI,
     WisprFlow,
+    Scaleway,
+    Tinfoil,
+    #[serde(rename = "fishaudio")]
+    #[strum(serialize = "fishaudio")]
+    FishAudio,
+    Sarvam,
+    #[serde(rename = "zoom_scribe")]
+    #[strum(serialize = "zoom_scribe")]
+    ZoomScribe,
     #[serde(rename = "local_diarization")]
     #[strum(serialize = "local_diarization")]
     LocalDiarization,
@@ -104,6 +113,11 @@ impl BatchProvider {
             Self::Xai => Some(AdapterKind::Xai),
             Self::SmallestAI => Some(AdapterKind::SmallestAI),
             Self::WisprFlow => Some(AdapterKind::WisprFlow),
+            Self::Scaleway => Some(AdapterKind::Scaleway),
+            Self::Tinfoil => Some(AdapterKind::Tinfoil),
+            Self::FishAudio => Some(AdapterKind::FishAudio),
+            Self::Sarvam => Some(AdapterKind::Sarvam),
+            Self::ZoomScribe => Some(AdapterKind::ZoomScribe),
             Self::WhisperLocal
             | Self::Soniqo
             | Self::AppleSpeech
@@ -363,6 +377,7 @@ fn build_listen_params(
         min_speakers: params.min_speakers,
         max_speakers: params.max_speakers,
         mic_num_speakers: None,
+        channel_languages: None,
         custom_query: None,
     }
 }

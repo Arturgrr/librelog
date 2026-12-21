@@ -140,6 +140,19 @@ common_derives! {
 }
 
 common_derives! {
+    /// What each side of a call speaks, when the two differ: `mic` is the
+    /// local microphone, `remote` everyone heard through the computer. Either
+    /// list empty means that side speaks the session's `languages`.
+    #[derive(Default)]
+    pub struct ChannelLanguages {
+        #[serde(default)]
+        pub mic: Vec<anlg_language::Language>,
+        #[serde(default)]
+        pub remote: Vec<anlg_language::Language>,
+    }
+}
+
+common_derives! {
     pub struct ListenParams {
         #[serde(default)]
         pub model: Option<String>,
@@ -164,6 +177,10 @@ common_derives! {
         // split session opens a separate provider stream per channel.
         #[serde(default)]
         pub mic_num_speakers: Option<u32>,
+        // Applied, like `mic_num_speakers`, when a split session opens one
+        // provider stream per channel; `languages` must already cover both.
+        #[serde(default)]
+        pub channel_languages: Option<ChannelLanguages>,
         #[serde(default)]
         pub custom_query: Option<std::collections::HashMap<String, String>>,
     }
@@ -182,6 +199,7 @@ impl Default for ListenParams {
             min_speakers: None,
             max_speakers: None,
             mic_num_speakers: None,
+            channel_languages: None,
             custom_query: None,
         }
     }

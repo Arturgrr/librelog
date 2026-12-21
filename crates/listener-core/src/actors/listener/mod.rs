@@ -55,6 +55,7 @@ pub struct ListenerConfigUpdate {
 pub struct ListenerArgs {
     pub runtime: Arc<dyn ListenerRuntime>,
     pub languages: Vec<anlg_language::Language>,
+    pub channel_languages: Option<owhisper_interface::ChannelLanguages>,
     pub onboarding: bool,
     pub model: String,
     pub base_url: String,

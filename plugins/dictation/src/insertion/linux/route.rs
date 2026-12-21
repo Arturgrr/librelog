@@ -81,6 +81,13 @@ pub enum Chord {
     ShiftReturn,
     /// Control+Return, which sends where Return only adds a line.
     ControlReturn,
+    /// Backspace, which takes an undone dictation back out one character at a time.
+    Backspace,
+    /// Page Down and Page Up, for spoken scrolling.
+    PageDown,
+    PageUp,
+    /// Alt+Left, back in browsers and file managers.
+    AltLeft,
 }
 
 impl Chord {

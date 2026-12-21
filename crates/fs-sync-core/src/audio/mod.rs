@@ -17,7 +17,7 @@ mod trim;
 pub use activity::has_speech;
 pub use peaks::{AudioPeaks, PEAKS_PER_CHANNEL, cached_peaks, compute_peaks};
 pub use single_track::export_single_track;
-pub use trim::{keep_trim, trim, undo_trim, untrimmed_path};
+pub use trim::{export_clip, keep_trim, trim, undo_trim, untrimmed_path};
 
 const AUDIO_FORMATS: [&str; 3] = ["audio.mp3", "audio.wav", "audio.ogg"];
 const AUDIO_ARTIFACTS: [&str; 10] = [

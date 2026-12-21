@@ -43,7 +43,7 @@ impl Args {
             Command::Proposals {
                 command: ProposalCommand::Create { .. } | ProposalCommand::Decline { .. },
             } | Command::Meetings {
-                command: MeetingCommand::Import { .. },
+                command: MeetingCommand::Import { .. } | MeetingCommand::Dashboard { .. },
                 ..
             } | Command::Speakers {
                 command: SpeakerCommand::Name { .. }
@@ -51,6 +51,9 @@ impl Args {
                     | SpeakerCommand::Discard { .. },
             } | Command::Mcp
                 | Command::Notes { .. }
+                | Command::Settings {
+                    command: SettingCommand::Set { .. },
+                }
                 | Command::Vocabulary {
                     command: VocabularyCommand::Add { .. }
                         | VocabularyCommand::Remove { .. }
@@ -98,6 +101,16 @@ pub enum Command {
     Vocabulary {
         #[command(subcommand)]
         command: VocabularyCommand,
+    },
+    /// Read screen annotations, zoom into their key frames and pack one into a single file
+    Annotations {
+        #[command(subcommand)]
+        command: AnnotationCommand,
+    },
+    /// Read and change the app settings agents may change
+    Settings {
+        #[command(subcommand)]
+        command: SettingCommand,
     },
     /// Transcribe an audio file on this computer, through the app when it runs
     Transcribe {
@@ -223,6 +236,12 @@ pub enum NoteCommand {
         #[arg(value_name = "PATH")]
         path: String,
     },
+    /// Add a line, stamped with the time into the recording, to the note of the meeting being recorded
+    Live {
+        text: String,
+        #[arg(long, help = "Who writes it, such as the agent's name")]
+        author: Option<String>,
+    },
 }
 
 #[derive(Debug, clap::Args)]
@@ -303,6 +322,57 @@ pub enum VocabularyCommand {
     Replacements {
         #[command(subcommand)]
         command: ReplacementCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AnnotationCommand {
+    /// List annotations, newest first
+    List {
+        #[arg(long, default_value_t = crate::annotations::DEFAULT_LIMIT, value_parser = clap::value_parser!(u32).range(1..=100), help = "Maximum results (1-100)")]
+        limit: u32,
+    },
+    /// Show an annotation's summary, transcript and file paths, the newest without an id
+    Get { id: Option<String> },
+    /// Save one key frame as a PNG, or only a region of it to look closer
+    Frame {
+        #[arg(help = "Annotation id from `annotations list`")]
+        id: String,
+        #[arg(help = "Key frame number, as drawn on it (1 is the first)")]
+        frame: u32,
+        #[arg(
+            long,
+            value_name = "X,Y,W,H",
+            help = "Fractions of the frame from its top-left, such as 0.5,0,0.5,0.5 for the top-right quarter"
+        )]
+        region: Option<crate::annotations::Region>,
+        #[arg(short, long, value_name = "FILE")]
+        out: PathBuf,
+        #[arg(long, help = "Replace an existing output file")]
+        force: bool,
+    },
+    /// Pack an annotation's folder into one zip file
+    Bundle {
+        #[arg(help = "Annotation id from `annotations list`")]
+        id: String,
+        #[arg(short, long, value_name = "FILE")]
+        out: PathBuf,
+        #[arg(long, help = "Replace an existing output file")]
+        force: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SettingCommand {
+    /// List the settings this command can change, with their values and allowed values
+    List,
+    /// Show one setting's value
+    Get { key: String },
+    /// Change a setting; the running app applies it at once when its local API is on
+    Set {
+        key: String,
+        #[arg(help = "true or false, a number, or one of the setting's choices")]
+        value: String,
     },
 }
 
@@ -613,6 +683,23 @@ pub enum MeetingCommand {
         )]
         follow: bool,
         #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u64).range(1..=60), requires = "follow", help = "Seconds between checks while following (1-60)")]
+        interval: u64,
+    },
+    /// Save a stretch of a meeting's recording as an MP3, such as 12:30 to 13:10
+    Clip {
+        id: String,
+        #[arg(long, help = "Where the clip starts, such as 12:30 or 750 (seconds)")]
+        start: String,
+        #[arg(long, help = "Where the clip ends, such as 13:10")]
+        end: String,
+        #[arg(short, long, value_name = "FILE")]
+        output: PathBuf,
+        #[arg(long, help = "Replace an existing output file")]
+        force: bool,
+    },
+    /// Watch the meeting being recorded in the terminal, and type lines to add timestamped notes
+    Dashboard {
+        #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u64).range(1..=60), help = "Seconds between redraws (1-60)")]
         interval: u64,
     },
     /// Export a meeting to Markdown or JSON, or its transcript as SRT or WebVTT subtitles

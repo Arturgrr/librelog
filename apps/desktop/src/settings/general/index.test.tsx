@@ -55,6 +55,7 @@ vi.mock("./meeting-audio", () => ({ MeetingAudioSettings: () => null }));
 vi.mock("./meeting-word-radar", () => ({
   MeetingWordRadarSetting: () => null,
 }));
+vi.mock("./meeting-app-log", () => ({ MeetingAppLogSetting: () => null }));
 vi.mock("./contact-suggestions", () => ({
   ContactSuggestionsSetting: () => null,
 }));
