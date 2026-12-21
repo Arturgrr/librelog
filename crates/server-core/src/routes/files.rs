@@ -424,7 +424,8 @@ pub async fn signed_url(state: &AppState, file_id: &str, ttl_ms: i64) -> Result<
     let Some(base) = state.public_base().await else {
         return Ok(None);
     };
-    let key = crate::public::unlock_key(state, &format!("file:{file_id}"), now_ms() + ttl_ms).await?;
+    let key =
+        crate::public::unlock_key(state, &format!("file:{file_id}"), now_ms() + ttl_ms).await?;
     Ok(Some(format!(
         "{base}/v1/files/{file_id}/signed?k={}",
         url::form_urlencoded::byte_serialize(key.as_bytes()).collect::<String>()
@@ -443,7 +444,9 @@ async fn signed_download(
     headers: HeaderMap,
 ) -> Result<Response> {
     if !crate::public::key_valid(&state, &format!("file:{id}"), Some(&query.k)).await {
-        return Err(Error::forbidden("This link expired. Ask the agent's tool for a new one."));
+        return Err(Error::forbidden(
+            "This link expired. Ask the agent's tool for a new one.",
+        ));
     }
     let row = sqlx::query("SELECT * FROM files WHERE id = $1")
         .bind(&id)

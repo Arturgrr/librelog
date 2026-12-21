@@ -188,7 +188,8 @@ fn ungated(path: &str) -> bool {
     if path.starts_with("/v1/files/") && path.ends_with("/signed") {
         return true;
     }
-    OPEN.iter().any(|p| path == p.trim_end_matches('/') || path.starts_with(p))
+    OPEN.iter()
+        .any(|p| path == p.trim_end_matches('/') || path.starts_with(p))
 }
 
 /// Applies [`Policy::check_access`] to every signed-in request: reads while
@@ -208,7 +209,10 @@ pub async fn access_gate(
         .headers()
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer ").or_else(|| v.strip_prefix("bearer ")))
+        .and_then(|v| {
+            v.strip_prefix("Bearer ")
+                .or_else(|| v.strip_prefix("bearer "))
+        })
         .map(|v| v.trim().to_string());
     let Some(token) = token else {
         return next.run(request).await;
@@ -221,7 +225,11 @@ pub async fn access_gate(
     let write = !(method == axum::http::Method::GET
         || method == axum::http::Method::HEAD
         || method == axum::http::Method::DELETE);
-    if let Err(error) = state.policy.check_access(&state, &caller.user_id, write).await {
+    if let Err(error) = state
+        .policy
+        .check_access(&state, &caller.user_id, write)
+        .await
+    {
         return error.into_response();
     }
     next.run(request).await

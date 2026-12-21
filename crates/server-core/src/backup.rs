@@ -39,9 +39,14 @@ struct Manifest {
 
 pub fn store(settings: &BackupSettings) -> Result<Blobs> {
     // A folder (such as a mounted disk) also works: `file:///mnt/backups`.
-    if let Some(path) = settings.endpoint.as_deref().and_then(|e| e.strip_prefix("file://")) {
-        return Blobs::local(&std::path::Path::new(path).join(&settings.bucket))
-            .map_err(|e| Error::bad_request(format!("The backup folder could not be opened: {e}")));
+    if let Some(path) = settings
+        .endpoint
+        .as_deref()
+        .and_then(|e| e.strip_prefix("file://"))
+    {
+        return Blobs::local(&std::path::Path::new(path).join(&settings.bucket)).map_err(|e| {
+            Error::bad_request(format!("The backup folder could not be opened: {e}"))
+        });
     }
     Blobs::s3(S3Config {
         bucket: settings.bucket.clone(),
@@ -149,7 +154,10 @@ async fn run_with(state: &AppState, config: &BackupSettings) -> Result<Backup> {
         let bytes = dump_table(state, &table).await?;
         size += bytes.len() as i64;
         target
-            .put(&format!("{base}backups/{id}/tables/{table}.jsonl"), Bytes::from(bytes))
+            .put(
+                &format!("{base}backups/{id}/tables/{table}.jsonl"),
+                Bytes::from(bytes),
+            )
             .await?;
         tables_done.push(table);
     }
@@ -157,7 +165,12 @@ async fn run_with(state: &AppState, config: &BackupSettings) -> Result<Backup> {
         .list(&format!("{base}blobs"))
         .await?
         .into_iter()
-        .map(|(key, size)| (key.trim_start_matches(&format!("{base}blobs/")).to_string(), size))
+        .map(|(key, size)| {
+            (
+                key.trim_start_matches(&format!("{base}blobs/")).to_string(),
+                size,
+            )
+        })
         .collect();
     let mut blobs = Vec::new();
     for (key, blob_size) in state.blobs.list("").await? {
@@ -201,9 +214,7 @@ async fn run_with(state: &AppState, config: &BackupSettings) -> Result<Backup> {
 
 /// `20261221T103000Z`: sorts by time.
 fn backup_id(at: i64) -> String {
-    anlg_agent_access::iso_from_ms(at)[..19]
-        .replace(['-', ':'], "")
-        + "Z"
+    anlg_agent_access::iso_from_ms(at)[..19].replace(['-', ':'], "") + "Z"
 }
 
 /// Keeps the newest `keep` backups and the files they still name.
@@ -221,7 +232,11 @@ async fn prune(state: &AppState, target: &Blobs, base: &str, keep: i64) -> Resul
     for key in old {
         let dir = key.trim_end_matches("manifest.json");
         target.delete_prefix(dir.trim_end_matches('/')).await?;
-        let id = dir.trim_end_matches('/').rsplit('/').next().unwrap_or_default();
+        let id = dir
+            .trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .unwrap_or_default();
         sqlx::query("DELETE FROM backups WHERE id = $1")
             .bind(id)
             .execute(state.db.pool())
@@ -314,7 +329,10 @@ pub async fn restore(state: &AppState, config: &BackupSettings, id: &str) -> Res
                             .join(", "),
                         columns
                             .iter()
-                            .map(|c| format!("json_extract($1, '$.\"{}\"')", c.replace(['"', '\''], "")))
+                            .map(|c| format!(
+                                "json_extract($1, '$.\"{}\"')",
+                                c.replace(['"', '\''], "")
+                            ))
                             .collect::<Vec<_>>()
                             .join(", ")
                     )
@@ -374,10 +392,8 @@ async fn list(State(state): State<AppState>, caller: Caller) -> Result<Json<Vec<
 async fn run_now(State(state): State<AppState>, caller: Caller) -> Result<Json<Backup>> {
     caller.require_admin()?;
     caller.require(TokenScope::Write)?;
-    state.limiter.check(
-        "backup",
-        3,
-        std::time::Duration::from_secs(60 * 60),
-    )?;
+    state
+        .limiter
+        .check("backup", 3, std::time::Duration::from_secs(60 * 60))?;
     Ok(Json(run(&state).await?))
 }

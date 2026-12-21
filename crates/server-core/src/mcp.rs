@@ -30,8 +30,8 @@ use rmcp::model::*;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 use rmcp::{
-    ErrorData as McpError, ServerHandler, prompt, prompt_handler, prompt_router, tool, tool_handler,
-    tool_router,
+    ErrorData as McpError, ServerHandler, prompt, prompt_handler, prompt_router, tool,
+    tool_handler, tool_router,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -843,7 +843,10 @@ async fn require_mcp(State(state): State<AppState>, mut request: Request, next: 
         None => None,
     };
     if let Some(caller) = &caller
-        && let Err(error) = state.policy.check_access(&state, &caller.user_id, false).await
+        && let Err(error) = state
+            .policy
+            .check_access(&state, &caller.user_id, false)
+            .await
     {
         return error.into_response();
     }
@@ -880,7 +883,9 @@ struct LibrelogRemoteMcp {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct SpaceInput<T> {
-    #[schemars(description = "Space id from list_spaces; defaults to the first space this connection reads")]
+    #[schemars(
+        description = "Space id from list_spaces; defaults to the first space this connection reads"
+    )]
     space_id: Option<String>,
     #[serde(flatten)]
     input: T,
@@ -1404,8 +1409,13 @@ impl LibrelogRemoteMcp {
             .await
             .map_err(command_error)?;
         page.pagination.returned = page.meetings.len();
-        self.read(&ctx, "list_meetings", None, format!("Listed {} meetings", page.meetings.len()))
-            .await;
+        self.read(
+            &ctx,
+            "list_meetings",
+            None,
+            format!("Listed {} meetings", page.meetings.len()),
+        )
+        .await;
         structured(&page)
     }
 
@@ -1431,8 +1441,13 @@ impl LibrelogRemoteMcp {
             .await
             .map_err(command_error)?;
         page.pagination.returned = page.meetings.len();
-        self.read(&ctx, "search_meetings", None, format!("Searched meetings, {} found", page.meetings.len()))
-            .await;
+        self.read(
+            &ctx,
+            "search_meetings",
+            None,
+            format!("Searched meetings, {} found", page.meetings.len()),
+        )
+        .await;
         structured(&page)
     }
 
@@ -1457,8 +1472,13 @@ impl LibrelogRemoteMcp {
             .retain(replica.pool(), &mut page.meetings, |m| &m.meeting.id)
             .await
             .map_err(command_error)?;
-        self.read(&ctx, "semantic_search", None, format!("Searched by meaning, {} found", page.meetings.len()))
-            .await;
+        self.read(
+            &ctx,
+            "semantic_search",
+            None,
+            format!("Searched by meaning, {} found", page.meetings.len()),
+        )
+        .await;
         structured(&page)
     }
 
@@ -1483,8 +1503,13 @@ impl LibrelogRemoteMcp {
             page.folders.retain(|f| scope.shows_folder(&f.path));
             page.pagination.returned = page.folders.len();
         }
-        self.read(&ctx, "list_folders", None, format!("Listed {} folders", page.folders.len()))
-            .await;
+        self.read(
+            &ctx,
+            "list_folders",
+            None,
+            format!("Listed {} folders", page.folders.len()),
+        )
+        .await;
         structured(&page)
     }
 
@@ -1509,8 +1534,13 @@ impl LibrelogRemoteMcp {
         let meeting = access::get_meeting(replica.pool(), input.input)
             .await
             .map_err(command_error)?;
-        self.read(&ctx, "get_meeting", Some(&meeting.id.clone()), format!("Read {}", meeting.title))
-            .await;
+        self.read(
+            &ctx,
+            "get_meeting",
+            Some(&meeting.id.clone()),
+            format!("Read {}", meeting.title),
+        )
+        .await;
         structured(
             &access::local_meeting(replica.pool(), meeting)
                 .await
@@ -1540,8 +1570,13 @@ impl LibrelogRemoteMcp {
         let page = access::get_meeting_transcript(replica.pool(), input.input)
             .await
             .map_err(command_error)?;
-        self.read(&ctx, "get_meeting_transcript", Some(&id), "Read a transcript page".into())
-            .await;
+        self.read(
+            &ctx,
+            "get_meeting_transcript",
+            Some(&id),
+            "Read a transcript page".into(),
+        )
+        .await;
         structured(&page)
     }
 
@@ -1567,8 +1602,13 @@ impl LibrelogRemoteMcp {
         let export = access::get_meeting_export(replica.pool(), id.clone())
             .await
             .map_err(command_error)?;
-        self.read(&ctx, "export_meeting", Some(&id), "Exported a meeting".into())
-            .await;
+        self.read(
+            &ctx,
+            "export_meeting",
+            Some(&id),
+            "Exported a meeting".into(),
+        )
+        .await;
         structured(&export)
     }
 
@@ -1588,8 +1628,13 @@ impl LibrelogRemoteMcp {
         let list = access::list_next_steps(replica.pool(), &ctx.connection.meetings(), input.input)
             .await
             .map_err(command_error)?;
-        self.read(&ctx, "list_next_steps", None, format!("Listed {} next steps", list.next_steps.len()))
-            .await;
+        self.read(
+            &ctx,
+            "list_next_steps",
+            None,
+            format!("Listed {} next steps", list.next_steps.len()),
+        )
+        .await;
         structured(&list)
     }
 
@@ -1613,9 +1658,13 @@ impl LibrelogRemoteMcp {
         } else {
             "Opened a next step again"
         };
-        self.write_notes(&ctx, "complete_next_step", Some(&id.clone()), summary.into(), async |pool| {
-            access::set_next_step_done(pool, &scope, &id, done).await
-        })
+        self.write_notes(
+            &ctx,
+            "complete_next_step",
+            Some(&id.clone()),
+            summary.into(),
+            async |pool| access::set_next_step_done(pool, &scope, &id, done).await,
+        )
         .await
     }
 
@@ -1637,20 +1686,30 @@ impl LibrelogRemoteMcp {
             .require_writable_folder(input.folder_path.as_deref())
             .map_err(command_error)?;
         let title = input.title.clone();
-        self.write_notes(&ctx, "create_note", None, format!("Created the note {title}"), async |pool| {
-            if let Some(folder) = input.folder_path.as_deref().filter(|f| !f.trim().is_empty()) {
-                access::create_folder(pool, folder).await?;
-            }
-            access::create_note(
-                pool,
-                access::CreateNoteInput {
-                    title: input.title,
-                    markdown: input.markdown,
-                    folder_path: input.folder_path,
-                },
-            )
-            .await
-        })
+        self.write_notes(
+            &ctx,
+            "create_note",
+            None,
+            format!("Created the note {title}"),
+            async |pool| {
+                if let Some(folder) = input
+                    .folder_path
+                    .as_deref()
+                    .filter(|f| !f.trim().is_empty())
+                {
+                    access::create_folder(pool, folder).await?;
+                }
+                access::create_note(
+                    pool,
+                    access::CreateNoteInput {
+                        title: input.title,
+                        markdown: input.markdown,
+                        folder_path: input.folder_path,
+                    },
+                )
+                .await
+            },
+        )
         .await
     }
 
@@ -1669,10 +1728,16 @@ impl LibrelogRemoteMcp {
         let scope = ctx.connection.meetings();
         let input = input.input;
         let id = input.meeting_id.clone();
-        self.write_notes(&ctx, "append_to_note", Some(&id.clone()), "Added to a note".into(), async |pool| {
-            scope.require_meeting(pool, &input.meeting_id).await?;
-            access::append_to_note(pool, &input.meeting_id, &input.markdown).await
-        })
+        self.write_notes(
+            &ctx,
+            "append_to_note",
+            Some(&id.clone()),
+            "Added to a note".into(),
+            async |pool| {
+                scope.require_meeting(pool, &input.meeting_id).await?;
+                access::append_to_note(pool, &input.meeting_id, &input.markdown).await
+            },
+        )
         .await
     }
 
@@ -1692,8 +1757,13 @@ impl LibrelogRemoteMcp {
         let context = access::get_context(replica.pool(), &ctx.connection.meetings(), input.input)
             .await
             .map_err(command_error)?;
-        self.read(&ctx, "get_context", None, format!("Read the context of {}", context.subject))
-            .await;
+        self.read(
+            &ctx,
+            "get_context",
+            None,
+            format!("Read the context of {}", context.subject),
+        )
+        .await;
         structured(&context)
     }
 
@@ -1721,7 +1791,12 @@ impl LibrelogRemoteMcp {
         let scope = connection.meetings();
         let mut out = Vec::new();
         for (space_id, space_name) in spaces {
-            let replica = self.state.replicas.get(&space_id).await.map_err(api_error)?;
+            let replica = self
+                .state
+                .replicas
+                .get(&space_id)
+                .await
+                .map_err(api_error)?;
             let meetings = access::meetings_changed_since(replica.pool(), &scope, &since, 100)
                 .await
                 .map_err(command_error)?;
@@ -1793,7 +1868,12 @@ impl LibrelogRemoteMcp {
             "open" => Some(AnnotationStatus::Open),
             "resolved" => Some(AnnotationStatus::Resolved),
             "all" => None,
-            _ => return Err(McpError::invalid_params("status is open, resolved or all", None)),
+            _ => {
+                return Err(McpError::invalid_params(
+                    "status is open, resolved or all",
+                    None,
+                ));
+            }
         };
         let limit = i64::from(input.input.limit.unwrap_or(20).clamp(1, 100));
         let list = crate::routes::annotations::list_in(
@@ -1805,8 +1885,13 @@ impl LibrelogRemoteMcp {
         )
         .await
         .map_err(api_error)?;
-        self.read(&ctx, "list_annotations", None, format!("Listed {} annotations", list.len()))
-            .await;
+        self.read(
+            &ctx,
+            "list_annotations",
+            None,
+            format!("Listed {} annotations", list.len()),
+        )
+        .await;
         structured(&AnnotationList {
             annotations: list.iter().map(annotation_summary).collect(),
         })
@@ -1862,19 +1947,31 @@ impl LibrelogRemoteMcp {
         let mut result = structured(&detail)?;
         if let Some(sheet) = sheet {
             match crate::routes::files::read_all(&self.state, &sheet, MAX_FRAME_BYTES).await {
-                Ok(bytes) => result.content.push(ContentBlock::image(b64_std(&bytes), "image/png")),
+                Ok(bytes) => result
+                    .content
+                    .push(ContentBlock::image(b64_std(&bytes), "image/png")),
                 Err(error) => result.content.push(ContentBlock::text(error.message)),
             }
         }
-        self.read(&ctx, "get_annotation", Some(&annotation.id), "Read an annotation".into())
-            .await;
+        self.read(
+            &ctx,
+            "get_annotation",
+            Some(&annotation.id),
+            "Read an annotation".into(),
+        )
+        .await;
         Ok(result)
     }
 
     #[tool(
         title = "Get annotation frame",
         description = "Get one image of an annotation, such as a numbered key frame (frames/03.png), by the name get_annotation lists.",
-        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn get_annotation_frame(
         &self,
@@ -1886,7 +1983,9 @@ impl LibrelogRemoteMcp {
             .files
             .iter()
             .find(|f| f.name == input.name)
-            .ok_or_else(|| McpError::invalid_params("no file with that name in this annotation", None))?;
+            .ok_or_else(|| {
+                McpError::invalid_params("no file with that name in this annotation", None)
+            })?;
         if !file.mime.starts_with("image/") {
             return Err(McpError::invalid_params(
                 "that file is not an image; get_annotation gives links to videos and audio",
@@ -1896,8 +1995,13 @@ impl LibrelogRemoteMcp {
         let bytes = crate::routes::files::read_all(&self.state, file, MAX_FRAME_BYTES)
             .await
             .map_err(api_error)?;
-        self.read(&ctx, "get_annotation_frame", Some(&annotation.id), format!("Read {}", file.name))
-            .await;
+        self.read(
+            &ctx,
+            "get_annotation_frame",
+            Some(&annotation.id),
+            format!("Read {}", file.name),
+        )
+        .await;
         Ok(CallToolResult::success(vec![ContentBlock::image(
             b64_std(&bytes),
             file.mime.clone(),
@@ -1907,7 +2011,12 @@ impl LibrelogRemoteMcp {
     #[tool(
         title = "Resolve annotation",
         description = "Mark an annotation resolved once its task is done, with an optional reply saying what was done (and a link, such as the pull request); resolved=false opens it again. The person sees it in the app and can undo it.",
-        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn resolve_annotation(
         &self,
@@ -1957,9 +2066,10 @@ impl LibrelogRemoteMcp {
             resolved_at: annotation.resolved_at,
             resolved_by: annotation.resolved_by.clone(),
         };
-        let updated = crate::routes::annotations::set_status(&self.state, &annotation, status, &actor)
-            .await
-            .map_err(api_error)?;
+        let updated =
+            crate::routes::annotations::set_status(&self.state, &annotation, status, &actor)
+                .await
+                .map_err(api_error)?;
         self.wrote(
             &ctx,
             "resolve_annotation",
@@ -1978,7 +2088,12 @@ impl LibrelogRemoteMcp {
     #[tool(
         title = "Reply to annotation",
         description = "Reply on an annotation with what you found or did, optionally with a link (a pull request, an issue). The person sees it in the app.",
-        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
     )]
     async fn reply_to_annotation(
         &self,
@@ -2055,7 +2170,8 @@ impl LibrelogRemoteMcp {
                 error: job.error,
             })
             .collect();
-        self.read(&ctx, "list_jobs", None, "Listed jobs".into()).await;
+        self.read(&ctx, "list_jobs", None, "Listed jobs".into())
+            .await;
         structured(&JobList { jobs })
     }
 
@@ -2082,8 +2198,13 @@ impl LibrelogRemoteMcp {
             .result
             .filter(|_| parse_enum::<anlg_server_protocol::JobKind>("transcribe") == Some(job.kind))
             .ok_or_else(|| McpError::invalid_params("this job has no transcript yet", None))?;
-        self.read(&ctx, "get_job_transcript", Some(&job.id), "Read a job's transcript".into())
-            .await;
+        self.read(
+            &ctx,
+            "get_job_transcript",
+            Some(&job.id),
+            "Read a job's transcript".into(),
+        )
+        .await;
         structured(&JobTranscript {
             job_id: job.id,
             transcript,
@@ -2145,7 +2266,10 @@ impl LibrelogRemoteMcp {
         name = "fix_annotation",
         description = "Fix the bug or change a screen annotation shows, then reply on it and resolve it."
     )]
-    async fn fix_annotation(&self, Parameters(args): Parameters<FixAnnotationArgs>) -> Vec<PromptMessage> {
+    async fn fix_annotation(
+        &self,
+        Parameters(args): Parameters<FixAnnotationArgs>,
+    ) -> Vec<PromptMessage> {
         let which = match args.annotation_id {
             Some(id) => format!("the annotation {id} (get_annotation)"),
             None => "the newest open annotation (list_annotations, then get_annotation)".into(),
@@ -2179,7 +2303,10 @@ impl LibrelogRemoteMcp {
         name = "prepare_meeting",
         description = "Prepare for a meeting with a person or about a project from earlier meetings."
     )]
-    async fn prepare_meeting(&self, Parameters(args): Parameters<PrepareMeetingArgs>) -> Vec<PromptMessage> {
+    async fn prepare_meeting(
+        &self,
+        Parameters(args): Parameters<PrepareMeetingArgs>,
+    ) -> Vec<PromptMessage> {
         vec![PromptMessage::new_text(
             Role::User,
             format!(

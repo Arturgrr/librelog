@@ -237,7 +237,9 @@ async fn shown_settings(state: &AppState, mut settings: ServerSettings) -> Serve
 }
 
 fn optional_url(value: Option<String>, what: &str) -> Result<Option<String>> {
-    let value = value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    let value = value
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty());
     if let Some(url) = &value
         && !(url.starts_with("https://") || url.starts_with("http://"))
     {
@@ -291,9 +293,7 @@ async fn update_settings(
     if let Some(executor) = body.executor {
         if !state.engine.available().contains(&executor) {
             return Err(Error::bad_request(match executor {
-                ExecutorKind::RunPod => {
-                    "RunPod is not set up: add its API key and endpoints."
-                }
+                ExecutorKind::RunPod => "RunPod is not set up: add its API key and endpoints.",
                 ExecutorKind::Local => "Local processing is not set up on this server.",
             }));
         }
@@ -327,7 +327,8 @@ async fn update_settings(
                 let before = settings.backup.take();
                 // An empty secret keeps the one already saved.
                 if next.secret_access_key.as_deref().is_none_or(str::is_empty) {
-                    next.secret_access_key = before.as_ref().and_then(|b| b.secret_access_key.clone());
+                    next.secret_access_key =
+                        before.as_ref().and_then(|b| b.secret_access_key.clone());
                 }
                 next.keep = next.keep.clamp(1, 365);
                 next.last_backup_at = before.as_ref().and_then(|b| b.last_backup_at);

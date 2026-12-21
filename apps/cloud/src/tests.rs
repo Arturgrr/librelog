@@ -135,7 +135,14 @@ async fn an_account_without_a_plan_only_signs_in_and_subscribes() {
     assert_eq!(first["server"]["e2eeDefault"], false);
     let token = first["token"].as_str().unwrap();
 
-    let (_, sub) = call(&app, "GET", "/v1/cloud/subscription", Some(token), Value::Null).await;
+    let (_, sub) = call(
+        &app,
+        "GET",
+        "/v1/cloud/subscription",
+        Some(token),
+        Value::Null,
+    )
+    .await;
     assert_eq!(sub["plan"], Value::Null);
     assert_eq!(sub["access"], "none");
     assert_eq!(sub["usage"]["devices"], 1);
@@ -143,7 +150,14 @@ async fn an_account_without_a_plan_only_signs_in_and_subscribes() {
     assert_eq!(plans.as_array().unwrap().len(), 2);
     assert_eq!(plans[0]["priceCents"], 2990);
 
-    let (status, refused) = call(&app, "POST", "/v1/spaces", Some(token), json!({ "name": "x" })).await;
+    let (status, refused) = call(
+        &app,
+        "POST",
+        "/v1/spaces",
+        Some(token),
+        json!({ "name": "x" }),
+    )
+    .await;
     assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{refused:?}");
     assert_eq!(refused["error"]["code"], "subscription_required");
 
@@ -210,17 +224,34 @@ async fn asaas_payments_open_the_plan_and_a_failed_one_leaves_reading_only() {
 
     let paid = json!({ "event": "PAYMENT_RECEIVED",
         "payment": { "id": "pay_1", "subscription": "sub_1", "dueDate": "2026-12-21" } });
-    assert_eq!(asaas(&app, "wrong", paid.clone()).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        asaas(&app, "wrong", paid.clone()).await,
+        StatusCode::UNAUTHORIZED
+    );
     assert_eq!(asaas(&app, "asaas-secret", paid).await, StatusCode::OK);
     assert_eq!(
         crate::policy::plan(&state, &user_id).await.unwrap(),
         Some(anlg_server_protocol::Plan::Team)
     );
-    let (_, sub) = call(&app, "GET", "/v1/cloud/subscription", Some(&token), Value::Null).await;
+    let (_, sub) = call(
+        &app,
+        "GET",
+        "/v1/cloud/subscription",
+        Some(&token),
+        Value::Null,
+    )
+    .await;
     assert_eq!(sub["plan"], "team");
     assert_eq!(sub["access"], "full");
     assert_eq!(sub["limits"]["customDomain"], true);
-    let (status, space) = call(&app, "POST", "/v1/spaces", Some(&token), json!({ "name": "Equipe" })).await;
+    let (status, space) = call(
+        &app,
+        "POST",
+        "/v1/spaces",
+        Some(&token),
+        json!({ "name": "Equipe" }),
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{space:?}");
 
     let (status, domain) = call(
@@ -249,7 +280,12 @@ async fn asaas_payments_open_the_plan_and_a_failed_one_leaves_reading_only() {
         json!({ "event": "PAYMENT_CONFIRMED", "payment": { "id": "pay_2", "externalReference": "minutes:buy1" } }),
     )
     .await;
-    assert_eq!(crate::policy::extra_minutes(&state, &user_id).await.unwrap(), 60);
+    assert_eq!(
+        crate::policy::extra_minutes(&state, &user_id)
+            .await
+            .unwrap(),
+        60
+    );
 
     // A failed payment: reading and downloading go on, changes stop, and an e-mail says why.
     asaas(
@@ -258,12 +294,26 @@ async fn asaas_payments_open_the_plan_and_a_failed_one_leaves_reading_only() {
         json!({ "event": "PAYMENT_OVERDUE", "payment": { "id": "pay_3", "subscription": "sub_1" } }),
     )
     .await;
-    let (_, sub) = call(&app, "GET", "/v1/cloud/subscription", Some(&token), Value::Null).await;
+    let (_, sub) = call(
+        &app,
+        "GET",
+        "/v1/cloud/subscription",
+        Some(&token),
+        Value::Null,
+    )
+    .await;
     assert_eq!(sub["access"], "read_only");
     assert!(sub["graceUntil"].as_i64().is_some());
     assert!(inbox.0.lock().await.last().unwrap().contains("7 days"));
     let (status, _) = call(&app, "GET", "/v1/spaces", Some(&token), Value::Null).await;
     assert_eq!(status, StatusCode::OK);
-    let (status, _) = call(&app, "POST", "/v1/spaces", Some(&token), json!({ "name": "x" })).await;
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/spaces",
+        Some(&token),
+        json!({ "name": "x" }),
+    )
+    .await;
     assert_eq!(status, StatusCode::PAYMENT_REQUIRED);
 }

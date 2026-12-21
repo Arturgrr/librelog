@@ -129,7 +129,12 @@ async fn subscription(
     Ok(Json(subscription_for(&cloud.state, &caller.user_id).await?))
 }
 
-async fn asaas(cloud: &Cloud, method: reqwest::Method, path: &str, body: Option<Value>) -> Result<Value> {
+async fn asaas(
+    cloud: &Cloud,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<Value> {
     let billing = &cloud.config.billing;
     let key = billing
         .asaas_api_key
@@ -252,12 +257,11 @@ async fn checkout(
         .price(body.plan)
         .ok_or_else(|| Error::unavailable("This plan has no price yet."))?;
     let customer = customer(&cloud, &caller, body.tax_id.as_deref()).await?;
-    let current: Option<(Option<String>, String)> = sqlx::query_as(
-        "SELECT subscription_id, status FROM subscriptions WHERE user_id = $1",
-    )
-    .bind(&caller.user_id)
-    .fetch_optional(cloud.state.db.pool())
-    .await?;
+    let current: Option<(Option<String>, String)> =
+        sqlx::query_as("SELECT subscription_id, status FROM subscriptions WHERE user_id = $1")
+            .bind(&caller.user_id)
+            .fetch_optional(cloud.state.db.pool())
+            .await?;
     let value = cents as f64 / 100.0;
     let description = format!("Librelog Cloud {}", enum_str(&body.plan));
     let subscription_id = match current {
@@ -356,7 +360,13 @@ async fn cancel(State(cloud): State<Cloud>, headers: HeaderMap) -> Result<Json<S
     let id = id
         .flatten()
         .ok_or_else(|| Error::bad_request("There is no subscription to cancel."))?;
-    asaas(&cloud, reqwest::Method::DELETE, &format!("/subscriptions/{id}"), None).await?;
+    asaas(
+        &cloud,
+        reqwest::Method::DELETE,
+        &format!("/subscriptions/{id}"),
+        None,
+    )
+    .await?;
     sqlx::query(
         "UPDATE subscriptions SET status = 'canceled', cancel_at_period_end = 1, updated_at = $1
          WHERE user_id = $2",
@@ -376,7 +386,9 @@ async fn buy_minutes(
     let caller = caller(&cloud, &headers).await?;
     caller.require(TokenScope::Write)?;
     if policy::plan(&cloud.state, &caller.user_id).await?.is_none() {
-        return Err(Error::subscription("Extra minutes add to a plan: subscribe first."));
+        return Err(Error::subscription(
+            "Extra minutes add to a plan: subscribe first.",
+        ));
     }
     let pack = cloud
         .config
@@ -467,12 +479,11 @@ pub async fn apply_event(cloud: &Cloud, event: &Value) -> Result<()> {
     let Some(subscription_id) = subscription_id else {
         return Ok(());
     };
-    let user: Option<(String, String)> = sqlx::query_as(
-        "SELECT user_id, status FROM subscriptions WHERE subscription_id = $1",
-    )
-    .bind(subscription_id)
-    .fetch_optional(state.db.pool())
-    .await?;
+    let user: Option<(String, String)> =
+        sqlx::query_as("SELECT user_id, status FROM subscriptions WHERE subscription_id = $1")
+            .bind(subscription_id)
+            .fetch_optional(state.db.pool())
+            .await?;
     let Some((user_id, status)) = user else {
         return Ok(());
     };
@@ -483,7 +494,11 @@ pub async fn apply_event(cloud: &Cloud, event: &Value) -> Result<()> {
                 .as_str()
                 .and_then(month_after)
                 .unwrap_or(now + 31 * DAY_MS);
-            let next = if status == "canceled" { "canceled" } else { "active" };
+            let next = if status == "canceled" {
+                "canceled"
+            } else {
+                "active"
+            };
             sqlx::query(
                 "UPDATE subscriptions SET status = $1, current_period_end = $2, grace_until = NULL,
                    updated_at = $3 WHERE user_id = $4",
@@ -535,7 +550,11 @@ async fn notify_overdue(state: &AppState, user_id: &str, days: i64) {
          O pagamento do seu plano do Librelog Cloud não foi concluído. Por {days} dias você ainda pode ler e baixar tudo; pague em Configurações, Servidores, Librelog Cloud para continuar usando."
     );
     if let Err(error) = mailer
-        .send(&email, "Librelog Cloud: payment failed / pagamento não concluído", &body)
+        .send(
+            &email,
+            "Librelog Cloud: payment failed / pagamento não concluído",
+            &body,
+        )
         .await
     {
         tracing::warn!(%error, "could not send the overdue e-mail");
@@ -557,7 +576,10 @@ async fn webhook(
         .get("asaas-access-token")
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default();
-    if !constant_eq(sha256_hex(given).as_bytes(), sha256_hex(expected).as_bytes()) {
+    if !constant_eq(
+        sha256_hex(given).as_bytes(),
+        sha256_hex(expected).as_bytes(),
+    ) {
         return Err(Error::unauthorized());
     }
     apply_event(&cloud, &event).await?;
@@ -578,6 +600,9 @@ mod tests {
             anlg_agent_access::iso_from_ms(month_after("2026-12-21").unwrap() - 1)[..10],
             *"2027-01-21"
         );
-        assert_eq!(anlg_server_protocol::parse_enum::<Plan>("team"), Some(Plan::Team));
+        assert_eq!(
+            anlg_server_protocol::parse_enum::<Plan>("team"),
+            Some(Plan::Team)
+        );
     }
 }

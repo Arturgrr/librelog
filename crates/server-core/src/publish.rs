@@ -9,9 +9,10 @@
 use std::path::{Path as FsPath, PathBuf};
 
 use anlg_server_protocol::{
-    Audience as LinkAudience, Chapter, CreatePublication, CreatedPublication, Event, FileInfo, FileKind, JobKind,
-    Publication, PublicationKind, PublicationStatus, Report, ReportStatus, ResolveReport,
-    TokenScope, Transcript, UpdatePublication, ViewLink, WebhookEvent, enum_str, parse_enum,
+    Audience as LinkAudience, Chapter, CreatePublication, CreatedPublication, Event, FileInfo,
+    FileKind, JobKind, Publication, PublicationKind, PublicationStatus, Report, ReportStatus,
+    ResolveReport, TokenScope, Transcript, UpdatePublication, ViewLink, WebhookEvent, enum_str,
+    parse_enum,
 };
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -92,10 +93,11 @@ pub async fn publication_from_row(state: &AppState, row: &sqlx::any::AnyRow) -> 
 /// Deletes a publication's source file, unless it is a recording the
 /// person keeps on the server and only shared through the link.
 async fn drop_source(state: &AppState, publication_id: &str, source: &str) -> Result<()> {
-    let keep: Option<i64> = sqlx::query_scalar("SELECT keep_source FROM publications WHERE id = $1")
-        .bind(publication_id)
-        .fetch_optional(state.db.pool())
-        .await?;
+    let keep: Option<i64> =
+        sqlx::query_scalar("SELECT keep_source FROM publications WHERE id = $1")
+            .bind(publication_id)
+            .fetch_optional(state.db.pool())
+            .await?;
     if keep == Some(1) {
         return Ok(());
     }
@@ -216,26 +218,25 @@ async fn list(
     axum::extract::Query(query): axum::extract::Query<ListQuery>,
 ) -> Result<Json<Vec<Publication>>> {
     caller.require(TokenScope::Read)?;
-    let rows = match &query.space_id {
-        Some(space_id) => {
-            crate::auth::space_role(&state, &caller, space_id).await?;
-            sqlx::query(
-                "SELECT * FROM publications WHERE space_id = $1 AND revoked_at IS NULL
+    let rows =
+        match &query.space_id {
+            Some(space_id) => {
+                crate::auth::space_role(&state, &caller, space_id).await?;
+                sqlx::query(
+                    "SELECT * FROM publications WHERE space_id = $1 AND revoked_at IS NULL
                    AND status <> 'taken_down' ORDER BY created_at DESC LIMIT 500",
-            )
-            .bind(space_id)
-            .fetch_all(state.db.pool())
-            .await?
-        }
-        None => {
-            sqlx::query(
+                )
+                .bind(space_id)
+                .fetch_all(state.db.pool())
+                .await?
+            }
+            None => sqlx::query(
                 "SELECT * FROM publications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 500",
             )
             .bind(&caller.user_id)
             .fetch_all(state.db.pool())
-            .await?
-        }
-    };
+            .await?,
+        };
     let mut out = Vec::with_capacity(rows.len());
     for row in &rows {
         out.push(publication_from_row(&state, row).await);

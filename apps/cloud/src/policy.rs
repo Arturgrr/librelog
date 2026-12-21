@@ -158,14 +158,22 @@ pub async fn usage(state: &AppState, user_id: &str) -> Result<PlanUsage> {
 /// Limits at 80% or more, so the app warns before they stop anything.
 pub fn warnings(limits: &PlanLimits, usage: &PlanUsage, extra_minutes: i64) -> Vec<UsageWarning> {
     [
-        (UsageKind::Storage, usage.storage_bytes, limits.storage_bytes),
+        (
+            UsageKind::Storage,
+            usage.storage_bytes,
+            limits.storage_bytes,
+        ),
         (
             UsageKind::GpuMinutes,
             usage.gpu_minutes,
             limits.gpu_minutes + extra_minutes,
         ),
         (UsageKind::Devices, usage.devices, limits.devices),
-        (UsageKind::Publications, usage.publications, limits.publications),
+        (
+            UsageKind::Publications,
+            usage.publications,
+            limits.publications,
+        ),
     ]
     .into_iter()
     .filter(|(_, used, limit)| *limit > 0 && used * 5 >= limit * 4)
@@ -191,7 +199,10 @@ fn subscribe() -> Error {
 }
 
 async fn paid_limits(state: &AppState, user_id: &str) -> Result<PlanLimits> {
-    plan(state, user_id).await?.map(limits).ok_or_else(subscribe)
+    plan(state, user_id)
+        .await?
+        .map(limits)
+        .ok_or_else(subscribe)
 }
 
 #[async_trait]
@@ -357,7 +368,10 @@ mod tests {
             access_for("canceled", Some(2_000), None, now),
             AccountAccess::Full
         );
-        assert_eq!(access_for("canceled", Some(500), None, now), AccountAccess::None);
+        assert_eq!(
+            access_for("canceled", Some(500), None, now),
+            AccountAccess::None
+        );
     }
 
     #[test]
