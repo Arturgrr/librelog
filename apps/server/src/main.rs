@@ -31,6 +31,24 @@ enum Command {
     RecoveryCode,
     /// Copy the database to a file while the server runs (SQLite only).
     Backup { path: PathBuf },
+    /// Put a backup from the owner's bucket into this new, empty server.
+    /// The bucket's keys come from LIBRELOG_BACKUP_ACCESS_KEY_ID and
+    /// LIBRELOG_BACKUP_SECRET_ACCESS_KEY.
+    Restore {
+        /// The bucket (or, with a file:// endpoint, the folder inside it).
+        #[arg(long)]
+        bucket: String,
+        /// The S3 address, such as https://<account>.r2.cloudflarestorage.com, or file:///mnt/backups.
+        #[arg(long)]
+        endpoint: Option<String>,
+        #[arg(long)]
+        region: Option<String>,
+        #[arg(long)]
+        prefix: Option<String>,
+        /// The backup to restore; the newest when left out.
+        #[arg(long)]
+        id: Option<String>,
+    },
 }
 
 fn config() -> config::Config {
@@ -115,6 +133,34 @@ async fn main() -> anyhow::Result<()> {
             .await
             .map_err(anyhow_api)?;
             println!("{code}");
+            Ok(())
+        }
+        Command::Restore {
+            bucket,
+            endpoint,
+            region,
+            prefix,
+            id,
+        } => {
+            let config = anlg_server_protocol::BackupSettings {
+                enabled: true,
+                endpoint,
+                region,
+                bucket,
+                prefix,
+                access_key_id: env("LIBRELOG_BACKUP_ACCESS_KEY_ID"),
+                secret_access_key: env("LIBRELOG_BACKUP_SECRET_ACCESS_KEY"),
+                keep: 7,
+                last_backup_at: None,
+                last_error: None,
+            };
+            let id = anlg_server_core::backup::latest(&config, id.as_deref())
+                .await
+                .map_err(anyhow_api)?;
+            let rows = anlg_server_core::backup::restore(&state, &config, &id)
+                .await
+                .map_err(anyhow_api)?;
+            println!("Restored backup {id}: {rows} rows and its files.");
             Ok(())
         }
         Command::Backup { path } => {

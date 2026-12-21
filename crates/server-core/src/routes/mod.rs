@@ -33,6 +33,7 @@ pub fn router(state: AppState) -> Router {
         .merge(integrations::router())
         .merge(crate::publish::router())
         .merge(annotations::router())
+        .merge(crate::backup::router())
         .merge(crate::mcp::router(state.clone()))
         .layer(DefaultBodyLimit::max(BODY_LIMIT));
     let openai = openai::router().layer(DefaultBodyLimit::max(AUDIO_LIMIT));

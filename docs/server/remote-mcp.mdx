@@ -1,33 +1,41 @@
 ---
 title: "Remote MCP"
-description: "Let agents on other computers read your meetings through your Librelog server."
+description: "Let agents on other computers read your meetings and annotations through your Librelog server."
 ---
 
-A Librelog server serves MCP at `/mcp` over Streamable HTTP. Agents such as Claude, ChatGPT or an editor connect to it from any computer and read the meetings of the spaces you can read. Access is read only.
+A Librelog server serves MCP at `/mcp` over Streamable HTTP. Agents such as Claude, ChatGPT or an editor connect to it from any computer, even when your own computer is off. The app's local MCP keeps working alongside it, with the same tools, for agents on the same computer.
 
 ## Connect an agent
 
 1. Add `https://your-server/mcp` as a remote MCP server in the agent.
 2. The agent opens a Librelog page in your browser with an eight-character code.
-3. In Librelog, open Settings → Agents (MCP) and enter the code. The app shows which agent is asking; approve it.
-4. The browser returns to the agent, which can now call the tools.
+3. In Librelog, open Settings → Agents (MCP) and enter the code. The app shows which agent is asking.
+4. Choose what it may read: one or more spaces, then all meetings or only some folders and tags, and whether it reads annotations. Writing notes is a separate permission, off unless you turn it on. Approve.
+5. The browser returns to the agent, which can now call the tools.
 
-Agents register themselves (OAuth dynamic client registration) and use PKCE, so there is nothing to copy by hand. Revoke an agent from the same page at any time.
+Agents register themselves (OAuth dynamic client registration) and use PKCE, so there is nothing to copy by hand. From the same page you can change what an agent reads, turn it off and on, or revoke it.
 
-On your own network or Tailscale, a paired device can also call `/mcp` with its own token when the owner allows it in Settings → Agents (MCP). A personal token with the `mcp` scope works from anywhere.
+On your own network or Tailscale, a paired device can also call `/mcp` with its own token when the owner allows it. A personal token with the `mcp` scope works from anywhere. Both appear on the same page and read nothing until you choose what they may read.
+
+## History and undo
+
+Every call an agent makes is kept in its history: what it read and what it changed. Anything an agent wrote, such as a note, a done next step, a reply or a resolved annotation, can be undone from the history. The app tells you when an agent answers or resolves an annotation.
 
 ## Tools
 
-| Tool | What it returns |
+| Tool | What it does |
 | --- | --- |
-| `list_spaces` | The spaces this account can read. Pass an id as `space_id` to the other tools; without one they read the first space. |
-| `list_meetings` | Recent meetings, by title, series or folder |
-| `search_meetings` | Meetings with every word, a person or a date range |
-| `semantic_search` | Meetings close in meaning to a question, in any language |
-| `list_folders` | Folders, to scope the other tools |
-| `get_meeting` | A meeting's note, summaries, participants, action items, chapters and highlights |
-| `get_meeting_transcript` | A page of transcript words |
-| `export_meeting` | Everything about a meeting at once |
-| `list_jobs`, `get_job_transcript` | Transcriptions made through the server's API |
+| `list_spaces` | The spaces this agent reads, and what you allowed it |
+| `whats_new` | Meetings and annotations created or changed since the agent last asked |
+| `list_meetings`, `search_meetings`, `semantic_search`, `list_folders` | Find meetings by title, words, people, dates or meaning |
+| `get_meeting`, `get_meeting_transcript`, `export_meeting` | A meeting's note, summaries, participants, next steps and transcript |
+| `get_context` | Everything about a person or project: their meetings, summaries and open next steps |
+| `list_next_steps`, `complete_next_step` | Next steps from meetings; marking one done needs the permission to edit notes |
+| `create_note`, `append_to_note` | Write notes in the agent's folders, with the permission to edit notes |
+| `list_annotations`, `get_annotation`, `get_annotation_frame` | Screen annotations: the summary, the key frames as images, and links to the video |
+| `resolve_annotation`, `reply_to_annotation` | Answer an annotation, with a link such as a pull request, and mark it resolved |
+| `list_jobs`, `get_job_transcript` | Transcriptions made through the server's API, for agents that read all meetings |
 
-End-to-end encrypted spaces cannot be read by the server, so agents cannot read them over remote MCP. The local MCP server in the app still can.
+Ready-made prompts start common work: `fix_annotation`, `review_open_annotations`, `prepare_meeting` and `catch_up`.
+
+Only annotation videos reach agents; other recordings never do. End-to-end encrypted spaces cannot be read by the server, so agents cannot read them over remote MCP; the local MCP still can.

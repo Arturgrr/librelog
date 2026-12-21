@@ -224,7 +224,26 @@ async fn trigger_update(State(state): State<AppState>, caller: Caller) -> Result
 
 async fn settings(State(state): State<AppState>, caller: Caller) -> Result<Json<ServerSettings>> {
     caller.require_admin()?;
-    Ok(Json(state.settings().await?))
+    Ok(Json(shown_settings(&state, state.settings().await?).await))
+}
+
+/// Settings as the app sees them: secrets never leave the server.
+async fn shown_settings(state: &AppState, mut settings: ServerSettings) -> ServerSettings {
+    settings.runpod_configured = state.runpod_configured().await;
+    if let Some(backup) = &mut settings.backup {
+        backup.secret_access_key = None;
+    }
+    settings
+}
+
+fn optional_url(value: Option<String>, what: &str) -> Result<Option<String>> {
+    let value = value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    if let Some(url) = &value
+        && !(url.starts_with("https://") || url.starts_with("http://"))
+    {
+        return Err(Error::bad_request(format!("{what} is not a URL.")));
+    }
+    Ok(value)
 }
 
 async fn update_settings(
@@ -265,16 +284,58 @@ async fn update_settings(
     if let Some(model) = body.embedding_model {
         settings.embedding_model = model;
     }
+    if body.executor.is_some() {
+        // A key or GPU machine set in this same change counts.
+        state.save_settings(settings.clone()).await?;
+    }
     if let Some(executor) = body.executor {
         if !state.engine.available().contains(&executor) {
             return Err(Error::bad_request(match executor {
                 ExecutorKind::RunPod => {
-                    "RunPod is not set up: add RUNPOD_API_KEY and its endpoints."
+                    "RunPod is not set up: add its API key and endpoints."
                 }
                 ExecutorKind::Local => "Local processing is not set up on this server.",
             }));
         }
         settings.executor = executor;
+    }
+    if let Some(key) = body.runpod_api_key {
+        let key = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
+        state.set_runpod_key(key.as_deref()).await?;
+    }
+    if let Some(endpoint) = body.runpod_stt_endpoint {
+        settings.runpod_stt_endpoint = endpoint.filter(|e| !e.trim().is_empty());
+    }
+    if let Some(endpoint) = body.runpod_llm_endpoint {
+        settings.runpod_llm_endpoint = endpoint.filter(|e| !e.trim().is_empty());
+    }
+    if let Some(endpoint) = body.runpod_embedding_endpoint {
+        settings.runpod_embedding_endpoint = endpoint.filter(|e| !e.trim().is_empty());
+    }
+    if let Some(url) = body.gpu_stt_url {
+        settings.gpu_stt_url = optional_url(url, "The transcription address")?;
+    }
+    if let Some(url) = body.gpu_llm_url {
+        settings.gpu_llm_url = optional_url(url, "The language model address")?;
+    }
+    if let Some(backup) = body.backup {
+        settings.backup = match backup {
+            Some(mut next) => {
+                if next.bucket.trim().is_empty() {
+                    return Err(Error::bad_request("Name the bucket."));
+                }
+                let before = settings.backup.take();
+                // An empty secret keeps the one already saved.
+                if next.secret_access_key.as_deref().is_none_or(str::is_empty) {
+                    next.secret_access_key = before.as_ref().and_then(|b| b.secret_access_key.clone());
+                }
+                next.keep = next.keep.clamp(1, 365);
+                next.last_backup_at = before.as_ref().and_then(|b| b.last_backup_at);
+                next.last_error = None;
+                Some(next)
+            }
+            None => None,
+        };
     }
     if let Some(max) = body.max_jobs_per_user {
         settings.max_jobs_per_user = max.clamp(1, 64);
@@ -283,7 +344,7 @@ async fn update_settings(
         settings.version_retention = keep.clamp(1, 10_000);
     }
     state.save_settings(settings.clone()).await?;
-    Ok(Json(settings))
+    Ok(Json(shown_settings(&state, settings).await))
 }
 
 async fn openapi(State(state): State<AppState>) -> Json<Value> {

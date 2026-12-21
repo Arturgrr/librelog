@@ -72,8 +72,10 @@ pub fn access_for(
     }
 }
 
+type SubscriptionRow = (String, String, Option<i64>, i64, Option<i64>);
+
 pub async fn standing(state: &AppState, user_id: &str) -> Result<Standing> {
-    let row: Option<(String, String, Option<i64>, i64, Option<i64>)> = sqlx::query_as(
+    let row: Option<SubscriptionRow> = sqlx::query_as(
         "SELECT plan, status, current_period_end, cancel_at_period_end, grace_until
          FROM subscriptions WHERE user_id = $1",
     )

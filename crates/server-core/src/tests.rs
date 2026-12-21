@@ -879,3 +879,53 @@ async fn a_note_shared_to_view_stays_read_only_for_an_editor() {
         .await;
     assert_eq!(allowed.status, StatusCode::OK, "{:?}", allowed.json());
 }
+
+#[tokio::test]
+async fn a_backup_restores_into_a_new_server() {
+    let h = Harness::new().await;
+    let token = h.owner().await;
+    let space = h.space(&token, "Arquivo").await;
+    let file = h.upload(&token, "attachment", "text/plain", b"hello backup").await;
+    let target = tempfile::tempdir().unwrap();
+    let backup = json!({
+        "enabled": true, "endpoint": format!("file://{}", target.path().display()),
+        "bucket": "librelog", "keep": 2,
+    });
+    let saved = h
+        .call("PATCH", "/v1/settings", Some(&token), Some(json!({ "backup": backup })))
+        .await;
+    assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.json());
+    let made = h.call("POST", "/v1/backups", Some(&token), None).await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.json());
+    assert!(made.json()["files"].as_i64().unwrap() >= 1);
+    // A second backup sends only what changed and the oldest beyond `keep` goes.
+    for _ in 0..2 {
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        h.call("POST", "/v1/backups", Some(&token), None).await;
+    }
+    let listed = h.call("GET", "/v1/backups", Some(&token), None).await.json();
+    assert_eq!(listed.as_array().unwrap().len(), 2, "{listed}");
+
+    let fresh = Harness::new().await;
+    let config: anlg_server_protocol::BackupSettings = serde_json::from_value(json!({
+        "enabled": true, "endpoint": format!("file://{}", target.path().display()),
+        "bucket": "librelog", "keep": 2, "region": null, "prefix": null,
+        "accessKeyId": null, "lastBackupAt": null, "lastError": null,
+    }))
+    .unwrap();
+    let id = crate::backup::latest(&config, None).await.unwrap();
+    crate::backup::restore(&fresh.state, &config, &id).await.unwrap();
+    let spaces = fresh.call("GET", "/v1/spaces", Some(&token), None).await.json();
+    assert_eq!(spaces[0]["id"], space.as_str());
+    let downloaded = fresh
+        .send(
+            Request::get(format!("/v1/files/{file}"))
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(downloaded.body, b"hello backup");
+    // Restoring twice is refused: the server is no longer empty.
+    assert!(crate::backup::restore(&fresh.state, &config, &id).await.is_err());
+}

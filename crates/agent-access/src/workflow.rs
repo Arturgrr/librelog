@@ -276,7 +276,7 @@ pub async fn set_next_step_done(
          WHERE id = ?",
     )
     .bind(if done { "done" } else { "todo" })
-    .bind(done.then(|| chrono_now()))
+    .bind(done.then(chrono_now))
     .bind(id)
     .execute(pool)
     .await

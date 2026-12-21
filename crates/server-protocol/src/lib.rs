@@ -423,9 +423,12 @@ wire! {
         pub runpod_llm_endpoint: Option<String>,
         #[serde(default)]
         pub runpod_embedding_endpoint: Option<String>,
-        /// An OpenAI-compatible server for transcription and AI on the owner's own GPU.
+        /// speaches (or another OpenAI-compatible transcription server) on a GPU machine of the owner's.
         #[serde(default)]
-        pub gpu_url: Option<String>,
+        pub gpu_stt_url: Option<String>,
+        /// Ollama on a GPU machine of the owner's, for summaries, chat and search by meaning.
+        #[serde(default)]
+        pub gpu_llm_url: Option<String>,
         #[serde(default)]
         pub backup: Option<BackupSettings>,
     }
@@ -482,7 +485,9 @@ wire! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub runpod_embedding_endpoint: Option<Option<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub gpu_url: Option<Option<String>>,
+        pub gpu_stt_url: Option<Option<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub gpu_llm_url: Option<Option<String>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub backup: Option<Option<BackupSettings>>,
     }

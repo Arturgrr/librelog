@@ -7152,6 +7152,7 @@ dependencies = [
 name = "librelog-cloud"
 version = "0.1.0"
 dependencies = [
+ "agent-access",
  "anyhow",
  "async-trait",
  "axum",
