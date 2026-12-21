@@ -218,6 +218,16 @@ export const SETTING_DEFINITIONS = {
     default: true as boolean,
   },
   // A `SoundSet` of the sfx plugin; see `normalizeSoundSet`.
+  dictation_sound_output: {
+    type: "string",
+    path: ["dictation", "sound_output"],
+    default: "" as string,
+  },
+  dictation_custom_sounds: {
+    type: "string",
+    path: ["dictation", "custom_sounds"],
+    default: "{}" as string,
+  },
   dictation_sound_set: {
     type: "string",
     path: ["dictation", "sound_set"],

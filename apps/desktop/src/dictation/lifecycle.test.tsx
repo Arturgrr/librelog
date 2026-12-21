@@ -115,6 +115,7 @@ vi.mock("./history/store", () => ({
 }));
 vi.mock("./memo", () => ({ saveVoiceMemo: mocks.saveVoiceMemo }));
 vi.mock("./mute", () => ({ DictationMute: () => null }));
+vi.mock("./sound-settings", () => ({ SoundSettings: () => null }));
 vi.mock("./send", () => ({ sendAfterInsert: async () => null }));
 vi.mock("./clipboard", () => ({
   keepOnClipboard: mocks.keepOnClipboard,

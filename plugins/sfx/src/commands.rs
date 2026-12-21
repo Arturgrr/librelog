@@ -45,3 +45,26 @@ pub async fn play_cue(set: SoundSet, cue: DictationCue, volume: f32) -> bool {
 pub async fn preview_set(set: SoundSet, volume: f32) {
     crate::preview(set, volume)
 }
+
+/// Where dictation's sounds play: an output by its name, or the default.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_cue_output(name: Option<String>) {
+    crate::set_output(name)
+}
+
+/// The outputs dictation's sounds can play on, by name.
+#[tauri::command]
+#[specta::specta]
+pub async fn list_outputs() -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(anlg_audio_utils::output_device_names)
+        .await
+        .unwrap_or_default()
+}
+
+/// The person's own sound for `cue` in the Custom set, or none.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_custom_cue_sound(cue: DictationCue, path: Option<String>) -> Result<(), String> {
+    crate::set_custom_sound(cue, path.as_deref().map(std::path::Path::new))
+}

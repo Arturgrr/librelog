@@ -158,6 +158,11 @@ export const SETTINGS_INDEX = {
     title: msg`Dictation sounds`,
     keywords: msg`sounds beep cue volume`,
   },
+  "dictation-sound-output": {
+    tab: "dictation",
+    title: msg`Play sounds on`,
+    keywords: msg`sound output device speaker headphones`,
+  },
   "dictation-indicator": {
     tab: "dictation",
     title: msg`Dictation indicator`,

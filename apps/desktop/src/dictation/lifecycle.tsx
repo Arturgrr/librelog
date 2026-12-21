@@ -86,6 +86,7 @@ import {
   useDictationShortcutEntries,
   useExtraDictationShortcuts,
 } from "./shortcut-modes";
+import { SoundSettings } from "./sound-settings";
 import { donePlays, normalizeSoundSet, soundLevel } from "./sounds";
 import {
   type DictationCommand,
@@ -177,6 +178,7 @@ export function DictationLifecycle() {
       <MicrophoneOptions />
       <WarmMicrophone />
       <DictationMute />
+      <SoundSettings />
       <ActiveDictation />
     </TranscriptRetention>
   );
