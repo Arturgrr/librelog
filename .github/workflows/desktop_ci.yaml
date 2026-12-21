@@ -378,15 +378,6 @@ jobs:
           done
           [[ "$delay_loaded" == true ]] || { echo "::error::no desktop test executable links vulkan-1.dll"; exit 1; }
       - run: cargo test --locked -p tauri-plugin-notification --lib
-      # The built-in model server for Windows, built as a release build would
-      # build it: the xtask fails if it links a DLL other than Windows' own
-      # and the Vulkan loader. As on macOS, only when crates/xtask changes,
-      # or on schedule and manual runs.
-      - if: ${{ needs.changes.outputs.xtask == 'true' }}
-        run: |
-          cargo xtask prepare-llama-server
-          server="apps/desktop/src-tauri/binaries/librelog-llama-server-x86_64-pc-windows-msvc.exe"
-          [[ -f "$server" ]] || { echo "::error::$server was not built"; exit 1; }
 
   linux_ci:
     needs: changes

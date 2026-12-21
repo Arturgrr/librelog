@@ -76,8 +76,8 @@ anlg-listener-core = { path = "crates/listener-core", package = "listener-core" 
 anlg-listener2-core = { path = "crates/listener2-core", package = "listener2-core" }
 anlg-local-llm = { path = "crates/local-llm", package = "local-llm" }
 anlg-local-model = { path = "crates/local-model", package = "local-model" }
-anlg-mcp-client = { path = "crates/mcp-client", package = "mcp-client" }
 anlg-local-stt-core = { path = "crates/local-stt-core", package = "local-stt-core" }
+anlg-mcp-client = { path = "crates/mcp-client", package = "mcp-client" }
 anlg-model-downloader = { path = "crates/model-downloader", package = "model-downloader" }
 anlg-mp3 = { path = "crates/mp3", package = "mp3" }
 anlg-notification = { path = "crates/notification", package = "notification" }
@@ -249,13 +249,13 @@ chrono = "0.4"
 vergen-gix = "9"
 
 askama = "0.15"
-trash = "5"
 askama_parser = "0.15"
 markdown = "1"
 # Vendored 0.0.2 with byte-indexed Unicode escaping fixed; upstream still uses chars().nth(byte_offset).
 mdast_util_to_markdown = { path = "crates/tiptap/vendor/mdast_util_to_markdown" }
 minijinja = "2.7.0"
 minijinja-contrib = "2.7.0"
+trash = "5"
 
 opentelemetry = "0.32"
 opentelemetry_sdk = "0.32"
