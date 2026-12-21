@@ -8,15 +8,13 @@ import {
   commands,
   type Connection,
   type Publication,
+  type Space,
 } from "@anlg/plugin-server";
 import {
-  Camera,
-  Image,
   LockKey,
   MagnifyingGlass,
-  Play,
-  SpeakerHigh,
   UploadSimple,
+  UsersThree,
 } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import { Input } from "@anlg/ui/components/ui/input";
@@ -36,8 +34,18 @@ import {
   serverRequest,
   unwrap,
   useConnections,
+  useServerGet,
 } from "./api";
-import { CopyField, DataTable, ServerSection, StatusBadge } from "./ui";
+import { ServerFiles } from "./files";
+import { KindIcon } from "./kind-icon";
+import { SharedLinks } from "./shared-links";
+import {
+  CopyField,
+  DataTable,
+  Segmented,
+  ServerSection,
+  StatusBadge,
+} from "./ui";
 
 import { SettingsPageTitle } from "~/settings/page-title";
 import {
@@ -50,7 +58,45 @@ type Entry = { connection: Connection; publication: Publication };
 
 const DAY = 24 * 60 * 60 * 1000;
 
+type View = "links" | "shared" | "files";
+
 export function SettingsLinks() {
+  const { t } = useLingui();
+  const [view, setView] = useState<View>("links");
+  const { data: connections = [] } = useConnections();
+  if (connections.length === 0) {
+    return (
+      <div className="flex flex-col gap-6">
+        <SettingsPageTitle title={<Trans>Links and files</Trans>} />
+        <p className="text-muted-foreground text-sm">
+          <Trans>
+            Add a server in Settings → Servers to keep screenshots and
+            recordings in the cloud and share them as links.
+          </Trans>
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-6">
+      <SettingsPageTitle title={<Trans>Links and files</Trans>} />
+      <Segmented
+        value={view}
+        onChange={setView}
+        options={[
+          { value: "links", label: t`My links` },
+          { value: "shared", label: t`Shared with me` },
+          { value: "files", label: t`Files` },
+        ]}
+      />
+      {view === "links" && <OwnLinks />}
+      {view === "shared" && <SharedLinks />}
+      {view === "files" && <ServerFiles />}
+    </div>
+  );
+}
+
+function OwnLinks() {
   const { t } = useLingui();
   const { data: connections = [] } = useConnections();
   const [query, setQuery] = useState("");
@@ -91,96 +137,68 @@ export function SettingsLinks() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <SettingsPageTitle title={<Trans>Published links</Trans>} />
-      {connections.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          <Trans>
-            Add a server in Settings → Servers to publish screenshots and
-            recordings as links.
-          </Trans>
-        </p>
-      ) : (
-        <>
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <MagnifyingGlass className="text-muted-foreground absolute top-1/2 left-2 size-3.5 -translate-y-1/2" />
-              <Input
-                className="h-7 pl-7"
-                placeholder={t`Search links…`}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </div>
-            {connections.length > 1 && (
-              <Select value={server} onValueChange={setServer}>
-                <SelectTrigger className="h-7 w-44">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{t`All servers`}</SelectItem>
-                  {connections.map((connection) => (
-                    <SelectItem key={connection.id} value={connection.id}>
-                      {connection.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-          <DataTable
-            head={[t`File`, t`Views`, t`Protection`, t`Created`]}
-            empty={
-              <Trans>
-                Nothing published yet. After a screenshot or recording, choose
-                Copy link.
-              </Trans>
-            }
-            rows={entries.map(({ publication }) => ({
-              key: publication.id,
-              cells: [
-                <button
-                  type="button"
-                  className="flex items-center gap-2 text-left"
-                  onClick={() => setOpenId(publication.id)}
-                >
-                  <KindIcon kind={publication.kind} />
-                  <span className="flex flex-col">
-                    <span className="font-medium hover:underline">
-                      {publication.title ?? publication.slug}
-                    </span>
-                    {publication.url && (
-                      <span className="text-muted-foreground font-mono text-xs">
-                        {publication.url.replace(/^https?:\/\//, "")}
-                      </span>
-                    )}
-                  </span>
-                </button>,
-                publication.views,
-                <Protection publication={publication} />,
-                formatDate(publication.createdAt),
-              ],
-            }))}
+    <>
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1">
+          <MagnifyingGlass className="text-muted-foreground absolute top-1/2 left-2 size-3.5 -translate-y-1/2" />
+          <Input
+            className="h-7 pl-7"
+            placeholder={t`Search links…`}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
           />
-        </>
-      )}
-    </div>
-  );
-}
-
-function KindIcon({ kind }: { kind: Publication["kind"] }) {
-  const Icon =
-    kind === "video"
-      ? Play
-      : kind === "audio"
-        ? SpeakerHigh
-        : kind === "gif"
-          ? Image
-          : Camera;
-  return (
-    <span className="bg-layer-2 flex size-8 shrink-0 items-center justify-center rounded">
-      <Icon className="size-4" />
-    </span>
+        </div>
+        {connections.length > 1 && (
+          <Select value={server} onValueChange={setServer}>
+            <SelectTrigger className="h-7 w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{t`All servers`}</SelectItem>
+              {connections.map((connection) => (
+                <SelectItem key={connection.id} value={connection.id}>
+                  {connection.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </div>
+      <DataTable
+        head={[t`File`, t`Views`, t`Protection`, t`Created`]}
+        empty={
+          <Trans>
+            Nothing published yet. After a screenshot or recording, choose Copy
+            link.
+          </Trans>
+        }
+        rows={entries.map(({ publication }) => ({
+          key: publication.id,
+          cells: [
+            <button
+              type="button"
+              className="flex items-center gap-2 text-left"
+              onClick={() => setOpenId(publication.id)}
+            >
+              <KindIcon kind={publication.kind} />
+              <span className="flex flex-col">
+                <span className="font-medium hover:underline">
+                  {publication.title ?? publication.slug}
+                </span>
+                {publication.url && (
+                  <span className="text-muted-foreground font-mono text-xs">
+                    {publication.url.replace(/^https?:\/\//, "")}
+                  </span>
+                )}
+              </span>
+            </button>,
+            publication.views,
+            <Protection publication={publication} />,
+            formatDate(publication.createdAt),
+          ],
+        }))}
+      />
+    </>
   );
 }
 
@@ -211,6 +229,13 @@ function Protection({ publication }: { publication: Publication }) {
         <Trans>Password</Trans>
       </span>
     );
+  if (publication.audience === "members")
+    return (
+      <span className="flex items-center gap-1 text-xs">
+        <UsersThree className="size-3.5" />
+        <Trans>Members only</Trans>
+      </span>
+    );
   if (publication.expiresAt) {
     const days = Math.max(
       0,
@@ -239,6 +264,7 @@ function LinkSettings({
   const { t } = useLingui();
   const queryClient = useQueryClient();
   const path = `/v1/publications/${publication.id}`;
+  const spaces = useServerGet<Space[]>(connection.id, "/v1/spaces");
   const update = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
       serverRequest<Publication>(connection.id, "PATCH", path, {
@@ -302,7 +328,7 @@ function LinkSettings({
         onClick={onBack}
         className="text-muted-foreground hover:text-foreground self-start text-xs"
       >
-        ← <Trans>Published links</Trans>
+        ← <Trans>My links</Trans>
       </button>
       <div className="flex items-start gap-3">
         <KindIcon kind={publication.kind} />
@@ -324,12 +350,54 @@ function LinkSettings({
 
       <ServerSection title={<Trans>Access</Trans>}>
         <SettingRow
+          title={<Trans>Who can open it</Trans>}
+          description={
+            publication.audience === "members" ? (
+              <Trans>
+                Members of the space, signed in to Librelog. Anyone else sees
+                that the link is private.
+              </Trans>
+            ) : (
+              <Trans>Anyone with the link, without signing in.</Trans>
+            )
+          }
+        >
+          {(labelProps) => (
+            <Select
+              value={
+                publication.audience === "members"
+                  ? (publication.spaceId ?? "anyone")
+                  : "anyone"
+              }
+              onValueChange={(value) =>
+                update.mutate(
+                  value === "anyone"
+                    ? { audience: "anyone" }
+                    : { audience: "members", spaceId: value },
+                )
+              }
+            >
+              <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="anyone">{t`Anyone with the link`}</SelectItem>
+                {(spaces.data ?? []).map((space) => (
+                  <SelectItem key={space.id} value={space.id}>
+                    {t`Members of ${space.name}`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </SettingRow>
+        <SettingRow
           title={<Trans>Password</Trans>}
           description={
             publication.hasPassword ? (
               <Trans>This link asks for a password.</Trans>
             ) : (
-              <Trans>Anyone with the link can open it.</Trans>
+              <Trans>Asked before the link opens.</Trans>
             )
           }
         >

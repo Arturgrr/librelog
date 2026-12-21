@@ -45,12 +45,22 @@ import {
   useServerGet,
   useServerMutation,
 } from "./api";
+import { Backups } from "./backups";
+import { MoveServer } from "./move";
+import { Processing } from "./processing";
 import { CopyField, DataTable, Meter, ServerSection, StatusBadge } from "./ui";
 
 import { SettingsPageTitle } from "~/settings/page-title";
 import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
 
-type Tab = "overview" | "models" | "users" | "devices" | "updates";
+type Tab =
+  | "overview"
+  | "processing"
+  | "models"
+  | "users"
+  | "devices"
+  | "backups"
+  | "updates";
 
 export function ServerDetail({
   connection,
@@ -64,15 +74,18 @@ export function ServerDetail({
   const status = useServerGet<ServerStatus>(connection.id, "/v1/status", {
     refetchInterval: 10_000,
   });
+  const admin = isServerAdmin(connection);
   const tabs: { id: Tab; label: string }[] = [
     { id: "overview", label: t`Overview` },
+    ...(admin ? [{ id: "processing" as const, label: t`Processing` }] : []),
     { id: "models", label: t`Models` },
     {
       id: "users",
       label: connection.kind === "cloud" ? t`Usage` : t`Users and quotas`,
     },
     { id: "devices", label: t`Devices` },
-    { id: "updates", label: t`Updates` },
+    ...(admin ? [{ id: "backups" as const, label: t`Backups` }] : []),
+    { id: "updates", label: t`Server` },
   ];
 
   return (
@@ -131,11 +144,13 @@ export function ServerDetail({
       {tab === "overview" && (
         <Overview connection={connection} status={status.data} />
       )}
+      {tab === "processing" && <Processing connection={connection} />}
       {tab === "models" && <Models connection={connection} />}
       {tab === "users" && (
         <Users connection={connection} status={status.data} />
       )}
       {tab === "devices" && <Devices connection={connection} />}
+      {tab === "backups" && <Backups connection={connection} />}
       {tab === "updates" && (
         <Updates
           connection={connection}
@@ -356,10 +371,6 @@ function Models({ connection }: { connection: Connection }) {
   const models = useServerGet<Model[]>(connection.id, "/v1/models", {
     refetchInterval: 5_000,
   });
-  const settings = useServerGet<ServerSettings>(
-    connection.id,
-    admin ? "/v1/settings" : null,
-  );
   const update = useServerMutation<Partial<ServerSettings>>(
     connection.id,
     (body) => ({ method: "PATCH", path: "/v1/settings", body }),
@@ -383,42 +394,6 @@ function Models({ connection }: { connection: Connection }) {
 
   return (
     <div className="flex flex-col gap-8">
-      {admin && settings.data && (
-        <ServerSection title={<Trans>Where to process</Trans>}>
-          <SettingRow
-            title={<Trans>Executor</Trans>}
-            description={
-              <Trans>
-                Where tasks run. RunPod starts GPUs on demand and bills your
-                account by the minute; set RUNPOD_API_KEY on the server to use
-                it.
-              </Trans>
-            }
-          >
-            {(labelProps) => (
-              <Select
-                value={settings.data!.executor}
-                onValueChange={(executor) =>
-                  update.mutate({
-                    executor: executor as ServerSettings["executor"],
-                  })
-                }
-              >
-                <SelectTrigger
-                  {...labelProps}
-                  className={SETTING_CONTROL_CLASS}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="local">{t`This server`}</SelectItem>
-                  <SelectItem value="run_pod">RunPod</SelectItem>
-                </SelectContent>
-              </Select>
-            )}
-          </SettingRow>
-        </ServerSection>
-      )}
       <ServerSection title={<Trans>Models</Trans>}>
         <DataTable
           head={[t`Model`, t`State`, t`Runs on`, ""]}
@@ -889,6 +864,7 @@ function Updates({
           )}
         </ServerSection>
       )}
+      <MoveServer connection={connection} />
       <ServerSection title={<Trans>This server</Trans>}>
         <SettingRow title={<Trans>Name</Trans>}>
           {(labelProps) => (

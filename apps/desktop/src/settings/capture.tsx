@@ -37,6 +37,7 @@ import { localizeExternalMessage } from "~/i18n/external-messages";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { setSettingValue, useSetSettingValue } from "~/settings/queries";
 import type { SettingKey } from "~/settings/schema";
+import { useConnections } from "~/settings/servers/api";
 import {
   SETTING_CONTROL_CLASS,
   SettingRow,
@@ -216,6 +217,7 @@ function Switch({
     | "capture_copy_to_clipboard"
     | "capture_save_to_folder"
     | "capture_show_card"
+    | "capture_send_to_server"
     | "capture_open_editor"
     | "capture_show_cursor"
     | "capture_record_cursor"
@@ -281,6 +283,7 @@ function Choice<K extends SettingKey>({
 }
 
 function AfterCapturing() {
+  const { data: connections = [] } = useConnections();
   const saveToFolder = useConfigValue("capture_save_to_folder");
   return (
     <Section title={<Trans>After capturing</Trans>}>
@@ -321,6 +324,18 @@ function AfterCapturing() {
         title={<Trans>Open the editor right away</Trans>}
         description={<Trans>For screenshots.</Trans>}
       />
+      {connections.length > 0 && (
+        <Switch
+          setting="capture_send_to_server"
+          title={<Trans>Send captures to your server</Trans>}
+          description={
+            <Trans>
+              Screenshots and screen recordings go to your space, where only you
+              can open them until you share a link. Agents never see them.
+            </Trans>
+          }
+        />
+      )}
     </Section>
   );
 }

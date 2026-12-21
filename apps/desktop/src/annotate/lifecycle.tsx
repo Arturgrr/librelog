@@ -30,6 +30,7 @@ import {
 import { shortcutsReleased, useDictationStatus } from "~/dictation/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSettingsReady } from "~/settings/queries";
+import { sendAnnotation } from "~/settings/servers/upload";
 import { useConfigValue } from "~/shared/config";
 import { holdLocalModel } from "~/stt/local-model-hold";
 import { useMicrophoneDevice } from "~/stt/microphone-priority";
@@ -99,6 +100,7 @@ const live: {
   avoidBluetooth: boolean;
   target: ReturnType<typeof annotateTarget>;
   privacy: boolean;
+  send: boolean;
 } = {
   runBatch: null,
   conn: null,
@@ -106,8 +108,20 @@ const live: {
   avoidBluetooth: true,
   target: "screen",
   privacy: false,
+  send: false,
 };
 let shared: Flow | null = null;
+
+/** Sends an annotation the person chose to keep on the server, quietly. */
+async function sendFinished(dir: string) {
+  try {
+    await sendAnnotation(dir);
+  } catch (error) {
+    toast.warning(t`The annotation could not be sent to your server.`, {
+      description: describe(error),
+    });
+  }
+}
 
 /**
  * One flow for the window's lifetime, outside React: a stopped annotation is
@@ -214,7 +228,8 @@ function annotateFlow(): Flow {
       unwrap(await shortcuts.setAnnotateRecording(recording));
     },
     notify: {
-      ready: (finalized: Finalized) =>
+      ready: (finalized: Finalized) => {
+        if (live.send) void sendFinished(finalized.dir);
         toast.success(t`Annotation ready`, {
           description: t`Its summary is on the clipboard. Use your Paste last annotation shortcut in your coding agent to paste it with its image.`,
           duration: 8_000,
@@ -225,7 +240,8 @@ function annotateFlow(): Flow {
                 (error: unknown) => toast.error(describe(error)),
               ),
           },
-        }),
+        });
+      },
       screenRecordingDenied: () =>
         toast.error(t`Librelog can't record the screen.`, {
           description: t`Allow Librelog in System Settings › Privacy & Security › Screen Recording, then try again.`,
@@ -296,6 +312,7 @@ function ActiveAnnotate() {
   live.avoidBluetooth = avoidBluetooth;
   live.target = target;
   live.privacy = useConfigValue("privacy_mode");
+  live.send = useConfigValue("annotate_send_to_server");
 
   useMountEffect(() => {
     let disposed = false;

@@ -176,6 +176,11 @@ msgstr ""
 msgid "{0} · librelog-server {1} · compatible"
 msgstr ""
 
+#. placeholder {0}: money(priceCents, currency)
+#: src/settings/servers/cloud.tsx
+msgid "{0} a month"
+msgstr ""
+
 #. placeholder {0}: heard.term
 #: src/settings/dictionary/index.tsx
 msgid "{0} can't hold another misheard spelling"
@@ -198,7 +203,7 @@ msgstr ""
 
 #. placeholder {0}: Math.round(limits.gpuMinutes / 60)
 #: src/settings/servers/cloud.tsx
-msgid "{0} h of GPU a month"
+msgid "{0} h of processing a month"
 msgstr ""
 
 #. placeholder {0}: opened.device
@@ -232,16 +237,25 @@ msgstr ""
 msgid "{0} min"
 msgstr ""
 
+#. placeholder {0}: pack.minutes
+#: src/settings/servers/cloud.tsx
+msgid "{0} minutes"
+msgstr ""
+
 #. placeholder {0}: status.index.indexed_meetings
 #. placeholder {1}: status.index.total_meetings
 #: src/settings/search-by-meaning.tsx
 msgid "{0} of {1} meetings indexed"
 msgstr ""
 
-#. placeholder {0}: sub.usage.gpuMinutes
-#. placeholder {1}: sub.limits.gpuMinutes
+#. placeholder {0}: usage.gpuMinutes
 #: src/settings/servers/cloud.tsx
-msgid "{0} of {1} min"
+msgid "{0} of {minutes} min"
+msgstr ""
+
+#. placeholder {0}: usage.gpuMinutes
+#: src/settings/servers/cloud.tsx
+msgid "{0} of {minutes} min, {extraGpuMinutes} of them extra"
 msgstr ""
 
 #. placeholder {0}: list.length
@@ -276,10 +290,20 @@ msgstr ""
 msgid "{0} views"
 msgstr ""
 
-#. placeholder {0}: approval?.clientName
+#. placeholder {0}: approval.clientName
 #. placeholder {1}: connection.name
 #: src/settings/servers/agents.tsx
 msgid "{0} wants to access {1}"
+msgstr ""
+
+#. placeholder {0}: names[kind]
+#: src/settings/servers/cloud.tsx
+msgid "{0}: {percent}% of your plan is used."
+msgstr ""
+
+#. placeholder {0}: names[kind]
+#: src/settings/servers/cloud.tsx
+msgid "{0}: you reached your plan's limit."
 msgstr ""
 
 #. placeholder {0}: Math.round((percentage ?? 0) * 100)
@@ -788,11 +812,11 @@ msgid "A quick introduction to Librelog."
 msgstr ""
 
 #: src/settings/annotate.tsx
-msgid "A recording holds everything shown on the display under the pointer, what your microphone hears, your red marks, and the name and title of the app in front. Each one is a folder on this computer, in Librelog's data folder under annotations, with the video, the audio, the key frames, a contact sheet and a summary. Your narration is transcribed by your transcription provider. Nothing else leaves this computer until you paste it somewhere: then it goes to that app and its provider."
+msgid "A recording holds everything shown on the display under the pointer, what your microphone hears, your red marks, and the name and title of the app in front. Each one is a folder on this computer, in Librelog's data folder under annotations, with the video, the audio, the key frames, a contact sheet and a summary. Your narration is transcribed by your transcription provider. Nothing else leaves this computer until you paste it somewhere, which sends it to that app and its provider, or send it to your server."
 msgstr ""
 
 #: src/settings/annotate.tsx
-msgid "A recording holds everything shown on the screen you share, what your microphone hears and your red marks. Each one is a folder on this computer, in Librelog's data folder under annotations, with the video, the audio, the key frames, a contact sheet and a summary. Your narration is transcribed by your transcription provider. Nothing else leaves this computer until you paste it somewhere: then it goes to that app and its provider."
+msgid "A recording holds everything shown on the screen you share, what your microphone hears and your red marks. Each one is a folder on this computer, in Librelog's data folder under annotations, with the video, the audio, the key frames, a contact sheet and a summary. Your narration is transcribed by your transcription provider. Nothing else leaves this computer until you paste it somewhere, which sends it to that app and its provider, or send it to your server."
 msgstr ""
 
 #: src/i18n/external-messages.ts
@@ -845,6 +869,7 @@ msgstr ""
 msgid "Accept invitation"
 msgstr ""
 
+#: src/settings/developers/agents.tsx
 #: src/settings/servers/agents.tsx
 #: src/settings/servers/links.tsx
 #: src/settings/servers/share.tsx
@@ -854,6 +879,10 @@ msgstr ""
 #. placeholder {0}: devices.data?.length ?? 0
 #: src/settings/diagnostics.tsx
 msgid "Access is allowed and {0} microphones are connected. Test the level to check that it hears you."
+msgstr ""
+
+#: src/settings/servers/backups.tsx
+msgid "Access key"
 msgstr ""
 
 #: src/settings/servers/agents.tsx
@@ -898,6 +927,7 @@ msgid "Active days"
 msgstr ""
 
 #: src/chat/components/message/normal.tsx
+#: src/settings/servers/agent-history.tsx
 #: src/templates/template-icon-picker.tsx
 msgid "Activity"
 msgstr ""
@@ -955,16 +985,24 @@ msgstr ""
 msgid "Add a dictation preset above to give this mode its own language and speech model."
 msgstr ""
 
+#: src/settings/servers/agent-scope.tsx
+msgid "Add a folder…"
+msgstr ""
+
 #: src/settings/servers/agents.tsx
 msgid "Add a server in Settings → Servers first."
 msgstr ""
 
 #: src/settings/servers/links.tsx
-msgid "Add a server in Settings → Servers to publish screenshots and recordings as links."
+msgid "Add a server in Settings → Servers to keep screenshots and recordings in the cloud and share them as links."
 msgstr ""
 
 #: src/settings/servers/integrations.tsx
 msgid "Add a server in Settings → Servers to send events and notes to other apps, even with this computer turned off. Local webhooks stay in Developers."
+msgstr ""
+
+#: src/settings/servers/upload.ts
+msgid "Add a server with a space that is not end-to-end encrypted first."
 msgstr ""
 
 #: src/settings/dictionary/packs-ui.tsx
@@ -981,6 +1019,10 @@ msgstr ""
 
 #: src/sidebar/folder-materials.tsx
 msgid "Add a syllabus or PDF for this folder"
+msgstr ""
+
+#: src/settings/servers/agent-scope.tsx
+msgid "Add a tag…"
 msgstr ""
 
 #: src/settings/automations/index.tsx
@@ -1290,13 +1332,36 @@ msgstr ""
 msgid "After you stop"
 msgstr ""
 
+#: src/settings/developers/agents.tsx
+#: src/settings/servers/agent-history.tsx
+#: src/settings/servers/agents.tsx
+msgid "Agent"
+msgstr ""
+
 #: src/settings/developers/skills.tsx
 msgid "Agent skills"
+msgstr ""
+
+#: src/settings/developers/agents.tsx
+msgid "Agents"
 msgstr ""
 
 #: src/settings/servers/agents.tsx
 #: src/sidebar/settings-nav-groups.ts
 msgid "Agents (MCP)"
+msgstr ""
+
+#. placeholder {0}: changes.length
+#: src/settings/servers/agent-notices.tsx
+msgid "Agents made {0} changes"
+msgstr ""
+
+#: src/settings/developers/agents.tsx
+msgid "Agents on this computer that use the MCP server. Each one reads nothing until you choose what it can access."
+msgstr ""
+
+#: src/settings/servers/agents.tsx
+msgid "Agents read only spaces without end-to-end encryption, and this server has none. Create one in Settings → Spaces."
 msgstr ""
 
 #: src/session/components/outer-header/overflow/sensitive-note.tsx
@@ -1341,6 +1406,7 @@ msgstr ""
 
 #: src/settings/ai/llm/index.tsx
 #: src/settings/ai/stt/index.tsx
+#: src/settings/servers/agent-scope.tsx
 msgid "All"
 msgstr ""
 
@@ -1356,6 +1422,7 @@ msgstr ""
 msgid "All inputs, mixed"
 msgstr ""
 
+#: src/settings/servers/agent-scope.tsx
 #: src/tasks/index.tsx
 msgid "All meetings"
 msgstr ""
@@ -1383,6 +1450,13 @@ msgstr ""
 
 #: src/chat/components/message/tool/mcp-call.tsx
 msgid "Allow"
+msgstr ""
+
+#. placeholder {0}: agent.name
+#. placeholder {0}: client.name
+#: src/settings/developers/agents.tsx
+#: src/settings/servers/agents.tsx
+msgid "Allow {0}"
 msgstr ""
 
 #. placeholder {0}: pending.toolName
@@ -1575,6 +1649,8 @@ msgid "Annotation ready"
 msgstr ""
 
 #: src/dictation/history/page.tsx
+#: src/settings/servers/agent-scope.tsx
+#: src/settings/servers/move.tsx
 msgid "Annotations"
 msgstr ""
 
@@ -1622,8 +1698,17 @@ msgstr ""
 msgid "Any of these shortcuts starts dictation, each the way its mode says. Click one to change it. You can add up to {MAX_DICTATION_SHORTCUTS}."
 msgstr ""
 
+#: src/settings/servers/files.tsx
 #: src/settings/servers/links.tsx
-msgid "Anyone with the link can open it."
+msgid "Anyone with the link"
+msgstr ""
+
+#: src/settings/servers/files.tsx
+msgid "Anyone with the link opens it, without signing in. You can add a password or revoke it later."
+msgstr ""
+
+#: src/settings/servers/links.tsx
+msgid "Anyone with the link, without signing in."
 msgstr ""
 
 #: src/settings/dictation-modes.tsx
@@ -1636,6 +1721,7 @@ msgstr ""
 
 #: src/settings/ai/llm/index.tsx
 #: src/settings/ai/shared/provider-connection.tsx
+#: src/settings/servers/processing.tsx
 msgid "API key"
 msgstr ""
 
@@ -1745,10 +1831,6 @@ msgid "Approve Librelog's shortcuts in your desktop's prompt."
 msgstr ""
 
 #: src/settings/servers/agents.tsx
-msgid "Approved clients"
-msgstr ""
-
-#: src/settings/servers/agents.tsx
 msgid "Approved. Go back to your agent."
 msgstr ""
 
@@ -1812,6 +1894,10 @@ msgstr ""
 msgid "As long as the dictation"
 msgstr ""
 
+#: src/settings/servers/cloud.tsx
+msgid "Asaas, our payment service, needs your CPF or CNPJ to charge you. If you already gave it before, leave it empty."
+msgstr ""
+
 #: src/settings/dictation-translate.tsx
 msgid "Ask \"Hey {assistantName}\" a question from any app, such as \"Hey {assistantName}, what does this error mean?\", and your AI model answers in a floating panel instead of typing. The selected text, and the clipboard when you let cleanup read it, are sent with the question."
 msgstr ""
@@ -1862,6 +1948,10 @@ msgstr ""
 
 #: src/dictation/answer-panel-screen.tsx
 msgid "Ask your assistant by voice."
+msgstr ""
+
+#: src/settings/servers/links.tsx
+msgid "Asked before the link opens."
 msgstr ""
 
 #: src/session/components/outer-header/overflow/assign-speakers-dialog.tsx
@@ -2123,8 +2213,36 @@ msgstr ""
 msgid "Back to chat"
 msgstr ""
 
+#: src/settings/servers/backups.tsx
+msgid "Back up every day"
+msgstr ""
+
+#: src/settings/servers/backups.tsx
+msgid "Back up now"
+msgstr ""
+
+#: src/settings/servers/backups.tsx
+msgid "Backing up…"
+msgstr ""
+
+#: src/settings/servers/backups.tsx
+msgid "Backup done"
+msgstr ""
+
 #: src/settings/servers/integrations.tsx
 msgid "Backup script"
+msgstr ""
+
+#: src/settings/servers/detail.tsx
+msgid "Backups"
+msgstr ""
+
+#: src/settings/servers/backups.tsx
+msgid "Backups made"
+msgstr ""
+
+#: src/settings/servers/backups.tsx
+msgid "Backups to keep"
 msgstr ""
 
 #: src/settings/general/timezone.tsx
@@ -2206,6 +2324,10 @@ msgid "Beta"
 msgstr ""
 
 #: src/settings/servers/cloud.tsx
+msgid "Billed monthly by Pix, boleto or card. Payment opens in your browser."
+msgstr ""
+
+#: src/settings/servers/cloud.tsx
 msgid "Billing"
 msgstr ""
 
@@ -2234,6 +2356,10 @@ msgstr ""
 msgid "Bottom"
 msgstr ""
 
+#: src/settings/servers/cloud.tsx
+msgid "Bought once, on top of the plan, and valid until the end of the month."
+msgstr ""
+
 #: src/settings/general/notification.tsx
 msgid "Bounce app icon"
 msgstr ""
@@ -2248,6 +2374,10 @@ msgstr ""
 
 #: src/settings/appearance/theme.tsx
 msgid "Bright canvas"
+msgstr ""
+
+#: src/settings/servers/backups.tsx
+msgid "Bucket"
 msgstr ""
 
 #: src/settings/general/audio-settings.tsx
@@ -2390,7 +2520,10 @@ msgstr ""
 #: src/settings/general/storage/legacy-cleanup.tsx
 #: src/settings/mcp-servers.tsx
 #: src/settings/note-types/index.tsx
+#: src/settings/servers/agent-scope.tsx
+#: src/settings/servers/cloud.tsx
 #: src/settings/servers/detail.tsx
+#: src/settings/servers/files.tsx
 #: src/settings/servers/integrations.tsx
 #: src/settings/servers/spaces.tsx
 #: src/shared/note-details-form.tsx
@@ -2418,6 +2551,10 @@ msgstr ""
 #: src/settings/ai/llm/ollama-pull.tsx
 #: src/settings/ai/stt/model-rows.tsx
 msgid "Cancel download"
+msgstr ""
+
+#: src/settings/servers/cloud.tsx
+msgid "Cancel plan"
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -2519,7 +2656,6 @@ msgid "Central Time"
 msgstr ""
 
 #: src/onboarding/shared.tsx
-#: src/settings/servers/cloud.tsx
 #: src/stt/useStartListening.ts
 msgid "Change"
 msgstr ""
@@ -2573,6 +2709,18 @@ msgstr ""
 
 #: src/session/components/note-input/transcript/renderer/selection-menu.tsx
 msgid "Change speaker from here"
+msgstr ""
+
+#: src/settings/servers/cloud.tsx
+msgid "Change to this plan"
+msgstr ""
+
+#: src/settings/servers/agent-history.tsx
+msgid "Changed"
+msgstr ""
+
+#: src/settings/servers/agent-history.tsx
+msgid "Changes"
 msgstr ""
 
 #: src/settings/dictation-voice-filter.tsx
@@ -2769,6 +2917,10 @@ msgstr ""
 msgid "Choose a person for each speaker. All of that speaker's lines will be marked as them."
 msgstr ""
 
+#: src/settings/servers/cloud.tsx
+msgid "Choose a plan to use Librelog Cloud. Without one, nothing is synced or processed."
+msgstr ""
+
 #: src/i18n/external-messages.ts
 msgid "Choose a shortcut with Control, Alt, Shift, or Command."
 msgstr ""
@@ -2791,6 +2943,10 @@ msgstr ""
 
 #: src/store/zustand/listener/general-live.ts
 msgid "Choose a working audio device and retry. Audio missing during this interruption cannot be recovered."
+msgstr ""
+
+#: src/settings/developers/agents.tsx
+msgid "Choose access"
 msgstr ""
 
 #: src/settings/dictation-ai.tsx
@@ -2926,6 +3082,10 @@ msgstr ""
 
 #: src/session/components/note-input/transcript/transcribe-options-dialog.tsx
 msgid "Choose the model and language for this recording. Your settings stay as they are."
+msgstr ""
+
+#: src/settings/servers/agents.tsx
+msgid "Choose what it can access. It never sees anything outside this choice, and you can change it or turn it off here at any time."
 msgstr ""
 
 #: src/settings/general/week-start.tsx
@@ -3132,10 +3292,6 @@ msgstr ""
 
 #: src/settings/capture-shortcuts.tsx
 msgid "Click the window you want."
-msgstr ""
-
-#: src/settings/servers/agents.tsx
-msgid "Client"
 msgstr ""
 
 #: src/session/components/outer-header/overflow/trim-recording-dialog.tsx
@@ -3368,6 +3524,10 @@ msgstr ""
 msgid "Computer audio"
 msgstr ""
 
+#: src/settings/servers/spaces.tsx
+msgid "Computers that sync here send the audio of the last 30 days' meetings and of new ones. Only the person who recorded opens it. Agents never do."
+msgstr ""
+
 #: src/stt/useStartListening.ts
 msgid "Configure"
 msgstr ""
@@ -3401,6 +3561,10 @@ msgstr ""
 msgid "Connect server"
 msgstr ""
 
+#: src/settings/servers/move.tsx
+msgid "Connect the other server in Settings → Servers first."
+msgstr ""
+
 #: src/settings/ai/stt/provider-context.ts
 msgid "Connect to your [NVIDIA Speech NIM](https://docs.nvidia.com/nim/speech/latest/get-started/tutorials/asr.html) WebSocket server, for example `http://localhost:9000`. Choose the model served by your deployment. The API key is optional for servers without authentication. This requires a deployed NIM server; NVIDIA's hosted gRPC endpoint is not supported here."
 msgstr ""
@@ -3414,6 +3578,10 @@ msgstr ""
 #: src/settings/servers/detail.tsx
 #: src/settings/servers/index.tsx
 msgid "Connected"
+msgstr ""
+
+#: src/settings/servers/agents.tsx
+msgid "Connected agents"
 msgstr ""
 
 #. placeholder {0}: detect.data.endpoint
@@ -3502,6 +3670,10 @@ msgstr ""
 msgid "Continue to Intelligence"
 msgstr ""
 
+#: src/settings/servers/cloud.tsx
+msgid "Continue to payment"
+msgstr ""
+
 #: src/settings/servers/add-server.tsx
 msgid "Continue with email"
 msgstr ""
@@ -3549,6 +3721,13 @@ msgstr ""
 msgid "Copied"
 msgstr ""
 
+#. placeholder {0}: copied.notes
+#. placeholder {1}: copied.files
+#. placeholder {2}: copied.annotations
+#: src/settings/servers/move.tsx
+msgid "Copied {0} notes and records, {1} files and {2} annotations."
+msgstr ""
+
 #: src/capture/lifecycle.tsx
 #: src/dictation/recent-tray.tsx
 msgid "Copied to clipboard"
@@ -3556,6 +3735,10 @@ msgstr ""
 
 #: src/settings/servers/integrations.tsx
 msgid "Copies notes and summaries to a vault folder on the server."
+msgstr ""
+
+#: src/settings/servers/move.tsx
+msgid "Copies the spaces you own, with their notes, files and annotations, to another server you connected. Nothing is deleted here, and running it again copies only what is missing. Published links stay on this server, because their addresses belong to it."
 msgstr ""
 
 #: src/capture/editor/toolbar.tsx
@@ -3575,6 +3758,7 @@ msgstr ""
 #: src/settings/developers/transcription-api.tsx
 #: src/settings/developers/webhooks.tsx
 #: src/settings/general/crash-report-dialog.tsx
+#: src/settings/servers/move.tsx
 #: src/settings/servers/recovery-key.tsx
 #: src/settings/servers/ui.tsx
 msgid "Copy"
@@ -3654,6 +3838,10 @@ msgstr ""
 
 #: src/session/components/note-input/transcript/live-copy-actions.tsx
 msgid "Copy what was said since your last copy"
+msgstr ""
+
+#: src/settings/servers/move.tsx
+msgid "Copying…"
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -4122,6 +4310,10 @@ msgstr ""
 msgid "Counter"
 msgstr ""
 
+#: src/settings/servers/cloud.tsx
+msgid "CPF or CNPJ"
+msgstr ""
+
 #: src/settings/ai/stt/speech-engine.tsx
 msgid "CPU"
 msgstr ""
@@ -4145,6 +4337,14 @@ msgstr ""
 
 #: src/settings/automations/workflow-builder.tsx
 msgid "Create a folder in the sidebar first."
+msgstr ""
+
+#: src/settings/servers/files.tsx
+msgid "Create and copy link"
+msgstr ""
+
+#: src/settings/servers/agent-scope.tsx
+msgid "Create and edit notes"
 msgstr ""
 
 #: src/settings/servers/spaces.tsx
@@ -4186,6 +4386,7 @@ msgstr ""
 
 #: src/session/components/outer-header/overflow/export-modal.tsx
 #: src/settings/servers/links.tsx
+#: src/settings/servers/shared-links.tsx
 msgid "Created"
 msgstr ""
 
@@ -4256,6 +4457,10 @@ msgstr ""
 
 #: src/settings/dictation-microphone.tsx
 msgid "Cut steady background noise, such as fans, hum and traffic, from your voice before dictation is transcribed. Meetings record as usual."
+msgstr ""
+
+#: src/settings/servers/backups.tsx
+msgid "Daily backup"
 msgstr ""
 
 #: src/automations/scheduled.tsx
@@ -4378,11 +4583,18 @@ msgstr ""
 msgid "Delete \"{title}\" forever?"
 msgstr ""
 
+#. placeholder {0}: file.name
 #. placeholder {0}: noteType.name
 #. placeholder {0}: topic.title
 #: src/settings/automations/knowledge-base.tsx
 #: src/settings/note-types/index.tsx
+#: src/settings/servers/files.tsx
 msgid "Delete {0}"
+msgstr ""
+
+#. placeholder {0}: file.name
+#: src/settings/servers/files.tsx
+msgid "Delete {0} from the server?"
 msgstr ""
 
 #: src/settings/ai/stt/model-rows.tsx
@@ -5254,6 +5466,10 @@ msgstr ""
 msgid "Each example must be 12,000 characters or fewer."
 msgstr ""
 
+#: src/settings/annotate.tsx
+msgid "Each finished annotation goes to your space with its video, frames and narration, so the agents you allow read it from any computer or the cloud. You can also send one by one from the history."
+msgstr ""
+
 #: src/session/components/note-input/transcript/screens/empty.tsx
 msgid "Earlier transcripts"
 msgstr ""
@@ -5483,11 +5699,16 @@ msgid "End-to-end encrypted"
 msgstr ""
 
 #: src/settings/developers/transcription-api.tsx
+#: src/settings/servers/backups.tsx
 msgid "Endpoint"
 msgstr ""
 
 #: src/settings/developers/transcription-api.tsx
 msgid "Endpoint copied"
+msgstr ""
+
+#: src/settings/servers/processing.tsx
+msgid "Endpoint id"
 msgstr ""
 
 #: src/settings/dictation-phrases.tsx
@@ -5657,6 +5878,7 @@ msgid "Everyone in {0} gets their space role here. You can make it view or comme
 msgstr ""
 
 #: src/dictation/history/page.tsx
+#: src/settings/servers/agent-history.tsx
 msgid "Everything"
 msgstr ""
 
@@ -5682,10 +5904,6 @@ msgstr ""
 
 #: src/settings/general/notification.tsx
 msgid "Exclude apps from detection"
-msgstr ""
-
-#: src/settings/servers/detail.tsx
-msgid "Executor"
 msgstr ""
 
 #: src/i18n/component-labels.tsx
@@ -5780,6 +5998,10 @@ msgstr ""
 msgid "Extensions to import, separated by commas: m4a, mp3, wav, ogg, flac, webm, aac or mp4. Leave empty for all of them."
 msgstr ""
 
+#: src/settings/servers/cloud.tsx
+msgid "Extra processing minutes"
+msgstr ""
+
 #: src/settings/ai/stt/speed-test-section.tsx
 #: src/settings/dictation-sounds.tsx
 #: src/settings/servers/integrations.tsx
@@ -5856,7 +6078,9 @@ msgstr ""
 #: src/i18n/native-labels.tsx
 #: src/main/windows-title-bar.tsx
 #: src/settings/dictation-output.tsx
+#: src/settings/servers/files.tsx
 #: src/settings/servers/links.tsx
+#: src/settings/servers/shared-links.tsx
 msgid "File"
 msgstr ""
 
@@ -5882,6 +6106,12 @@ msgstr ""
 
 #: src/settings/automations/markdown-export-options.tsx
 msgid "Filename"
+msgstr ""
+
+#: src/settings/servers/backups.tsx
+#: src/settings/servers/links.tsx
+#: src/settings/servers/move.tsx
+msgid "Files"
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -6052,6 +6282,10 @@ msgstr ""
 msgid "Folder for the digest"
 msgstr ""
 
+#: src/settings/servers/backups.tsx
+msgid "Folder in the bucket"
+msgstr ""
+
 #: src/folders/folder-editor.tsx
 #: src/sidebar/folder-name-dialog.tsx
 msgid "Folder name"
@@ -6065,6 +6299,19 @@ msgstr ""
 #: src/shared/open-note-dialog.tsx
 #: src/sidebar/settings-nav-groups.ts
 msgid "Folders"
+msgstr ""
+
+#: src/settings/servers/agent-scope.tsx
+msgid "Folders and tags"
+msgstr ""
+
+#: src/settings/servers/agent-scope.tsx
+msgid "Folders, with their subfolders"
+msgstr ""
+
+#. placeholder {0}: access.folders.join(", ")
+#: src/settings/servers/agent-scope.tsx
+msgid "Folders: {0}"
 msgstr ""
 
 #: src/chat/components/body/empty.tsx
@@ -6172,10 +6419,6 @@ msgstr ""
 
 #: src/settings/capture.tsx
 msgid "Frame rate"
-msgstr ""
-
-#: src/settings/servers/cloud.tsx
-msgid "Free"
 msgstr ""
 
 #: src/store/zustand/listener/general-live.ts
@@ -6567,6 +6810,7 @@ msgstr ""
 
 #: src/session/components/note-conflict-banner.tsx
 #: src/settings/dictation.tsx
+#: src/settings/servers/agent-history.tsx
 msgid "History"
 msgstr ""
 
@@ -6728,6 +6972,14 @@ msgstr ""
 
 #: src/i18n/external-messages.ts
 msgid "Images must be 8 MB or smaller."
+msgstr ""
+
+#: src/settings/servers/spaces.tsx
+msgid "Images, videos and documents added to meetings. Members of this space can open them."
+msgstr ""
+
+#: src/settings/servers/files.tsx
+msgid "Images, videos and recordings"
 msgstr ""
 
 #: src/settings/dictionary/files.tsx
@@ -7058,6 +7310,10 @@ msgstr ""
 msgid "It is the only way to open your encrypted notes if you lose every device. The Librelog team cannot recover it."
 msgstr ""
 
+#: src/settings/servers/agent-scope.tsx
+msgid "It never sees anything outside this choice, nor meetings marked sensitive."
+msgstr ""
+
 #: src/session/components/note-input/transcript/versions.tsx
 msgid "It was kept in the transcript's versions."
 msgstr ""
@@ -7363,6 +7619,7 @@ msgstr ""
 msgid "Last sync"
 msgstr ""
 
+#: src/settings/developers/agents.tsx
 #: src/settings/servers/agents.tsx
 msgid "Last used"
 msgstr ""
@@ -7485,7 +7742,7 @@ msgid "Less sensitive"
 msgstr ""
 
 #: src/settings/servers/agents.tsx
-msgid "Let agents like Claude read your notes, transcripts and recordings through the server, even with this computer turned off."
+msgid "Let agents like Claude reach your notes and annotations through the server, from any computer or the cloud, even with this one turned off. Agents on this computer are in Settings → Developers."
 msgstr ""
 
 #: src/onboarding/permissions.tsx
@@ -7793,6 +8050,11 @@ msgstr ""
 
 #: src/contacts/details.tsx
 msgid "LinkedIn"
+msgstr ""
+
+#: src/settings/servers/links.tsx
+#: src/sidebar/settings-nav-groups.ts
+msgid "Links and files"
 msgstr ""
 
 #: src/settings/privacy/index.tsx
@@ -8110,10 +8372,6 @@ msgstr ""
 msgid "Manage"
 msgstr ""
 
-#: src/settings/servers/cloud.tsx
-msgid "Manage payment"
-msgstr ""
-
 #: src/tasks/task-row.tsx
 msgid "Mark as done"
 msgstr ""
@@ -8252,6 +8510,10 @@ msgstr ""
 msgid "Meeting ends"
 msgstr ""
 
+#: src/settings/servers/meeting-uploads.tsx
+msgid "Meeting files could not be sent to your server."
+msgstr ""
+
 #: src/session/components/outer-header/overflow/index.tsx
 msgid "Meeting info"
 msgstr ""
@@ -8281,6 +8543,10 @@ msgstr "การประชุม"
 msgid "Meetings always hear these terms. This also spells each term exactly as written here, misheard spellings and close matches included, in the transcript saved after a meeting, a re-transcription or an imported recording, and in the meeting's summary."
 msgstr ""
 
+#: src/settings/servers/agent-scope.tsx
+msgid "Meetings and notes"
+msgstr ""
+
 #: src/settings/general/known-voices.tsx
 msgid "Meetings recognize these people by their voiceprints. Forget one to delete it from this device; names already in transcripts stay."
 msgstr ""
@@ -8295,6 +8561,20 @@ msgstr ""
 
 #: src/contacts/organization-details.tsx
 msgid "members"
+msgstr ""
+
+#. placeholder {0}: space.name
+#: src/settings/servers/files.tsx
+#: src/settings/servers/links.tsx
+msgid "Members of {0}"
+msgstr ""
+
+#: src/settings/servers/links.tsx
+msgid "Members of the space, signed in to Librelog. Anyone else sees that the link is private."
+msgstr ""
+
+#: src/settings/servers/links.tsx
+msgid "Members only"
 msgstr ""
 
 #: src/edit/tab-content.tsx
@@ -8616,6 +8896,10 @@ msgstr ""
 msgid "Move to {name}"
 msgstr ""
 
+#: src/settings/servers/move.tsx
+msgid "Move to another server"
+msgstr ""
+
 #: src/sidebar/timeline/index.tsx
 msgid "Move to Trash"
 msgstr ""
@@ -8688,8 +8972,16 @@ msgstr ""
 msgid "My automations"
 msgstr ""
 
+#: src/settings/servers/processing.tsx
+msgid "My GPU machine"
+msgstr ""
+
 #: src/settings/stats/share-card-dialog.tsx
 msgid "My Librelog insights"
+msgstr ""
+
+#: src/settings/servers/links.tsx
+msgid "My links"
 msgstr ""
 
 #: src/settings/servers/index.tsx
@@ -9001,6 +9293,10 @@ msgstr ""
 msgid "No agent has access yet."
 msgstr ""
 
+#: src/settings/developers/agents.tsx
+msgid "No agent yet. Copy the MCP config above into one, and it appears here the first time it connects."
+msgstr ""
+
 #: src/session/hooks/useAutoEnhance.ts
 msgid "No AI model configured"
 msgstr ""
@@ -9134,10 +9430,6 @@ msgstr ""
 
 #: src/templates/auto-format-inference.ts
 msgid "No format requirements were generated"
-msgstr ""
-
-#: src/settings/servers/cloud.tsx
-msgid "No GPU"
 msgstr ""
 
 #: src/templates/template-icon-picker.tsx
@@ -9396,6 +9688,7 @@ msgstr ""
 
 #: src/settings/ai/stt/run-options.tsx
 #: src/settings/dictation-modes.tsx
+#: src/settings/servers/agent-scope.tsx
 #: src/settings/servers/links.tsx
 msgid "None"
 msgstr ""
@@ -9403,6 +9696,10 @@ msgstr ""
 #: src/settings/dictation-cleanup-prompts.tsx
 msgctxt "cleanup prompt"
 msgid "None"
+msgstr ""
+
+#: src/settings/servers/backups.tsx
+msgid "None yet."
 msgstr ""
 
 #: src/settings/dictionary/strength.tsx
@@ -9475,6 +9772,10 @@ msgstr ""
 
 #: src/services/enhancer/eligibility.ts
 msgid "Not enough words recorded ({wordCount}/{minWords} minimum)"
+msgstr ""
+
+#: src/settings/servers/spaces.tsx
+msgid "Not even the server reads it, so agents and search on the server do not work in this space. Processing on the server needs your permission."
 msgstr ""
 
 #: src/settings/ai/llm/models.tsx
@@ -9564,6 +9865,7 @@ msgstr ""
 #: src/contacts/details.tsx
 #: src/settings/dictation-modes.tsx
 #: src/settings/dictation-spoken.tsx
+#: src/settings/servers/move.tsx
 msgid "Notes"
 msgstr ""
 
@@ -9651,6 +9953,10 @@ msgstr ""
 msgid "Nothing new since your last copy"
 msgstr ""
 
+#: src/settings/servers/files.tsx
+msgid "Nothing on the server yet. Send a file, or turn on sending captures in Settings → Capture and meeting recordings in Settings → Spaces."
+msgstr ""
+
 #: src/settings/servers/links.tsx
 msgid "Nothing published yet. After a screenshot or recording, choose Copy link."
 msgstr ""
@@ -9660,7 +9966,7 @@ msgid "Nothing reached the field. Click in it, then try again."
 msgstr ""
 
 #: src/settings/servers/index.tsx
-msgid "Nothing to install. Data stays in Brazil, end-to-end encrypted by default."
+msgid "Nothing to install: sync, processing and agents ready to use, by subscription. Data stays in Brazil."
 msgstr ""
 
 #: src/dictation/lifecycle.tsx
@@ -9673,6 +9979,14 @@ msgstr ""
 
 #: src/stt/forgotten-meeting-stop.ts
 msgid "Nothing was heard for {minutes} minutes."
+msgstr ""
+
+#: src/settings/servers/agent-history.tsx
+msgid "Nothing yet."
+msgstr ""
+
+#: src/settings/servers/shared-links.tsx
+msgid "Nothing yet. Screenshots and recordings shared with a space you belong to appear here."
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -9783,11 +10097,15 @@ msgstr ""
 msgid "Ollama model name"
 msgstr ""
 
+#: src/settings/developers/agents.tsx
 #: src/settings/dictation-modes.tsx
+#: src/settings/servers/agents.tsx
 msgid "On"
 msgstr ""
 
+#. placeholder {0}: sentTo.name
 #. placeholder {0}: version.server
+#: src/dictation/history/annotation-review.tsx
 #: src/session/components/version-history-dialog.tsx
 msgid "On {0}"
 msgstr ""
@@ -9885,13 +10203,30 @@ msgstr ""
 msgid "One word or phrase per line"
 msgstr ""
 
+#. placeholder {0}: target.space.name
+#: src/settings/servers/publish.ts
+msgid "Only {0}"
+msgstr ""
+
 #: src/settings/diagnostics.tsx
 msgid "Only {size} free. Recordings and models need room; delete old audio or unused models."
+msgstr ""
+
+#: src/settings/servers/publish.ts
+msgid "Only images, video and audio become links."
+msgstr ""
+
+#: src/settings/servers/agent-scope.tsx
+msgid "Only in the folders and tags above. Every change is in the history and can be undone."
 msgstr ""
 
 #: src/settings/dictation-insertion.tsx
 #: src/settings/dictation-send.tsx
 msgid "Only in these apps"
+msgstr ""
+
+#: src/settings/servers/files.tsx
+msgid "Only members of this space open it, signed in to Librelog."
 msgstr ""
 
 #: src/settings/automations/workflow-builder.tsx
@@ -9914,12 +10249,12 @@ msgstr ""
 msgid "Only screenshots can be edited."
 msgstr ""
 
-#: src/settings/servers/agents.tsx
-msgid "Only spaces without encryption."
-msgstr ""
-
 #: src/settings/dictation-audio.tsx
 msgid "Only when using speakers"
+msgstr ""
+
+#: src/settings/servers/publish.ts
+msgid "Only you can open it until you share it."
 msgstr ""
 
 #: src/stt/system-audio-silence.ts
@@ -9933,6 +10268,8 @@ msgstr ""
 
 #: src/capture/linux/cards.tsx
 #: src/dictation/voice-commands.ts
+#: src/settings/servers/files.tsx
+#: src/settings/servers/shared-links.tsx
 #: src/settings/todo/permission.tsx
 #: src/stt/detect-events.ts
 msgid "Open"
@@ -10108,6 +10445,8 @@ msgid "Opens your desktop's screenshot tool, where you pick the window."
 msgstr ""
 
 #: src/onboarding/index.tsx
+#: src/settings/servers/backups.tsx
+#: src/settings/servers/processing.tsx
 msgid "Optional"
 msgstr ""
 
@@ -10433,6 +10772,10 @@ msgstr ""
 msgid "Pauses Music, Spotify, and VLC when a meeting starts recording, and resumes them when it stops."
 msgstr ""
 
+#: src/settings/servers/cloud.tsx
+msgid "Pay now"
+msgstr ""
+
 #: src/capture/editor/toolbar.tsx
 msgid "Pen"
 msgstr ""
@@ -10542,10 +10885,6 @@ msgstr ""
 
 #: src/settings/servers/cloud.tsx
 msgid "Plan ends"
-msgstr ""
-
-#: src/settings/servers/cloud.tsx
-msgid "Plan prices are still being set. Payment opens in your browser and comes back to the app."
 msgstr ""
 
 #: src/audio-player/timeline.tsx
@@ -10735,6 +11074,10 @@ msgstr ""
 msgid "Previous slide"
 msgstr ""
 
+#: src/settings/servers/cloud.tsx
+msgid "Price not set yet"
+msgstr ""
+
 #: src/i18n/external-messages.ts
 #: src/settings/general/app-settings.tsx
 msgid "Privacy"
@@ -10784,6 +11127,8 @@ msgstr ""
 msgid "Processes the words of your last dictation again with your settings, prompt and the mode of the app in front now, and types the result. Useful after switching prompts or apps."
 msgstr ""
 
+#: src/settings/servers/cloud.tsx
+#: src/settings/servers/detail.tsx
 #: src/settings/servers/links.tsx
 msgid "Processing"
 msgstr ""
@@ -10870,8 +11215,6 @@ msgid "proxy direct connection firewall vpn corporate network download"
 msgstr ""
 
 #: src/settings/servers/cloud.tsx
-#: src/settings/servers/links.tsx
-#: src/sidebar/settings-nav-groups.ts
 msgid "Published links"
 msgstr ""
 
@@ -11003,7 +11346,6 @@ msgstr ""
 msgid "Read and MCP"
 msgstr ""
 
-#: src/settings/servers/agents.tsx
 #: src/settings/servers/integrations.tsx
 msgid "Read and write"
 msgstr ""
@@ -11016,13 +11358,8 @@ msgstr ""
 msgid "Read meeting controls and visible chat."
 msgstr ""
 
-#: src/settings/servers/agents.tsx
 #: src/settings/servers/integrations.tsx
 msgid "Read only"
-msgstr ""
-
-#: src/settings/servers/agents.tsx
-msgid "Read only: it can list, search and read your notes and transcripts."
 msgstr ""
 
 #: src/settings/dictionary/meeting-suggestions.tsx
@@ -11043,6 +11380,10 @@ msgstr ""
 #: src/settings/ai/llm/index.tsx
 #: src/settings/ai/llm/models.tsx
 msgid "Reads images"
+msgstr ""
+
+#: src/settings/servers/agent-scope.tsx
+msgid "Reads nothing until you choose its access"
 msgstr ""
 
 #: src/settings/dictation-ai.tsx
@@ -11286,6 +11627,10 @@ msgstr ""
 msgid "Recordings"
 msgstr ""
 
+#: src/settings/servers/files.tsx
+msgid "Recordings and captures are private: only you, signed in, open them. Share one to give it a link. Agents never see these files, only annotations."
+msgstr ""
+
 #: src/settings/search-index.ts
 msgid "recordings delete storage keep"
 msgstr ""
@@ -11377,6 +11722,10 @@ msgstr ""
 msgid "Regenerate with options…"
 msgstr ""
 
+#: src/settings/servers/backups.tsx
+msgid "Region"
+msgstr ""
+
 #: src/settings/developers/cli.tsx
 msgid "Reinstall"
 msgstr ""
@@ -11407,6 +11756,7 @@ msgid "Reminders"
 msgstr ""
 
 #: src/session/components/note-input/header-enhanced.tsx
+#: src/settings/developers/agents.tsx
 #: src/settings/dictation-cleanup-prompts.tsx
 #: src/settings/dictation-shortcut-extra.tsx
 #: src/settings/dictation-sounds.tsx
@@ -11438,6 +11788,10 @@ msgstr ""
 
 #: src/chat/scope/scope-bar.tsx
 msgid "Remove {label} from the scope"
+msgstr ""
+
+#: src/settings/servers/agent-scope.tsx
+msgid "Remove {name}"
 msgstr ""
 
 #: src/settings/dictionary/index.tsx
@@ -11540,6 +11894,10 @@ msgstr ""
 msgid "Render canonical Markdown"
 msgstr ""
 
+#: src/dictation/history/annotation-review.tsx
+msgid "Reopen"
+msgstr ""
+
 #: src/settings/ai/shared/provider-connection.tsx
 msgid "Repair Keychain access"
 msgstr ""
@@ -11579,6 +11937,14 @@ msgstr ""
 
 #: src/i18n/external-messages.ts
 msgid "Replacing the macOS screenshot shortcuts is only available on macOS."
+msgstr ""
+
+#: src/dictation/history/annotation-review.tsx
+msgid "Reply"
+msgstr ""
+
+#: src/dictation/history/annotation-review.tsx
+msgid "Reply for your agent…"
 msgstr ""
 
 #: src/main/windows-title-bar.tsx
@@ -11662,6 +12028,19 @@ msgstr ""
 
 #: src/settings/capture.tsx
 msgid "Resolution"
+msgstr ""
+
+#: src/dictation/history/annotation-review.tsx
+msgid "Resolve"
+msgstr ""
+
+#: src/dictation/history/annotation-review.tsx
+msgid "Resolved"
+msgstr ""
+
+#. placeholder {0}: review.resolvedBy
+#: src/dictation/history/annotation-review.tsx
+msgid "Resolved by {0}"
 msgstr ""
 
 #: src/settings/general/notification.tsx
@@ -11861,6 +12240,10 @@ msgstr ""
 msgid "Run one in the chat by typing / and its name, such as /tldr. They're kept on this computer."
 msgstr ""
 
+#: src/settings/servers/processing.tsx
+msgid "Run speaches and Ollama on the machine with the GPU and enter their addresses. Tailscale is an easy way to reach it."
+msgstr ""
+
 #: src/settings/ai/stt/speed-test-section.tsx
 msgid "Run the speed test"
 msgstr ""
@@ -11926,7 +12309,10 @@ msgstr ""
 #: src/settings/dictionary/index.tsx
 #: src/settings/dictionary/replacements.tsx
 #: src/settings/note-types/index.tsx
+#: src/settings/servers/agent-scope.tsx
+#: src/settings/servers/backups.tsx
 #: src/settings/servers/integrations.tsx
+#: src/settings/servers/processing.tsx
 #: src/shared/edit-note-dialog.tsx
 #: src/tasks/task-row.tsx
 #: src/templates/auto-form.tsx
@@ -12019,6 +12405,8 @@ msgstr ""
 
 #: src/capture/editor/index.tsx
 #: src/settings/ai/stt/index.tsx
+#: src/settings/servers/backups.tsx
+#: src/settings/servers/processing.tsx
 msgid "Saved"
 msgstr ""
 
@@ -12187,6 +12575,10 @@ msgstr ""
 msgid "Screenshots and screen recordings are available in the macOS and Linux apps downloaded from the website."
 msgstr ""
 
+#: src/settings/capture.tsx
+msgid "Screenshots and screen recordings go to your space, where only you can open them until you share a link. Agents never see them."
+msgstr ""
+
 #: src/settings/diagnostics.tsx
 msgid "Screenshots, screen recordings and Annotate need screen recording access."
 msgstr ""
@@ -12223,6 +12615,10 @@ msgstr ""
 #: src/settings/search-by-meaning.tsx
 #: src/settings/search-index.ts
 msgid "Search by meaning"
+msgstr ""
+
+#: src/settings/servers/processing.tsx
+msgid "Search by meaning endpoint"
 msgstr ""
 
 #: src/contacts/shared.tsx
@@ -12343,8 +12739,16 @@ msgstr ""
 msgid "Searching for: {titleQuery}"
 msgstr ""
 
+#: src/settings/servers/backups.tsx
+msgid "Secret key"
+msgstr ""
+
 #: src/templates/sections-editor.tsx
 msgid "Section actions"
+msgstr ""
+
+#: src/settings/servers/agent-notices.tsx
+msgid "See"
 msgstr ""
 
 #: src/session/components/folder-picker.tsx
@@ -12461,14 +12865,26 @@ msgstr ""
 msgid "semantic search embeddings find meetings meaning similar"
 msgstr ""
 
+#: src/dictation/history/annotation-review.tsx
+msgid "Send"
+msgstr ""
+
 #: src/settings/dictation-send.tsx
 #: src/settings/search-index.ts
 msgid "Send after pasting"
 msgstr ""
 
+#: src/settings/annotate.tsx
+msgid "Send annotations to your server"
+msgstr ""
+
 #: src/settings/dictation-phrases.tsx
 #: src/settings/search-index.ts
 msgid "Send by voice"
+msgstr ""
+
+#: src/settings/capture.tsx
+msgid "Send captures to your server"
 msgstr ""
 
 #: src/contacts/organization-details.tsx
@@ -12481,6 +12897,10 @@ msgstr ""
 
 #: src/settings/general/about.tsx
 msgid "Send feedback"
+msgstr ""
+
+#: src/settings/servers/files.tsx
+msgid "Send files"
 msgstr ""
 
 #: src/settings/dictation-send.tsx
@@ -12497,6 +12917,14 @@ msgstr ""
 
 #: src/settings/search-index.ts
 msgid "send it enter return message phrase"
+msgstr ""
+
+#: src/settings/servers/spaces.tsx
+msgid "Send meeting attachments"
+msgstr ""
+
+#: src/settings/servers/spaces.tsx
+msgid "Send meeting recordings"
 msgstr ""
 
 #: src/chat/components/input/index.tsx
@@ -12519,6 +12947,10 @@ msgstr ""
 msgid "Send this link to the person:"
 msgstr ""
 
+#: src/dictation/history/annotation-review.tsx
+msgid "Send to server"
+msgstr ""
+
 #: src/settings/dictation.tsx
 msgid "Send your voice to the live connection in shorter pieces, so words show up sooner in the preview and for the stop phrase. Uses a little more network."
 msgstr ""
@@ -12531,8 +12963,17 @@ msgstr ""
 msgid "Sending now"
 msgstr ""
 
+#: src/dictation/history/annotation-review.tsx
+#: src/settings/servers/files.tsx
+msgid "Sending…"
+msgstr ""
+
 #: src/session/components/note-input/meeting-chat-highlights.tsx
 msgid "sent"
+msgstr ""
+
+#: src/settings/servers/files.tsx
+msgid "Sent"
 msgstr ""
 
 #. placeholder {0}: connection.name
@@ -12540,8 +12981,18 @@ msgstr ""
 msgid "Sent by {0}, even with this computer turned off."
 msgstr ""
 
+#. placeholder {0}: connection.name
+#: src/dictation/history/annotation-review.tsx
+#: src/settings/servers/publish.ts
+msgid "Sent to {0}"
+msgstr ""
+
 #: src/settings/dictation-cleanup.tsx
 msgid "Sent to your cleanup model only to spell names and terms, never typed. Neutral voice doesn't use it."
+msgstr ""
+
+#: src/settings/servers/files.tsx
+msgid "Sent. Only you can open it for now."
 msgstr ""
 
 #: src/settings/general/timezone.tsx
@@ -12567,8 +13018,10 @@ msgid "Separating speakers..."
 msgstr ""
 
 #: src/settings/servers/agents.tsx
+#: src/settings/servers/detail.tsx
 #: src/settings/servers/encryption.tsx
 #: src/settings/servers/integrations.tsx
+#: src/settings/servers/move.tsx
 msgid "Server"
 msgstr ""
 
@@ -12588,6 +13041,10 @@ msgstr ""
 #. placeholder {0}: connection.name
 #: src/settings/servers/provider.tsx
 msgid "Server: {0}"
+msgstr ""
+
+#: src/settings/servers/processing.tsx
+msgid "Serverless GPUs on your own RunPod account, paid by the second of work. The key stays on the server and is never shown again."
 msgstr ""
 
 #: src/settings/servers/detail.tsx
@@ -12698,8 +13155,17 @@ msgstr ""
 msgid "Setup guide"
 msgstr ""
 
+#: src/settings/servers/files.tsx
+msgid "Share"
+msgstr ""
+
 #: src/settings/servers/share.tsx
 msgid "Share “{title}”"
+msgstr ""
+
+#. placeholder {0}: file.name
+#: src/settings/servers/files.tsx
+msgid "Share {0}"
 msgstr ""
 
 #: src/settings/stats/share-card-dialog.tsx
@@ -12732,6 +13198,10 @@ msgstr ""
 
 #: src/session/components/note-input/meeting-screen-gallery.tsx
 msgid "Shared screens"
+msgstr ""
+
+#: src/settings/servers/links.tsx
+msgid "Shared with me"
 msgstr ""
 
 #: src/settings/dictation-insertion.tsx
@@ -13014,6 +13484,8 @@ msgstr ""
 #: src/capture/editor/toolbar.tsx
 #: src/settings/ai/stt/compare.tsx
 #: src/settings/ai/stt/index.tsx
+#: src/settings/servers/backups.tsx
+#: src/settings/servers/files.tsx
 msgid "Size"
 msgstr ""
 
@@ -13197,6 +13669,7 @@ msgstr ""
 
 #: src/settings/dictation-shortcut-extra.tsx
 #: src/settings/servers/encryption.tsx
+#: src/settings/servers/shared-links.tsx
 #: src/settings/servers/spaces.tsx
 msgid "Space"
 msgstr ""
@@ -13210,15 +13683,12 @@ msgstr ""
 msgid "Space used"
 msgstr ""
 
+#: src/settings/servers/agents.tsx
 #: src/settings/servers/encryption.tsx
 #: src/settings/servers/space-indicator.tsx
 #: src/settings/servers/spaces.tsx
 #: src/sidebar/settings-nav-groups.ts
 msgid "Spaces"
-msgstr ""
-
-#: src/settings/servers/agents.tsx
-msgid "Spaces · Notes · Transcripts · Search by words and by meaning · Folders · Export. Encrypted spaces stay unreadable to agents."
 msgstr ""
 
 #: src/settings/servers/spaces.tsx
@@ -13557,6 +14027,10 @@ msgstr ""
 msgid "Stop recording when nothing has been heard on your microphone or your computer's audio for this long. You get a minute to keep recording first."
 msgstr ""
 
+#: src/settings/servers/cloud.tsx
+msgid "Stop renewing your plan? It works until the end of the period you paid for, and then you have some days to download your data."
+msgstr ""
+
 #: src/chat/components/input/index.tsx
 msgid "Stop response"
 msgstr ""
@@ -13614,6 +14088,10 @@ msgstr ""
 
 #: src/chat/components/message/tool/drafts.tsx
 msgid "Subject"
+msgstr ""
+
+#: src/settings/servers/cloud.tsx
+msgid "Subscribe"
 msgstr ""
 
 #: src/settings/ai/llm/index.tsx
@@ -13678,6 +14156,14 @@ msgstr ""
 
 #: src/settings/ai/llm/ollama-pull.tsx
 msgid "Suggested:"
+msgstr ""
+
+#: src/settings/servers/processing.tsx
+msgid "Summaries (Ollama)"
+msgstr ""
+
+#: src/settings/servers/processing.tsx
+msgid "Summaries endpoint"
 msgstr ""
 
 #: src/dictation/cleanup-prompts.ts
@@ -13849,6 +14335,11 @@ msgstr ""
 msgid "Sync now"
 msgstr ""
 
+#. placeholder {0}: target.name
+#: src/settings/servers/move.tsx
+msgid "Sync this computer with {0} from now on"
+msgstr ""
+
 #: src/settings/servers/share.tsx
 msgid "Sync this computer with a shared space in Settings → Spaces to share notes and folders."
 msgstr ""
@@ -13868,7 +14359,7 @@ msgid "Sync, process and share using your own server or Librelog Cloud. Without 
 msgstr ""
 
 #: src/settings/servers/cloud.tsx
-msgid "Sync, process on GPUs and publish links without running a server. Data stays in Brazil, end-to-end encrypted by default."
+msgid "Sync, process on GPUs, publish links and connect agents without running a server. Data stays in Brazil. It needs a paid plan; the app itself stays free without it."
 msgstr ""
 
 #: src/session/components/version-history-dialog.tsx
@@ -13923,7 +14414,13 @@ msgid "Table of Contents"
 msgstr ""
 
 #: src/settings/appearance/sidebar-item-fields.tsx
+#: src/settings/servers/agent-scope.tsx
 msgid "Tags"
+msgstr ""
+
+#. placeholder {0}: access.tags.join(", ")
+#: src/settings/servers/agent-scope.tsx
+msgid "Tags: {0}"
 msgstr ""
 
 #: src/settings/capture.tsx
@@ -14140,6 +14637,10 @@ msgid "The AI model stopped responding before it finished."
 msgstr ""
 
 #: src/annotate/lifecycle.tsx
+msgid "The annotation could not be sent to your server."
+msgstr ""
+
+#: src/annotate/lifecycle.tsx
 msgid "The annotation is still being prepared."
 msgstr ""
 
@@ -14189,6 +14690,11 @@ msgstr ""
 msgid "The cancel shortcut cancels only the dictation you're recording; earlier ones still finish. Let go of a held shortcut to finish, or use the indicator to cancel."
 msgstr ""
 
+#. placeholder {0}: connection.name
+#: src/settings/servers/publish.ts
+msgid "The capture could not be sent to {0}."
+msgstr ""
+
 #: src/i18n/external-messages.ts
 msgid "The capture was kept at {path}, but {problem}"
 msgstr ""
@@ -14199,6 +14705,10 @@ msgstr ""
 
 #: src/settings/dictation-indicator.tsx
 msgid "The color of the line that follows your voice."
+msgstr ""
+
+#: src/settings/servers/backups.tsx
+msgid "The database and every file, in any S3-compatible bucket, such as Cloudflare R2, Backblaze B2 or AWS S3. Use a different provider from where the server runs."
 msgstr ""
 
 #: src/settings/diagnostics.tsx
@@ -14445,6 +14955,10 @@ msgstr ""
 msgid "The page you're looking for doesn't exist."
 msgstr ""
 
+#: src/settings/servers/cloud.tsx
+msgid "The payment page is open in your browser."
+msgstr ""
+
 #: src/settings/dictionary/replacements.tsx
 msgid "The phrase can be at most 100 characters."
 msgstr ""
@@ -14563,10 +15077,6 @@ msgstr ""
 
 #: src/settings/servers/detail.tsx
 msgid "The server is updating. It will be back in a minute."
-msgstr ""
-
-#: src/settings/servers/spaces.tsx
-msgid "The server keeps only ciphertext. Processing on the server then needs your permission per space."
 msgstr ""
 
 #: src/settings/servers/detail.tsx
@@ -14821,6 +15331,11 @@ msgstr ""
 msgid "This computer needs its memory for transcription while it records and transcribes a meeting. The built-in model starts once that is done."
 msgstr ""
 
+#. placeholder {0}: target.name
+#: src/settings/servers/move.tsx
+msgid "This computer now syncs with {0}"
+msgstr ""
+
 #: src/settings/servers/spaces.tsx
 msgid "This computer syncs with this space"
 msgstr ""
@@ -14972,6 +15487,7 @@ msgid "This screenshot is no longer in your captures."
 msgstr ""
 
 #: src/settings/servers/detail.tsx
+#: src/settings/servers/processing.tsx
 msgid "This server"
 msgstr ""
 
@@ -15237,10 +15753,6 @@ msgstr ""
 msgid "Too many dictations are waiting to be transcribed. Try again when one finishes."
 msgstr ""
 
-#: src/settings/servers/agents.tsx
-msgid "Tools agents get"
-msgstr ""
-
 #: src/settings/dictation-indicator.tsx
 msgid "Top"
 msgstr ""
@@ -15367,8 +15879,16 @@ msgstr ""
 msgid "Transcription"
 msgstr ""
 
+#: src/settings/servers/processing.tsx
+msgid "Transcription (speaches)"
+msgstr ""
+
 #: src/stt/transcription-api/job.ts
 msgid "Transcription cancelled."
+msgstr ""
+
+#: src/settings/servers/processing.tsx
+msgid "Transcription endpoint"
 msgstr ""
 
 #: src/session/components/note-input/transcript/screens/empty.tsx
@@ -15402,6 +15922,10 @@ msgstr ""
 
 #: src/sidebar/toast/registry.tsx
 msgid "Transcription unavailable"
+msgstr ""
+
+#: src/settings/servers/processing.tsx
+msgid "Transcription, summaries and search by meaning. The server itself needs no GPU."
 msgstr ""
 
 #: src/onboarding/model-setup.tsx
@@ -15531,6 +16055,10 @@ msgstr ""
 msgid "Turn on: {title}"
 msgstr ""
 
+#: src/settings/servers/agents.tsx
+msgid "Turn one off to pause it without losing what you chose."
+msgstr ""
+
 #: src/dictation/cleanup-prompts.ts
 msgid "Turn this into a short, clear prompt for a coding agent. State the task first, then the files, constraints and what done looks like. Keep file names, commands, code and error messages exactly as said, leave out filler, and write it as an instruction to the agent, not as a reply."
 msgstr ""
@@ -15639,6 +16167,7 @@ msgstr ""
 #: src/capture/editor/toolbar.tsx
 #: src/i18n/native-labels.tsx
 #: src/main/windows-title-bar.tsx
+#: src/settings/servers/agent-history.tsx
 #: src/sidebar/toast/undo-delete-toast.tsx
 msgid "Undo"
 msgstr ""
@@ -15654,6 +16183,12 @@ msgstr ""
 
 #: src/session/components/outer-header/overflow/trim-recording-dialog.tsx
 msgid "Undo trim"
+msgstr ""
+
+#: src/settings/developers/agents.tsx
+#: src/settings/servers/agent-history.tsx
+#: src/settings/servers/agents.tsx
+msgid "Undone"
 msgstr ""
 
 #: src/templates/template-sidebar.tsx
@@ -15895,10 +16430,6 @@ msgstr ""
 msgid "Updated {0}"
 msgstr ""
 
-#: src/settings/servers/detail.tsx
-msgid "Updates"
-msgstr ""
-
 #: src/chat/components/message/tool/update-prompt-template.tsx
 msgid "Updating prompt draft"
 msgstr ""
@@ -15932,6 +16463,10 @@ msgstr ""
 
 #: src/stt/useUploadFile.ts
 msgid "Upload Transcript"
+msgstr ""
+
+#: src/settings/servers/files.tsx
+msgid "Uploading"
 msgstr ""
 
 #: src/settings/servers/publish.ts
@@ -16260,6 +16795,10 @@ msgstr ""
 msgid "Uses the model ID you enter"
 msgstr ""
 
+#: src/settings/servers/processing.tsx
+msgid "Uses the speaches and Ollama installed next to the server. Without a GPU, expect about the length of the recording to transcribe it."
+msgstr ""
+
 #: src/settings/ai/stt/provider-context.ts
 msgid "Uses the speech recognition built into macOS. Audio stays on this Mac."
 msgstr ""
@@ -16476,6 +17015,10 @@ msgstr ""
 msgid "Waiting for authorization in your browser…"
 msgstr ""
 
+#: src/settings/servers/cloud.tsx
+msgid "Waiting for payment"
+msgstr ""
+
 #: src/annotate/lifecycle.tsx
 msgid "Waiting to transcribe the narration"
 msgstr ""
@@ -16562,12 +17105,20 @@ msgid ""
 "When you stop recording, Librelog will create your summary automatically if transcription and intelligence are configured."
 msgstr ""
 
+#: src/settings/servers/agent-scope.tsx
+msgid "What {name} can access"
+msgstr ""
+
 #: src/settings/general/meeting-audio.tsx
 msgid "What a meeting records from your computer besides your microphone. Pick one app or output to leave music and other sounds out. An app must be playing to be listed."
 msgstr ""
 
 #: src/chat/components/body/empty.tsx
 msgid "What action items have come up so far in this meeting?"
+msgstr ""
+
+#: src/settings/servers/agent-history.tsx
+msgid "What agents read and changed."
 msgstr ""
 
 #: src/chat/components/body/empty.tsx
@@ -16605,6 +17156,11 @@ msgstr ""
 
 #: src/changelog/index.tsx
 msgid "What's new in {version}?"
+msgstr ""
+
+#: src/settings/servers/agent-history.tsx
+#: src/settings/servers/backups.tsx
+msgid "When"
 msgstr ""
 
 #: src/settings/general/auto-record-apps.tsx
@@ -16698,15 +17254,11 @@ msgstr ""
 msgid "Where it runs"
 msgstr ""
 
-#: src/settings/servers/detail.tsx
-msgid "Where tasks run. RunPod starts GPUs on demand and bills your account by the minute; set RUNPOD_API_KEY on the server to use it."
-msgstr ""
-
 #: src/settings/dictation-indicator.tsx
 msgid "Where the indicator shows while you dictate."
 msgstr ""
 
-#: src/settings/servers/detail.tsx
+#: src/settings/servers/processing.tsx
 msgid "Where to process"
 msgstr ""
 
@@ -16745,6 +17297,11 @@ msgstr ""
 
 #: src/capture/editor/toolbar.tsx
 msgid "White"
+msgstr ""
+
+#: src/settings/servers/files.tsx
+#: src/settings/servers/links.tsx
+msgid "Who can open it"
 msgstr ""
 
 #: src/onboarding/index.tsx
@@ -16888,6 +17445,10 @@ msgstr ""
 msgid "Writes Chinese in Simplified or Traditional characters, whichever your speech model heard. Each character is converted on its own, so a rare word may need a fix."
 msgstr ""
 
+#: src/settings/servers/agent-scope.tsx
+msgid "Writes notes"
+msgstr ""
+
 #: src/settings/dictation-modes.tsx
 #: src/settings/dictation-spoken.tsx
 #: src/settings/search-index.ts
@@ -16919,6 +17480,7 @@ msgstr ""
 msgid "you"
 msgstr ""
 
+#: src/dictation/history/annotation-review.tsx
 #: src/i18n/external-messages.ts
 #: src/meeting-float/route-state.ts
 #: src/session/components/note-input/transcript/renderer/speaker-assign.tsx
@@ -16973,10 +17535,6 @@ msgstr ""
 
 #: src/sidebar/timeline/index.tsx
 msgid "You can restore them from Trash in Settings for 30 days."
-msgstr ""
-
-#: src/settings/servers/agents.tsx
-msgid "You can revoke it here at any time."
 msgstr ""
 
 #: src/templates/auto-format-examples-dialog.tsx
@@ -17184,7 +17742,7 @@ msgid "Your last dictation sounded like {name}."
 msgstr ""
 
 #: src/settings/servers/spaces.tsx
-msgid "Your local library syncs with one space per server. Choosing this one sends your notes here."
+msgid "Your local library syncs with one space at a time. Choosing this one sends all your notes here and stops the sync with any other."
 msgstr ""
 
 #: src/settings/servers/spaces.tsx
@@ -17265,6 +17823,24 @@ msgstr ""
 msgid "Your own transcription server"
 msgstr ""
 
+#. placeholder {0}: formatDate(sub.graceUntil)
+#: src/settings/servers/cloud.tsx
+msgid "Your plan ended. Until {0} you can still open and download everything. To keep using it, choose a plan below."
+msgstr ""
+
+#. placeholder {0}: formatDate(sub.graceUntil)
+#: src/settings/servers/cloud.tsx
+msgid "Your plan is not paid. Until {0} you can still open and download everything, but nothing new is sent or processed."
+msgstr ""
+
+#: src/settings/servers/cloud.tsx
+msgid "Your plan starts as soon as the payment is confirmed. Pix and card take a moment, boleto up to 3 working days."
+msgstr ""
+
+#: src/settings/servers/cloud.tsx
+msgid "Your plan will not renew."
+msgstr ""
+
 #: src/settings/servers/detail.tsx
 msgid "Your quota comes from your plan. See Librelog Cloud."
 msgstr ""
@@ -17280,6 +17856,10 @@ msgstr ""
 #: src/settings/assistant.tsx
 #: src/settings/search-index.ts
 msgid "Your role"
+msgstr ""
+
+#: src/settings/servers/agent-scope.tsx
+msgid "Your screen annotations with their video, frames and narration. It can reply to them and mark them resolved. No other recording is shared with agents."
 msgstr ""
 
 #: src/settings/dictation-phrases.tsx

@@ -25,6 +25,8 @@ import { TranscriptRetention } from "~/services/transcript-retention";
 import { LiveChaptersLifecycle } from "~/session/chapters/lifecycle";
 import { TrashPurge } from "~/session/trash-purge";
 import { NetworkProxyLifecycle } from "~/settings/general/network-proxy";
+import { AgentNotices } from "~/settings/servers/agent-notices";
+import { MeetingUploads } from "~/settings/servers/meeting-uploads";
 import { useConfigValue } from "~/shared/config";
 import { useDesktopTabLifecycle } from "~/shared/desktop-tab-lifecycle";
 import { PrivacyModeLifecycle } from "~/shared/privacy-mode";
@@ -93,6 +95,8 @@ export function ClassicMainServices() {
       <AnnotateLifecycle />
       <AnnotateRetention />
       <CaptureLifecycle />
+      <MeetingUploads />
+      <AgentNotices />
       <ToolRegistration />
       <EnhancerInit />
       <LiveChaptersLifecycle />

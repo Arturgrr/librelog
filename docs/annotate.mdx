@@ -61,6 +61,8 @@ The summary lists each numbered key frame with what you marked and what you said
 
 Agents can also read annotations themselves through the [MCP server](/reference/mcp#list_annotations): `get_annotation` returns the newest one, with its summary, transcript and contact sheet.
 
+With a [Librelog server](/server/files) connected, **Send annotations to your server** in **Settings → Annotate** sends each finished annotation, so agents on other computers or in the cloud read it too. You can also send one from the dictation history. Agents can reply to an annotation and mark it resolved; their replies show with the annotation in the history.
+
 ## Dictate while you annotate
 
 [Dictation](/dictation) works while you annotate. Hold or press your dictation shortcut as usual: the text goes into the app you are annotating, never into Annotate's red layer or capsule, and the recording goes on.
@@ -125,4 +127,4 @@ Annotate needs what Capture needs on Linux: GStreamer with its PipeWire plugin a
 
 ## Privacy
 
-A recording holds everything shown on the display under the pointer (on Linux, the screen you share), or on the area or window you chose, what your microphone hears, your red marks, and the name and title of the app in front when it started (not on Linux). It stays on this computer. Your narration is sent to your transcription provider, or stays on the computer with a local one. Nothing else leaves the computer until you paste the annotation somewhere: then it goes to that app and its AI provider.
+A recording holds everything shown on the display under the pointer (on Linux, the screen you share), or on the area or window you chose, what your microphone hears, your red marks, and the name and title of the app in front when it started (not on Linux). It stays on this computer. Your narration is sent to your transcription provider, or stays on the computer with a local one. Nothing else leaves the computer until you paste the annotation somewhere, when it goes to that app and its AI provider, or send it to [your server](/server/files), when the members of that space and the agents you allow can read it.

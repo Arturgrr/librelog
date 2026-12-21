@@ -59,7 +59,7 @@ export function SettingsServers() {
           <ChoiceCard
             icon={<Cloud className="size-6" />}
             title="Librelog Cloud"
-            body={t`Nothing to install. Data stays in Brazil, end-to-end encrypted by default.`}
+            body={t`Nothing to install: sync, processing and agents ready to use, by subscription. Data stays in Brazil.`}
             action={
               <Button onClick={() => setAdding("cloud")}>
                 <Trans>Sign in to Librelog Cloud</Trans>

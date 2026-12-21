@@ -4,6 +4,7 @@ import { commands as openerCommands } from "@anlg/plugin-opener2";
 import { ArrowSquareOut } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 
+import { LocalAgentsSection } from "./agents";
 import { CliSettingsSections } from "./cli";
 import { HooksSection } from "./hooks";
 import { TranscriptionApiSection } from "./transcription-api";
@@ -34,6 +35,7 @@ export function SettingsDevelopers() {
         </Button>
       </div>
       <CliSettingsSections />
+      <LocalAgentsSection />
       <TranscriptionApiSection />
       <WebhooksSection />
       <HooksSection />

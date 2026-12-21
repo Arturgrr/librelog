@@ -98,7 +98,7 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
         { id: "servers", label: t`Servers`, icon: HardDrive },
         { id: "cloud", label: "Librelog Cloud", icon: Cloud },
         { id: "spaces", label: t`Spaces`, icon: UsersThree },
-        { id: "links", label: t`Published links`, icon: Link },
+        { id: "links", label: t`Links and files`, icon: Link },
         { id: "agents", label: t`Agents (MCP)`, icon: Cpu },
         { id: "encryption", label: t`Encryption`, icon: LockKey },
         { id: "integrations", label: t`Integrations`, icon: Plugs },

@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
+import { commands } from "./bindings.gen";
 import type {
   GetMeetingInput,
   GetMeetingTranscriptInput as GeneratedGetMeetingTranscriptInput,
@@ -17,6 +18,11 @@ import type {
 } from "./bindings.gen";
 
 export type {
+  AgentActivity,
+  AgentConnection,
+  AgentScope,
+  AnnotationReview,
+  AnnotationReviewReply,
   GetMeetingInput,
   LegacyCleanupResult,
   LegacyCleanupStatus,
@@ -26,7 +32,20 @@ export type {
   SessionIngestApplyResult,
   StartupStatus,
   TranscriptPage,
+  UpdateAgentConnection,
 } from "./bindings.gen";
+
+/** The agents of the local MCP, and the replies on screen annotations. */
+export const agentCommands = {
+  listAgentConnections: commands.listAgentConnections,
+  updateAgentConnection: commands.updateAgentConnection,
+  deleteAgentConnection: commands.deleteAgentConnection,
+  listAgentActivity: commands.listAgentActivity,
+  undoAgentActivity: commands.undoAgentActivity,
+  annotationReview: commands.annotationReview,
+  replyAnnotation: commands.replyAnnotation,
+  resolveAnnotation: commands.resolveAnnotation,
+};
 
 export type ListMeetingsInput = Partial<GeneratedListMeetingsInput>;
 export type GetMeetingTranscriptInput = Pick<

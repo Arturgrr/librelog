@@ -888,6 +888,12 @@ export const SETTING_DEFINITIONS = {
     path: ["annotate", "retention"],
     default: "week" as string,
   },
+  // Each finished annotation goes to the server, where agents read it.
+  annotate_send_to_server: {
+    type: "boolean",
+    path: ["annotate", "send_to_server"],
+    default: false as boolean,
+  },
   capture_enabled: {
     type: "boolean",
     path: ["capture", "enabled"],
@@ -950,6 +956,12 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["capture", "show_card"],
     default: true as boolean,
+  },
+  // Each capture goes to the server, private to this account.
+  capture_send_to_server: {
+    type: "boolean",
+    path: ["capture", "send_to_server"],
+    default: false as boolean,
   },
   capture_open_editor: {
     type: "boolean",

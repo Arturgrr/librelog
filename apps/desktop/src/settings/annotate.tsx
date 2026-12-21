@@ -42,6 +42,7 @@ import { localizeExternalMessage } from "~/i18n/external-messages";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { setSettingValue, useSetSettingValue } from "~/settings/queries";
 import type { SettingId } from "~/settings/search-index";
+import { useConnections } from "~/settings/servers/api";
 import {
   SETTING_CONTROL_CLASS,
   SettingRow,
@@ -74,6 +75,9 @@ export function SettingsAnnotate() {
   const setRetention = useSetSettingValue("annotate_retention");
   const target = annotateTarget(useConfigValue("annotate_target"));
   const setTarget = useSetSettingValue("annotate_target");
+  const send = useConfigValue("annotate_send_to_server");
+  const setSend = useSetSettingValue("annotate_send_to_server");
+  const { data: connections = [] } = useConnections();
   const phase = useAnnotateStatus((state) => state.phase);
   const registrationError = useAnnotateStatus((state) => state.error);
   const available = annotateAvailable();
@@ -234,6 +238,21 @@ export function SettingsAnnotate() {
             </Select>
           )}
         </SettingRow>
+        {connections.length > 0 && (
+          <SettingSwitchRow
+            title={<Trans>Send annotations to your server</Trans>}
+            description={
+              <Trans>
+                Each finished annotation goes to your space with its video,
+                frames and narration, so the agents you allow read it from any
+                computer or the cloud. You can also send one by one from the
+                history.
+              </Trans>
+            }
+            checked={send}
+            onChange={setSend}
+          />
+        )}
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
@@ -257,7 +276,8 @@ export function SettingsAnnotate() {
               the video, the audio, the key frames, a contact sheet and a
               summary. Your narration is transcribed by your transcription
               provider. Nothing else leaves this computer until you paste it
-              somewhere: then it goes to that app and its provider.
+              somewhere, which sends it to that app and its provider, or send it
+              to your server.
             </Trans>
           ) : (
             <Trans>
@@ -267,8 +287,9 @@ export function SettingsAnnotate() {
               computer, in Librelog's data folder under annotations, with the
               video, the audio, the key frames, a contact sheet and a summary.
               Your narration is transcribed by your transcription provider.
-              Nothing else leaves this computer until you paste it somewhere:
-              then it goes to that app and its provider.
+              Nothing else leaves this computer until you paste it somewhere,
+              which sends it to that app and its provider, or send it to your
+              server.
             </Trans>
           )}
         </p>

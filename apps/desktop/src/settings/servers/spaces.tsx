@@ -12,6 +12,7 @@ import {
   type Member,
   type Space,
   type SpaceRole,
+  type UpdateSpace,
 } from "@anlg/plugin-server";
 import { House, LockKey, Plus, UsersThree } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
@@ -56,7 +57,7 @@ import {
 } from "./ui";
 
 import { SettingsPageTitle } from "~/settings/page-title";
-import { SettingRow } from "~/settings/setting-row";
+import { SettingRow, SettingSwitchRow } from "~/settings/setting-row";
 
 export type SpaceEntry = { connection: Connection; space: Space };
 
@@ -214,6 +215,10 @@ function SpaceDetail({
       body: { role },
     }),
   );
+  const update = useServerMutation<Partial<UpdateSpace>>(
+    connection.id,
+    (body) => ({ method: "PATCH", path: base, body }),
+  );
   const removeMember = useServerMutation<string>(connection.id, (userId) => ({
     method: "DELETE",
     path: `${base}/members/${userId}`,
@@ -361,8 +366,8 @@ function SpaceDetail({
               </Trans>
             ) : (
               <Trans>
-                Your local library syncs with one space per server. Choosing
-                this one sends your notes here.
+                Your local library syncs with one space at a time. Choosing this
+                one sends all your notes here and stops the sync with any other.
               </Trans>
             )
           }
@@ -388,6 +393,37 @@ function SpaceDetail({
             )
           }
         </SettingRow>
+        {manage && !space.encrypted && (
+          <>
+            <SettingSwitchRow
+              title={<Trans>Send meeting recordings</Trans>}
+              description={
+                <Trans>
+                  Computers that sync here send the audio of the last 30 days'
+                  meetings and of new ones. Only the person who recorded opens
+                  it. Agents never do.
+                </Trans>
+              }
+              checked={space.uploadRecordings ?? false}
+              onChange={(uploadRecordings) =>
+                update.mutate({ uploadRecordings })
+              }
+            />
+            <SettingSwitchRow
+              title={<Trans>Send meeting attachments</Trans>}
+              description={
+                <Trans>
+                  Images, videos and documents added to meetings. Members of
+                  this space can open them.
+                </Trans>
+              }
+              checked={space.uploadAttachments ?? false}
+              onChange={(uploadAttachments) =>
+                update.mutate({ uploadAttachments })
+              }
+            />
+          </>
+        )}
         {space.role !== "owner" && (
           <SettingRow
             title={<Trans>Leave space</Trans>}
@@ -457,7 +493,7 @@ function NewSpaceDialog({
     defaultValues: {
       connectionId: connections[0]?.id ?? "",
       name: "",
-      encrypted: true,
+      encrypted: false,
     },
     onSubmit: ({ value }) => {
       if (value.name.trim()) create.mutate(value);
@@ -524,8 +560,9 @@ function NewSpaceDialog({
                   <Trans>End-to-end encrypted</Trans>
                   <span className="text-muted-foreground text-xs">
                     <Trans>
-                      The server keeps only ciphertext. Processing on the server
-                      then needs your permission per space.
+                      Not even the server reads it, so agents and search on the
+                      server do not work in this space. Processing on the server
+                      needs your permission.
                     </Trans>
                   </span>
                 </span>
