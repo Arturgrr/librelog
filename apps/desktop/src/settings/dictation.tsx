@@ -45,6 +45,7 @@ import { DictationSpokenSettings } from "./dictation-spoken";
 
 import { useDictationShortcutEntries } from "~/dictation/shortcut-modes";
 import { useDictationStatus } from "~/dictation/state";
+import { DictationVadSettings } from "~/settings/dictation-vad";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { useSetSettingValue } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
@@ -160,6 +161,7 @@ export function SettingsDictation() {
             <DictationSilenceStopSetting />
           </>
         )}
+        <DictationVadSettings />
         <DictationSoundSettings />
         <DictationIndicatorSetting />
         <DictationAudioSettings />

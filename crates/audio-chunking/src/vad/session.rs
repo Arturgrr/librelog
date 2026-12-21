@@ -44,6 +44,17 @@ impl VadChunkerConfig {
         }
     }
 
+    /// Moves the speech threshold to `threshold` (clamped to 0.05-0.95), with
+    /// the end-of-speech threshold kept the same distance below it.
+    pub fn with_threshold(mut self, threshold: f32) -> Self {
+        let positive = threshold.clamp(0.05, 0.95);
+        let gap = self.positive_speech_threshold - self.negative_speech_threshold;
+        self.positive_speech_threshold = positive;
+        self.negative_speech_threshold = (positive - gap).max(0.01);
+        self.max_negative_threshold = self.max_negative_threshold.max(positive);
+        self
+    }
+
     pub fn validate(&self) -> Result<(), crate::Error> {
         validate_threshold("positive_speech_threshold", self.positive_speech_threshold)?;
         validate_threshold("negative_speech_threshold", self.negative_speech_threshold)?;

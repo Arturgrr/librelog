@@ -387,6 +387,16 @@ export const SETTINGS_INDEX = {
     title: msg`Stop when you stop talking`,
     keywords: msg`silence quiet pause automatic stop hands-free`,
   },
+  "speech-detection-sensitivity": {
+    tab: "dictation",
+    title: msg`Speech detection sensitivity`,
+    keywords: msg`vad voice activity detection threshold noise sensitive`,
+  },
+  "speech-detection-silence": {
+    tab: "dictation",
+    title: msg`Silence that ends speech`,
+    keywords: msg`vad pause silence min milliseconds`,
+  },
   "send-by-voice": {
     tab: "dictation",
     title: msg`Send by voice`,

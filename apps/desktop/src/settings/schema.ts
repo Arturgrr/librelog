@@ -218,6 +218,18 @@ export const SETTING_DEFINITIONS = {
     default: true as boolean,
   },
   // A `SoundSet` of the sfx plugin; see `normalizeSoundSet`.
+  // Speech detector tuning: how sure it must be that audio is speech (0.1-0.9)
+  // and how long a silence ends speech, in milliseconds.
+  dictation_vad_threshold: {
+    type: "number",
+    path: ["dictation", "vad_threshold"],
+    default: 0.5 as number,
+  },
+  dictation_vad_min_silence_ms: {
+    type: "number",
+    path: ["dictation", "vad_min_silence_ms"],
+    default: 600 as number,
+  },
   dictation_sound_output: {
     type: "string",
     path: ["dictation", "sound_output"],

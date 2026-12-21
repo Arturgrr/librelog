@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "set_warm_microphone",
     "set_microphone_options",
     "set_dictation_muted",
+    "set_vad_tuning",
     "detect_dictation_language",
     "dictation_microphone",
     "start_input_level",

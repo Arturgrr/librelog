@@ -133,6 +133,14 @@ async setDictationMuted(muted: boolean) : Promise<void> {
     await TAURI_INVOKE("plugin:dictation|set_dictation_muted", { muted });
 },
 /**
+ * Tunes the speech detector that decides whether a dictation holds speech:
+ * `threshold` (0.1-0.9) is how sure it must be, lower hearing quieter speech;
+ * `min_silence_ms` is how long a silence ends speech.
+ */
+async setVadTuning(threshold: number, minSilenceMs: number) : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|set_vad_tuning", { threshold, minSilenceMs });
+},
+/**
  * Which of `candidates` (BCP-47 codes, the languages the person speaks) a
  * dictation's `text` is in, as given; none for text too short to tell or
  * fewer than two candidates.

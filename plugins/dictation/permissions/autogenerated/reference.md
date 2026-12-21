@@ -15,6 +15,7 @@ Default permissions for the plugin
 - `allow-set-warm-microphone`
 - `allow-set-microphone-options`
 - `allow-set-dictation-muted`
+- `allow-set-vad-tuning`
 - `allow-detect-dictation-language`
 - `allow-dictation-microphone`
 - `allow-start-input-level`
@@ -1101,6 +1102,32 @@ Enables the set_microphone_options command without any pre-configured scope.
 <td>
 
 Denies the set_microphone_options command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-set-vad-tuning`
+
+</td>
+<td>
+
+Enables the set_vad_tuning command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-set-vad-tuning`
+
+</td>
+<td>
+
+Denies the set_vad_tuning command without any pre-configured scope.
 
 </td>
 </tr>

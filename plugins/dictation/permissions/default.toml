@@ -12,6 +12,7 @@ permissions = [
   "allow-set-warm-microphone",
   "allow-set-microphone-options",
   "allow-set-dictation-muted",
+  "allow-set-vad-tuning",
   "allow-detect-dictation-language",
   "allow-dictation-microphone",
   "allow-start-input-level",

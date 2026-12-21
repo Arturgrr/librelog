@@ -270,6 +270,15 @@ pub(crate) async fn set_microphone_options<R: tauri::Runtime>(
     .map_err(|error| error.to_string())
 }
 
+/// Tunes the speech detector that decides whether a dictation holds speech:
+/// `threshold` (0.1-0.9) is how sure it must be, lower hearing quieter speech;
+/// `min_silence_ms` is how long a silence ends speech.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_vad_tuning(threshold: f32, min_silence_ms: u32) {
+    crate::speech::set_vad_tuning(threshold, min_silence_ms);
+}
+
 /// Mutes the dictation that records, or unmutes it: muted, what the
 /// microphone hears is left out of the recording, which goes on.
 #[tauri::command]
