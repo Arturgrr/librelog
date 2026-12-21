@@ -111,6 +111,7 @@ async fn transcriptions(
             size_bytes: bytes.len() as i64,
             sha256: None,
             encrypted: false,
+            parent_id: None,
         },
     )
     .await?;

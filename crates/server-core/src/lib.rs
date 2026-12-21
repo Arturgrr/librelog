@@ -5,6 +5,7 @@
 //! [`policy::Policy`], then serve [`router`] and [`public::router`]. Product
 //! rules live here once; the binaries only choose the parts.
 
+pub mod agents;
 pub mod auth;
 pub mod blob;
 pub mod config;
@@ -120,6 +121,12 @@ impl AppState {
                 executor: self.engine.default_kind(),
                 max_jobs_per_user: 2,
                 version_retention: 50,
+                runpod_configured: false,
+                runpod_stt_endpoint: None,
+                runpod_llm_endpoint: None,
+                runpod_embedding_endpoint: None,
+                gpu_url: None,
+                backup: None,
             });
         self.engine.select(settings.executor);
         *self.settings.write().await = Some(settings.clone());

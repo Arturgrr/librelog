@@ -323,13 +323,28 @@ async fn notes_pushed_by_one_device_reach_another_and_mcp() {
         .await
         .json();
     let agent = created["token"].as_str().unwrap();
-    let listed = h
-        .mcp(
+    let list = || {
+        h.mcp(
             Some(agent),
             "tools/call",
             json!({ "name": "list_meetings", "arguments": {} }),
         )
-        .await;
+    };
+    // A connection reads nothing until the person chooses what it may read.
+    let unscoped = String::from_utf8_lossy(&list().await.body).to_string();
+    assert!(unscoped.contains("has no access yet"), "{unscoped}");
+    let connection = format!("token:{}", created["info"]["id"].as_str().unwrap());
+    let client_path = format!("/v1/mcp/clients/{connection}");
+    let scope = |folders: Value, write: bool| {
+        h.call(
+            "PATCH",
+            &client_path,
+            Some(&token),
+            Some(json!({ "scope": { "spaceIds": [space], "folders": folders, "writeNotes": write } })),
+        )
+    };
+    assert_eq!(scope(json!(["work"]), false).await.status, StatusCode::NO_CONTENT);
+    let listed = list().await;
     assert_eq!(
         listed.status,
         StatusCode::OK,
@@ -338,6 +353,195 @@ async fn notes_pushed_by_one_device_reach_another_and_mcp() {
     );
     let text = String::from_utf8_lossy(&listed.body);
     assert!(text.contains("Planejamento trimestral"), "{text}");
+
+    // Other folders stay out of reach, even by id.
+    scope(json!(["home"]), false).await;
+    let text = String::from_utf8_lossy(&list().await.body).to_string();
+    assert!(!text.contains("Planejamento trimestral"), "{text}");
+    let direct = h
+        .mcp(
+            Some(agent),
+            "tools/call",
+            json!({ "name": "get_meeting", "arguments": { "meeting_id": "s1" } }),
+        )
+        .await;
+    assert!(String::from_utf8_lossy(&direct.body).contains("not found"));
+
+    // Writing needs its own permission, stays in the connection's folders and can be undone.
+    let create = |folder: &str| {
+        h.mcp(
+            Some(agent),
+            "tools/call",
+            json!({ "name": "create_note", "arguments": { "title": "Plano do agente", "markdown": "Oi", "folder_path": folder } }),
+        )
+    };
+    let refused = String::from_utf8_lossy(&create("home").await.body).to_string();
+    assert!(refused.contains("reads only"), "{refused}");
+    scope(json!(["home"]), true).await;
+    let outside = String::from_utf8_lossy(&create("work").await.body).to_string();
+    assert!(outside.contains("writes only in its folders"), "{outside}");
+    let created_note = create("home").await;
+    let text = String::from_utf8_lossy(&created_note.body).to_string();
+    assert!(text.contains("\"undoable\":true"), "{text}");
+    let pulled = h
+        .call("GET", &format!("/v1/spaces/{space}/changes?after=1"), Some(&token), None)
+        .await
+        .json();
+    let tables: Vec<&str> = pulled["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["change"]["table"].as_str())
+        .collect();
+    assert!(tables.contains(&"sessions"), "{pulled}");
+
+    let history = h
+        .call("GET", "/v1/mcp/activity?writes=true", Some(&token), None)
+        .await
+        .json();
+    let entry = &history[0];
+    assert_eq!(entry["tool"], "create_note");
+    assert_eq!(entry["canUndo"], true);
+    let undone = h
+        .call(
+            "POST",
+            &format!("/v1/mcp/activity/{}/undo", entry["id"].as_str().unwrap()),
+            Some(&token),
+            None,
+        )
+        .await;
+    assert_eq!(undone.status, StatusCode::OK, "{:?}", undone.json());
+    h.state.replicas.catch_up(&h.state, &space).await.unwrap();
+    let replica = h.state.replicas.get(&space).await.unwrap();
+    let left: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sessions WHERE title = 'Plano do agente' AND deleted_at IS NULL",
+    )
+    .fetch_one(replica.pool())
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+
+    // A connection turned off in the app is refused.
+    h.call(
+        "PATCH",
+        &format!("/v1/mcp/clients/{connection}"),
+        Some(&token),
+        Some(json!({ "enabled": false })),
+    )
+    .await;
+    assert_eq!(list().await.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn agents_work_annotations_as_tasks_and_the_person_can_undo_it() {
+    let h = Harness::new().await;
+    let token = h.owner().await;
+    let space = h.space(&token, "Produto").await;
+    let created = h
+        .call(
+            "POST",
+            "/v1/annotations",
+            Some(&token),
+            Some(json!({
+                "spaceId": space,
+                "manifest": { "id": "ann-1", "createdAtMs": 1000, "durationMs": 4000,
+                  "target": { "app": "Safari", "windowTitle": "Checkout" },
+                  "transcript": { "text": "this button is cut off" } },
+                "summary": "1. The pay button is cut off at the bottom."
+            })),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::OK, "{:?}", created.json());
+    let frame = h
+        .call(
+            "POST",
+            "/v1/files",
+            Some(&token),
+            Some(json!({ "spaceId": space, "kind": "annotation", "name": "frames/01.png",
+              "mime": "image/png", "sizeBytes": 4, "encrypted": false, "parentId": "ann-1" })),
+        )
+        .await
+        .json();
+    let frame_id = frame["id"].as_str().unwrap().to_string();
+    h.send(
+        Request::put(format!("/v1/files/{frame_id}/parts/0"))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::from(vec![137u8, 80, 78, 71]))
+            .unwrap(),
+    )
+    .await;
+    let done = h
+        .call("POST", &format!("/v1/files/{frame_id}/complete"), Some(&token), Some(json!({})))
+        .await;
+    assert!(done.status.is_success(), "{:?}", done.json());
+
+    let agent = h
+        .call(
+            "POST",
+            "/v1/tokens",
+            Some(&token),
+            Some(json!({ "name": "Claude Code", "scopes": ["read", "mcp"] })),
+        )
+        .await
+        .json();
+    let key = agent["token"].as_str().unwrap().to_string();
+    let connection = format!("token:{}", agent["info"]["id"].as_str().unwrap());
+    let call = |name: &str, arguments: Value| {
+        h.mcp(Some(&key), "tools/call", json!({ "name": name, "arguments": arguments }))
+    };
+    // Initialize the connection so it can be scoped.
+    call("list_spaces", json!({})).await;
+    let scoped = h
+        .call(
+            "PATCH",
+            &format!("/v1/mcp/clients/{connection}"),
+            Some(&token),
+            Some(json!({ "scope": { "spaceIds": [space], "annotations": true } })),
+        )
+        .await;
+    assert_eq!(scoped.status, StatusCode::NO_CONTENT, "{:?}", scoped.json());
+
+    let listed = String::from_utf8_lossy(&call("list_annotations", json!({})).await.body).to_string();
+    assert!(listed.contains("ann-1") && listed.contains("this button is cut off"), "{listed}");
+    let frame = String::from_utf8_lossy(
+        &call("get_annotation_frame", json!({ "annotation_id": "ann-1", "name": "frames/01.png" }))
+            .await
+            .body,
+    )
+    .to_string();
+    assert!(frame.contains("\"type\":\"image\""), "{frame}");
+
+    let resolved = call(
+        "resolve_annotation",
+        json!({ "annotation_id": "ann-1", "comment": "Fixed the padding", "link": "https://github.com/x/y/pull/1" }),
+    )
+    .await;
+    assert_eq!(resolved.status, StatusCode::OK);
+    let annotation = h
+        .call("GET", "/v1/annotations/ann-1", Some(&token), None)
+        .await
+        .json();
+    assert_eq!(annotation["status"], "resolved");
+    assert_eq!(annotation["resolvedBy"], "Claude Code");
+    assert_eq!(annotation["replies"][0]["agent"], true);
+
+    let history = h
+        .call("GET", "/v1/mcp/activity?writes=true", Some(&token), None)
+        .await
+        .json();
+    assert_eq!(history[0]["summary"], "Resolved an annotation");
+    h.call(
+        "POST",
+        &format!("/v1/mcp/activity/{}/undo", history[0]["id"].as_str().unwrap()),
+        Some(&token),
+        None,
+    )
+    .await;
+    let annotation = h
+        .call("GET", "/v1/annotations/ann-1", Some(&token), None)
+        .await
+        .json();
+    assert_eq!(annotation["status"], "open");
 }
 
 #[tokio::test]
@@ -398,6 +602,16 @@ async fn an_agent_connects_through_oauth_after_approval_in_the_app() {
             Some(json!({ "approve": true, "scopes": [] })),
         )
         .await;
+    assert_eq!(approved.status, StatusCode::BAD_REQUEST, "a scope is required");
+    let space = h.space(&token, "Pessoal").await;
+    let approved = h
+        .call(
+            "POST",
+            &format!("/v1/mcp/approvals/{request_id}"),
+            Some(&token),
+            Some(json!({ "approve": true, "scopes": [], "scope": { "spaceIds": [space], "allMeetings": true } })),
+        )
+        .await;
     assert_eq!(approved.status, StatusCode::NO_CONTENT);
 
     let status = h.call("GET", &status_path, None, None).await.json();
@@ -451,6 +665,7 @@ async fn an_agent_connects_through_oauth_after_approval_in_the_app() {
         .await
         .json();
     assert_eq!(clients[0]["name"], "Claude");
+    assert_eq!(clients[0]["scope"]["allMeetings"], true);
     h.call(
         "DELETE",
         &format!("/v1/mcp/clients/{client_id}"),

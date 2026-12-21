@@ -1,7 +1,7 @@
 //! What differs between the self-hosted server and Librelog Cloud: quotas,
 //! limits and who may do what. The core asks; each binary answers.
 
-use anlg_server_protocol::{JobKind, PrivacyStatement, ServerKind};
+use anlg_server_protocol::{AccountAccess, JobKind, PrivacyStatement, ServerKind};
 use async_trait::async_trait;
 
 use crate::{AppState, Error, Result};
@@ -24,6 +24,26 @@ pub trait Policy: Send + Sync + 'static {
 
     fn features(&self) -> Vec<String> {
         Vec::new()
+    }
+
+    /// What the account may do: everything, read and download only while a
+    /// failed payment's grace period runs, or nothing but subscribing.
+    async fn account_access(&self, _state: &AppState, _user_id: &str) -> Result<AccountAccess> {
+        Ok(AccountAccess::Full)
+    }
+
+    /// Refuses a request the account's access does not cover.
+    async fn check_access(&self, state: &AppState, user_id: &str, write: bool) -> Result<()> {
+        match self.account_access(state, user_id).await? {
+            AccountAccess::Full => Ok(()),
+            AccountAccess::ReadOnly if !write => Ok(()),
+            AccountAccess::ReadOnly => Err(Error::subscription(
+                "The last payment failed: until it is paid, this account can read and download only.",
+            )),
+            AccountAccess::None => Err(Error::subscription(
+                "Subscribe to a plan to use this server.",
+            )),
+        }
     }
 
     /// Bytes the user may keep on the server; `None` is no limit.
@@ -144,4 +164,65 @@ pub async fn ensure_room(state: &AppState, user_id: &str, extra: i64) -> Result<
         }
     }
     Ok(())
+}
+
+/// Paths an account without a plan still reaches: signing in, its devices,
+/// the server's description and subscribing.
+fn ungated(path: &str) -> bool {
+    const OPEN: &[&str] = &[
+        "/healthz",
+        "/v1/info",
+        "/v1/status",
+        "/v1/openapi.json",
+        "/v1/pair",
+        "/v1/me",
+        "/v1/devices",
+        "/v1/events",
+        "/v1/cloud/",
+        "/internal/",
+        "/admin/",
+        "/oauth/",
+        "/.well-known/",
+        "/mcp",
+    ];
+    if path.starts_with("/v1/files/") && path.ends_with("/signed") {
+        return true;
+    }
+    OPEN.iter().any(|p| path == p.trim_end_matches('/') || path.starts_with(p))
+}
+
+/// Applies [`Policy::check_access`] to every signed-in request: reads while
+/// the account may read, writes while it may write. Deleting stays allowed so
+/// a person can always clean up.
+pub async fn access_gate(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let path = request.uri().path().to_string();
+    if ungated(&path) {
+        return next.run(request).await;
+    }
+    let token = request
+        .headers()
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer ").or_else(|| v.strip_prefix("bearer ")))
+        .map(|v| v.trim().to_string());
+    let Some(token) = token else {
+        return next.run(request).await;
+    };
+    let caller = match crate::auth::resolve(&state, &token).await {
+        Ok(Some(caller)) => caller,
+        _ => return next.run(request).await,
+    };
+    let method = request.method();
+    let write = !(method == axum::http::Method::GET
+        || method == axum::http::Method::HEAD
+        || method == axum::http::Method::DELETE);
+    if let Err(error) = state.policy.check_access(&state, &caller.user_id, write).await {
+        return error.into_response();
+    }
+    next.run(request).await
 }

@@ -54,6 +54,11 @@ impl Error {
         Self::new(StatusCode::PAYMENT_REQUIRED, "quota_exceeded", message)
     }
 
+    /// The account has no paid plan, or its payment failed.
+    pub fn subscription(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::PAYMENT_REQUIRED, "subscription_required", message)
+    }
+
     pub fn too_many(message: impl Into<String>) -> Self {
         Self::new(StatusCode::TOO_MANY_REQUESTS, "rate_limited", message)
     }

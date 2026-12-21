@@ -4,7 +4,10 @@
 //! page shows a short code. The person types that code in the Librelog app,
 //! sees who is asking and approves. The browser then returns to the agent
 //! with an authorization code, which the agent trades (with PKCE) for a
-//! read-only token. MCP never changes notes: every tool is read only.
+//! token. Approving means choosing what the agent reads: spaces, then all
+//! meetings or some folders and tags, annotations, and whether it may create
+//! and edit notes. Every call is kept in the agent's history, and its writes
+//! can be undone from the app.
 //!
 //! Paired devices on a private network (LAN or Tailscale) may also use their
 //! own token, when the owner allows it in the server's settings.
@@ -13,7 +16,8 @@ use std::time::Duration;
 
 use anlg_agent_access as access;
 use anlg_server_protocol::{
-    ApproveMcp, Event, McpApproval, McpClient, TokenScope, enum_str, parse_enum,
+    AnnotationStatus, ApproveMcp, Event, McpActivityKind, McpApproval, McpScope, TokenScope,
+    enum_str, parse_enum,
 };
 use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -25,11 +29,15 @@ use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::*;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
-use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router};
+use rmcp::{
+    ErrorData as McpError, ServerHandler, prompt, prompt_handler, prompt_router, tool, tool_handler,
+    tool_router,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::Row;
 
+use crate::agents::Connection;
 use crate::auth::{Caller, OAUTH_TOKEN_PREFIX, TokenKind};
 use crate::events::Audience;
 use crate::util::{
@@ -55,6 +63,7 @@ pub fn router(state: AppState) -> Router<AppState> {
             Ok(LibrelogRemoteMcp {
                 state: factory_state.clone(),
                 tool_router: LibrelogRemoteMcp::tool_router(),
+                prompt_router: LibrelogRemoteMcp::prompt_router(),
             })
         },
         std::sync::Arc::new(LocalSessionManager::default()),
@@ -83,8 +92,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/v1/mcp/approvals", get(approvals))
         .route("/v1/mcp/approvals/claim", post(claim))
         .route("/v1/mcp/approvals/{id}", post(decide))
-        .route("/v1/mcp/clients", get(clients))
-        .route("/v1/mcp/clients/{id}", axum::routing::delete(revoke_client))
+        .merge(crate::agents::router())
         .merge(mcp)
 }
 
@@ -523,7 +531,7 @@ async fn exchange_code(
     let row = sqlx::query(
         "UPDATE oauth_requests SET status = 'used'
          WHERE code_hash = $1 AND status = 'issued' AND expires_at > $2
-         RETURNING client_id, redirect_uri, code_challenge, user_id, granted_scopes",
+         RETURNING client_id, redirect_uri, code_challenge, user_id, granted_scopes, scope",
     )
     .bind(sha256_hex(code))
     .bind(now_ms())
@@ -550,6 +558,14 @@ async fn exchange_code(
         .await
         .map_err(IntoResponse::into_response)?
         .ok_or_else(|| invalid_grant("The agent was removed."))?;
+    if let Some(scope) = row
+        .get::<Option<String>, _>("scope")
+        .and_then(|s| serde_json::from_str::<anlg_server_protocol::McpScope>(&s).ok())
+    {
+        crate::agents::grant(state, &user_id, client_id, &scope)
+            .await
+            .map_err(IntoResponse::into_response)?;
+    }
     let access = new_secret(OAUTH_TOKEN_PREFIX);
     let refresh_token = new_secret("llr");
     let now = now_ms();
@@ -735,6 +751,13 @@ async fn decide(
     let requested: Vec<TokenScope> =
         serde_json::from_str(&row.get::<String, _>("scopes")).unwrap_or_default();
     if body.approve {
+        let scope = body.scope.as_ref().ok_or_else(|| {
+            Error::bad_request("Choose what this agent may read before approving it.")
+        })?;
+        crate::agents::validate_scope(scope)?;
+        for space in &scope.space_ids {
+            crate::auth::space_role(&state, &caller, space).await?;
+        }
         let mut granted: Vec<TokenScope> = if body.scopes.is_empty() {
             requested.clone()
         } else {
@@ -748,9 +771,10 @@ async fn decide(
             granted.push(TokenScope::Mcp);
         }
         sqlx::query(
-            "UPDATE oauth_requests SET status = 'approved', granted_scopes = $1 WHERE id = $2",
+            "UPDATE oauth_requests SET status = 'approved', granted_scopes = $1, scope = $2 WHERE id = $3",
         )
         .bind(scopes_json(&granted))
+        .bind(serde_json::to_string(scope)?)
         .bind(&id)
         .execute(state.db.pool())
         .await?;
@@ -764,54 +788,6 @@ async fn decide(
         Audience::User(caller.user_id.clone()),
         Event::McpApproval { approval: None },
     );
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// The agents that hold a token for the caller's account.
-async fn clients(State(state): State<AppState>, caller: Caller) -> Result<Json<Vec<McpClient>>> {
-    caller.require(TokenScope::Read)?;
-    let rows = sqlx::query(
-        "SELECT c.id, c.name, c.redirect_uris, c.created_at, t.scopes, t.last_used_at
-         FROM api_tokens t JOIN oauth_clients c ON c.id = t.client_id
-         WHERE t.user_id = $1 AND t.revoked_at IS NULL
-         ORDER BY t.last_used_at DESC",
-    )
-    .bind(&caller.user_id)
-    .fetch_all(state.db.pool())
-    .await?;
-    let mut seen = std::collections::HashSet::new();
-    let clients = rows
-        .iter()
-        .filter(|row| seen.insert(row.get::<String, _>("id")))
-        .map(|row| McpClient {
-            id: row.get("id"),
-            name: row.get("name"),
-            redirect_uris: serde_json::from_str(&row.get::<String, _>("redirect_uris"))
-                .unwrap_or_default(),
-            created_at: row.get("created_at"),
-            approved: true,
-            scopes: serde_json::from_str(&row.get::<String, _>("scopes")).unwrap_or_default(),
-            last_used_at: row.get("last_used_at"),
-        })
-        .collect();
-    Ok(Json(clients))
-}
-
-async fn revoke_client(
-    State(state): State<AppState>,
-    caller: Caller,
-    Path(id): Path<String>,
-) -> Result<StatusCode> {
-    caller.require(TokenScope::Write)?;
-    sqlx::query(
-        "UPDATE api_tokens SET revoked_at = $1
-         WHERE client_id = $2 AND user_id = $3 AND revoked_at IS NULL",
-    )
-    .bind(now_ms())
-    .bind(&id)
-    .bind(&caller.user_id)
-    .execute(state.db.pool())
-    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -851,7 +827,27 @@ async fn require_mcp(State(state): State<AppState>, mut request: Request, next: 
         },
         _ => false,
     };
-    let Some(caller) = caller.filter(|_| allowed) else {
+    let caller = caller.filter(|_| allowed);
+    let connection = match &caller {
+        Some(caller) => match crate::agents::connection(&state, caller).await {
+            Ok((_, false)) => {
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({ "error": "access_denied", "error_description": "This agent is turned off in the Librelog app." })),
+                )
+                    .into_response();
+            }
+            Ok((connection, true)) => Some(connection),
+            Err(error) => return error.into_response(),
+        },
+        None => None,
+    };
+    if let Some(caller) = &caller
+        && let Err(error) = state.policy.check_access(&state, &caller.user_id, false).await
+    {
+        return error.into_response();
+    }
+    let (Some(caller), Some(connection)) = (caller, connection) else {
         let base = base_url(&state, &parts.headers).await;
         let mut response = (
             StatusCode::UNAUTHORIZED,
@@ -868,6 +864,7 @@ async fn require_mcp(State(state): State<AppState>, mut request: Request, next: 
         return response;
     };
     parts.extensions.insert(caller);
+    parts.extensions.insert(connection);
     request = Request::from_parts(parts, body);
     next.run(request).await
 }
@@ -877,11 +874,13 @@ struct LibrelogRemoteMcp {
     state: AppState,
     #[allow(dead_code)]
     tool_router: rmcp::handler::server::router::tool::ToolRouter<Self>,
+    #[allow(dead_code)]
+    prompt_router: rmcp::handler::server::router::prompt::PromptRouter<Self>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct SpaceInput<T> {
-    #[schemars(description = "Space id from list_spaces; defaults to the caller's first space")]
+    #[schemars(description = "Space id from list_spaces; defaults to the first space this connection reads")]
     space_id: Option<String>,
     #[serde(flatten)]
     input: T,
@@ -897,8 +896,19 @@ struct SpaceSummary {
 }
 
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+struct ScopeSummary {
+    all_meetings: bool,
+    folders: Vec<String>,
+    tags: Vec<String>,
+    annotations: bool,
+    write_notes: bool,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
 struct SpaceList {
     spaces: Vec<SpaceSummary>,
+    /// What this connection was allowed to read when the person connected it.
+    scope: ScopeSummary,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -935,6 +945,158 @@ struct JobTranscript {
     transcript: serde_json::Value,
 }
 
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct ListAnnotationsInput {
+    #[schemars(description = "open (default), resolved or all")]
+    status: Option<String>,
+    #[schemars(description = "Maximum results; defaults to 20 and is capped at 100")]
+    limit: Option<u32>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct AnnotationSummary {
+    id: String,
+    space_id: String,
+    created_at: i64,
+    duration_ms: i64,
+    app: Option<String>,
+    window_title: Option<String>,
+    /// What the person said while annotating.
+    narration: String,
+    status: String,
+    replies: usize,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct AnnotationList {
+    annotations: Vec<AnnotationSummary>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct AnnotationIdInput {
+    #[schemars(description = "Annotation id from list_annotations")]
+    annotation_id: String,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct AnnotationFileLink {
+    /// The path inside the annotation, such as frames/03.png or recording.mp4.
+    name: String,
+    mime: String,
+    size_bytes: i64,
+    /// A download link valid for one hour, for videos and audio.
+    url: Option<String>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct AnnotationDetail {
+    id: String,
+    space_id: String,
+    created_at: i64,
+    duration_ms: i64,
+    app: Option<String>,
+    window_title: Option<String>,
+    narration: String,
+    /// What was said and marked on each numbered key frame.
+    summary: String,
+    status: String,
+    resolved_by: Option<String>,
+    files: Vec<AnnotationFileLink>,
+    #[schemars(with = "Vec<serde_json::Value>")]
+    replies: Vec<anlg_server_protocol::AnnotationReply>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct AnnotationFrameInput {
+    #[schemars(description = "Annotation id from list_annotations")]
+    annotation_id: String,
+    #[schemars(description = "The frame's name from get_annotation, such as frames/03.png")]
+    name: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct ResolveAnnotationInput {
+    #[schemars(description = "Annotation id from list_annotations")]
+    annotation_id: String,
+    #[schemars(description = "true (default) marks it resolved; false opens it again")]
+    resolved: Option<bool>,
+    #[schemars(description = "Optional reply saying what was done")]
+    comment: Option<String>,
+    #[schemars(description = "Optional link for the reply, such as the pull request")]
+    link: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct ReplyInput {
+    #[schemars(description = "Annotation id from list_annotations")]
+    annotation_id: String,
+    #[schemars(description = "The reply, in Markdown: what you found or did")]
+    body: String,
+    #[schemars(description = "Optional link, such as a pull request or issue")]
+    link: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct CompleteNextStepInput {
+    #[schemars(description = "Next step id from list_next_steps")]
+    next_step_id: String,
+    #[schemars(description = "true (default) marks it done; false opens it again")]
+    done: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct CreateNoteInput {
+    #[schemars(description = "The note's title")]
+    title: String,
+    #[schemars(description = "The note's text in Markdown")]
+    markdown: Option<String>,
+    #[schemars(description = "Folder path for the note, inside this connection's folders")]
+    folder_path: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct AppendInput {
+    #[schemars(description = "Meeting or note id")]
+    meeting_id: String,
+    #[schemars(description = "Markdown added to the end of the note")]
+    markdown: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct WhatsNewInput {
+    #[schemars(
+        description = "ISO 8601 time; defaults to this connection's last whats_new call, or seven days ago"
+    )]
+    since: Option<String>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct SpaceNews {
+    space_id: String,
+    space_name: String,
+    #[schemars(with = "Vec<serde_json::Value>")]
+    meetings: Vec<access::MeetingListItem>,
+    annotations: Vec<AnnotationSummary>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct WhatsNew {
+    since: String,
+    checked_at: String,
+    spaces: Vec<SpaceNews>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct WriteResult {
+    #[schemars(with = "serde_json::Value")]
+    result: serde_json::Value,
+    /// The person can undo this from the agent's history in the Librelog app.
+    undoable: bool,
+}
+
+const MAX_FRAME_BYTES: i64 = 4 * 1024 * 1024;
+const FILE_LINK_TTL_MS: i64 = 60 * 60 * 1000;
+
 fn structured(value: &impl Serialize) -> std::result::Result<CallToolResult, McpError> {
     serde_json::to_value(value)
         .map(CallToolResult::structured)
@@ -961,59 +1123,12 @@ fn caller_of(parts: &http::request::Parts) -> std::result::Result<Caller, McpErr
         .ok_or_else(|| McpError::invalid_request("not signed in", None))
 }
 
-impl LibrelogRemoteMcp {
-    /// The plain space a tool reads, after checking the caller may read it.
-    async fn space(
-        &self,
-        parts: &http::request::Parts,
-        space_id: Option<String>,
-    ) -> std::result::Result<std::sync::Arc<crate::replica::Replica>, McpError> {
-        let caller = caller_of(parts)?;
-        let spaces = crate::replica::readable_spaces(&self.state, &caller.user_id)
-            .await
-            .map_err(api_error)?;
-        let id = match space_id {
-            Some(id) => spaces
-                .iter()
-                .find(|(space, _)| *space == id)
-                .map(|(space, _)| space.clone())
-                .ok_or_else(|| {
-                    McpError::invalid_params(
-                        "space not found, or it is end-to-end encrypted and the server cannot read it",
-                        None,
-                    )
-                })?,
-            None => spaces
-                .first()
-                .map(|(space, _)| space.clone())
-                .ok_or_else(|| {
-                    McpError::invalid_params(
-                        "this account has no space the server can read; encrypted spaces are searched in the app",
-                        None,
-                    )
-                })?,
-        };
-        self.state.replicas.get(&id).await.map_err(api_error)
-    }
-
-    async fn space_id(
-        &self,
-        parts: &http::request::Parts,
-        space_id: Option<String>,
-    ) -> std::result::Result<String, McpError> {
-        let caller = caller_of(parts)?;
-        let spaces = crate::replica::readable_spaces(&self.state, &caller.user_id)
-            .await
-            .map_err(api_error)?;
-        match space_id {
-            Some(id) if spaces.iter().any(|(s, _)| *s == id) => Ok(id),
-            Some(_) => Err(McpError::invalid_params("space not found", None)),
-            None => spaces
-                .first()
-                .map(|(s, _)| s.clone())
-                .ok_or_else(|| McpError::invalid_params("no readable space", None)),
-        }
-    }
+fn connection_of(parts: &http::request::Parts) -> std::result::Result<Connection, McpError> {
+    parts
+        .extensions
+        .get::<Connection>()
+        .cloned()
+        .ok_or_else(|| McpError::invalid_request("not connected", None))
 }
 
 fn command_error(error: access::Error) -> McpError {
@@ -1021,8 +1136,210 @@ fn command_error(error: access::Error) -> McpError {
         access::Error::NotFound(what) => {
             McpError::invalid_params(format!("{what} not found"), None)
         }
-        access::Error::Invalid(reason) => McpError::invalid_params(reason, None),
+        access::Error::Invalid(reason) | access::Error::Conflict(reason) => {
+            McpError::invalid_params(reason, None)
+        }
         other => internal_error(other),
+    }
+}
+
+fn annotation_summary(a: &anlg_server_protocol::AnnotationInfo) -> AnnotationSummary {
+    AnnotationSummary {
+        id: a.id.clone(),
+        space_id: a.space_id.clone(),
+        created_at: a.created_at,
+        duration_ms: a.duration_ms,
+        app: a.app.clone(),
+        window_title: a.window_title.clone(),
+        narration: a.narration.chars().take(500).collect(),
+        status: enum_str(&a.status),
+        replies: a.replies.len(),
+    }
+}
+
+/// What a tool works on: the connection, its caller and one space.
+struct Ctx {
+    caller: Caller,
+    connection: Connection,
+    space_id: String,
+}
+
+impl LibrelogRemoteMcp {
+    /// The plain spaces the connection reads: those its scope names that the
+    /// person can still read.
+    async fn spaces(
+        &self,
+        parts: &http::request::Parts,
+    ) -> std::result::Result<(Caller, Connection, Vec<(String, String)>), McpError> {
+        let caller = caller_of(parts)?;
+        let connection = connection_of(parts)?;
+        if connection.scope.is_none() {
+            return Err(McpError::invalid_request(
+                "This agent has no access yet: in the Librelog app, open the server's agents and choose what it may read.",
+                None,
+            ));
+        }
+        let spaces = crate::replica::readable_spaces(&self.state, &caller.user_id)
+            .await
+            .map_err(api_error)?
+            .into_iter()
+            .filter(|(id, _)| connection.spaces().contains(id))
+            .collect();
+        Ok((caller, connection, spaces))
+    }
+
+    async fn ctx(
+        &self,
+        parts: &http::request::Parts,
+        space_id: Option<String>,
+    ) -> std::result::Result<Ctx, McpError> {
+        let (caller, connection, spaces) = self.spaces(parts).await?;
+        let space_id = match space_id {
+            Some(id) if spaces.iter().any(|(s, _)| *s == id) => id,
+            Some(_) => {
+                return Err(McpError::invalid_params(
+                    "space not found, or this connection does not read it",
+                    None,
+                ));
+            }
+            None => spaces.first().map(|(s, _)| s.clone()).ok_or_else(|| {
+                McpError::invalid_params(
+                    "this connection reads no space the server can read; encrypted spaces are searched in the app",
+                    None,
+                )
+            })?,
+        };
+        Ok(Ctx {
+            caller,
+            connection,
+            space_id,
+        })
+    }
+
+    async fn replica(
+        &self,
+        ctx: &Ctx,
+    ) -> std::result::Result<std::sync::Arc<crate::replica::Replica>, McpError> {
+        self.state
+            .replicas
+            .get(&ctx.space_id)
+            .await
+            .map_err(api_error)
+    }
+
+    async fn read(&self, ctx: &Ctx, tool: &str, target: Option<&str>, summary: String) {
+        crate::agents::log(
+            &self.state,
+            &ctx.connection,
+            crate::agents::Entry {
+                tool,
+                kind: McpActivityKind::Read,
+                space_id: Some(&ctx.space_id),
+                target,
+                summary,
+                undo: None,
+            },
+        )
+        .await;
+    }
+
+    async fn wrote(
+        &self,
+        ctx: &Ctx,
+        tool: &str,
+        target: Option<&str>,
+        summary: String,
+        undo: Option<crate::agents::Undo>,
+    ) {
+        crate::agents::log(
+            &self.state,
+            &ctx.connection,
+            crate::agents::Entry {
+                tool,
+                kind: McpActivityKind::Write,
+                space_id: Some(&ctx.space_id),
+                target,
+                summary,
+                undo,
+            },
+        )
+        .await;
+    }
+
+    async fn annotation(
+        &self,
+        parts: &http::request::Parts,
+        id: &str,
+    ) -> std::result::Result<(Ctx, anlg_server_protocol::AnnotationInfo), McpError> {
+        let (_, connection, _) = self.spaces(parts).await?;
+        if !connection.reads_annotations() {
+            return Err(McpError::invalid_params(
+                "this connection does not read annotations; the person can allow it in the Librelog app",
+                None,
+            ));
+        }
+        let annotation = crate::routes::annotations::load(&self.state, id)
+            .await
+            .map_err(|_| McpError::invalid_params("annotation not found", None))?;
+        let ctx = self
+            .ctx(parts, Some(annotation.space_id.clone()))
+            .await
+            .map_err(|_| McpError::invalid_params("annotation not found", None))?;
+        Ok((ctx, annotation))
+    }
+
+    fn require_writes(ctx: &Ctx) -> std::result::Result<(), McpError> {
+        if ctx.connection.writes_notes() {
+            Ok(())
+        } else {
+            Err(McpError::invalid_params(
+                "this connection reads only; the person can let it create and edit notes in the Librelog app",
+                None,
+            ))
+        }
+    }
+
+    /// Runs a note write on the space and records it for the history and undo.
+    async fn write_notes<T: Serialize>(
+        &self,
+        ctx: &Ctx,
+        tool: &str,
+        target: Option<&str>,
+        summary: String,
+        write: impl AsyncFnOnce(&sqlx::SqlitePool) -> access::Result<T>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        Self::require_writes(ctx)?;
+        if let Err(error) = self
+            .state
+            .policy
+            .check_access(&self.state, &ctx.caller.user_id, true)
+            .await
+        {
+            return Err(api_error(error));
+        }
+        let (value, written) = self
+            .state
+            .replicas
+            .write(&self.state, &ctx.space_id, write)
+            .await
+            .map_err(api_error)?
+            .map_err(command_error)?;
+        let undoable = !written.is_empty();
+        self.wrote(
+            ctx,
+            tool,
+            target,
+            summary,
+            undoable.then(|| crate::agents::Undo::Records {
+                space_id: ctx.space_id.clone(),
+                records: written,
+            }),
+        )
+        .await;
+        structured(&WriteResult {
+            result: serde_json::to_value(value).map_err(internal_error)?,
+            undoable,
+        })
     }
 }
 
@@ -1032,7 +1349,7 @@ type Http = rmcp::handler::server::common::Extension<http::request::Parts>;
 impl LibrelogRemoteMcp {
     #[tool(
         title = "List spaces",
-        description = "List the Librelog spaces this account can read on the server, the caller's own first. Pass an id as space_id to the other tools; without one they read the first space. End-to-end encrypted spaces are not listed: the server cannot read them.",
+        description = "List the Librelog spaces this connection reads, and what the person allowed it: all meetings or only some folders and tags, annotations, and writing notes. Pass an id as space_id to the other tools; without one they use the first space.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<SpaceList>(),
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
@@ -1041,21 +1358,33 @@ impl LibrelogRemoteMcp {
         rmcp::handler::server::common::Extension(parts): Http,
         Parameters(_): Parameters<EmptyInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let caller = caller_of(&parts)?;
-        let spaces = crate::replica::readable_spaces(&self.state, &caller.user_id)
-            .await
-            .map_err(api_error)?;
+        let (_, connection, spaces) = self.spaces(&parts).await?;
+        let scope = connection.scope.clone().unwrap_or(McpScope {
+            space_ids: vec![],
+            all_meetings: false,
+            folders: vec![],
+            tags: vec![],
+            annotations: false,
+            write_notes: false,
+        });
         structured(&SpaceList {
             spaces: spaces
                 .into_iter()
                 .map(|(id, name)| SpaceSummary { id, name })
                 .collect(),
+            scope: ScopeSummary {
+                all_meetings: scope.all_meetings,
+                folders: scope.folders,
+                tags: scope.tags,
+                annotations: scope.annotations,
+                write_notes: scope.write_notes,
+            },
         })
     }
 
     #[tool(
         title = "List meetings",
-        description = "List recent meetings of a space with pagination metadata. Use query to narrow by title or meeting id and folder_path to scope to a folder and its subfolders, then pass next_offset as offset to continue.",
+        description = "List recent meetings of a space that this connection reads, with pagination metadata. Use query to narrow by title or meeting id and folder_path to scope to a folder and its subfolders, then pass next_offset as offset to continue.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<access::MeetingPage>(),
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
@@ -1064,12 +1393,20 @@ impl LibrelogRemoteMcp {
         rmcp::handler::server::common::Extension(parts): Http,
         Parameters(input): Parameters<SpaceInput<access::ListMeetingsInput>>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let replica = self.space(&parts, input.space_id).await?;
-        structured(
-            &access::list_meetings(replica.pool(), input.input)
-                .await
-                .map_err(command_error)?,
-        )
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let replica = self.replica(&ctx).await?;
+        let mut page = access::list_meetings(replica.pool(), input.input)
+            .await
+            .map_err(command_error)?;
+        ctx.connection
+            .meetings()
+            .retain(replica.pool(), &mut page.meetings, |m| &m.id)
+            .await
+            .map_err(command_error)?;
+        page.pagination.returned = page.meetings.len();
+        self.read(&ctx, "list_meetings", None, format!("Listed {} meetings", page.meetings.len()))
+            .await;
+        structured(&page)
     }
 
     #[tool(
@@ -1083,12 +1420,20 @@ impl LibrelogRemoteMcp {
         rmcp::handler::server::common::Extension(parts): Http,
         Parameters(input): Parameters<SpaceInput<access::SearchMeetingsInput>>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let replica = self.space(&parts, input.space_id).await?;
-        structured(
-            &access::search_meetings(replica.pool(), input.input)
-                .await
-                .map_err(command_error)?,
-        )
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let replica = self.replica(&ctx).await?;
+        let mut page = access::search_meetings(replica.pool(), input.input)
+            .await
+            .map_err(command_error)?;
+        ctx.connection
+            .meetings()
+            .retain(replica.pool(), &mut page.meetings, |m| &m.meeting.id)
+            .await
+            .map_err(command_error)?;
+        page.pagination.returned = page.meetings.len();
+        self.read(&ctx, "search_meetings", None, format!("Searched meetings, {} found", page.meetings.len()))
+            .await;
+        structured(&page)
     }
 
     #[tool(
@@ -1102,17 +1447,24 @@ impl LibrelogRemoteMcp {
         rmcp::handler::server::common::Extension(parts): Http,
         Parameters(input): Parameters<SpaceInput<access::SemanticSearchInput>>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let space_id = self.space_id(&parts, input.space_id).await?;
-        structured(
-            &crate::routes::jobs::semantic(&self.state, &space_id, input.input)
-                .await
-                .map_err(api_error)?,
-        )
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let replica = self.replica(&ctx).await?;
+        let mut page = crate::routes::jobs::semantic(&self.state, &ctx.space_id, input.input)
+            .await
+            .map_err(api_error)?;
+        ctx.connection
+            .meetings()
+            .retain(replica.pool(), &mut page.meetings, |m| &m.meeting.id)
+            .await
+            .map_err(command_error)?;
+        self.read(&ctx, "semantic_search", None, format!("Searched by meaning, {} found", page.meetings.len()))
+            .await;
+        structured(&page)
     }
 
     #[tool(
         title = "List folders",
-        description = "List the meeting folders of a space with pagination metadata. Pass a returned path as folder_path.",
+        description = "List the meeting folders of a space that this connection reads, with pagination metadata. Pass a returned path as folder_path.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<access::FolderPage>(),
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
@@ -1121,17 +1473,24 @@ impl LibrelogRemoteMcp {
         rmcp::handler::server::common::Extension(parts): Http,
         Parameters(input): Parameters<SpaceInput<access::ListFoldersInput>>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let replica = self.space(&parts, input.space_id).await?;
-        structured(
-            &access::list_folders(replica.pool(), input.input)
-                .await
-                .map_err(command_error)?,
-        )
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let replica = self.replica(&ctx).await?;
+        let mut page = access::list_folders(replica.pool(), input.input)
+            .await
+            .map_err(command_error)?;
+        let scope = ctx.connection.meetings();
+        if scope.tags.is_empty() {
+            page.folders.retain(|f| scope.shows_folder(&f.path));
+            page.pagination.returned = page.folders.len();
+        }
+        self.read(&ctx, "list_folders", None, format!("Listed {} folders", page.folders.len()))
+            .await;
+        structured(&page)
     }
 
     #[tool(
         title = "Get meeting",
-        description = "Get one meeting with its note, summaries, participants, action items, chapters and highlights. Use get_meeting_transcript for transcript words.",
+        description = "Get one meeting with its note, summaries, participants, next steps (action items), chapters and highlights. Use get_meeting_transcript for transcript words.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<access::LocalMeeting>(),
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
@@ -1140,10 +1499,18 @@ impl LibrelogRemoteMcp {
         rmcp::handler::server::common::Extension(parts): Http,
         Parameters(input): Parameters<SpaceInput<access::GetMeetingInput>>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let replica = self.space(&parts, input.space_id).await?;
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let replica = self.replica(&ctx).await?;
+        ctx.connection
+            .meetings()
+            .require_meeting(replica.pool(), &input.input.meeting_id)
+            .await
+            .map_err(command_error)?;
         let meeting = access::get_meeting(replica.pool(), input.input)
             .await
             .map_err(command_error)?;
+        self.read(&ctx, "get_meeting", Some(&meeting.id.clone()), format!("Read {}", meeting.title))
+            .await;
         structured(
             &access::local_meeting(replica.pool(), meeting)
                 .await
@@ -1162,17 +1529,25 @@ impl LibrelogRemoteMcp {
         rmcp::handler::server::common::Extension(parts): Http,
         Parameters(input): Parameters<SpaceInput<access::GetMeetingTranscriptInput>>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let replica = self.space(&parts, input.space_id).await?;
-        structured(
-            &access::get_meeting_transcript(replica.pool(), input.input)
-                .await
-                .map_err(command_error)?,
-        )
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let replica = self.replica(&ctx).await?;
+        let id = input.input.meeting_id.clone();
+        ctx.connection
+            .meetings()
+            .require_meeting(replica.pool(), &id)
+            .await
+            .map_err(command_error)?;
+        let page = access::get_meeting_transcript(replica.pool(), input.input)
+            .await
+            .map_err(command_error)?;
+        self.read(&ctx, "get_meeting_transcript", Some(&id), "Read a transcript page".into())
+            .await;
+        structured(&page)
     }
 
     #[tool(
         title = "Export meeting",
-        description = "Get a complete meeting export with notes, summaries, participants, action items and transcripts.",
+        description = "Get a complete meeting export with notes, summaries, participants, next steps and transcripts.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<access::MeetingExport>(),
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
@@ -1181,17 +1556,473 @@ impl LibrelogRemoteMcp {
         rmcp::handler::server::common::Extension(parts): Http,
         Parameters(input): Parameters<SpaceInput<access::GetMeetingInput>>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let replica = self.space(&parts, input.space_id).await?;
-        structured(
-            &access::get_meeting_export(replica.pool(), input.input.meeting_id)
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let replica = self.replica(&ctx).await?;
+        let id = input.input.meeting_id;
+        ctx.connection
+            .meetings()
+            .require_meeting(replica.pool(), &id)
+            .await
+            .map_err(command_error)?;
+        let export = access::get_meeting_export(replica.pool(), id.clone())
+            .await
+            .map_err(command_error)?;
+        self.read(&ctx, "export_meeting", Some(&id), "Exported a meeting".into())
+            .await;
+        structured(&export)
+    }
+
+    #[tool(
+        title = "List next steps",
+        description = "List next steps (action items) from the meetings this connection reads, newest meeting first: open ones by default, or done or all. Narrow to one meeting or by words.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::NextStepList>(),
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn list_next_steps(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<SpaceInput<access::ListNextStepsInput>>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let replica = self.replica(&ctx).await?;
+        let list = access::list_next_steps(replica.pool(), &ctx.connection.meetings(), input.input)
+            .await
+            .map_err(command_error)?;
+        self.read(&ctx, "list_next_steps", None, format!("Listed {} next steps", list.next_steps.len()))
+            .await;
+        structured(&list)
+    }
+
+    #[tool(
+        title = "Complete next step",
+        description = "Mark a next step done, or open again with done=false. Needs the person's permission to edit notes on this connection. The person can undo it in the app.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<WriteResult>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn complete_next_step(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<SpaceInput<CompleteNextStepInput>>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let scope = ctx.connection.meetings();
+        let id = input.input.next_step_id;
+        let done = input.input.done.unwrap_or(true);
+        let summary = if done {
+            "Marked a next step done"
+        } else {
+            "Opened a next step again"
+        };
+        self.write_notes(&ctx, "complete_next_step", Some(&id.clone()), summary.into(), async |pool| {
+            access::set_next_step_done(pool, &scope, &id, done).await
+        })
+        .await
+    }
+
+    #[tool(
+        title = "Create note",
+        description = "Create a note from Markdown in one of this connection's folders. Needs the person's permission to create notes on this connection. The person can undo it in the app.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<WriteResult>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
+    )]
+    async fn create_note(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<SpaceInput<CreateNoteInput>>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let scope = ctx.connection.meetings();
+        let input = input.input;
+        scope
+            .require_writable_folder(input.folder_path.as_deref())
+            .map_err(command_error)?;
+        let title = input.title.clone();
+        self.write_notes(&ctx, "create_note", None, format!("Created the note {title}"), async |pool| {
+            if let Some(folder) = input.folder_path.as_deref().filter(|f| !f.trim().is_empty()) {
+                access::create_folder(pool, folder).await?;
+            }
+            access::create_note(
+                pool,
+                access::CreateNoteInput {
+                    title: input.title,
+                    markdown: input.markdown,
+                    folder_path: input.folder_path,
+                },
+            )
+            .await
+        })
+        .await
+    }
+
+    #[tool(
+        title = "Add to note",
+        description = "Add Markdown to the end of a note or meeting note this connection reads. Needs the person's permission to edit notes on this connection. The person can undo it in the app.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<WriteResult>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
+    )]
+    async fn append_to_note(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<SpaceInput<AppendInput>>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let scope = ctx.connection.meetings();
+        let input = input.input;
+        let id = input.meeting_id.clone();
+        self.write_notes(&ctx, "append_to_note", Some(&id.clone()), "Added to a note".into(), async |pool| {
+            scope.require_meeting(pool, &input.meeting_id).await?;
+            access::append_to_note(pool, &input.meeting_id, &input.markdown).await
+        })
+        .await
+    }
+
+    #[tool(
+        title = "Get context",
+        description = "Everything about a person or a project at once: their meetings newest first with participants and the start of each summary, and the next steps still open. Name a person, a folder_path (the project) or a tag; several narrow it.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::Context>(),
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn get_context(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<SpaceInput<access::GetContextInput>>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let replica = self.replica(&ctx).await?;
+        let context = access::get_context(replica.pool(), &ctx.connection.meetings(), input.input)
+            .await
+            .map_err(command_error)?;
+        self.read(&ctx, "get_context", None, format!("Read the context of {}", context.subject))
+            .await;
+        structured(&context)
+    }
+
+    #[tool(
+        title = "What's new",
+        description = "What changed since this connection last asked (or since a time): new or edited meetings and, when allowed, annotations, in every space it reads. Call it at the start of a session to catch up without reading everything.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<WhatsNew>(),
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
+    )]
+    async fn whats_new(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<WhatsNewInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let (_, connection, spaces) = self.spaces(&parts).await?;
+        let now = now_ms();
+        let since_ms = connection
+            .last_checked_at
+            .unwrap_or(now - 7 * 24 * 60 * 60 * 1000);
+        let since = input
+            .since
+            .clone()
+            .unwrap_or_else(|| access::iso_from_ms(since_ms));
+        let since_ms = parse_iso_ms(&since).unwrap_or(since_ms);
+        let scope = connection.meetings();
+        let mut out = Vec::new();
+        for (space_id, space_name) in spaces {
+            let replica = self.state.replicas.get(&space_id).await.map_err(api_error)?;
+            let meetings = access::meetings_changed_since(replica.pool(), &scope, &since, 100)
                 .await
-                .map_err(command_error)?,
+                .map_err(command_error)?;
+            let annotations = if connection.reads_annotations() {
+                crate::routes::annotations::list_in(
+                    &self.state,
+                    std::slice::from_ref(&space_id),
+                    None,
+                    Some(since_ms),
+                    100,
+                )
+                .await
+                .map_err(api_error)?
+                .iter()
+                .map(annotation_summary)
+                .collect()
+            } else {
+                Vec::new()
+            };
+            out.push(SpaceNews {
+                space_id,
+                space_name,
+                meetings,
+                annotations,
+            });
+        }
+        crate::agents::set_last_checked(&self.state, &connection, now)
+            .await
+            .map_err(api_error)?;
+        crate::agents::log(
+            &self.state,
+            &connection,
+            crate::agents::Entry {
+                tool: "whats_new",
+                kind: McpActivityKind::Read,
+                space_id: None,
+                target: None,
+                summary: format!("Caught up since {since}"),
+                undo: None,
+            },
         )
+        .await;
+        structured(&WhatsNew {
+            since,
+            checked_at: access::iso_from_ms(now),
+            spaces: out,
+        })
+    }
+
+    #[tool(
+        title = "List annotations",
+        description = "List the screen annotations sent to the server in the spaces this connection reads, newest first: open ones by default (each is a task), or resolved or all. Only when the person allowed annotations on this connection.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<AnnotationList>(),
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn list_annotations(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<SpaceInput<ListAnnotationsInput>>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        if !ctx.connection.reads_annotations() {
+            return Err(McpError::invalid_params(
+                "this connection does not read annotations; the person can allow it in the Librelog app",
+                None,
+            ));
+        }
+        let status = match input.input.status.as_deref().unwrap_or("open") {
+            "open" => Some(AnnotationStatus::Open),
+            "resolved" => Some(AnnotationStatus::Resolved),
+            "all" => None,
+            _ => return Err(McpError::invalid_params("status is open, resolved or all", None)),
+        };
+        let limit = i64::from(input.input.limit.unwrap_or(20).clamp(1, 100));
+        let list = crate::routes::annotations::list_in(
+            &self.state,
+            std::slice::from_ref(&ctx.space_id),
+            status,
+            None,
+            limit,
+        )
+        .await
+        .map_err(api_error)?;
+        self.read(&ctx, "list_annotations", None, format!("Listed {} annotations", list.len()))
+            .await;
+        structured(&AnnotationList {
+            annotations: list.iter().map(annotation_summary).collect(),
+        })
+    }
+
+    #[tool(
+        title = "Get annotation",
+        description = "Get one screen annotation: its summary (what was said and marked on each numbered key frame), the narration, its replies, the contact sheet as an image, its files, and one-hour links to its video and audio. Read the summary beside the image; get_annotation_frame returns one key frame.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<AnnotationDetail>(),
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn get_annotation(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<AnnotationIdInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let (ctx, annotation) = self.annotation(&parts, &input.annotation_id).await?;
+        let mut files = Vec::new();
+        for file in &annotation.files {
+            let media = file.mime.starts_with("video/") || file.mime.starts_with("audio/");
+            files.push(AnnotationFileLink {
+                url: if media {
+                    crate::routes::files::signed_url(&self.state, &file.id, FILE_LINK_TTL_MS)
+                        .await
+                        .map_err(api_error)?
+                } else {
+                    None
+                },
+                name: file.name.clone(),
+                mime: file.mime.clone(),
+                size_bytes: file.size_bytes,
+            });
+        }
+        let sheet = annotation
+            .files
+            .iter()
+            .find(|f| f.name.ends_with("contact-sheet.png"))
+            .cloned();
+        let detail = AnnotationDetail {
+            id: annotation.id.clone(),
+            space_id: annotation.space_id.clone(),
+            created_at: annotation.created_at,
+            duration_ms: annotation.duration_ms,
+            app: annotation.app.clone(),
+            window_title: annotation.window_title.clone(),
+            narration: annotation.narration.clone(),
+            summary: annotation.summary.clone(),
+            status: enum_str(&annotation.status),
+            resolved_by: annotation.resolved_by.clone(),
+            files,
+            replies: annotation.replies.clone(),
+        };
+        let mut result = structured(&detail)?;
+        if let Some(sheet) = sheet {
+            match crate::routes::files::read_all(&self.state, &sheet, MAX_FRAME_BYTES).await {
+                Ok(bytes) => result.content.push(ContentBlock::image(b64_std(&bytes), "image/png")),
+                Err(error) => result.content.push(ContentBlock::text(error.message)),
+            }
+        }
+        self.read(&ctx, "get_annotation", Some(&annotation.id), "Read an annotation".into())
+            .await;
+        Ok(result)
+    }
+
+    #[tool(
+        title = "Get annotation frame",
+        description = "Get one image of an annotation, such as a numbered key frame (frames/03.png), by the name get_annotation lists.",
+        annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn get_annotation_frame(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<AnnotationFrameInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let (ctx, annotation) = self.annotation(&parts, &input.annotation_id).await?;
+        let file = annotation
+            .files
+            .iter()
+            .find(|f| f.name == input.name)
+            .ok_or_else(|| McpError::invalid_params("no file with that name in this annotation", None))?;
+        if !file.mime.starts_with("image/") {
+            return Err(McpError::invalid_params(
+                "that file is not an image; get_annotation gives links to videos and audio",
+                None,
+            ));
+        }
+        let bytes = crate::routes::files::read_all(&self.state, file, MAX_FRAME_BYTES)
+            .await
+            .map_err(api_error)?;
+        self.read(&ctx, "get_annotation_frame", Some(&annotation.id), format!("Read {}", file.name))
+            .await;
+        Ok(CallToolResult::success(vec![ContentBlock::image(
+            b64_std(&bytes),
+            file.mime.clone(),
+        )]))
+    }
+
+    #[tool(
+        title = "Resolve annotation",
+        description = "Mark an annotation resolved once its task is done, with an optional reply saying what was done (and a link, such as the pull request); resolved=false opens it again. The person sees it in the app and can undo it.",
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn resolve_annotation(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<ResolveAnnotationInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let (ctx, annotation) = self.annotation(&parts, &input.annotation_id).await?;
+        self.state
+            .policy
+            .check_access(&self.state, &ctx.caller.user_id, true)
+            .await
+            .map_err(api_error)?;
+        let actor = crate::routes::annotations::Actor {
+            user_id: &ctx.caller.user_id,
+            name: ctx.connection.name.clone(),
+            agent: Some(&ctx.connection.key),
+        };
+        if let Some(comment) = input.comment.as_deref().filter(|c| !c.trim().is_empty()) {
+            let reply = crate::routes::annotations::add_reply(
+                &self.state,
+                &annotation,
+                &anlg_server_protocol::CreateAnnotationReply {
+                    body: comment.to_string(),
+                    link: input.link.clone(),
+                },
+                &actor,
+            )
+            .await
+            .map_err(api_error)?;
+            self.wrote(
+                &ctx,
+                "resolve_annotation",
+                Some(&annotation.id),
+                "Replied to an annotation".into(),
+                Some(crate::agents::Undo::AnnotationReply { reply_id: reply.id }),
+            )
+            .await;
+        }
+        let status = if input.resolved.unwrap_or(true) {
+            AnnotationStatus::Resolved
+        } else {
+            AnnotationStatus::Open
+        };
+        let undo = crate::agents::Undo::AnnotationStatus {
+            annotation_id: annotation.id.clone(),
+            status: enum_str(&annotation.status),
+            resolved_at: annotation.resolved_at,
+            resolved_by: annotation.resolved_by.clone(),
+        };
+        let updated = crate::routes::annotations::set_status(&self.state, &annotation, status, &actor)
+            .await
+            .map_err(api_error)?;
+        self.wrote(
+            &ctx,
+            "resolve_annotation",
+            Some(&annotation.id),
+            if status == AnnotationStatus::Resolved {
+                "Resolved an annotation".into()
+            } else {
+                "Opened an annotation again".into()
+            },
+            Some(undo),
+        )
+        .await;
+        structured(&annotation_summary(&updated))
+    }
+
+    #[tool(
+        title = "Reply to annotation",
+        description = "Reply on an annotation with what you found or did, optionally with a link (a pull request, an issue). The person sees it in the app.",
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
+    )]
+    async fn reply_to_annotation(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<ReplyInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let (ctx, annotation) = self.annotation(&parts, &input.annotation_id).await?;
+        self.state
+            .policy
+            .check_access(&self.state, &ctx.caller.user_id, true)
+            .await
+            .map_err(api_error)?;
+        let actor = crate::routes::annotations::Actor {
+            user_id: &ctx.caller.user_id,
+            name: ctx.connection.name.clone(),
+            agent: Some(&ctx.connection.key),
+        };
+        let reply = crate::routes::annotations::add_reply(
+            &self.state,
+            &annotation,
+            &anlg_server_protocol::CreateAnnotationReply {
+                body: input.body,
+                link: input.link,
+            },
+            &actor,
+        )
+        .await
+        .map_err(api_error)?;
+        self.wrote(
+            &ctx,
+            "reply_to_annotation",
+            Some(&annotation.id),
+            "Replied to an annotation".into(),
+            Some(crate::agents::Undo::AnnotationReply {
+                reply_id: reply.id.clone(),
+            }),
+        )
+        .await;
+        structured(&reply)
     }
 
     #[tool(
         title = "List jobs",
-        description = "List this account's recent processing jobs on the server (transcriptions sent through the API, summaries, published videos), newest first. Pass a finished transcription's id to get_job_transcript.",
+        description = "List this account's recent processing jobs on the server (transcriptions sent through the API, summaries, published videos), newest first. Only for connections that read all meetings.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<JobList>(),
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
@@ -1200,13 +2031,14 @@ impl LibrelogRemoteMcp {
         rmcp::handler::server::common::Extension(parts): Http,
         Parameters(input): Parameters<ListJobsInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let caller = caller_of(&parts)?;
+        let ctx = self.ctx(&parts, None).await?;
+        require_everything(&ctx)?;
         let limit = i64::from(input.limit.unwrap_or(20).clamp(1, 100));
         let rows = sqlx::query(
             "SELECT * FROM jobs WHERE user_id = $1 AND ephemeral = 0
              ORDER BY created_at DESC LIMIT $2",
         )
-        .bind(&caller.user_id)
+        .bind(&ctx.caller.user_id)
         .bind(limit)
         .fetch_all(self.state.db.pool())
         .await
@@ -1223,12 +2055,13 @@ impl LibrelogRemoteMcp {
                 error: job.error,
             })
             .collect();
+        self.read(&ctx, "list_jobs", None, "Listed jobs".into()).await;
         structured(&JobList { jobs })
     }
 
     #[tool(
         title = "Get job transcript",
-        description = "Get the transcript a finished transcription job produced, with segments, speakers and word times.",
+        description = "Get the transcript a finished transcription job produced, with segments, speakers and word times. Only for connections that read all meetings.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<JobTranscript>(),
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
@@ -1237,17 +2070,20 @@ impl LibrelogRemoteMcp {
         rmcp::handler::server::common::Extension(parts): Http,
         Parameters(input): Parameters<GetJobInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let caller = caller_of(&parts)?;
+        let ctx = self.ctx(&parts, None).await?;
+        require_everything(&ctx)?;
         let (job, owner) = crate::jobs::load(&self.state, &input.job_id)
             .await
             .map_err(api_error)?;
-        if owner != caller.user_id {
+        if owner != ctx.caller.user_id {
             return Err(McpError::invalid_params("job not found", None));
         }
         let transcript = job
             .result
             .filter(|_| parse_enum::<anlg_server_protocol::JobKind>("transcribe") == Some(job.kind))
             .ok_or_else(|| McpError::invalid_params("this job has no transcript yet", None))?;
+        self.read(&ctx, "get_job_transcript", Some(&job.id), "Read a job's transcript".into())
+            .await;
         structured(&JobTranscript {
             job_id: job.id,
             transcript,
@@ -1255,14 +2091,134 @@ impl LibrelogRemoteMcp {
     }
 }
 
-#[tool_handler]
+fn require_everything(ctx: &Ctx) -> std::result::Result<(), McpError> {
+    if ctx.connection.meetings().all_meetings {
+        Ok(())
+    } else {
+        Err(McpError::invalid_params(
+            "jobs are read only by connections that read all meetings",
+            None,
+        ))
+    }
+}
+
+fn b64_std(bytes: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// Unix milliseconds from `YYYY-MM-DDTHH:MM:SS(.sss)Z` or `YYYY-MM-DD`.
+fn parse_iso_ms(value: &str) -> Option<i64> {
+    let value = value.trim();
+    let (date, time) = value.split_once('T').unwrap_or((value, "00:00:00Z"));
+    let mut d = date.splitn(3, '-').map(|p| p.parse::<i64>().ok());
+    let (y, m, day) = (d.next()??, d.next()??, d.next()??);
+    let time = time.trim_end_matches('Z');
+    let mut t = time.splitn(3, ':');
+    let h: i64 = t.next()?.parse().ok()?;
+    let min: i64 = t.next().unwrap_or("0").parse().ok()?;
+    let sec: f64 = t.next().unwrap_or("0").parse().ok()?;
+    let (y2, m2) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let doy = (153 * m2 + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some((days * 86_400 + h * 3600 + min * 60) * 1000 + (sec * 1000.0) as i64)
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct FixAnnotationArgs {
+    /// The annotation to fix; the newest open one when left out.
+    annotation_id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct PrepareMeetingArgs {
+    /// Who the meeting is with, or what it is about.
+    with: String,
+}
+
+#[prompt_router]
+impl LibrelogRemoteMcp {
+    #[prompt(
+        name = "fix_annotation",
+        description = "Fix the bug or change a screen annotation shows, then reply on it and resolve it."
+    )]
+    async fn fix_annotation(&self, Parameters(args): Parameters<FixAnnotationArgs>) -> Vec<PromptMessage> {
+        let which = match args.annotation_id {
+            Some(id) => format!("the annotation {id} (get_annotation)"),
+            None => "the newest open annotation (list_annotations, then get_annotation)".into(),
+        };
+        vec![PromptMessage::new_text(
+            Role::User,
+            format!(
+                "Read {which} from Librelog: its summary, the contact sheet and any key frame you need (get_annotation_frame). \
+                 Work out what I pointed at and said, find it in this project's code and fix it. \
+                 When done, call resolve_annotation with a short comment on what changed and the link to the pull request or commit. \
+                 If you cannot fix it, reply_to_annotation with what you found and leave it open."
+            ),
+        )]
+    }
+
+    #[prompt(
+        name = "review_open_annotations",
+        description = "Go through every open annotation, fix what you can and answer each one."
+    )]
+    async fn review_open_annotations(&self) -> Vec<PromptMessage> {
+        vec![PromptMessage::new_text(
+            Role::User,
+            "List my open annotations in Librelog (list_annotations). For each one, read it (get_annotation), \
+             group the ones about the same problem, and fix them in this project one at a time. \
+             Resolve each fixed annotation with a comment and the link to the change; reply on the others with what is blocking them."
+                .to_string(),
+        )]
+    }
+
+    #[prompt(
+        name = "prepare_meeting",
+        description = "Prepare for a meeting with a person or about a project from earlier meetings."
+    )]
+    async fn prepare_meeting(&self, Parameters(args): Parameters<PrepareMeetingArgs>) -> Vec<PromptMessage> {
+        vec![PromptMessage::new_text(
+            Role::User,
+            format!(
+                "I have a meeting with or about \"{}\". Use get_context in Librelog (as a person, then as a folder or tag if that finds nothing) \
+                 and read the latest meetings it returns. Give me: what we decided before, the open next steps and who owns them, \
+                 questions still unanswered, and three points to raise. Cite each meeting by title and date.",
+                args.with
+            ),
+        )]
+    }
+
+    #[prompt(
+        name = "catch_up",
+        description = "Summarize what changed in my meetings and annotations since the last time."
+    )]
+    async fn catch_up(&self) -> Vec<PromptMessage> {
+        vec![PromptMessage::new_text(
+            Role::User,
+            "Call whats_new in Librelog. Summarize the new and edited meetings (decisions and next steps) and any new or answered annotations, \
+             newest first, and list the next steps that are now mine (list_next_steps)."
+                .to_string(),
+        )]
+    }
+}
+
+#[tool_handler(router = self.tool_router)]
+#[prompt_handler(router = self.prompt_router)]
 impl ServerHandler for LibrelogRemoteMcp {
     fn get_info(&self) -> ServerInfo {
-        ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
-            .with_protocol_version(ProtocolVersion::V_2026_07_28)
-            .with_server_info(Implementation::new("librelog-server", env!("CARGO_PKG_VERSION")))
-            .with_instructions(
-                "Read-only access to Librelog meetings stored on a Librelog server. Call list_spaces first when the person has several spaces (personal, team) and pass space_id; without it tools read the first space. Use list_meetings or search_meetings to resolve a meeting_id, semantic_search to find meetings by meaning, and list_folders to scope by folder. Then call get_meeting, and get_meeting_transcript page by page. export_meeting returns everything at once. list_jobs and get_job_transcript return transcriptions made through the server's API. End-to-end encrypted spaces cannot be read here. Never invent meeting titles, dates or ids.",
-            )
+        ServerInfo::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_prompts()
+                .build(),
+        )
+        .with_protocol_version(ProtocolVersion::V_2026_07_28)
+        .with_server_info(Implementation::new("librelog-server", env!("CARGO_PKG_VERSION")))
+        .with_instructions(
+            "Librelog meetings and screen annotations kept on a Librelog server. This connection reads only what the person allowed: call list_spaces to see its spaces and scope. Start with whats_new to catch up. Use list_meetings or search_meetings to resolve a meeting_id, semantic_search to find meetings by meaning, get_context for a person or project, and list_next_steps for open tasks; then get_meeting and get_meeting_transcript page by page. Annotations are tasks: read one with get_annotation, fix it, then resolve_annotation with a comment and link, or reply_to_annotation. create_note, append_to_note and complete_next_step work only when the person allowed editing notes; every change shows in the app and can be undone. End-to-end encrypted spaces cannot be read here. Never invent meeting titles, dates or ids.",
+        )
     }
 }

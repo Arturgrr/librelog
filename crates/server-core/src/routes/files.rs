@@ -29,6 +29,7 @@ pub fn router() -> Router<AppState> {
         .route("/v1/files/{id}/info", get(info))
         .route("/v1/files/{id}/parts/{part}", put(upload_part))
         .route("/v1/files/{id}/complete", post(complete))
+        .route("/v1/files/{id}/signed", get(signed_download))
 }
 
 pub fn part_key(file_id: &str, part: i64) -> String {
@@ -52,7 +53,14 @@ pub fn file_from_row(row: &sqlx::any::AnyRow) -> FileInfo {
         part_size: row.get("part_size"),
         created_at: row.get("created_at"),
         expires_at: row.get("expires_at"),
+        parent_id: row.get("parent_id"),
     }
+}
+
+/// Recordings stay with the person who made them: other members of a space
+/// see them only through a link they were given.
+pub fn is_recording(kind: FileKind) -> bool {
+    matches!(kind, FileKind::Audio | FileKind::Capture)
 }
 
 /// A file the caller may read: their own, or one in a space they belong to.
@@ -65,6 +73,9 @@ pub async fn readable_file(state: &AppState, caller: &Caller, id: &str) -> Resul
     let owner: String = row.get("user_id");
     let file = file_from_row(&row);
     if owner != caller.user_id {
+        if is_recording(file.kind) {
+            return Err(Error::not_found("file"));
+        }
         match &file.space_id {
             Some(space_id) => {
                 space_role(state, caller, space_id).await?;
@@ -97,8 +108,8 @@ pub async fn create_file(state: &AppState, caller: &Caller, body: &CreateFile) -
     let id = new_id();
     let now = now_ms();
     sqlx::query(
-        "INSERT INTO files (id, user_id, space_id, kind, name, mime, size_bytes, sha256, encrypted, status, part_size, created_at, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, 'uploading', $9, $10, $11)",
+        "INSERT INTO files (id, user_id, space_id, kind, name, mime, size_bytes, sha256, encrypted, status, part_size, created_at, expires_at, parent_id)
+         VALUES ($1, $2, $3, $4, $5, $6, 0, $7, $8, 'uploading', $9, $10, $11, $12)",
     )
     .bind(&id)
     .bind(&caller.user_id)
@@ -111,6 +122,7 @@ pub async fn create_file(state: &AppState, caller: &Caller, body: &CreateFile) -
     .bind(PART_SIZE)
     .bind(now)
     .bind(now + UPLOAD_TTL_MS)
+    .bind(body.parent_id.as_deref().map(|p| p.chars().take(128).collect::<String>()))
     .execute(state.db.pool())
     .await?;
     let row = sqlx::query("SELECT * FROM files WHERE id = $1")
@@ -132,6 +144,7 @@ async fn create(
 struct ListQuery {
     kind: Option<String>,
     space_id: Option<String>,
+    parent_id: Option<String>,
 }
 
 async fn list(
@@ -142,11 +155,13 @@ async fn list(
     caller.require(TokenScope::Read)?;
     let rows = sqlx::query(
         "SELECT * FROM files WHERE user_id = $1 AND ($2 IS NULL OR kind = $2) AND ($3 IS NULL OR space_id = $3)
+           AND ($4 IS NULL OR parent_id = $4)
          ORDER BY created_at DESC LIMIT 500",
     )
     .bind(&caller.user_id)
     .bind(&query.kind)
     .bind(&query.space_id)
+    .bind(&query.parent_id)
     .fetch_all(state.db.pool())
     .await?;
     Ok(Json(rows.iter().map(file_from_row).collect()))
@@ -401,6 +416,74 @@ async fn download(
         None,
     )
     .await
+}
+
+/// A link that downloads one file without signing in, for an agent that
+/// cannot send the token (such as a video player). It works for `ttl_ms`.
+pub async fn signed_url(state: &AppState, file_id: &str, ttl_ms: i64) -> Result<Option<String>> {
+    let Some(base) = state.public_base().await else {
+        return Ok(None);
+    };
+    let key = crate::public::unlock_key(state, &format!("file:{file_id}"), now_ms() + ttl_ms).await?;
+    Ok(Some(format!(
+        "{base}/v1/files/{file_id}/signed?k={}",
+        url::form_urlencoded::byte_serialize(key.as_bytes()).collect::<String>()
+    )))
+}
+
+#[derive(Deserialize)]
+struct SignedQuery {
+    k: String,
+}
+
+async fn signed_download(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Query(query): Query<SignedQuery>,
+    headers: HeaderMap,
+) -> Result<Response> {
+    if !crate::public::key_valid(&state, &format!("file:{id}"), Some(&query.k)).await {
+        return Err(Error::forbidden("This link expired. Ask the agent's tool for a new one."));
+    }
+    let row = sqlx::query("SELECT * FROM files WHERE id = $1")
+        .bind(&id)
+        .fetch_optional(state.db.pool())
+        .await?
+        .ok_or_else(|| Error::not_found("file"))?;
+    let file = file_from_row(&row);
+    if file.status != FileStatus::Ready {
+        return Err(Error::conflict("This file is still uploading."));
+    }
+    serve_parts(
+        &state,
+        &id,
+        file.part_size,
+        file.size_bytes,
+        &file.mime,
+        &headers,
+        None,
+    )
+    .await
+}
+
+/// A whole file in memory: for frames and other small files only.
+pub async fn read_all(state: &AppState, file: &FileInfo, max: i64) -> Result<Vec<u8>> {
+    if file.size_bytes > max {
+        return Err(Error::bad_request(format!(
+            "The file is {} bytes, over the {max} bytes read at once.",
+            file.size_bytes
+        )));
+    }
+    let parts: Vec<i64> =
+        sqlx::query_scalar("SELECT part FROM file_parts WHERE file_id = $1 ORDER BY part")
+            .bind(&file.id)
+            .fetch_all(state.db.pool())
+            .await?;
+    let mut out = Vec::with_capacity(file.size_bytes.max(0) as usize);
+    for part in parts {
+        out.extend_from_slice(&state.blobs.get(&part_key(&file.id, part)).await?);
+    }
+    Ok(out)
 }
 
 async fn remove(
