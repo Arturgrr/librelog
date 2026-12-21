@@ -68,7 +68,7 @@ pub async fn caller(cloud: &Cloud, headers: &HeaderMap) -> Result<Caller> {
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
         .ok_or_else(Error::unauthorized)?;
-    anlg_server_core::auth::resolve(&cloud.state, token.trim())
+    anlg_server_core::auth::resolve_for_api(&cloud.state, token.trim())
         .await?
         .ok_or_else(Error::unauthorized)
 }
