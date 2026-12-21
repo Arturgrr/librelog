@@ -48,6 +48,7 @@ const SETTINGS_FORM_KEYS = [
   "auto_stop_meetings",
   "show_app_in_dock",
   "show_tray_icon",
+  "start_in_tray",
   "notification_detect",
   "consent_auto_send_chat",
   "capture_meeting_chat",
@@ -72,6 +73,7 @@ function useSettingsForm(storedSettings: StoredSettingValues) {
       auto_stop_meetings: settingsValue.auto_stop_meetings,
       show_app_in_dock: settingsValue.show_app_in_dock,
       show_tray_icon: settingsValue.show_tray_icon,
+      start_in_tray: settingsValue.start_in_tray,
       notification_detect: settingsValue.notification_detect,
       consent_auto_send_chat: settingsValue.consent_auto_send_chat,
       capture_meeting_chat: settingsValue.capture_meeting_chat,
@@ -111,6 +113,7 @@ function useSettingsForm(storedSettings: StoredSettingValues) {
         auto_stop_meetings: normalizedValue.auto_stop_meetings,
         show_app_in_dock: normalizedValue.show_app_in_dock,
         show_tray_icon: normalizedValue.show_tray_icon,
+        start_in_tray: normalizedValue.start_in_tray,
         notification_detect: normalizedValue.notification_detect,
         consent_auto_send_chat: normalizedValue.consent_auto_send_chat,
         capture_meeting_chat: normalizedValue.capture_meeting_chat,
@@ -246,6 +249,10 @@ function SettingsSectionContent({
                   value: values.show_tray_icon,
                   onChange: (value) =>
                     submitFieldValue("show_tray_icon", value),
+                }}
+                startInTray={{
+                  value: values.start_in_tray,
+                  onChange: (value) => submitFieldValue("start_in_tray", value),
                 }}
                 trayIconsHidden={trayIcons.data === false}
               />

@@ -104,6 +104,13 @@ fn transcription_definition(params: &ListenParams) -> serde_json::Value {
         "enabled": true,
         "maxSpeakers": azure_max_speakers(params),
     });
+    let phrases = crate::adapter::keyword_limits::take_keywords(
+        &params.keywords,
+        crate::adapter::keyword_limits::AZURE,
+    );
+    if !phrases.is_empty() {
+        definition["phraseList"] = serde_json::json!({ "phrases": phrases });
+    }
     definition
 }
 

@@ -488,6 +488,16 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "spoken_symbols"],
     default: false as boolean,
   },
+  dictation_spoken_emoji: {
+    type: "boolean",
+    path: ["dictation", "spoken_emoji"],
+    default: false as boolean,
+  },
+  dictation_spoken_acronyms: {
+    type: "boolean",
+    path: ["dictation", "spoken_acronyms"],
+    default: false as boolean,
+  },
   // JSON string[]: the person's own hesitations, words or phrases, dropped
   // with the built-in ones while `dictation_remove_fillers` is on.
   dictation_filler_words: {
@@ -900,6 +910,11 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["general", "show_tray_icon"],
     default: true as boolean,
+  },
+  start_in_tray: {
+    type: "boolean",
+    path: ["general", "start_in_tray"],
+    default: false as boolean,
   },
   use_24_hour_time: {
     type: "boolean",

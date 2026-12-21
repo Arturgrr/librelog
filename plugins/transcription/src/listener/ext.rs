@@ -206,10 +206,8 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener<'a, R, M> {
             let actor: ActorRef<RootMsg> = cell.into();
             match ractor::call!(actor, RootMsg::StartSession, params) {
                 Ok(Ok(())) => {
-                    if pause_media
-                        && let Some(media) = self.manager.try_state::<crate::MeetingMediaPause>()
-                    {
-                        media.begin(&session_id);
+                    if let Some(media) = self.manager.try_state::<crate::MeetingMediaPause>() {
+                        media.begin(&session_id, pause_media);
                     }
                     Ok(())
                 }

@@ -172,6 +172,8 @@ The `librelog dictation` commands use these endpoints, with the same token. Each
 
 `POST /v1/dictation/start` with the JSON body `{"print": true}` starts a dictation whose text comes back in the response instead of being typed or copied. The request stays open until the dictation ends, however it is stopped, for up to 30 minutes, and adds `text` (processed as it would have been typed) and `raw_text` (the words as heard). Closing the connection cancels a printing dictation that is still recording.
 
+A start may also name a microphone, as `{"microphone": "MacBook Pro Microphone"}`, alone or with `print`. That dictation records from it, and the next one goes back to the microphone chosen in Settings. Naming a microphone on any other command fails with `invalid_request`.
+
 | Status | `code` | Meaning |
 | --- | --- | --- |
 | 409 | `dictation_off` | Dictation is off in Settings. |

@@ -32,6 +32,11 @@ export const SETTINGS_INDEX = {
     title: msg`Show tray icon`,
     keywords: msg`menu bar tray icon`,
   },
+  "start-in-tray": {
+    tab: "app",
+    title: msg`Open in the menu bar only`,
+    keywords: msg`tray background hidden window launch quietly`,
+  },
   "main-language": {
     tab: "app",
     title: msg`Main language`,
@@ -246,6 +251,16 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Spoken symbols`,
     keywords: msg`punctuation symbols comma period`,
+  },
+  "spoken-emoji": {
+    tab: "dictation",
+    title: msg`Spoken emoji`,
+    keywords: msg`emoji emoticon smiley thumbs up`,
+  },
+  "spoken-acronyms": {
+    tab: "dictation",
+    title: msg`Spelled acronyms`,
+    keywords: msg`acronym letters spell initials abbreviation`,
   },
   "symbols-after-a-word": {
     tab: "dictation",

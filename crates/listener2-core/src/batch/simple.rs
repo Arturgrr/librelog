@@ -1,6 +1,7 @@
 mod direct;
 mod google_cloud;
 mod local;
+mod silent_channels;
 
 pub(super) use direct::run_direct_batch_for_adapter_kind;
 pub(super) use local::{

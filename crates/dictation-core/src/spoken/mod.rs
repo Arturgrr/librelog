@@ -6,7 +6,9 @@
 //! left as heard, but for the person's own hesitations and symbols. Ported from Hex; see
 //! THIRD_PARTY_NOTICES.md.
 
+mod acronyms;
 mod code;
+mod emoji;
 mod fillers;
 mod formatting;
 mod symbols;
@@ -38,6 +40,12 @@ pub struct SpokenRules {
     /// "@main.rs", in any language; set only where the person codes.
     #[serde(default)]
     pub code: bool,
+    /// "thumbs up emoji" and "emoji de joinha" become 👍.
+    #[serde(default)]
+    pub emoji: bool,
+    /// Letters spelled one by one ("A P I") become the acronym ("API").
+    #[serde(default)]
+    pub acronyms: bool,
 }
 
 /// Symbols said after a trigger word: the built-in names of the dictated languages and the
@@ -134,6 +142,9 @@ pub fn apply_spoken_rules(text: &str, rules: &SpokenRules) -> String {
     if rules.code {
         text = code::apply(&text);
     }
+    if rules.acronyms {
+        text = acronyms::apply(&text);
+    }
     if let Some(trigger) = &rules.symbol_trigger {
         text = trigger::apply(&text, &languages, trigger);
     }
@@ -145,6 +156,9 @@ pub fn apply_spoken_rules(text: &str, rules: &SpokenRules) -> String {
     }
     if rules.symbols {
         text = symbols::apply(&text, &languages);
+    }
+    if rules.emoji {
+        text = emoji::apply(&text, &languages);
     }
     text
 }

@@ -218,3 +218,21 @@ fn test_remote_screen_share_ignores_own_share_and_share_controls() {
         assert!(!label_indicates_remote_screen_share(label), "{label}");
     }
 }
+
+#[test]
+fn test_teams_sharing_toolbar_keeps_the_call_validated() {
+    let bounds = Some(AxRect {
+        x: 600.0,
+        y: 8.0,
+        width: 120.0,
+        height: 32.0,
+    });
+    assert!(native_meeting_window_is_validated(
+        &MeetingPlatform::MicrosoftTeams,
+        &[node(1, "AXButton", "Stop sharing", bounds)],
+    ));
+    assert!(!native_meeting_window_is_validated(
+        &MeetingPlatform::MicrosoftTeams,
+        &[node(1, "AXButton", "Share", bounds)],
+    ));
+}

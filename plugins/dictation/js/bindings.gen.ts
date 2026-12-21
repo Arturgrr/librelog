@@ -1257,7 +1257,15 @@ symbolTrigger?: SymbolTrigger | null;
  * "slash compact" at the start becomes "/compact", and "at main dot rs" becomes
  * "@main.rs", in any language; set only where the person codes.
  */
-code?: boolean }
+code?: boolean; 
+/**
+ * "thumbs up emoji" and "emoji de joinha" become 👍.
+ */
+emoji?: boolean; 
+/**
+ * Letters spelled one by one ("A P I") become the acronym ("API").
+ */
+acronyms?: boolean }
 /**
  * What is said after the trigger word, and what is typed for it.
  */

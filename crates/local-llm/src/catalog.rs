@@ -286,8 +286,7 @@ impl anlg_model_downloader::DownloadableModel for LlmModel {
     }
 
     fn delete_downloaded(&self, models_base: &Path) -> Result<(), anlg_model_downloader::Error> {
-        std::fs::remove_file(self.download_destination(models_base))
-            .map_err(|error| anlg_model_downloader::Error::DeleteFailed(error.to_string()))
+        anlg_model_downloader::remove_to_trash(&self.download_destination(models_base))
     }
 }
 

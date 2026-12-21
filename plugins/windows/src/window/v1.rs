@@ -204,6 +204,9 @@ impl AppWindow {
             .title(title)
             .disable_drag_drop_handler()
             .content_protected(crate::hidden_from_capture(app));
+        if crate::building_hidden() {
+            builder = builder.visible(false);
+        }
 
         #[cfg(target_os = "macos")]
         {

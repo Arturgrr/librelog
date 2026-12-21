@@ -4,19 +4,24 @@ import {
   toast as notificationToast,
   TOAST_DURATIONS,
 } from "@anlg/ui/components/ui/toast";
+import { commands as openerCommands } from "@anlg/plugin-opener2";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import {
   createDevtoolsToastPreview,
   createToastRegistry,
   getToastToShow,
+  GITHUB_STAR_AFTER_MEETINGS,
+  GITHUB_STAR_TOAST_ID,
 } from "./registry";
 import type { ToastType } from "./types";
 import { useDismissedToasts } from "./useDismissedToasts";
+import { useRecordedMeetingCount } from "./useRecordedMeetingCount";
 
 import { useNotifications } from "~/contexts/notifications";
 import { useDesktopUpdateControl } from "~/main/update-banner";
 import { useConfigValues } from "~/shared/config";
+import { REPOSITORY_URL } from "~/shared/links";
 import { useLatestRef } from "~/shared/hooks/useLatestRef";
 import { useDevtoolsToastPreview } from "~/store/zustand/devtools-toast-preview";
 import { useTabs } from "~/store/zustand/tabs";
@@ -135,6 +140,13 @@ export function ToastNotifications() {
     openAiTab("transcription");
   }, [openAiTab]);
 
+  const recordedMeetings = useRecordedMeetingCount(GITHUB_STAR_AFTER_MEETINGS);
+  const handleStarOnGitHub = useCallback(() => {
+    // Either button retires the card for good.
+    dismissToast(GITHUB_STAR_TOAST_ID);
+    void openerCommands.openUrl(REPOSITORY_URL, null);
+  }, [dismissToast]);
+
   const registry = useMemo(
     () =>
       createToastRegistry({
@@ -152,8 +164,12 @@ export function ToastNotifications() {
         update,
         onOpenLLMSettings: handleOpenLLMSettings,
         onOpenSTTSettings: handleOpenSTTSettings,
+        recordedMeetings,
+        onStarOnGitHub: handleStarOnGitHub,
       }),
     [
+      recordedMeetings,
+      handleStarOnGitHub,
       hasLLMConfigured,
       hasSttConfigured,
       isAiTranscriptionTabActive,

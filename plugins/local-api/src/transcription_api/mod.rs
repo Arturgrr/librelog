@@ -135,6 +135,9 @@ pub struct DictationControlRequest {
     pub action: DictationControlAction,
     /// The dictation it starts answers with its text instead of typing it.
     pub print: bool,
+    /// The microphone a start records from for that dictation only, by name.
+    #[serde(default)]
+    pub microphone: Option<String>,
 }
 
 /// The caller of a printing dictation went away: the app stops waiting to

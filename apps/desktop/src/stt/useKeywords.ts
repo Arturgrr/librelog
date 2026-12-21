@@ -84,9 +84,11 @@ export function buildKeywords({
       ? extractKeywordsFromMarkdown(sourceText)
       : { keywords: [], keyphrases: [] };
 
+  // The Dictionary keeps terms in the order they were added; the newest are
+  // the likeliest to come up, so they go first when a provider cuts the list.
   return normalizeKeywordList([
     ...sessionParticipantTerms,
-    ...dictionaryTerms,
+    ...[...dictionaryTerms].reverse(),
     ...keywords,
     ...keyphrases,
   ]).slice(0, MAX_TRANSCRIPTION_HINTS);

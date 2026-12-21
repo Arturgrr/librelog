@@ -29,7 +29,13 @@ type ToastRegistryParams = {
   update: DesktopUpdateControl;
   onOpenLLMSettings: () => void;
   onOpenSTTSettings: () => void;
+  recordedMeetings?: number;
+  onStarOnGitHub?: () => void;
 };
+
+export const GITHUB_STAR_TOAST_ID = "github-star";
+/** The card asks for a star once Librelog has recorded this many meetings. */
+export const GITHUB_STAR_AFTER_MEETINGS = 3;
 
 type DevtoolsToastPreviewParams = {
   preview: DevtoolsToastPreview;
@@ -52,6 +58,8 @@ export function createToastRegistry({
   update,
   onOpenLLMSettings,
   onOpenSTTSettings,
+  recordedMeetings = 0,
+  onStarOnGitHub,
 }: ToastRegistryParams): ToastRegistryEntry[] {
   const downloadTitle =
     activeDownloads.length === 1 && downloadingModel
@@ -144,6 +152,24 @@ export function createToastRegistry({
       condition: () =>
         hasSttConfigured && !hasLLMConfigured && !isAiIntelligenceTabActive,
     },
+    ...(onStarOnGitHub
+      ? [
+          {
+            toast: {
+              id: GITHUB_STAR_TOAST_ID,
+              description: t`Enjoying Librelog? A star on GitHub helps others find it.`,
+              primaryAction: {
+                label: t`Star on GitHub`,
+                onClick: onStarOnGitHub,
+              },
+              lifecycle: { type: "persistent", dismissal: "permanent" },
+            } satisfies ToastType,
+            condition: () =>
+              recordedMeetings >= GITHUB_STAR_AFTER_MEETINGS &&
+              !isLiveMeetingActive,
+          },
+        ]
+      : []),
   ];
 }
 

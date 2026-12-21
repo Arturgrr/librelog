@@ -38,7 +38,12 @@ export const useDictationStatus = create<{
    * command changed anything. Null while dictation is off.
    */
   control: {
-    run: (command: DictationCommand, print?: DictationPrint) => boolean;
+    run: (
+      command: DictationCommand,
+      print?: DictationPrint,
+      /** The microphone this one dictation records from, by name. */
+      microphone?: string | null,
+    ) => boolean;
     /** Cancels `print`'s capture if it is still recording. */
     abandon: (print: DictationPrint) => void;
   } | null;

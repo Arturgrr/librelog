@@ -197,7 +197,11 @@ export type DictationControlRequest = { id: string; action: DictationControlActi
 /**
  * The dictation it starts answers with its text instead of typing it.
  */
-print: boolean }
+print: boolean; 
+/**
+ * The microphone a start records from for that dictation only, by name.
+ */
+microphone: string | null }
 export type DictationControlState = { 
 /**
  * Dictation is turned on in Settings.

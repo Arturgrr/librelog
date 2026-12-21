@@ -270,6 +270,8 @@ function localizeCaptureMessage(text: string): string | null {
 // The native transcript renderer labels unnamed voices in English.
 export function localizeSpeakerLabel(label: string): string {
   if (label === "You") return t`You`;
+  const ownName = /^(.+) \(you\)$/.exec(label)?.[1];
+  if (ownName) return t`${ownName} (you)`;
 
   const speakerNumber = /^Speaker (\d+)$/.exec(label)?.[1];
   if (speakerNumber) return t`Speaker ${speakerNumber}`;

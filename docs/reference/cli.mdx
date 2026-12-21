@@ -81,7 +81,7 @@ These commands talk to the desktop app while it runs, through its [local transcr
 
 | Command | Options | Result |
 | --- | --- | --- |
-| `dictation start` | `--print` | Starts a dictation, as pressing the dictation shortcut does. With `--print`, the command waits until the dictation ends (by the shortcut, `dictation stop`, or the app) and prints its text, processed as it would have been typed, instead of typing or copying it. |
+| `dictation start` | `--print`, `--mic NAME` | Starts a dictation, as pressing the dictation shortcut does. With `--print`, the command waits until the dictation ends (by the shortcut, `dictation stop`, or the app) and prints its text, processed as it would have been typed, instead of typing or copying it. `--mic` records this one dictation from another microphone, named as Settings > Audio lists it; your chosen microphone stays as it was. |
 | `dictation stop` | — | Stops the dictation being recorded; its text is typed as usual. |
 | `dictation toggle` | — | Starts a dictation, or stops the one being recorded. |
 | `dictation cancel` | — | Discards the dictation being recorded. Dictations already transcribing finish. |

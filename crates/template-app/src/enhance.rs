@@ -280,10 +280,12 @@ End with next steps."#
                 Participant {
                     name: "John Doe".to_string(),
                     job_title: Some("CEO".to_string()),
+                    organization: None,
                 },
                 Participant {
                     name: "Jane Smith".to_string(),
                     job_title: Some("CTO".to_string()),
+                    organization: None,
                 },
             ],
             template: Some(EnhanceTemplate {
@@ -401,6 +403,48 @@ End with next steps."#
     Alice: Shipped the feature
     "
     );
+
+    #[test]
+    fn test_enhance_user_keeps_quotes_and_ampersands_unescaped() {
+        let rendered = askama::Template::render(&EnhanceUser {
+            session: Session {
+                title: Some("M&A \"kickoff\" <draft>".to_string()),
+                started_at: None,
+                ended_at: None,
+                event: None,
+            },
+            participants: vec![Participant {
+                name: "O'Brien".to_string(),
+                job_title: None,
+                organization: Some("Smith & Co".to_string()),
+            }],
+            template: None,
+            transcripts: vec![Transcript {
+                segments: vec![Segment {
+                    text: "I'm sure R&D said \"yes\" & 1 < 2".to_string(),
+                    speaker: "O'Brien".to_string(),
+                    start_ms: Some(1_000),
+                    id: None,
+                }],
+                started_at: None,
+                ended_at: None,
+                now_ms: None,
+            }],
+            pre_meeting_memo: String::new(),
+            post_meeting_memo: "Tom's note: A&B".to_string(),
+            previous_meeting: None,
+            part: None,
+            partial_summaries: vec![],
+        })
+        .unwrap();
+
+        assert!(!rendered.contains("&#"), "{rendered}");
+        assert!(!rendered.contains("&amp;"), "{rendered}");
+        assert!(rendered.contains("I'm sure R&D said \"yes\" & 1 < 2"));
+        assert!(rendered.contains("M&A \"kickoff\" <draft>"));
+        assert!(rendered.contains("Tom's note: A&B"));
+        assert!(rendered.contains("Smith & Co"));
+    }
 
     #[test]
     fn test_enhance_user_asks_to_cite_segment_and_note_ids() {

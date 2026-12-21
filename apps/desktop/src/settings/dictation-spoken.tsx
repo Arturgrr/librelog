@@ -31,6 +31,10 @@ export function DictationSpokenSettings() {
   const setFormatting = useSetSettingValue("dictation_spoken_formatting");
   const symbols = useConfigValue("dictation_spoken_symbols");
   const setSymbols = useSetSettingValue("dictation_spoken_symbols");
+  const emoji = useConfigValue("dictation_spoken_emoji");
+  const setEmoji = useSetSettingValue("dictation_spoken_emoji");
+  const acronyms = useConfigValue("dictation_spoken_acronyms");
+  const setAcronyms = useSetSettingValue("dictation_spoken_acronyms");
   const trigger = useConfigValue("dictation_symbol_trigger");
   const setTrigger = useSetSettingValue("dictation_symbol_trigger");
   const paragraphs = useConfigValue("dictation_paragraphs");
@@ -92,6 +96,31 @@ export function DictationSpokenSettings() {
         }
         checked={symbols}
         onChange={setSymbols}
+      />
+      <SettingSwitchRow
+        id="spoken-emoji"
+        title={<Trans>Spoken emoji</Trans>}
+        description={
+          <Trans>
+            Say an emoji's name with the word "emoji", such as "thumbs up
+            emoji" or "emoji de joinha", to type 👍. Hearts, fire, rockets,
+            laughing, eyes and about 40 more.
+          </Trans>
+        }
+        checked={emoji}
+        onChange={setEmoji}
+      />
+      <SettingSwitchRow
+        id="spoken-acronyms"
+        title={<Trans>Spelled acronyms</Trans>}
+        description={
+          <Trans>
+            Three or more letters spelled one by one, such as "A P I", are
+            written as the acronym: API. Works in any language.
+          </Trans>
+        }
+        checked={acronyms}
+        onChange={setAcronyms}
       />
       <SettingSwitchRow
         id="symbols-after-a-word"

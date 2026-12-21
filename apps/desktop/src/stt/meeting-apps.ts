@@ -188,8 +188,16 @@ const MIC_APP_NOTIFICATION_OVERRIDES = [
       "com.apple.avconferenced",
       "com.apple.TelephonyUtilities",
       "com.apple.TelephonyUtilities.callservicesd",
+      // macOS 26 answers calls from the FaceTime alert in the Phone app.
+      "com.apple.mobilephone",
     ]),
-    names: new Set(["av capture", "avcapture", "avconferenced", "iphone call"]),
+    names: new Set([
+      "av capture",
+      "avcapture",
+      "avconferenced",
+      "iphone call",
+      "phone",
+    ]),
     displayName: "iPhone Call",
     iconResource: "phone",
   },
@@ -213,6 +221,8 @@ const MIC_APP_NOTIFICATION_OVERRIDES = [
     ids: new Set([
       "com.microsoft.teams",
       "com.microsoft.teams2",
+      "com.microsoft.teams2.helper",
+      "com.microsoft.teams.helper",
       "ms-teams",
       "teams",
       "teams-for-linux",
@@ -220,6 +230,9 @@ const MIC_APP_NOTIFICATION_OVERRIDES = [
     names: new Set([
       "microsoft teams",
       "microsoft teams helper",
+      "microsoft teams (work or school)",
+      "microsoft teams (work or school) helper",
+      "msteams",
       "teams",
       "teams helper",
     ]),

@@ -378,6 +378,7 @@ mod tests {
             id: "p".into(),
             action: DictationControlAction::Start,
             print: true,
+            microphone: None,
         };
         let waiting = tokio::spawn(bridge.control(request));
         tokio::time::sleep(Duration::from_millis(20)).await;

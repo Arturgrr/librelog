@@ -763,6 +763,8 @@ function ActiveDictation() {
           .then(unwrap)
           .catch(console.error);
     };
+    // The microphone the next start records from instead of the chosen one.
+    let oneTimeMicrophone: string | null = null;
     const controller = new DictationController({
       start: async (signal, print: DictationPrint | undefined) => {
         // The press, which the open microphone's pre-roll counts back from.
@@ -881,7 +883,7 @@ function ActiveDictation() {
             )
           : Promise.resolve([]);
         const {
-          microphone,
+          microphone: chosenMicrophone,
           avoidBluetooth,
           livePreview,
           fasterLiveText,
@@ -1022,6 +1024,9 @@ function ActiveDictation() {
           app,
         };
         live = capture;
+        // A start from the CLI may name a microphone for this one dictation.
+        const microphone = oneTimeMicrophone ?? chosenMicrophone;
+        oneTimeMicrophone = null;
         try {
           unwrap(
             await dictation.startSystemRecording(
@@ -1511,11 +1516,16 @@ function ActiveDictation() {
       void controller.cancel();
       void stopTranscription(id).catch(onError);
     };
-    const run = (command: DictationCommand, print?: DictationPrint) => {
+    const run = (
+      command: DictationCommand,
+      print?: DictationPrint,
+      microphone?: string | null,
+    ) => {
       const { capturing } = status;
       switch (command) {
         case "start":
           if (capturing) return false;
+          oneTimeMicrophone = microphone ?? null;
           // Started from the CLI, it records until a stop, as Tap does.
           pressedMode = "tap";
           pressedKind = "dictation";

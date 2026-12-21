@@ -593,3 +593,16 @@ pub fn hide_floating_bar() -> Result<(), Error> {
 pub fn floating_bar_session_id() -> Option<String> {
     window::floating_bar::session_id()
 }
+
+static BUILDING_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn building_hidden() -> bool {
+    BUILDING_HIDDEN.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+pub(crate) fn with_hidden_build<T>(build: impl FnOnce() -> T) -> T {
+    BUILDING_HIDDEN.store(true, std::sync::atomic::Ordering::SeqCst);
+    let result = build();
+    BUILDING_HIDDEN.store(false, std::sync::atomic::Ordering::SeqCst);
+    result
+}

@@ -4,7 +4,9 @@ import { useStore } from "zustand";
 import { commands as trayCommands } from "@anlg/plugin-tray";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
+import { useAppLock } from "~/lock/store";
 import { useSession } from "~/session/queries";
+import { useConfigValue } from "~/shared/config";
 import { type LiveSessionStatus } from "~/store/zustand/listener/general-shared";
 import { listenerStore } from "~/store/zustand/listener/instance";
 import {
@@ -34,9 +36,15 @@ export function TrayRecordingSync() {
   );
   const session = useSession(activeSessionId);
   const liveTitle = useLiveTitle((state) => state.titles[activeSessionId]);
-  const title = getTrayRecordingTitle(
-    resolveLiveSessionTitle(liveTitle, session?.title),
-  );
+  const lockAppEnabled = useConfigValue("lock_app");
+  const appUnlocked = useAppLock((state) => state.appUnlocked);
+  // The tray shows a generic "Recording" while the app is locked.
+  const title =
+    lockAppEnabled && !appUnlocked
+      ? null
+      : getTrayRecordingTitle(
+          resolveLiveSessionTitle(liveTitle, session?.title),
+        );
 
   return (
     <TrayRecordingPublisher

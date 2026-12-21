@@ -239,6 +239,10 @@ pub enum DictationCommand {
         /// Wait for the dictation to end and print its text instead of typing it
         #[arg(long)]
         print: bool,
+        /// Record this dictation from another microphone, by its name as
+        /// Settings > Audio lists it
+        #[arg(long, value_name = "NAME")]
+        mic: Option<String>,
     },
     /// Stop recording and type the text, as releasing the shortcut does
     Stop,
@@ -717,7 +721,7 @@ mod tests {
         else {
             panic!("expected dictation command");
         };
-        assert!(matches!(command, DictationCommand::Start { print: true }));
+        assert!(matches!(command, DictationCommand::Start { print: true, mic: None }));
 
         let Command::Vocabulary { command } = Args::parse_from([
             "librelog",

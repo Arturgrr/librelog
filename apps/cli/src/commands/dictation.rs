@@ -7,11 +7,13 @@ use anlg_agent_access::Pagination;
 
 /// Sends a dictation command to the running app.
 pub async fn control(api: &LocalApi, command: DictationCommand, json: bool) -> Result<()> {
-    let (operation, path, print) = match command {
-        DictationCommand::Start { print } => ("dictation.start", "/v1/dictation/start", print),
-        DictationCommand::Stop => ("dictation.stop", "/v1/dictation/stop", false),
-        DictationCommand::Toggle => ("dictation.toggle", "/v1/dictation/toggle", false),
-        DictationCommand::Cancel => ("dictation.cancel", "/v1/dictation/cancel", false),
+    let (operation, path, print, mic) = match command {
+        DictationCommand::Start { print, mic } => {
+            ("dictation.start", "/v1/dictation/start", print, mic)
+        }
+        DictationCommand::Stop => ("dictation.stop", "/v1/dictation/stop", false, None),
+        DictationCommand::Toggle => ("dictation.toggle", "/v1/dictation/toggle", false, None),
+        DictationCommand::Cancel => ("dictation.cancel", "/v1/dictation/cancel", false, None),
         DictationCommand::Status => {
             let answer = api.get_json("/v1/dictation/status").await?;
             return emit(
@@ -25,11 +27,18 @@ pub async fn control(api: &LocalApi, command: DictationCommand, json: bool) -> R
     };
     // A printing dictation records until it is stopped, so it waits as long
     // as the app does.
+    let mut body = serde_json::Map::new();
+    if print {
+        body.insert("print".into(), true.into());
+    }
+    if let Some(mic) = mic {
+        body.insert("microphone".into(), mic.into());
+    }
+    let body = (!body.is_empty()).then_some(serde_json::Value::Object(body));
     let answer = if print {
-        api.post_json(path, Some(serde_json::json!({ "print": true })), None)
-            .await?
+        api.post_json(path, body, None).await?
     } else {
-        api.post_json(path, None, Some(QUICK_TIMEOUT)).await?
+        api.post_json(path, body, Some(QUICK_TIMEOUT)).await?
     };
     let text = if print {
         answer["text"].as_str().unwrap_or_default().to_string()
@@ -249,7 +258,10 @@ mod tests {
         )])
         .await;
         let api = LocalApi::from_discovery(&write_discovery(dir.path(), &url, "llt_x")).unwrap();
-        control(&api, DictationCommand::Start { print: true }, false)
+        control(&api, DictationCommand::Start {
+                print: true,
+                mic: None,
+            }, false)
             .await
             .unwrap();
         let (head, body) = &received.lock().unwrap()[0];

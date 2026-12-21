@@ -83,3 +83,12 @@ export const useAppLock = create<AppLockState>((set, get) => {
     isNoteRevealed: (sessionId) => Boolean(get().revealedNoteIds[sessionId]),
   };
 });
+
+/**
+ * Whether note titles must stay out of the tray and notifications: the app
+ * is locked and not unlocked yet.
+ */
+export function isAppContentLocked(lockAppEnabled: boolean): boolean {
+  const { available, appUnlocked } = useAppLock.getState();
+  return lockAppEnabled && available !== false && !appUnlocked;
+}

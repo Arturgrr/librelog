@@ -8,6 +8,7 @@ mod manager;
 mod model;
 mod runtime;
 mod task_join;
+mod trash_file;
 
 pub use archive::extract_zip;
 pub use download_paths::remove_stale_parts;
@@ -15,4 +16,5 @@ pub use download_task::sha256_hex;
 pub use error::Error;
 pub use manager::ModelDownloadManager;
 pub use model::DownloadableModel;
+pub use trash_file::remove_to_trash;
 pub use runtime::{DownloadStatus, ModelDownloaderRuntime};

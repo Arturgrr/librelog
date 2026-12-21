@@ -50,7 +50,11 @@ export function answerDictationControl(
       message: "Dictation is off. Turn it on in Librelog's Settings.",
     });
   if (!request.print) {
-    const changed = current.control.run(request.action);
+    const changed = current.control.run(
+      request.action,
+      undefined,
+      request.microphone,
+    );
     return Promise.resolve({
       type: "done",
       state: stateOf(status(), enabled),
@@ -75,6 +79,6 @@ export function answerDictationControl(
       },
     };
     prints.set(request.id, print);
-    current.control?.run("start", print);
+    current.control?.run("start", print, request.microphone);
   });
 }

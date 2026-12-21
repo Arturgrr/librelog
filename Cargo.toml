@@ -248,6 +248,7 @@ chrono = "0.4"
 vergen-gix = "9"
 
 askama = "0.15"
+trash = "5"
 askama_parser = "0.15"
 markdown = "1"
 # Vendored 0.0.2 with byte-indexed Unicode escaping fixed; upstream still uses chars().nth(byte_offset).

@@ -39,6 +39,25 @@ common_derives! {
     pub struct Participant {
         pub name: String,
         pub job_title: Option<String>,
+        #[serde(default)]
+        pub organization: Option<String>,
+    }
+}
+
+impl Participant {
+    /// " (Job title, Organization)" for the prompt, or nothing when both are unknown.
+    pub fn details(&self) -> String {
+        let parts = [self.job_title.as_deref(), self.organization.as_deref()]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>();
+        if parts.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", parts.join(", "))
+        }
     }
 }
 
@@ -120,8 +139,8 @@ mod tests {
         test_macro_participants,
         TestParticipants {
             participants: vec![
-                Participant { name: "Alice".to_string(), job_title: Some("Engineer".to_string()) },
-                Participant { name: "Bob".to_string(), job_title: None },
+                Participant { name: "Alice".to_string(), job_title: Some("Engineer".to_string()), organization: None },
+                Participant { name: "Bob".to_string(), job_title: None, organization: None },
             ],
         },
         @"
@@ -196,8 +215,8 @@ mod tests {
         test_macro_participants_list,
         TestParticipantsList {
             participants: vec![
-                Participant { name: "Alice".to_string(), job_title: Some("CEO".to_string()) },
-                Participant { name: "Bob".to_string(), job_title: None },
+                Participant { name: "Alice".to_string(), job_title: Some("CEO".to_string()), organization: None },
+                Participant { name: "Bob".to_string(), job_title: None, organization: None },
             ],
         },
         @"

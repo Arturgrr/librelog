@@ -504,12 +504,15 @@ async fn transcribe(
 struct DictationBody {
     #[serde(default)]
     print: bool,
+    /// The microphone this one dictation records from, by name.
+    #[serde(default)]
+    microphone: Option<String>,
 }
 
 async fn dictation_status(
     State(state): State<ApiState>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    control(&state, DictationControlAction::Status, false).await
+    control(&state, DictationControlAction::Status, false, None).await
 }
 
 async fn dictation(
@@ -521,7 +524,12 @@ async fn dictation(
         DictationBody::default()
     } else {
         serde_json::from_slice(&body)
-            .map_err(|_| ApiError::invalid(r#"Send no body, or {"print": true} to start."#, None))?
+            .map_err(|_| {
+                ApiError::invalid(
+                    r#"Send no body, or {"print": true} or {"microphone": "Name"} to start."#,
+                    None,
+                )
+            })?
     };
     if body.print && action != DictationControlAction::Start {
         return Err(ApiError::invalid(
@@ -529,13 +537,24 @@ async fn dictation(
             Some("print"),
         ));
     }
-    control(&state, action, body.print).await
+    let microphone = body
+        .microphone
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty());
+    if microphone.is_some() && action != DictationControlAction::Start {
+        return Err(ApiError::invalid(
+            "microphone only applies to starting a dictation.",
+            Some("microphone"),
+        ));
+    }
+    control(&state, action, body.print, microphone).await
 }
 
 async fn control(
     state: &ApiState,
     action: DictationControlAction,
     print: bool,
+    microphone: Option<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let outcome = state
         .backend
@@ -543,6 +562,7 @@ async fn control(
             id: uuid::Uuid::new_v4().to_string(),
             action,
             print,
+            microphone,
         })
         .await;
     match outcome {

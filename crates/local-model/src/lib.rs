@@ -224,20 +224,12 @@ impl DownloadableModel for LocalModel {
                     .map_err(|e| Error::DeleteFailed(e.to_string()))
             }
             LocalModel::Whisper(model) => {
-                let model_path = models_base.join("stt").join(model.file_name());
-                if model_path.exists() {
-                    std::fs::remove_file(&model_path)
-                        .map_err(|e| Error::DeleteFailed(e.to_string()))?;
-                }
-                Ok(())
+                anlg_model_downloader::remove_to_trash(
+                    &models_base.join("stt").join(model.file_name()),
+                )
             }
             LocalModel::Gguf(model) => {
-                let model_path = models_base.join(model.relative_path());
-                match std::fs::remove_file(&model_path) {
-                    Ok(()) => Ok(()),
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                    Err(error) => Err(Error::DeleteFailed(error.to_string())),
-                }
+                anlg_model_downloader::remove_to_trash(&models_base.join(model.relative_path()))
             }
         }
     }
