@@ -202,3 +202,136 @@ async fn two_devices_sync_a_plain_space() {
 async fn two_devices_sync_an_encrypted_space_the_server_cannot_read() {
     two_devices(true).await;
 }
+
+async fn owner(client: &Client, state: &AppState) -> (Client, String) {
+    let code = anlg_server_core::auth::ensure_owner_code(state)
+        .await
+        .unwrap()
+        .unwrap();
+    pair(client, code, "Mac").await
+}
+
+#[tokio::test]
+async fn an_account_moves_to_another_server_once() {
+    let (old, old_state, _old_dir) = server().await;
+    let (new, new_state, _new_dir) = server().await;
+    let (old, old_device) = owner(&old, &old_state).await;
+    let (new, new_device) = owner(&new, &new_state).await;
+    let recovery = anlg_e2ee::RecoveryKey::generate().unwrap();
+
+    for (name, encrypted) in [("Trabalho", false), ("Pessoal", true)] {
+        let space = old
+            .create_space(&CreateSpace {
+                name: name.into(),
+                encrypted: Some(encrypted),
+                key_id: None,
+            })
+            .await
+            .unwrap();
+        let key = encrypted.then(|| recovery.workspace_key(&space.id).unwrap());
+        let db = app_db().await;
+        write_session(db.pool(), &format!("note-{name}"), name).await;
+        sync_space(
+            &old,
+            db.pool(),
+            SyncTarget {
+                space_id: &space.id,
+                key: key.as_ref(),
+                device_id: &old_device,
+                cursor: 0,
+            },
+        )
+        .await
+        .unwrap();
+        if encrypted {
+            continue;
+        }
+        old.upload(
+            &CreateFile {
+                space_id: Some(space.id.clone()),
+                kind: FileKind::Capture,
+                name: "tela.mp4".into(),
+                mime: "video/mp4".into(),
+                size_bytes: 11,
+                sha256: None,
+                encrypted: false,
+                parent_id: None,
+            },
+            b"video bytes",
+        )
+        .await
+        .unwrap();
+
+        let bundle = tempfile::tempdir().unwrap();
+        std::fs::create_dir(bundle.path().join("frames")).unwrap();
+        for (file, text) in [
+            (
+                "annotation.json",
+                r#"{"id":"annotation-1","createdAtMs":5,"durationMs":9,"extra":true}"#,
+            ),
+            ("summary.md", "O botão está torto"),
+            ("contact-sheet.png", "png"),
+            ("frames/frame-01.png", "frame"),
+            ("review.json", "{}"),
+        ] {
+            std::fs::write(bundle.path().join(file), text).unwrap();
+        }
+        for _ in 0..2 {
+            let sent = upload_annotation(&old, &space.id, bundle.path())
+                .await
+                .unwrap();
+            assert_eq!(sent.files.len(), 2, "sent once: {:?}", sent.files);
+        }
+    }
+
+    let copy = async || {
+        copy_account(
+            &old,
+            &new,
+            CopyTarget {
+                recovery: Some(&recovery),
+                device_id: &new_device,
+            },
+            |_| {},
+        )
+        .await
+        .unwrap()
+    };
+    let report = copy().await;
+    assert_eq!(report.problems, Vec::<String>::new());
+    assert!(report.records >= 2);
+    assert_eq!((report.files, report.annotations), (1, 1));
+
+    // The notes open on the new server, the encrypted ones with the same recovery key.
+    for space in new.spaces().await.unwrap() {
+        if !["Trabalho", "Pessoal"].contains(&space.name.as_str()) {
+            continue;
+        }
+        let key = space
+            .encrypted
+            .then(|| recovery.workspace_key(&space.id).unwrap());
+        let db = app_db().await;
+        sync_space(
+            &new,
+            db.pool(),
+            SyncTarget {
+                space_id: &space.id,
+                key: key.as_ref(),
+                device_id: "another",
+                cursor: 0,
+            },
+        )
+        .await
+        .unwrap();
+        let id = format!("note-{}", space.name);
+        assert_eq!(title(db.pool(), &id).await.as_deref(), Some(&*space.name));
+    }
+    let manifest: Value = new
+        .get("/v1/annotations/annotation-1/manifest")
+        .await
+        .unwrap();
+    assert_eq!(manifest["extra"], true);
+
+    let again = copy().await;
+    assert_eq!((again.records, again.files, again.annotations), (0, 0, 0));
+}

@@ -4,11 +4,14 @@
 //! and one space on the server in step, sealing every row first when the
 //! space is end-to-end encrypted.
 
+mod copy;
+pub use copy::{CopyProgress, CopyReport, CopyStep, CopyTarget, copy_account, upload_annotation};
+
 use std::time::Duration;
 
 use anlg_e2ee::WorkspaceKey;
 use anlg_server_protocol::*;
-use anlg_server_sync::{ApplyReport, IncomingRow};
+use anlg_server_sync::{ApplyReport, IncomingRow, Waiting};
 use reqwest::{Method, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -349,6 +352,22 @@ pub async fn sync_space(
         cursor: target.cursor,
         ..Default::default()
     };
+    // The first time, everything here waits to be pushed: what the space has
+    // that is newer comes first, so an old copy never replaces it.
+    if target.cursor == 0 {
+        pull(client, pool, &target, Waiting::Newest, &mut outcome).await?;
+    }
+    push(client, pool, &target, &mut outcome).await?;
+    pull(client, pool, &target, Waiting::Keep, &mut outcome).await?;
+    Ok(outcome)
+}
+
+async fn push(
+    client: &Client,
+    pool: &SqlitePool,
+    target: &SyncTarget<'_>,
+    outcome: &mut SyncOutcome,
+) -> Result<()> {
     let writer = anlg_server_sync::writer_id(target.device_id);
     loop {
         let rows = anlg_server_sync::pending(pool, PUSH_BATCH).await?;
@@ -385,6 +404,16 @@ pub async fn sync_space(
             break;
         }
     }
+    Ok(())
+}
+
+async fn pull(
+    client: &Client,
+    pool: &SqlitePool,
+    target: &SyncTarget<'_>,
+    waiting: Waiting,
+    outcome: &mut SyncOutcome,
+) -> Result<()> {
     loop {
         let page = client
             .pull(target.space_id, outcome.cursor, PULL_BATCH)
@@ -407,7 +436,7 @@ pub async fn sync_space(
                 kept_local,
                 failed,
                 ..
-            } = anlg_server_sync::apply(pool, &incoming).await?;
+            } = anlg_server_sync::apply(pool, &incoming, waiting).await?;
             outcome.applied += applied;
             outcome.kept_local += kept_local;
             outcome.unreadable += failed.len();
@@ -419,7 +448,7 @@ pub async fn sync_space(
             break;
         }
     }
-    Ok(outcome)
+    Ok(())
 }
 
 #[cfg(test)]
