@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-annotation-review"
+description = "Enables the annotation_review command without any pre-configured scope."
+commands.allow = ["annotation_review"]
+
+[[permission]]
+identifier = "deny-annotation-review"
+description = "Denies the annotation_review command without any pre-configured scope."
+commands.deny = ["annotation_review"]

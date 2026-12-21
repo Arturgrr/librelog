@@ -21,6 +21,14 @@ const COMMANDS: &[&str] = &[
     "unsubscribe",
     "get_startup_status",
     "wait_until_ready",
+    "list_agent_connections",
+    "update_agent_connection",
+    "delete_agent_connection",
+    "list_agent_activity",
+    "undo_agent_activity",
+    "annotation_review",
+    "reply_annotation",
+    "resolve_annotation",
 ];
 
 fn main() {

@@ -1,19 +1,18 @@
 use std::sync::Arc;
 
 use anlg_e2ee::RecoveryKey;
-use anlg_server_client::{Client, SyncTarget};
+use anlg_server_client::{Client, CopyStep, CopyTarget, SyncTarget};
 use anlg_server_protocol::{
-    CreateApiToken, CreateFile, CreatePublication, CreatedApiToken, FileInfo, FileKind,
-    McpApproval, PairRequest, Publication, PublicationKind, RecordVersion, ServerInfo, StartLogin,
-    TokenScope, VerifyLogin,
+    AnnotationInfo, Audience, CreateApiToken, CreateFile, CreatePublication, CreatedApiToken,
+    FileInfo, FileKind, McpApproval, PairRequest, Publication, PublicationKind, RecordVersion,
+    ServerInfo, StartLogin, TokenScope, VerifyLogin,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::Manager;
-use tokio::io::AsyncReadExt;
 
 use crate::State;
-use crate::store::Connection;
+use crate::store::{Connection, Upload};
 
 fn state<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<Arc<State>, String> {
     app.try_state::<Arc<State>>()
@@ -270,6 +269,16 @@ pub(crate) async fn bind_space<R: tauri::Runtime>(
         };
         state.store.set_recovery(&id, &code)?;
     }
+    if connection.space_id.as_deref() != Some(space.id.as_str()) {
+        // One library, one space: changes wait in a single queue, so a second
+        // bound space would take changes the first one needs. A space new to
+        // this library gets all of it, not only what changes from now on.
+        let _no_sync_meanwhile = state.syncing.lock().await;
+        state.store.unbind_others(&id)?;
+        anlg_server_sync::queue_everything(state.db.pool())
+            .await
+            .map_err(|e| e.to_string())?;
+    }
     let connection = state.store.update(&id, |c| {
         c.space_id = Some(space.id.clone());
         c.encrypted = space.encrypted;
@@ -369,6 +378,18 @@ pub(crate) async fn sync_now<R: tauri::Runtime>(
     Ok(outcome)
 }
 
+fn file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".into())
+}
+
+fn file_size(path: &std::path::Path) -> Result<i64, String> {
+    std::fs::metadata(path)
+        .map(|m| m.len() as i64)
+        .map_err(|e| e.to_string())
+}
+
 /// Sends a file from this computer to the server, part by part.
 #[tauri::command]
 #[specta::specta]
@@ -382,29 +403,197 @@ pub(crate) async fn upload_file<R: tauri::Runtime>(
 ) -> Result<FileInfo, String> {
     let state = state(&app)?;
     let connection = state.store.get(&id)?;
-    let client = client(&state, &connection)?;
-    let mut file = tokio::fs::File::open(&path)
+    let path = std::path::PathBuf::from(path);
+    client(&state, &connection)?
+        .upload_path(
+            &CreateFile {
+                space_id,
+                kind,
+                name: file_name(&path),
+                mime,
+                size_bytes: file_size(&path)?,
+                sha256: None,
+                encrypted: false,
+                parent_id: None,
+            },
+            &path,
+        )
         .await
-        .map_err(|e| e.to_string())?;
-    let size = file.metadata().await.map_err(|e| e.to_string())?.len() as i64;
-    let name = std::path::Path::new(&path)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "file".into());
-    let info = client
-        .start_upload(&CreateFile {
-            space_id,
-            kind,
-            name,
-            mime,
-            size_bytes: size,
-            sha256: None,
-            encrypted: false,
-        })
+        .map_err(error)
+}
+
+/// Sends a file that belongs to a meeting, once: `None` when this computer
+/// already sent it, even if the server deleted it since.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn upload_once<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+    path: String,
+    kind: FileKind,
+    mime: String,
+    space_id: String,
+    parent_id: String,
+) -> Result<Option<FileInfo>, String> {
+    let state = state(&app)?;
+    let connection = state.store.get(&id)?;
+    let path = std::path::PathBuf::from(path);
+    let name = file_name(&path);
+    let size = file_size(&path)?;
+    let key = format!(
+        "{}:{parent_id}:{name}:{size}",
+        anlg_server_protocol::enum_str(&kind)
+    );
+    if size == 0 || state.store.uploaded(&id, &key).is_some() {
+        return Ok(None);
+    }
+    let info = client(&state, &connection)?
+        .upload_path(
+            &CreateFile {
+                space_id: Some(space_id),
+                kind,
+                name,
+                mime,
+                size_bytes: size,
+                sha256: None,
+                encrypted: false,
+                parent_id: Some(parent_id),
+            },
+            &path,
+        )
         .await
         .map_err(error)?;
-    send_parts(&client, &info, &mut file).await?;
-    client.complete_upload(&info.id).await.map_err(error)
+    state.store.remember_upload(Upload {
+        connection_id: id,
+        key,
+        remote_id: info.id.clone(),
+        at: now_ms(),
+    })?;
+    Ok(Some(info))
+}
+
+/// Sends an annotation's folder to a space, where agents read it through the
+/// server's MCP. Sending it again completes what is missing.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn send_annotation<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+    space_id: String,
+    dir: String,
+) -> Result<AnnotationInfo, String> {
+    let state = state(&app)?;
+    let connection = state.store.get(&id)?;
+    let info = anlg_server_client::upload_annotation(
+        &client(&state, &connection)?,
+        &space_id,
+        std::path::Path::new(&dir),
+    )
+    .await
+    .map_err(error)?;
+    state.store.remember_upload(Upload {
+        connection_id: id,
+        key: format!("annotation:{}", info.id),
+        remote_id: info.id.clone(),
+        at: now_ms(),
+    })?;
+    Ok(info)
+}
+
+/// What this computer already sent to the servers.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn uploads<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<Upload>, String> {
+    Ok(state(&app)?.store.uploads())
+}
+
+/// How far a move between servers is.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerCopying {
+    pub to_id: String,
+    /// `notes`, `files` or `annotations`.
+    pub step: String,
+    pub name: String,
+    pub done: u32,
+    pub total: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerCopied {
+    pub notes: u32,
+    pub files: u32,
+    pub annotations: u32,
+    /// What could not be copied, in words.
+    pub problems: Vec<String>,
+    /// The new server's copy of the space this library synced with.
+    pub space_id: Option<String>,
+}
+
+/// Copies everything this account owns on one server to another. The old
+/// server is only read; running it again copies what is missing.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn copy_server<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    from_id: String,
+    to_id: String,
+) -> Result<ServerCopied, String> {
+    if from_id == to_id {
+        return Err("Choose another server to move to.".into());
+    }
+    let state = state(&app)?;
+    let from = state.store.get(&from_id)?;
+    let to = state.store.get(&to_id)?;
+    let code = state.store.recovery(&from_id)?;
+    let recovery = code
+        .as_deref()
+        .map(RecoveryKey::parse)
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    if let Some(code) = &code
+        && state.store.recovery(&to_id)?.is_none()
+    {
+        state.store.set_recovery(&to_id, code)?;
+    }
+    let report = anlg_server_client::copy_account(
+        &client(&state, &from)?,
+        &client(&state, &to)?,
+        CopyTarget {
+            recovery: recovery.as_ref(),
+            device_id: &to.device_id,
+        },
+        |progress| {
+            use tauri_specta::Event;
+            let _ = ServerCopying {
+                to_id: to_id.clone(),
+                step: match progress.step {
+                    CopyStep::Notes => "notes",
+                    CopyStep::Files => "files",
+                    CopyStep::Annotations => "annotations",
+                }
+                .into(),
+                name: progress.name,
+                done: progress.done as u32,
+                total: progress.total as u32,
+            }
+            .emit(&app);
+        },
+    )
+    .await
+    .map_err(error)?;
+    Ok(ServerCopied {
+        notes: report.records as u32,
+        files: report.files as u32,
+        annotations: report.annotations as u32,
+        problems: report.problems,
+        space_id: from
+            .space_id
+            .and_then(|space| report.spaces.get(&space).cloned()),
+    })
 }
 
 /// Claims the code an agent's browser page shows, to approve it next.
@@ -423,32 +612,6 @@ pub(crate) async fn claim_mcp<R: tauri::Runtime>(
         .map_err(error)
 }
 
-async fn send_parts(
-    client: &Client,
-    info: &FileInfo,
-    file: &mut tokio::fs::File,
-) -> Result<(), String> {
-    let part_size = info.part_size.max(1) as usize;
-    let mut index = 0;
-    loop {
-        let mut buffer = Vec::with_capacity(part_size);
-        let read = (&mut *file)
-            .take(part_size as u64)
-            .read_to_end(&mut buffer)
-            .await
-            .map_err(|e| e.to_string())?;
-        if read == 0 {
-            break;
-        }
-        client
-            .upload_part(&info.id, index, buffer)
-            .await
-            .map_err(error)?;
-        index += 1;
-    }
-    Ok(())
-}
-
 /// Publishes a file from this computer as a link, uploading it part by part.
 #[tauri::command]
 #[specta::specta]
@@ -458,32 +621,32 @@ pub(crate) async fn publish_file<R: tauri::Runtime>(
     path: String,
     kind: PublicationKind,
     mime: String,
-    title: Option<String>,
+    audience: Audience,
+    space_id: Option<String>,
 ) -> Result<Publication, String> {
     let state = state(&app)?;
     let connection = state.store.get(&id)?;
     let client = client(&state, &connection)?;
-    let mut file = tokio::fs::File::open(&path)
-        .await
-        .map_err(|e| e.to_string())?;
-    let size = file.metadata().await.map_err(|e| e.to_string())?.len() as i64;
-    let name = std::path::Path::new(&path)
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "file".into());
+    let path = std::path::PathBuf::from(path);
+    let size = file_size(&path)?;
     let created = client
         .publish(&CreatePublication {
             kind,
-            name,
+            name: file_name(&path),
             mime,
             size_bytes: Some(size),
-            title,
-            space_id: None,
+            title: None,
+            space_id,
             enrich: true,
+            audience,
+            source_file_id: None,
         })
         .await
         .map_err(error)?;
-    send_parts(&client, &created.file, &mut file).await?;
+    client
+        .send_path(&created.file, &path)
+        .await
+        .map_err(error)?;
     client
         .complete_upload(&created.file.id)
         .await

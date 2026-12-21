@@ -367,6 +367,18 @@
           "markdownDescription": "Denies the connections command without any pre-configured scope."
         },
         {
+          "description": "Enables the copy_server command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copy-server",
+          "markdownDescription": "Enables the copy_server command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the copy_server command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copy-server",
+          "markdownDescription": "Denies the copy_server command without any pre-configured scope."
+        },
+        {
           "description": "Enables the disconnect command without any pre-configured scope.",
           "type": "string",
           "const": "allow-disconnect",
@@ -475,6 +487,18 @@
           "markdownDescription": "Denies the row_versions command without any pre-configured scope."
         },
         {
+          "description": "Enables the send_annotation command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-send-annotation",
+          "markdownDescription": "Enables the send_annotation command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the send_annotation command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-send-annotation",
+          "markdownDescription": "Denies the send_annotation command without any pre-configured scope."
+        },
+        {
           "description": "Enables the sync_now command without any pre-configured scope.",
           "type": "string",
           "const": "allow-sync-now",
@@ -499,10 +523,34 @@
           "markdownDescription": "Denies the upload_file command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-probe`\n- `allow-pair`\n- `allow-cloud-login-start`\n- `allow-cloud-login-verify`\n- `allow-connections`\n- `allow-disconnect`\n- `allow-request`\n- `allow-bind-space`\n- `allow-sync-now`\n- `allow-upload-file`\n- `allow-claim-mcp`\n- `allow-publish-file`\n- `allow-ai-endpoint`\n- `allow-recovery-key`\n- `allow-rename`\n- `allow-row-versions`\n- `allow-restore-row`",
+          "description": "Enables the upload_once command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-upload-once",
+          "markdownDescription": "Enables the upload_once command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the upload_once command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-upload-once",
+          "markdownDescription": "Denies the upload_once command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the uploads command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-uploads",
+          "markdownDescription": "Enables the uploads command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the uploads command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-uploads",
+          "markdownDescription": "Denies the uploads command without any pre-configured scope."
+        },
+        {
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-probe`\n- `allow-pair`\n- `allow-cloud-login-start`\n- `allow-cloud-login-verify`\n- `allow-connections`\n- `allow-disconnect`\n- `allow-request`\n- `allow-bind-space`\n- `allow-sync-now`\n- `allow-upload-file`\n- `allow-upload-once`\n- `allow-send-annotation`\n- `allow-uploads`\n- `allow-copy-server`\n- `allow-claim-mcp`\n- `allow-publish-file`\n- `allow-ai-endpoint`\n- `allow-recovery-key`\n- `allow-rename`\n- `allow-row-versions`\n- `allow-restore-row`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-probe`\n- `allow-pair`\n- `allow-cloud-login-start`\n- `allow-cloud-login-verify`\n- `allow-connections`\n- `allow-disconnect`\n- `allow-request`\n- `allow-bind-space`\n- `allow-sync-now`\n- `allow-upload-file`\n- `allow-claim-mcp`\n- `allow-publish-file`\n- `allow-ai-endpoint`\n- `allow-recovery-key`\n- `allow-rename`\n- `allow-row-versions`\n- `allow-restore-row`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-probe`\n- `allow-pair`\n- `allow-cloud-login-start`\n- `allow-cloud-login-verify`\n- `allow-connections`\n- `allow-disconnect`\n- `allow-request`\n- `allow-bind-space`\n- `allow-sync-now`\n- `allow-upload-file`\n- `allow-upload-once`\n- `allow-send-annotation`\n- `allow-uploads`\n- `allow-copy-server`\n- `allow-claim-mcp`\n- `allow-publish-file`\n- `allow-ai-endpoint`\n- `allow-recovery-key`\n- `allow-rename`\n- `allow-row-versions`\n- `allow-restore-row`"
         }
       ]
     }

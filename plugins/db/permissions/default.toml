@@ -23,4 +23,12 @@ permissions = [
   "allow-unsubscribe",
   "allow-get-startup-status",
   "allow-wait-until-ready",
+  "allow-list-agent-connections",
+  "allow-update-agent-connection",
+  "allow-delete-agent-connection",
+  "allow-list-agent-activity",
+  "allow-undo-agent-activity",
+  "allow-annotation-review",
+  "allow-reply-annotation",
+  "allow-resolve-annotation",
 ]

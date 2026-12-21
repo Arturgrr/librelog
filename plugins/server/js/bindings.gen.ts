@@ -105,6 +105,53 @@ async uploadFile(id: string, path: string, kind: FileKind, mime: string, spaceId
 }
 },
 /**
+ * Sends a file that belongs to a meeting, once: `None` when this computer
+ * already sent it, even if the server deleted it since.
+ */
+async uploadOnce(id: string, path: string, kind: FileKind, mime: string, spaceId: string, parentId: string) : Promise<Result<FileInfo | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|upload_once", { id, path, kind, mime, spaceId, parentId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Sends an annotation's folder to a space, where agents read it through the
+ * server's MCP. Sending it again completes what is missing.
+ */
+async sendAnnotation(id: string, spaceId: string, dir: string) : Promise<Result<AnnotationInfo, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|send_annotation", { id, spaceId, dir }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * What this computer already sent to the servers.
+ */
+async uploads() : Promise<Result<Upload[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|uploads") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Copies everything this account owns on one server to another. The old
+ * server is only read; running it again copies what is missing.
+ */
+async copyServer(fromId: string, toId: string) : Promise<Result<ServerCopied, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|copy_server", { fromId, toId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Claims the code an agent's browser page shows, to approve it next.
  */
 async claimMcp(id: string, userCode: string) : Promise<Result<McpApproval, string>> {
@@ -118,9 +165,9 @@ async claimMcp(id: string, userCode: string) : Promise<Result<McpApproval, strin
 /**
  * Publishes a file from this computer as a link, uploading it part by part.
  */
-async publishFile(id: string, path: string, kind: PublicationKind, mime: string, title: string | null) : Promise<Result<Publication, string>> {
+async publishFile(id: string, path: string, kind: PublicationKind, mime: string, audience: Audience, spaceId: string | null) : Promise<Result<Publication, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:server|publish_file", { id, path, kind, mime, title }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|publish_file", { id, path, kind, mime, audience, spaceId }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -184,8 +231,10 @@ async restoreRow(id: string, table: string, rowId: string, seq: number) : Promis
 
 
 export const events = __makeEvents__<{
+serverCopying: ServerCopying,
 serverSynced: ServerSynced
 }>({
+serverCopying: "plugin:server:server-copying",
 serverSynced: "plugin:server:server-synced"
 })
 
@@ -198,29 +247,104 @@ serverSynced: "plugin:server:server-synced"
 export type AcceptInvitation = { token: string }
 export type AcceptedChange = { recordId: string; seq: number }
 /**
+ * What an account may do on a server that charges for it.
+ */
+export type AccountAccess = 
+/**
+ * Everything its plan allows.
+ */
+"full" | 
+/**
+ * Read and download only: the payment failed and the grace period runs.
+ */
+"read_only" | 
+/**
+ * Sign in and subscribe only.
+ */
+"none"
+/**
  * Where the app's transcription and AI settings reach this server, as an
  * OpenAI-compatible endpoint with a token kept only for that.
  */
 export type AiEndpoint = { baseUrl: string; apiKey: string }
+/**
+ * An annotation kept on the server: the bundle's manifest plus its files.
+ */
+export type AnnotationInfo = { id: string; spaceId: string; createdAt: number; durationMs: number; app: string | null; windowTitle: string | null; narration: string; summary: string; files: FileInfo[]; uploadedAt: number; status: AnnotationStatus; resolvedAt: number | null; 
+/**
+ * Who resolved it: a person's name or an agent's.
+ */
+resolvedBy: string | null; replies: AnnotationReply[] }
+/**
+ * A reply on an annotation, from a person in the app or an agent through MCP.
+ */
+export type AnnotationReply = { id: string; authorName: string; 
+/**
+ * Written by an agent.
+ */
+agent: boolean; body: string; 
+/**
+ * A link the reply points to, such as a pull request.
+ */
+link: string | null; createdAt: number }
+export type AnnotationStatus = "open" | "resolved"
 export type ApiErrorBody = { code: string; message: string }
 export type ApiToken = { id: string; name: string; scopes: TokenScope[]; createdAt: number; lastUsedAt: number | null; expiresAt: number | null }
 export type ApproveMcp = { approve: boolean; 
 /**
  * Narrow the grant to read only even when write was asked.
  */
-scopes: TokenScope[] }
+scopes: TokenScope[]; 
+/**
+ * Required to approve: what the agent may read.
+ */
+scope?: McpScope | null }
+/**
+ * Who opens a published link.
+ */
+export type Audience = 
+/**
+ * Anyone with the link.
+ */
+"anyone" | 
+/**
+ * Members of the link's space, signed in.
+ */
+"members"
+export type Backup = { id: string; createdAt: number; sizeBytes: number; files: number }
+/**
+ * Copies of the database and files in an S3-compatible bucket.
+ */
+export type BackupSettings = { enabled: boolean; endpoint: string | null; region: string | null; bucket: string; prefix: string | null; accessKeyId: string | null; 
+/**
+ * Write only: never sent back.
+ */
+secretAccessKey?: string | null; 
+/**
+ * Backups kept; older ones are deleted.
+ */
+keep: number; lastBackupAt: number | null; lastError: string | null }
 export type BoundSpace = { connection: Connection; 
 /**
  * A recovery key made now for an encrypted space: show it once so the
  * person can keep it; without it, other devices cannot read the space.
  */
 newRecoveryKey: string | null }
+export type BuyMinutes = { packId: string; taxId?: string | null }
 export type Chapter = { startMs: number; title: string }
 export type CheckoutSession = { 
 /**
  * Opened in the browser: the payment processor's own page.
  */
 url: string }
+/**
+ * A plan with its price, for the app to compare.
+ */
+export type CloudPlan = { plan: Plan; limits: PlanLimits; 
+/**
+ * Monthly price in cents of the currency; `None` when the operator set none.
+ */
+priceCents: number | null; currency: string }
 export type Comment = { id: string; target: CommentTarget; targetId: string; authorName: string; authorUserId: string | null; 
 /**
  * A moment on the recording's or transcript's timeline.
@@ -239,6 +363,11 @@ spaceId: string | null; encrypted: boolean;
  * The last change this device applied.
  */
 cursor: number; lastSyncAt: number | null; lastError: string | null }
+/**
+ * `POST /v1/annotations`: the bundle's `annotation.json` and `summary.md`; files follow through `/v1/files`.
+ */
+export type CreateAnnotation = { spaceId: string; manifest: JsonValue; summary: string }
+export type CreateAnnotationReply = { body: string; link: string | null }
 export type CreateApiToken = { name: string; scopes: TokenScope[]; expiresAt: number | null }
 export type CreateComment = { atMs: number | null; body: string; 
 /**
@@ -251,7 +380,7 @@ export type CreateDestination = { kind: DestinationKind; spaceId: string; name: 
  * `{ "token": "...", "parentPageId": "..." }`; `calendar`: `{}`.
  */
 config: JsonValue }
-export type CreateFile = { spaceId: string | null; kind: FileKind; name: string; mime: string; sizeBytes: number; sha256: string | null; encrypted: boolean }
+export type CreateFile = { spaceId: string | null; kind: FileKind; name: string; mime: string; sizeBytes: number; sha256: string | null; encrypted: boolean; parentId?: string | null }
 export type CreateInvitation = { email: string | null; role: SpaceRole }
 export type CreateJob = { kind: JobKind; spaceId: string | null; fileId: string | null; input?: JsonValue; priority: number | null; 
 /**
@@ -275,7 +404,11 @@ sizeBytes: number | null; title: string | null; spaceId: string | null;
 /**
  * Run captions, chapters, title and summary with the server's models.
  */
-enrich?: boolean }
+enrich?: boolean; audience?: Audience; 
+/**
+ * Publish a file already on the server (a recording sent to the cloud) instead of a new upload.
+ */
+sourceFileId?: string | null }
 export type CreateReport = { reason: string; details: string | null; reporterEmail: string | null }
 export type CreateResourceShare = { kind: ResourceKind; resourceId: string; userId: string; permission: Permission }
 export type CreateSpace = { name: string; 
@@ -317,10 +450,22 @@ export type DiskUsage = { usedBytes: number; audioBytes: number; publishedBytes:
 /**
  * Events the app hears on `GET /v1/events` (WebSocket).
  */
-export type Event = { type: "sync"; space_id: string; head_seq: number } | { type: "job"; job: Job } | { type: "publication"; publication: Publication } | { type: "space"; space_id: string } | { type: "devices" } | { type: "mcp_approval"; approval: McpApproval | null } | { type: "models" } | { type: "live"; doc_id: string }
+export type Event = { type: "sync"; space_id: string; head_seq: number } | { type: "job"; job: Job } | { type: "publication"; publication: Publication } | { type: "space"; space_id: string } | { type: "devices" } | { type: "mcp_approval"; approval: McpApproval | null } | { type: "models" } | { type: "live"; doc_id: string } | 
+/**
+ * An annotation gained a reply or was resolved or reopened.
+ */
+{ type: "annotation"; space_id: string; annotation_id: string; agent: string | null; status: AnnotationStatus; reply: AnnotationReply | null }
 export type ExecutorKind = "local" | "run_pod"
-export type FileInfo = { id: string; spaceId: string | null; kind: FileKind; name: string; mime: string; sizeBytes: number; sha256: string | null; encrypted: boolean; status: FileStatus; partSize: number; createdAt: number; expiresAt: number | null }
-export type FileKind = "audio" | "attachment" | "capture" | "job_input"
+export type FileInfo = { id: string; spaceId: string | null; kind: FileKind; name: string; mime: string; sizeBytes: number; sha256: string | null; encrypted: boolean; status: FileStatus; partSize: number; createdAt: number; expiresAt: number | null; 
+/**
+ * The meeting (session id) or annotation the file belongs to.
+ */
+parentId?: string | null }
+export type FileKind = "audio" | "attachment" | "capture" | "job_input" | 
+/**
+ * One file of an annotation bundle; its name is the path inside the bundle.
+ */
+"annotation"
 export type FileStatus = "uploading" | "ready"
 export type Invitation = { id: string; spaceId: string; email: string | null; role: SpaceRole; createdAt: number; expiresAt: number; acceptedAt: number | null; revokedAt: number | null }
 export type Job = { id: string; kind: JobKind; status: JobStatus; spaceId: string | null; fileId: string | null; input: JsonValue; result: JsonValue | null; error: string | null; priority: number; progress: number | null; executor: ExecutorKind | null; createdAt: number; startedAt: number | null; finishedAt: number | null }
@@ -340,15 +485,68 @@ export type LiveUpdate = { seq: number;
  */
 update: string; deviceId: string | null; createdAt: number }
 /**
+ * One thing an agent did through MCP, for the access history.
+ */
+export type McpActivity = { id: string; clientId: string | null; clientName: string; tool: string; kind: McpActivityKind; spaceId: string | null; 
+/**
+ * What it touched: a meeting, a note or an annotation id.
+ */
+target: string | null; summary: string; 
+/**
+ * A write that can still be undone.
+ */
+canUndo: boolean; undoneAt: number | null; createdAt: number }
+export type McpActivityKind = "read" | "write"
+/**
  * An authorization the browser is waiting on, shown in the app to approve.
  */
 export type McpApproval = { id: string; clientId: string; clientName: string; requestedScopes: TokenScope[]; userCode: string; createdAt: number; expiresAt: number }
 /**
  * An MCP client that asked to connect through OAuth.
  */
-export type McpClient = { id: string; name: string; redirectUris: string[]; createdAt: number; approved: boolean; scopes: TokenScope[]; lastUsedAt: number | null }
+export type McpClient = { id: string; name: string; redirectUris: string[]; createdAt: number; approved: boolean; scopes: TokenScope[]; lastUsedAt: number | null; 
+/**
+ * Off pauses the agent without forgetting its approval.
+ */
+enabled: boolean; 
+/**
+ * What the agent reads. `None` only for agents approved before scopes existed: they read nothing.
+ */
+scope: McpScope | null }
+/**
+ * What one MCP connection may read. Chosen when it is approved, changed later in the app.
+ */
+export type McpScope = { 
+/**
+ * The spaces it reads; at least one.
+ */
+spaceIds: string[]; 
+/**
+ * Every meeting of those spaces. When false, only meetings in `folders` or with one of `tags`.
+ */
+allMeetings?: boolean; 
+/**
+ * Folder paths; a folder includes its subfolders.
+ */
+folders?: string[]; 
+/**
+ * Tag names.
+ */
+tags?: string[]; 
+/**
+ * The annotations of those spaces, with their frames and videos.
+ */
+annotations?: boolean; 
+/**
+ * Create and edit notes in those folders. Off unless the person turns it on.
+ */
+writeNotes?: boolean }
 export type Member = { userId: string; name: string; email: string | null; role: SpaceRole; identityPublicKey: string | null; joinedAt: number }
 export type MemberGrant = { userId: string; grant: JsonValue }
+/**
+ * Extra processing minutes bought once, on top of the plan, for the current month.
+ */
+export type MinutePack = { id: string; minutes: number; priceCents: number; currency: string }
 export type Model = { id: string; kind: ModelKind; name: string; sizeBytes: number | null; state: ModelState; inUse: boolean; 
 /**
  * Whether the machine has the memory for it. `None` when unknown (remote).
@@ -376,11 +574,15 @@ export type PairingCode = { code: string; expiresAt: number;
  */
 link: string }
 export type Permission = "view" | "comment" | "edit"
-export type Plan = "free" | "personal" | "team"
+export type Plan = "personal" | "team"
 export type PlanLimits = { storageBytes: number; devices: number; gpuMinutes: number; publications: number; publicationBytes: number; teamMembers: number; customDomain: boolean }
 export type PlanUsage = { storageBytes: number; devices: number; gpuMinutes: number; publications: number }
 export type PrivacyStatement = { readsPlaintextSpaces: boolean; readsEncryptedSpaces: boolean; processingLocation: string; dataRegion: string | null }
-export type Publication = { id: string; slug: string; url: string | null; kind: PublicationKind; status: PublicationStatus; title: string | null; summary: string | null; sizeBytes: number; durationMs: number | null; hasPassword: boolean; expiresAt: number | null; maxViews: number | null; views: number; allowDownload: boolean; allowComments: boolean; revokedAt: number | null; createdAt: number; chapters: Chapter[]; error: string | null }
+export type Publication = { id: string; slug: string; url: string | null; kind: PublicationKind; status: PublicationStatus; title: string | null; summary: string | null; sizeBytes: number; durationMs: number | null; hasPassword: boolean; expiresAt: number | null; maxViews: number | null; views: number; allowDownload: boolean; allowComments: boolean; revokedAt: number | null; createdAt: number; chapters: Chapter[]; error: string | null; audience?: Audience; 
+/**
+ * The space whose members open a members-only link.
+ */
+spaceId?: string | null }
 export type PublicationKind = "image" | "video" | "gif" | "audio"
 export type PublicationStatus = "uploading" | "processing" | "ready" | "failed" | "taken_down"
 export type PullResult = { changes: PulledChange[]; headSeq: number; hasMore: boolean }
@@ -405,6 +607,23 @@ export type ResourceShare = { id: string; spaceId: string; kind: ResourceKind; r
  */
 export type RowVersion = { seq: number; deleted: boolean; deviceId: string | null; createdAt: number; row: JsonValue | null }
 export type SearchRequest = { spaceId: string; query: string; limit: number | null; from: string | null; to: string | null; folderPath: string | null }
+export type ServerCopied = { notes: number; files: number; annotations: number; 
+/**
+ * What could not be copied, in words.
+ */
+problems: string[]; 
+/**
+ * The new server's copy of the space this library synced with.
+ */
+spaceId: string | null }
+/**
+ * How far a move between servers is.
+ */
+export type ServerCopying = { toId: string; 
+/**
+ * `notes`, `files` or `annotations`.
+ */
+step: string; name: string; done: number; total: number }
 /**
  * `GET /v1/info`, readable without a token.
  */
@@ -437,7 +656,19 @@ audioRetentionDays: number | null;
 /**
  * Let paired devices on a private network (LAN, Tailscale) use MCP with their token.
  */
-mcpPrivateNetwork: boolean; sttModel: string | null; llmModel: string | null; embeddingModel: string | null; executor: ExecutorKind; maxJobsPerUser: number; versionRetention: number }
+mcpPrivateNetwork: boolean; sttModel: string | null; llmModel: string | null; embeddingModel: string | null; executor: ExecutorKind; maxJobsPerUser: number; versionRetention: number; 
+/**
+ * A RunPod API key is set (from the app or the environment); the key itself is never sent back.
+ */
+runpodConfigured?: boolean; runpodSttEndpoint?: string | null; runpodLlmEndpoint?: string | null; runpodEmbeddingEndpoint?: string | null; 
+/**
+ * speaches (or another OpenAI-compatible transcription server) on a GPU machine of the owner's.
+ */
+gpuSttUrl?: string | null; 
+/**
+ * Ollama on a GPU machine of the owner's, for summaries, chat and search by meaning.
+ */
+gpuLlmUrl?: string | null; backup?: BackupSettings | null }
 /**
  * `GET /v1/status`: what the app's server panel shows.
  */
@@ -451,11 +682,47 @@ export type Space = { id: string; name: string; encrypted: boolean;
 /**
  * The owner let the server read this space to transcribe, summarize and index it.
  */
-processingAllowed: boolean; role: SpaceRole; headSeq: number; memberCount: number; createdAt: number; keyId: string | null }
+processingAllowed: boolean; role: SpaceRole; headSeq: number; memberCount: number; createdAt: number; keyId: string | null; 
+/**
+ * Devices send meeting recordings (audio and screen) to the server. Off by default.
+ */
+uploadRecordings?: boolean; 
+/**
+ * Devices send meeting attachments (images, videos, documents) to the server.
+ */
+uploadAttachments?: boolean }
 export type SpaceRole = "owner" | "admin" | "editor" | "commenter" | "viewer"
-export type StartCheckout = { plan: Plan }
+export type StartCheckout = { plan: Plan; 
+/**
+ * CPF or CNPJ, which the payment service asks for the first time.
+ */
+taxId?: string | null }
 export type StartLogin = { email: string }
-export type Subscription = { plan: Plan; status: string; currentPeriodEnd: number | null; cancelAtPeriodEnd: boolean; limits: PlanLimits; usage: PlanUsage }
+export type Subscription = { 
+/**
+ * `None` until the account pays for a plan: there is no free plan.
+ */
+plan: Plan | null; 
+/**
+ * `none`, `pending`, `active`, `past_due`, `canceled`.
+ */
+status: string; access: AccountAccess; currentPeriodEnd: number | null; cancelAtPeriodEnd: boolean; 
+/**
+ * Until when a failed payment keeps read and download access.
+ */
+graceUntil: number | null; 
+/**
+ * `None` without a plan.
+ */
+limits: PlanLimits | null; usage: PlanUsage; 
+/**
+ * Processing minutes bought this month on top of the plan.
+ */
+extraGpuMinutes: number; 
+/**
+ * Limits at 80% or more.
+ */
+warnings: UsageWarning[] }
 /**
  * One row of the app database, or its sealed form in an encrypted space.
  */
@@ -483,14 +750,24 @@ export type TokenScope = "read" | "write" | "mcp" | "admin"
 export type Transcript = { text: string; language: string | null; durationMs: number | null; segments: TranscriptSegment[]; model: string | null }
 export type TranscriptSegment = { startMs: number; endMs: number; text: string; speaker: string | null; words: TranscriptWord[] }
 export type TranscriptWord = { startMs: number; endMs: number; text: string }
+export type UpdateAnnotation = { status: AnnotationStatus | null }
+export type UpdateMcpClient = { enabled: boolean | null; scope: McpScope | null }
 export type UpdateMember = { role: SpaceRole }
 export type UpdatePublication = { title: string | null; password?: string | null; expiresAt?: number | null; maxViews?: number | null; allowDownload: boolean | null; allowComments: boolean | null; 
 /**
  * Swap the file while keeping the link: a finished upload's id.
  */
-replaceFileId: string | null; revoked: boolean | null }
-export type UpdateServerSettings = { name: string | null; publicUrl?: string | null; defaultQuotaBytes?: number | null; audioRetentionDays?: number | null; mcpPrivateNetwork: boolean | null; sttModel?: string | null; llmModel?: string | null; embeddingModel?: string | null; executor: ExecutorKind | null; maxJobsPerUser: number | null; versionRetention: number | null }
-export type UpdateSpace = { name: string | null; processingAllowed: boolean | null; ownerUserId: string | null }
+replaceFileId: string | null; revoked: boolean | null; audience: Audience | null; 
+/**
+ * The space whose members open a members-only link.
+ */
+spaceId?: string | null }
+export type UpdateServerSettings = { name: string | null; publicUrl?: string | null; defaultQuotaBytes?: number | null; audioRetentionDays?: number | null; mcpPrivateNetwork: boolean | null; sttModel?: string | null; llmModel?: string | null; embeddingModel?: string | null; executor: ExecutorKind | null; maxJobsPerUser: number | null; versionRetention: number | null; 
+/**
+ * `Some(None)` removes the key.
+ */
+runpodApiKey?: string | null; runpodSttEndpoint?: string | null; runpodLlmEndpoint?: string | null; runpodEmbeddingEndpoint?: string | null; gpuSttUrl?: string | null; gpuLlmUrl?: string | null; backup?: BackupSettings | null }
+export type UpdateSpace = { name: string | null; processingAllowed: boolean | null; ownerUserId: string | null; uploadRecordings: boolean | null; uploadAttachments: boolean | null }
 export type UpdateStatus = { current: string; latest: string | null; 
 /**
  * The server can replace itself (it runs under Docker with the update hook).
@@ -506,9 +783,29 @@ export type UpdateUser = { name: string | null; role: UserRole | null;
  */
 quotaBytes?: number | null; disabled: boolean | null; identityPublicKey: string | null }
 export type UpdateWebhook = { url: string | null; events: WebhookEvent[] | null; enabled: boolean | null }
+/**
+ * A file or annotation this computer already sent to a server, so it is not
+ * sent again after the server deletes it.
+ */
+export type Upload = { connectionId: string; 
+/**
+ * What was sent: `annotation:<id>`, or the file's kind, parent, name and size.
+ */
+key: string; 
+/**
+ * Its id on the server.
+ */
+remoteId: string; at: number }
+export type UsageKind = "storage" | "gpu_minutes" | "devices" | "publications"
+export type UsageWarning = { kind: UsageKind; used: number; limit: number }
 export type User = { id: string; name: string; email: string | null; role: UserRole; quotaBytes: number | null; usedBytes: number; identityPublicKey: string | null; createdAt: number; disabled: boolean }
 export type UserRole = "owner" | "admin" | "member"
 export type VerifyLogin = { email: string; code: string; deviceName: string; platform: string; publicKey: string | null }
+/**
+ * A short-lived link: to a members-only publication for a signed-in
+ * member, or to a file for whoever may read it.
+ */
+export type ViewLink = { url: string; expiresAt: number }
 export type Webhook = { id: string; url: string; spaceId: string | null; events: WebhookEvent[]; enabled: boolean; createdAt: number; lastDeliveryAt: number | null; lastError: string | null }
 export type WebhookDelivery = { id: string; event: WebhookEvent; status: number | null; attempts: number; deliveredAt: number | null; lastError: string | null; createdAt: number }
 export type WebhookEvent = "transcription_completed" | "summary_completed" | "job_failed" | "publication_ready" | "note_changed" | "meeting_ended"

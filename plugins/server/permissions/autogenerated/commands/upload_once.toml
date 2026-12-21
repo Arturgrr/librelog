@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-upload-once"
+description = "Enables the upload_once command without any pre-configured scope."
+commands.allow = ["upload_once"]
+
+[[permission]]
+identifier = "deny-upload-once"
+description = "Denies the upload_once command without any pre-configured scope."
+commands.deny = ["upload_once"]

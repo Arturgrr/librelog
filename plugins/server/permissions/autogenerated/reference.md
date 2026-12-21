@@ -14,6 +14,10 @@ Default permissions for the plugin
 - `allow-bind-space`
 - `allow-sync-now`
 - `allow-upload-file`
+- `allow-upload-once`
+- `allow-send-annotation`
+- `allow-uploads`
+- `allow-copy-server`
 - `allow-claim-mcp`
 - `allow-publish-file`
 - `allow-ai-endpoint`
@@ -183,6 +187,32 @@ Enables the connections command without any pre-configured scope.
 <td>
 
 Denies the connections command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-copy-server`
+
+</td>
+<td>
+
+Enables the copy_server command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-copy-server`
+
+</td>
+<td>
+
+Denies the copy_server command without any pre-configured scope.
 
 </td>
 </tr>
@@ -424,6 +454,32 @@ Denies the row_versions command without any pre-configured scope.
 <tr>
 <td>
 
+`server:allow-send-annotation`
+
+</td>
+<td>
+
+Enables the send_annotation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-send-annotation`
+
+</td>
+<td>
+
+Denies the send_annotation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `server:allow-sync-now`
 
 </td>
@@ -469,6 +525,58 @@ Enables the upload_file command without any pre-configured scope.
 <td>
 
 Denies the upload_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-upload-once`
+
+</td>
+<td>
+
+Enables the upload_once command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-upload-once`
+
+</td>
+<td>
+
+Denies the upload_once command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-uploads`
+
+</td>
+<td>
+
+Enables the uploads command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-uploads`
+
+</td>
+<td>
+
+Denies the uploads command without any pre-configured scope.
 
 </td>
 </tr>

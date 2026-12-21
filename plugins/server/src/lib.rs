@@ -40,6 +40,10 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::bind_space::<tauri::Wry>,
             commands::sync_now::<tauri::Wry>,
             commands::upload_file::<tauri::Wry>,
+            commands::upload_once::<tauri::Wry>,
+            commands::send_annotation::<tauri::Wry>,
+            commands::uploads::<tauri::Wry>,
+            commands::copy_server::<tauri::Wry>,
             commands::claim_mcp::<tauri::Wry>,
             commands::publish_file::<tauri::Wry>,
             commands::ai_endpoint::<tauri::Wry>,
@@ -48,7 +52,10 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::row_versions::<tauri::Wry>,
             commands::restore_row::<tauri::Wry>,
         ])
-        .events(tauri_specta::collect_events![commands::ServerSynced])
+        .events(tauri_specta::collect_events![
+            commands::ServerSynced,
+            commands::ServerCopying
+        ])
         .typ::<anlg_server_protocol::ServerKind>()
         .typ::<anlg_server_protocol::UserRole>()
         .typ::<anlg_server_protocol::SpaceRole>()
@@ -152,6 +159,26 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
         .typ::<anlg_server_protocol::CheckoutSession>()
         .typ::<anlg_server_protocol::CustomDomain>()
         .typ::<anlg_server_protocol::SetCustomDomain>()
+        .typ::<anlg_server_protocol::AccountAccess>()
+        .typ::<anlg_server_protocol::Audience>()
+        .typ::<anlg_server_protocol::McpActivityKind>()
+        .typ::<anlg_server_protocol::AnnotationStatus>()
+        .typ::<anlg_server_protocol::UsageKind>()
+        .typ::<anlg_server_protocol::McpScope>()
+        .typ::<anlg_server_protocol::McpActivity>()
+        .typ::<anlg_server_protocol::UpdateMcpClient>()
+        .typ::<anlg_server_protocol::BackupSettings>()
+        .typ::<anlg_server_protocol::Backup>()
+        .typ::<anlg_server_protocol::AnnotationInfo>()
+        .typ::<anlg_server_protocol::AnnotationReply>()
+        .typ::<anlg_server_protocol::UpdateAnnotation>()
+        .typ::<anlg_server_protocol::CreateAnnotationReply>()
+        .typ::<anlg_server_protocol::CreateAnnotation>()
+        .typ::<anlg_server_protocol::ViewLink>()
+        .typ::<anlg_server_protocol::UsageWarning>()
+        .typ::<anlg_server_protocol::CloudPlan>()
+        .typ::<anlg_server_protocol::MinutePack>()
+        .typ::<anlg_server_protocol::BuyMinutes>()
         .typ::<anlg_server_protocol::Event>()
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

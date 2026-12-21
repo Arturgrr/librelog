@@ -1,3 +1,4 @@
+mod agents;
 mod commands;
 mod dropped;
 mod error;
@@ -182,6 +183,14 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::unsubscribe,
             commands::get_startup_status,
             commands::wait_until_ready,
+            agents::list_agent_connections,
+            agents::update_agent_connection,
+            agents::delete_agent_connection,
+            agents::list_agent_activity,
+            agents::undo_agent_activity,
+            agents::annotation_review,
+            agents::reply_annotation,
+            agents::resolve_annotation,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

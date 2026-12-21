@@ -26,6 +26,14 @@ Default permissions for the plugin
 - `allow-unsubscribe`
 - `allow-get-startup-status`
 - `allow-wait-until-ready`
+- `allow-list-agent-connections`
+- `allow-update-agent-connection`
+- `allow-delete-agent-connection`
+- `allow-list-agent-activity`
+- `allow-undo-agent-activity`
+- `allow-annotation-review`
+- `allow-reply-annotation`
+- `allow-resolve-annotation`
 
 ## Permission Table
 
@@ -35,6 +43,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`db:allow-annotation-review`
+
+</td>
+<td>
+
+Enables the annotation_review command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-annotation-review`
+
+</td>
+<td>
+
+Denies the annotation_review command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -136,6 +170,32 @@ Enables the cleanup_recording_imports command without any pre-configured scope.
 <td>
 
 Denies the cleanup_recording_imports command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:allow-delete-agent-connection`
+
+</td>
+<td>
+
+Enables the delete_agent_connection command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-delete-agent-connection`
+
+</td>
+<td>
+
+Denies the delete_agent_connection command without any pre-configured scope.
 
 </td>
 </tr>
@@ -455,6 +515,58 @@ Denies the import_recordings command without any pre-configured scope.
 <tr>
 <td>
 
+`db:allow-list-agent-activity`
+
+</td>
+<td>
+
+Enables the list_agent_activity command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-list-agent-activity`
+
+</td>
+<td>
+
+Denies the list_agent_activity command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:allow-list-agent-connections`
+
+</td>
+<td>
+
+Enables the list_agent_connections command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-list-agent-connections`
+
+</td>
+<td>
+
+Denies the list_agent_connections command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `db:allow-list-meetings`
 
 </td>
@@ -474,6 +586,58 @@ Enables the list_meetings command without any pre-configured scope.
 <td>
 
 Denies the list_meetings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:allow-reply-annotation`
+
+</td>
+<td>
+
+Enables the reply_annotation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-reply-annotation`
+
+</td>
+<td>
+
+Denies the reply_annotation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:allow-resolve-annotation`
+
+</td>
+<td>
+
+Enables the resolve_annotation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-resolve-annotation`
+
+</td>
+<td>
+
+Denies the resolve_annotation command without any pre-configured scope.
 
 </td>
 </tr>
@@ -559,6 +723,32 @@ Denies the subscribe command without any pre-configured scope.
 <tr>
 <td>
 
+`db:allow-undo-agent-activity`
+
+</td>
+<td>
+
+Enables the undo_agent_activity command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-undo-agent-activity`
+
+</td>
+<td>
+
+Denies the undo_agent_activity command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `db:allow-unsubscribe`
 
 </td>
@@ -578,6 +768,32 @@ Enables the unsubscribe command without any pre-configured scope.
 <td>
 
 Denies the unsubscribe command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:allow-update-agent-connection`
+
+</td>
+<td>
+
+Enables the update_agent_connection command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-update-agent-connection`
+
+</td>
+<td>
+
+Denies the update_agent_connection command without any pre-configured scope.
 
 </td>
 </tr>
