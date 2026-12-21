@@ -42,6 +42,7 @@ vi.mock("~/session/queries", () => ({
 vi.mock("../folder-suggestion", () => ({
   FolderSuggestion: () => null,
 }));
+vi.mock("../backlinks", () => ({ Backlinks: () => null }));
 
 vi.mock("./overflow", () => ({
   OverflowButton: () => <button type="button">More</button>,

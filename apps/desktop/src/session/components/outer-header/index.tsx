@@ -11,6 +11,7 @@ import {
 import { Button } from "@anlg/ui/components/ui/button";
 import { cn } from "@anlg/utils";
 
+import { Backlinks } from "../backlinks";
 import { FolderPicker } from "../folder-picker";
 import { FolderSuggestion } from "../folder-suggestion";
 import { RecordingIcon, useHasTranscript } from "../shared";
@@ -100,6 +101,7 @@ export function OuterHeader({
             <TitleInput key={tab.id} tab={tab} variant="breadcrumb" />
           </div>
           <FolderSuggestion sessionId={sessionId} />
+          <Backlinks sessionId={sessionId} />
         </div>
       ) : null}
       <div

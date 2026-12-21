@@ -1,7 +1,10 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { type MentionItem, useMentionSearch } from "./mention";
+import { Schema } from "prosemirror-model";
+import { EditorState, TextSelection } from "prosemirror-state";
+
+import { findMention, type MentionItem, useMentionSearch } from "./mention";
 
 function deferredSearch() {
   const pending = new Map<
@@ -60,5 +63,36 @@ describe("useMentionSearch", () => {
     });
     expect(result.current.items).toEqual([]);
     expect(result.current.selectedIndex).toBe(0);
+  });
+});
+
+describe("findMention", () => {
+  const schema = new Schema({
+    nodes: {
+      doc: { content: "paragraph+" },
+      paragraph: { content: "text*" },
+      text: {},
+    },
+  });
+  const stateWith = (text: string) => {
+    const doc = schema.node("doc", null, [
+      schema.node("paragraph", null, text ? [schema.text(text)] : []),
+    ]);
+    return EditorState.create({
+      doc,
+      selection: TextSelection.create(doc, text.length + 1),
+    });
+  };
+
+  it("opens on any of several triggers, the last one typed winning", () => {
+    expect(findMention(stateWith("see [[road"), ["@", "[["])).toEqual({
+      query: "road",
+      from: 5,
+      to: 11,
+    });
+    expect(findMention(stateWith("hi @ana"), ["@", "[["])?.query).toBe("ana");
+    expect(findMention(stateWith("@ana [[x"), ["@", "[["])?.query).toBe("x");
+    expect(findMention(stateWith("plain text"), ["@", "[["])).toBeNull();
+    expect(findMention(stateWith("a@b"), "@")).toBeNull();
   });
 });
