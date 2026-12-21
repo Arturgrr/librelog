@@ -100,7 +100,7 @@ impl FromRequestParts<AppState> for Caller {
             return Ok(caller.clone());
         }
         let token = bearer(parts).ok_or_else(Error::unauthorized)?;
-        let caller = resolve(state, &token)
+        let caller = resolve_for_api(state, &token)
             .await?
             .ok_or_else(Error::unauthorized)?;
         parts.extensions.insert(caller.clone());
@@ -116,10 +116,24 @@ impl FromRequestParts<AppState> for MaybeCaller {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self> {
         match bearer(parts) {
-            Some(token) => Ok(Self(resolve(state, &token).await?)),
+            Some(token) => Ok(Self(resolve_for_api(state, &token).await?)),
             None => Ok(Self(None)),
         }
     }
+}
+
+/// The caller of anything but `/mcp`. An agent's token stops here: only the
+/// MCP tools apply what the person let that agent read.
+pub async fn resolve_for_api(state: &AppState, token: &str) -> Result<Option<Caller>> {
+    let caller = resolve(state, token).await?;
+    if let Some(caller) = &caller
+        && matches!(caller.kind, TokenKind::OAuth { .. })
+    {
+        return Err(Error::forbidden(
+            "This token is an agent's: it works only with MCP.",
+        ));
+    }
+    Ok(caller)
 }
 
 pub async fn resolve(state: &AppState, token: &str) -> Result<Option<Caller>> {

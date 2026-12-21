@@ -682,7 +682,11 @@ async fn an_agent_connects_through_oauth_after_approval_in_the_app() {
         String::from_utf8_lossy(&tools.body)
     );
     assert!(String::from_utf8_lossy(&tools.body).contains("semantic_search"));
-    // The agent's token is for MCP only: it cannot change notes.
+    // The agent's token is for MCP only: the API would skip its scope.
+    for path in ["/v1/spaces", "/v1/files", "/v1/annotations", "/v1/me"] {
+        let read = h.call("GET", path, Some(&access), None).await;
+        assert_eq!(read.status, StatusCode::FORBIDDEN, "{path}");
+    }
     let space = h
         .call(
             "POST",
