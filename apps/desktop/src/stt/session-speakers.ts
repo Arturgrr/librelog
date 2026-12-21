@@ -43,6 +43,8 @@ export type SessionSpeaker = {
   wordIds: string[];
   wordCount: number;
   sample: string;
+  /** Where the sample starts in its transcript, to play the voice. */
+  sampleStartMs?: number | null;
 };
 
 const SAMPLE_MAX_LENGTH = 120;
@@ -185,7 +187,9 @@ export function groupSessionSpeakers(
       Pick<
         RenderedTranscriptSegment,
         "key" | "speaker_label" | "provisional_speaker"
-      > & { words: Array<{ id?: string | null; text: string }> }
+      > & {
+        words: Array<{ id?: string | null; text: string; start_ms?: number }>;
+      }
     >;
   }>,
 ): SessionSpeaker[] {
@@ -231,6 +235,7 @@ export function groupSessionSpeakers(
           anchorWordId: null,
           wordIds: [],
           wordCount: 0,
+          sampleStartMs: null,
           text: "",
         };
         speakers.set(key, speaker);
@@ -242,6 +247,13 @@ export function groupSessionSpeakers(
           speaker.anchorWordId ??= word.id;
         }
         speaker.wordCount += 1;
+        if (
+          speaker.sampleStartMs === null &&
+          typeof word.start_ms === "number" &&
+          Number.isFinite(word.start_ms) &&
+          word.start_ms >= 0
+        )
+          speaker.sampleStartMs = word.start_ms;
         if (speaker.text.length <= SAMPLE_MAX_LENGTH) {
           speaker.text += word.text;
         }
@@ -252,10 +264,13 @@ export function groupSessionSpeakers(
     }
   }
 
-  return [...speakers.values()].map(({ text, ...speaker }) => ({
-    ...speaker,
-    sample: toSample(text),
-  }));
+  // The people who spoke most come first: they matter most to name.
+  return [...speakers.values()]
+    .map(({ text, ...speaker }) => ({
+      ...speaker,
+      sample: toSample(text),
+    }))
+    .sort((a, b) => b.wordCount - a.wordCount);
 }
 
 function collectHumanIds(

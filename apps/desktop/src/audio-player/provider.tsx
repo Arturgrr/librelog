@@ -101,6 +101,11 @@ export function useAudioPlayer() {
   return context;
 }
 
+/** The player, or null outside a note that has one. */
+export function useOptionalAudioPlayer() {
+  return useContext(AudioPlayerContext);
+}
+
 export function useAudioTime(): TimeSnapshot {
   const { timeStore } = useAudioPlayer();
   return useSyncExternalStore(timeStore.subscribe, timeStore.getSnapshot);

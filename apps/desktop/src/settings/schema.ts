@@ -985,6 +985,11 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "audio_retention"],
     default: "forever" as string,
   },
+  transcript_hide_fillers: {
+    type: "boolean",
+    path: ["general", "transcript_hide_fillers"],
+    default: true as boolean,
+  },
   transcript_retention: {
     type: "string",
     path: ["general", "transcript_retention"],

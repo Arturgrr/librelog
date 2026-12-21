@@ -15,6 +15,7 @@ import { useDebounceValue } from "usehooks-ts";
 import type { SemanticSearchResult } from "@anlg/plugin-semantic-search";
 import {
   FileText,
+  Folder,
   Gear,
   Sparkle,
   MagnifyingGlass,
@@ -32,6 +33,7 @@ import { searchByMeaning, useSemanticSearchReady } from "~/search/semantic";
 import { jumpTranscriptTo } from "~/session/chapters/jump";
 import { formatTimestamp } from "~/session/chapters/rules";
 import { useSessionSummaries } from "~/session/queries";
+import { useSessionPeopleAndFolders } from "~/session/queries/people-and-folders";
 import { revealSetting } from "~/settings/links";
 import { type SettingId, searchSettings } from "~/settings/search-index";
 import {
@@ -42,6 +44,7 @@ import {
 import { opensCommandPalette } from "~/shared/command-palette/shortcut";
 import { useConfigValue } from "~/shared/config";
 import { useMainContentCenterOffset } from "~/shared/main/content-offset";
+import { useSidebarNotes } from "~/sidebar/note-filter";
 import { useSettingsNavGroups } from "~/sidebar/settings-nav-groups";
 import { type TabInput, useTabs } from "~/store/zustand/tabs";
 
@@ -51,6 +54,7 @@ const MIN_MEANING_QUERY = 3;
 const SUGGESTED_ACTIONS = 5;
 const MAX_MATCHED_ACTIONS = 8;
 const MAX_SETTING_RESULTS = 8;
+const MAX_FOLDER_RESULTS = 5;
 
 /**
  * Search opens notes first; commands, the palette's own shortcut, lists the
@@ -172,6 +176,14 @@ export function OpenNoteDialog({
   const settingsNavGroups = useSettingsNavGroups();
 
   const sessions = useSessionSummaries();
+  const { people, folders } = useSessionPeopleAndFolders(open);
+  // A note is found by its title or by who was in it, name or email.
+  const matchesNote = useCallback(
+    (note: NoteResult, lowerQuery: string) =>
+      note.title.toLowerCase().includes(lowerQuery) ||
+      (people.get(note.id)?.includes(lowerQuery) ?? false),
+    [people],
+  );
 
   const pageResults = useMemo<PageResult[]>(
     () => [
@@ -262,19 +274,23 @@ export function OpenNoteDialog({
 
   const filteredRecentSessions = useMemo(() => {
     if (!query.trim()) return recentSessions;
-    const lowerQuery = query.toLowerCase();
-    return recentSessions.filter((s) =>
-      s.title.toLowerCase().includes(lowerQuery),
-    );
-  }, [recentSessions, query]);
+    const lowerQuery = query.trim().toLowerCase();
+    return recentSessions.filter((s) => matchesNote(s, lowerQuery));
+  }, [recentSessions, query, matchesNote]);
 
   const filteredOtherNotes = useMemo(() => {
     if (!query.trim()) return otherNotes;
-    const lowerQuery = query.toLowerCase();
-    return otherNotes.filter((note) =>
-      note.title.toLowerCase().includes(lowerQuery),
-    );
-  }, [otherNotes, query]);
+    const lowerQuery = query.trim().toLowerCase();
+    return otherNotes.filter((note) => matchesNote(note, lowerQuery));
+  }, [otherNotes, query, matchesNote]);
+
+  const filteredFolders = useMemo(() => {
+    const lowerQuery = query.trim().toLowerCase();
+    if (!lowerQuery) return [];
+    return folders
+      .filter((folder) => folder.toLowerCase().includes(lowerQuery))
+      .slice(0, MAX_FOLDER_RESULTS);
+  }, [folders, query]);
 
   const semanticReady = useSemanticSearchReady();
   const [meaningQuery] = useDebounceValue(query.trim(), 300);
@@ -330,6 +346,7 @@ export function OpenNoteDialog({
     settingResults.length > 0 ||
     filteredPages.length > 0 ||
     filteredRecentSessions.length > 0 ||
+    filteredFolders.length > 0 ||
     visibleOtherNotes.length > 0 ||
     visibleMeaningResults.length > 0;
 
@@ -394,6 +411,11 @@ export function OpenNoteDialog({
     },
     [handleOpenChange, openNew, query],
   );
+
+  const handleSelectFolder = (folder: string) => {
+    handleOpenChange(false);
+    useSidebarNotes.getState().setView("mine", folder);
+  };
 
   const handleSelectAction = (action: CommandAction) => {
     handleOpenChange(false);
@@ -499,6 +521,23 @@ export function OpenNoteDialog({
     )),
   };
 
+  const foldersSection = !commandsMode &&
+    filteredFolders.length > 0 && {
+      key: "folders",
+      heading: <Trans>Folders</Trans>,
+      items: filteredFolders.map((folder) => (
+        <CommandPrimitive.Item
+          key={`folder-${folder}`}
+          value={`folder-${folder}`}
+          onSelect={() => handleSelectFolder(folder)}
+          className={itemClassName}
+        >
+          <Folder className="text-icon-muted h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{folder}</span>
+        </CommandPrimitive.Item>
+      )),
+    };
+
   const meaningSection = visibleMeaningResults.length > 0 && {
     key: "meaning",
     heading: <Trans>By meaning</Trans>,
@@ -544,6 +583,7 @@ export function OpenNoteDialog({
             pagesSection,
             settingsSection,
             recentSection,
+            foldersSection,
             notesSection,
             meaningSection,
           ]

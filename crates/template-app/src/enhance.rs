@@ -159,6 +159,20 @@ mod tests {
     }
 
     #[test]
+    fn summaries_keep_numbers_decisions_and_next_steps_precise_in_every_format() {
+        for format_override in [String::new(), "Write prose.".to_string()] {
+            let rendered = render_enhance_system(&EnhanceSystem {
+                language: Some("en".to_string()),
+                format_override,
+            })
+            .unwrap();
+            assert!(rendered.contains("exactly as they were said"));
+            assert!(rendered.contains("Proposals, options, and open questions are not decisions"));
+            assert!(rendered.contains("completed during the meeting itself"));
+        }
+    }
+
+    #[test]
     fn test_custom_format_keeps_protected_instructions() {
         let rendered = render_enhance_system(&EnhanceSystem {
             language: Some("ko".to_string()),
