@@ -1,6 +1,6 @@
 name: server-release
 
-# Publishes the server image when a `server-v<version>` tag is pushed.
+# Publishes the self-hosted and the Cloud server images when a `server-v<version>` tag is pushed.
 on:
   push:
     tags:
@@ -26,11 +26,13 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: |
           version="${TAG#server-v}"
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/librelog-server"
           echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          docker build -f apps/server/Dockerfile -t "$image:$version" -t "$image:latest" .
-          docker push "$image:$version"
-          case "$version" in
-            *-*) ;;
-            *) docker push "$image:latest" ;;
-          esac
+          for bin in librelog-server librelog-cloud; do
+            image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$bin"
+            docker build -f apps/server/Dockerfile --build-arg "BIN=$bin" -t "$image:$version" -t "$image:latest" .
+            docker push "$image:$version"
+            case "$version" in
+              *-*) ;;
+              *) docker push "$image:latest" ;;
+            esac
+          done
