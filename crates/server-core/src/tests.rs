@@ -343,7 +343,10 @@ async fn notes_pushed_by_one_device_reach_another_and_mcp() {
             Some(json!({ "scope": { "spaceIds": [space], "folders": folders, "writeNotes": write } })),
         )
     };
-    assert_eq!(scope(json!(["work"]), false).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        scope(json!(["work"]), false).await.status,
+        StatusCode::NO_CONTENT
+    );
     let listed = list().await;
     assert_eq!(
         listed.status,
@@ -384,7 +387,12 @@ async fn notes_pushed_by_one_device_reach_another_and_mcp() {
     let text = String::from_utf8_lossy(&created_note.body).to_string();
     assert!(text.contains("\"undoable\":true"), "{text}");
     let pulled = h
-        .call("GET", &format!("/v1/spaces/{space}/changes?after=1"), Some(&token), None)
+        .call(
+            "GET",
+            &format!("/v1/spaces/{space}/changes?after=1"),
+            Some(&token),
+            None,
+        )
         .await
         .json();
     let tables: Vec<&str> = pulled["changes"]
@@ -457,8 +465,10 @@ async fn agents_work_annotations_as_tasks_and_the_person_can_undo_it() {
             "POST",
             "/v1/files",
             Some(&token),
-            Some(json!({ "spaceId": space, "kind": "annotation", "name": "frames/01.png",
-              "mime": "image/png", "sizeBytes": 4, "encrypted": false, "parentId": "ann-1" })),
+            Some(
+                json!({ "spaceId": space, "kind": "annotation", "name": "frames/01.png",
+              "mime": "image/png", "sizeBytes": 4, "encrypted": false, "parentId": "ann-1" }),
+            ),
         )
         .await
         .json();
@@ -471,7 +481,12 @@ async fn agents_work_annotations_as_tasks_and_the_person_can_undo_it() {
     )
     .await;
     let done = h
-        .call("POST", &format!("/v1/files/{frame_id}/complete"), Some(&token), Some(json!({})))
+        .call(
+            "POST",
+            &format!("/v1/files/{frame_id}/complete"),
+            Some(&token),
+            Some(json!({})),
+        )
         .await;
     assert!(done.status.is_success(), "{:?}", done.json());
 
@@ -487,7 +502,11 @@ async fn agents_work_annotations_as_tasks_and_the_person_can_undo_it() {
     let key = agent["token"].as_str().unwrap().to_string();
     let connection = format!("token:{}", agent["info"]["id"].as_str().unwrap());
     let call = |name: &str, arguments: Value| {
-        h.mcp(Some(&key), "tools/call", json!({ "name": name, "arguments": arguments }))
+        h.mcp(
+            Some(&key),
+            "tools/call",
+            json!({ "name": name, "arguments": arguments }),
+        )
     };
     // Initialize the connection so it can be scoped.
     call("list_spaces", json!({})).await;
@@ -501,12 +520,19 @@ async fn agents_work_annotations_as_tasks_and_the_person_can_undo_it() {
         .await;
     assert_eq!(scoped.status, StatusCode::NO_CONTENT, "{:?}", scoped.json());
 
-    let listed = String::from_utf8_lossy(&call("list_annotations", json!({})).await.body).to_string();
-    assert!(listed.contains("ann-1") && listed.contains("this button is cut off"), "{listed}");
+    let listed =
+        String::from_utf8_lossy(&call("list_annotations", json!({})).await.body).to_string();
+    assert!(
+        listed.contains("ann-1") && listed.contains("this button is cut off"),
+        "{listed}"
+    );
     let frame = String::from_utf8_lossy(
-        &call("get_annotation_frame", json!({ "annotation_id": "ann-1", "name": "frames/01.png" }))
-            .await
-            .body,
+        &call(
+            "get_annotation_frame",
+            json!({ "annotation_id": "ann-1", "name": "frames/01.png" }),
+        )
+        .await
+        .body,
     )
     .to_string();
     assert!(frame.contains("\"type\":\"image\""), "{frame}");
@@ -532,7 +558,10 @@ async fn agents_work_annotations_as_tasks_and_the_person_can_undo_it() {
     assert_eq!(history[0]["summary"], "Resolved an annotation");
     h.call(
         "POST",
-        &format!("/v1/mcp/activity/{}/undo", history[0]["id"].as_str().unwrap()),
+        &format!(
+            "/v1/mcp/activity/{}/undo",
+            history[0]["id"].as_str().unwrap()
+        ),
         Some(&token),
         None,
     )
@@ -602,7 +631,11 @@ async fn an_agent_connects_through_oauth_after_approval_in_the_app() {
             Some(json!({ "approve": true, "scopes": [] })),
         )
         .await;
-    assert_eq!(approved.status, StatusCode::BAD_REQUEST, "a scope is required");
+    assert_eq!(
+        approved.status,
+        StatusCode::BAD_REQUEST,
+        "a scope is required"
+    );
     let space = h.space(&token, "Pessoal").await;
     let approved = h
         .call(
@@ -885,14 +918,21 @@ async fn a_backup_restores_into_a_new_server() {
     let h = Harness::new().await;
     let token = h.owner().await;
     let space = h.space(&token, "Arquivo").await;
-    let file = h.upload(&token, "attachment", "text/plain", b"hello backup").await;
+    let file = h
+        .upload(&token, "attachment", "text/plain", b"hello backup")
+        .await;
     let target = tempfile::tempdir().unwrap();
     let backup = json!({
         "enabled": true, "endpoint": format!("file://{}", target.path().display()),
         "bucket": "librelog", "keep": 2,
     });
     let saved = h
-        .call("PATCH", "/v1/settings", Some(&token), Some(json!({ "backup": backup })))
+        .call(
+            "PATCH",
+            "/v1/settings",
+            Some(&token),
+            Some(json!({ "backup": backup })),
+        )
         .await;
     assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.json());
     let made = h.call("POST", "/v1/backups", Some(&token), None).await;
@@ -903,7 +943,10 @@ async fn a_backup_restores_into_a_new_server() {
         tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
         h.call("POST", "/v1/backups", Some(&token), None).await;
     }
-    let listed = h.call("GET", "/v1/backups", Some(&token), None).await.json();
+    let listed = h
+        .call("GET", "/v1/backups", Some(&token), None)
+        .await
+        .json();
     assert_eq!(listed.as_array().unwrap().len(), 2, "{listed}");
 
     let fresh = Harness::new().await;
@@ -914,8 +957,13 @@ async fn a_backup_restores_into_a_new_server() {
     }))
     .unwrap();
     let id = crate::backup::latest(&config, None).await.unwrap();
-    crate::backup::restore(&fresh.state, &config, &id).await.unwrap();
-    let spaces = fresh.call("GET", "/v1/spaces", Some(&token), None).await.json();
+    crate::backup::restore(&fresh.state, &config, &id)
+        .await
+        .unwrap();
+    let spaces = fresh
+        .call("GET", "/v1/spaces", Some(&token), None)
+        .await
+        .json();
     assert_eq!(spaces[0]["id"], space.as_str());
     let downloaded = fresh
         .send(
@@ -927,5 +975,9 @@ async fn a_backup_restores_into_a_new_server() {
         .await;
     assert_eq!(downloaded.body, b"hello backup");
     // Restoring twice is refused: the server is no longer empty.
-    assert!(crate::backup::restore(&fresh.state, &config, &id).await.is_err());
+    assert!(
+        crate::backup::restore(&fresh.state, &config, &id)
+            .await
+            .is_err()
+    );
 }

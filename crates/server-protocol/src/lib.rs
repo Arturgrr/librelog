@@ -1172,14 +1172,27 @@ wire! {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
-    Sync { space_id: String, head_seq: i64 },
-    Job { job: Job },
-    Publication { publication: Publication },
-    Space { space_id: String },
+    Sync {
+        space_id: String,
+        head_seq: i64,
+    },
+    Job {
+        job: Job,
+    },
+    Publication {
+        publication: Publication,
+    },
+    Space {
+        space_id: String,
+    },
     Devices,
-    McpApproval { approval: Option<McpApproval> },
+    McpApproval {
+        approval: Option<McpApproval>,
+    },
     Models,
-    Live { doc_id: String },
+    Live {
+        doc_id: String,
+    },
     /// An annotation gained a reply or was resolved or reopened.
     Annotation {
         space_id: String,

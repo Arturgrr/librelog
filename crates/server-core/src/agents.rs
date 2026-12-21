@@ -6,8 +6,8 @@
 
 use anlg_agent_access::MeetingScope;
 use anlg_server_protocol::{
-    McpActivity, McpActivityKind, McpClient, McpScope, SyncChange, TokenScope,
-    UpdateMcpClient, enum_str, parse_enum,
+    McpActivity, McpActivityKind, McpClient, McpScope, SyncChange, TokenScope, UpdateMcpClient,
+    enum_str, parse_enum,
 };
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -82,7 +82,9 @@ pub fn connection_key(caller: &Caller) -> String {
 /// A scope must name a space it may read, and say which meetings.
 pub fn validate_scope(scope: &McpScope) -> Result<()> {
     if scope.space_ids.is_empty() {
-        return Err(Error::bad_request("Choose at least one space for this agent."));
+        return Err(Error::bad_request(
+            "Choose at least one space for this agent.",
+        ));
     }
     if !scope.all_meetings
         && scope.folders.is_empty()
@@ -199,14 +201,19 @@ pub async fn set_last_checked(state: &AppState, connection: &Connection, at: i64
 #[derive(Debug, Clone, serde::Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Undo {
-    Records { space_id: String, records: Vec<Written> },
+    Records {
+        space_id: String,
+        records: Vec<Written>,
+    },
     AnnotationStatus {
         annotation_id: String,
         status: String,
         resolved_at: Option<i64>,
         resolved_by: Option<String>,
     },
-    AnnotationReply { reply_id: String },
+    AnnotationReply {
+        reply_id: String,
+    },
 }
 
 pub struct Entry<'a> {

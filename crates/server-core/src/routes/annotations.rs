@@ -31,7 +31,10 @@ pub fn router() -> Router<AppState> {
             get(one).patch(update).delete(remove),
         )
         .route("/v1/annotations/{id}/replies", post(reply))
-        .route("/v1/annotations/{id}/replies/{reply_id}", delete(delete_reply))
+        .route(
+            "/v1/annotations/{id}/replies/{reply_id}",
+            delete(delete_reply),
+        )
 }
 
 fn str_at<'a>(value: &'a Value, path: &[&str]) -> Option<&'a str> {
@@ -187,7 +190,9 @@ async fn create(
     let summary: String = body.summary.chars().take(MAX_SUMMARY_CHARS).collect();
     let manifest_json = serde_json::to_string(manifest)?;
     if manifest_json.len() > 4 * 1024 * 1024 {
-        return Err(Error::bad_request("The annotation's manifest is over 4 MB."));
+        return Err(Error::bad_request(
+            "The annotation's manifest is over 4 MB.",
+        ));
     }
     if existing.is_some() && id == wanted.unwrap_or_default() {
         sqlx::query(
@@ -246,13 +251,15 @@ async fn list(
             space_role(&state, &caller, &space).await?;
             vec![space]
         }
-        None => sqlx::query_scalar(
-            "SELECT m.space_id FROM space_members m JOIN spaces s ON s.id = m.space_id
+        None => {
+            sqlx::query_scalar(
+                "SELECT m.space_id FROM space_members m JOIN spaces s ON s.id = m.space_id
              WHERE m.user_id = $1 AND s.deleted_at IS NULL",
-        )
-        .bind(&caller.user_id)
-        .fetch_all(state.db.pool())
-        .await?,
+            )
+            .bind(&caller.user_id)
+            .fetch_all(state.db.pool())
+            .await?
+        }
     };
     let status = query.status.as_deref().and_then(parse_enum);
     Ok(Json(
@@ -355,7 +362,9 @@ pub async fn add_reply(
             if l.starts_with("https://") || l.starts_with("http://") {
                 Ok(l.chars().take(2000).collect::<String>())
             } else {
-                Err(Error::bad_request("A link starts with https:// or http://."))
+                Err(Error::bad_request(
+                    "A link starts with https:// or http://.",
+                ))
             }
         })
         .transpose()?;
@@ -424,11 +433,13 @@ async fn remove(
     Path(id): Path<String>,
 ) -> Result<StatusCode> {
     caller.require(TokenScope::Write)?;
-    let row = sqlx::query("SELECT user_id, space_id FROM annotations WHERE id = $1 AND deleted_at IS NULL")
-        .bind(&id)
-        .fetch_optional(state.db.pool())
-        .await?
-        .ok_or_else(|| Error::not_found("annotation"))?;
+    let row = sqlx::query(
+        "SELECT user_id, space_id FROM annotations WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(&id)
+    .fetch_optional(state.db.pool())
+    .await?
+    .ok_or_else(|| Error::not_found("annotation"))?;
     let owner: String = row.get("user_id");
     let space: String = row.get("space_id");
     if owner != caller.user_id {

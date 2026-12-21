@@ -9,8 +9,8 @@ mod openai;
 pub mod runpod;
 
 use std::path::Path;
-use std::sync::{Arc, RwLock};
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, RwLock};
 
 use anlg_server_protocol::{ExecutorKind, Model, ModelKind, Transcript};
 use async_trait::async_trait;

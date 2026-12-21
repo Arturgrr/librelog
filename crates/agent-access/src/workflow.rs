@@ -90,7 +90,8 @@ impl MeetingScope {
             }
         }
         if !self.tags.is_empty() {
-            let wanted: HashSet<String> = self.tags.iter().map(|t| t.trim().to_lowercase()).collect();
+            let wanted: HashSet<String> =
+                self.tags.iter().map(|t| t.trim().to_lowercase()).collect();
             let rows = sqlx::query(
                 "SELECT st.session_id, t.name FROM session_tags st JOIN tags t ON t.id = st.tag_id
                  WHERE st.deleted_at IS NULL AND t.deleted_at IS NULL",
@@ -189,7 +190,8 @@ pub struct NextStepList {
     pub next_steps: Vec<NextStep>,
 }
 
-const NEXT_STEP_SELECT: &str = "SELECT a.id, a.session_id, s.title AS meeting_title, a.text, a.status,
+const NEXT_STEP_SELECT: &str =
+    "SELECT a.id, a.session_id, s.title AS meeting_title, a.text, a.status,
        NULLIF(h.name, '') AS assignee, NULLIF(a.due_at, '') AS due_at, a.completed_at,
        COALESCE(NULLIF(s.started_at, ''), s.created_at) AS meeting_date
      FROM action_items a
@@ -248,12 +250,14 @@ pub async fn list_next_steps(
 }
 
 pub async fn get_next_step(pool: &SqlitePool, scope: &MeetingScope, id: &str) -> Result<NextStep> {
-    let row = sqlx::query(sqlx::AssertSqlSafe(format!("{NEXT_STEP_SELECT} AND a.id = ?")))
-        .bind(id)
-        .fetch_optional(pool)
-        .await
-        .map_err(database("read the next step"))?
-        .ok_or_else(|| Error::NotFound(format!("next step '{id}'")))?;
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{NEXT_STEP_SELECT} AND a.id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+    .map_err(database("read the next step"))?
+    .ok_or_else(|| Error::NotFound(format!("next step '{id}'")))?;
     let step = next_step(&row);
     scope
         .require_meeting(pool, &step.meeting_id)
@@ -321,7 +325,9 @@ pub struct GetContextInput {
     pub folder_path: Option<String>,
     #[schemars(description = "A tag name: meetings with that tag")]
     pub tag: Option<String>,
-    #[schemars(description = "Meetings to include, newest first; defaults to 10 and is capped at 30")]
+    #[schemars(
+        description = "Meetings to include, newest first; defaults to 10 and is capped at 30"
+    )]
     pub limit: Option<u32>,
 }
 
@@ -365,7 +371,12 @@ pub async fn get_context(
             None => found,
         });
     };
-    if let Some(person) = input.person.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+    if let Some(person) = input
+        .person
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
         subject.push(format!("person: {person}"));
         let rows: Vec<String> = sqlx::query_scalar(
             "SELECT DISTINCT p.session_id FROM session_participants p
@@ -381,7 +392,11 @@ pub async fn get_context(
         .map_err(database("find the person's meetings"))?;
         narrow(&mut ids, rows.into_iter().collect());
     }
-    if let Some(folder) = input.folder_path.as_deref().filter(|f| !f.trim().is_empty()) {
+    if let Some(folder) = input
+        .folder_path
+        .as_deref()
+        .filter(|f| !f.trim().is_empty())
+    {
         let folder = normalize_folder_path(folder)
             .ok_or_else(|| Error::Invalid(format!("invalid folder path '{folder}'")))?;
         subject.push(format!("folder: {folder}"));
@@ -527,9 +542,17 @@ mod tests {
         assert!(!scope.covers_folder("Clients"));
         assert!(scope.shows_folder("Clients"));
         assert!(!scope.shows_folder("Internal"));
-        assert!(scope.require_writable_folder(Some("Clients/Acme/New")).is_ok());
+        assert!(
+            scope
+                .require_writable_folder(Some("Clients/Acme/New"))
+                .is_ok()
+        );
         assert!(scope.require_writable_folder(None).is_err());
-        assert!(MeetingScope::everything().require_writable_folder(None).is_ok());
+        assert!(
+            MeetingScope::everything()
+                .require_writable_folder(None)
+                .is_ok()
+        );
     }
 
     #[test]
