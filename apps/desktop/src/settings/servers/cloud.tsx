@@ -156,7 +156,7 @@ export function SettingsCloud() {
     formatBytes(limits.storageBytes),
     t`${Math.round(limits.gpuMinutes / 60)} h of processing a month`,
     t`${limits.devices} devices`,
-    limits.teamMembers > 0
+    limits.teamMembers > 1
       ? t`Team spaces up to ${limits.teamMembers} people`
       : t`Personal space only`,
     ...(limits.customDomain ? [t`Your own domain and brand`] : []),
@@ -295,7 +295,7 @@ export function SettingsCloud() {
       )}
 
       <ServerSection title={<Trans>Billing</Trans>}>
-        {sub?.currentPeriodEnd && (
+        {sub?.plan && sub.currentPeriodEnd && (
           <SettingRow
             title={
               sub.cancelAtPeriodEnd ? (
@@ -432,7 +432,7 @@ function Usage({
   const minutes = limits.gpuMinutes + extraGpuMinutes;
   const names: Record<UsageKind, string> = {
     storage: t`Storage`,
-    gpu_minutes: t`Processing`,
+    gpu_minutes: t`Processing minutes`,
     devices: t`Devices`,
     publications: t`Published links`,
   };

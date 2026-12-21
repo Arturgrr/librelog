@@ -181,7 +181,10 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="bg-layer-2 inline-flex rounded-md p-0.5" role="radiogroup">
+    <div
+      className="bg-layer-2 inline-flex self-start rounded-md p-0.5"
+      role="radiogroup"
+    >
       {options.map((option) => (
         <button
           key={option.value}

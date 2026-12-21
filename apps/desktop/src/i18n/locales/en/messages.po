@@ -1238,6 +1238,14 @@ msgstr "Add webhook"
 msgid "Added {0}, turned off."
 msgstr "Added {0}, turned off."
 
+#: src/settings/servers/agent-activity.ts
+msgid "Added a live note"
+msgstr "Added a live note"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Added to a note"
+msgstr "Added to a note"
+
 #: src/settings/dictionary/try-fixes.tsx
 msgid "Added to your Dictionary."
 msgstr "Added to your Dictionary."
@@ -1966,6 +1974,10 @@ msgstr "Ask your assistant by voice."
 #: src/settings/servers/links.tsx
 msgid "Asked before the link opens."
 msgstr "Asked before the link opens."
+
+#: src/settings/servers/agent-activity.ts
+msgid "Asked what is new"
+msgstr "Asked what is new"
 
 #: src/session/components/outer-header/overflow/assign-speakers-dialog.tsx
 msgid "Assign speakers"
@@ -4414,6 +4426,10 @@ msgstr "Created {0} · {1} · used {2}"
 msgid "Created {createdAt}"
 msgstr "Created {createdAt}"
 
+#: src/settings/servers/agent-activity.ts
+msgid "Created the note {name}"
+msgstr "Created the note {name}"
+
 #: src/settings/servers/integrations.tsx
 msgid "Creates a page for each note under a page you choose."
 msgstr "Creates a page for each note under a page you choose."
@@ -6002,6 +6018,10 @@ msgstr "Export the meeting as Markdown"
 #: src/templates/template-form.tsx
 msgid "Export…"
 msgstr "Export…"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Exported a meeting"
+msgstr "Exported a meeting"
 
 #: src/session/components/outer-header/overflow/export-modal.tsx
 msgid "Exporting..."
@@ -8082,6 +8102,26 @@ msgstr "List action items so far."
 msgid "List action items."
 msgstr "List action items."
 
+#: src/settings/servers/agent-activity.ts
+msgid "Listed annotations: {found}"
+msgstr "Listed annotations: {found}"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Listed folders: {found}"
+msgstr "Listed folders: {found}"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Listed meetings: {found}"
+msgstr "Listed meetings: {found}"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Listed next steps: {found}"
+msgstr "Listed next steps: {found}"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Listed transcriptions"
+msgstr "Listed transcriptions"
+
 #: src/session/components/note-input/transcript/screens/listening.tsx
 msgid "Listening..."
 msgstr "Listening..."
@@ -8404,6 +8444,10 @@ msgstr "Mark Sensitive"
 #: src/session/components/outer-header/overflow/sensitive-note.tsx
 msgid "Mark this meeting sensitive?"
 msgstr "Mark this meeting sensitive?"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Marked a next step done"
+msgstr "Marked a next step done"
 
 #: src/session/components/note-input/search/bar.tsx
 msgid "Match case"
@@ -10418,6 +10462,14 @@ msgstr "Open transcription settings"
 msgid "Open your notes"
 msgstr "Open your notes"
 
+#: src/settings/servers/agent-activity.ts
+msgid "Opened a next step again"
+msgstr "Opened a next step again"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Opened an annotation again"
+msgstr "Opened an annotation again"
+
 #: src/i18n/external-messages.ts
 msgid "Opening apps by voice isn't available on Windows yet."
 msgstr "Opening apps by voice isn't available on Windows yet."
@@ -10554,8 +10606,8 @@ msgid "Pair new device"
 msgstr "Pair new device"
 
 #: src/settings/servers/agents.tsx
-msgid "Paired devices on the same Tailscale or LAN connect directly, read only."
-msgstr "Paired devices on the same Tailscale or LAN connect directly, read only."
+msgid "Paired devices on the same Tailscale or LAN connect directly. Each one reads nothing until you choose its access."
+msgstr "Paired devices on the same Tailscale or LAN connect directly. Each one reads nothing until you choose its access."
 
 #: src/settings/servers/add-server.tsx
 msgid "Pairing code"
@@ -11140,11 +11192,18 @@ msgstr "Processed in {0}"
 msgid "Processes the words of your last dictation again with your settings, prompt and the mode of the app in front now, and types the result. Useful after switching prompts or apps."
 msgstr "Processes the words of your last dictation again with your settings, prompt and the mode of the app in front now, and types the result. Useful after switching prompts or apps."
 
-#: src/settings/servers/cloud.tsx
-#: src/settings/servers/detail.tsx
 #: src/settings/servers/links.tsx
 msgid "Processing"
 msgstr "Processing"
+
+#: src/settings/servers/detail.tsx
+msgctxt "server settings tab"
+msgid "Processing"
+msgstr "Processing"
+
+#: src/settings/servers/cloud.tsx
+msgid "Processing minutes"
+msgstr "Processing minutes"
 
 #: src/settings/servers/detail.tsx
 msgid "Processing now"
@@ -11351,9 +11410,21 @@ msgstr "Re-transcribe…"
 msgid "Re-transcription failed"
 msgstr "Re-transcription failed"
 
+#: src/settings/servers/agent-activity.ts
+msgid "Read {name}"
+msgstr "Read {name}"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Read a transcript page"
+msgstr "Read a transcript page"
+
 #: src/chat/components/message/normal.tsx
 msgid "Read aloud"
 msgstr "Read aloud"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Read an annotation"
+msgstr "Read an annotation"
 
 #: src/settings/servers/integrations.tsx
 msgid "Read and MCP"
@@ -11374,6 +11445,10 @@ msgstr "Read meeting controls and visible chat."
 #: src/settings/servers/integrations.tsx
 msgid "Read only"
 msgstr "Read only"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Read the context of {name}"
+msgstr "Read the context of {name}"
 
 #: src/settings/dictionary/meeting-suggestions.tsx
 msgid "Reading meetings…"
@@ -11952,6 +12027,10 @@ msgstr "Replacements"
 msgid "Replacing the macOS screenshot shortcuts is only available on macOS."
 msgstr "Replacing the macOS screenshot shortcuts is only available on macOS."
 
+#: src/settings/servers/agent-activity.ts
+msgid "Replied to an annotation"
+msgstr "Replied to an annotation"
+
 #: src/dictation/history/annotation-review.tsx
 msgid "Reply"
 msgstr "Reply"
@@ -12050,6 +12129,10 @@ msgstr "Resolve"
 #: src/dictation/history/annotation-review.tsx
 msgid "Resolved"
 msgstr "Resolved"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Resolved an annotation"
+msgstr "Resolved an annotation"
 
 #. placeholder {0}: review.resolvedBy
 #: src/dictation/history/annotation-review.tsx
@@ -12747,6 +12830,10 @@ msgstr "Search..."
 #: src/chat/components/message/tool/search-meetings.tsx
 msgid "Searched for: {titleQuery}"
 msgstr "Searched for: {titleQuery}"
+
+#: src/settings/servers/agent-activity.ts
+msgid "Searched meetings: {found} found"
+msgstr "Searched meetings: {found} found"
 
 #: src/chat/components/message/tool/search-meetings.tsx
 msgid "Searching for: {titleQuery}"

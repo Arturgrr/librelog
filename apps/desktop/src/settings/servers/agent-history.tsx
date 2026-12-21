@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { Button } from "@anlg/ui/components/ui/button";
 
+import { describeActivity } from "./agent-activity";
 import { timeAgo } from "./api";
 import { DataTable, Segmented, ServerSection, StatusBadge } from "./ui";
 
@@ -57,7 +58,9 @@ export function AgentHistory({
                   <Trans>Changed</Trans>
                 </StatusBadge>
               )}
-              <span className="line-clamp-2 text-xs">{entry.summary}</span>
+              <span className="line-clamp-2 text-xs">
+                {describeActivity(entry.summary)}
+              </span>
             </span>,
             <span className="text-muted-foreground text-xs whitespace-nowrap">
               {timeAgo(entry.at)}

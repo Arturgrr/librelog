@@ -629,13 +629,20 @@ pub(crate) async fn publish_file<R: tauri::Runtime>(
     let client = client(&state, &connection)?;
     let path = std::path::PathBuf::from(path);
     let size = file_size(&path)?;
+    // The server names audio and video from what they say.
+    let title = match kind {
+        PublicationKind::Image | PublicationKind::Gif => path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned()),
+        _ => None,
+    };
     let created = client
         .publish(&CreatePublication {
             kind,
             name: file_name(&path),
             mime,
             size_bytes: Some(size),
-            title: None,
+            title,
             space_id,
             enrich: true,
             audience,

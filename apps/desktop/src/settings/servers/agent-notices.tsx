@@ -6,6 +6,7 @@ import { commands, type McpActivity } from "@anlg/plugin-server";
 import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
+import { describeActivity } from "./agent-activity";
 import { serverRequest, unwrap } from "./api";
 
 import { useTabs } from "~/store/zustand/tabs";
@@ -72,10 +73,11 @@ function tell(changes: AgentChange[]) {
   const last = changes[changes.length - 1]!;
   toast.info(
     changes.length === 1
-      ? last.summary
+      ? describeActivity(last.summary)
       : t`Agents made ${changes.length} changes`,
     {
-      description: changes.length === 1 ? last.agent : last.summary,
+      description:
+        changes.length === 1 ? last.agent : describeActivity(last.summary),
       duration: 8_000,
       action: {
         label: t`See`,

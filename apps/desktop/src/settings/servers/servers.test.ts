@@ -19,6 +19,7 @@ vi.mock("./api", async (original) => ({
   serverRequest: mocks.request,
 }));
 
+import { describeActivity } from "./agent-activity";
 import { agentChangesSince } from "./agent-notices";
 import { accessIsComplete, NO_ACCESS } from "./agent-scope";
 import { isTaxId } from "./cloud";
@@ -68,6 +69,21 @@ describe("agentChangesSince", () => {
       ["new", "agents"],
       ["local", "developers"],
     ]);
+  });
+});
+
+describe("describeActivity", () => {
+  it("knows the lines the MCP servers write and keeps the others", () => {
+    expect(describeActivity("Listed 3 next steps")).toBe(
+      "Listed next steps: 3",
+    );
+    expect(describeActivity("Searched by meaning, 2 found")).toBe(
+      "Searched meetings: 2 found",
+    );
+    expect(describeActivity("Created the note Read me")).toBe(
+      "Created the note Read me",
+    );
+    expect(describeActivity("Did something new")).toBe("Did something new");
   });
 });
 

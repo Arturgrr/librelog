@@ -60,8 +60,8 @@ export function LocalAgentsSection() {
   >({
     sql: `
       SELECT
-        (SELECT MAX(updated_at) || COUNT(*) || MAX(last_used_at) FROM agent_connections) AS agents,
-        (SELECT MAX(created_at) || COUNT(undone_at) FROM agent_activity) AS activity
+        (SELECT COALESCE(MAX(updated_at), '') || COUNT(*) || COALESCE(MAX(last_used_at), '') FROM agent_connections) AS agents,
+        (SELECT COALESCE(MAX(created_at), '') || COUNT(undone_at) FROM agent_activity) AS activity
     `,
     params: [],
     mapRows: (rows) => `${rows[0]?.agents}:${rows[0]?.activity}`,

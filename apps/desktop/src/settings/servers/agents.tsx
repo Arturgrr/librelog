@@ -270,8 +270,8 @@ function AgentsFor({
             title={<Trans>Allow on the private network without approval</Trans>}
             description={
               <Trans>
-                Paired devices on the same Tailscale or LAN connect directly,
-                read only.
+                Paired devices on the same Tailscale or LAN connect directly.
+                Each one reads nothing until you choose its access.
               </Trans>
             }
             checked={settings.data.mcpPrivateNetwork}

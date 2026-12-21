@@ -77,7 +77,14 @@ export function ServerDetail({
   const admin = isServerAdmin(connection);
   const tabs: { id: Tab; label: string }[] = [
     { id: "overview", label: t`Overview` },
-    ...(admin ? [{ id: "processing" as const, label: t`Processing` }] : []),
+    ...(admin
+      ? [
+          {
+            id: "processing" as const,
+            label: t({ message: "Processing", context: "server settings tab" }),
+          },
+        ]
+      : []),
     { id: "models", label: t`Models` },
     {
       id: "users",

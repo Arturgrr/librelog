@@ -128,7 +128,11 @@ export async function publishUploaded(
       name: file.name,
       mime: file.mime,
       sizeBytes: null,
-      title: null,
+      // The server names audio and video from what they say.
+      title:
+        kind === "image" || kind === "gif"
+          ? file.name.replace(/\.[^.]+$/, "")
+          : null,
       spaceId,
       enrich: true,
       audience,
