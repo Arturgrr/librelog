@@ -78,6 +78,7 @@ vi.mock("~/stt/useSTTConnection", () => ({
 vi.mock("~/ai/hooks/useLLMConnection", () => ({
   useLanguageModel: () => mocks.model,
   useDictationCleanupModel: () => mocks.cleanupModel ?? mocks.model,
+  useDictationCleanupPrewarm: () => () => {},
   useDictationCleanupRunsLocally: () => false,
 }));
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => mocks.platform }));

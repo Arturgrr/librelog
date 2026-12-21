@@ -961,13 +961,20 @@ expression: canonicalize_json(contract)
               "required": false
             },
             {
+              "flags": "--mic",
+              "help": "Record this dictation from another microphone, by its name as Settings > Audio lists it",
+              "is_flag": false,
+              "required": false,
+              "value_name": "NAME"
+            },
+            {
               "flags": "-h, --help",
               "help": "Print help",
               "is_flag": false,
               "required": false
             }
           ],
-          "synopsis": "librelog dictation start [--print] [-h]"
+          "synopsis": "librelog dictation start [--print] [--mic] [-h]"
         },
         {
           "about": "Stop recording and type the text, as releasing the shortcut does",
@@ -1303,6 +1310,45 @@ expression: canonicalize_json(contract)
         }
       ],
       "synopsis": "librelog transcribe [--language] [--format] [--words] [--processing] [--engine] [--model] [-o] [--force] [-h] <file>"
+    },
+    {
+      "about": "Process a text with dictation's rules or AI cleanup in the running app",
+      "arguments": [
+        {
+          "help": "The text, or - (or nothing) to read standard input",
+          "name": "TEXT",
+          "required": false
+        }
+      ],
+      "name": "librelog process",
+      "options": [
+        {
+          "default": "rules",
+          "flags": "--processing",
+          "is_flag": false,
+          "possible_values": [
+            "none",
+            "rules",
+            "cleanup"
+          ],
+          "required": false,
+          "value_name": "PROCESSING"
+        },
+        {
+          "flags": "--language",
+          "help": "Language code such as en or pt-BR",
+          "is_flag": false,
+          "required": false,
+          "value_name": "LANGUAGE"
+        },
+        {
+          "flags": "-h, --help",
+          "help": "Print help (see a summary with '-h')",
+          "is_flag": false,
+          "required": false
+        }
+      ],
+      "synopsis": "librelog process [--processing] [--language] [-h] [text]"
     },
     {
       "about": "Summarize an audio file or a transcript with the configured AI provider",

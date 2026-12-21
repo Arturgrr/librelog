@@ -270,17 +270,27 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "preset_keyboard_layouts"],
     default: "{}" as string,
   },
+  dictation_add_copied_text: {
+    type: "boolean",
+    path: ["dictation", "add_copied_text"],
+    default: false as boolean,
+  },
   dictation_keep_on_clipboard: {
     type: "boolean",
     path: ["dictation", "keep_on_clipboard"],
     default: false as boolean,
   },
-  // "paste" | "copy": "copy" leaves each dictation on the clipboard instead
-  // of inserting it.
+  // "paste" | "copy" | "file": "copy" leaves each dictation on the clipboard
+  // instead of inserting it, "file" adds it to `dictation_output_file`.
   dictation_output_mode: {
     type: "string",
     path: ["dictation", "output_mode"],
     default: "paste" as string,
+  },
+  dictation_output_file: {
+    type: "string",
+    path: ["dictation", "output_file"],
+    default: "" as string,
   },
   // One line appended at the end of each dictation, not of voice edits.
   dictation_signature: {
@@ -361,6 +371,12 @@ export const SETTING_DEFINITIONS = {
     type: "number",
     path: ["dictation", "hud_bottom_gap"],
     default: 24 as number,
+  },
+  // At most this many unpinned dictations stay in History; 0 keeps any number.
+  dictation_history_max_count: {
+    type: "number",
+    path: ["dictation", "history_max_count"],
+    default: 0 as number,
   },
   dictation_history_retention: {
     type: "string",
@@ -993,6 +1009,11 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["notification", "disabled"],
     default: false as boolean,
+  },
+  forgot_to_record_autostart: {
+    type: "boolean",
+    path: ["notification", "forgot_to_record_autostart"],
+    default: true as boolean,
   },
   notification_detect: {
     type: "boolean",

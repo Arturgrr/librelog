@@ -1,7 +1,10 @@
 import { Trans } from "@lingui/react/macro";
 import { platform } from "@tauri-apps/plugin-os";
 
-import { AutoRecordAppsSetting } from "./auto-record-apps";
+import {
+  AutoRecordAppsSetting,
+  ForgotToRecordSetting,
+} from "./auto-record-apps";
 
 import { SettingSwitchRow } from "~/settings/setting-row";
 
@@ -39,6 +42,7 @@ export function MeetingSettingsView({
       {supportsMicDetection && (
         <>
           <AutoRecordAppsSetting />
+          <ForgotToRecordSetting />
           <SettingSwitchRow
             id="stop-when-meeting-ends"
             title={<Trans>Stop when meeting ends</Trans>}

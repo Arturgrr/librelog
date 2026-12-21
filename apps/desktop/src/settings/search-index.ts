@@ -183,6 +183,11 @@ export const SETTINGS_INDEX = {
     title: msg`Output`,
     keywords: msg`paste type insert clipboard copy`,
   },
+  "dictation-output-file": {
+    tab: "dictation",
+    title: msg`Dictation file`,
+    keywords: msg`file append log notes txt markdown output`,
+  },
   "return-to-app": {
     tab: "dictation",
     title: msg`Return to the app you started in`,
@@ -210,6 +215,11 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Keep last dictation on the clipboard`,
     keywords: msg`clipboard copy`,
+  },
+  "add-copied-text": {
+    tab: "dictation",
+    title: msg`Add text copied while dictating`,
+    keywords: msg`clipboard copy link paste append`,
   },
   "switch-preset-shortcut": {
     tab: "dictation",
@@ -357,6 +367,11 @@ export const SETTINGS_INDEX = {
     title: msg`Keep dictations for`,
     keywords: msg`history retention delete days`,
   },
+  "dictation-history-max-count": {
+    tab: "dictation",
+    title: msg`Keep at most`,
+    keywords: msg`history size limit maximum dictations pin pinned`,
+  },
   "keep-audio": {
     tab: "dictation-history",
     title: msg`Keep dictation audio`,
@@ -386,6 +401,11 @@ export const SETTINGS_INDEX = {
     tab: "meetings",
     title: msg`Always record calls from`,
     keywords: msg`automatic recording start zoom meet teams slack`,
+  },
+  "forgot-to-record": {
+    tab: "meetings",
+    title: msg`Record when you forgot to`,
+    keywords: msg`forgot record automatically countdown cancel microphone call`,
   },
   "watched-folder": {
     tab: "meetings",

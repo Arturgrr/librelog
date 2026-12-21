@@ -201,7 +201,7 @@ print: boolean;
 /**
  * The microphone a start records from for that dictation only, by name.
  */
-microphone: string | null }
+microphone?: string | null }
 export type DictationControlState = { 
 /**
  * Dictation is turned on in Settings.
@@ -229,7 +229,7 @@ export type MarkdownExportOptions = { include_memo: boolean; include_summary: bo
  * Writes the memo, summary and action items to `<name>.notes.md` beside
  * the transcript instead of into the same file.
  */
-separate_notes_file: boolean;
+separate_notes_file: boolean; 
 /**
  * Starts each file with a YAML header (title, date, people, tags, tasks
  * and decisions) that Obsidian and scripts can read.

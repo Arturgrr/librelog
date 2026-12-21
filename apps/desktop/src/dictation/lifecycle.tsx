@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 
 import {
   commands as dictation,
+  type ContextExclusions,
   type HudEvent,
   type RecordingUpdate,
   type ReturnTarget,
@@ -28,6 +29,11 @@ import { chooseCleanupPrompt, useCleanupPrompts } from "./cleanup-prompts";
 import { copyDictation, keepOnClipboard } from "./clipboard";
 import { codeCommandsOn } from "./code-commands";
 import { DictationController, type DictationFailure } from "./controller";
+import {
+  type CopiedDuring,
+  watchCopiedDuring,
+  withCopiedText,
+} from "./copied-during";
 import {
   dictationAudioBehaviors,
   recordingEnvironmentConfig,
@@ -53,7 +59,7 @@ import {
   useDictationModes,
   withMode,
 } from "./modes";
-import { extraContext, readMoreContext } from "./more-context";
+import { contextExcluded, extraContext, readMoreContext } from "./more-context";
 import { DictationMute } from "./mute";
 import {
   finishDictationOutput,
@@ -88,9 +94,11 @@ import {
   shortcutsReleased,
   useDictationStatus,
 } from "./state";
+import { appendDictationToFile } from "./to-file";
 
 import {
   useDictationCleanupModel,
+  useDictationCleanupPrewarm,
   useLanguageModel,
 } from "~/ai/hooks/useLLMConnection";
 import { useAnnotateStatus } from "~/annotate/state";
@@ -139,6 +147,20 @@ const MIN_KEPT_CANCELLED_MS = 1_000;
 type DictationKind = "dictation" | "raw" | "cleanup" | "memo";
 
 const EXTRA_KINDS = ["raw", "cleanup", "memo"] as const;
+
+type CopiedText = { watch: CopiedDuring; items: string[] };
+
+/** What was copied while it recorded, unless its app is kept out of context. */
+async function copiedFor(context: {
+  copied: CopiedText | null;
+  exclusions: ContextExclusions | null;
+}): Promise<string[]> {
+  const items = context.copied?.items ?? [];
+  if (items.length === 0) return items;
+  if (context.exclusions && (await contextExcluded(context.exclusions)))
+    return [];
+  return items;
+}
 
 export function waitForDictationCleanup() {
   return lifecycle;
@@ -405,6 +427,7 @@ function ActiveDictation() {
   const modeRestore = useConfigValue("dictation_mode_restore");
   const model = useLanguageModel();
   const cleanupModel = useDictationCleanupModel();
+  const prewarmCleanup = useDictationCleanupPrewarm();
   const preferences = useCleanupPreferences();
   const weights = useConfigValue("dictation_term_weights");
   const spokenLanguages = useConfigValue("spoken_languages");
@@ -429,6 +452,8 @@ function ActiveDictation() {
   const hudFollowPointer = useConfigValue("dictation_hud_follow_pointer");
   const hudBottomGap = useConfigValue("dictation_hud_bottom_gap");
   const outputMode = useConfigValue("dictation_output_mode");
+  const outputFile = useConfigValue("dictation_output_file");
+  const addCopiedText = useConfigValue("dictation_add_copied_text");
   const returnToApp = useConfigValue("dictation_return_to_app");
   const audio = {
     behavior: useConfigValue("dictation_audio_behavior"),
@@ -470,6 +495,7 @@ function ActiveDictation() {
     modeRestore,
     model,
     cleanupModel,
+    prewarmCleanup,
     preferences,
     weights,
     sounds,
@@ -483,6 +509,8 @@ function ActiveDictation() {
     excludeFromMeeting,
     conn,
     outputMode,
+    outputFile,
+    addCopiedText,
     returnToApp,
     outputRules,
     stopPhrase,
@@ -519,6 +547,7 @@ function ActiveDictation() {
     modeRestore,
     model,
     cleanupModel,
+    prewarmCleanup,
     preferences,
     weights,
     sounds,
@@ -532,6 +561,8 @@ function ActiveDictation() {
     excludeFromMeeting,
     conn,
     outputMode,
+    outputFile,
+    addCopiedText,
     returnToApp,
     outputRules,
     stopPhrase,
@@ -600,6 +631,7 @@ function ActiveDictation() {
       /** What a cancelled dictation is kept in the history with. */
       createdAt: string;
       app: Promise<{ name: string; id: string | null } | null>;
+      copied: CopiedText | null;
     } | null = null;
     // The mode of the shortcut whose press starts the next capture, and
     // whether a shortcut started it at all: the CLI starts one too.
@@ -765,6 +797,9 @@ function ActiveDictation() {
     };
     // The microphone the next start records from instead of the chosen one.
     let oneTimeMicrophone: string | null = null;
+    // A chosen microphone that recorded only silence: later dictations use
+    // the system default instead, until another microphone is chosen.
+    let silentMicrophone: string | null = null;
     const controller = new DictationController({
       start: async (signal, print: DictationPrint | undefined) => {
         // The press, which the open microphone's pre-roll counts back from.
@@ -787,8 +822,14 @@ function ActiveDictation() {
         // voice memo goes into a new note.
         const kind = print ? "dictation" : pressedKind;
         const memo = kind === "memo";
+        // "file" writes each dictation to a file instead of an app, as
+        // "copy" sends it to the clipboard.
         const copyOnly =
-          !print && !memo && current.current.outputMode === "copy";
+          !print &&
+          !memo &&
+          (current.current.outputMode === "copy" ||
+            (current.current.outputMode === "file" &&
+              current.current.outputFile.trim() !== ""));
         const typed = !print && !memo && !copyOnly;
         // Only a hands-free dictation ends by voice: Tap and Double tap from
         // the start, Hold or double-tap once its double tap locks it. One that
@@ -837,6 +878,17 @@ function ActiveDictation() {
             return kind === "cleanup" ? { ...chosen, cleanup: true } : chosen;
           },
         );
+        // A model on this computer loads while the words are spoken.
+        void options
+          .then((chosen) => {
+            if (
+              !print &&
+              kind !== "raw" &&
+              (chosen.cleanup || chosen.voiceEdit)
+            )
+              current.current.prewarmCleanup();
+          })
+          .catch(() => {});
         const operationId = crypto.randomUUID();
         const { moreContext } = preferences;
         // What the field held before dictating, read natively only for the
@@ -1008,6 +1060,11 @@ function ActiveDictation() {
         releaseModel();
         const heldModel = holdLocalModelUntilReleased(speech ?? conn);
         releaseModel = heldModel;
+        // Text copied while it records, added after the words when that is on.
+        const copied: CopiedText | null =
+          current.current.addCopiedText && (typed || copyOnly) && !memo
+            ? { watch: watchCopiedDuring(), items: [] }
+            : null;
         const capture = {
           stopped: false,
           returning,
@@ -1022,10 +1079,15 @@ function ActiveDictation() {
           handsFree: isHandsFree(startMode) || lockedHandsFree,
           createdAt: new Date(pressedAtMs).toISOString(),
           app,
+          copied,
         };
         live = capture;
         // A start from the CLI may name a microphone for this one dictation.
-        const microphone = oneTimeMicrophone ?? chosenMicrophone;
+        if (silentMicrophone !== null && silentMicrophone !== chosenMicrophone)
+          silentMicrophone = null;
+        const microphone =
+          oneTimeMicrophone ??
+          (silentMicrophone !== null ? null : chosenMicrophone);
         oneTimeMicrophone = null;
         try {
           unwrap(
@@ -1050,11 +1112,19 @@ function ActiveDictation() {
                   return;
                 }
                 if (update.type === "microphoneSilent") {
-                  if (!disposed && !signal.aborted && live === capture)
+                  if (!disposed && !signal.aborted && live === capture) {
+                    // A chosen microphone that hears nothing gives way to the
+                    // system default from the next dictation on.
+                    const fallingBack =
+                      !!microphone && microphone === chosenMicrophone;
+                    if (fallingBack) silentMicrophone = microphone ?? null;
                     hud({
                       type: "notice",
-                      text: t`Your microphone seems muted. Check its mute switch or input volume.`,
+                      text: fallingBack
+                        ? t`${microphone} seems muted. Your next dictations use the system default microphone.`
+                        : t`Your microphone seems muted. Check its mute switch or input volume.`,
                     });
+                  }
                   return;
                 }
                 if (update.type === "stopPhrase" || update.type === "silence") {
@@ -1130,10 +1200,12 @@ function ActiveDictation() {
             ),
           );
         } catch (error) {
+          copied?.watch.stop();
           releaseModel();
           throw error;
         }
         return {
+          copied,
           app,
           mode,
           field,
@@ -1165,6 +1237,7 @@ function ActiveDictation() {
         // The stop cue plays once the recording has ended and any audio it
         // quieted is back.
         if (capture) capture.stopped = true;
+        if (capture?.copied) capture.copied.items = capture.copied.watch.stop();
         stoppedAt = null;
         const recorded = unwrap(await dictation.stopRecording(id));
         if (recorded.interrupted && !disposed)
@@ -1197,6 +1270,7 @@ function ActiveDictation() {
         const capture = live;
         // Like the stop cue, it plays once quieted audio is back.
         if (capture) capture.cancelled = true;
+        capture?.copied?.watch.stop();
         live = null;
         if (!capture || !current.current.keepCancelled) {
           unwrap(await dictation.cancelRecording(id));
@@ -1287,15 +1361,16 @@ function ActiveDictation() {
           if (refined.notice && !disposed) toast.warning(refined.notice);
           if (refined.edit || context.memo) return refined;
           void showDictationChanges(text, refined.text).catch(console.error);
+          const finished = await finishDictationOutput(
+            refined.text,
+            context.output,
+          ).catch((error: unknown) => {
+            console.error("[dictation] signature and clipboard", error);
+            return refined.text;
+          });
           return {
             ...refined,
-            text: await finishDictationOutput(
-              refined.text,
-              context.output,
-            ).catch((error: unknown) => {
-              console.error("[dictation] signature and clipboard", error);
-              return refined.text;
-            }),
+            text: withCopiedText(finished, await copiedFor(context)),
           };
         } catch (error) {
           if (error instanceof VoiceEditFailed) failedEdits.add(context);
@@ -1304,12 +1379,22 @@ function ActiveDictation() {
       },
       asHeard: withoutEndingPhrases,
       insert: async (text, { context, edit }) => {
+        const toFile =
+          current.current.outputMode === "file" &&
+          current.current.outputFile.trim() !== "";
         doneLabel = context.copyOnly
-          ? t`Copied`
+          ? toFile
+            ? t`Saved to file`
+            : t`Copied`
           : context.memo
             ? t`Saved as a note`
             : null;
         if (context.print) return text;
+        if (context.copyOnly && toFile) {
+          await appendDictationToFile(current.current.outputFile.trim(), text);
+          copied.add(context);
+          return text;
+        }
         if (context.copyOnly) {
           await copyDictation(text);
           copied.add(context);
@@ -1425,6 +1510,8 @@ function ActiveDictation() {
             inserted: job.inserted && !print,
             audioPath: job.audioPath,
             raw: job.raw,
+            transcribeMs: job.transcribeMs,
+            refineMs: job.refineMs,
           });
           return { claimedAudio: audioKept };
         } catch (error) {

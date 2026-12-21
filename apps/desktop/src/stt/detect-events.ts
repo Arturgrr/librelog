@@ -23,6 +23,7 @@ import {
 } from "./auto-stop";
 import { cancelAutoStopEndedNotification } from "./auto-stop-notification";
 import { wasRecordingStartedFromDetection } from "./detected-recordings";
+import { offerToRecordForgottenNote } from "./forgot-to-record";
 import { inspectionsShowActiveMeetingForApps } from "./meeting-accessibility";
 import {
   getIgnorableApps,
@@ -56,6 +57,7 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
   const notificationRecording = useConfigValue("notification_recording");
 
   const autoRecordApps = useConfigValue("auto_record_meeting_apps");
+  const forgotToRecord = useConfigValue("forgot_to_record_autostart");
   // Privacy Mode neither records a call by itself nor asks to.
   const privacy = useConfigValue("privacy_mode");
 
@@ -63,6 +65,8 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
   autoStopMeetingsRef.current = autoStopMeetings;
   const autoRecordAppsRef = useRef(autoRecordApps);
   autoRecordAppsRef.current = privacy ? [] : autoRecordApps;
+  const forgotToRecordRef = useRef(forgotToRecord);
+  forgotToRecordRef.current = forgotToRecord && !privacy;
   const notificationDetectRef = useRef(notificationDetect);
   notificationDetectRef.current =
     notificationDetect && !notificationsDisabled && !privacy;
@@ -460,7 +464,11 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
           }
 
           const mayAutoRecord = autoRecordAppsRef.current.length > 0;
-          if (!notificationDetectRef.current && !mayAutoRecord) {
+          if (
+            !notificationDetectRef.current &&
+            !mayAutoRecord &&
+            !forgotToRecordRef.current
+          ) {
             return;
           }
 
@@ -477,6 +485,17 @@ export const useHandleDetectEvents = (store: ListenerStore) => {
                   console.error("[listener] failed to auto-record", error);
                   return false;
                 }))
+              ) {
+                return;
+              }
+              if (
+                forgotToRecordRef.current &&
+                (await offerToRecordForgottenNote(ignorableApps).catch(
+                  (error) => {
+                    console.error("[listener] forgot-to-record offer", error);
+                    return false;
+                  },
+                ))
               ) {
                 return;
               }

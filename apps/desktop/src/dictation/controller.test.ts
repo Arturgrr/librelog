@@ -227,6 +227,8 @@ describe("system dictation", () => {
       audioPath: "/tmp/dictation-1.wav",
       error: null,
       raw: false,
+      transcribeMs: expect.any(Number),
+      refineMs: null,
     });
     expect(state.discard).not.toHaveBeenCalled();
     finished.open({ claimedAudio: false });

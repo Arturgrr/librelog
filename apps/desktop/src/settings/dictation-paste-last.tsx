@@ -42,6 +42,8 @@ export function DictationPasteLastSettings() {
   const captureShortcuts = useCaptureShortcuts();
   const presetShortcut = useDictationPresetShortcut();
   const givingWay = useGivingWayShortcuts();
+  const addCopied = useConfigValue("dictation_add_copied_text");
+  const setAddCopied = useSetSettingValue("dictation_add_copied_text");
   const keep = useConfigValue("dictation_keep_on_clipboard");
   const setKeep = useSetSettingValue("dictation_keep_on_clipboard");
   const registrationError = usePasteLastStatus((state) => state.error);
@@ -128,6 +130,19 @@ export function DictationPasteLastSettings() {
           </p>
         )}
       </div>
+      <SettingSwitchRow
+        id="add-copied-text"
+        title={<Trans>Add text copied while dictating</Trans>}
+        description={
+          <Trans>
+            Text you copy while a dictation records, like a link or a quote, is
+            added after your words. Off by default; what was on the clipboard
+            before you started is never added.
+          </Trans>
+        }
+        checked={addCopied}
+        onChange={setAddCopied}
+      />
       <SettingSwitchRow
         id="keep-last-on-clipboard"
         title={<Trans>Keep last dictation on the clipboard</Trans>}

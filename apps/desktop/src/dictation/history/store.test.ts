@@ -51,6 +51,7 @@ import {
   recordDictation,
   replaceDictationText,
   restoreDictationVersion,
+  setDictationPinned,
 } from "./store";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -94,6 +95,7 @@ describe("dictation history store", () => {
     for (const migration of [
       "20261111120000_dictation_history",
       "20261129120000_dictation_history_kind",
+      "20261221120000_dictation_history_pins_and_timings",
     ])
       mocks.db.exec(
         readFileSync(
@@ -319,6 +321,38 @@ describe("dictation history store", () => {
     await purgeExpiredDictations();
     expect(rows().map((row) => row.id)).toEqual(["new"]);
     await expect(latestDictation()).resolves.toBeNull();
+  });
+
+  it("keeps pinned dictations past the retention and the size limit, and saves timings", async () => {
+    const old = new Date(Date.now() - 2 * DAY_MS).toISOString();
+    await recordDictation(
+      dictation("pinned", { createdAt: old, transcribeMs: 812.4 }),
+    );
+    await recordDictation(
+      dictation("old", {
+        createdAt: new Date(Date.now() - DAY_MS / 2).toISOString(),
+      }),
+    );
+    await recordDictation(dictation("middle", { refineMs: 1500 }));
+    await recordDictation(dictation("new"));
+    await setDictationPinned("pinned", true);
+
+    mocks.settings = {
+      dictation_history_retention: "day",
+      dictation_history_max_count: 2,
+    };
+    await purgeExpiredDictations();
+    expect(rows().map((row) => row.id)).toEqual(["pinned", "middle", "new"]);
+    const timings = mocks.db
+      .prepare(
+        "SELECT id, transcribe_ms, refine_ms FROM dictation_history ORDER BY id",
+      )
+      .all();
+    expect(timings).toEqual([
+      { id: "middle", transcribe_ms: null, refine_ms: 1500 },
+      { id: "new", transcribe_ms: null, refine_ms: null },
+      { id: "pinned", transcribe_ms: 812, refine_ms: null },
+    ]);
   });
 
   it("restores a version with its own texts and model, and keeps only the five newest", async () => {

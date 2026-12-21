@@ -725,6 +725,9 @@ export const dictationHistory = sqliteTable(
     transcribedAt: text("transcribed_at"),
     versionsJson: text("versions_json").notNull().default("[]"),
     kind: text("kind").notNull().default("dictation"),
+    pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
+    transcribeMs: integer("transcribe_ms"),
+    refineMs: integer("refine_ms"),
   },
   (table) => [
     index("idx_dictation_history_created_at").on(
