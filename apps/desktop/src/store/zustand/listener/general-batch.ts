@@ -1,6 +1,4 @@
 import { t } from "@lingui/core/macro";
-
-import { toast } from "@anlg/ui/components/ui/toast";
 import type { StoreApi } from "zustand";
 
 import {
@@ -11,6 +9,7 @@ import {
   commands as transcriptionCommands,
   events as transcriptionEvents,
 } from "@anlg/plugin-transcription";
+import { toast } from "@anlg/ui/components/ui/toast";
 
 import {
   EMPTY_BATCH_TRANSCRIPT_ERROR,

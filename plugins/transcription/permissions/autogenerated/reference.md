@@ -62,6 +62,7 @@ Default permissions for the plugin
 - `allow-save-batch-transcript`
 - `allow-reconcile-refined-speaker-clusters`
 - `allow-clear-session-transcript`
+- `allow-expire-session-transcripts`
 - `allow-restore-transcript-version`
 - `allow-spell-meeting-words`
 - `allow-spell-meeting-text`

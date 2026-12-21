@@ -596,6 +596,13 @@ export const SETTING_DEFINITIONS = {
   },
   // "off" | "all" | "apps": presses Return after a dictation is inserted, in
   // every app or only in `dictation_send_after_paste_apps`.
+  // The key "Send after pasting" presses: "return", or "modifiedReturn" for
+  // Command+Return on macOS and Control+Return elsewhere.
+  dictation_send_key: {
+    type: "string",
+    path: ["dictation", "send_key"],
+    default: "return" as string,
+  },
   dictation_send_after_paste: {
     type: "string",
     path: ["dictation", "send_after_paste"],
@@ -960,6 +967,11 @@ export const SETTING_DEFINITIONS = {
   audio_retention: {
     type: "string",
     path: ["general", "audio_retention"],
+    default: "forever" as string,
+  },
+  transcript_retention: {
+    type: "string",
+    path: ["general", "transcript_retention"],
     default: "forever" as string,
   },
   remember_speakers: {

@@ -18,7 +18,7 @@ use super::format::{self, Transcript};
 use super::request::{self, Upload};
 use super::{
     API_VERSION, DictationControlAction, DictationControlOutcome, DictationControlRequest,
-    TranscriptionApiJob, TranscriptionApiJobOutcome, token,
+    TranscriptionApiJob, TranscriptionApiJobOutcome, TranscriptionApiProcessing, token,
 };
 
 pub(crate) const TRANSCRIPTIONS_PATH: &str = "/v1/audio/transcriptions";
@@ -27,6 +27,9 @@ pub(crate) const HEALTH_PATH: &str = "/v1/health";
 pub(crate) const DICTATION_STATUS_PATH: &str = "/v1/dictation/status";
 pub(crate) const SETTINGS_CHANGED_PATH: &str = "/v1/settings/changed";
 pub(crate) const DATA_CHANGED_PATH: &str = "/v1/data/changed";
+pub(crate) const TEXT_PROCESS_PATH: &str = "/v1/text/process";
+/// The most text one request may process, in characters.
+const MAX_PROCESS_TEXT_CHARS: usize = 20_000;
 
 /// The most settings one `settings/changed` request names.
 const MAX_CHANGED_SETTINGS: usize = 32;
@@ -233,6 +236,7 @@ pub(crate) fn router(state: ApiState) -> Router {
             TRANSCRIPTIONS_PATH,
             post(transcribe).layer(DefaultBodyLimit::disable()),
         )
+        .route(TEXT_PROCESS_PATH, post(process_text))
         .route(DICTATION_STATUS_PATH, get(dictation_status))
         .route(
             "/v1/dictation/start",
@@ -463,6 +467,7 @@ async fn transcribe(
                 file_path,
                 language: params.language.clone(),
                 processing: params.processing,
+                text: None,
             },
             hold,
         )
@@ -499,6 +504,94 @@ async fn transcribe(
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProcessTextBody {
+    text: String,
+    #[serde(default)]
+    processing: Option<String>,
+    #[serde(default)]
+    language: Option<String>,
+}
+
+/// Runs a text through dictation's rules, or its rules and AI cleanup, as if
+/// it had been dictated, and answers with the result. Nothing is typed,
+/// copied or saved to History.
+async fn process_text(
+    State(state): State<ApiState>,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let body: ProcessTextBody = serde_json::from_slice(&body).map_err(|_| {
+        ApiError::invalid(
+            r#"Send {"text": "...", "processing": "rules" or "cleanup"}."#,
+            None,
+        )
+    })?;
+    let processing = match body.processing.as_deref() {
+        None | Some("rules") => TranscriptionApiProcessing::Rules,
+        Some("cleanup") => TranscriptionApiProcessing::Cleanup,
+        Some(_) => {
+            return Err(ApiError::invalid(
+                "processing must be rules or cleanup.",
+                Some("processing"),
+            ));
+        }
+    };
+    let text = body.text.trim().to_string();
+    if text.is_empty() {
+        return Err(ApiError::invalid("text is empty.", Some("text")));
+    }
+    if text.chars().count() > MAX_PROCESS_TEXT_CHARS {
+        return Err(ApiError::invalid(
+            "text is longer than 20,000 characters.",
+            Some("text"),
+        ));
+    }
+    let Some(ticket) = state.queue.admit() else {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "queue_full",
+            "Librelog is already busy with other requests. Try again shortly.",
+        ));
+    };
+    let running = Arc::clone(&state.queue.running)
+        .acquire_owned()
+        .await
+        .map_err(|_| ApiError::internal("the queue closed"))?;
+    let hold: Hold = Box::new((ticket, running));
+    let outcome = state
+        .backend
+        .transcribe(
+            TranscriptionApiJob {
+                id: uuid::Uuid::new_v4().to_string(),
+                file_path: String::new(),
+                language: body.language,
+                processing,
+                text: Some(text),
+            },
+            hold,
+        )
+        .await;
+    match outcome {
+        TranscriptionApiJobOutcome::Done {
+            text,
+            raw_text,
+            processing_outcome,
+            processing_reason,
+            ..
+        } => Ok(Json(json!({
+            "text": text,
+            "raw_text": raw_text,
+            "processing": processing,
+            "processing_outcome": processing_outcome,
+            "processing_reason": processing_reason,
+        }))),
+        TranscriptionApiJobOutcome::Failed { code, message } => {
+            Err(ApiError::from_job(&code, message))
+        }
+    }
+}
+
 #[derive(Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DictationBody {
@@ -523,13 +616,12 @@ async fn dictation(
     let body: DictationBody = if body.iter().all(u8::is_ascii_whitespace) {
         DictationBody::default()
     } else {
-        serde_json::from_slice(&body)
-            .map_err(|_| {
-                ApiError::invalid(
-                    r#"Send no body, or {"print": true} or {"microphone": "Name"} to start."#,
-                    None,
-                )
-            })?
+        serde_json::from_slice(&body).map_err(|_| {
+            ApiError::invalid(
+                r#"Send no body, or {"print": true} or {"microphone": "Name"} to start."#,
+                None,
+            )
+        })?
     };
     if body.print && action != DictationControlAction::Start {
         return Err(ApiError::invalid(
@@ -710,7 +802,7 @@ mod tests {
             let fake = Arc::clone(self);
             Box::pin(async move {
                 let _hold = hold;
-                assert!(std::path::Path::new(&job.file_path).exists());
+                assert!(job.text.is_some() || std::path::Path::new(&job.file_path).exists());
                 let processing = job.processing;
                 fake.jobs.lock().unwrap().push(job);
                 tokio::time::sleep(fake.delay).await;
@@ -1093,6 +1185,41 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(large.status(), 413);
+    }
+
+    #[tokio::test]
+    async fn text_is_processed_without_an_upload() {
+        let server = serve(Duration::ZERO, 1024 * 1024).await;
+        let client = reqwest::Client::new();
+        let url = format!("{}{TEXT_PROCESS_PATH}", server.url);
+
+        let processed: serde_json::Value = client
+            .post(&url)
+            .bearer_auth(TOKEN)
+            .body(r#"{"text": "hello world", "processing": "cleanup"}"#)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(processed["text"], "Hello, world.");
+        assert_eq!(processed["processing"], "cleanup");
+
+        for body in [
+            r#"{"text": "  "}"#,
+            r#"{"text": "a", "processing": "none"}"#,
+            "nope",
+        ] {
+            let refused = client
+                .post(&url)
+                .bearer_auth(TOKEN)
+                .body(body)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(error_code(refused).await, (400, "invalid_request".into()));
+        }
     }
 
     #[tokio::test]

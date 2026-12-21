@@ -116,8 +116,7 @@ async fn run_without_silent_channels(
                 run_direct_batch::<GroqAdapter>("groq", params, listen_params, limit).await
             }
             _ => {
-                run_direct_batch::<TogetherAdapter>("together", params, listen_params, limit)
-                    .await
+                run_direct_batch::<TogetherAdapter>("together", params, listen_params, limit).await
             }
         }
     };

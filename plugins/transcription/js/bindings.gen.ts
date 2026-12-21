@@ -355,6 +355,14 @@ async clearSessionTranscript(sessionId: string) : Promise<Result<null, string>> 
     else return { status: "error", error: e  as any };
 }
 },
+async expireSessionTranscripts(days: number) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|expire_session_transcripts", { days }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async restoreTranscriptVersion(versionId: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|restore_transcript_version", { versionId }) };

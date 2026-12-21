@@ -258,12 +258,16 @@ mod tests {
         )])
         .await;
         let api = LocalApi::from_discovery(&write_discovery(dir.path(), &url, "llt_x")).unwrap();
-        control(&api, DictationCommand::Start {
+        control(
+            &api,
+            DictationCommand::Start {
                 print: true,
                 mic: None,
-            }, false)
-            .await
-            .unwrap();
+            },
+            false,
+        )
+        .await
+        .unwrap();
         let (head, body) = &received.lock().unwrap()[0];
         assert!(head.starts_with("POST /v1/dictation/start "));
         assert_eq!(

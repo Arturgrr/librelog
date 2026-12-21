@@ -66,6 +66,9 @@ pub struct TranscriptionApiJob {
     /// The language the caller asked for; `None` uses the app's languages.
     pub language: Option<String>,
     pub processing: TranscriptionApiProcessing,
+    /// Text to process instead of a file to transcribe; `file_path` is empty.
+    #[serde(default)]
+    pub text: Option<String>,
 }
 
 /// The caller went away or the job ran out of time: the app stops it.

@@ -16,5 +16,5 @@ pub use download_task::sha256_hex;
 pub use error::Error;
 pub use manager::ModelDownloadManager;
 pub use model::DownloadableModel;
-pub use trash_file::remove_to_trash;
 pub use runtime::{DownloadStatus, ModelDownloaderRuntime};
+pub use trash_file::remove_to_trash;

@@ -312,7 +312,10 @@ async fn run_batch_inner(
 
 pub const SPEAKER_SEPARATION_ERROR_KEY: &str = "speaker_separation_error";
 
-fn mark_speaker_separation_failed(response: &mut owhisper_interface::batch::Response, message: &str) {
+fn mark_speaker_separation_failed(
+    response: &mut owhisper_interface::batch::Response,
+    message: &str,
+) {
     if !response.metadata.is_object() {
         response.metadata = serde_json::json!({});
     }

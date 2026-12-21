@@ -9,11 +9,14 @@ import {
   SelectValue,
 } from "@anlg/ui/components/ui/select";
 
+import { TRANSCRIPT_RETENTION_OPTIONS } from "~/services/transcript-retention";
+import { setSettingValue } from "~/settings/queries";
 import {
   SETTING_CONTROL_CLASS,
   SettingRow,
   SettingSwitchRow,
 } from "~/settings/setting-row";
+import { useConfigValue } from "~/shared/config";
 
 export function AudioSettingsView({
   audioRetention,
@@ -54,6 +57,7 @@ export function AudioSettingsView({
         value={audioRetention.value}
         onChange={audioRetention.onChange}
       />
+      <TranscriptRetentionRow />
       <SettingSwitchRow
         id="separate-speakers"
         title={<Trans>Separate speakers after meetings</Trans>}
@@ -183,6 +187,51 @@ function AudioRetentionRow({
           </SelectTrigger>
           <SelectContent>
             {AUDIO_RETENTION_OPTIONS.map((option) => (
+              <SelectItem key={option} value={option}>
+                {copyByValue[option]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </SettingRow>
+  );
+}
+
+function TranscriptRetentionRow() {
+  const { t } = useLingui();
+  const value = useConfigValue("transcript_retention");
+  const copyByValue = {
+    oneWeek: t`1 week`,
+    oneMonth: t`1 month`,
+    threeMonths: t`3 months`,
+    oneYear: t`1 year`,
+    forever: t`Forever`,
+  } as const;
+
+  return (
+    <SettingRow
+      id="transcript-retention"
+      title={<Trans>Transcript retention</Trans>}
+      description={
+        <Trans>
+          Delete a meeting's transcript for good once the meeting is this old.
+          Notes, summaries and recordings stay.
+        </Trans>
+      }
+    >
+      {(labelProps) => (
+        <Select
+          value={value}
+          onValueChange={(next) =>
+            void setSettingValue("transcript_retention", next)
+          }
+        >
+          <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {TRANSCRIPT_RETENTION_OPTIONS.map((option) => (
               <SelectItem key={option} value={option}>
                 {copyByValue[option]}
               </SelectItem>

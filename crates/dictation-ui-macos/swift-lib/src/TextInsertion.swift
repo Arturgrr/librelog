@@ -297,6 +297,12 @@ private final class DictationTarget {
     return pressReturn(shift: false)
   }
 
+  /// Command-Return, which sends in apps where Return only adds a line, as [pressReturn] does.
+  func pressCommandReturn() -> String {
+    defer { lastInsertion = nil }
+    return pressReturn(shift: false, flags: .maskCommand)
+  }
+
   /// Shift-Return between the lines of one dictation: the next line goes to the same field, so
   /// the last insertion stays. Before any line is in, it goes where focus is.
   func pressShiftReturn() -> String {
@@ -306,7 +312,7 @@ private final class DictationTarget {
     return pressReturn(shift: true)
   }
 
-  private func pressReturn(shift: Bool) -> String {
+  private func pressReturn(shift: Bool, flags: CGEventFlags = []) -> String {
     guard let last = lastInsertion, AXIsProcessTrusted(), let focus = Focus.current(),
       focus.pid == last.pid, !focus.isSecure
     else { return Message.focusChanged }
@@ -315,6 +321,7 @@ private final class DictationTarget {
     }
     guard let keystroke = KeyboardInput.returnKeystroke() else { return Message.failed }
     if shift { keystroke.forEach { $0.flags = .maskShift } }
+    if !flags.isEmpty { keystroke.forEach { $0.flags = flags } }
     KeyboardInput.post(keystroke)
     return ""
   }
@@ -617,6 +624,12 @@ public func pressDictationReturn() -> SRString {
   // A held Shift would make it a new line, Command or Option another shortcut.
   guard KeyboardInput.waitForModifierRelease() else { return SRString(Message.shortcutHeld) }
   return SRString(onMain { DictationTarget.shared.pressReturn() })
+}
+
+@_cdecl("_press_dictation_command_return")
+public func pressDictationCommandReturn() -> SRString {
+  guard KeyboardInput.waitForModifierRelease() else { return SRString(Message.shortcutHeld) }
+  return SRString(onMain { DictationTarget.shared.pressCommandReturn() })
 }
 
 @_cdecl("_dictation_field_facts")

@@ -448,7 +448,20 @@ mod vocabulary_variable_tests {
         );
         assert!(!prompt.system.contains("Terms to spell exactly"));
 
-        let prompt = super::cleanup("hi", &terms, &[], None, None, None, Some("Be brief."), false);
-        assert!(prompt.system.contains("Terms to spell exactly: Librelog, Ada"));
+        let prompt = super::cleanup(
+            "hi",
+            &terms,
+            &[],
+            None,
+            None,
+            None,
+            Some("Be brief."),
+            false,
+        );
+        assert!(
+            prompt
+                .system
+                .contains("Terms to spell exactly: Librelog, Ada")
+        );
     }
 }

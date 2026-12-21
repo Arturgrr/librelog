@@ -80,7 +80,10 @@ impl CallSides<'_> {
         let Some(name) = self.other_side_name(self_name.as_deref()) else {
             return;
         };
-        for segment in segments.iter_mut().filter(|segment| unnamed_remote(segment)) {
+        for segment in segments
+            .iter_mut()
+            .filter(|segment| unnamed_remote(segment))
+        {
             segment.speaker_label = name.clone();
         }
     }

@@ -147,6 +147,11 @@ pub async fn press_return(target: String) -> Result<(), String> {
     press_after(target, Chord::Return).await
 }
 
+/// Presses Control+Return as [`press_return`] presses Return.
+pub async fn press_control_return(target: String) -> Result<(), String> {
+    press_after(target, Chord::ControlReturn).await
+}
+
 /// Presses Shift+Return as [`press_return`] presses Return.
 pub async fn press_shift_return(target: String) -> Result<(), String> {
     press_after(target, Chord::ShiftReturn).await

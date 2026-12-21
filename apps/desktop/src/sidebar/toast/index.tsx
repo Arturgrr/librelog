@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
+import { commands as openerCommands } from "@anlg/plugin-opener2";
 import {
   toast as notificationToast,
   TOAST_DURATIONS,
 } from "@anlg/ui/components/ui/toast";
-import { commands as openerCommands } from "@anlg/plugin-opener2";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import {
@@ -21,8 +21,8 @@ import { useRecordedMeetingCount } from "./useRecordedMeetingCount";
 import { useNotifications } from "~/contexts/notifications";
 import { useDesktopUpdateControl } from "~/main/update-banner";
 import { useConfigValues } from "~/shared/config";
-import { REPOSITORY_URL } from "~/shared/links";
 import { useLatestRef } from "~/shared/hooks/useLatestRef";
+import { REPOSITORY_URL } from "~/shared/links";
 import { useDevtoolsToastPreview } from "~/store/zustand/devtools-toast-preview";
 import { useTabs } from "~/store/zustand/tabs";
 import { isConfiguredSttModel } from "~/stt/capabilities";

@@ -79,6 +79,8 @@ pub enum Chord {
     Return,
     /// Shift+Return, a line break where Return sends.
     ShiftReturn,
+    /// Control+Return, which sends where Return only adds a line.
+    ControlReturn,
 }
 
 impl Chord {

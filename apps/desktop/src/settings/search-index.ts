@@ -37,6 +37,11 @@ export const SETTINGS_INDEX = {
     title: msg`Open in the menu bar only`,
     keywords: msg`tray background hidden window launch quietly`,
   },
+  "csv-export": {
+    tab: "app",
+    title: msg`Export as a spreadsheet`,
+    keywords: msg`csv excel sheets export meetings tasks dictations`,
+  },
   "main-language": {
     tab: "app",
     title: msg`Main language`,
@@ -221,6 +226,11 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Send after pasting`,
     keywords: msg`enter return submit send`,
+  },
+  "send-key": {
+    tab: "dictation",
+    title: msg`Key that sends`,
+    keywords: msg`send enter return ctrl command cmd chat`,
   },
   "insert-method": {
     tab: "dictation",
@@ -457,6 +467,11 @@ export const SETTINGS_INDEX = {
     tab: "meetings",
     title: msg`Audio file retention`,
     keywords: msg`recordings delete storage keep`,
+  },
+  "transcript-retention": {
+    tab: "meetings",
+    title: msg`Transcript retention`,
+    keywords: msg`transcript delete keep privacy days`,
   },
   "profile-role": {
     tab: "assistant",

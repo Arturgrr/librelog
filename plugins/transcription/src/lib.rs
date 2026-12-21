@@ -220,6 +220,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             listener2::commands::save_batch_transcript::<tauri::Wry>,
             listener2::commands::reconcile_refined_speaker_clusters,
             listener2::commands::clear_session_transcript::<tauri::Wry>,
+            listener2::commands::expire_session_transcripts::<tauri::Wry>,
             listener2::commands::restore_transcript_version::<tauri::Wry>,
             listener2::commands::spell_meeting_words,
             listener2::commands::spell_meeting_text,

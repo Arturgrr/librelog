@@ -102,9 +102,9 @@ export function DictationSpokenSettings() {
         title={<Trans>Spoken emoji</Trans>}
         description={
           <Trans>
-            Say an emoji's name with the word "emoji", such as "thumbs up
-            emoji" or "emoji de joinha", to type 👍. Hearts, fire, rockets,
-            laughing, eyes and about 40 more.
+            Say an emoji's name with the word "emoji", such as "thumbs up emoji"
+            or "emoji de joinha", to type 👍. Hearts, fire, rockets, laughing,
+            eyes and about 40 more.
           </Trans>
         }
         checked={emoji}

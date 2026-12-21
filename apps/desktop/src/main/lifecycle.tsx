@@ -20,6 +20,7 @@ import { TypedTextLifecycle } from "~/dictation/typed-text";
 import { takePendingWelcomeSession } from "~/onboarding/welcome-note";
 import { useSearchEngine } from "~/search/contexts/engine";
 import { initEnhancerService } from "~/services/enhancer";
+import { TranscriptRetention } from "~/services/transcript-retention";
 import { LiveChaptersLifecycle } from "~/session/chapters/lifecycle";
 import { TrashPurge } from "~/session/trash-purge";
 import { useConfigValue } from "~/shared/config";
@@ -78,6 +79,7 @@ export function ClassicMainServices() {
       <AddToDictionaryLifecycle />
       <DictationHistoryRetention />
       <TrashPurge />
+      <TranscriptRetention />
       <AnnotateLifecycle />
       <AnnotateRetention />
       <CaptureLifecycle />

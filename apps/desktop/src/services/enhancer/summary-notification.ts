@@ -1,10 +1,10 @@
-import { isAppContentLocked } from "~/lock/store";
-import { resolveConfigValue } from "~/shared/config";
-import { getStoredSettingValues } from "~/settings/queries";
 import { t } from "@lingui/core/macro";
 
 import { commands as notificationCommands } from "@anlg/plugin-notification";
 
+import { isAppContentLocked } from "~/lock/store";
+import { getStoredSettingValues } from "~/settings/queries";
+import { resolveConfigValue } from "~/shared/config";
 import { shouldShowNotification } from "~/shared/notification-policy";
 import { isAppWindowInactive } from "~/shared/window-activity";
 

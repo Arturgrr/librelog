@@ -10,6 +10,7 @@ swift!(fn _insert_dictation_text(target: &SRString, text: &SRString) -> SRString
 swift!(fn _wait_for_dictation_paste_read(timeout: f64) -> Bool);
 swift!(fn _press_dictation_return() -> SRString);
 swift!(fn _press_dictation_shift_return() -> SRString);
+swift!(fn _press_dictation_command_return() -> SRString);
 swift!(fn _set_dictation_insertion(json: &SRString));
 swift!(fn _dictation_field_facts() -> SRString);
 swift!(fn _dictation_field_read(window: isize, deep: Bool) -> SRString);
@@ -32,6 +33,13 @@ pub fn insert_text(target: &str, text: &str) -> Result<(), String> {
 /// off the main thread.
 pub fn press_return() -> Result<(), String> {
     let value = unsafe { _press_dictation_return() }.to_string();
+    if value.is_empty() { Ok(()) } else { Err(value) }
+}
+
+/// Presses Command+Return as [`press_return`] presses Return, for apps where Return only adds
+/// a line.
+pub fn press_command_return() -> Result<(), String> {
+    let value = unsafe { _press_dictation_command_return() }.to_string();
     if value.is_empty() { Ok(()) } else { Err(value) }
 }
 

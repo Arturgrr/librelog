@@ -108,6 +108,15 @@ pub enum Command {
         #[arg(long, requires = "out", help = "Replace an existing output file")]
         force: bool,
     },
+    /// Process a text with dictation's rules or AI cleanup in the running app
+    Process {
+        /// The text, or - (or nothing) to read standard input
+        text: Option<String>,
+        #[arg(long, value_enum, default_value_t = Processing::Rules)]
+        processing: Processing,
+        #[arg(long, help = "Language code such as en or pt-BR")]
+        language: Option<String>,
+    },
     /// Summarize an audio file or a transcript with the configured AI provider
     Summarize {
         #[arg(help = "Audio, or a .txt, .md, .srt or .vtt transcript")]
@@ -721,7 +730,13 @@ mod tests {
         else {
             panic!("expected dictation command");
         };
-        assert!(matches!(command, DictationCommand::Start { print: true, mic: None }));
+        assert!(matches!(
+            command,
+            DictationCommand::Start {
+                print: true,
+                mic: None
+            }
+        ));
 
         let Command::Vocabulary { command } = Args::parse_from([
             "librelog",

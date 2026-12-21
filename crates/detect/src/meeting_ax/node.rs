@@ -153,7 +153,10 @@ pub(super) fn is_platform_active_call_control(platform: &MeetingPlatform, node: 
             // While sharing, Teams shrinks the call into a sharing toolbar
             // whose only call control is Stop sharing.
             MeetingPlatform::MicrosoftTeams => {
-                matches!(label.as_str(), "hang up" | "stop sharing" | "stop presenting")
+                matches!(
+                    label.as_str(),
+                    "hang up" | "stop sharing" | "stop presenting"
+                )
             }
             MeetingPlatform::Zoom => {
                 matches!(label.as_str(), "leave" | "leave meeting" | "end meeting")

@@ -3,6 +3,7 @@ pub mod doctor;
 pub mod local_transcribe;
 pub mod meetings;
 pub mod notes;
+pub mod process;
 pub mod proposals;
 pub mod recording_import;
 pub mod summarize;

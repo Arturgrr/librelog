@@ -9,6 +9,12 @@ import type {
   MeetingPage,
 } from "@anlg/plugin-db";
 
+import {
+  buildAddDictionaryTermsTool,
+  buildAddReplacementTool,
+  buildRenameMeetingTool,
+  buildSearchDictationsTool,
+} from "./dictations";
 import { buildDraftCalendarEventTool, buildDraftEmailTool } from "./drafts";
 import { buildEditMemoTool } from "./edit-memo";
 import { buildEditSummaryTool } from "./edit-summary";
@@ -125,6 +131,19 @@ export const buildChatTools = (deps: ToolDependencies) => ({
     "move_meeting_contents",
     buildMoveMeetingContentsTool(deps),
   ),
+  search_dictations: withToolLogging(
+    "search_dictations",
+    buildSearchDictationsTool(),
+  ),
+  add_dictionary_terms: withToolLogging(
+    "add_dictionary_terms",
+    buildAddDictionaryTermsTool(),
+  ),
+  add_replacement: withToolLogging(
+    "add_replacement",
+    buildAddReplacementTool(),
+  ),
+  rename_meeting: withToolLogging("rename_meeting", buildRenameMeetingTool()),
   draft_email: withToolLogging("draft_email", buildDraftEmailTool()),
   draft_calendar_event: withToolLogging(
     "draft_calendar_event",
@@ -133,6 +152,22 @@ export const buildChatTools = (deps: ToolDependencies) => ({
 });
 
 type LocalTools = {
+  search_dictations: {
+    input: InferToolInput<ReturnType<typeof buildSearchDictationsTool>>;
+    output: InferToolOutput<ReturnType<typeof buildSearchDictationsTool>>;
+  };
+  add_dictionary_terms: {
+    input: InferToolInput<ReturnType<typeof buildAddDictionaryTermsTool>>;
+    output: InferToolOutput<ReturnType<typeof buildAddDictionaryTermsTool>>;
+  };
+  add_replacement: {
+    input: InferToolInput<ReturnType<typeof buildAddReplacementTool>>;
+    output: InferToolOutput<ReturnType<typeof buildAddReplacementTool>>;
+  };
+  rename_meeting: {
+    input: InferToolInput<ReturnType<typeof buildRenameMeetingTool>>;
+    output: InferToolOutput<ReturnType<typeof buildRenameMeetingTool>>;
+  };
   list_folders: {
     input: InferToolInput<ReturnType<typeof buildListFoldersTool>>;
     output: InferToolOutput<ReturnType<typeof buildListFoldersTool>>;

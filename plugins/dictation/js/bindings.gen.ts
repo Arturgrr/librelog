@@ -1196,7 +1196,13 @@ apps: string[];
  * How long Return waits once the text is in, so [`cancel_send`] can still keep it from
  * going, as after a spoken send phrase; none presses it as soon as the app read the text.
  */
-delayMs?: number }
+delayMs?: number; 
+/**
+ * The key that sends: Return, or Command+Return on macOS and Control+Return elsewhere for
+ * apps where Return only adds a line.
+ */
+key?: SendKey }
+export type SendKey = "return" | "modifiedReturn"
 /**
  * Send phrase, turned on: the person's own phrase, or `None` for the phrases of the languages
  * they dictate in.

@@ -309,6 +309,7 @@ mod tests {
             file_path: "/tmp/audio.wav".into(),
             language: None,
             processing: Default::default(),
+            text: None,
         }
     }
 

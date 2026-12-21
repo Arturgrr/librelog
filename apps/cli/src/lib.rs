@@ -149,6 +149,14 @@ pub async fn run(mut args: Args) -> Result<u8> {
             )
             .await?
         }
+        cli::Command::Process {
+            text,
+            processing,
+            language,
+        } => {
+            let api = local_api::connect(&args)?;
+            commands::process::run(&api, text, processing, language, json).await?
+        }
         cli::Command::Summarize {
             file,
             language,

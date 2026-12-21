@@ -223,11 +223,9 @@ impl DownloadableModel for LocalModel {
                 anlg_transcribe_speechanalyzer::release_locale(&locale)
                     .map_err(|e| Error::DeleteFailed(e.to_string()))
             }
-            LocalModel::Whisper(model) => {
-                anlg_model_downloader::remove_to_trash(
-                    &models_base.join("stt").join(model.file_name()),
-                )
-            }
+            LocalModel::Whisper(model) => anlg_model_downloader::remove_to_trash(
+                &models_base.join("stt").join(model.file_name()),
+            ),
             LocalModel::Gguf(model) => {
                 anlg_model_downloader::remove_to_trash(&models_base.join(model.relative_path()))
             }

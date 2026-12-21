@@ -251,7 +251,11 @@ export type TranscriptionApiJob = { id: string; filePath: string;
 /**
  * The language the caller asked for; `None` uses the app's languages.
  */
-language: string | null; processing: TranscriptionApiProcessing }
+language: string | null; processing: TranscriptionApiProcessing; 
+/**
+ * Text to process instead of a file to transcribe; `file_path` is empty.
+ */
+text?: string | null }
 /**
  * The caller went away or the job ran out of time: the app stops it.
  */
