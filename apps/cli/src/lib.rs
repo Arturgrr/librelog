@@ -46,17 +46,6 @@ pub async fn run(mut args: Args) -> Result<u8> {
                 commands::meeting_delete::run(&args, id, if_export_sha256, json).await?;
                 return Ok(0);
             }
-            if let cli::MeetingCommand::Clip {
-                id,
-                start,
-                end,
-                output,
-                force,
-            } = &command
-            {
-                commands::meeting_clip::run(&args, id, start, end, output, *force, json)?;
-                return Ok(0);
-            }
             if let cli::MeetingCommand::Status { follow } = command {
                 let api = local_api::connect(&args)?;
                 commands::meeting_status::run(&api, follow, json).await?;

@@ -64,7 +64,6 @@ librelog meetings export MEETING_ID --format markdown --output meeting.md
 librelog meetings export MEETING_ID --format markdown --no-frontmatter
 librelog meetings export MEETING_ID --format json --output meeting.json
 librelog meetings export MEETING_ID --format srt --output meeting.srt
-librelog meetings clip MEETING_ID --start 12:30 --end 14:00 --output clip.mp3
 ```
 
 Export refuses to replace an existing file. Pass `--force` only after the user explicitly approves overwriting that exact path.

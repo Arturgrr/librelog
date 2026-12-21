@@ -600,51 +600,6 @@ expression: canonicalize_json(contract)
           "synopsis": "librelog meetings live [--minutes] [-f] [--interval] [-h]"
         },
         {
-          "about": "Save a stretch of a meeting's recording as an MP3, such as 12:30 to 13:10",
-          "arguments": [
-            {
-              "name": "ID",
-              "required": true
-            }
-          ],
-          "name": "librelog meetings clip",
-          "options": [
-            {
-              "flags": "--start",
-              "help": "Where the clip starts, such as 12:30 or 750 (seconds)",
-              "is_flag": false,
-              "required": true,
-              "value_name": "START"
-            },
-            {
-              "flags": "--end",
-              "help": "Where the clip ends, such as 13:10",
-              "is_flag": false,
-              "required": true,
-              "value_name": "END"
-            },
-            {
-              "flags": "-o, --output",
-              "is_flag": false,
-              "required": true,
-              "value_name": "FILE"
-            },
-            {
-              "flags": "--force",
-              "help": "Replace an existing output file",
-              "is_flag": true,
-              "required": false
-            },
-            {
-              "flags": "-h, --help",
-              "help": "Print help",
-              "is_flag": false,
-              "required": false
-            }
-          ],
-          "synopsis": "librelog meetings clip <--start> <--end> <-o> [--force] [-h] <id>"
-        },
-        {
           "about": "Watch the meeting being recorded in the terminal, and type lines to add timestamped notes",
           "name": "librelog meetings dashboard",
           "options": [

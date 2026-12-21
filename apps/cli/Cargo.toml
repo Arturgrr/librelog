@@ -13,7 +13,6 @@ anlg-agent-access = { workspace = true }
 anlg-annotate-core = { workspace = true }
 anlg-db-app = { workspace = true }
 anlg-db-core = { workspace = true }
-anlg-fs-sync-core = { workspace = true }
 anlg-gguf-model = { workspace = true }
 anlg-text-embedding = { workspace = true }
 

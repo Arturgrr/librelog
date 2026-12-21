@@ -6952,7 +6952,6 @@ dependencies = [
  "db-app",
  "db-core",
  "dirs 6.0.0",
- "fs-sync-core",
  "gguf-model",
  "insta",
  "reqwest 0.13.2",

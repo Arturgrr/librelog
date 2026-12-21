@@ -12,7 +12,6 @@ pub mod summarize;
 pub mod transcribe;
 pub mod vocabulary;
 
-pub mod meeting_clip;
 pub mod meeting_dashboard;
 pub mod meeting_delete;
 pub mod meeting_hold;

@@ -685,18 +685,6 @@ pub enum MeetingCommand {
         #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u64).range(1..=60), requires = "follow", help = "Seconds between checks while following (1-60)")]
         interval: u64,
     },
-    /// Save a stretch of a meeting's recording as an MP3, such as 12:30 to 13:10
-    Clip {
-        id: String,
-        #[arg(long, help = "Where the clip starts, such as 12:30 or 750 (seconds)")]
-        start: String,
-        #[arg(long, help = "Where the clip ends, such as 13:10")]
-        end: String,
-        #[arg(short, long, value_name = "FILE")]
-        output: PathBuf,
-        #[arg(long, help = "Replace an existing output file")]
-        force: bool,
-    },
     /// Watch the meeting being recorded in the terminal, and type lines to add timestamped notes
     Dashboard {
         #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u64).range(1..=60), help = "Seconds between redraws (1-60)")]
