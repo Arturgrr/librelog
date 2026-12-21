@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tokio::sync::Mutex;
 use tower::ServiceExt;
 
-use crate::account::{self, verify_stripe_signature};
+use crate::account;
 
 #[derive(Default)]
 struct Inbox(Mutex<Vec<String>>);
@@ -46,9 +46,14 @@ async fn app() -> (axum::Router, AppState, Arc<Inbox>, tempfile::TempDir) {
     let cloud = account::Cloud {
         state: state.clone(),
         config: account::CloudConfig {
-            stripe_webhook_secret: Some("whsec_test".into()),
-            stripe_price_personal: Some("price_personal".into()),
-            stripe_price_team: Some("price_team".into()),
+            billing: crate::billing::BillingConfig {
+                asaas_webhook_token: Some("asaas-secret".into()),
+                price_personal_cents: Some(2990),
+                price_team_cents: Some(9990),
+                grace_days: 7,
+                currency: "BRL".into(),
+                ..Default::default()
+            },
             links_host: "links.test".into(),
             ..Default::default()
         },
@@ -122,24 +127,25 @@ async fn sign_in(
 }
 
 #[tokio::test]
-async fn signing_in_by_email_creates_a_free_account_limited_to_two_devices() {
+async fn an_account_without_a_plan_only_signs_in_and_subscribes() {
     let (app, _state, inbox, _dir) = app().await;
     let (status, first) = sign_in(&app, &inbox, "Ana@Example.com", "Mac").await;
     assert_eq!(status, StatusCode::OK, "{first:?}");
     assert_eq!(first["server"]["kind"], "cloud");
-    assert_eq!(first["server"]["e2eeDefault"], true);
+    assert_eq!(first["server"]["e2eeDefault"], false);
     let token = first["token"].as_str().unwrap();
 
-    let (_, sub) = call(
-        &app,
-        "GET",
-        "/v1/cloud/subscription",
-        Some(token),
-        Value::Null,
-    )
-    .await;
-    assert_eq!(sub["plan"], "free");
+    let (_, sub) = call(&app, "GET", "/v1/cloud/subscription", Some(token), Value::Null).await;
+    assert_eq!(sub["plan"], Value::Null);
+    assert_eq!(sub["access"], "none");
     assert_eq!(sub["usage"]["devices"], 1);
+    let (_, plans) = call(&app, "GET", "/v1/cloud/plans", None, Value::Null).await;
+    assert_eq!(plans.as_array().unwrap().len(), 2);
+    assert_eq!(plans[0]["priceCents"], 2990);
+
+    let (status, refused) = call(&app, "POST", "/v1/spaces", Some(token), json!({ "name": "x" })).await;
+    assert_eq!(status, StatusCode::PAYMENT_REQUIRED, "{refused:?}");
+    assert_eq!(refused["error"]["code"], "subscription_required");
 
     assert_eq!(
         sign_in(&app, &inbox, "ana@example.com", "iPad").await.0,
@@ -173,56 +179,49 @@ async fn a_wrong_code_counts_and_five_misses_end_it() {
     }
 }
 
+async fn asaas(app: &axum::Router, token: &str, event: Value) -> StatusCode {
+    app.clone()
+        .oneshot(
+            Request::post("/v1/cloud/asaas")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("asaas-access-token", token)
+                .body(Body::from(event.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+        .status()
+}
+
 #[tokio::test]
-async fn a_paid_subscription_from_stripe_raises_the_limits() {
+async fn asaas_payments_open_the_plan_and_a_failed_one_leaves_reading_only() {
     let (app, state, inbox, _dir) = app().await;
     let (_, first) = sign_in(&app, &inbox, "caio@example.com", "Mac").await;
     let token = first["token"].as_str().unwrap().to_string();
     let user_id = first["user"]["id"].as_str().unwrap().to_string();
+    sqlx::query(
+        "INSERT INTO subscriptions (user_id, plan, status, customer_id, subscription_id, updated_at)
+         VALUES ($1, 'team', 'pending', 'cus_1', 'sub_1', 0)",
+    )
+    .bind(&user_id)
+    .execute(state.db.pool())
+    .await
+    .unwrap();
 
-    let event = json!({
-        "type": "customer.subscription.updated",
-        "data": { "object": {
-            "id": "sub_1", "customer": "cus_1", "status": "active",
-            "cancel_at_period_end": false, "current_period_end": 1_900_000_000,
-            "metadata": { "user_id": user_id },
-            "items": { "data": [{ "price": { "id": "price_team" } }] },
-        }},
-    })
-    .to_string();
-    let now = anlg_server_core::util::now_ms() / 1000;
-    let signature = anlg_server_core::util::hex(&anlg_server_core::util::hmac_sha256(
-        b"whsec_test",
-        format!("{now}.{event}").as_bytes(),
-    ));
-    let send = |signature: String| {
-        app.clone().oneshot(
-            Request::post("/v1/cloud/stripe")
-                .header("stripe-signature", format!("t={now},v1={signature}"))
-                .body(Body::from(event.clone()))
-                .unwrap(),
-        )
-    };
-    assert_eq!(
-        send("bad".into()).await.unwrap().status(),
-        StatusCode::BAD_REQUEST
-    );
-    assert_eq!(send(signature).await.unwrap().status(), StatusCode::OK);
-
+    let paid = json!({ "event": "PAYMENT_RECEIVED",
+        "payment": { "id": "pay_1", "subscription": "sub_1", "dueDate": "2026-12-21" } });
+    assert_eq!(asaas(&app, "wrong", paid.clone()).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(asaas(&app, "asaas-secret", paid).await, StatusCode::OK);
     assert_eq!(
         crate::policy::plan(&state, &user_id).await.unwrap(),
-        anlg_server_protocol::Plan::Team
+        Some(anlg_server_protocol::Plan::Team)
     );
-    let (_, sub) = call(
-        &app,
-        "GET",
-        "/v1/cloud/subscription",
-        Some(&token),
-        Value::Null,
-    )
-    .await;
+    let (_, sub) = call(&app, "GET", "/v1/cloud/subscription", Some(&token), Value::Null).await;
     assert_eq!(sub["plan"], "team");
+    assert_eq!(sub["access"], "full");
     assert_eq!(sub["limits"]["customDomain"], true);
+    let (status, space) = call(&app, "POST", "/v1/spaces", Some(&token), json!({ "name": "Equipe" })).await;
+    assert_eq!(status, StatusCode::OK, "{space:?}");
 
     let (status, domain) = call(
         &app,
@@ -234,16 +233,37 @@ async fn a_paid_subscription_from_stripe_raises_the_limits() {
     .await;
     assert_eq!(status, StatusCode::OK, "{domain:?}");
     assert_eq!(domain["domain"], "links.caio.com");
-    assert_eq!(domain["verified"], false);
-}
 
-#[test]
-fn stripe_signatures_expire_after_five_minutes() {
-    let payload = b"{}";
-    let signature =
-        anlg_server_core::util::hex(&anlg_server_core::util::hmac_sha256(b"s", b"100.{}"));
-    let header = format!("t=100,v1={signature}");
-    assert!(verify_stripe_signature("s", &header, payload, 200));
-    assert!(!verify_stripe_signature("s", &header, payload, 1000));
-    assert!(!verify_stripe_signature("other", &header, payload, 200));
+    // Extra minutes count once paid.
+    sqlx::query(
+        "INSERT INTO minute_purchases (id, user_id, pack_id, minutes, month, status, created_at)
+         VALUES ('buy1', $1, 'minutes-60', 60, '0', 'pending', 0)",
+    )
+    .bind(&user_id)
+    .execute(state.db.pool())
+    .await
+    .unwrap();
+    asaas(
+        &app,
+        "asaas-secret",
+        json!({ "event": "PAYMENT_CONFIRMED", "payment": { "id": "pay_2", "externalReference": "minutes:buy1" } }),
+    )
+    .await;
+    assert_eq!(crate::policy::extra_minutes(&state, &user_id).await.unwrap(), 60);
+
+    // A failed payment: reading and downloading go on, changes stop, and an e-mail says why.
+    asaas(
+        &app,
+        "asaas-secret",
+        json!({ "event": "PAYMENT_OVERDUE", "payment": { "id": "pay_3", "subscription": "sub_1" } }),
+    )
+    .await;
+    let (_, sub) = call(&app, "GET", "/v1/cloud/subscription", Some(&token), Value::Null).await;
+    assert_eq!(sub["access"], "read_only");
+    assert!(sub["graceUntil"].as_i64().is_some());
+    assert!(inbox.0.lock().await.last().unwrap().contains("7 days"));
+    let (status, _) = call(&app, "GET", "/v1/spaces", Some(&token), Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(&app, "POST", "/v1/spaces", Some(&token), json!({ "name": "x" })).await;
+    assert_eq!(status, StatusCode::PAYMENT_REQUIRED);
 }

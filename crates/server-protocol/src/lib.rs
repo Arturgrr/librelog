@@ -1113,6 +1113,8 @@ wire! {
 
     pub struct BuyMinutes {
         pub pack_id: String,
+        #[serde(default)]
+        pub tax_id: Option<String>,
     }
 
     pub struct PlanLimits {
@@ -1134,6 +1136,9 @@ wire! {
 
     pub struct StartCheckout {
         pub plan: Plan,
+        /// CPF or CNPJ, which the payment service asks for the first time.
+        #[serde(default)]
+        pub tax_id: Option<String>,
     }
 
     pub struct CheckoutSession {
