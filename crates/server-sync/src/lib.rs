@@ -211,11 +211,45 @@ pub async fn acknowledge(pool: &SqlitePool, rows: &[OutgoingRow]) -> Result<()> 
     Ok(())
 }
 
+/// Queues the whole library, for a space that has not received it yet. The
+/// queue otherwise holds only what changed since the last push, wherever that
+/// push went.
+pub async fn queue_everything(pool: &SqlitePool) -> Result<()> {
+    let workspace_id = local_workspace_id(pool).await?;
+    let mut tx = pool.begin().await?;
+    for table in SYNCED_TABLES {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO e2ee_dirty_rows (workspace_id, table_name, row_id)
+             SELECT workspace_id, '{table}', id FROM {} WHERE workspace_id = ?
+             ON CONFLICT (workspace_id, table_name, row_id) DO NOTHING",
+            quote(table)
+        )))
+        .bind(&workspace_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// What happens to a row that is waiting to be pushed when the server has
+/// another version of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Waiting {
+    /// The device's edit stays: the push that follows carries it to everyone,
+    /// so the last writer still wins.
+    Keep,
+    /// The most recently updated one stays. For the first sync with a space,
+    /// where every row waits, edited or not.
+    Newest,
+}
+
 /// Applies a server's rows in one transaction, parents first.
-///
-/// A row the device changed and has not pushed keeps the device's edit: the
-/// push that follows carries it to everyone, so the last writer still wins.
-pub async fn apply(pool: &SqlitePool, rows: &[IncomingRow]) -> Result<ApplyReport> {
+pub async fn apply(
+    pool: &SqlitePool,
+    rows: &[IncomingRow],
+    waiting: Waiting,
+) -> Result<ApplyReport> {
     let workspace_id = local_workspace_id(pool).await?;
     let mut ordered: BTreeMap<(usize, usize), &IncomingRow> = BTreeMap::new();
     let mut report = ApplyReport::default();
@@ -250,8 +284,19 @@ pub async fn apply(pool: &SqlitePool, rows: &[IncomingRow]) -> Result<ApplyRepor
         .fetch_optional(&mut *tx)
         .await?;
         if dirty.is_some() {
-            report.kept_local += 1;
-            continue;
+            if waiting == Waiting::Keep || !is_newer(&mut tx, row, &workspace_id).await? {
+                report.kept_local += 1;
+                continue;
+            }
+            sqlx::query(
+                "DELETE FROM e2ee_dirty_rows
+                 WHERE workspace_id = ? AND table_name = ? AND row_id = ?",
+            )
+            .bind(&workspace_id)
+            .bind(&row.table)
+            .bind(&row.row_id)
+            .execute(&mut *tx)
+            .await?;
         }
         if !cached.contains_key(&row.table) {
             let cols = columns(&mut tx, &row.table).await?;
@@ -307,7 +352,7 @@ pub async fn apply(pool: &SqlitePool, rows: &[IncomingRow]) -> Result<ApplyRepor
         if rows.len() > 1 {
             let mut report = ApplyReport::default();
             for row in rows {
-                match Box::pin(apply(pool, std::slice::from_ref(row))).await {
+                match Box::pin(apply(pool, std::slice::from_ref(row), waiting)).await {
                     Ok(single) => merge(&mut report, single),
                     Err(Error::Sqlx(error)) => report.failed.push((
                         row.table.clone(),
@@ -322,6 +367,31 @@ pub async fn apply(pool: &SqlitePool, rows: &[IncomingRow]) -> Result<ApplyRepor
         return Err(error.into());
     }
     Ok(report)
+}
+
+/// Whether the server's version of a row was updated after the device's.
+async fn is_newer(
+    conn: &mut SqliteConnection,
+    row: &IncomingRow,
+    workspace_id: &str,
+) -> Result<bool> {
+    let Some(theirs) = row
+        .row
+        .as_ref()
+        .and_then(|values| values.get("updated_at"))
+        .and_then(Value::as_str)
+    else {
+        return Ok(false);
+    };
+    let ours: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT updated_at FROM {} WHERE workspace_id = ? AND id = ?",
+        quote(&row.table)
+    )))
+    .bind(workspace_id)
+    .bind(&row.row_id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(ours.is_some_and(|ours| theirs > ours.as_str()))
 }
 
 fn merge(into: &mut ApplyReport, from: ApplyReport) {

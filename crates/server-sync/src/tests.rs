@@ -33,7 +33,7 @@ async fn relay(from: &SqlitePool, to: &SqlitePool) -> ApplyReport {
         .map(|row| open_change(&to_plain_change(row, 1), "space", None).unwrap())
         .collect();
     acknowledge(from, &pending).await.unwrap();
-    apply(to, &rows).await.unwrap()
+    apply(to, &rows, Waiting::Keep).await.unwrap()
 }
 
 #[tokio::test]
@@ -120,4 +120,57 @@ fn writer_ids_are_32_hex_characters() {
             .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
     );
     assert_eq!(writer_id("ab").len(), 32);
+}
+
+#[tokio::test]
+async fn a_new_space_gets_the_whole_library_and_the_newest_version_wins() {
+    let a = app_db().await;
+    let b = app_db().await;
+    for (db, updated) in [
+        (&a, "2026-12-20T10:00:00.000Z"),
+        (&b, "2026-12-21T10:00:00.000Z"),
+    ] {
+        write_session(db.pool(), "s1", updated).await;
+        sqlx::query("UPDATE sessions SET updated_at = ? WHERE id = 's1'")
+            .bind(updated)
+            .execute(db.pool())
+            .await
+            .unwrap();
+    }
+    let pushed = pending(b.pool(), 100).await.unwrap();
+    acknowledge(b.pool(), &pushed).await.unwrap();
+    assert!(pending(b.pool(), 100).await.unwrap().is_empty());
+    queue_everything(b.pool()).await.unwrap();
+    let again = pending(b.pool(), 100).await.unwrap();
+    assert!(again.iter().any(|row| row.row_id == "s1"));
+
+    let incoming: Vec<IncomingRow> = again
+        .iter()
+        .filter(|row| row.table == "sessions")
+        .map(|row| open_change(&to_plain_change(row, 1), "space", None).unwrap())
+        .collect();
+    let report = apply(a.pool(), &incoming, Waiting::Newest).await.unwrap();
+    assert_eq!(report.applied, 1);
+    assert_eq!(sessions(a.pool()).await[0].1, "2026-12-21T10:00:00.000Z");
+    assert!(
+        !pending(a.pool(), 100)
+            .await
+            .unwrap()
+            .iter()
+            .any(|row| row.row_id == "s1")
+    );
+
+    // Every synced table can be compared.
+    for table in SYNCED_TABLES {
+        let row = IncomingRow {
+            table: table.to_string(),
+            row_id: "none".into(),
+            row: Some(serde_json::Map::from_iter([(
+                "updated_at".to_string(),
+                "2026".into(),
+            )])),
+        };
+        let mut conn = a.pool().acquire().await.unwrap();
+        assert!(!is_newer(&mut conn, &row, "w").await.unwrap(), "{table}");
+    }
 }

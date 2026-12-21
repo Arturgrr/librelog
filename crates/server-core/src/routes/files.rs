@@ -145,6 +145,8 @@ struct ListQuery {
     kind: Option<String>,
     space_id: Option<String>,
     parent_id: Option<String>,
+    /// Only files created before this time, to page back.
+    before: Option<i64>,
 }
 
 async fn list(
@@ -156,12 +158,14 @@ async fn list(
     let rows = sqlx::query(
         "SELECT * FROM files WHERE user_id = $1 AND ($2 IS NULL OR kind = $2) AND ($3 IS NULL OR space_id = $3)
            AND ($4 IS NULL OR parent_id = $4)
+           AND created_at < $5
          ORDER BY created_at DESC LIMIT 500",
     )
     .bind(&caller.user_id)
     .bind(&query.kind)
     .bind(&query.space_id)
     .bind(&query.parent_id)
+    .bind(query.before.unwrap_or(i64::MAX))
     .fetch_all(state.db.pool())
     .await?;
     Ok(Json(rows.iter().map(file_from_row).collect()))
