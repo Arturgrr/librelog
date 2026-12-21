@@ -656,7 +656,9 @@ public func pressDictationKey(code: Int, command: Bool, count: Int) -> SRString 
       guard AXIsProcessTrusted(), let focus = Focus.current(), !focus.isSecure else {
         return Message.focusChanged
       }
-      guard let source = CGEventSource(stateID: .combinedSessionState) else { return Message.failed }
+      guard let source = CGEventSource(stateID: .combinedSessionState) else {
+        return Message.failed
+      }
       let flags: CGEventFlags = command ? .maskCommand : []
       for _ in 0..<max(count, 0) {
         guard
