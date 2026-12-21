@@ -55,6 +55,7 @@ pub struct ListenerConfigUpdate {
 pub struct ListenerArgs {
     pub runtime: Arc<dyn ListenerRuntime>,
     pub languages: Vec<anlg_language::Language>,
+    pub channel_languages: Option<owhisper_interface::ChannelLanguages>,
     pub onboarding: bool,
     pub model: String,
     pub base_url: String,
@@ -74,6 +75,7 @@ pub struct ListenerArgs {
     /// The mic-isolation verdict the streams opened with: every playing output is a headphone
     /// and the mic was not swapped away from the user's Bluetooth headset.
     pub mic_isolated: bool,
+    pub live_diarization: bool,
 }
 
 pub struct ListenerState {
@@ -83,6 +85,7 @@ pub struct ListenerState {
     rx_task: tokio::task::JoinHandle<Vec<StreamResponse>>,
     shutdown_tx: Option<tokio::sync::oneshot::Sender<()>>,
     progress: Option<stream::StreamProgress>,
+    diarizer: Option<crate::LiveDiarizer>,
 }
 
 pub(super) enum ChannelSender {
@@ -169,6 +172,12 @@ impl Actor for ListenerActor {
             });
 
             let transcript = resume_transcript(&args, &adapter_name);
+            // Only a two-channel stream has call audio of its own to tell voices apart in.
+            let diarizer = (args.live_diarization
+                && args.mode == crate::actors::ChannelMode::MicAndSpeaker)
+                .then(|| args.runtime.live_speaker_embedder())
+                .flatten()
+                .map(crate::LiveDiarizer::new);
 
             let state = ListenerState {
                 args,
@@ -178,6 +187,7 @@ impl Actor for ListenerActor {
                 shutdown_tx: Some(shutdown_tx),
                 progress: (!matches!(adapter_name.as_str(), "soniqo" | "apple-speech"))
                     .then(|| stream::StreamProgress::new(Instant::now())),
+                diarizer,
             };
 
             Ok(state)
@@ -271,6 +281,8 @@ impl Actor for ListenerActor {
             }
 
             ListenerMsg::AudioDual(mic, spk, reply) => {
+                // `Bytes` clones share the buffer.
+                let remote = state.diarizer.is_some().then(|| spk.clone());
                 let active_samples =
                     stream::active_audio_samples(&mic).max(stream::active_audio_samples(&spk));
                 let result = match &state.tx {
@@ -287,6 +299,9 @@ impl Actor for ListenerActor {
                 };
                 let _ = reply.send(result);
                 if result == ListenerAudioResult::Accepted {
+                    if let (Some(diarizer), Some(remote)) = (&mut state.diarizer, &remote) {
+                        diarizer.push_remote(remote);
+                    }
                     stop_if_stalled(&myself, state, active_samples);
                 }
                 if matches!(
@@ -527,6 +542,9 @@ fn process_stream_response(
         crate::actors::ChannelMode::MicOnly => response.remap_channel_index(0, 2),
         crate::actors::ChannelMode::SpeakerOnly => response.remap_channel_index(1, 2),
         crate::actors::ChannelMode::MicAndSpeaker => {}
+    }
+    if let Some(diarizer) = &mut state.diarizer {
+        diarizer.label(&mut response);
     }
 
     if let Some(update) = state.transcript.process(&response) {

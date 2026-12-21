@@ -51,14 +51,16 @@ async function builtinRuntimeStatus() {
   };
 }
 
-// Windows, Linux on ARM, CPUs without AVX2 and the App Store build can never
-// run built-in models, so they do not list them. A Mac or Linux x86-64 build
-// without the server, such as a dev build, lists them with the reason.
+// Windows and Linux on ARM, CPUs without AVX2 and the App Store build can
+// never run built-in models, so they do not list them. A build without the
+// server, such as a dev build, or a Windows PC without a GPU driver's Vulkan
+// loader lists them with the reason, which the person can fix.
 export function useBuiltinProviderListed(): boolean {
   const runtime = useQuery(builtinQueries.runtime());
   return (
     runtime.data?.available === true ||
-    runtime.data?.reason === "missing_binary"
+    runtime.data?.reason === "missing_binary" ||
+    runtime.data?.reason === "missing_vulkan"
   );
 }
 

@@ -96,3 +96,16 @@ test("a cloud model is refused, and a job waits while someone dictates", async (
   expect(await waiting).toMatchObject({ type: "done" });
   vi.useRealTimers();
 });
+
+test("a text job is processed without a transcription model", async () => {
+  const outcome = await runTranscriptionApiJob(
+    { ...job("cleanup"), filePath: "", text: "hello world" },
+    deps({ conn: null, provider: "", model: "" }),
+  );
+  expect(outcome).toMatchObject({
+    type: "done",
+    text: "Hello, world.",
+    rawText: "hello world",
+    processingOutcome: "cleaned",
+  });
+});

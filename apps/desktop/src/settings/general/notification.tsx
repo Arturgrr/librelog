@@ -43,6 +43,7 @@ import {
   toggleIgnoredApp,
 } from "./notification-app-options";
 
+import { CameraDetectionSetting } from "~/settings/general/camera-detection";
 import { useSetSettingValues } from "~/settings/queries";
 import { SettingRow, SettingSwitchRow } from "~/settings/setting-row";
 import {
@@ -54,7 +55,6 @@ import { useConfigValues } from "~/shared/config";
 export function NotificationSettingsView() {
   const { t } = useLingui();
   const currentPlatform = platform();
-  const supportsMicDetection = currentPlatform !== "windows";
   const supportsDoNotDisturb = currentPlatform === "macos";
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -84,7 +84,6 @@ export function NotificationSettingsView() {
   const { data: installedApps = [] } = useQuery({
     queryKey: ["settings", "all-installed-applications"],
     queryFn: detectCommands.listInstalledApplications,
-    enabled: supportsMicDetection,
     select: (result: Result<InstalledApp[], string>) => {
       if (result.status === "error") {
         throw new Error(result.error);
@@ -96,7 +95,6 @@ export function NotificationSettingsView() {
   const { data: defaultIgnoredBundleIds = [] } = useQuery({
     queryKey: ["settings", "default-ignored-bundle-ids"],
     queryFn: detectCommands.listDefaultIgnoredBundleIds,
-    enabled: supportsMicDetection,
     select: (result: Result<string[], string>) => {
       if (result.status === "error") {
         throw new Error(result.error);
@@ -343,229 +341,224 @@ export function NotificationSettingsView() {
               </form.Field>
             )}
 
-            {supportsMicDetection && (
-              <form.Field name="notification_detect">
-                {(field) => (
-                  <div className="flex flex-col gap-4">
-                    <SettingSwitchRow
-                      id="microphone-detection"
-                      title={<Trans>Microphone detection</Trans>}
-                      description={
-                        <Trans>Detect meetings from microphone activity.</Trans>
-                      }
-                      checked={field.state.value}
-                      onChange={field.handleChange}
-                      disabled={notificationsDisabled}
-                    />
+            <CameraDetectionSetting disabled={notificationsDisabled} />
 
-                    {field.state.value && !notificationsDisabled && (
-                      <div
-                        className={cn([
-                          "border-muted ml-3 border-l-2 pt-2 pl-4",
-                        ])}
-                      >
-                        <form.Field name="mic_active_threshold">
-                          {(thresholdField) => (
-                            <div className="mb-4 flex items-center justify-between gap-4">
-                              <div className="flex-1">
-                                <h4 className="text-sm font-medium">
-                                  <Trans>Detection delay</Trans>
-                                </h4>
-                                <p className="text-muted-foreground text-xs">
-                                  <Trans>
-                                    Wait before treating microphone activity as
-                                    a meeting.
-                                  </Trans>
-                                </p>
-                              </div>
-                              <Select
-                                value={String(thresholdField.state.value)}
-                                onValueChange={(v) =>
-                                  thresholdField.handleChange(Number(v))
-                                }
-                              >
-                                <SelectTrigger className="w-[100px]">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent align="end">
-                                  <SelectItem value="5">5 sec</SelectItem>
-                                  <SelectItem value="10">10 sec</SelectItem>
-                                  <SelectItem value="15">15 sec</SelectItem>
-                                  <SelectItem value="30">30 sec</SelectItem>
-                                  <SelectItem value="60">1 min</SelectItem>
-                                  <SelectItem value="120">2 min</SelectItem>
-                                </SelectContent>
-                              </Select>
+            <form.Field name="notification_detect">
+              {(field) => (
+                <div className="flex flex-col gap-4">
+                  <SettingSwitchRow
+                    id="microphone-detection"
+                    title={<Trans>Microphone detection</Trans>}
+                    description={
+                      <Trans>Detect meetings from microphone activity.</Trans>
+                    }
+                    checked={field.state.value}
+                    onChange={field.handleChange}
+                    disabled={notificationsDisabled}
+                  />
+
+                  {field.state.value && !notificationsDisabled && (
+                    <div
+                      className={cn(["border-muted ml-3 border-l-2 pt-2 pl-4"])}
+                    >
+                      <form.Field name="mic_active_threshold">
+                        {(thresholdField) => (
+                          <div className="mb-4 flex items-center justify-between gap-4">
+                            <div className="flex-1">
+                              <h4 className="text-sm font-medium">
+                                <Trans>Detection delay</Trans>
+                              </h4>
+                              <p className="text-muted-foreground text-xs">
+                                <Trans>
+                                  Wait before treating microphone activity as a
+                                  meeting.
+                                </Trans>
+                              </p>
                             </div>
-                          )}
-                        </form.Field>
+                            <Select
+                              value={String(thresholdField.state.value)}
+                              onValueChange={(v) =>
+                                thresholdField.handleChange(Number(v))
+                              }
+                            >
+                              <SelectTrigger className="w-[100px]">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent align="end">
+                                <SelectItem value="5">5 sec</SelectItem>
+                                <SelectItem value="10">10 sec</SelectItem>
+                                <SelectItem value="15">15 sec</SelectItem>
+                                <SelectItem value="30">30 sec</SelectItem>
+                                <SelectItem value="60">1 min</SelectItem>
+                                <SelectItem value="120">2 min</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+                      </form.Field>
 
-                        <div className="mb-3 flex flex-col gap-1">
-                          <h4 className="text-sm font-medium">
-                            <Trans>Exclude apps from detection</Trans>
-                          </h4>
-                          <p className="text-muted-foreground text-xs">
-                            <Trans>
-                              Prevent selected apps from triggering meeting
-                              detection.
-                            </Trans>
-                          </p>
-                        </div>
-                        <form.Subscribe selector={(state) => state.values}>
-                          {(values) => {
-                            const ignoredPlatforms = values.ignored_platforms;
-                            const includedPlatforms = values.included_platforms;
-                            const ignorableApps = getIgnorableApps({
-                              installedApps,
-                              ignoredPlatforms,
-                              includedPlatforms,
-                              inputValue: searchQuery,
-                              defaultIgnoredBundleIds,
-                            });
-                            const ignoredBundleIds = getIgnoredBundleIds({
-                              installedApps,
-                              ignoredPlatforms,
-                              includedPlatforms,
-                              defaultIgnoredBundleIds,
-                            });
+                      <div className="mb-3 flex flex-col gap-1">
+                        <h4 className="text-sm font-medium">
+                          <Trans>Exclude apps from detection</Trans>
+                        </h4>
+                        <p className="text-muted-foreground text-xs">
+                          <Trans>
+                            Prevent selected apps from triggering meeting
+                            detection.
+                          </Trans>
+                        </p>
+                      </div>
+                      <form.Subscribe selector={(state) => state.values}>
+                        {(values) => {
+                          const ignoredPlatforms = values.ignored_platforms;
+                          const includedPlatforms = values.included_platforms;
+                          const ignorableApps = getIgnorableApps({
+                            installedApps,
+                            ignoredPlatforms,
+                            includedPlatforms,
+                            inputValue: searchQuery,
+                            defaultIgnoredBundleIds,
+                          });
+                          const ignoredBundleIds = getIgnoredBundleIds({
+                            installedApps,
+                            ignoredPlatforms,
+                            includedPlatforms,
+                            defaultIgnoredBundleIds,
+                          });
 
-                            return (
-                              <div className="flex flex-col gap-3">
-                                <Popover
-                                  open={searchOpen}
-                                  onOpenChange={setSearchOpen}
-                                >
-                                  <PopoverTrigger asChild>
-                                    <div
-                                      role="button"
-                                      tabIndex={0}
-                                      aria-expanded={searchOpen}
-                                      className={cn([
-                                        "bg-card shadow-button-neutral flex min-h-7 w-full cursor-text flex-wrap items-center gap-2 rounded-md px-2 py-1",
-                                        "focus-visible:outline-ring focus-visible:outline focus-visible:outline-1",
-                                      ])}
-                                      onKeyDown={(event) => {
-                                        if (
-                                          event.key === "Enter" ||
-                                          event.key === " "
-                                        ) {
-                                          event.preventDefault();
-                                          setSearchOpen(true);
-                                        }
-                                      }}
-                                    >
-                                      {ignoredBundleIds.map(
-                                        (bundleId: string) => {
-                                          const isDefault =
-                                            isDefaultIgnored(bundleId);
-                                          return (
-                                            <Badge
-                                              key={bundleId}
-                                              variant="secondary"
-                                              className={cn([
-                                                "flex items-center gap-1 px-2 py-0.5 text-xs",
-                                                isDefault
-                                                  ? [
-                                                      "bg-accent text-muted-foreground",
-                                                    ]
-                                                  : ["bg-muted"],
-                                              ])}
-                                              title={
-                                                isDefault
-                                                  ? t`Default`
-                                                  : undefined
-                                              }
-                                            >
-                                              {bundleIdToName(bundleId)}
-                                              {isDefault && (
-                                                <span className="text-[10px] opacity-70">
-                                                  <Trans>(default)</Trans>
-                                                </span>
-                                              )}
-                                              <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                className="ml-0.5 h-3 w-3 p-0 hover:bg-transparent"
-                                                onClick={(event) => {
-                                                  event.stopPropagation();
-                                                  handleToggleIgnoredApp(
-                                                    bundleId,
-                                                    ignoredPlatforms,
-                                                    includedPlatforms,
-                                                  );
-                                                }}
-                                              >
-                                                <X className="h-2.5 w-2.5" />
-                                              </Button>
-                                            </Badge>
-                                          );
-                                        },
-                                      )}
-                                      <span className="text-muted-foreground text-sm">
-                                        <Trans>Search installed apps...</Trans>
-                                      </span>
-                                    </div>
-                                  </PopoverTrigger>
-                                  <PopoverContent
-                                    variant="app"
-                                    align="start"
-                                    style={{
-                                      width:
-                                        "var(--radix-popover-trigger-width)",
+                          return (
+                            <div className="flex flex-col gap-3">
+                              <Popover
+                                open={searchOpen}
+                                onOpenChange={setSearchOpen}
+                              >
+                                <PopoverTrigger asChild>
+                                  <div
+                                    role="button"
+                                    tabIndex={0}
+                                    aria-expanded={searchOpen}
+                                    className={cn([
+                                      "bg-card shadow-button-neutral flex min-h-7 w-full cursor-text flex-wrap items-center gap-2 rounded-md px-2 py-1",
+                                      "focus-visible:outline-ring focus-visible:outline focus-visible:outline-1",
+                                    ])}
+                                    onKeyDown={(event) => {
+                                      if (
+                                        event.key === "Enter" ||
+                                        event.key === " "
+                                      ) {
+                                        event.preventDefault();
+                                        setSearchOpen(true);
+                                      }
                                     }}
                                   >
-                                    <AppFloatingPanel className="overflow-hidden">
-                                      <Command className="rounded-[inherit] border-0 bg-transparent">
-                                        <CommandInput
-                                          placeholder={t`Search installed apps...`}
-                                          value={searchQuery}
-                                          onValueChange={setSearchQuery}
-                                        />
-                                        <CommandEmpty>
-                                          <div className="text-muted-foreground px-2 py-1.5 text-sm">
-                                            <Trans>No apps found.</Trans>
-                                          </div>
-                                        </CommandEmpty>
-                                        <CommandList>
-                                          <CommandGroup className="max-h-[250px] overflow-y-auto">
-                                            {ignorableApps.map((app) => (
-                                              <CommandItem
-                                                key={app.id}
-                                                value={`${app.name} ${app.id}`}
-                                                onSelect={() =>
-                                                  handleToggleIgnoredApp(
-                                                    app.id,
-                                                    ignoredPlatforms,
-                                                    includedPlatforms,
-                                                  )
-                                                }
-                                                className={cn([
-                                                  "cursor-pointer",
-                                                  "hover:bg-accent! focus:bg-accent! aria-selected:bg-transparent",
-                                                ])}
-                                              >
-                                                <span className="flex-1 truncate">
-                                                  {app.name}
-                                                </span>
-                                              </CommandItem>
-                                            ))}
-                                          </CommandGroup>
-                                        </CommandList>
-                                      </Command>
-                                    </AppFloatingPanel>
-                                  </PopoverContent>
-                                </Popover>
-                              </div>
-                            );
-                          }}
-                        </form.Subscribe>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </form.Field>
-            )}
+                                    {ignoredBundleIds.map(
+                                      (bundleId: string) => {
+                                        const isDefault =
+                                          isDefaultIgnored(bundleId);
+                                        return (
+                                          <Badge
+                                            key={bundleId}
+                                            variant="secondary"
+                                            className={cn([
+                                              "flex items-center gap-1 px-2 py-0.5 text-xs",
+                                              isDefault
+                                                ? [
+                                                    "bg-accent text-muted-foreground",
+                                                  ]
+                                                : ["bg-muted"],
+                                            ])}
+                                            title={
+                                              isDefault ? t`Default` : undefined
+                                            }
+                                          >
+                                            {bundleIdToName(bundleId)}
+                                            {isDefault && (
+                                              <span className="text-[10px] opacity-70">
+                                                <Trans>(default)</Trans>
+                                              </span>
+                                            )}
+                                            <Button
+                                              type="button"
+                                              variant="ghost"
+                                              size="sm"
+                                              className="ml-0.5 h-3 w-3 p-0 hover:bg-transparent"
+                                              onClick={(event) => {
+                                                event.stopPropagation();
+                                                handleToggleIgnoredApp(
+                                                  bundleId,
+                                                  ignoredPlatforms,
+                                                  includedPlatforms,
+                                                );
+                                              }}
+                                            >
+                                              <X className="h-2.5 w-2.5" />
+                                            </Button>
+                                          </Badge>
+                                        );
+                                      },
+                                    )}
+                                    <span className="text-muted-foreground text-sm">
+                                      <Trans>Search installed apps...</Trans>
+                                    </span>
+                                  </div>
+                                </PopoverTrigger>
+                                <PopoverContent
+                                  variant="app"
+                                  align="start"
+                                  style={{
+                                    width: "var(--radix-popover-trigger-width)",
+                                  }}
+                                >
+                                  <AppFloatingPanel className="overflow-hidden">
+                                    <Command className="rounded-[inherit] border-0 bg-transparent">
+                                      <CommandInput
+                                        placeholder={t`Search installed apps...`}
+                                        value={searchQuery}
+                                        onValueChange={setSearchQuery}
+                                      />
+                                      <CommandEmpty>
+                                        <div className="text-muted-foreground px-2 py-1.5 text-sm">
+                                          <Trans>No apps found.</Trans>
+                                        </div>
+                                      </CommandEmpty>
+                                      <CommandList>
+                                        <CommandGroup className="max-h-[250px] overflow-y-auto">
+                                          {ignorableApps.map((app) => (
+                                            <CommandItem
+                                              key={app.id}
+                                              value={`${app.name} ${app.id}`}
+                                              onSelect={() =>
+                                                handleToggleIgnoredApp(
+                                                  app.id,
+                                                  ignoredPlatforms,
+                                                  includedPlatforms,
+                                                )
+                                              }
+                                              className={cn([
+                                                "cursor-pointer",
+                                                "hover:bg-accent! focus:bg-accent! aria-selected:bg-transparent",
+                                              ])}
+                                            >
+                                              <span className="flex-1 truncate">
+                                                {app.name}
+                                              </span>
+                                            </CommandItem>
+                                          ))}
+                                        </CommandGroup>
+                                      </CommandList>
+                                    </Command>
+                                  </AppFloatingPanel>
+                                </PopoverContent>
+                              </Popover>
+                            </div>
+                          );
+                        }}
+                      </form.Subscribe>
+                    </div>
+                  )}
+                </div>
+              )}
+            </form.Field>
 
             {supportsDoNotDisturb && (
               <div className="flex flex-col gap-6">

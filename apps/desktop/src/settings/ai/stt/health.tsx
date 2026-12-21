@@ -5,6 +5,7 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { usesDeferredProviderAuthentication } from "@anlg/provider-validation";
 
 import { useConfigValues } from "~/shared/config";
+import { withNetworkProxy } from "~/shared/network-proxy";
 import {
   isLocalFileSttModel,
   isLocalSttProvider,
@@ -25,13 +26,14 @@ function useDeepgramHealth(enabled: boolean, apiKey?: string) {
     retry: 3,
     retryDelay: 200,
     queryFn: async () => {
+      const url = "https://api.deepgram.com/v1/projects";
       const response = await tauriFetch(
-        "https://api.deepgram.com/v1/projects",
-        {
+        url,
+        withNetworkProxy(url, {
           headers: {
             Authorization: `Token ${apiKey}`,
           },
-        },
+        }),
       );
       if (!response.ok) {
         throw new Error(`${response.status} ${response.statusText}`);

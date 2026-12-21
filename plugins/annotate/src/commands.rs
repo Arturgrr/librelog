@@ -202,6 +202,18 @@ pub(crate) async fn latest<R: tauri::Runtime>(
         .map_err(text)
 }
 
+/// Every finished annotation, newest first, for the history.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn list<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<crate::bundle::Listed>> {
+    let root = session(&app).root().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || crate::bundle::list(&root))
+        .await
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(target_os = "linux")]
 fn linux<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Arc<crate::linux::Linux>> {
     app.try_state::<Arc<crate::linux::Linux>>()

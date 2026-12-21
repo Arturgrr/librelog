@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-restart-core-audio"
+description = "Enables the restart_core_audio command without any pre-configured scope."
+commands.allow = ["restart_core_audio"]
+
+[[permission]]
+identifier = "deny-restart-core-audio"
+description = "Denies the restart_core_audio command without any pre-configured scope."
+commands.deny = ["restart_core_audio"]

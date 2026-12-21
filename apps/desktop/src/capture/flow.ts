@@ -24,6 +24,11 @@ export type CaptureSettings = {
   imageFormat: string;
   showCursor: boolean;
   recordFps: number;
+  /** Share of the screen's pixels a movie keeps, 0.25 to 1. */
+  recordScale?: number;
+  /** A movie's height at most; 0 for the screen's own. */
+  recordMaxHeight?: number;
+  recordCodec?: string;
   recordCursor: boolean;
   microphone: boolean;
   systemAudio: boolean;
@@ -102,6 +107,7 @@ export function recordingRequest(
     mode: "area",
     output,
     fps: settings.recordFps === 60 ? 60 : 30,
+    ...recordingQuality(settings),
     showCursor: settings.recordCursor,
     microphone: settings.microphone,
     systemAudio: settings.systemAudio,
@@ -285,5 +291,20 @@ export function createCaptureFlow(deps: CaptureDeps) {
     get phase() {
       return phase;
     },
+  };
+}
+
+/** The movie's scale, height and codec from Settings, as the plugin takes them. */
+export function recordingQuality(settings: {
+  recordScale?: number;
+  recordMaxHeight?: number;
+  recordCodec?: string;
+}): Pick<RecordingRequest, "scale" | "maxHeight" | "codec"> {
+  const scale = settings.recordScale ?? 1;
+  const maxHeight = settings.recordMaxHeight ?? 0;
+  return {
+    scale: scale > 0 && scale < 1 ? Math.max(scale, 0.25) : null,
+    maxHeight: maxHeight > 0 ? maxHeight : null,
+    codec: settings.recordCodec === "hevc" ? "hevc" : "h264",
   };
 }

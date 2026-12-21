@@ -4,10 +4,13 @@ use tokio::time::{Duration, sleep};
 use crate::BackgroundTask;
 
 // `defaults read /Applications/Char.app/Contents/Info.plist CFBundleIdentifier`
-const MEETING_APP_LIST: [&str; 3] = [
+const MEETING_APP_LIST: [&str; 5] = [
     "us.zoom.xos",         // tested
     "Cisco-Systems.Spark", // tested
     "com.microsoft.teams",
+    "com.microsoft.teams2",
+    // The new Teams opens the microphone from a helper process.
+    "com.microsoft.teams2.helper",
 ];
 
 pub struct Detector {

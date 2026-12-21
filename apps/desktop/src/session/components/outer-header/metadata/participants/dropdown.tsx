@@ -1,6 +1,7 @@
 import { Trans } from "@lingui/react/macro";
 import { type CSSProperties, useEffect, useRef } from "react";
 
+import type { SystemContact } from "@anlg/plugin-contacts";
 import { ArrowElbowDownLeft } from "@anlg/ui/components/icons";
 import { cn } from "@anlg/utils";
 
@@ -11,6 +12,7 @@ type DropdownOption = {
   email?: string;
   orgId?: string;
   jobTitle?: string;
+  contact?: SystemContact;
 };
 
 export function ParticipantDropdown({
@@ -82,6 +84,11 @@ export function ParticipantDropdown({
                       {option.jobTitle}
                     </span>
                   )}
+                  {option.contact ? (
+                    <span className="text-muted-foreground text-xs">
+                      <Trans>from Contacts</Trans>
+                    </span>
+                  ) : null}
                 </span>
               )}
               {selectedIndex === index && (

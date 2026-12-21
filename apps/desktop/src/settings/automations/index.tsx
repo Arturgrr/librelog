@@ -24,6 +24,8 @@ import {
 import { toast } from "@anlg/ui/components/ui/toast";
 import { cn } from "@anlg/utils";
 
+import { AgentProfileSection } from "./agent-profile";
+import { KnowledgeBaseSection } from "./knowledge-base";
 import {
   AutomationLastRunLine,
   MarkdownExportConfig,
@@ -132,6 +134,9 @@ function AutomationsOverview() {
             </Trans>
           </p>
         </section>
+
+        <AgentProfileSection />
+        <KnowledgeBaseSection />
       </div>
     </div>
   );

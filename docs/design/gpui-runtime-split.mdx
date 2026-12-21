@@ -1,0 +1,71 @@
+---
+title: "Design: a Rust core under the React app"
+description: "Moving app logic out of React into Rust crates, so the desktop UI becomes a thin view and another front end, such as GPUI, can share the same core."
+---
+
+Status: proposal, not scheduled. Nothing here changes behavior for users.
+
+## Why
+
+Librelog's behavior is split between Rust and the React app in `apps/desktop/src`. Recording, transcription, the database, dictation text rules (`crates/dictation-core`), document conversion (`crates/tiptap`) and model management are already in Rust. Much of the orchestration is still TypeScript:
+
+- the meeting listener state machine in `store/zustand/listener/` (`general-live.ts`, `general-batch.ts`, `batch.ts`, `transcript.ts`, about 3,800 lines not counting tests);
+- the dictation controller and cleanup flow in `dictation/controller.ts`, `dictation/refine.ts` and `dictation/learning.ts`;
+- AI task workflows in `store/zustand/ai-task/` (summaries, titles), chat tools in `chat/tools/`, automations and retention timers;
+- settings normalization (`settings/schema.ts` and the many `normalize*` helpers).
+
+That costs three things today:
+
+1. **Duplication.** The CLI (`apps/cli`) and the MCP server cannot run that logic, so they ask the running app through the local API, or reimplement it (settings validation is shared only through `agent-editable.json`).
+2. **Lifecycle risk.** Logic that lives in a webview stops when the window reloads, crashes or is throttled in the background; recording and dictation already moved their critical paths to Rust for this reason.
+3. **No second front end.** A native UI written with GPUI (Zed's Rust UI framework), a TUI, or a smaller mobile shell would have to port the TypeScript first.
+
+## Goal
+
+A layered app where React is a view over a Rust core:
+
+```text
+UI (React today, GPUI or TUI later)
+  │  commands (intent)        ▲  state snapshots + events
+  ▼                           │
+librelog-core (Rust): state machines, workflows, settings, scheduling
+  │
+existing crates: listener2-core, dictation-core, db-app, tiptap, local-llm, owhisper-client …
+```
+
+- The core owns state that outlives a window: what is recording, what is transcribing, which AI tasks run, settings with their defaults and validation.
+- UIs send **commands** ("start meeting", "retry summary") and render **snapshots**. They keep only view state: focus, scroll, open popovers, form drafts.
+- The CLI and MCP server link the same core in-process where it makes sense, or talk to the app's instance through the existing local API.
+
+Non-goals: rewriting the editor (ProseMirror stays in the webview until a native editor exists), replacing Tauri, or changing the database schema.
+
+## Shape of the core
+
+- **One crate per domain**, behind a thin `librelog-core` facade: `meeting-runtime`, `dictation-runtime`, `ai-tasks`, `settings-core`. Each is a plain Rust library with no Tauri dependency, tested with `cargo test`.
+- **State machines as reducers.** Each domain exposes `fn reduce(state, event) -> (state, Vec<Effect>)` with effects executed by an async runtime, the same split the CLI TUI guide in `AGENTS.md` already prescribes. Reducers are deterministic and table-testable; effects (I/O, timers, model calls) are injected.
+- **Transport.** Tauri plugins become thin adapters: a command per intent and one typed event stream per domain carrying snapshots or patches (`tauri-specta` keeps TypeScript types generated, as today). A GPUI shell calls the facade directly.
+- **Settings.** `settings-core` reads the same JSON settings file and owns the schema (keys, paths, defaults, ranges). `apps/desktop/src/settings/schema.ts` and `agent-editable.json` are generated from it instead of hand-written.
+
+## Migration plan
+
+Move one slice at a time, keeping the TypeScript API surface stable so React components do not change in the same pull request.
+
+1. **Settings schema.** Generate `schema.ts` defaults and the CLI's editable list from a Rust table. Lowest risk; removes the first duplication.
+2. **AI task scheduling.** Move the queue, retries and deadlines of summaries and titles out of `ai-task`; the model call itself can stay in TypeScript behind an effect at first.
+3. **Meeting listener.** Port `store/zustand/listener` to a reducer in Rust next to `listener2-core`, keeping the zustand store as a mirror fed by events. Port the existing `general*.test.ts` cases as reducer tests first, then switch.
+4. **Dictation orchestration.** Move `dictation/controller.ts` and the non-UI parts of `refine.ts` and `learning.ts` beside `dictation-core`.
+5. **Chat tools and automations.** Once the above exist, tools call core commands instead of reaching into stores.
+
+Each step ships behind a setting flag that defaults to the old path until it has run in a beta.
+
+## Risks
+
+- **Two sources of truth during migration.** Mitigated by making the Rust side authoritative per slice and the zustand store a read-only mirror.
+- **Event volume.** Live transcripts already stream through events; snapshots must be patches, not whole states, for the transcript and timeline.
+- **AI SDK.** Model calls use the Vercel AI SDK in TypeScript. Moving them needs a Rust client per provider (`openrouter`, `owhisper-client` and `local-llm` exist; others do not), so model calls move last.
+- **Contributor ergonomics.** More logic in Rust raises the bar for UI contributors; keep each core crate small and documented.
+
+## Open questions
+
+- Whether GPUI is the target or only the test of the split; the split pays off for the CLI and reliability even without it.
+- How much of the editor's document logic (`packages/editor`) should move into `crates/tiptap`, which today converts documents but does not edit them.

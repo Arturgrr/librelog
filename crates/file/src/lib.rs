@@ -1,8 +1,10 @@
 mod local;
+mod proxy;
 mod remote;
 mod types;
 
 pub use local::*;
+pub use proxy::{ProxyMode, client_builder, is_loopback, proxy_mode, set_proxy_mode};
 pub use remote::*;
 pub use types::*;
 
@@ -16,16 +18,10 @@ use {
         fs::OpenOptions,
         io::{BufReader, Read, Seek, SeekFrom, Write},
         path::Path,
-        sync::{Arc, Mutex, OnceLock},
+        sync::{Arc, Mutex},
     },
     tokio_util::sync::CancellationToken,
 };
-
-static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-
-fn get_client() -> &'static reqwest::Client {
-    CLIENT.get_or_init(reqwest::Client::new)
-}
 
 /// Makes a request with optional range header and returns the response.
 /// This function can be used to test range request behavior.
@@ -33,15 +29,15 @@ pub async fn request_with_range(
     url: impl reqwest::IntoUrl,
     start_byte: Option<u64>,
 ) -> Result<reqwest::Response, Error> {
-    let client = get_client();
     let url = url.into_url()?;
-
-    let mut request = client.get(url);
-    if let Some(start) = start_byte {
-        request = request.header("Range", format!("bytes={}-", start));
-    }
-
-    let response = request.send().await?;
+    let response = proxy::send(&url, |client| {
+        let request = client.get(url.clone());
+        match start_byte {
+            Some(start) => request.header("Range", format!("bytes={}-", start)),
+            None => request,
+        }
+    })
+    .await?;
     Ok(response)
 }
 
@@ -122,11 +118,10 @@ pub async fn download_file_with_callback_cancellable<F: Fn(DownloadProgress)>(
     .await?;
 
     if !res.status().is_success() && res.status() != StatusCode::PARTIAL_CONTENT {
-        return Err(crate::Error::OtherError(format!(
-            "Download failed with status {}: {}",
-            res.status(),
-            url
-        )));
+        return Err(crate::Error::HttpStatus {
+            status: res.status().as_u16(),
+            url: url.to_string(),
+        });
     }
 
     // If we tried to resume but server doesn't support it, start fresh
@@ -137,11 +132,10 @@ pub async fn download_file_with_callback_cancellable<F: Fn(DownloadProgress)>(
         res = request_with_range(url.clone(), None).await?;
 
         if !res.status().is_success() {
-            return Err(crate::Error::OtherError(format!(
-                "Download failed with status {}: {}",
-                res.status(),
-                url
-            )));
+            return Err(crate::Error::HttpStatus {
+                status: res.status().as_u16(),
+                url: url.to_string(),
+            });
         }
     }
 
@@ -297,15 +291,14 @@ pub async fn download_file_parallel_cancellable<F: Fn(DownloadProgress) + Send +
         std::fs::create_dir_all(parent)?;
     }
 
-    let head_response = get_client().head(url.clone()).send().await?;
+    let head_response = proxy::send(&url, |client| client.head(url.clone())).await?;
 
     // Check if the resource exists before attempting download
     if !head_response.status().is_success() {
-        return Err(crate::Error::OtherError(format!(
-            "Resource not found or inaccessible (status {}): {}",
-            head_response.status(),
-            url
-        )));
+        return Err(crate::Error::HttpStatus {
+            status: head_response.status().as_u16(),
+            url: url.to_string(),
+        });
     }
 
     let total_size = get_content_length_from_headers(&head_response);
@@ -425,15 +418,21 @@ pub async fn download_file_parallel_cancellable<F: Fn(DownloadProgress) + Send +
                 return Err(crate::Error::Cancelled);
             }
 
-            let client = get_client();
             let range_header = format!("bytes={}-{}", start, end);
 
-            let response = client
-                .get(url_clone)
-                .header("Range", range_header)
-                .send()
-                .await?;
+            let response = proxy::send(&url_clone, |client| {
+                client
+                    .get(url_clone.clone())
+                    .header("Range", range_header.as_str())
+            })
+            .await?;
 
+            if !response.status().is_success() {
+                return Err(crate::Error::HttpStatus {
+                    status: response.status().as_u16(),
+                    url: url_clone.to_string(),
+                });
+            }
             if response.status() != StatusCode::PARTIAL_CONTENT {
                 return Err(crate::Error::OtherError(format!(
                     "Server didn't return partial content (status: {})",

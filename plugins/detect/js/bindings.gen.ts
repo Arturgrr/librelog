@@ -22,6 +22,17 @@ async listMicUsingApplications() : Promise<Result<InstalledApp[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Apps with a camera open now, or `None` where the platform cannot tell.
+ */
+async listCameraUsingApplications() : Promise<Result<InstalledApp[] | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:detect|list_camera_using_applications") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async setRespectDoNotDisturb(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:detect|set_respect_do_not_disturb", { enabled }) };

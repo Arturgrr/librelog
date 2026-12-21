@@ -81,6 +81,9 @@ const GRANITE_SPEECH_5_LANGUAGES: &[&str] = &["en", "fr", "de", "es", "pt", "it"
 const MIT_URL: &str = "https://opensource.org/license/mit";
 const APACHE_URL: &str = "https://www.apache.org/licenses/LICENSE-2.0";
 const CC_BY_4_URL: &str = "https://creativecommons.org/licenses/by/4.0/legalcode";
+const CC_BY_SA_4_URL: &str = "https://creativecommons.org/licenses/by-sa/4.0/legalcode";
+const FUNASR_MODEL_LICENSE_URL: &str =
+    "https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE";
 
 static WHISPER_LARGE_V3_TURBO: GgufModelInfo = GgufModelInfo {
     display_name: "Whisper large-v3-turbo",
@@ -751,6 +754,159 @@ static VOXTRAL_MINI_3B: GgufModelInfo = GgufModelInfo {
     recommended_memory_bytes: 16 * GIB,
 };
 
+static ORUKEET: GgufModelInfo = GgufModelInfo {
+    display_name: "Orukeet",
+    description: "Oruk AI's tuned Parakeet v3 for 25 European languages, a little more \
+                  accurate than v3, with word timestamps.",
+    artifact: GgufArtifact {
+        repository: "handy-computer/orukeet-gguf",
+        revision: "c5511a3850fce1cbbfa5d94ef815966e1d99275f",
+        filename: "orukeet-Q8_0.gguf",
+        stored_as: None,
+        bytes: 739_508_704,
+        sha256: "68cd64b2a6c3c747f0a9f109884ed75b277c266c0fb8e5888c5a9f4d824fb9f7",
+        architecture: "parakeet",
+        variant: "tdt-0.6b-orukeet",
+    },
+    languages: PARAKEET_V3_LANGUAGES,
+    // Like v3, its base: it finds the language in the audio and has no
+    // language input.
+    detects_language: true,
+    accepts_language_hint: false,
+    forced_language: None,
+    timestamps: TimestampGranularity::Word,
+    license: License {
+        spdx: Some("CC-BY-SA-4.0"),
+        name: "Creative Commons Attribution-ShareAlike 4.0 International",
+        url: CC_BY_SA_4_URL,
+        attribution: "Orukeet by Oruk AI, a fine-tune of NVIDIA Parakeet TDT 0.6B v3, licensed \
+                      under CC BY-SA 4.0. Converted to GGUF and quantized to Q8_0 by \
+                      handy-computer.",
+    },
+    recommended_memory_bytes: 8 * GIB,
+};
+
+static UNDERDOG_BARK_3_PRO: GgufModelInfo = GgufModelInfo {
+    display_name: "Underdog Bark 3.0 Pro",
+    description: "Conway Research's English Parakeet v3 fine-tune, with word timestamps.",
+    artifact: GgufArtifact {
+        repository: "joshthomasdev/underdog-bark-3.0-pro-gguf",
+        revision: "5c10586263806666c0a8b4905a3346a7c679803e",
+        filename: "underdog-bark-3.0-pro-Q8_0.gguf",
+        stored_as: None,
+        bytes: 739_508_480,
+        sha256: "472d151cc1546bd30629c4c25df3a8e555e8990845843ddafe76800c640e9865",
+        architecture: "parakeet",
+        variant: "tdt-0.6b-bark-3.0-pro",
+    },
+    languages: &["en"],
+    detects_language: false,
+    accepts_language_hint: false,
+    forced_language: None,
+    timestamps: TimestampGranularity::Word,
+    license: License {
+        spdx: Some("CC-BY-4.0"),
+        name: "Creative Commons Attribution 4.0 International",
+        url: CC_BY_4_URL,
+        attribution: "Underdog Bark 3.0 Pro by Conway Research, a fine-tune of NVIDIA Parakeet \
+                      TDT 0.6B v3, licensed under CC BY 4.0. Converted to GGUF and quantized \
+                      to Q8_0 by joshthomasdev.",
+    },
+    recommended_memory_bytes: 8 * GIB,
+};
+
+static UNDERDOG_BARK_3_CLEAN: GgufModelInfo = GgufModelInfo {
+    display_name: "Underdog Bark 3.0 Clean",
+    description: "Conway Research's other English Parakeet v3 fine-tune (the Clean variant), \
+                  with word timestamps.",
+    artifact: GgufArtifact {
+        repository: "joshthomasdev/underdog-bark-3.0-clean-gguf",
+        revision: "868701fd53d62c59d759ed1d79e095118f3fa7b9",
+        filename: "underdog-bark-3.0-clean-Q8_0.gguf",
+        stored_as: None,
+        bytes: 739_508_480,
+        sha256: "42ec2f70a3d14842e322391baf5186b2829f271cc7e396aed25580135ae46fae",
+        architecture: "parakeet",
+        variant: "tdt-0.6b-bark-3.0-clean",
+    },
+    languages: &["en"],
+    detects_language: false,
+    accepts_language_hint: false,
+    forced_language: None,
+    timestamps: TimestampGranularity::Word,
+    license: License {
+        spdx: Some("CC-BY-4.0"),
+        name: "Creative Commons Attribution 4.0 International",
+        url: CC_BY_4_URL,
+        attribution: "Underdog Bark 3.0 Clean by Conway Research, a fine-tune of NVIDIA \
+                      Parakeet TDT 0.6B v3, licensed under CC BY 4.0. Converted to GGUF and \
+                      quantized to Q8_0 by joshthomasdev.",
+    },
+    recommended_memory_bytes: 8 * GIB,
+};
+
+static QWENCLEO_ASR: GgufModelInfo = GgufModelInfo {
+    display_name: "QwenCleo-ASR 1.7B",
+    description: "A Qwen3-ASR 1.7B fine-tune for Egyptian Arabic and Arabic-English mixed \
+                  speech. Large download; no timestamps.",
+    artifact: GgufArtifact {
+        repository: "reomar15/QwenCleo-ASR-transcribe-cpp-GGUF",
+        revision: "08c66976a0496e1e3f1a88965eea123631e634fa",
+        filename: "QwenCleo-ASR-1.7B-Q8_0.gguf",
+        stored_as: None,
+        bytes: 2_185_030_816,
+        sha256: "43bae9d5d7a26684b4a0faf1abc6e872b5825cc9147dbb7200da9ff4c5d12f87",
+        architecture: "qwen3_asr",
+        variant: "qwen3-asr-1.7b",
+    },
+    // It always runs with the Arabic hint; English mixed into the Arabic is
+    // transcribed too.
+    languages: &["ar"],
+    detects_language: false,
+    accepts_language_hint: true,
+    forced_language: None,
+    timestamps: TimestampGranularity::None,
+    license: License {
+        spdx: Some("Apache-2.0"),
+        name: "Apache License 2.0",
+        url: APACHE_URL,
+        attribution: "QwenCleo-ASR by Mohammed Aly, a fine-tune of Qwen3-ASR 1.7B (Qwen team, \
+                      Alibaba Cloud), licensed under the Apache License 2.0. Converted to GGUF \
+                      and quantized to Q8_0 by reomar15.",
+    },
+    recommended_memory_bytes: 16 * GIB,
+};
+
+static SENSEVOICE_SMALL: GgufModelInfo = GgufModelInfo {
+    display_name: "SenseVoice Small",
+    description: "Alibaba's small, very fast model for Chinese, Cantonese, English, Japanese \
+                  and Korean. No timestamps.",
+    artifact: GgufArtifact {
+        repository: "handy-computer/SenseVoiceSmall-gguf",
+        revision: "4a08b8e900b38a977e32eb08d5d0697d6e72ba04",
+        filename: "SenseVoiceSmall-Q8_0.gguf",
+        stored_as: None,
+        bytes: 252_684_608,
+        sha256: "6c759ee4c9748c9b3f7a5a60ca74f0f7e685fb9d45d1378fce7cfd62f59adf29",
+        architecture: "sensevoice",
+        variant: "sensevoice-small",
+    },
+    languages: &["zh", "yue", "en", "ja", "ko"],
+    detects_language: true,
+    accepts_language_hint: true,
+    forced_language: None,
+    timestamps: TimestampGranularity::None,
+    license: License {
+        spdx: None,
+        name: "FunASR Model Open Source License Agreement 1.1",
+        url: FUNASR_MODEL_LICENSE_URL,
+        attribution: "SenseVoice Small by FunAudioLLM (Tongyi Lab, Alibaba Group), under the \
+                      FunASR Model Open Source License Agreement. Converted to GGUF and \
+                      quantized to Q8_0 by handy-computer.",
+    },
+    recommended_memory_bytes: 4 * GIB,
+};
+
 pub(crate) fn info(model: GgufModel) -> &'static GgufModelInfo {
     match model {
         GgufModel::WhisperLargeV3Turbo => &WHISPER_LARGE_V3_TURBO,
@@ -777,5 +933,10 @@ pub(crate) fn info(model: GgufModel) -> &'static GgufModelInfo {
         GgufModel::Canary1bV2 => &CANARY_1B_V2,
         GgufModel::Canary180mFlash => &CANARY_180M_FLASH,
         GgufModel::VoxtralMini3B => &VOXTRAL_MINI_3B,
+        GgufModel::Orukeet => &ORUKEET,
+        GgufModel::UnderdogBark3Pro => &UNDERDOG_BARK_3_PRO,
+        GgufModel::UnderdogBark3Clean => &UNDERDOG_BARK_3_CLEAN,
+        GgufModel::QwenCleoAsr => &QWENCLEO_ASR,
+        GgufModel::SenseVoiceSmall => &SENSEVOICE_SMALL,
     }
 }

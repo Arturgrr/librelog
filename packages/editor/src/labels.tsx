@@ -13,6 +13,11 @@ export type EditorLabels = Readonly<{
   resizeImageFromRight: string;
   editorFailed: string;
   reloadEditor: string;
+  changeCalloutKind: string;
+  expandToggle: string;
+  collapseToggle: string;
+  tableOfContents: string;
+  tableOfContentsEmpty: string;
 }>;
 
 export const DEFAULT_EDITOR_LABELS: EditorLabels = {
@@ -26,6 +31,11 @@ export const DEFAULT_EDITOR_LABELS: EditorLabels = {
   resizeImageFromRight: "Resize image from right",
   editorFailed: "The editor failed to render. Your recording is still running.",
   reloadEditor: "Reload editor",
+  changeCalloutKind: "Change callout type",
+  expandToggle: "Expand",
+  collapseToggle: "Collapse",
+  tableOfContents: "Table of contents",
+  tableOfContentsEmpty: "Add headings to build the table of contents.",
 };
 
 export const EditorLabelsContext = createContext<EditorLabels>(

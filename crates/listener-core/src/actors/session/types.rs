@@ -39,6 +39,14 @@ pub struct SessionParams {
     /// live segments name speakers the same way the settled render does.
     #[serde(default)]
     pub speaker_assignments: Vec<IdentityAssignment>,
+    /// Labels the call's voices as they speak when the engine returns no
+    /// speakers of its own. Experimental: off unless the person turns it on.
+    #[serde(default)]
+    pub live_diarization: bool,
+    /// What each side of the call speaks when they differ; `languages`
+    /// covers both.
+    #[serde(default)]
+    pub channel_languages: Option<owhisper_interface::ChannelLanguages>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -52,6 +60,8 @@ pub struct SessionConfigUpdate {
     pub self_human_id: Option<String>,
     #[serde(default)]
     pub speaker_assignments: Vec<IdentityAssignment>,
+    #[serde(default)]
+    pub channel_languages: Option<owhisper_interface::ChannelLanguages>,
 }
 
 // The single requested-to-effective transcription mode policy: every capture
@@ -184,6 +194,8 @@ mod tests {
             participant_human_ids: vec![],
             self_human_id: None,
             speaker_assignments: vec![],
+            live_diarization: false,
+            channel_languages: None,
         }
     }
 

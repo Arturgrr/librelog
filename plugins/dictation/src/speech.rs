@@ -9,6 +9,8 @@
 
 use std::collections::VecDeque;
 use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
 
 use anlg_audio_chunking::{Chunker, SpeechChunker, SpeechChunkingConfig};
 
@@ -185,12 +187,58 @@ fn window_level_dbfs(window: &[f32]) -> f32 {
     ((20.0 * variance.sqrt().max(1e-6).log10()) as f32).max(SILENCE_LEVEL_FLOOR_DBFS)
 }
 
+/// How the speech detector listens: how sure it must be that a frame holds
+/// speech, and how long a silence ends speech. Set from Settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct VadTuning {
+    pub(crate) threshold: f32,
+    pub(crate) min_silence: Duration,
+}
+
+impl Default for VadTuning {
+    fn default() -> Self {
+        Self {
+            threshold: 0.5,
+            min_silence: Duration::from_millis(600),
+        }
+    }
+}
+
+static VAD_TUNING: Mutex<Option<VadTuning>> = Mutex::new(None);
+
+/// Sets the speech detector's tuning, clamped to what it can use: a
+/// threshold from 0.1 to 0.9 and a silence from 100 ms to 3 s.
+pub(crate) fn set_vad_tuning(threshold: f32, min_silence_ms: u32) -> VadTuning {
+    let tuning = VadTuning {
+        threshold: if threshold.is_finite() {
+            threshold.clamp(0.1, 0.9)
+        } else {
+            VadTuning::default().threshold
+        },
+        min_silence: Duration::from_millis(u64::from(min_silence_ms.clamp(100, 3_000))),
+    };
+    *VAD_TUNING.lock().unwrap_or_else(|e| e.into_inner()) = Some(tuning);
+    tuning
+}
+
+pub(crate) fn vad_tuning() -> VadTuning {
+    VAD_TUNING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .unwrap_or_default()
+}
+
+fn speech_chunking_config() -> SpeechChunkingConfig {
+    let tuning = vad_tuning();
+    SpeechChunkingConfig::speech(tuning.min_silence).with_threshold(tuning.threshold)
+}
+
 /// Whether the 16 kHz mono WAV at `path` holds speech by the Silero detector,
 /// or `None` when it cannot tell.
 pub(crate) fn detect_speech(path: &Path) -> Option<bool> {
     let run = || -> Result<bool, Box<dyn std::error::Error>> {
         let mut reader = hound::WavReader::open(path)?;
-        let mut chunker = SpeechChunker::new(SpeechChunkingConfig::default())?;
+        let mut chunker = SpeechChunker::new(speech_chunking_config())?;
         let mut samples = reader.samples::<f32>();
         loop {
             let window = samples
@@ -350,6 +398,18 @@ pub(crate) fn skip_long_pauses(input: &Path, output: &Path) -> Result<bool, houn
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vad_tuning_is_clamped() {
+        let tuning = set_vad_tuning(5.0, 10);
+        assert!((tuning.threshold - 0.9).abs() < 1e-6);
+        assert_eq!(tuning.min_silence, Duration::from_millis(100));
+        let tuning = set_vad_tuning(f32::NAN, 10_000);
+        assert!((tuning.threshold - 0.5).abs() < 1e-6);
+        assert_eq!(tuning.min_silence, Duration::from_secs(3));
+        set_vad_tuning(0.5, 600);
+        assert_eq!(vad_tuning(), VadTuning::default());
+    }
 
     /// Noise at about `level_db` dBFS RMS.
     fn noise(samples: usize, level_db: f32, seed: &mut u32) -> Vec<f32> {

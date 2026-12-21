@@ -77,9 +77,11 @@ struct Selected {
 
 impl Selected {
     fn resolve(self, explicit: Option<&Path>, models_base: &Path) -> Result<LocalModel> {
+        // "gpu:<id>" names one GPU of several; the CLI takes the best GPU.
         let device = match self.device.as_str() {
             "cpu" => DevicePreference::Cpu,
             "gpu" => DevicePreference::Gpu,
+            device if device.starts_with("gpu:") => DevicePreference::Gpu,
             _ => DevicePreference::Auto,
         };
         let picked = |path: PathBuf| {

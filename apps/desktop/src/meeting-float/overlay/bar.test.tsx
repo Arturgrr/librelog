@@ -24,6 +24,9 @@ function state(overrides: Partial<FloatingBarState> = {}): FloatingBarState {
     liveCaptionPosition: "topCenter",
     liveCaptionMinimized: true,
     liveCaptionToggleVisible: true,
+    paused: false,
+    micMuted: false,
+    micMutedByYou: false,
     transcriptBubbles: [
       {
         id: "1",
@@ -55,6 +58,8 @@ describe("FloatingBarOverlay", () => {
         <FloatingBarOverlay
           state={state({ status })}
           onStop={onStop}
+          onSetPaused={vi.fn()}
+          onSetMicMuted={vi.fn()}
           onToggleExpanded={vi.fn()}
           onHide={vi.fn()}
         />,
@@ -73,6 +78,8 @@ describe("FloatingBarOverlay", () => {
       <FloatingBarOverlay
         state={state()}
         onStop={vi.fn()}
+        onSetPaused={vi.fn()}
+        onSetMicMuted={vi.fn()}
         onToggleExpanded={onToggleExpanded}
         onHide={vi.fn()}
       />,
@@ -88,6 +95,8 @@ describe("FloatingBarOverlay", () => {
       <FloatingBarOverlay
         state={state({ liveCaptionMinimized: false })}
         onStop={vi.fn()}
+        onSetPaused={vi.fn()}
+        onSetMicMuted={vi.fn()}
         onToggleExpanded={onToggleExpanded}
         onHide={vi.fn()}
       />,
@@ -110,6 +119,8 @@ describe("FloatingBarOverlay", () => {
       <FloatingBarOverlay
         state={state()}
         onStop={onStop}
+        onSetPaused={vi.fn()}
+        onSetMicMuted={vi.fn()}
         onToggleExpanded={vi.fn()}
         onHide={onHide}
       />,
@@ -119,5 +130,38 @@ describe("FloatingBarOverlay", () => {
 
     expect(onHide).toHaveBeenCalledOnce();
     expect(onStop).not.toHaveBeenCalled();
+  });
+
+  it("pauses the recording and mutes your microphone, showing each state", () => {
+    const onSetPaused = vi.fn();
+    const onSetMicMuted = vi.fn();
+    const props = {
+      onStop: vi.fn(),
+      onSetPaused,
+      onSetMicMuted,
+      onToggleExpanded: vi.fn(),
+      onHide: vi.fn(),
+    };
+    const view = render(<FloatingBarOverlay state={state()} {...props} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Pause recording" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mute your microphone" }),
+    );
+    expect(onSetPaused).toHaveBeenCalledWith(true);
+    expect(onSetMicMuted).toHaveBeenCalledWith(true);
+
+    view.rerender(
+      <FloatingBarOverlay
+        state={state({ paused: true, micMuted: true, micMutedByYou: true })}
+        {...props}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Resume recording" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Unmute your microphone" }),
+    );
+    expect(onSetPaused).toHaveBeenLastCalledWith(false);
+    expect(onSetMicMuted).toHaveBeenLastCalledWith(false);
   });
 });

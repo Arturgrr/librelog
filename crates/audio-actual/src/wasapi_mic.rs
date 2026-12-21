@@ -80,9 +80,10 @@ impl AsyncSource for DirectMicStream {
     }
 }
 
-/// Opens the capture endpoint `id` (cpal's WASAPI device id) and starts it.
+/// Opens the capture endpoint `id` (cpal's WASAPI device id), named `name`, and starts it.
 pub(crate) fn open(
     id: String,
+    name: String,
     bluetooth: Option<Arc<anlg_audio_device::BluetoothInputActivation>>,
 ) -> Result<DirectMicStream, crate::Error> {
     let (producer, consumer) = HeapRb::<f32>::new(BUFFER_SIZE).split();
@@ -114,8 +115,10 @@ pub(crate) fn open(
                     return;
                 }
             };
+            let pick = crate::input_channel::picked(&name, opened.format.channels);
             if let Err(error) = capture(
                 &opened,
+                pick,
                 producer,
                 &thread_waker,
                 &thread_pending,
@@ -224,6 +227,7 @@ fn format_of(mix: &WaveFormat) -> Result<Format, String> {
 
 fn capture(
     opened: &Opened,
+    pick: Option<usize>,
     mut producer: HeapProd<f32>,
     waker: &AtomicWaker,
     wake_pending: &AtomicBool,
@@ -263,6 +267,7 @@ fn capture(
         let stats = crate::rt_ring::push_interleaved_downmix_to_mono_ringbuf(
             &interleaved,
             opened.format.channels,
+            pick,
             &mut scratch,
             &mut producer,
         );

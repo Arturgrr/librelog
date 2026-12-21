@@ -21,8 +21,26 @@ const WORKFLOW_TRIGGERS = [
   "note_enhanced",
   "meeting_completed",
   "speakers_named",
+  "schedule",
 ] as const;
 export type WorkflowTrigger = (typeof WORKFLOW_TRIGGERS)[number];
+
+/** When a scheduled workflow runs: every day, or one day a week, at a local time. */
+export type WorkflowSchedule = {
+  frequency: "daily" | "weekly";
+  /** 0 is Sunday, as `Date.getDay`; read only when weekly. */
+  weekday: number;
+  /** "HH:MM", 24-hour, local time. */
+  time: string;
+};
+
+export const DEFAULT_WORKFLOW_SCHEDULE: WorkflowSchedule = {
+  frequency: "weekly",
+  weekday: 5,
+  time: "17:00",
+};
+
+export type DigestPeriod = "day" | "week";
 
 export type WorkflowStep =
   | {
@@ -33,7 +51,14 @@ export type WorkflowStep =
     }
   | { id: string; type: "summary_template"; templateId: string }
   | { id: string; type: "regenerate_summary" }
-  | { id: string; type: "move_to_folder"; folderPath: string };
+  | { id: string; type: "move_to_folder"; folderPath: string }
+  | {
+      id: string;
+      type: "meeting_digest";
+      period: DigestPeriod;
+      /** Where the digest note goes; empty for no folder. */
+      folderPath: string;
+    };
 
 export type WorkflowStepType = WorkflowStep["type"];
 
@@ -42,6 +67,8 @@ export type AutomationWorkflow = {
   title: string;
   enabled: boolean;
   trigger: WorkflowTrigger;
+  /** Read only for the schedule trigger. */
+  schedule: WorkflowSchedule;
   conditions: { noteTypeId: string | null; noteSubtypeId: string | null };
   steps: WorkflowStep[];
   lastRun: AutomationRunRecord | null;
@@ -57,6 +84,7 @@ export function createEmptyWorkflow(
     title: overrides.title ?? t`Untitled automation`,
     enabled: overrides.enabled ?? false,
     trigger: overrides.trigger ?? "note_enhanced",
+    schedule: overrides.schedule ?? DEFAULT_WORKFLOW_SCHEDULE,
     conditions: overrides.conditions ?? EVERY_NOTE,
     steps: overrides.steps ?? [],
     lastRun: overrides.lastRun ?? null,
@@ -85,22 +113,28 @@ export function createWorkflowStep(type: WorkflowStepType): WorkflowStep {
       return { id: id(), type };
     case "move_to_folder":
       return { id: id(), type, folderPath: "" };
+    case "meeting_digest":
+      return { id: id(), type, period: "week", folderPath: "" };
   }
 }
 
 // The template step is read when a summary is generated, so it belongs to the
 // flow that precedes the first summary. A summary is generated when the
 // meeting ends anyway, and regenerating from a summary-ready flow would
-// trigger itself again, so regenerating belongs to naming speakers only.
+// trigger itself again, so regenerating belongs to naming speakers only. A
+// schedule has no note of its own, so it only writes digests, which read many.
 export function isStepAllowedForTrigger(
   type: WorkflowStepType,
   trigger: WorkflowTrigger,
 ): boolean {
+  if (trigger === "schedule") return type === "meeting_digest";
   switch (type) {
     case "summary_template":
       return trigger === "meeting_completed";
     case "regenerate_summary":
       return trigger === "speakers_named";
+    case "meeting_digest":
+      return false;
     default:
       return true;
   }
@@ -121,12 +155,15 @@ export function isWorkflowStepReady(step: WorkflowStep): boolean {
       return true;
     case "move_to_folder":
       return step.folderPath.trim().length > 0;
+    case "meeting_digest":
+      return true;
   }
 }
 
 export function isWorkflowReady(workflow: AutomationWorkflow): boolean {
   return (
     workflow.steps.length > 0 &&
+    (workflow.trigger !== "schedule" || isValidSchedule(workflow.schedule)) &&
     workflow.steps.every(
       (step) =>
         isWorkflowStepReady(step) &&
@@ -331,6 +368,7 @@ function parseWorkflow(value: unknown): AutomationWorkflow | null {
       typeof value.title === "string" ? value.title : t`Untitled automation`,
     enabled: value.enabled === true,
     trigger,
+    schedule: parseSchedule(value.schedule),
     conditions: parseConditions(value.conditions),
     steps,
     lastRun: parseLastRun(value.lastRun),
@@ -375,7 +413,42 @@ function parseStep(value: unknown): WorkflowStep | null {
       folderPath: typeof value.folderPath === "string" ? value.folderPath : "",
     };
   }
+  if (value.type === "meeting_digest") {
+    return {
+      id: value.id,
+      type: "meeting_digest",
+      period: value.period === "day" ? "day" : "week",
+      folderPath: typeof value.folderPath === "string" ? value.folderPath : "",
+    };
+  }
   return null;
+}
+
+const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export function isValidSchedule(schedule: WorkflowSchedule): boolean {
+  return (
+    TIME.test(schedule.time) &&
+    Number.isInteger(schedule.weekday) &&
+    schedule.weekday >= 0 &&
+    schedule.weekday <= 6
+  );
+}
+
+function parseSchedule(value: unknown): WorkflowSchedule {
+  if (!isRecord(value)) return DEFAULT_WORKFLOW_SCHEDULE;
+  const schedule: WorkflowSchedule = {
+    frequency: value.frequency === "daily" ? "daily" : "weekly",
+    weekday:
+      typeof value.weekday === "number"
+        ? value.weekday
+        : DEFAULT_WORKFLOW_SCHEDULE.weekday,
+    time:
+      typeof value.time === "string"
+        ? value.time
+        : DEFAULT_WORKFLOW_SCHEDULE.time,
+  };
+  return isValidSchedule(schedule) ? schedule : DEFAULT_WORKFLOW_SCHEDULE;
 }
 
 function parseConditions(value: unknown): AutomationWorkflow["conditions"] {

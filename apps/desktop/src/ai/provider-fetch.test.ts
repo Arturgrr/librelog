@@ -67,12 +67,15 @@ describe("providerFetch", () => {
     ).toBe("Bearer replacement-key");
   });
 
-  it("preserves an explicitly configured provider origin", async () => {
+  it("preserves an explicitly configured provider origin and skips the proxy", async () => {
     const url = new URL("http://localhost:11434/v1/chat/completions");
     const init = { headers: { Origin: "http://localhost:11434" } };
     await providerFetch(url, init);
-    expect(tauriFetch).toHaveBeenCalledWith(url, init);
-    expect(vi.mocked(tauriFetch).mock.calls[0][1]).toBe(init);
+    const sent = vi.mocked(tauriFetch).mock.calls[0][1];
+    expect(sent?.headers).toBe(init.headers);
+    expect(sent?.proxy).toEqual({
+      all: { url: "http://127.0.0.1:9", noProxy: "*" },
+    });
   });
 
   it.each([

@@ -1,4 +1,4 @@
-import type { SoundSet } from "@anlg/plugin-sfx";
+import type { DictationCue, SoundSet } from "@anlg/plugin-sfx";
 
 import { SETTING_DEFINITIONS } from "~/settings/schema";
 
@@ -11,11 +11,41 @@ export const SOUND_SETS = [
   "soft",
   "wood",
   "analog",
+  "riseFall",
+  "custom",
 ] as const satisfies readonly SoundSet[];
 
 /** A stored set this version doesn't have plays Librelog's own. */
 export function normalizeSoundSet(value: string): SoundSet {
   return SOUND_SETS.find((set) => set === value) ?? "librelog";
+}
+
+/** The moments of a dictation a custom sound can be chosen for. */
+export const CUSTOM_SOUND_CUES = [
+  "start",
+  "stop",
+  "done",
+  "error",
+  "cancel",
+] as const satisfies readonly DictationCue[];
+
+export type CustomSounds = Partial<Record<DictationCue, string>>;
+
+/** The stored files of the Custom set, by moment; anything else is dropped. */
+export function parseCustomSounds(json: string): CustomSounds {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return {};
+  }
+  if (!parsed || typeof parsed !== "object") return {};
+  const sounds: CustomSounds = {};
+  for (const cue of CUSTOM_SOUND_CUES) {
+    const path = (parsed as Record<string, unknown>)[cue];
+    if (typeof path === "string" && path.trim()) sounds[cue] = path;
+  }
+  return sounds;
 }
 
 /** The level each sound plays at, a fraction of its own, from a percent. */

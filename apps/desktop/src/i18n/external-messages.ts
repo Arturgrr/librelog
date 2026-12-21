@@ -54,6 +54,14 @@ export function localizeExternalMessage(message: string): string {
       return t`Windows blocked the dictation, so nothing was inserted. Elevated apps may block text insertion. Copy your last dictation from Settings > Dictation.`;
     case "The app may not have inserted all of the dictation. Check the field, or copy your last dictation from Settings > Dictation.":
       return t`The app may not have inserted all of the dictation. Check the field, or copy your last dictation from Settings > Dictation.`;
+    case "The text before the cursor is no longer your last dictation, so nothing was erased.":
+      return t`The text before the cursor is no longer your last dictation, so nothing was erased.`;
+    case "Librelog can't read this field, so it can't check what it would erase.":
+      return t`Librelog can't read this field, so it can't check what it would erase.`;
+    case "No app with that name was found.":
+      return t`No app with that name was found.`;
+    case "Opening apps by voice isn't available on Windows yet.":
+      return t`Opening apps by voice isn't available on Windows yet.`;
     case "The selected text changed before the edit was ready. It was left unchanged.":
       return t`The selected text changed before the edit was ready. It was left unchanged.`;
     case "Dictation text is empty":
@@ -166,7 +174,24 @@ export function localizeExternalMessage(message: string): string {
   const captureMessage = localizeCaptureMessage(text);
   if (captureMessage !== null) return captureMessage;
 
-  let rest = detail("microphone capture failed: ");
+  const secure =
+    /^Dictation is unavailable in password fields and while Secure Keyboard Entry is on in (.+?)\.( Copy your last dictation from Settings > Dictation\.)?$/.exec(
+      text,
+    );
+  if (secure) {
+    const app = secure[1];
+    return secure[2]
+      ? t`Dictation is unavailable in password fields and while Secure Keyboard Entry is on in ${app}. Copy your last dictation from Settings > Dictation.`
+      : t`Dictation is unavailable in password fields and while Secure Keyboard Entry is on in ${app}.`;
+  }
+  if (text === "the microphone is held in exclusive mode by another app")
+    return t`Another app is using the microphone in exclusive mode. Close it, or turn off "Allow applications to take exclusive control of this device" in the microphone's properties in Windows Sound settings.`;
+  let rest = detail(
+    "the microphone is held in exclusive mode by another app: ",
+  );
+  if (rest !== null)
+    return t`${rest} is using the microphone in exclusive mode. Close it, or turn off "Allow applications to take exclusive control of this device" in the microphone's properties in Windows Sound settings.`;
+  rest = detail("microphone capture failed: ");
   if (rest !== null) return t`Microphone capture failed: ${rest}`;
   rest = detail("voice recording failed: ");
   if (rest !== null) return t`Voice recording failed: ${rest}`;
@@ -270,6 +295,8 @@ function localizeCaptureMessage(text: string): string | null {
 // The native transcript renderer labels unnamed voices in English.
 export function localizeSpeakerLabel(label: string): string {
   if (label === "You") return t`You`;
+  const ownName = /^(.+) \(you\)$/.exec(label)?.[1];
+  if (ownName) return t`${ownName} (you)`;
 
   const speakerNumber = /^Speaker (\d+)$/.exec(label)?.[1];
   if (speakerNumber) return t`Speaker ${speakerNumber}`;

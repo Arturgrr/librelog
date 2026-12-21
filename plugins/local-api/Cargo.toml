@@ -24,6 +24,7 @@ tauri-plugin-store2 = { workspace = true }
 axum = { workspace = true, features = ["multipart"] }
 bytes = { workspace = true }
 chrono = { workspace = true }
+futures-util = { workspace = true }
 hmac = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }
 rodio = { workspace = true }

@@ -1,2 +1,9 @@
 [general]
 dirs = ["assets"]
+
+# Prompts are plain text for a model, not HTML: escaping turns "I'm" into
+# "I&#39;m". The chat context and title templates opt back into HTML escaping
+# with `escape = "html"`, so note text can't close their <context>/<note> blocks.
+[[escaper]]
+path = "askama::filters::Text"
+extensions = ["jinja"]

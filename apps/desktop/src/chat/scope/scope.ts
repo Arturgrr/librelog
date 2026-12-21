@@ -92,6 +92,7 @@ const SCOPED_TOOLS = new Set([
   "get_meeting",
   "get_meeting_transcript",
   "get_recurring_meeting_history",
+  "review_meetings",
   "search_meeting_content",
   "find_related_meetings",
   "search_meetings",
@@ -161,7 +162,7 @@ export function restrictToolsToScope(
             "That meeting is outside the meetings chosen for this question.",
           );
         }
-        if (name === "search_meeting_content") {
+        if (name === "search_meeting_content" || name === "review_meetings") {
           const requested = Array.isArray(params.meeting_ids)
             ? params.meeting_ids.filter(
                 (id): id is string => typeof id === "string",
@@ -171,7 +172,10 @@ export function restrictToolsToScope(
             requested.length > 0
               ? requested.filter((id) => allowed.has(id))
               : [...allowed];
-          if ((params.meeting_ids as string[]).length === 0) {
+          if (
+            name === "search_meeting_content" &&
+            (params.meeting_ids as string[]).length === 0
+          ) {
             return { query: params.query, results: [] };
           }
         }

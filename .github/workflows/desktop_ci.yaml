@@ -124,7 +124,7 @@ env:
   MACOS_AND_LINUX_TESTS: >-
     transcribe-gguf local-llm audio-actual detect local-stt-core
     recording-environment tauri-plugin-anlg-tray tauri-plugin-dictation
-    tauri-plugin-shortcut
+    tauri-plugin-shortcut tauri-plugin-contacts
   # Tested by cli_ci, whose paths cover them and their workspace dependencies.
   CLI_TESTS: agent-access db-app db-migrate librelog-cli tiptap
   # Built here but never tested here, as before.

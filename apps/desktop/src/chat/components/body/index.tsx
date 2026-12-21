@@ -19,6 +19,7 @@ export function ChatBody({
   status,
   error,
   onReload,
+  onBranch,
   isModelConfigured = true,
   hasContext = false,
   isLiveMeeting = false,
@@ -29,6 +30,7 @@ export function ChatBody({
   status: ChatStatus;
   error?: Error;
   onReload?: () => void;
+  onBranch?: (messageId: string) => void;
   isModelConfigured?: boolean;
   hasContext?: boolean;
   isLiveMeeting?: boolean;
@@ -97,6 +99,7 @@ export function ChatBody({
               status={status}
               error={error}
               onReload={onReload}
+              onBranch={onBranch}
             />
           )}
         </div>

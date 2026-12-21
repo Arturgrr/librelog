@@ -30,7 +30,7 @@ vi.mock("~/shared/config", () => ({
   useConfigValue: () => "auto",
 }));
 
-import { SpeechEngineSection } from "./speech-engine";
+import { parseDevicePreference, SpeechEngineSection } from "./speech-engine";
 
 const CPU = {
   id: "cpu",
@@ -101,5 +101,15 @@ describe("SpeechEngineSection", () => {
       ),
     );
     expect(container.textContent).toBe("");
+  });
+});
+
+describe("parseDevicePreference", () => {
+  test("keeps a chosen GPU and reads anything unknown as Auto", () => {
+    expect(parseDevicePreference("gpu:AMD|vulkan|1")).toBe("gpu:AMD|vulkan|1");
+    expect(parseDevicePreference("gpu")).toBe("gpu");
+    expect(parseDevicePreference("cpu")).toBe("cpu");
+    expect(parseDevicePreference("gpu:")).toBe("auto");
+    expect(parseDevicePreference("vulkan")).toBe("auto");
   });
 });

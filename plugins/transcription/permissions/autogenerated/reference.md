@@ -7,7 +7,10 @@ Default permissions for the plugin
 - `allow-list-microphone-devices`
 - `allow-check-microphone`
 - `allow-check-sound-output`
+- `allow-preview-voice-filter`
 - `allow-get-current-microphone-device`
+- `allow-list-meeting-audio-sources`
+- `allow-set-meeting-audio-source`
 - `allow-start-capture`
 - `allow-retry-audio-capture`
 - `allow-flush-live-transcript`
@@ -62,6 +65,7 @@ Default permissions for the plugin
 - `allow-save-batch-transcript`
 - `allow-reconcile-refined-speaker-clusters`
 - `allow-clear-session-transcript`
+- `allow-expire-session-transcripts`
 - `allow-restore-transcript-version`
 - `allow-spell-meeting-words`
 - `allow-spell-meeting-text`
@@ -385,6 +389,32 @@ Enables the delete_transcribed_capture_audio command without any pre-configured 
 <td>
 
 Denies the delete_transcribed_capture_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-expire-session-transcripts`
+
+</td>
+<td>
+
+Enables the expire_session_transcripts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-expire-session-transcripts`
+
+</td>
+<td>
+
+Denies the expire_session_transcripts command without any pre-configured scope.
 
 </td>
 </tr>
@@ -938,6 +968,32 @@ Denies the list_known_voices command without any pre-configured scope.
 <tr>
 <td>
 
+`transcription:allow-list-meeting-audio-sources`
+
+</td>
+<td>
+
+Enables the list_meeting_audio_sources command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-list-meeting-audio-sources`
+
+</td>
+<td>
+
+Denies the list_meeting_audio_sources command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `transcription:allow-list-microphone-devices`
 
 </td>
@@ -1061,6 +1117,32 @@ Enables the parse_subtitle command without any pre-configured scope.
 <td>
 
 Denies the parse_subtitle command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-preview-voice-filter`
+
+</td>
+<td>
+
+Enables the preview_voice_filter command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-preview-voice-filter`
+
+</td>
+<td>
+
+Denies the preview_voice_filter command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1347,6 +1429,32 @@ Enables the set_capture_paused command without any pre-configured scope.
 <td>
 
 Denies the set_capture_paused command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-set-meeting-audio-source`
+
+</td>
+<td>
+
+Enables the set_meeting_audio_source command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-set-meeting-audio-source`
+
+</td>
+<td>
+
+Denies the set_meeting_audio_source command without any pre-configured scope.
 
 </td>
 </tr>

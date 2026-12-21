@@ -40,12 +40,14 @@ import { toast } from "@anlg/ui/components/ui/toast";
 
 import { MetadataPanelContent } from "../metadata";
 import { AlwaysOnTop } from "./always-on-top";
+import { AppLogDialog, AppLogMenuItem } from "./app-log-dialog";
 import { AssignSpeakersDialog } from "./assign-speakers-dialog";
 import { DeleteNote } from "./delete";
 import { ExportModal } from "./export-modal";
 import { Listening } from "./listening";
 import { LockNote } from "./lock-note";
 import { SensitiveNote } from "./sensitive-note";
+import { TrimRecordingDialog } from "./trim-recording-dialog";
 
 import { useAudioPlayer } from "~/audio-player";
 import { DEVICE_AUTH_REASON } from "~/lock/auth";
@@ -58,6 +60,7 @@ import {
   useHasTranscript,
 } from "~/session/components/shared";
 import { VersionHistoryDialog } from "~/session/components/version-history-dialog";
+import { GeneratedDocumentsDialog } from "~/session/documents/dialog";
 import { FollowUpPickerDialog } from "~/session/follow-up/picker-dialog";
 import { useSession } from "~/session/queries";
 import { openStandaloneNoteWindow } from "~/session/window";
@@ -86,8 +89,12 @@ export function OverflowButton({
   const [exportOpenCount, setExportOpenCount] = useState(0);
   const [isAssignSpeakersOpen, setIsAssignSpeakersOpen] = useState(false);
   const [assignSpeakersOpenCount, setAssignSpeakersOpenCount] = useState(0);
+  const [isTrimOpen, setIsTrimOpen] = useState(false);
+  const [trimOpenCount, setTrimOpenCount] = useState(0);
   const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false);
   const [hasOpenedVersionHistory, setHasOpenedVersionHistory] = useState(false);
+  const [isDocumentsOpen, setIsDocumentsOpen] = useState(false);
+  const [hasOpenedDocuments, setHasOpenedDocuments] = useState(false);
   const [isFollowUpPickerOpen, setIsFollowUpPickerOpen] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
   const shareTarget = useShareTarget();
@@ -142,10 +149,27 @@ export function OverflowButton({
     setAssignSpeakersOpenCount((count) => count + 1);
     requestAnimationFrame(() => setIsAssignSpeakersOpen(true));
   };
+  const [appLogOpenCount, setAppLogOpenCount] = useState(0);
+  const [isAppLogOpen, setIsAppLogOpen] = useState(false);
+  const openAppLog = () => {
+    setOpen(false);
+    setAppLogOpenCount((count) => count + 1);
+    requestAnimationFrame(() => setIsAppLogOpen(true));
+  };
+  const openTrim = () => {
+    setOpen(false);
+    setTrimOpenCount((count) => count + 1);
+    requestAnimationFrame(() => setIsTrimOpen(true));
+  };
   const openVersionHistory = () => {
     setOpen(false);
     setHasOpenedVersionHistory(true);
     requestAnimationFrame(() => setIsVersionHistoryOpen(true));
+  };
+  const openDocuments = () => {
+    setOpen(false);
+    setHasOpenedDocuments(true);
+    requestAnimationFrame(() => setIsDocumentsOpen(true));
   };
   const openFollowUpPicker = () => {
     setOpen(false);
@@ -284,6 +308,15 @@ export function OverflowButton({
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
+              onClick={openDocuments}
+              className="cursor-pointer"
+            >
+              <FileText />
+              <span>
+                <Trans>Documents…</Trans>
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
               onClick={openFollowUpPicker}
               className="cursor-pointer"
             >
@@ -292,6 +325,7 @@ export function OverflowButton({
                 <Trans>Continue from a previous meeting…</Trans>
               </span>
             </DropdownMenuItem>
+            <AppLogMenuItem sessionId={sessionId} onOpen={openAppLog} />
             <DropdownMenuSeparator />
             {showListeningAction && (
               <Listening
@@ -350,6 +384,14 @@ export function OverflowButton({
                 <MusicNote />
                 <span>
                   <Trans>Export Audio as One Track…</Trans>
+                </span>
+              </DropdownMenuItem>
+            )}
+            {showRetranscribeAction && (
+              <DropdownMenuItem onClick={openTrim} className="cursor-pointer">
+                <Waveform />
+                <span>
+                  <Trans>Trim or Clip Recording…</Trans>
                 </span>
               </DropdownMenuItem>
             )}
@@ -428,12 +470,35 @@ export function OverflowButton({
           onOpenChange={setIsAssignSpeakersOpen}
         />
       )}
+      {trimOpenCount > 0 && (
+        <TrimRecordingDialog
+          key={trimOpenCount}
+          sessionId={sessionId}
+          open={isTrimOpen}
+          onOpenChange={setIsTrimOpen}
+        />
+      )}
+      {appLogOpenCount > 0 && (
+        <AppLogDialog
+          key={appLogOpenCount}
+          sessionId={sessionId}
+          open={isAppLogOpen}
+          onOpenChange={setIsAppLogOpen}
+        />
+      )}
       {followUpPickerOpenCount > 0 && (
         <FollowUpPickerDialog
           key={followUpPickerOpenCount}
           sessionId={sessionId}
           open={isFollowUpPickerOpen}
           onOpenChange={setIsFollowUpPickerOpen}
+        />
+      )}
+      {hasOpenedDocuments && (
+        <GeneratedDocumentsDialog
+          sessionId={sessionId}
+          open={isDocumentsOpen}
+          onOpenChange={setIsDocumentsOpen}
         />
       )}
       {hasOpenedVersionHistory && (

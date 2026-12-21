@@ -9,9 +9,13 @@ pub(crate) struct PushStats {
     pub(crate) dropped: usize,
 }
 
+/// Pushes `data`'s frames as mono: the average of every channel, or only
+/// channel `pick` (0-based) when the device has it, for an audio interface
+/// whose inputs each carry a different source.
 pub(crate) fn push_interleaved_downmix_to_mono_ringbuf<S, P>(
     data: &[S],
     channels: usize,
+    pick: Option<usize>,
     scratch: &mut [f32],
     producer: &mut P,
 ) -> PushStats
@@ -65,6 +69,7 @@ where
         };
     }
 
+    let pick = pick.filter(|channel| *channel < channels);
     while offset < frame_count {
         let count = (frame_count - offset).min(scratch.len());
 
@@ -78,11 +83,16 @@ where
 
         for (i, sample) in scratch.iter_mut().enumerate().take(convert_count) {
             let frame_offset = (offset + i) * channels;
-            let mut sum = 0.0f32;
-            for channel in 0..channels {
-                sum += data[frame_offset + channel].to_sample_();
-            }
-            *sample = sum / channels as f32;
+            *sample = match pick {
+                Some(channel) => data[frame_offset + channel].to_sample_(),
+                None => {
+                    let mut sum = 0.0f32;
+                    for channel in 0..channels {
+                        sum += data[frame_offset + channel].to_sample_();
+                    }
+                    sum / channels as f32
+                }
+            };
         }
 
         let pushed = producer.push_slice(&scratch[..convert_count]);
@@ -243,6 +253,7 @@ mod tests {
         let stats = push_interleaved_downmix_to_mono_ringbuf(
             &[0.1_f32, 0.2, 0.3, 0.4],
             1,
+            None,
             &mut scratch,
             &mut producer,
         );
@@ -263,6 +274,7 @@ mod tests {
         let stats = push_interleaved_downmix_to_mono_ringbuf(
             &[0.2_f32, 0.6, 0.1, 0.5],
             2,
+            None,
             &mut scratch,
             &mut producer,
         );
@@ -272,5 +284,44 @@ mod tests {
         let read = consumer.pop_slice(&mut out);
         assert_eq!(read, 2);
         assert_eq!(out, vec![0.4, 0.3]);
+    }
+
+    #[test]
+    fn downmix_to_mono_keeps_only_the_picked_channel() {
+        let rb = HeapRb::<f32>::new(8);
+        let (mut producer, mut consumer) = rb.split();
+        let mut scratch = vec![0.0; 8];
+
+        let stats = push_interleaved_downmix_to_mono_ringbuf(
+            &[0.2_f32, 0.6, 0.9, 0.1, 0.5, 0.7],
+            3,
+            Some(1),
+            &mut scratch,
+            &mut producer,
+        );
+
+        assert_eq!(stats.pushed, 2);
+        let mut out = vec![0.0; consumer.occupied_len()];
+        consumer.pop_slice(&mut out);
+        assert_eq!(out, vec![0.6, 0.5]);
+    }
+
+    #[test]
+    fn downmix_to_mono_averages_when_the_picked_channel_is_missing() {
+        let rb = HeapRb::<f32>::new(8);
+        let (mut producer, mut consumer) = rb.split();
+        let mut scratch = vec![0.0; 8];
+
+        push_interleaved_downmix_to_mono_ringbuf(
+            &[0.2_f32, 0.6],
+            2,
+            Some(2),
+            &mut scratch,
+            &mut producer,
+        );
+
+        let mut out = vec![0.0; consumer.occupied_len()];
+        consumer.pop_slice(&mut out);
+        assert_eq!(out, vec![0.4]);
     }
 }

@@ -13,3 +13,15 @@ pub(crate) async fn export<R: tauri::Runtime>(
         .export_pdf(&path, input)
         .map_err(|e| e.to_string())
 }
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn export_docx<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    path: PathBuf,
+    input: crate::ExportInput,
+) -> Result<(), String> {
+    app.export()
+        .export_docx(&path, input)
+        .map_err(|e| e.to_string())
+}

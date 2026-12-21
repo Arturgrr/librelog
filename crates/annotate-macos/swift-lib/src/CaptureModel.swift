@@ -232,10 +232,19 @@ struct CaptureRecordRequest: Decodable {
   var countdownS: Int?
   var maxDurationS: Double?
   var labels: CaptureLabels?
+  /// Share of the screen's pixels kept, 0.25 to 1; nil for all.
+  var scale: Double?
+  /// The movie's height at most; nil for the screen's own.
+  var maxHeight: Int?
+  /// "h264" or "hevc".
+  var codec: String?
 
   enum CodingKeys: String, CodingKey {
     case mode
     case outPath = "out_path"
+    case scale
+    case maxHeight = "max_height"
+    case codec
     case fps
     case showCursor = "show_cursor"
     case microphone
@@ -246,6 +255,15 @@ struct CaptureRecordRequest: Decodable {
   }
 
   var frameRate: Int { min(max(fps ?? 30, 1), 60) }
+  var hevc: Bool { codec == "hevc" }
+  /// The factor `scale` and `maxHeight` shrink a `height`-pixel capture by.
+  func shrink(height: Int) -> Double {
+    var factor = scale.map { $0.isFinite ? min(max($0, 0.25), 1) : 1 } ?? 1
+    if let maxHeight, maxHeight >= 2, Double(height) * factor > Double(maxHeight) {
+      factor = Double(maxHeight) / Double(max(height, 1))
+    }
+    return factor
+  }
   var cursor: Bool { showCursor ?? true }
   var countdown: Int { min(max(countdownS ?? 0, 0), 10) }
   var maxDuration: Double {

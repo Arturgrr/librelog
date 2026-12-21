@@ -86,6 +86,40 @@ pub(crate) async fn insert_dictation(
     crate::insertion::insert_dictation(text, mode, exclusions, send, return_to).await
 }
 
+/// Types the words a dictation has said so far into the focused field, in
+/// place of what it typed live before (Linux, GTK fields: see
+/// `insertion::linux::live`). `false` once it can't type live.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn type_dictation_live(token: String, text: String) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        crate::insertion::type_live(&token, &text).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (token, text);
+        false
+    }
+}
+
+/// Ends a dictation's live typing: its finished text replaces what it typed,
+/// or `None` removes it. `true` when the field holds the text, so it needs no
+/// other insertion.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn finish_live_typing(token: String, text: Option<String>) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        crate::insertion::finish_live_typing(&token, text.as_deref()).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (token, text);
+        false
+    }
+}
+
 /// The app in front now, read as a dictation starts and as its recording ends, so its
 /// insertion returns to the app it started in only when another came forward meanwhile;
 /// `None` when it can't be told.
@@ -268,6 +302,109 @@ pub(crate) async fn set_microphone_options<R: tauri::Runtime>(
     .await
     .map_err(|error| error.to_string())?
     .map_err(|error| error.to_string())
+}
+
+/// Which input each multi-channel microphone records, by device name,
+/// counted from 1; a device left out records the mix of all of them. A
+/// microphone kept open reopens on its new input.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_input_channels<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    channels: std::collections::HashMap<String, u16>,
+) -> Result<(), String> {
+    app.state::<Arc<dyn anlg_audio::AudioProvider>>()
+        .set_input_channels(channels);
+    let recorder = app.clone();
+    tauri::async_runtime::spawn_blocking(move || recorder.state::<Recorder>().reopen_microphone())
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+/// The microphone `microphone_device` opens as and how many input channels
+/// it has, so Settings offers a choice of input only on an audio interface.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn microphone_channels<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    microphone_device: Option<String>,
+) -> Result<MicrophoneChannels, String> {
+    let audio = app
+        .state::<Arc<dyn anlg_audio::AudioProvider>>()
+        .inner()
+        .clone();
+    let (device, channels) =
+        tauri::async_runtime::spawn_blocking(move || audio.mic_channels(microphone_device))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+    Ok(MicrophoneChannels { device, channels })
+}
+
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MicrophoneChannels {
+    pub device: String,
+    pub channels: u16,
+}
+
+/// How long coreaudiod takes to come back once launchd starts it again,
+/// before the microphone kept open reopens.
+const CORE_AUDIO_RESTART: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Restarts macOS's audio service after asking for an administrator's
+/// password, for a microphone that will not open or switch; then reopens the
+/// microphone kept open. Fails elsewhere.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn restart_core_audio<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<crate::audio_reset::AudioReset, String> {
+    let reset = tauri::async_runtime::spawn_blocking(crate::audio_reset::restart_core_audio)
+        .await
+        .map_err(|error| error.to_string())??;
+    if reset == crate::audio_reset::AudioReset::Restarted {
+        tokio::time::sleep(CORE_AUDIO_RESTART).await;
+        let recorder = app.clone();
+        let reopened = tauri::async_runtime::spawn_blocking(move || {
+            recorder.state::<Recorder>().reopen_microphone()
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+        if let Err(error) = reopened {
+            tracing::warn!(%error, "the microphone did not reopen after restarting audio");
+        }
+    }
+    Ok(reset)
+}
+
+/// The app holding macOS's Secure Keyboard Entry, which keeps shortcuts
+/// watched through the event tap (Fn, a side modifier, a double tap) from
+/// seeing keys; none while it is off, its owner is unknown, or elsewhere.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn secure_input_holder() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        tauri::async_runtime::spawn_blocking(anlg_dictation_ui_macos::secure_input_holder)
+            .await
+            .ok()
+            .flatten()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+/// Tunes the speech detector that decides whether a dictation holds speech:
+/// `threshold` (0.1-0.9) is how sure it must be, lower hearing quieter speech;
+/// `min_silence_ms` is how long a silence ends speech.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_vad_tuning(threshold: f32, min_silence_ms: u32) {
+    crate::speech::set_vad_tuning(threshold, min_silence_ms);
 }
 
 /// Mutes the dictation that records, or unmutes it: muted, what the
@@ -768,4 +905,86 @@ mod tests {
         );
         assert!(insertable("a\0b").is_err());
     }
+}
+
+/// Takes `inserted`, the last dictation typed, back out of the focused field, only while it
+/// still sits right before the caret with nothing selected.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn undo_dictation(
+    inserted: String,
+    exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
+) -> Result<(), String> {
+    crate::insertion::undo(inserted, exclusions).await
+}
+
+/// `habits` with what correcting `inserted` into `kept` taught about the person's punctuation,
+/// or `None` when it taught nothing.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn learn_dictation_punctuation(
+    inserted: String,
+    kept: String,
+    habits: Option<String>,
+) -> Option<String> {
+    anlg_dictation_core::punctuation::learn_punctuation(&inserted, &kept, habits.as_deref())
+}
+
+/// The command `text` says after the command `word`, if it is one.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn parse_voice_command(
+    text: String,
+    word: Option<String>,
+) -> Option<anlg_dictation_core::voice_command::VoiceCommand> {
+    anlg_dictation_core::voice_command::parse_voice_command(&text, word.as_deref())
+}
+
+/// Runs a spoken command the person confirmed.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn run_voice_command(
+    command: anlg_dictation_core::voice_command::VoiceCommand,
+) -> Result<(), String> {
+    crate::voice_command::run(command).await
+}
+
+/// The microphone dictation records from while a laptop's lid is closed; `None` for the usual.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_clamshell_microphone(device: Option<String>) {
+    crate::lid::set_clamshell_microphone(device);
+}
+
+/// The kept recordings among `newest_first` past `max_bytes` in all, oldest last.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn history_audio_over_limit<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    newest_first: Vec<String>,
+    max_bytes: u64,
+) -> Result<Vec<String>, String> {
+    let directory = crate::history::directory(&app).map_err(|error| error.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::history::over_limit(&directory, &newest_first, max_bytes)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())
+}
+
+/// Saves every kept recording in a ZIP at `destination`; returns how many.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn export_history_audio<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    destination: String,
+) -> Result<u32, String> {
+    let directory = crate::history::directory(&app).map_err(|error| error.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::history::export_zip(&directory, std::path::Path::new(&destination))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())
 }

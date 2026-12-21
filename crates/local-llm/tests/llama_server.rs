@@ -33,6 +33,7 @@ fn request(model: &Path) -> LaunchRequest {
         model: MODEL_ID.to_string(),
         model_path: model.to_path_buf(),
         context: CONTEXT,
+        speculative: false,
     }
 }
 
@@ -351,4 +352,37 @@ async fn killing_the_app_leaves_no_server() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(!alive(pid), "server {pid} outlived the app");
+}
+
+// The pinned server must accept prompt lookup decoding, which Settings can
+// turn on, and still answer.
+#[tokio::test]
+async fn real_server_answers_with_speculative_decoding() {
+    let Some((binary, model)) = setup() else {
+        eprintln!("LIBRELOG_LLAMA_SERVER / LIBRELOG_LLAMA_TEST_MODEL unset; skipping");
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let manager = manager(&binary, dir.path(), Duration::from_secs(30));
+    let endpoint = manager
+        .ensure(LaunchRequest {
+            speculative: true,
+            ..request(&model)
+        })
+        .await
+        .unwrap();
+    let reply = chat(
+        &endpoint,
+        Some(&endpoint.api_key),
+        serde_json::json!({
+            "model": MODEL_ID,
+            "max_tokens": 32,
+            "messages": [{"role": "user", "content": "Repeat: the cat sat on the mat. The cat sat on the mat."}],
+        }),
+    )
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(reply.status(), 200);
+    manager.stop().await;
 }

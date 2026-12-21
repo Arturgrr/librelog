@@ -125,7 +125,7 @@ pub(crate) fn assigned_human_ids(transcripts: &[Transcript]) -> Vec<String> {
     ids
 }
 
-fn build_render_request(
+pub(crate) fn build_render_request(
     export: &MeetingExport,
     transcripts: Vec<RenderTranscriptInput>,
 ) -> RenderTranscriptRequest {
@@ -193,7 +193,7 @@ fn parse_speaker_context(value: &Value) -> Option<SpeakerContext> {
     (!intervals.is_empty()).then_some(SpeakerContext { intervals })
 }
 
-fn normalize_transcript(transcript: &Transcript) -> Option<RenderTranscriptInput> {
+pub(crate) fn normalize_transcript(transcript: &Transcript) -> Option<RenderTranscriptInput> {
     let (mut words, mut hints) = anlg_transcript::normalize_stored_transcript(
         &transcript.id,
         transcript.words.clone(),
@@ -217,7 +217,7 @@ fn normalize_transcript(transcript: &Transcript) -> Option<RenderTranscriptInput
     anlg_transcript::render_input_from_stored(Some(transcript.started_at_ms), &words, &hints)
 }
 
-fn parse_hint_value(value: Option<&Value>) -> Option<Value> {
+pub(crate) fn parse_hint_value(value: Option<&Value>) -> Option<Value> {
     match value? {
         Value::String(raw) => serde_json::from_str::<Value>(raw).ok(),
         other => Some(other.clone()),

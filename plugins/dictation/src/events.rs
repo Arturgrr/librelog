@@ -18,6 +18,9 @@ pub enum HudEvent {
         /// the bottom; none keeps the usual gap.
         #[serde(default, rename = "bottomGap")]
         bottom_gap: Option<u16>,
+        /// How the HUD looks; none keeps its usual look.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        appearance: Option<HudAppearance>,
     },
     /// The recording ended and its text is on the way.
     Processing,
@@ -46,6 +49,20 @@ pub enum HudEvent {
     Notice {
         text: String,
     },
+}
+
+/// How the dictation HUD looks, from the dictation settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HudAppearance {
+    /// Percent of its usual size.
+    pub scale: u8,
+    /// Percent opaque.
+    pub opacity: u8,
+    /// The scope's line as 0xRRGGBB; none keeps the system's look.
+    pub color: Option<u32>,
+    /// Still, as with the system's reduced motion, whatever the system says.
+    pub reduce_motion: bool,
 }
 
 /// Where the dictation HUD shows, from the dictation settings.
@@ -102,12 +119,14 @@ mod tests {
                 position: HudPosition::Top,
                 follow_pointer: false,
                 bottom_gap: None,
+                appearance: None,
             }
         );
         let bottom = HudEvent::Started {
             position: HudPosition::Bottom,
             follow_pointer: true,
             bottom_gap: Some(80),
+            appearance: None,
         };
         let json = serde_json::to_string(&bottom).unwrap();
         assert_eq!(

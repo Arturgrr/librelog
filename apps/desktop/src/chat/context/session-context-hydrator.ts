@@ -57,7 +57,13 @@ export async function hydrateSessionContext(
 
   const participants = snapshot.participants.flatMap((participant) =>
     participant.name
-      ? [{ name: participant.name, jobTitle: participant.jobTitle || null }]
+      ? [
+          {
+            name: participant.name,
+            jobTitle: participant.jobTitle || null,
+            organization: participant.organization?.trim() || null,
+          },
+        ]
       : [],
   );
 

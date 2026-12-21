@@ -63,6 +63,9 @@ function routeState(amplitude: number): FloatingRouteState {
     liveCaptionPosition: "topCenter",
     liveCaptionMinimized: true,
     liveCaptionToggleVisible: true,
+    paused: false,
+    micMuted: false,
+    micMutedByYou: false,
     transcriptBubbles: bubbles,
   };
 }

@@ -5,6 +5,8 @@ import { REQUEST_TIMEOUT } from "./list-common";
 import { getLMStudioNativeModelsUrl } from "./list-lmstudio";
 import { getUnslothHeaders, getUnslothModelsUrl } from "./list-unsloth";
 
+import { withNetworkProxy } from "~/shared/network-proxy";
+
 export async function checkOllamaAvailability(
   baseUrl: string,
 ): Promise<boolean> {
@@ -61,7 +63,10 @@ function checkEndpoint(
     Effect.tryPromise(async () => {
       for (const { url, headers } of getRequests()) {
         try {
-          const response = await tauriFetch(url, { method: "GET", headers });
+          const response = await tauriFetch(
+            url,
+            withNetworkProxy(url, { method: "GET" as const, headers }),
+          );
           if (response.ok) {
             return true;
           }

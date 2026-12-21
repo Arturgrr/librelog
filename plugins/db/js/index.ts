@@ -65,6 +65,50 @@ export async function scanWatchedFolder(input: {
   return invoke("plugin:db|scan_watched_folder", input);
 }
 
+export type QueuedRecording = {
+  source: string;
+  meeting_id: string | null;
+  error: string | null;
+};
+
+/** Queues each recording as its own meeting, reporting each file. */
+export async function importRecordings(input: {
+  filePaths: string[];
+  folderPath: string | null;
+}): Promise<QueuedRecording[]> {
+  return invoke("plugin:db|import_recordings", input);
+}
+
+/**
+ * Writes one base64 chunk of a recording dropped on the window, which has no
+ * path; `first` starts the file over.
+ */
+export async function appendDroppedRecording(input: {
+  uploadId: string;
+  fileName: string;
+  chunk: string;
+  first: boolean;
+}): Promise<null> {
+  return invoke("plugin:db|append_dropped_recording", input);
+}
+
+/** Queues a dropped recording, once written, as its own meeting. */
+export async function importDroppedRecording(input: {
+  uploadId: string;
+  fileName: string;
+  folderPath: string | null;
+}): Promise<QueuedRecording> {
+  return invoke("plugin:db|import_dropped_recording", input);
+}
+
+/** Downloads a linked recording and queues it; returns the meeting id. */
+export async function importRecordingLink(input: {
+  url: string;
+  folderPath: string | null;
+}): Promise<string> {
+  return invoke("plugin:db|import_recording_link", input);
+}
+
 export async function listMeetings(
   input: ListMeetingsInput,
 ): Promise<MeetingPage> {

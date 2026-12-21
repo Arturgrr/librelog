@@ -1,9 +1,12 @@
+mod audio_reset;
 mod commands;
 mod denoise;
 mod environment;
 mod error;
 mod events;
 mod ext;
+#[cfg(target_os = "linux")]
+mod focused_output;
 mod handler;
 mod history;
 mod insertion;
@@ -12,6 +15,7 @@ mod keyboard_layout;
 mod kwin;
 mod language;
 mod level;
+mod lid;
 mod microphone;
 mod modes;
 mod pieces;
@@ -21,6 +25,7 @@ mod return_to_app;
 mod speech;
 mod tail;
 mod target_app;
+mod voice_command;
 mod warm;
 
 pub use error::*;
@@ -51,6 +56,11 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::set_warm_microphone::<tauri::Wry>,
             commands::set_microphone_options::<tauri::Wry>,
             commands::set_dictation_muted::<tauri::Wry>,
+            commands::set_vad_tuning,
+            commands::set_input_channels::<tauri::Wry>,
+            commands::microphone_channels::<tauri::Wry>,
+            commands::restart_core_audio::<tauri::Wry>,
+            commands::secure_input_holder,
             commands::detect_dictation_language,
             commands::dictation_microphone::<tauri::Wry>,
             commands::start_input_level::<tauri::Wry>,
@@ -59,6 +69,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::set_dictation_insertion,
             commands::insert_text,
             commands::insert_dictation,
+            commands::type_dictation_live,
+            commands::finish_live_typing,
             commands::dictation_return_target,
             commands::read_dictation_field,
             commands::frontmost_app,
@@ -70,6 +82,13 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::insert_text_into,
             commands::delete_history_audio::<tauri::Wry>,
             commands::prune_history_audio::<tauri::Wry>,
+            commands::undo_dictation,
+            commands::learn_dictation_punctuation,
+            commands::parse_voice_command,
+            commands::run_voice_command,
+            commands::set_clamshell_microphone,
+            commands::history_audio_over_limit::<tauri::Wry>,
+            commands::export_history_audio::<tauri::Wry>,
             commands::request_media_control,
             commands::apply_dictation_replacements,
             commands::fit_dictation_text,

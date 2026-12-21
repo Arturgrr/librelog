@@ -94,6 +94,7 @@ describe("session chat context hydration", () => {
           humanId: "human-1",
           name: "SQLite Person",
           jobTitle: "Engineer",
+          organization: "Acme",
         },
       ],
     });
@@ -121,7 +122,9 @@ describe("session chat context hydration", () => {
           endedAt: 200,
           nowMs: null,
         },
-        participants: [{ name: "SQLite Person", jobTitle: "Engineer" }],
+        participants: [
+          { name: "SQLite Person", jobTitle: "Engineer", organization: "Acme" },
+        ],
         event: null,
       },
     );

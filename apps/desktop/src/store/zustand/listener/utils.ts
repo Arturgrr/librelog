@@ -1,3 +1,4 @@
+import { providerWordConfidence } from "~/stt/confidence";
 import type { RuntimeSpeakerHint, WordLike } from "~/stt/segment";
 import {
   createTranscriptTimingMetadata,
@@ -37,6 +38,7 @@ export function fixSpacingForWords(
 export type WordEntry = {
   word: string;
   punctuated_word?: string | null;
+  confidence?: number | null;
   start: number;
   end: number;
   channel?: number;
@@ -64,16 +66,19 @@ export function transformWordEntries(
   for (let i = 0; i < entries.length; i++) {
     const word = entries[i];
     const text = textsWithSpacing[i];
+    const metadata = createTranscriptTimingMetadata(
+      options.timingSource ?? "provider_word",
+      word.metadata,
+    );
+    const confidence = providerWordConfidence(word.confidence);
+    if (confidence !== null) metadata.confidence = confidence;
 
     words.push({
       text,
       start_ms: Math.round(word.start * 1000),
       end_ms: Math.round(word.end * 1000),
       channel: typeof word.channel === "number" ? word.channel : channel,
-      metadata: createTranscriptTimingMetadata(
-        options.timingSource ?? "provider_word",
-        word.metadata,
-      ),
+      metadata,
     });
 
     if (typeof word.speaker === "number") {

@@ -55,7 +55,8 @@ describe("MeetingSettingsView", () => {
     ).toBeNull();
     expect(screen.queryByText("Capture meeting chat in Memos")).toBeNull();
     expect(screen.getByText("Show floating bar")).toBeTruthy();
-    expect(screen.queryByText("Stop when meeting ends")).toBeNull();
+    // Windows detects calls from its audio sessions, like the other systems.
+    expect(screen.getByText("Stop when meeting ends")).toBeTruthy();
   });
 
   it("exposes meeting chat capture and disclosure on Linux", () => {

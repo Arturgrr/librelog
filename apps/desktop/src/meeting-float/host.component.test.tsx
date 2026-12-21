@@ -37,6 +37,9 @@ const mocks = vi.hoisted(() => ({
       degraded: null,
       lastError: null,
       liveTranscriptionActive: true,
+      paused: false,
+      muted: false,
+      mutedBy: { you: false, callApp: false },
     },
     liveSegments: [],
     liveCaptionText: "we should ship this",
@@ -74,6 +77,8 @@ vi.mock("@anlg/plugin-windows", () => ({
   },
   events: {
     floatingBarOpenMain: { listen: mocks.listen },
+    floatingBarSetPaused: { listen: mocks.listen },
+    floatingBarSetMicMuted: { listen: mocks.listen },
     floatingBarSettingsChange: {
       listen: vi.fn(async (callback) => {
         mocks.settingsChange = callback;

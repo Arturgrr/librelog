@@ -49,7 +49,14 @@ pub trait Keyboard {
 
 pub fn copied(chord: Chord) -> String {
     match chord {
-        Chord::Paste | Chord::Return | Chord::ShiftReturn => COPIED.into(),
+        Chord::Paste
+        | Chord::Return
+        | Chord::ShiftReturn
+        | Chord::ControlReturn
+        | Chord::Backspace
+        | Chord::PageDown
+        | Chord::PageUp
+        | Chord::AltLeft => COPIED.into(),
         Chord::TerminalPaste => COPIED_TERMINAL.into(),
         Chord::ShiftInsert => COPIED_SHIFT_INSERT.into(),
     }

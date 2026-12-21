@@ -32,6 +32,7 @@ ringbuf = { workspace = true }
 cidre = { workspace = true, features = ["av"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+sysinfo = { workspace = true }
 wasapi = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]

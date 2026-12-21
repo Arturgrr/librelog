@@ -171,6 +171,57 @@ async audioExportSingleTrack(sessionId: string, targetPath: string) : Promise<Re
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Cuts the session's recording to `start_ms`..`end_ms`. The original is kept
+ * until [`audio_trim_keep`] or [`audio_trim_undo`].
+ */
+async audioTrim(sessionId: string, startMs: number, endMs: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|audio_trim", { sessionId, startMs, endMs }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saves `start_ms`..`end_ms` of the session's recording as an MP3 at
+ * `target_path`; the recording itself is not changed.
+ */
+async audioExportClip(sessionId: string, startMs: number, endMs: number, targetPath: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|audio_export_clip", { sessionId, startMs, endMs, targetPath }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Whether the session has a cut that is neither kept nor undone.
+ */
+async audioTrimPending(sessionId: string) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|audio_trim_pending", { sessionId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async audioTrimKeep(sessionId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|audio_trim_keep", { sessionId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async audioTrimUndo(sessionId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|audio_trim_undo", { sessionId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async audioCopy(sourceSessionId: string, targetSessionId: string) : Promise<Result<boolean, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|audio_copy", { sourceSessionId, targetSessionId }) };
@@ -230,6 +281,18 @@ async entityDir(dirName: string) : Promise<Result<string, string>> {
 async attachmentSave(sessionId: string, data: number[], filename: string) : Promise<Result<AttachmentSaveResult, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|attachment_save", { sessionId, data, filename }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Moves a file the app wrote elsewhere, such as a meeting's screen recording, into the
+ * session's attachments.
+ */
+async attachmentImport(sessionId: string, sourcePath: string, filename: string) : Promise<Result<AttachmentImportResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|attachment_import", { sessionId, sourcePath, filename }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -308,6 +371,7 @@ audioImportEvent: "plugin:fs-sync:audio-import-event"
 
 /** user-defined types **/
 
+export type AttachmentImportResult = { path: string; attachmentId: string; sizeBytes: number; sha256: string }
 export type AttachmentInfo = { attachmentId: string; path: string; extension: string; modifiedAt: string }
 export type AttachmentSaveResult = { path: string; attachmentId: string }
 export type AudioFileMetadata = { filename: string; contentType: string; sizeBytes: number; sha256: string }

@@ -19,6 +19,10 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::uninstall_cli::<Wry>,
             commands::run_prompt,
             commands::cancel_prompt,
+            commands::mcp_list_tools,
+            commands::mcp_call_tool,
+            commands::mcp_disconnect,
+            commands::mcp_import_servers,
         ])
         .typ::<anlg_agent_core::ProviderKind>()
         .typ::<anlg_agent_core::ProviderHealthStatus>()
@@ -30,6 +34,10 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
         .typ::<anlg_agent_core::UninstallCliRequest>()
         .typ::<anlg_agent_core::UninstallCliResponse>()
         .typ::<anlg_agent_core::PromptRequest>()
+        .typ::<anlg_mcp_client::McpServerConfig>()
+        .typ::<anlg_mcp_client::McpTool>()
+        .typ::<anlg_mcp_client::McpCallResult>()
+        .typ::<anlg_mcp_client::ImportedServer>()
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
 
@@ -38,8 +46,10 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
 
     tauri::plugin::Builder::new(PLUGIN_NAME)
         .invoke_handler(specta_builder.invoke_handler())
-        .setup(|_app, _api| {
+        .setup(|app, _api| {
+            use tauri::Manager;
             anlg_agent_core::upgrade_hooks();
+            app.manage(anlg_mcp_client::Manager::new());
             Ok(())
         })
         .build()

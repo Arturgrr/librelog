@@ -173,6 +173,19 @@ pub async fn clear_session_transcript<R: tauri::Runtime>(
 
 #[tauri::command]
 #[specta::specta]
+pub async fn expire_session_transcripts<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    days: u32,
+) -> Result<u64, String> {
+    let runtime = app
+        .try_state::<tauri_plugin_db::ManagedState>()
+        .map(|state| state.inner().clone())
+        .ok_or_else(|| "database is not ready yet".to_string())?;
+    crate::transcript_versions::expire_session_transcripts(runtime.pool(), days).await
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn restore_transcript_version<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     version_id: String,

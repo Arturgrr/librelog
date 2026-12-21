@@ -361,6 +361,8 @@ export const events = __makeEvents__<{
   floatingBarOpenMain: FloatingBarOpenMain;
   floatingBarOverlayAmplitude: FloatingBarOverlayAmplitude;
   floatingBarOverlayState: FloatingBarOverlayState;
+  floatingBarSetMicMuted: FloatingBarSetMicMuted;
+  floatingBarSetPaused: FloatingBarSetPaused;
   floatingBarSettingsChange: FloatingBarSettingsChange;
   floatingBarStop: FloatingBarStop;
   liveCaptionOverlayState: LiveCaptionOverlayState;
@@ -373,6 +375,8 @@ export const events = __makeEvents__<{
   floatingBarOpenMain: "plugin:windows:floating-bar-open-main",
   floatingBarOverlayAmplitude: "plugin:windows:floating-bar-overlay-amplitude",
   floatingBarOverlayState: "plugin:windows:floating-bar-overlay-state",
+  floatingBarSetMicMuted: "plugin:windows:floating-bar-set-mic-muted",
+  floatingBarSetPaused: "plugin:windows:floating-bar-set-paused",
   floatingBarSettingsChange: "plugin:windows:floating-bar-settings-change",
   floatingBarStop: "plugin:windows:floating-bar-stop",
   liveCaptionOverlayState: "plugin:windows:live-caption-overlay-state",
@@ -404,7 +408,19 @@ export type AppWindow =
   /**
    * The picker that pastes a dictation chosen from the history.
    */
-  | { type: "dictationPicker" };
+  | { type: "dictationPicker" }
+  /**
+   * The floating panel that answers a question asked by voice.
+   */
+  | { type: "answerPanel" }
+  /**
+   * The floating notes window, always in front.
+   */
+  | { type: "scratchpad" }
+  /**
+   * The draft of a voice edit, revised by more instructions before it is typed.
+   */
+  | { type: "voiceEditPreview" };
 export type ChangelogState = { previous: string | null; current: string };
 export type ContactsSelection =
   | { type: "person"; id: string }
@@ -443,6 +459,8 @@ export type FloatingBarOverlayLayout = {
   expandsUpward: boolean;
 };
 export type FloatingBarOverlayState = { state: FloatingBarState };
+export type FloatingBarSetMicMuted = { muted: boolean };
+export type FloatingBarSetPaused = { paused: boolean };
 export type FloatingBarSettingsChange = {
   floatingBarOpacity: number | null;
   liveCaptionOpacity: number | null;
@@ -469,6 +487,18 @@ export type FloatingBarState = {
   layout?: FloatingBarOverlayLayout | null;
   sessionId?: string | null;
   labels?: FloatingBarLabels | null;
+  /**
+   * The recording is paused: capture stopped, the meeting still open.
+   */
+  paused?: boolean;
+  /**
+   * The microphone is left out of the recording, by Librelog or the call app.
+   */
+  micMuted?: boolean;
+  /**
+   * Muted in Librelog, which stays muted until unmuted there.
+   */
+  micMutedByYou?: boolean;
 };
 export type FloatingBarStatus = "recording" | "reconnecting" | "error";
 export type FloatingBarStop = Record<string, never>;

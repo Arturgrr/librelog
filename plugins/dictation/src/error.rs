@@ -10,6 +10,10 @@ pub enum Error {
     NotRecording,
     #[error("microphone capture failed: {0}")]
     Capture(String),
+    /// Windows refused the microphone because another app took it in
+    /// exclusive mode; names the apps using it when they can be told.
+    #[error("the microphone is held in exclusive mode by another app{}", named(.0))]
+    MicrophoneExclusive(Vec<String>),
     #[error("voice recording failed: {0}")]
     Recording(String),
     #[error("voice recording task failed: {0}")]
@@ -20,6 +24,14 @@ pub enum Error {
     Hud(String),
     #[error(transparent)]
     Tauri(#[from] tauri::Error),
+}
+
+fn named(apps: &[String]) -> String {
+    if apps.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", apps.join(", "))
+    }
 }
 
 impl Serialize for Error {

@@ -17,6 +17,7 @@ import { createAppleFoundationModel } from "../apple-foundation-model";
 import {
   BUILTIN_PLACEHOLDER_BASE_URL,
   createBuiltinFetch,
+  ensureBuiltinServer,
 } from "../builtin-fetch";
 import {
   createLocalCliModel,
@@ -110,6 +111,56 @@ export const useDictationCleanupRunsLocally = (): boolean => {
   const cli = useDictationCleanupCli();
   return !cli && !!conn && llmRunsOnThisComputer(conn);
 };
+
+/**
+ * Loads dictation cleanup's model ahead of time when it runs on this
+ * computer, so the first words to clean up don't wait for it. Returns a
+ * function that starts loading it; it does nothing for a model elsewhere.
+ */
+export const useDictationCleanupPrewarm = (): (() => void) => {
+  const conn = useDictationCleanupConnection();
+  const cli = useDictationCleanupCli();
+  return useMemo(() => {
+    if (cli || !conn) return () => {};
+    return () => void prewarmLanguageModel(conn).catch(() => {});
+  }, [conn, cli]);
+};
+
+/**
+ * Loads the selected AI model ahead of time when it runs on this computer, so
+ * a meeting's summary doesn't wait for it. Returns a function that starts
+ * loading it; it does nothing for a model elsewhere.
+ */
+export const useLanguageModelPrewarm = (): (() => void) => {
+  const { conn } = useLLMConnection();
+  return useMemo(() => {
+    if (!conn) return () => {};
+    return () => void prewarmLanguageModel(conn).catch(() => {});
+  }, [conn]);
+};
+
+/** Asks a model running on this computer to load, without generating. */
+export async function prewarmLanguageModel(
+  conn: Pick<LLMConnectionInfo, "providerId" | "modelId" | "baseUrl">,
+  deps: {
+    ensureServer: (model: string) => Promise<unknown>;
+    fetch: typeof fetch;
+  } = { ensureServer: ensureBuiltinServer, fetch: providerFetch },
+): Promise<void> {
+  if (conn.providerId === "builtin") {
+    await deps.ensureServer(conn.modelId);
+    return;
+  }
+  if (conn.providerId === "ollama") {
+    // An empty prompt loads the model and keeps it, generating nothing.
+    const origin = new URL(conn.baseUrl.replace(/\/v1\/?$/, "")).origin;
+    await deps.fetch(`${origin}/api/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify({ model: conn.modelId, keep_alive: "10m" }),
+    });
+  }
+}
 
 /** Whether cleanup can run on a command-line tool: the agent plugin is only in direct builds. */
 export const localCliCleanupAvailable = () => !isAppStoreBuild();

@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 
 import {
+  Archive,
   BookOpenText,
   CaretDown,
   ChatCircle,
@@ -24,6 +25,8 @@ import { cn } from "@anlg/utils";
 
 import {
   type ChatGroupRecord,
+  setChatGroupArchived,
+  useArchivedChatGroups,
   useRecentChatGroups,
 } from "~/chat/store/queries";
 import type { ChatScope } from "~/chat/types";
@@ -180,6 +183,14 @@ function ChatGroups({
   const isDark = surface === "dark";
 
   const recentChatGroups = useRecentChatGroups(chatScope, 5);
+  const archivedChatGroups = useArchivedChatGroups(chatScope);
+  const [showArchived, setShowArchived] = useState(false);
+  const select = (id: string, archived: boolean) => {
+    // Opening an archived chat brings it back to the recent ones.
+    if (archived) void setChatGroupArchived(id, false).catch(console.error);
+    onSelectChat(id);
+    setIsDropdownOpen(false);
+  };
 
   return (
     <DropdownMenu open={isDropdownOpen} onOpenChange={setIsDropdownOpen}>
@@ -234,10 +245,12 @@ function ChatGroups({
                   key={chatGroup.id}
                   chatGroup={chatGroup}
                   isActive={chatGroup.id === currentChatGroupId}
-                  onSelect={(id) => {
-                    onSelectChat(id);
-                    setIsDropdownOpen(false);
-                  }}
+                  onSelect={(id) => select(id, false)}
+                  onArchive={() =>
+                    void setChatGroupArchived(chatGroup.id, true).catch(
+                      console.error,
+                    )
+                  }
                 />
               ))}
             </div>
@@ -247,6 +260,35 @@ function ChatGroups({
               <p className="text-muted-foreground text-xs">
                 <Trans>No recent chats</Trans>
               </p>
+            </div>
+          )}
+          {archivedChatGroups.length > 0 && (
+            <div className="border-border/60 mt-1 border-t pt-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground h-7 w-full justify-start px-2 text-[11px]"
+                onClick={() => setShowArchived(!showArchived)}
+              >
+                <Archive className="h-3.5 w-3.5" />
+                {showArchived ? (
+                  <Trans>Hide archived chats</Trans>
+                ) : (
+                  <Trans>Archived chats ({archivedChatGroups.length})</Trans>
+                )}
+              </Button>
+              {showArchived && (
+                <div className="flex flex-col gap-0.5">
+                  {archivedChatGroups.map((chatGroup) => (
+                    <ChatGroupItem
+                      key={chatGroup.id}
+                      chatGroup={chatGroup}
+                      isActive={chatGroup.id === currentChatGroupId}
+                      onSelect={(id) => select(id, true)}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </AppFloatingPanel>
@@ -259,53 +301,69 @@ function ChatGroupItem({
   chatGroup,
   isActive,
   onSelect,
+  onArchive,
 }: {
   chatGroup: ChatGroupRecord;
   isActive: boolean;
   onSelect: (groupId: string) => void;
+  onArchive?: () => void;
 }) {
-  const { i18n } = useLingui();
+  const { i18n, t } = useLingui();
   const formattedTime = chatGroup.createdAt
     ? formatRelativeToNow(new Date(chatGroup.createdAt), i18n.locale)
     : "";
 
   return (
-    <Button
-      variant="ghost"
-      onClick={() => onSelect(chatGroup.id)}
-      className={cn([
-        "group h-auto w-full justify-start px-2.5 py-1.5",
-        appFloatingItemClassName,
-        isActive
-          ? "bg-muted hover:bg-accent shadow-xs"
-          : "hover:bg-accent active:bg-muted",
-      ])}
-    >
-      <div className="flex w-full items-center gap-2.5">
-        <div className="shrink-0">
-          <ChatCircle
-            className={cn([
-              "h-3.5 w-3.5 transition-colors",
-              isActive
-                ? "text-muted-foreground"
-                : "text-muted-foreground group-hover:text-muted-foreground",
-            ])}
-          />
-        </div>
-        <div className="min-w-0 flex-1 text-left">
-          <div
-            className={cn([
-              "truncate text-sm font-medium",
-              isActive ? "text-foreground" : "text-muted-foreground",
-            ])}
-          >
-            {chatGroup.title}
+    <div className="group/chat-item relative">
+      <Button
+        variant="ghost"
+        onClick={() => onSelect(chatGroup.id)}
+        className={cn([
+          "group h-auto w-full justify-start px-2.5 py-1.5",
+          onArchive && "pr-8",
+          appFloatingItemClassName,
+          isActive
+            ? "bg-muted hover:bg-accent shadow-xs"
+            : "hover:bg-accent active:bg-muted",
+        ])}
+      >
+        <div className="flex w-full items-center gap-2.5">
+          <div className="shrink-0">
+            <ChatCircle
+              className={cn([
+                "h-3.5 w-3.5 transition-colors",
+                isActive
+                  ? "text-muted-foreground"
+                  : "text-muted-foreground group-hover:text-muted-foreground",
+              ])}
+            />
           </div>
-          <div className="text-muted-foreground mt-0.5 text-[11px]">
-            {formattedTime}
+          <div className="min-w-0 flex-1 text-left">
+            <div
+              className={cn([
+                "truncate text-sm font-medium",
+                isActive ? "text-foreground" : "text-muted-foreground",
+              ])}
+            >
+              {chatGroup.title}
+            </div>
+            <div className="text-muted-foreground mt-0.5 text-[11px]">
+              {formattedTime}
+            </div>
           </div>
         </div>
-      </div>
-    </Button>
+      </Button>
+      {onArchive && (
+        <button
+          type="button"
+          onClick={onArchive}
+          aria-label={t`Archive chat`}
+          title={t`Archive chat`}
+          className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 opacity-0 transition-opacity group-hover/chat-item:opacity-100 focus-visible:opacity-100"
+        >
+          <Archive className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
   );
 }

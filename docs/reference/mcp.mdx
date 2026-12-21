@@ -98,6 +98,15 @@ The result includes `meeting_id`, `text`, `words`, and a `pagination` object. Pa
 
 Reads the meeting Librelog is recording right now, from what the desktop app has saved so far (it saves the words as they are heard), without its local API. The result includes `meeting_id`, `title`, `recording_started_at_ms`, `minutes`, `last_word_end_ms`, `text` (`Speaker: text` paragraphs) and `turns` (`speaker`, `text`, `start_ms`, `end_ms`, all times in Unix milliseconds). Call it again to see newer words. When no meeting is being recorded, it returns an invalid-parameters error saying the meeting being recorded was not found. A [sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) meeting is never returned.
 
+### `add_live_note`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `text` | string | required | What to note, as one line of Markdown; line breaks become spaces. At most 2,000 characters. |
+| `author` | string | none | Who writes it, such as the agent's name; shown after the note, at most 40 characters. |
+
+Adds a line such as `**[12:34]** Decision: ship on Friday _(Claude)_` to the end of the note of the meeting Librelog is recording now, stamped with the time into the recording, and tells the running app to show it. The result includes `meeting_id`, `title`, `elapsed_ms` and the `markdown` added. Errors like `get_live_transcript` when no meeting is being recorded. Write notes only when the user asks you to take them.
+
 ### `get_recurring_meeting_history`
 
 Accepts required string `meeting_id` plus optional integer `limit` and `offset`. The limit defaults to 20 and is clamped to `1..200`; the offset defaults to 0. Results are newest first. When the meeting has no recurring series, `meetings` is empty.
@@ -107,6 +116,21 @@ Accepts required string `meeting_id` plus optional integer `limit` and `offset`.
 Accepts required string `meeting_id`. Returns the complete structured meeting record, including metadata, notes, summaries, participants, action items, chapters, and transcripts. Prefer the smaller detail or transcript tools unless the task explicitly needs a full export.
 
 When available, `speakers` provides the names referenced by transcript speaker assignments, and `speaker_context` records microphone and call context. These fields are optional; older meetings may omit them.
+
+### `list_meeting_speakers`
+
+Accepts required string `meeting_id`. Returns `speakers`, most words first, each with `speaker_id`, `number`, the `label` the transcript shows, `human_id`, `is_self`, `status`, `suggested_name`, `channel` (`mic`, `call` or `mixed`), `word_count`, a `sample` of their first words and `first_word_ms` (milliseconds into the meeting). `status` is `confirmed` when a person chose the name, `proposed` for an automatic or agent guess, `suggested` for the call app's guess, and `unnamed` otherwise.
+
+### `propose_speaker_name`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `meeting_id` | string | required | A returned Librelog meeting ID. |
+| `speaker` | string | required | A `speaker_id` or `number` from `list_meeting_speakers`. |
+| `name` | string | — | The person's name. A contact with this exact name is reused; otherwise one is created. |
+| `human_id` | string | — | An existing contact's ID, instead of `name`. |
+
+Saves a guess of who the speaker is and returns the meeting's speakers again. The transcript shows the guess as the speaker's name, with `status: proposed`, until a person confirms or discards it in Librelog or with `librelog speakers confirm` or `librelog speakers discard`. It never replaces a name a person chose. Speaker IDs change when a name changes, so list the speakers again before the next call.
 
 ### `propose_summary_edit`
 
@@ -167,6 +191,24 @@ Lists the [annotations](/annotate) recorded on this computer, newest first. Each
 ### `get_annotation`
 
 Optional parameter: `id`, from `list_annotations`; the newest annotation when omitted. Returns the `summary` (what was said and marked on each numbered key frame), the `transcript`, the paths of the `contact_sheet` and `key_frames`, and of the `video` and `audio` while retention keeps them (`null` once removed). The contact sheet also comes back as PNG image content beside the JSON.
+
+### `get_annotation_frame`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `id` | string | newest | An annotation id from `list_annotations`. |
+| `frame` | integer | required | The key frame's number, as drawn on it and listed in the summary. |
+| `region` | object | whole frame | `x`, `y`, `width` and `height` as fractions (0 to 1) of the frame from its top-left corner, such as `{"x": 0.5, "y": 0, "width": 0.5, "height": 0.5}` for the top-right quarter. |
+
+Returns the key frame at full size, or the region of it, as PNG image content, with `id`, `frame`, `t_ms` (when it was on screen), `event` (why it was chosen), `said`, the frame's `file` and the `crop` in pixels. Use it to read small text or look closer at what was marked. `librelog annotations frame` saves the same image, and `librelog annotations bundle` packs an annotation's folder into one zip.
+
+### `get_agent_profile`
+
+No parameters. Returns `profile`, Markdown with the user's priorities, the people they work with, active projects, a glossary and preferences, and `updated_at` (`null` until written). The desktop app writes it from the last month of meetings (sensitive and locked notes left out) when the user asks, or weekly with **Update every week** on, in Settings › Automations; the user can edit it. `profile` is empty until then.
+
+### `search_knowledge_base`
+
+Optional parameters: `query`, words a topic's title or facts must all contain, and `limit` (1 to 20, default 8). Returns `topics`, each with its `title`, `updatedAt` and `facts` (newest first, only those that match the query), and each fact with its `text`, the `sessionId` and `meetingTitle` of the meeting it came from, and its `date`. Without a query, the most recently updated topics. The desktop app adds facts from new meetings (sensitive and locked notes left out) once a day with **Knowledge base › Update every day** on, in Settings › Automations; `topics` is empty until then.
 
 ## Resources
 

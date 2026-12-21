@@ -33,6 +33,7 @@ import {
   isWorkflowStepReady,
   type AutomationWorkflow,
   type WorkflowStep,
+  type WorkflowSchedule,
   type WorkflowStepType,
   type WorkflowTrigger,
 } from "~/automations/workflows";
@@ -46,6 +47,7 @@ const STEP_TYPES: WorkflowStepType[] = [
   "summary_template",
   "regenerate_summary",
   "move_to_folder",
+  "meeting_digest",
 ];
 
 export function WorkflowBuilder({
@@ -130,8 +132,17 @@ export function WorkflowBuilder({
               <SelectItem value="speakers_named">
                 <Trans>After every speaker is named</Trans>
               </SelectItem>
+              <SelectItem value="schedule">
+                <Trans>On a schedule</Trans>
+              </SelectItem>
             </SelectContent>
           </Select>
+          {workflow.trigger === "schedule" ? (
+            <WorkflowScheduleConfig
+              schedule={workflow.schedule}
+              onChange={(schedule) => update({ schedule })}
+            />
+          ) : null}
           {workflow.trigger === "speakers_named" ? (
             <p className="text-muted-foreground mt-2 text-xs">
               <Trans>
@@ -269,6 +280,8 @@ function WorkflowStepLabel({ type }: { type: WorkflowStepType }) {
       return <Trans>Regenerate the summary</Trans>;
     case "move_to_folder":
       return <Trans>Move the note to a folder</Trans>;
+    case "meeting_digest":
+      return <Trans>Write a digest of recent meetings</Trans>;
   }
 }
 
@@ -316,7 +329,152 @@ function WorkflowStepConfig({
           onChange={(folderPath) => onChange({ ...step, folderPath })}
         />
       );
+    case "meeting_digest":
+      return (
+        <MeetingDigestConfig step={step} onChange={(next) => onChange(next)} />
+      );
   }
+}
+
+function WorkflowScheduleConfig({
+  schedule,
+  onChange,
+}: {
+  schedule: WorkflowSchedule;
+  onChange: (schedule: WorkflowSchedule) => void;
+}) {
+  const { t, i18n } = useLingui();
+  const weekday = new Intl.DateTimeFormat(i18n.locale, { weekday: "long" });
+  // 2026-12-20 is a Sunday, so day `n` of that week is weekday `n`.
+  const weekdays = Array.from({ length: 7 }, (_, index) => ({
+    index,
+    label: weekday.format(new Date(2026, 11, 20 + index)),
+  }));
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <Select
+        value={schedule.frequency}
+        onValueChange={(frequency) =>
+          onChange({
+            ...schedule,
+            frequency: frequency === "daily" ? "daily" : "weekly",
+          })
+        }
+      >
+        <SelectTrigger aria-label={t`How often`} className="h-7 w-32">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="daily">
+            <Trans>Every day</Trans>
+          </SelectItem>
+          <SelectItem value="weekly">
+            <Trans>Every week</Trans>
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      {schedule.frequency === "weekly" ? (
+        <Select
+          value={String(schedule.weekday)}
+          onValueChange={(value) =>
+            onChange({ ...schedule, weekday: Number(value) })
+          }
+        >
+          <SelectTrigger aria-label={t`Day of the week`} className="h-7 w-36">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {weekdays.map((day) => (
+              <SelectItem key={day.index} value={String(day.index)}>
+                {day.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : null}
+      <input
+        type="time"
+        aria-label={t`Time`}
+        value={schedule.time}
+        onChange={(event) => {
+          if (event.target.value) {
+            onChange({ ...schedule, time: event.target.value.slice(0, 5) });
+          }
+        }}
+        className="border-input bg-background h-7 rounded-md border px-2 text-xs"
+      />
+      <p className="text-muted-foreground w-full text-xs">
+        <Trans>
+          Runs while Librelog is open. If it was closed at that time, it runs
+          when it opens again the same day.
+        </Trans>
+      </p>
+    </div>
+  );
+}
+
+function MeetingDigestConfig({
+  step,
+  onChange,
+}: {
+  step: Extract<WorkflowStep, { type: "meeting_digest" }>;
+  onChange: (step: WorkflowStep) => void;
+}) {
+  const { t } = useLingui();
+  const folderPaths = useFolderPaths();
+  const NO_FOLDER = "__none__";
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Select
+        value={step.period}
+        onValueChange={(period) =>
+          onChange({ ...step, period: period === "day" ? "day" : "week" })
+        }
+      >
+        <SelectTrigger aria-label={t`Digest`} className="h-7 w-full max-w-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="week">
+            <Trans>Weekly recap: the last 7 days</Trans>
+          </SelectItem>
+          <SelectItem value="day">
+            <Trans>Daily context pack: the last day</Trans>
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      <Select
+        value={step.folderPath || NO_FOLDER}
+        onValueChange={(value) =>
+          onChange({ ...step, folderPath: value === NO_FOLDER ? "" : value })
+        }
+      >
+        <SelectTrigger
+          aria-label={t`Folder for the digest`}
+          className="h-7 w-full max-w-xs"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NO_FOLDER}>{t`No folder`}</SelectItem>
+          {folderPaths.map((path) => (
+            <SelectItem key={path} value={path}>
+              {path}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <p className="text-muted-foreground text-xs">
+        <Trans>
+          Your AI model reads the summaries and notes of the meetings in that
+          period (sensitive and locked notes are left out) and writes a new note
+          with highlights, decisions, commitments and open questions.
+        </Trans>
+      </p>
+    </div>
+  );
 }
 
 function SummaryTemplateConfig({

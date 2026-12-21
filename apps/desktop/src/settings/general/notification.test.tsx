@@ -54,6 +54,10 @@ vi.mock("~/shared/config", () => ({
   useConfigValues: mocks.useConfigValues,
 }));
 
+vi.mock("~/settings/general/camera-detection", () => ({
+  CameraDetectionSetting: () => null,
+}));
+
 vi.mock("~/shared/completion-sound", () => ({
   normalizeCompletionSoundName: (value: string) => value,
   previewCompletionSound: mocks.previewCompletionSound,

@@ -3,7 +3,7 @@ import { useForm } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 
-import { CaretDown } from "@anlg/ui/components/icons";
+import { CaretDown, Play } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import {
   Dialog,
@@ -25,6 +25,8 @@ import {
   toSpeakerAssignmentCall,
 } from "./assign-speakers";
 
+import * as AudioPlayer from "~/audio-player";
+import { useTranscriptTimelineMetadata } from "~/session/components/note-input/transcript/renderer/data-hooks";
 import {
   SpeakerParticipantPicker,
   type SpeakerParticipantOption,
@@ -294,6 +296,7 @@ function SpeakerRow({
           </p>
         )}
       </div>
+      <PlayVoiceSample speaker={speaker} />
       {speaker.isSelf ? (
         <span className="text-muted-foreground w-36 shrink-0 px-2 text-xs">
           <Trans>You</Trans>
@@ -342,5 +345,35 @@ function SpeakerRow({
         </Popover>
       )}
     </li>
+  );
+}
+
+/** How long a voice sample plays before it stops by itself. */
+const VOICE_SAMPLE_MS = 6_000;
+
+function PlayVoiceSample({ speaker }: { speaker: SessionSpeaker }) {
+  const { t } = useLingui();
+  const player = AudioPlayer.useOptionalAudioPlayer();
+  const { offsetMs } = useTranscriptTimelineMetadata(speaker.transcriptId);
+  const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  if (!player?.audioExists || speaker.sampleStartMs == null) return null;
+  const startMs = speaker.sampleStartMs;
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="size-7 shrink-0"
+      aria-label={t`Play ${speaker.label}'s voice`}
+      onClick={() => {
+        if (stopTimer.current) clearTimeout(stopTimer.current);
+        player.seek((offsetMs + startMs) / 1000);
+        player.start();
+        stopTimer.current = setTimeout(() => player.pause(), VOICE_SAMPLE_MS);
+      }}
+    >
+      <Play className="size-3.5" aria-hidden />
+    </Button>
   );
 }

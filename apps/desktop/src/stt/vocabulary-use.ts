@@ -13,6 +13,7 @@ const PROMPT_TOKENS = { whisper: 192, qwen3: 256 };
 const KEYWORD_LIMITS: Record<string, number> = {
   aquavoice: MAX_HEARD_TERMS,
   assemblyai: MAX_HEARD_TERMS,
+  fishaudio: MAX_HEARD_TERMS,
   gladia: MAX_HEARD_TERMS,
   google_cloud: MAX_HEARD_TERMS,
   google_generative_ai: MAX_HEARD_TERMS,
@@ -26,6 +27,7 @@ const KEYWORD_LIMITS: Record<string, number> = {
   speechmatics: MAX_HEARD_TERMS,
   wisprflow: MAX_HEARD_TERMS,
   xai: MAX_HEARD_TERMS,
+  zoom_scribe: MAX_HEARD_TERMS,
 };
 
 /** How a speech model reads the Dictionary, or null when that isn't known. */

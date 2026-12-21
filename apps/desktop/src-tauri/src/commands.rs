@@ -70,6 +70,14 @@ pub async fn complete_app_exit<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
         tauri_plugin_annotate::shutdown(&app),
         tauri_plugin_capture::shutdown(&app),
     );
+    // A downloaded update is installed as the app quits, so the next start is
+    // already the new version. A confirmed quit stays prompt and skips it.
+    if !anlg_intercept::should_force_quit() {
+        use tauri_plugin_updater2::Updater2PluginExt;
+        if let Err(error) = app.updater2().install_on_quit().await {
+            tracing::warn!(%error, "install_on_quit_failed");
+        }
+    }
     crate::mark_exit_flush_complete();
     app.exit(0);
 }

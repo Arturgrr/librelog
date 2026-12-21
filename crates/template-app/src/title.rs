@@ -11,7 +11,7 @@ common_derives! {
 
 common_derives! {
     #[derive(askama::Template)]
-    #[template(path = "title.user.md.jinja")]
+    #[template(path = "title.user.md.jinja", escape = "html")]
     pub struct TitleUser {
         pub enhanced_note: String,
     }

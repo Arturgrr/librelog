@@ -44,6 +44,15 @@ impl AppCategory {
                 "com.descript.beachcube",
                 "com.apple.VoiceMemos",
                 "com.electron.aqua-voice",
+                // Siri and Apple's Dictation open the microphone in any app.
+                "com.apple.siri",
+                "com.apple.SiriNCService",
+                "com.apple.assistantd",
+                "com.apple.assistant_service",
+                "com.apple.corespeechd",
+                "com.apple.DictationIM",
+                "com.apple.speech.speechrecognitiond",
+                "com.apple.SpeechRecognitionCore.speechrecognitiond",
             ],
             Self::IDE => &[
                 "dev.warp.Warp-Stable",

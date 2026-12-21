@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-secure-input-holder"
+description = "Enables the secure_input_holder command without any pre-configured scope."
+commands.allow = ["secure_input_holder"]
+
+[[permission]]
+identifier = "deny-secure-input-holder"
+description = "Denies the secure_input_holder command without any pre-configured scope."
+commands.deny = ["secure_input_holder"]

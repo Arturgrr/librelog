@@ -322,7 +322,7 @@ fn restore(clipboard: &mut arboard::Clipboard, pasted: &str, previous: Option<St
 /// took every key event; a key left down is released anyway.
 fn press_chord(modifiers: &[VIRTUAL_KEY], key: VIRTUAL_KEY) -> bool {
     let event = |key: VIRTUAL_KEY, up: bool| {
-        let extended = if key == VK_INSERT {
+        let extended = if [VK_INSERT, VK_NEXT, VK_PRIOR, VK_LEFT].contains(&key) {
             KEYEVENTF_EXTENDEDKEY
         } else {
             KEYBD_EVENT_FLAGS(0)
@@ -523,6 +523,44 @@ pub async fn press_return(target: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || return_into(&target))
         .await
         .map_err(|e| e.to_string())?
+}
+
+/// Control+Return, which sends where Return only adds a line, as [`return_into`] presses Return.
+pub async fn press_control_return(target: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        wait_for_release()?;
+        if !focused(&target) {
+            return Err(FIELD_CHANGED.to_string());
+        }
+        if press_chord(&[VK_CONTROL], VK_RETURN) {
+            Ok(())
+        } else {
+            Err("Windows did not take Control+Return".to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Presses `key` `count` times where focus is now, once the shortcut's keys are up.
+pub async fn press_edit_key(key: super::EditKey, count: usize) -> Result<(), String> {
+    let (modifiers, vk): (&'static [VIRTUAL_KEY], VIRTUAL_KEY) = match key {
+        super::EditKey::Backspace => (&[], VK_BACK),
+        super::EditKey::PageDown => (&[], VK_NEXT),
+        super::EditKey::PageUp => (&[], VK_PRIOR),
+        super::EditKey::Back => (&[VK_MENU], VK_LEFT),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        wait_for_release()?;
+        for _ in 0..count {
+            if !press_chord(modifiers, vk) {
+                return Err("Windows did not take the key".to_string());
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Shift+Return, a line break in a chat, as [`return_into`] presses Return.

@@ -426,6 +426,60 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Updater2<'a, R, M> {
         update.install(&bytes)?;
         self.manager.app_handle().restart();
     }
+
+    /// Installs an update already downloaded as the app quits, without
+    /// relaunching it, so the next start is the new version. Nothing is
+    /// installed while a meeting records, when automatic updates are off, or
+    /// when the update server can't be reached within a few seconds.
+    pub async fn install_on_quit(&self) -> Result<Option<String>, crate::Error> {
+        if !self_update_supported()
+            || self.meeting_active()
+            || !self.automatic_updates_enabled().unwrap_or(false)
+        {
+            return Ok(None);
+        }
+        let Some(dir) = get_updates_dir(self.manager) else {
+            return Ok(None);
+        };
+        let current = self.manager.config().version.clone().unwrap_or_default();
+        let Some(version) = newest_cached_update(&dir, &current) else {
+            return Ok(None);
+        };
+        let bytes = self.get_cached_update_bytes(&version)?;
+        let updater = self.manager.updater()?;
+        let Ok(checked) = tokio::time::timeout(QUIT_CHECK_TIMEOUT, updater.check()).await else {
+            tracing::warn!("install_on_quit: update check timed out");
+            return Ok(None);
+        };
+        let Some(mut update) = checked? else {
+            return Ok(None);
+        };
+        update.version = version.clone();
+        let _ = self.manager.store2().save();
+        update.install(&bytes)?;
+        tracing::info!("installed_on_quit: {version}");
+        Ok(Some(version))
+    }
+}
+
+const QUIT_CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// The newest downloaded update in `dir` that is newer than `current`.
+fn newest_cached_update(dir: &Path, current: &str) -> Option<String> {
+    let current = semver::Version::parse(current).ok()?;
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("bin") {
+                return None;
+            }
+            semver::Version::parse(path.file_stem()?.to_str()?).ok()
+        })
+        .filter(|version| *version > current)
+        .max()
+        .map(|version| version.to_string())
 }
 
 pub trait Updater2PluginExt<R: tauri::Runtime> {
@@ -528,7 +582,25 @@ fn prune_updates_dir(dir: &Path, keep: Option<&str>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{cache_file, is_older, prune_updates_dir, release_feed};
+    use super::{cache_file, is_older, newest_cached_update, prune_updates_dir, release_feed};
+
+    #[test]
+    fn quitting_installs_only_the_newest_downloaded_update_newer_than_this_one() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            "0.17.0.bin",
+            "0.18.0-beta.1.bin",
+            "0.18.0-beta.2.part",
+            "notes.bin",
+        ] {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        assert_eq!(
+            newest_cached_update(dir.path(), "0.17.0").as_deref(),
+            Some("0.18.0-beta.1")
+        );
+        assert_eq!(newest_cached_update(dir.path(), "0.18.0"), None);
+    }
 
     #[test]
     fn going_back_reads_the_previous_release_feed_and_only_for_a_semver() {

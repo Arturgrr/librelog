@@ -668,6 +668,7 @@ export const chatGroups = sqliteTable("chat_groups", {
   createdAt: text("created_at").notNull().default(currentTimestamp),
   updatedAt: text("updated_at").notNull().default(currentTimestamp),
   deletedAt: text("deleted_at"),
+  archivedAt: text("archived_at"),
 });
 
 export const chatMessages = sqliteTable(
@@ -725,6 +726,9 @@ export const dictationHistory = sqliteTable(
     transcribedAt: text("transcribed_at"),
     versionsJson: text("versions_json").notNull().default("[]"),
     kind: text("kind").notNull().default("dictation"),
+    pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
+    transcribeMs: integer("transcribe_ms"),
+    refineMs: integer("refine_ms"),
   },
   (table) => [
     index("idx_dictation_history_created_at").on(

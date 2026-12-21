@@ -6,7 +6,10 @@
 //! The pins, language lists and language-hint rules come from Hex's catalog
 //! (anomalyco/hex at 3dc7f538, `src/transcription/{artifacts,models}.rs`, MIT,
 //! Copyright (c) 2026 Christopher Langton), and at 96d8ed31 for KB-Whisper
-//! Medium, Granite Speech 5.0 and Parakeet TDT 0.6B v2. The other pins were
+//! Medium, Granite Speech 5.0 and Parakeet TDT 0.6B v2, and from its `dev`
+//! branch (read 2026-12-21) for Orukeet, Underdog Bark 3.0 and QwenCleo-ASR.
+//! SenseVoice Small's pin is from Handy's catalog (cjpais/Handy, MIT). The
+//! other pins were
 //! read from each file's Hugging Face repository, and its GGUF header for the
 //! architecture and variant. The licences were read from each
 //! file's repository at the pinned revision and from the model it converts.
@@ -67,6 +70,16 @@ pub enum GgufModel {
     Canary180mFlash,
     #[serde(rename = "gguf-voxtral-mini-3b")]
     VoxtralMini3B,
+    #[serde(rename = "gguf-orukeet")]
+    Orukeet,
+    #[serde(rename = "gguf-underdog-bark-3.0-pro")]
+    UnderdogBark3Pro,
+    #[serde(rename = "gguf-underdog-bark-3.0-clean")]
+    UnderdogBark3Clean,
+    #[serde(rename = "gguf-qwencleo-asr-1.7b")]
+    QwenCleoAsr,
+    #[serde(rename = "gguf-sensevoice-small")]
+    SenseVoiceSmall,
 }
 
 /// One downloadable model file.
@@ -248,6 +261,11 @@ impl GgufModel {
         GgufModel::Canary1bV2,
         GgufModel::Canary180mFlash,
         GgufModel::VoxtralMini3B,
+        GgufModel::Orukeet,
+        GgufModel::UnderdogBark3Pro,
+        GgufModel::UnderdogBark3Clean,
+        GgufModel::QwenCleoAsr,
+        GgufModel::SenseVoiceSmall,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -276,6 +294,11 @@ impl GgufModel {
             GgufModel::Canary1bV2 => "gguf-canary-1b-v2",
             GgufModel::Canary180mFlash => "gguf-canary-180m-flash",
             GgufModel::VoxtralMini3B => "gguf-voxtral-mini-3b",
+            GgufModel::Orukeet => "gguf-orukeet",
+            GgufModel::UnderdogBark3Pro => "gguf-underdog-bark-3.0-pro",
+            GgufModel::UnderdogBark3Clean => "gguf-underdog-bark-3.0-clean",
+            GgufModel::QwenCleoAsr => "gguf-qwencleo-asr-1.7b",
+            GgufModel::SenseVoiceSmall => "gguf-sensevoice-small",
         }
     }
 
@@ -449,6 +472,11 @@ mod tests {
             (GgufModel::MoonshineTiny, &["en"], None),
             (GgufModel::VoxtralMini3B, &["ja", "pt"], Some("pt")),
             (GgufModel::VoxtralMini3B, &["ja"], None),
+            (GgufModel::Orukeet, &["pt"], None),
+            (GgufModel::UnderdogBark3Pro, &["en"], None),
+            (GgufModel::QwenCleoAsr, &["en"], Some("ar")),
+            (GgufModel::SenseVoiceSmall, &["yue", "en"], Some("yue")),
+            (GgufModel::SenseVoiceSmall, &["pt"], None),
         ];
         for (model, requested, expected) in cases {
             assert_eq!(

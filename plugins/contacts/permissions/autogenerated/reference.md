@@ -14,6 +14,7 @@ Default permissions for the plugin
 - `allow-toggle-contact-pin`
 - `allow-reorder-pinned-contacts`
 - `allow-merge-humans`
+- `allow-search-system-contacts`
 
 ## Permission Table
 
@@ -124,6 +125,32 @@ Enables the reorder_pinned_contacts command without any pre-configured scope.
 <td>
 
 Denies the reorder_pinned_contacts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`contacts:allow-search-system-contacts`
+
+</td>
+<td>
+
+Enables the search_system_contacts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`contacts:deny-search-system-contacts`
+
+</td>
+<td>
+
+Denies the search_system_contacts command without any pre-configured scope.
 
 </td>
 </tr>

@@ -31,6 +31,12 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "live_preview"],
     default: false as boolean,
   },
+  // Labs, Linux: the live preview's words typed into GTK fields as spoken.
+  dictation_live_typing: {
+    type: "boolean",
+    path: ["dictation", "live_typing"],
+    default: false as boolean,
+  },
   dictation_faster_live_text: {
     type: "boolean",
     path: ["dictation", "faster_live_text"],
@@ -86,6 +92,13 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["dictation", "avoid_bluetooth_microphone"],
     default: true as boolean,
+  },
+  // The microphone dictation records from while a laptop's lid is closed;
+  // "" keeps the usual one.
+  dictation_clamshell_microphone: {
+    type: "string",
+    path: ["dictation", "clamshell_microphone"],
+    default: "" as string,
   },
   // Before shortcut modes, whether every shortcut toggled. Still the mode of
   // a shortcut with none stored, and kept to the first one's for older builds.
@@ -146,6 +159,13 @@ export const SETTING_DEFINITIONS = {
   dictation_paste_raw_shortcut: {
     type: "string",
     path: ["dictation", "paste_raw_shortcut"],
+    default: "" as string,
+  },
+  // Takes the last dictation back out of the field, only while it still sits
+  // right before the cursor.
+  dictation_undo_shortcut: {
+    type: "string",
+    path: ["dictation", "undo_shortcut"],
     default: "" as string,
   },
   // Holding this key mutes a dictation without ending it; taken from other
@@ -212,12 +232,68 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "assistant_name"],
     default: "" as string,
   },
+  // Answers "Hey <name>, …" questions in a floating panel instead of typing
+  // the answer. Experimental, so off until turned on.
+  dictation_answer_panel: {
+    type: "boolean",
+    path: ["dictation", "answer_panel"],
+    default: false as boolean,
+  },
+  // Shows a voice edit as a draft in a floating panel, changed by more
+  // instructions and typed over the selection only once confirmed.
+  // Experimental, so off until turned on.
+  dictation_voice_edit_preview: {
+    type: "boolean",
+    path: ["dictation", "voice_edit_preview"],
+    default: false as boolean,
+  },
+  // Language code each dictation is translated into before it is typed;
+  // empty types it in the language it was spoken in.
+  dictation_translate_to: {
+    type: "string",
+    path: ["dictation", "translate_to"],
+    default: "" as string,
+  },
+  // Opens the floating scratchpad from any app; empty leaves it unbound.
+  dictation_scratchpad_shortcut: {
+    type: "string",
+    path: ["dictation", "scratchpad_shortcut"],
+    default: "" as string,
+  },
+  // The scratchpad's tabs, as JSON: [{ id, title, text }].
+  scratchpad_tabs: {
+    type: "string",
+    path: ["scratchpad", "tabs"],
+    default: "" as string,
+  },
   dictation_sounds: {
     type: "boolean",
     path: ["dictation", "sounds"],
     default: true as boolean,
   },
   // A `SoundSet` of the sfx plugin; see `normalizeSoundSet`.
+  // Speech detector tuning: how sure it must be that audio is speech (0.1-0.9)
+  // and how long a silence ends speech, in milliseconds.
+  dictation_vad_threshold: {
+    type: "number",
+    path: ["dictation", "vad_threshold"],
+    default: 0.5 as number,
+  },
+  dictation_vad_min_silence_ms: {
+    type: "number",
+    path: ["dictation", "vad_min_silence_ms"],
+    default: 600 as number,
+  },
+  dictation_sound_output: {
+    type: "string",
+    path: ["dictation", "sound_output"],
+    default: "" as string,
+  },
+  dictation_custom_sounds: {
+    type: "string",
+    path: ["dictation", "custom_sounds"],
+    default: "{}" as string,
+  },
   dictation_sound_set: {
     type: "string",
     path: ["dictation", "sound_set"],
@@ -270,17 +346,27 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "preset_keyboard_layouts"],
     default: "{}" as string,
   },
+  dictation_add_copied_text: {
+    type: "boolean",
+    path: ["dictation", "add_copied_text"],
+    default: false as boolean,
+  },
   dictation_keep_on_clipboard: {
     type: "boolean",
     path: ["dictation", "keep_on_clipboard"],
     default: false as boolean,
   },
-  // "paste" | "copy": "copy" leaves each dictation on the clipboard instead
-  // of inserting it.
+  // "paste" | "copy" | "file": "copy" leaves each dictation on the clipboard
+  // instead of inserting it, "file" adds it to `dictation_output_file`.
   dictation_output_mode: {
     type: "string",
     path: ["dictation", "output_mode"],
     default: "paste" as string,
+  },
+  dictation_output_file: {
+    type: "string",
+    path: ["dictation", "output_file"],
+    default: "" as string,
   },
   // One line appended at the end of each dictation, not of voice edits.
   dictation_signature: {
@@ -362,10 +448,51 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "hud_bottom_gap"],
     default: 24 as number,
   },
+  // The indicator's look: percent of its size and opacity, the scope's colour
+  // ("" for the system's) and stillness whatever the system says.
+  dictation_hud_scale: {
+    type: "number",
+    path: ["dictation", "hud_scale"],
+    default: 100 as number,
+  },
+  dictation_hud_opacity: {
+    type: "number",
+    path: ["dictation", "hud_opacity"],
+    default: 100 as number,
+  },
+  dictation_hud_color: {
+    type: "string",
+    path: ["dictation", "hud_color"],
+    default: "" as string,
+  },
+  dictation_hud_reduce_motion: {
+    type: "boolean",
+    path: ["dictation", "hud_reduce_motion"],
+    default: false as boolean,
+  },
+  // At most this many unpinned dictations stay in History; 0 keeps any number.
+  dictation_history_max_count: {
+    type: "number",
+    path: ["dictation", "history_max_count"],
+    default: 0 as number,
+  },
   dictation_history_retention: {
     type: "string",
     path: ["dictation", "history_retention"],
     default: "week" as string,
+  },
+  // How long kept audio stays, apart from the text: "history" follows the
+  // history's retention.
+  dictation_audio_retention: {
+    type: "string",
+    path: ["dictation", "audio_retention"],
+    default: "history" as string,
+  },
+  // The most kept audio in GB, the oldest going first; 0 for no limit.
+  dictation_audio_max_gb: {
+    type: "number",
+    path: ["dictation", "audio_max_gb"],
+    default: 0 as number,
   },
   dictation_history_keep_audio: {
     type: "boolean",
@@ -422,6 +549,18 @@ export const SETTING_DEFINITIONS = {
   dictation_cleanup_model: {
     type: "string",
     path: ["dictation", "cleanup_model"],
+    default: "" as string,
+  },
+  // Experimental multimodal mode: an audio model transcribes and cleans a
+  // dictation in one call. Empty model leaves it off.
+  dictation_audio_model_provider: {
+    type: "string",
+    path: ["dictation", "audio_model_provider"],
+    default: "" as string,
+  },
+  dictation_audio_model: {
+    type: "string",
+    path: ["dictation", "audio_model"],
     default: "" as string,
   },
   // Seconds cleanup waits for the model before typing the words as said.
@@ -486,6 +625,63 @@ export const SETTING_DEFINITIONS = {
   dictation_spoken_symbols: {
     type: "boolean",
     path: ["dictation", "spoken_symbols"],
+    default: false as boolean,
+  },
+  dictation_spoken_emoji: {
+    type: "boolean",
+    path: ["dictation", "spoken_emoji"],
+    default: false as boolean,
+  },
+  dictation_spoken_acronyms: {
+    type: "boolean",
+    path: ["dictation", "spoken_acronyms"],
+    default: false as boolean,
+  },
+  // Saying a mode's word first ("email, …") uses that mode for the dictation.
+  dictation_spoken_mode_switch: {
+    type: "boolean",
+    path: ["dictation", "spoken_mode_switch"],
+    default: false as boolean,
+  },
+  // A dictation that starts with the command word opens an app, scrolls or
+  // goes back instead of being typed; "" for "command" and "comando".
+  dictation_voice_commands: {
+    type: "boolean",
+    path: ["dictation", "voice_commands"],
+    default: false as boolean,
+  },
+  dictation_voice_command_word: {
+    type: "string",
+    path: ["dictation", "voice_command_word"],
+    default: "" as string,
+  },
+  // Chinese in "simplified" or "traditional" characters; "off" as heard.
+  dictation_chinese_script: {
+    type: "string",
+    path: ["dictation", "chinese_script"],
+    default: "off" as string,
+  },
+  // A space between Chinese and English words or numbers.
+  dictation_chinese_spacing: {
+    type: "boolean",
+    path: ["dictation", "chinese_spacing"],
+    default: false as boolean,
+  },
+  // Learns punctuation habits from the person's corrections; the habits
+  // learned are kept as dictation-core counts them.
+  dictation_learn_punctuation: {
+    type: "boolean",
+    path: ["dictation", "learn_punctuation"],
+    default: false as boolean,
+  },
+  dictation_punctuation_habits: {
+    type: "string",
+    path: ["dictation", "punctuation_habits"],
+    default: "" as string,
+  },
+  dictation_spoken_disfluencies: {
+    type: "boolean",
+    path: ["dictation", "spoken_disfluencies"],
     default: false as boolean,
   },
   // JSON string[]: the person's own hesitations, words or phrases, dropped
@@ -586,6 +782,13 @@ export const SETTING_DEFINITIONS = {
   },
   // "off" | "all" | "apps": presses Return after a dictation is inserted, in
   // every app or only in `dictation_send_after_paste_apps`.
+  // The key "Send after pasting" presses: "return", or "modifiedReturn" for
+  // Command+Return on macOS and Control+Return elsewhere.
+  dictation_send_key: {
+    type: "string",
+    path: ["dictation", "send_key"],
+    default: "return" as string,
+  },
   dictation_send_after_paste: {
     type: "string",
     path: ["dictation", "send_after_paste"],
@@ -769,6 +972,21 @@ export const SETTING_DEFINITIONS = {
     path: ["capture", "record_fps"],
     default: 30 as number,
   },
+  capture_record_scale: {
+    type: "number",
+    path: ["capture", "record_scale"],
+    default: 1 as number,
+  },
+  capture_record_max_height: {
+    type: "number",
+    path: ["capture", "record_max_height"],
+    default: 0 as number,
+  },
+  capture_record_codec: {
+    type: "string",
+    path: ["capture", "record_codec"],
+    default: "h264" as string,
+  },
   capture_record_cursor: {
     type: "boolean",
     path: ["capture", "record_cursor"],
@@ -901,6 +1119,11 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "show_tray_icon"],
     default: true as boolean,
   },
+  start_in_tray: {
+    type: "boolean",
+    path: ["general", "start_in_tray"],
+    default: false as boolean,
+  },
   use_24_hour_time: {
     type: "boolean",
     path: ["general", "use_24_hour_time"],
@@ -911,6 +1134,13 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["general", "theme"],
     default: "system" as string,
+    synced: true,
+  },
+  // An `AccentColor` of `~/shared/theme/accent`.
+  accent_color: {
+    type: "string",
+    path: ["general", "accent_color"],
+    default: "default" as string,
     synced: true,
   },
   // Per device: a comfortable size depends on the display.
@@ -947,6 +1177,22 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "audio_retention"],
     default: "forever" as string,
   },
+  transcript_hide_fillers: {
+    type: "boolean",
+    path: ["general", "transcript_hide_fillers"],
+    default: true as boolean,
+  },
+  // Colors words the transcription model was unsure of, where it says so.
+  transcript_show_confidence: {
+    type: "boolean",
+    path: ["general", "transcript_show_confidence"],
+    default: false as boolean,
+  },
+  transcript_retention: {
+    type: "string",
+    path: ["general", "transcript_retention"],
+    default: "forever" as string,
+  },
   remember_speakers: {
     type: "boolean",
     path: ["general", "remember_speakers"],
@@ -962,15 +1208,40 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "microphone_device"],
     default: "" as string,
   },
+  // JSON object of microphone name to the input it records, counted from 1,
+  // for audio interfaces with a different source on each input; a microphone
+  // left out records the mix of all its inputs.
+  // Suggests people from the macOS Contacts app while adding participants;
+  // off by default, since it asks for access to the address book.
+  participants_from_macos_contacts: {
+    type: "boolean",
+    path: ["general", "participants_from_macos_contacts"],
+    default: false as boolean,
+  },
+  microphone_input_channels: {
+    type: "string",
+    path: ["general", "microphone_input_channels"],
+    default: "{}" as string,
+  },
   notification_disabled: {
     type: "boolean",
     path: ["notification", "disabled"],
     default: false as boolean,
   },
+  forgot_to_record_autostart: {
+    type: "boolean",
+    path: ["notification", "forgot_to_record_autostart"],
+    default: true as boolean,
+  },
   notification_detect: {
     type: "boolean",
     path: ["notification", "detect"],
     default: true as boolean,
+  },
+  camera_meeting_detect: {
+    type: "boolean",
+    path: ["notification", "detect_camera"],
+    default: false as boolean,
   },
   notification_summary_complete: {
     type: "boolean",
@@ -1094,6 +1365,44 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "meeting_exclude_dictation"],
     default: false as boolean,
   },
+  // JSON string[] of words or phrases that raise an alert when the other side
+  // of a recording meeting says them. Empty turns the radar off.
+  // Experimental: labels the call's voices live for engines that return no
+  // speakers, with an embedding of each finished stretch of call audio.
+  meeting_live_diarization: {
+    type: "boolean",
+    path: ["general", "meeting_live_diarization"],
+    default: false as boolean,
+  },
+  // Where a meeting takes the computer's audio from: "" for all of it, or a
+  // `device:<id>` / `app:<name>` value from listMeetingAudioSources.
+  meeting_audio_source: {
+    type: "string",
+    path: ["general", "meeting_audio_source"],
+    default: "" as string,
+  },
+  // Experimental voice filter for calls while dictating. Off by default: only
+  // its preview works until Librelog ships a virtual microphone.
+  voice_filter_enabled: {
+    type: "boolean",
+    path: ["dictation", "voice_filter_enabled"],
+    default: false as boolean,
+  },
+  voice_filter_mode: {
+    type: "string",
+    path: ["dictation", "voice_filter_mode"],
+    default: "muffled" as string,
+  },
+  meeting_word_radar: {
+    type: "string",
+    path: ["general", "meeting_word_radar"],
+    default: "[]" as string,
+  },
+  meeting_app_log: {
+    type: "boolean",
+    path: ["general", "meeting_app_log"],
+    default: false as boolean,
+  },
   ai_language: {
     type: "string",
     path: ["language", "ai_language"],
@@ -1127,6 +1436,13 @@ export const SETTING_DEFINITIONS = {
   personalization_dictionary_sounds_like: {
     type: "string",
     path: ["personalization", "dictionary_sounds_like"],
+    default: "[]" as string,
+  },
+  // JSON `[{ term, soundsLike }]`: Dictionary terms turned off. Kept out of
+  // the terms so everything that reads them skips these without knowing.
+  personalization_dictionary_disabled: {
+    type: "string",
+    path: ["personalization", "dictionary_disabled"],
     default: "[]" as string,
   },
   // JSON `[{ from, to }]`: a phrase said in dictation and what is typed instead.
@@ -1177,6 +1493,13 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "auto_summary"],
     default: true as boolean,
   },
+  // After a summary of a meeting in no folder, asks the model which of the
+  // existing folders fits it and offers to move it there.
+  summary_suggest_folder: {
+    type: "boolean",
+    path: ["ai", "summary_suggest_folder"],
+    default: true as boolean,
+  },
   // Indexes meetings with a local sentence model, downloaded when turned
   // on, for search by meaning in the app, the chat, the CLI and MCP. The
   // plugin's indexer reads this row natively.
@@ -1200,6 +1523,19 @@ export const SETTING_DEFINITIONS = {
   chat_saved_prompts: {
     type: "string",
     path: ["chat", "saved_prompts"],
+    default: "[]" as string,
+  },
+  // The person's own MCP servers, whose tools the chat can call (JSON list).
+  chat_mcp_servers: {
+    type: "string",
+    path: ["chat", "mcp_servers"],
+    default: "[]" as string,
+  },
+  // Skills (SKILL.md files) the person added for the chat: JSON
+  // `[{ id, name, description, content, enabled }]`.
+  chat_skills: {
+    type: "string",
+    path: ["chat", "skills"],
     default: "[]" as string,
   },
   ignored_platforms: {
@@ -1269,6 +1605,20 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "local_model_prewarm"],
     default: false as boolean,
   },
+  // Experimental: Settings offers a speed test of the downloaded on-device
+  // models, timed on a kept dictation, and suggests the one that keeps up.
+  local_stt_speed_test: {
+    type: "boolean",
+    path: ["ai", "local_stt_speed_test"],
+    default: false as boolean,
+  },
+  // Experimental: the built-in model server drafts tokens from the prompt
+  // (prompt lookup decoding). The local LLM plugin reads it at each start.
+  local_llm_speculative: {
+    type: "boolean",
+    path: ["ai", "local_llm_speculative"],
+    default: false as boolean,
+  },
   // The model a failed transcription is tried again with; empty for none.
   stt_fallback_provider: {
     type: "string",
@@ -1289,6 +1639,19 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "week_start"],
     synced: true,
   },
+  // How the app's own requests reach the internet: "system" (the system's
+  // proxy, if any), "direct" or "custom" with `network_proxy_url`. Servers on
+  // this computer are always reached directly.
+  network_proxy: {
+    type: "string",
+    path: ["general", "network_proxy"],
+    default: "system" as string,
+  },
+  network_proxy_url: {
+    type: "string",
+    path: ["general", "network_proxy_url"],
+    default: "" as string,
+  },
   selected_template_id: {
     type: "string",
     path: ["general", "selected_template_id"],
@@ -1306,6 +1669,50 @@ export const SETTING_DEFINITIONS = {
   automation_workflows_extended: {
     type: "string",
     path: ["automations", "workflows_extended"],
+    default: "" as string,
+  },
+  // A profile of your work for AI agents (priorities, people, glossary),
+  // written from your recent meetings and read by the MCP server.
+  agent_profile_doc: {
+    type: "string",
+    path: ["automations", "agent_profile_doc"],
+    default: "" as string,
+  },
+  agent_profile_updated_at: {
+    type: "string",
+    path: ["automations", "agent_profile_updated_at"],
+    default: "" as string,
+  },
+  // Rewrites the agent profile once a week while the app is open.
+  agent_profile_auto_update: {
+    type: "boolean",
+    path: ["automations", "agent_profile_auto_update"],
+    default: false as boolean,
+  },
+  // Records the whole screen, without sound, while a meeting records and
+  // attaches the video to the note; experimental, so off by default.
+  meeting_screen_video: {
+    type: "boolean",
+    path: ["general", "meeting_screen_video"],
+    default: false as boolean,
+  },
+  // Adds facts from new meetings to topic pages once a day while the app is
+  // open; off by default, since it sends meetings to the AI model.
+  knowledge_base_enabled: {
+    type: "boolean",
+    path: ["automations", "knowledge_base_enabled"],
+    default: false as boolean,
+  },
+  // JSON KnowledgeTopic[] (automations/knowledge-base.ts).
+  knowledge_base_topics: {
+    type: "string",
+    path: ["automations", "knowledge_base_topics"],
+    default: "[]" as string,
+  },
+  // Where the next update starts reading meetings.
+  knowledge_base_updated_at: {
+    type: "string",
+    path: ["automations", "knowledge_base_updated_at"],
     default: "" as string,
   },
   automation_markdown_export_enabled: {

@@ -10,6 +10,7 @@ import {
   WorkersAI,
   Cohere,
   ElevenLabs,
+  FishAudio,
   Gemini,
   GoogleCloud,
   Groq,
@@ -1257,6 +1258,115 @@ const _PROVIDERS = [
   },
   {
     disabled: false,
+    id: "scaleway",
+    displayName: "Scaleway",
+    badge: AFTER_RECORDING_BADGE,
+    icon: <ProviderBrandImage src="/assets/scaleway-mark.svg" alt="Scaleway" />,
+    baseUrl: "https://api.scaleway.ai/v1",
+    models: ["whisper-large-v3"],
+    requirements: [{ kind: "requires_config", fields: ["api_key"] }],
+    links: {
+      models: {
+        label: msg`Available models`,
+        url: "https://www.scaleway.com/en/docs/generative-apis/reference-content/supported-models/",
+      },
+      setup: {
+        label: msg`API setup`,
+        url: "https://console.scaleway.com/iam/api-keys",
+      },
+    },
+  },
+  {
+    disabled: false,
+    id: "tinfoil",
+    displayName: "Tinfoil",
+    badge: AFTER_RECORDING_BADGE,
+    icon: <Waveform />,
+    baseUrl: "https://inference.tinfoil.sh/v1",
+    models: ["whisper-large-v3-turbo"],
+    requirements: [{ kind: "requires_config", fields: ["api_key"] }],
+    links: {
+      models: {
+        label: msg`Available models`,
+        url: "https://docs.tinfoil.sh/models/catalog",
+      },
+      setup: { label: msg`API setup`, url: "https://tinfoil.sh/dashboard" },
+    },
+  },
+  {
+    disabled: false,
+    id: "fishaudio",
+    displayName: "Fish Audio",
+    badge: AFTER_RECORDING_BADGE,
+    icon: <ProviderLobeIcon icon={FishAudio} />,
+    baseUrl: "https://api.fish.audio/v1",
+    models: ["transcribe-2-pro", "transcribe-1-pro"],
+    requirements: [{ kind: "requires_config", fields: ["api_key"] }],
+    links: {
+      models: {
+        label: msg`Available models`,
+        url: "https://docs.fish.audio/api-reference/endpoint/openapi-v1/speech-to-text",
+      },
+      setup: {
+        label: msg`API setup`,
+        url: "https://fish.audio/app/api-keys/",
+      },
+    },
+  },
+  {
+    disabled: false,
+    id: "sarvam",
+    displayName: "Sarvam AI",
+    badge: AFTER_RECORDING_BADGE,
+    icon: <Waveform />,
+    baseUrl: "https://api.sarvam.ai",
+    models: ["saaras:v3", "saarika:v2.5"],
+    requirements: [{ kind: "requires_config", fields: ["api_key"] }],
+    links: {
+      models: {
+        label: msg`Available models`,
+        url: "https://docs.sarvam.ai/api-reference-docs/speech-to-text/transcribe",
+      },
+      setup: {
+        label: msg`API setup`,
+        url: "https://dashboard.sarvam.ai/",
+      },
+    },
+  },
+  {
+    disabled: false,
+    id: "zoom_scribe",
+    displayName: "Zoom Scribe",
+    badge: AFTER_RECORDING_BADGE,
+    icon: <ProviderBrandImage src="/assets/zoom-icon.svg" alt="Zoom" />,
+    baseUrl: "https://api.zoom.us/v2/aiservices/scribe",
+    models: [
+      "zoom-scribe-multilingual",
+      "zoom-scribe-en-pro",
+      "zoom-scribe-en",
+      "zoom-scribe-es",
+      "zoom-scribe-pt",
+      "zoom-scribe-fr",
+      "zoom-scribe-de",
+      "zoom-scribe-it",
+      "zoom-scribe-ja",
+      "zoom-scribe-zh",
+      "zoom-scribe-ar",
+    ],
+    requirements: [{ kind: "requires_config", fields: ["api_key"] }],
+    links: {
+      models: {
+        label: msg`Available models`,
+        url: "https://developers.zoom.us/docs/ai-services/scribe/",
+      },
+      setup: {
+        label: msg`API setup`,
+        url: "https://developers.zoom.us/docs/ai-services/",
+      },
+    },
+  },
+  {
+    disabled: false,
     id: "openai_compatible",
     displayName: "OpenAI-compatible",
     description: msg`Your own transcription server`,
@@ -1322,6 +1432,11 @@ const PROVIDER_ORDER = [
   "pyannote",
   "cohere",
   "aquavoice",
+  "fishaudio",
+  "scaleway",
+  "sarvam",
+  "zoom_scribe",
+  "tinfoil",
 ] as const;
 
 export const PROVIDERS = sortProviders(_PROVIDERS, PROVIDER_ORDER);

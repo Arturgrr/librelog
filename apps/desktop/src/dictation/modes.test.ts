@@ -4,6 +4,7 @@ import {
   type DictationMode,
   modelSwitchAtStart,
   parseDictationModes,
+  spokenMode,
   withMode,
 } from "./modes";
 import type { DictationPreset } from "./presets";
@@ -167,5 +168,27 @@ describe("withMode", () => {
       style: "casual",
     });
     expect(withMode(options, null)).toBe(options);
+  });
+});
+
+describe("spokenMode", () => {
+  const email = { ...mode(null), id: "email", trigger: "e-mail" };
+  const notes = { ...mode(null), id: "notes", trigger: "nota rápida" };
+
+  it("uses the mode whose word starts the dictation and drops the word", () => {
+    expect(spokenMode("E-mail, hi John.", [notes, email])).toEqual({
+      mode: email,
+      text: "Hi John.",
+    });
+    expect(spokenMode("Nota rapida: comprar pão", [email, notes])).toEqual({
+      mode: notes,
+      text: "Comprar pão",
+    });
+  });
+
+  it("leaves a dictation that only says the word, or says it later", () => {
+    expect(spokenMode("E-mail.", [email])).toBeNull();
+    expect(spokenMode("Send the email now", [email])).toBeNull();
+    expect(spokenMode("Hi", [{ ...email, trigger: "" }])).toBeNull();
   });
 });

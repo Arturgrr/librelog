@@ -46,6 +46,11 @@ export type DictationEntry = {
   raw: boolean;
   /** Cancelled, and kept with its audio to transcribe later. */
   cancelled: boolean;
+  /** Kept past the history's retention and size limit. */
+  pinned: boolean;
+  /** How long transcribing and processing took, when measured. */
+  transcribeMs: number | null;
+  refineMs: number | null;
 };
 
 export type DictationRow = {
@@ -64,11 +69,15 @@ export type DictationRow = {
   transcribed_at: string | null;
   versions_json: string;
   kind: string | null;
+  pinned?: number | boolean | null;
+  transcribe_ms?: number | null;
+  refine_ms?: number | null;
 };
 
 export const DICTATION_COLUMNS = `id, created_at, duration_ms, target_app_name,
   target_app_id, provider, model, language, raw_text, final_text, inserted,
-  audio_path, transcribed_at, versions_json, kind`;
+  audio_path, transcribed_at, versions_json, kind, pinned, transcribe_ms,
+  refine_ms`;
 
 // Every history write, and the reads that must see them, run in this order.
 const WRITES = "dictation-history";
@@ -79,6 +88,34 @@ const RETENTION_MS: Partial<Record<DictationHistoryRetention, number>> = {
   week: 7 * DAY_MS,
   month: 30 * DAY_MS,
 };
+/** How long kept audio stays: as long as its entry, or less. */
+export const DICTATION_AUDIO_RETENTIONS = [
+  "history",
+  "day",
+  "week",
+  "month",
+] as const;
+export type DictationAudioRetention =
+  (typeof DICTATION_AUDIO_RETENTIONS)[number];
+export const DICTATION_AUDIO_MAX_GB = [0, 0.5, 1, 2, 5, 10] as const;
+const GB = 1024 ** 3;
+
+export function normalizeAudioRetention(
+  value: unknown,
+): DictationAudioRetention {
+  return (
+    DICTATION_AUDIO_RETENTIONS.find((option) => option === value) ?? "history"
+  );
+}
+
+/** Entries created before this lose their audio; null keeps it with them. */
+export function audioRetentionCutoff(
+  retention: DictationAudioRetention,
+  now = Date.now(),
+) {
+  return retention === "history" ? null : retentionCutoff(retention, now);
+}
+
 const AUDIO_FILE_NAME = /^[A-Za-z0-9-]{1,64}\.wav$/u;
 // A dictation that could not be transcribed is kept this long, with its
 // audio, so it can be retried.
@@ -103,10 +140,24 @@ export function retentionCutoff(
 async function loadSettings() {
   const stored = await getStoredSettingValues();
   return {
+    maxCount: Math.max(
+      0,
+      Math.floor(
+        Number(resolveConfigValue("dictation_history_max_count", stored)) || 0,
+      ),
+    ),
     retention: normalizeRetention(
       resolveConfigValue("dictation_history_retention", stored),
     ),
     keepAudio: resolveConfigValue("dictation_history_keep_audio", stored),
+    audioRetention: normalizeAudioRetention(
+      resolveConfigValue("dictation_audio_retention", stored),
+    ),
+    audioMaxBytes:
+      Math.max(
+        0,
+        Number(resolveConfigValue("dictation_audio_max_gb", stored)) || 0,
+      ) * GB,
     excludedApps: resolveConfigValue("dictation_history_excluded_apps", stored),
     privacy: resolveConfigValue("privacy_mode", stored),
   };
@@ -173,6 +224,8 @@ export function recordDictation(entry: {
   audioPath: string | null;
   raw?: boolean;
   cancelled?: boolean;
+  transcribeMs?: number | null;
+  refineMs?: number | null;
 }): Promise<{ audioKept: boolean }> {
   return enqueueDatabaseWrite(WRITES, async () => {
     const failed =
@@ -188,8 +241,9 @@ export function recordDictation(entry: {
       {
         sql: `INSERT INTO dictation_history (
           id, created_at, duration_ms, target_app_name, target_app_id,
-          provider, model, language, raw_text, final_text, inserted, kind
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          provider, model, language, raw_text, final_text, inserted, kind,
+          transcribe_ms, refine_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         params: [
           entry.id,
           isoOrNow(entry.createdAt),
@@ -205,6 +259,8 @@ export function recordDictation(entry: {
           failed ? "" : entry.finalText,
           entry.inserted ? 1 : 0,
           entry.cancelled ? "cancelled" : entry.raw ? "raw" : "dictation",
+          wholeMs(entry.transcribeMs),
+          wholeMs(entry.refineMs),
         ],
       },
     ]);
@@ -327,18 +383,34 @@ export function mapRecentDictations(rows: RecentDictationRow[]) {
 
 /**
  * Deletes entries older than the retention allows, with their audio, and
- * any kept audio no entry refers to. Off and Forever expire nothing, but a
+ * any kept audio no entry refers to, then the oldest past the size limit.
+ * Pinned entries never expire. Off and Forever expire nothing, but a
  * dictation that failed to transcribe always expires after a day.
  */
 export function purgeExpiredDictations(now = Date.now()): Promise<void> {
   return enqueueDatabaseWrite(WRITES, async () => {
-    const cutoff = retentionCutoff((await loadSettings()).retention, now);
+    const { retention, maxCount } = await loadSettings();
+    const cutoff = retentionCutoff(retention, now);
     await executeTransaction([
       ...(cutoff
         ? [
             {
-              sql: "DELETE FROM dictation_history WHERE created_at < ?",
+              sql: "DELETE FROM dictation_history WHERE created_at < ? AND pinned = 0",
               params: [cutoff],
+            },
+          ]
+        : []),
+      ...(maxCount > 0 && retention !== "off"
+        ? [
+            {
+              sql: `DELETE FROM dictation_history
+                WHERE pinned = 0 AND id NOT IN (
+                  SELECT id FROM dictation_history
+                  WHERE pinned = 0
+                  ORDER BY created_at DESC, id DESC
+                  LIMIT ?
+                )`,
+              params: [maxCount],
             },
           ]
         : []),
@@ -348,8 +420,48 @@ export function purgeExpiredDictations(now = Date.now()): Promise<void> {
         params: [new Date(now - FAILED_RETENTION_MS).toISOString()],
       },
     ]);
+    await limitAudio(now);
     await pruneAudio();
   });
+}
+
+/**
+ * Lets go of kept audio older than its own retention, then of the oldest
+ * past the size limit; the text stays. Pinned dictations keep theirs, and a
+ * dictation that failed keeps its audio to be transcribed again.
+ */
+async function limitAudio(now: number) {
+  const { audioRetention, audioMaxBytes } = await loadSettings();
+  const cutoff = audioRetentionCutoff(audioRetention, now);
+  if (cutoff)
+    await executeTransaction([
+      {
+        sql: `UPDATE dictation_history SET audio_path = NULL
+          WHERE audio_path IS NOT NULL AND pinned = 0 AND ${HAS_TEXT}
+            AND created_at < ?`,
+        params: [cutoff],
+      },
+    ]);
+  if (audioMaxBytes <= 0) return;
+  const rows = await liveQueryClient.execute<{ audio_path: string }>(
+    `SELECT audio_path FROM dictation_history
+      WHERE audio_path IS NOT NULL AND pinned = 0 AND ${HAS_TEXT}
+      ORDER BY created_at DESC, id DESC`,
+  );
+  const names = rows
+    .map((row) => row.audio_path)
+    .filter((name) => AUDIO_FILE_NAME.test(name));
+  const over = unwrap(
+    await dictation.historyAudioOverLimit(names, audioMaxBytes),
+  );
+  if (over.length === 0) return;
+  await executeTransaction([
+    {
+      sql: `UPDATE dictation_history SET audio_path = NULL
+        WHERE audio_path IN (${over.map(() => "?").join(", ")})`,
+      params: over,
+    },
+  ]);
 }
 
 /**
@@ -449,6 +561,22 @@ function releaseRecoveredAudio(id: string, audio: string): Promise<void> {
       unwrap(await dictation.deleteHistoryAudio([audio]));
     }
   });
+}
+
+/**
+ * Makes `finalText`, the entry's transcript processed again, its final text;
+ * the text it replaces becomes the newest version.
+ */
+export function replaceDictationFinalText(
+  id: string,
+  finalText: string,
+): Promise<void> {
+  return updateTexts(id, (entry) =>
+    adopt(
+      { ...entry, versions: [current(entry), ...entry.versions] },
+      { ...current(entry), finalText, createdAt: new Date().toISOString() },
+    ),
+  );
 }
 
 /** Swaps version `index` with the entry's current text. */
@@ -568,7 +696,28 @@ export function mapDictationRow(row: DictationRow): DictationEntry {
     versions: parseVersions(row.versions_json),
     raw: row.kind === "raw",
     cancelled: row.kind === "cancelled",
+    pinned: Boolean(row.pinned),
+    transcribeMs: row.transcribe_ms ?? null,
+    refineMs: row.refine_ms ?? null,
   };
+}
+
+function wholeMs(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.max(0, Math.round(value))
+    : null;
+}
+
+/** Pins or unpins a dictation, which keeps it past retention and the size limit. */
+export function setDictationPinned(id: string, pinned: boolean): Promise<void> {
+  return enqueueDatabaseWrite(WRITES, async () => {
+    await executeTransaction([
+      {
+        sql: "UPDATE dictation_history SET pinned = ? WHERE id = ?",
+        params: [pinned ? 1 : 0, id],
+      },
+    ]);
+  });
 }
 
 function parseVersions(json: string): DictationVersion[] {

@@ -34,6 +34,8 @@ vi.mock("@anlg/ui/components/ui/dropdown-menu", () => ({
 }));
 
 vi.mock("~/chat/store/queries", () => ({
+  setChatGroupArchived: vi.fn(),
+  useArchivedChatGroups: () => [],
   useRecentChatGroups: mocks.useRecentChatGroups,
 }));
 

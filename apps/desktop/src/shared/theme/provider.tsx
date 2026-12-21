@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { commands as iconCommands } from "@anlg/plugin-icon";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
+import { normalizeAccentColor, setDocumentAccent } from "./accent";
 import { applyDocumentTheme, writeStoredThemePreference } from "./apply";
 import {
   type AppIconPreference,
@@ -24,6 +25,7 @@ let activeThemePreference: ThemePreference = "system";
 export function AppThemeProvider({ children }: { children: ReactNode }) {
   const theme = useConfigValue("theme") as ThemePreference;
   const appIcon = normalizeAppIconPreference(useConfigValue("app_icon"));
+  const accent = normalizeAccentColor(useConfigValue("accent_color"));
   const settingsReady = useSettingsThemeReady();
 
   return (
@@ -32,6 +34,7 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
         <>
           <ThemeSync key={theme} theme={theme} />
           <DockIconSync key={appIcon} appIcon={appIcon} />
+          <AccentSync key={accent} accent={accent} />
         </>
       ) : null}
       {children}
@@ -100,6 +103,18 @@ function ThemeSync({ theme }: { theme: ThemePreference }) {
       systemTheme.removeEventListener("change", handleSystemThemeChange);
       window.removeEventListener("focus", handleSystemThemeChange);
     };
+  });
+
+  return null;
+}
+
+function AccentSync({
+  accent,
+}: {
+  accent: ReturnType<typeof normalizeAccentColor>;
+}) {
+  useMountEffect(() => {
+    setDocumentAccent(accent);
   });
 
   return null;

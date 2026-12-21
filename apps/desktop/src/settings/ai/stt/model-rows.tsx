@@ -77,6 +77,7 @@ export function SttModelRow({
   willBeUsedAfterDownload: boolean;
   onSelect: () => void;
 }) {
+  const { t } = useLingui();
   const label = displayModelLabel(model.id, model.displayName);
   const isLocal = isSupportedLocalSttModel(model.id);
 
@@ -102,6 +103,13 @@ export function SttModelRow({
           ) : model.recommended === "languages" ? (
             <Chip emphasis>
               <Trans>Best for your languages</Trans>
+            </Chip>
+          ) : model.recommended === "cpu" ? (
+            <Chip
+              emphasis
+              title={t`This computer transcribes on its CPU, so a lighter model keeps up better.`}
+            >
+              <Trans>Fast without a GPU</Trans>
             </Chip>
           ) : null}
         </>

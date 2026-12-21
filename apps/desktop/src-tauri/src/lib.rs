@@ -493,7 +493,18 @@ pub fn main() {
         }
     }
 
-    if let Err(error) = AppWindow::Main.show(app.handle()) {
+    let appearance = appearance::load_app_appearance_settings::<tauri::Wry, _>(app.handle());
+    // Without a tray icon there would be no way back to a hidden window, and onboarding
+    // needs the window.
+    let start_hidden = appearance.start_in_tray
+        && appearance.show_tray_icon
+        && !app.get_onboarding_needed().unwrap_or(true);
+    let main_window = if start_hidden {
+        AppWindow::Main.create_hidden(app.handle())
+    } else {
+        AppWindow::Main.show(app.handle())
+    };
+    if let Err(error) = main_window {
         exit_after_startup_failure(&identifier, &error);
     }
 

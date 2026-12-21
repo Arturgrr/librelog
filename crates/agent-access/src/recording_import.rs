@@ -28,6 +28,13 @@ pub struct GetRecordingImportInput {
     pub job_id: String,
 }
 
+/// Audio and video files the desktop import can decode: every container the
+/// bundled decoder reads, with any video track ignored.
+pub const RECORDING_EXTENSIONS: &[&str] = &[
+    "wav", "mp3", "ogg", "mp4", "m4a", "flac", "webm", "aac", "aiff", "aif", "caf", "mov", "m4v",
+    "mkv",
+];
+
 fn database(source: sqlx::Error) -> Error {
     Error::Database {
         action: "recording import (open the updated desktop app first)",
@@ -222,7 +229,7 @@ pub async fn import_recording(
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_lowercase();
-    if !["wav", "mp3", "ogg", "mp4", "m4a", "flac", "webm", "aac"].contains(&extension.as_str()) {
+    if !RECORDING_EXTENSIONS.contains(&extension.as_str()) {
         return Err(Error::Invalid("Unsupported recording format".into()));
     }
     if !tokio::fs::metadata(&source)

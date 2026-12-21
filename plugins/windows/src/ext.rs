@@ -766,6 +766,31 @@ impl AppWindow {
         Ok(())
     }
 
+    /// Builds the window without showing it, for "Open in the menu bar only": the main window
+    /// runs the app (dictation, meeting detection) even while nobody looks at it.
+    pub fn create_hidden(&self, app: &AppHandle<tauri::Wry>) -> Result<WebviewWindow, crate::Error>
+    where
+        Self: WindowImpl,
+    {
+        if let Some(window) = self.get(app) {
+            return Ok(window);
+        }
+        let window = crate::with_hidden_build(|| self.build_window(app))?;
+        use tauri_plugin_window_state::StateFlags;
+        let state_flags = if matches!(self, Self::Main) {
+            crate::persisted_window_state_flags()
+        } else {
+            StateFlags::SIZE
+        };
+        restore_window_state(app, &window, state_flags);
+        self.position_new_window(app, &window)?;
+        let _ = window.hide();
+        if is_regular_window(self) {
+            sync_dock_icon(app, false);
+        }
+        Ok(window)
+    }
+
     pub fn show(&self, app: &AppHandle<tauri::Wry>) -> Result<WebviewWindow, crate::Error>
     where
         Self: WindowImpl,

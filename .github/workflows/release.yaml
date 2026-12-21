@@ -210,9 +210,13 @@ jobs:
       - uses: $/.github/actions/pnpm_install
       - run: pnpm -F @anlg/ui build
 
+      # Signs the RPM when RPM_GPG_PRIVATE_KEY is set (Fedora 45's RPM 6
+      # refuses unsigned packages); without it the RPM ships unsigned.
       - env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
         run: |
           [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]] || { echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set"; exit 1; }
           scripts/linux-bundles.sh build
@@ -227,7 +231,8 @@ jobs:
           RELEASE_ID: ${{ needs.draft.outputs.release_id }}
         run: |
           mapfile -t files < <(scripts/linux-bundles.sh assets)
-          [[ ${#files[@]} -eq 4 ]] || { echo "::error::Expected 4 Linux assets, found ${#files[@]}"; exit 1; }
+          # A signed RPM brings its public key as a fifth asset.
+          [[ ${#files[@]} -eq 4 || ${#files[@]} -eq 5 ]] || { echo "::error::Expected 4 or 5 Linux assets, found ${#files[@]}"; exit 1; }
           release="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
           existing="$(gh api --paginate "$release/assets" --jq '.[] | "\(.id) \(.name)"')"
           for file in "${files[@]}"; do

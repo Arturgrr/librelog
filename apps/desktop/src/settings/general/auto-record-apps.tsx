@@ -1,7 +1,7 @@
 import { Trans } from "@lingui/react/macro";
 
 import { useSetSettingValue } from "~/settings/queries";
-import { SettingRow } from "~/settings/setting-row";
+import { SettingRow, SettingSwitchRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
 import { AUTO_RECORD_APPS } from "~/stt/auto-record";
 
@@ -49,5 +49,25 @@ export function AutoRecordAppsSetting() {
         ))}
       </div>
     </div>
+  );
+}
+
+export function ForgotToRecordSetting() {
+  const value = useConfigValue("forgot_to_record_autostart");
+  const setValue = useSetSettingValue("forgot_to_record_autostart");
+
+  return (
+    <SettingSwitchRow
+      id="forgot-to-record"
+      title={<Trans>Record when you forgot to</Trans>}
+      description={
+        <Trans>
+          When a call starts while a note that was never recorded is open, start
+          recording it after 5 seconds, with a button to cancel.
+        </Trans>
+      }
+      checked={value}
+      onChange={setValue}
+    />
   );
 }

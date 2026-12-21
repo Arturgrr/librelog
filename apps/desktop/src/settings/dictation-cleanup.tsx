@@ -38,6 +38,7 @@ import {
 } from "~/dictation/refine";
 import { useConfiguredLlmModels } from "~/settings/ai/llm/configured-models";
 import { displayLlmModelId } from "~/settings/ai/shared/model-display";
+import { DictationAudioModel } from "~/settings/dictation-audio-model";
 import { TryResultFixes } from "~/settings/dictionary/try-fixes";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
 import {
@@ -55,6 +56,7 @@ export function DictationCleanupSettings() {
   return (
     <div className="border-border flex flex-col gap-6 border-l-2 pl-4">
       <CleanupModel />
+      <DictationAudioModel />
       <CleanupDeadline />
       <CleanupSkipShort />
       <CleanupMoreContext />

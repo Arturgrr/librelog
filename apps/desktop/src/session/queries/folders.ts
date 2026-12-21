@@ -28,6 +28,9 @@ export const FOLDER_PATHS_SQL = `
     FROM folders
     WHERE deleted_at IS NULL
       AND path != ''
+    UNION
+    SELECT folder_path
+    FROM session_extra_folders
   )
 `;
 
@@ -131,7 +134,19 @@ type FolderSessionSqlRow = {
   title: string;
   created_at: string;
   folder_path: string;
+  extra_folders_json?: string | null;
 };
+
+function parseFolderPaths(json: string | null | undefined): string[] {
+  try {
+    const parsed: unknown = JSON.parse(json ?? "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter((path): path is string => typeof path === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 function folderSessionFilterSql(folderFilter: string): {
   sql: string;
@@ -151,19 +166,42 @@ export async function loadSessionSummariesByFolder(
   folderFilter: string,
 ): Promise<SessionSummaryRecord[]> {
   const { sql, params } = folderSessionFilterSql(folderFilter);
+  // Notes filed in the folder as an extra folder belong to it too; inside the
+  // subquery, folder_path is the extra folder's.
   const rows = await liveQueryClient.execute<FolderSessionSqlRow>(
-    `
-      SELECT id, title, created_at, folder_path
+    folderFilter === ""
+      ? `
+      SELECT id, title, created_at, folder_path, '[]' AS extra_folders_json
       FROM sessions
       WHERE deleted_at IS NULL
         AND ${sql}
       ORDER BY created_at DESC
+    `
+      : `
+      SELECT id, title, created_at, folder_path,
+        COALESCE((
+          SELECT json_group_array(extra.folder_path)
+          FROM session_extra_folders AS extra
+          WHERE extra.session_id = sessions.id
+        ), '[]') AS extra_folders_json
+      FROM sessions
+      WHERE deleted_at IS NULL
+        AND (${sql}
+          OR id IN (SELECT session_id FROM session_extra_folders WHERE ${sql}))
+      ORDER BY created_at DESC
     `,
-    params,
+    folderFilter === "" ? params : [...params, ...params],
   );
 
   return rows
-    .filter((row) => folderPathMatchesFilter(row.folder_path, folderFilter))
+    .filter(
+      (row) =>
+        folderPathMatchesFilter(row.folder_path, folderFilter) ||
+        (folderFilter !== "" &&
+          parseFolderPaths(row.extra_folders_json).some((path) =>
+            folderPathMatchesFilter(path, folderFilter),
+          )),
+    )
     .map((row) => ({
       id: row.id,
       title: row.title,

@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { StoreApi } from "zustand";
 
 import {
@@ -8,6 +9,7 @@ import {
   commands as transcriptionCommands,
   events as transcriptionEvents,
 } from "@anlg/plugin-transcription";
+import { toast } from "@anlg/ui/components/ui/toast";
 
 import {
   EMPTY_BATCH_TRANSCRIPT_ERROR,
@@ -106,6 +108,7 @@ export const runBatchSession = async <T extends BatchStore>(
       if (handled === false) {
         throw new Error(EMPTY_BATCH_TRANSCRIPT_ERROR);
       }
+      warnSpeakerSeparationFailed(sessionId, output.response);
       cleanup();
     } catch (error) {
       console.error("[runBatch] error handling batch response", error);
@@ -479,4 +482,21 @@ export function syntheticBatchProgress(elapsedMs: number) {
     SYNTHETIC_BATCH_PROGRESS_INITIAL +
       eased * (SYNTHETIC_BATCH_PROGRESS_MAX - SYNTHETIC_BATCH_PROGRESS_INITIAL),
   );
+}
+
+/** The transcript arrived, but the step that tells speakers apart failed. */
+function warnSpeakerSeparationFailed(
+  sessionId: string,
+  response: { metadata?: unknown },
+) {
+  const metadata = response.metadata;
+  const error =
+    metadata && typeof metadata === "object" && !Array.isArray(metadata)
+      ? (metadata as Record<string, unknown>).speaker_separation_error
+      : undefined;
+  if (typeof error !== "string" || !error) return;
+  toast.warning(t`Speaker separation failed`, {
+    id: `speaker-separation-${sessionId}`,
+    description: t`The transcript was saved, but everyone on each side is one speaker. ${error}`,
+  });
 }

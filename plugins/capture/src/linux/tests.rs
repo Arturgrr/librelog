@@ -104,6 +104,10 @@ fn recording(output: RecordingOutput) -> RecordingRequest {
         folder: None,
         show_card: false,
         labels: CaptureLabels::default(),
+        max_duration_s: None,
+        scale: None,
+        max_height: None,
+        codec: crate::VideoCodec::H264,
     }
 }
 

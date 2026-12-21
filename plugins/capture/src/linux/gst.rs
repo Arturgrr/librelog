@@ -189,6 +189,9 @@ pub struct Recording {
     /// The movie's size for [`Shape::Whole`]: fixed, so a window resized
     /// while it is recorded is scaled into it instead of renegotiating.
     pub size: (u32, u32),
+    /// The movie's size when Settings make it smaller than what is
+    /// captured: the frames are scaled down to it last.
+    pub scaled: Option<(u32, u32)>,
 }
 
 /// `size` rounded down to even numbers, at least 16 each way: what H.264
@@ -250,6 +253,15 @@ pub fn record_args(recording: &Recording) -> Vec<String> {
                 height.saturating_sub(rect.y + rect.height)
             ));
         }
+    }
+    if let Some((width, height)) = recording.scaled {
+        let (width, height) = even_size((width, height));
+        args.push("!".into());
+        args.push("videoscale".into());
+        args.push("!".into());
+        args.push(format!(
+            "video/x-raw,width={width},height={height},pixel-aspect-ratio=1/1"
+        ));
     }
     args.push("!".into());
     args.push("videoconvert".into());
@@ -718,6 +730,7 @@ mod tests {
             encoder: Encoder::OpenH264,
             out: 42,
             size: (1279, 721),
+            scaled: None,
         };
         let args = record_args(&whole).join(" ");
         assert!(
@@ -751,6 +764,17 @@ mod tests {
             "{args}"
         );
         assert!(args.ends_with("! webmmux ! fdsink fd=42"), "{args}");
+
+        // A smaller movie, from the Settings' scale or height, is scaled last.
+        let smaller = Recording {
+            scaled: Some((1280, 800)),
+            ..cropped
+        };
+        let args = record_args(&smaller).join(" ");
+        assert!(
+            args.contains("bottom=1270 ! videoscale ! video/x-raw,width=1280,height=800,pixel-aspect-ratio=1/1 ! videoconvert"),
+            "{args}"
+        );
         assert_eq!(Encoder::Vp9.extension(), "webm");
         assert_eq!(Encoder::X264.extension(), "mp4");
     }

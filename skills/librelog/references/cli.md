@@ -19,7 +19,13 @@ librelog --json proposals list --meeting MEETING_ID
 librelog --json proposals create --meeting MEETING_ID --kind summary --content "Replacement markdown"
 librelog --json proposals show PROPOSAL_ID
 librelog --json proposals decline PROPOSAL_ID
+librelog --json speakers list --meeting MEETING_ID
+librelog --json speakers name 2 "Ana Lima" --meeting MEETING_ID --propose
+librelog --json speakers confirm 2 --meeting MEETING_ID
+librelog --json speakers discard 2 --meeting MEETING_ID
 ```
+
+`speakers name --propose` saves a guess the user confirms or discards; propose rather than name a speaker unless the user says who it is. Speaker numbers change after a change, so list them again.
 
 `proposals create` stages a pending edit. Do not claim the meeting changed. A human applies or declines it in the Librelog desktop app.
 
@@ -42,9 +48,12 @@ Read the meeting being recorded right now (the last 5 minutes by default), or fo
 ```bash
 librelog --json meetings live --minutes 5
 librelog meetings live --follow
+librelog --json meetings status
 ```
 
-`meetings live` exits with `not_found` (exit code 2) when no meeting is being recorded. With `--follow --json` it prints one turn per line until the recording stops.
+`meetings status` needs the app's local transcription API on; it says whether a meeting is recording, its input levels and the progress of the last meeting's final transcription. `--follow` prints each change.
+
+`meetings live` exits with `not_found` (exit code 2) when no meeting is being recorded. `meetings dashboard` is an interactive terminal view for people, not agents: suggest it, don't run it. With `--follow --json` it prints one turn per line until the recording stops.
 
 JSON success responses contain `schema_version`, `command`, `data`, and optional `pagination`. Continue from `pagination.next_offset` only when more context is necessary.
 
@@ -87,7 +96,7 @@ librelog summarize recording.m4a --out summary.md
 librelog --json summarize transcript.txt --provider ollama --llm-model llama3.2 --base-url http://127.0.0.1:11434/v1
 ```
 
-`dictation start --print` waits until the dictation ends and prints its text instead of typing it; it fails with `api_code` `no_speech`, `busy` or `cancelled`. `transcribe` takes `--format text|json|srt|vtt|verbose_json`, `--words` (word timestamps, `verbose_json`), `--processing none|rules|cleanup` and `--out FILE` (`--force` replaces an existing file only after the user approves). `--engine auto|app|local` picks the running app or the CLI's own on-device model, and `--model FILE` (or `LIBRELOG_STT_MODEL`) names a model file. `summarize FILE` transcribes audio, or reads a `.txt`, `.md`, `.srt` or `.vtt` transcript, and prints a Markdown summary from the provider and model selected in Librelog, or `--provider`, `--llm-model` and `--base-url`; a provider that needs a key reads it from `LIBRELOG_LLM_API_KEY`, never from a flag. Ask the user before summarizing with a remote provider.
+`dictation start --print` waits until the dictation ends and prints its text instead of typing it, and `--mic NAME` records that one dictation from another microphone; it fails with `api_code` `no_speech`, `busy` or `cancelled`. `transcribe` takes `--format text|json|srt|vtt|verbose_json`, `--words` (word timestamps, `verbose_json`), `--processing none|rules|cleanup` and `--out FILE` (`--force` replaces an existing file only after the user approves). `--engine auto|app|local` picks the running app or the CLI's own on-device model, and `--model FILE` (or `LIBRELOG_STT_MODEL`) names a model file. `process TEXT` (or standard input) applies dictation's `--processing rules|cleanup` to a text in the running app. `summarize FILE` transcribes audio, or reads a `.txt`, `.md`, `.srt` or `.vtt` transcript, and prints a Markdown summary from the provider and model selected in Librelog, or `--provider`, `--llm-model` and `--base-url`; a provider that needs a key reads it from `LIBRELOG_LLM_API_KEY`, never from a flag. Ask the user before summarizing with a remote provider.
 
 Dictation history and the vocabulary read the local database and work with the app closed:
 
@@ -104,6 +113,27 @@ librelog --json vocabulary replacements remove "my email"
 
 Vocabulary edits change the user's Dictionary: make them only when asked. Limits: 64 characters per term or spelling, 500 terms, 16 spellings per term, 100 replacements. `applied_in_running_app: false` means the app uses the change after it next reads its settings.
 
+### Annotations
+
+```bash
+librelog --json annotations list --limit 5
+librelog --json annotations get ANNOTATION_ID
+librelog --json annotations frame ANNOTATION_ID 2 --region 0.5,0,0.5,0.5 --out frame.png
+librelog --json annotations bundle ANNOTATION_ID --out annotation.zip
+```
+
+`annotations frame` saves a key frame, or a region of it as fractions of the frame, to read small text the contact sheet shrinks. `annotations bundle` packs the whole annotation into one zip. `--out` refuses an existing file without `--force`.
+
+### Settings
+
+```bash
+librelog --json settings list
+librelog --json settings get dictation_sound_volume
+librelog --json settings set auto_summary false
+```
+
+`settings set` changes the user's app: only when they ask. It accepts only the keys `settings list` shows, with a value of their type and range. `applied_in_running_app: false` means the app uses the change after it next reads its settings.
+
 ### Notes and folders
 
 Write notes only when the user asks: these commands change the user's data directly, without a proposal to review.
@@ -116,7 +146,10 @@ librelog --json notes append NOTE_ID --body "Follow up on Friday"
 librelog --json notes rename NOTE_ID "Call prep with ACME"
 librelog --json notes move NOTE_ID "Clients/ACME"
 librelog --json notes move NOTE_ID
+librelog --json notes live "Decision: ship on Friday" --author "Claude"
 ```
+
+`notes live` writes a line stamped with the time into the recording at the end of the note of the meeting being recorded now; follow the meeting with `meetings live --follow` and note decisions, questions or action items as they come up, only when the user asked you to. It fails with `not_found` when nothing is recording.
 
 `notes create` and `notes move` need an existing folder; create it first with `notes create-folder`. `notes move` without a path takes the note out of every folder. `--body-file -` reads standard input. To replace a memo or summary that already has content, stage a proposal instead. `applied_in_running_app: false` means the app shows the change after it next loads the list.
 

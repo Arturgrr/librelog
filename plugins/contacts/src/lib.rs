@@ -1,6 +1,7 @@
 mod commands;
 mod contacts;
 mod storage;
+mod system;
 
 const PLUGIN_NAME: &str = "contacts";
 
@@ -18,6 +19,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::toggle_contact_pin::<tauri::Wry>,
             commands::reorder_pinned_contacts::<tauri::Wry>,
             commands::merge_humans::<tauri::Wry>,
+            commands::search_system_contacts,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

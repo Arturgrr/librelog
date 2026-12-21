@@ -51,6 +51,7 @@ function useChatGroupsQuery(
       SELECT g.id, g.owner_user_id, g.title, g.created_at, g.updated_at
       FROM chat_groups AS g
       WHERE g.deleted_at IS NULL
+        AND g.archived_at IS NULL
         AND ${chatGroupScopePredicate(chatScope)}
       ORDER BY g.created_at DESC, g.id DESC
       ${limit === undefined ? "" : "LIMIT ?"}
@@ -60,6 +61,122 @@ function useChatGroupsQuery(
   });
 
   return data;
+}
+
+/** Archived chats, most recently archived first. */
+export function useArchivedChatGroups(
+  chatScope: ChatScope,
+  limit = 20,
+): ChatGroupRecord[] {
+  const { data = EMPTY_CHAT_GROUPS } = useLiveQuery<
+    ChatGroupSqlRow,
+    ChatGroupRecord[]
+  >({
+    sql: `
+      SELECT g.id, g.owner_user_id, g.title, g.created_at, g.updated_at
+      FROM chat_groups AS g
+      WHERE g.deleted_at IS NULL
+        AND g.archived_at IS NOT NULL
+        AND ${chatGroupScopePredicate(chatScope)}
+      ORDER BY g.archived_at DESC, g.id DESC
+      LIMIT ?
+    `,
+    params: [limit],
+    mapRows: (rows) => rows.map(mapChatGroupRow),
+  });
+
+  return data;
+}
+
+/** Takes a chat out of the list of recent chats, or puts it back. */
+export function setChatGroupArchived(
+  chatGroupId: string,
+  archived: boolean,
+): Promise<void> {
+  return enqueueDatabaseWrite(chatWriteKey(chatGroupId), async () => {
+    const now = new Date().toISOString();
+    await executeTransaction([
+      {
+        sql: `
+          UPDATE chat_groups
+          SET archived_at = ?, updated_at = ?
+          WHERE id = ? AND deleted_at IS NULL
+        `,
+        params: [archived ? now : null, now, chatGroupId],
+      },
+    ]);
+  });
+}
+
+/**
+ * A new chat holding copies of the messages up to and including `messageId`,
+ * so the conversation can go another way from there while the original
+ * stays as it was. Resolves to the new chat's id.
+ */
+export function branchChatGroup({
+  sourceGroupId,
+  messageId,
+  title,
+}: {
+  sourceGroupId: string;
+  messageId: string;
+  title: string;
+}): Promise<string> {
+  const groupId = crypto.randomUUID();
+  return enqueueDatabaseWrite(chatWriteKey(sourceGroupId), async () => {
+    const now = new Date().toISOString();
+    await executeTransaction([
+      {
+        sql: `
+          INSERT INTO chat_groups (
+            id, workspace_id, owner_user_id, title, created_at, updated_at,
+            deleted_at
+          )
+          SELECT ?, workspace_id, owner_user_id, ?, ?, ?, NULL
+          FROM chat_groups
+          WHERE id = ? AND deleted_at IS NULL
+            AND EXISTS (
+              SELECT 1 FROM chat_messages
+              WHERE id = ? AND chat_group_id = ? AND deleted_at IS NULL
+            )
+        `,
+        params: [
+          groupId,
+          title,
+          now,
+          now,
+          sourceGroupId,
+          messageId,
+          sourceGroupId,
+        ],
+      },
+      {
+        sql: `
+          INSERT INTO chat_messages (
+            id, workspace_id, chat_group_id, owner_user_id, role, content,
+            metadata_json, parts_json, status, created_at, updated_at,
+            deleted_at
+          )
+          SELECT
+            lower(hex(randomblob(16))), m.workspace_id, ?, m.owner_user_id,
+            m.role, m.content, m.metadata_json, m.parts_json, m.status,
+            m.created_at, ?, NULL
+          FROM chat_messages AS m
+          JOIN chat_messages AS target
+            ON target.id = ? AND target.chat_group_id = m.chat_group_id
+          WHERE m.chat_group_id = ?
+            AND m.deleted_at IS NULL
+            AND target.deleted_at IS NULL
+            AND (
+              m.created_at < target.created_at
+              OR (m.created_at = target.created_at AND m.id <= target.id)
+            )
+        `,
+        params: [groupId, now, messageId, sourceGroupId],
+      },
+    ]);
+    return groupId;
+  });
 }
 
 export function useChatGroup(

@@ -54,6 +54,36 @@ describe("timeline utils", () => {
     },
   );
 
+  test("buildTimelineBuckets puts every note in the bucket of its own day, across DST changes", () => {
+    const timezone = "America/New_York";
+    // An hourly note for 400 days, crossing both 2023 DST changes.
+    const table: TimelineSessionsTable = {};
+    for (let hour = 0; hour < 400 * 24; hour += 1) {
+      table[`session-${hour}`] = {
+        title: `Note ${hour}`,
+        created_at: new Date(
+          SYSTEM_TIME.getTime() - hour * 3_600_000,
+        ).toISOString(),
+      };
+    }
+
+    const buckets = buildTimelineBuckets({
+      timelineSessionsTable: table,
+      timezone,
+    });
+
+    for (const bucket of buckets) {
+      for (const item of bucket.items) {
+        expect(
+          getBucketInfo(new Date(item.data.created_at!), timezone).label,
+        ).toBe(bucket.label);
+      }
+    }
+    expect(buckets.reduce((sum, bucket) => sum + bucket.items.length, 0)).toBe(
+      400 * 24,
+    );
+  });
+
   test("buildTimelineBuckets excludes Today bucket when empty", () => {
     const buckets = buildTimelineBuckets({ timelineSessionsTable: null });
 
@@ -149,6 +179,42 @@ describe("timeline utils", () => {
       "session-class",
       "session-nested",
     ]);
+  });
+
+  test("filterTimelineSessionsByFolder includes notes also filed in the folder", () => {
+    const table: TimelineSessionsTable = {
+      "session-also": {
+        title: "Kickoff",
+        created_at: "2024-01-15T11:00:00.000Z",
+        folder_id: "Clients/ACME",
+        extra_folder_ids: ["Projects/Launch"],
+      },
+      "session-extra-only": {
+        title: "Notes",
+        created_at: "2024-01-15T12:00:00.000Z",
+        folder_id: "",
+        extra_folder_ids: ["Projects/Launch/Design"],
+      },
+      "session-sibling": {
+        title: "Other",
+        created_at: "2024-01-15T13:00:00.000Z",
+        folder_id: "",
+        extra_folder_ids: ["Projects/Launch 2"],
+      },
+    };
+
+    expect(
+      Object.keys(filterTimelineSessionsByFolder(table, "Projects") ?? {}),
+    ).toEqual(["session-also", "session-extra-only", "session-sibling"]);
+    expect(
+      Object.keys(
+        filterTimelineSessionsByFolder(table, "Projects/Launch") ?? {},
+      ),
+    ).toEqual(["session-also", "session-extra-only"]);
+    // Extra folders don't take a note out of the unfiled list.
+    expect(
+      Object.keys(filterTimelineSessionsByFolder(table, "") ?? {}),
+    ).toEqual(["session-extra-only", "session-sibling"]);
   });
 
   test("filterTimelineSessionsByFolder can isolate unfiled notes", () => {

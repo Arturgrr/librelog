@@ -85,7 +85,34 @@ describe("folder session queries", () => {
     ]);
     expect(mocks.execute).toHaveBeenCalledWith(
       expect.stringContaining("folder_path = ?"),
-      ["CS 101", "CS 101", "CS 101", "CS 101"],
+      Array(8).fill("CS 101"),
+    );
+  });
+
+  it("includes notes that are also filed in the folder", async () => {
+    mocks.execute.mockResolvedValue([
+      {
+        id: "also",
+        title: "Kickoff",
+        created_at: "2026-08-12T00:00:00.000Z",
+        folder_path: "Clients/ACME",
+        extra_folders_json: '["CS 101/week-3"]',
+      },
+      {
+        id: "elsewhere",
+        title: "Other",
+        created_at: "2026-08-13T00:00:00.000Z",
+        folder_path: "Clients/ACME",
+        extra_folders_json: '["CS 1010"]',
+      },
+    ]);
+
+    await expect(loadSessionSummariesByFolder("CS 101")).resolves.toEqual([
+      { id: "also", title: "Kickoff", created_at: "2026-08-12T00:00:00.000Z" },
+    ]);
+    expect(mocks.execute).toHaveBeenCalledWith(
+      expect.stringContaining("FROM session_extra_folders"),
+      expect.any(Array),
     );
   });
 });

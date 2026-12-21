@@ -339,6 +339,7 @@ describe("EventListeners notification events", () => {
     expect(updateCaptureConfigMock).toHaveBeenCalledTimes(1);
     expect(updateCaptureConfigMock).toHaveBeenCalledWith({
       session_id: "session-1",
+      channel_languages: null,
       languages: ["ko"],
       participant_human_ids: ["human-remote"],
       self_human_id: "human-self",
@@ -389,6 +390,7 @@ describe("EventListeners notification events", () => {
       expect(updateCaptureConfigMock).toHaveBeenCalledTimes(1);
       expect(updateCaptureConfigMock).toHaveBeenCalledWith({
         session_id: "session-1",
+        channel_languages: null,
         languages: ["ko"],
         participant_human_ids: ["human-remote"],
         self_human_id: "human-self",
@@ -445,6 +447,7 @@ describe("EventListeners notification events", () => {
     expect(updateCaptureConfigMock).toHaveBeenCalledTimes(1);
     expect(updateCaptureConfigMock).toHaveBeenCalledWith({
       session_id: "session-1",
+      channel_languages: null,
       languages: ["en"],
       participant_human_ids: ["human-artem", "human-guest"],
       self_human_id: "human-self",
@@ -496,6 +499,7 @@ describe("EventListeners notification events", () => {
 
       expect(updateCaptureConfigMock).toHaveBeenCalledWith({
         session_id: "session-1",
+        channel_languages: null,
         languages: ["en"],
         participant_human_ids: invitees,
         self_human_id: "human-self",
@@ -534,6 +538,7 @@ describe("EventListeners notification events", () => {
 
     expect(updateCaptureConfigMock).toHaveBeenCalledWith({
       session_id: "session-1",
+      channel_languages: null,
       languages: ["en"],
       participant_human_ids: ["human-remote"],
       self_human_id: "human-self",

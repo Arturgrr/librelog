@@ -19,6 +19,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt", "macros", "fs", "sync"] }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
+trash = { workspace = true }
 zip = "2"
 
 [dev-dependencies]

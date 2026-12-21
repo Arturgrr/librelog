@@ -1,5 +1,12 @@
 import Foundation
 
+/// How the dictation settings adjust the HUD's look. Size and colour apply only to the
+/// Windows and Linux HUD so far.
+struct HudAppearance: Decodable {
+  var opacity: Int
+  var reduceMotion: Bool
+}
+
 /// What the dictation tells the HUD.
 enum HudEvent: Decodable, Equatable {
   /// A recording starts; builds that send no position, or one this build
@@ -21,6 +28,7 @@ enum HudEvent: Decodable, Equatable {
     case position
     case followPointer
     case bottomGap
+    case appearance
     case label
     case reason
     case stable
@@ -39,6 +47,10 @@ enum HudEvent: Decodable, Equatable {
       }
       if let gap = try? container.decodeIfPresent(Double.self, forKey: .bottomGap) {
         placing.bottomGap = CGFloat(gap)
+      }
+      if let appearance = try? container.decodeIfPresent(HudAppearance.self, forKey: .appearance) {
+        placing.opacity = CGFloat(min(max(appearance.opacity, 20), 100)) / 100
+        placing.reduceMotion = appearance.reduceMotion
       }
       self = .started(
         position: position.flatMap { HudPosition(rawValue: $0) } ?? .top, placing: placing)

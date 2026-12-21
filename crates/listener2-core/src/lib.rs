@@ -191,6 +191,11 @@ pub fn suggest_providers_for_languages_batch(languages: &[anlg_language::Languag
         AdapterKind::Xai,
         AdapterKind::SmallestAI,
         AdapterKind::WisprFlow,
+        AdapterKind::Scaleway,
+        AdapterKind::Tinfoil,
+        AdapterKind::FishAudio,
+        AdapterKind::Sarvam,
+        AdapterKind::ZoomScribe,
     ];
 
     let mut with_support: Vec<_> = all_providers

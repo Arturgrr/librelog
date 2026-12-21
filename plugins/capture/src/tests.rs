@@ -268,6 +268,10 @@ fn recording(output: RecordingOutput, save_dir: Option<&str>) -> RecordingReques
         folder: None,
         show_card: false,
         labels: CaptureLabels::default(),
+        max_duration_s: None,
+        scale: None,
+        max_height: None,
+        codec: VideoCodec::H264,
     }
 }
 

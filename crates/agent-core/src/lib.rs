@@ -11,5 +11,5 @@ pub use install::{
     InstallCliRequest, InstallCliResponse, UninstallCliRequest, UninstallCliResponse, install_cli,
     uninstall_cli, upgrade_hooks,
 };
-pub use prompt::{PromptRequest, cancel_prompt, run_prompt};
+pub use prompt::{PromptRequest, cancel_prompt, find, run_prompt, search_path};
 pub use types::{ProviderAuthStatus, ProviderHealth, ProviderHealthStatus, ProviderKind};

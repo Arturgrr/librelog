@@ -173,13 +173,15 @@ describe("session content SQLite snapshots", () => {
         );
         CREATE TABLE humans (
           id TEXT, name TEXT, email TEXT, job_title TEXT, metadata_json TEXT,
-          deleted_at TEXT
+          organization_id TEXT, deleted_at TEXT
         );
+        CREATE TABLE organizations (id TEXT, name TEXT, deleted_at TEXT);
+        INSERT INTO organizations VALUES ('org-1', 'Acme', NULL);
         INSERT INTO sessions VALUES
           ('session-1', 'owner-1', 'Planning', '', '{}', '[]', '', '', NULL);
         INSERT INTO humans VALUES
-          ('owner-1', 'Ada Owner', 'ada@example.com', 'CEO', '{}', NULL),
-          ('human-1', 'Alice', 'alice@example.com', 'Engineer', '{}', NULL);
+          ('owner-1', 'Ada Owner', 'ada@example.com', 'CEO', '{}', 'org-1', NULL),
+          ('human-1', 'Alice', 'alice@example.com', 'Engineer', '{}', 'org-1', NULL);
         INSERT INTO session_participants VALUES
           ('session-1', 'owner-1', 'Ada Owner', 'ada@example.com', 'manual', NULL),
           ('session-1', 'human-1', '', '', 'manual', NULL);
@@ -191,12 +193,19 @@ describe("session content SQLite snapshots", () => {
       const snapshot = await loadSessionContentSnapshot("session-1");
 
       expect(snapshot?.participants).toEqual([
-        { humanId: "owner-1", name: "", email: "", jobTitle: "" },
+        {
+          humanId: "owner-1",
+          name: "",
+          email: "",
+          jobTitle: "",
+          organization: "",
+        },
         {
           humanId: "human-1",
           name: "Alice",
           email: "alice@example.com",
           jobTitle: "Engineer",
+          organization: "Acme",
         },
       ]);
     } finally {

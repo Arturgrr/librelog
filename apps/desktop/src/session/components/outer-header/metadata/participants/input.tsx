@@ -8,21 +8,36 @@ import {
   useFloating,
 } from "@floating-ui/react";
 import { useLingui } from "@lingui/react/macro";
+import { useQuery } from "@tanstack/react-query";
+import { platform } from "@tauri-apps/plugin-os";
 import { useCallback, useMemo, useRef, useState } from "react";
 
+import {
+  commands as contactsCommands,
+  type SystemContact,
+} from "@anlg/plugin-contacts";
 import { CircleNotch } from "@anlg/ui/components/icons";
 import { Badge } from "@anlg/ui/components/ui/badge";
 
 import { ParticipantChip } from "./chip";
 import { ParticipantDropdown } from "./dropdown";
+import { newSystemContacts, organizationNamed } from "./system-contacts";
 
-import { createHuman, useHumans } from "~/contacts/queries";
+import {
+  createHuman,
+  createOrganization,
+  updateHuman,
+  useHumans,
+  useOrganizations,
+} from "~/contacts/queries";
 import {
   addSessionParticipant,
   removeSessionParticipant,
   useSession,
   useSessionParticipants,
 } from "~/session/queries";
+import { useParticipantOrigins } from "~/session/queries/participant-origin";
+import { useConfigValue } from "~/shared/config";
 import { useAutoCloser } from "~/shared/hooks/useAutoCloser";
 import { removeHumanSpeakerAssignments } from "~/stt/queries";
 
@@ -42,6 +57,7 @@ export function ParticipantInput({ sessionId }: { sessionId: string }) {
     deleteLastParticipant,
     resetInput,
   } = useParticipantInput(sessionId);
+  const origins = useParticipantOrigins(sessionId);
   const placeholder = t`Add participants`;
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -109,7 +125,11 @@ export function ParticipantInput({ sessionId }: { sessionId: string }) {
         onClick={() => inputRef.current?.focus()}
       >
         {mappingIds.map((mappingId) => (
-          <ParticipantChip key={mappingId} mappingId={mappingId} />
+          <ParticipantChip
+            key={mappingId}
+            mappingId={mappingId}
+            origins={origins}
+          />
         ))}
 
         {pendingParticipants.map((pending) => (
@@ -159,6 +179,8 @@ type Candidate = {
   orgId?: string;
   jobTitle?: string;
   isNew?: boolean;
+  /** A person from the Contacts app, saved as a contact once chosen. */
+  contact?: SystemContact;
 };
 
 function useParticipantMappings(sessionId: string) {
@@ -215,6 +237,40 @@ function useCandidateSearch(
   }, [inputValue, existingHumanIds, humans]);
 }
 
+/**
+ * People from the macOS Contacts app matching what was typed, when Settings
+ * turned it on; those already saved as contacts are left to the list above.
+ */
+function useSystemContactCandidates(
+  inputValue: string,
+  humans: { name: string; email: string }[],
+): Candidate[] {
+  const enabled = useConfigValue("participants_from_macos_contacts");
+  const query = inputValue.trim();
+  const found = useQuery({
+    queryKey: ["system-contacts", query],
+    queryFn: async () => {
+      const result = await contactsCommands.searchSystemContacts(query);
+      if (result.status === "error") throw new Error(result.error);
+      return result.data;
+    },
+    enabled: enabled && platform() === "macos" && query.length >= 2,
+    staleTime: 30_000,
+    retry: false,
+  });
+  return useMemo(
+    () =>
+      newSystemContacts(found.data ?? [], humans).map((contact, index) => ({
+        id: `contacts:${index}:${contact.name}`,
+        name: contact.name,
+        email: contact.email,
+        jobTitle: contact.jobTitle || undefined,
+        contact,
+      })),
+    [found.data, humans],
+  );
+}
+
 function useDropdownOptions(
   inputValue: string,
   candidates: Candidate[],
@@ -251,6 +307,7 @@ function useParticipantMutations(
   participants: ReturnType<typeof useSessionParticipants>,
 ) {
   const session = useSession(sessionId);
+  const organizations = useOrganizations();
   const [pendingAdds, setPendingAdds] = useState<
     { key: number; humanId: string | null; name: string }[]
   >([]);
@@ -263,19 +320,28 @@ function useParticipantMutations(
         ...prev,
         {
           key,
-          humanId: option.isNew ? null : option.id,
+          humanId: option.isNew || option.contact ? null : option.id,
           name: option.name || option.email || "",
         },
       ]);
 
       void (async () => {
         let humanId = option.id;
-        if (option.isNew) {
+        if (option.isNew || option.contact) {
           if (!session?.user_id) return;
           humanId = await createHuman({
             ownerUserId: session.user_id,
             name: option.name,
+            email: option.contact?.email,
           });
+          if (option.contact) {
+            await saveContactDetails(
+              humanId,
+              option.contact,
+              session.user_id,
+              organizations,
+            );
+          }
           // Backfill the id so the pending chip disappears as soon as the
           // real participant row shows up, instead of lingering until the
           // finally below and briefly duplicating the chip.
@@ -304,7 +370,7 @@ function useParticipantMutations(
         },
       );
     },
-    [session?.user_id, sessionId],
+    [organizations, session?.user_id, sessionId],
   );
 
   const deleteLastParticipant = useCallback(() => {
@@ -329,7 +395,13 @@ function useParticipantInput(sessionId: string) {
 
   const { participants, mappingIds, existingHumanIds } =
     useParticipantMappings(sessionId);
-  const candidates = useCandidateSearch(inputValue, existingHumanIds);
+  const humans = useHumans();
+  const savedCandidates = useCandidateSearch(inputValue, existingHumanIds);
+  const contactCandidates = useSystemContactCandidates(inputValue, humans);
+  const candidates = useMemo(
+    () => [...savedCandidates, ...contactCandidates],
+    [savedCandidates, contactCandidates],
+  );
   const dropdownOptions = useDropdownOptions(inputValue, candidates);
   const { addParticipant, deleteLastParticipant, pendingAdds } =
     useParticipantMutations(sessionId, participants);
@@ -379,4 +451,21 @@ function useParticipantInput(sessionId: string) {
     deleteLastParticipant,
     resetInput,
   };
+}
+
+/** Saves a Contacts-app person's job title and company with the new contact. */
+async function saveContactDetails(
+  humanId: string,
+  contact: SystemContact,
+  ownerUserId: string,
+  organizations: { id: string; name: string }[],
+) {
+  const organizationId = contact.organization
+    ? (organizationNamed(contact.organization, organizations) ??
+      (await createOrganization({ ownerUserId, name: contact.organization })))
+    : undefined;
+  await updateHuman(humanId, {
+    ...(contact.jobTitle ? { jobTitle: contact.jobTitle } : {}),
+    ...(organizationId ? { organizationId } : {}),
+  });
 }

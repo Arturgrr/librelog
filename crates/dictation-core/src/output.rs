@@ -24,6 +24,13 @@ pub struct OutputRules {
     pub signature: Option<String>,
     /// The phrase that becomes the clipboard's text; `None` while it is off.
     pub clipboard_phrase: Option<ClipboardPhrase>,
+    /// Chinese in the person's script, spaced from English; `None` leaves it as heard.
+    #[serde(default)]
+    pub chinese: Option<crate::chinese::ChineseOutput>,
+    /// The punctuation habits learned from the person's corrections, as stored; `None` while
+    /// learning punctuation is off.
+    #[serde(default)]
+    pub punctuation: Option<String>,
 }
 
 /// The clipboard phrase, turned on: the person's own phrase, or `None` for the phrases of the
@@ -84,9 +91,20 @@ impl OutputRules {
             .is_some_and(|phrase| !phrase.spans(text).is_empty())
     }
 
-    /// `text` with every clipboard phrase replaced by `clipboard`, trimmed, and then the
-    /// signature on its own line. Without clipboard text the phrase stays as it was said.
+    /// `text` with its Chinese written as chosen, the learned punctuation habits applied, every
+    /// clipboard phrase replaced by `clipboard`, trimmed, and then the signature on its own line.
+    /// Without clipboard text the phrase stays as it was said. The clipboard's text and the
+    /// signature are kept as they are.
     pub fn finish(&self, text: &str, clipboard: Option<&str>) -> String {
+        let text = match &self.chinese {
+            Some(chinese) => chinese.apply(text),
+            None => text.to_owned(),
+        };
+        let text = match &self.punctuation {
+            Some(habits) => crate::punctuation::apply_punctuation_habits(&text, Some(habits)),
+            None => text,
+        };
+        let text = text.as_str();
         let text = match (&self.clipboard_phrase, clipboard.map(str::trim)) {
             (Some(phrase), Some(copied)) if !copied.is_empty() => {
                 let mut replaced = String::with_capacity(text.len() + copied.len());
@@ -152,13 +170,14 @@ mod tests {
                 phrase: phrase.map(str::to_owned),
                 languages: vec!["en".into(), "pt".into()],
             }),
+            ..Default::default()
         }
     }
 
     fn signed(signature: &str) -> OutputRules {
         OutputRules {
             signature: Some(signature.into()),
-            clipboard_phrase: None,
+            ..Default::default()
         }
     }
 

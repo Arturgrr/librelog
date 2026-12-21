@@ -1,4 +1,5 @@
 mod commands;
+mod dropped;
 mod error;
 mod import;
 mod runtime;
@@ -161,6 +162,10 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
         .commands(tauri_specta::collect_commands![
             commands::cleanup_recording_imports,
             commands::scan_watched_folder,
+            commands::import_recordings,
+            commands::append_dropped_recording,
+            commands::import_dropped_recording,
+            commands::import_recording_link,
             commands::list_meetings,
             commands::get_meeting,
             commands::get_meeting_transcript,

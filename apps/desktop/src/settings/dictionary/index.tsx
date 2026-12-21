@@ -1,11 +1,12 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { VocabularyEntry } from "@anlg/plugin-dictation";
 import {
   BookOpen,
   Check,
+  Microphone,
   MinusCircle,
   PencilSimple,
   Plus,
@@ -13,6 +14,9 @@ import {
 } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import { Input } from "@anlg/ui/components/ui/input";
+import { Switch } from "@anlg/ui/components/ui/switch";
+import { toast } from "@anlg/ui/components/ui/toast";
+import { cn } from "@anlg/utils";
 
 import {
   mergeDictionary,
@@ -23,6 +27,13 @@ import { takeDictionaryDraft, useDictionaryDraft } from "./draft";
 import { CsvFileActions } from "./files";
 import { DictionaryMeetingSuggestions } from "./meeting-suggestions";
 import { DictionaryModelNotice } from "./model-notice";
+import {
+  type DictionaryItem,
+  dictionaryItemsSettings,
+  mergeDictionaryItems,
+  toggleDictionaryItem,
+} from "./packs";
+import { DictionaryBulkAdd, DictionaryPacks, useTermUsage } from "./packs-ui";
 import { DictionaryReplacements, DictionarySuggestions } from "./replacements";
 import {
   DictionaryFuzzySetting,
@@ -31,12 +42,17 @@ import {
 } from "./strength";
 
 import { parseSuggestions, settleSuggestion } from "~/dictation/learning";
+import {
+  startTeaching,
+  stopTeaching,
+  taughtSpelling,
+  useTeachPronunciation,
+} from "~/dictation/teach";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import {
   cleanSoundsLike,
-  dictionaryEntriesSettings,
   MAX_DICTIONARY_TERM_LENGTH,
   MAX_DICTIONARY_TERMS,
   MAX_SOUNDS_LIKE,
@@ -48,10 +64,16 @@ import {
 type Problem = "tooLong" | "full" | "tooManySpellings" | "oneTerm";
 
 export function SettingsDictionary() {
-  const entries = useDictionaryEntries();
+  const active = useDictionaryEntries();
+  const disabled = useConfigValue("personalization_dictionary_disabled");
+  const entries = useMemo(
+    () => mergeDictionaryItems(active, disabled),
+    [active, disabled],
+  );
+  const usage = useTermUsage(entries);
   const setValues = useSetSettingValues();
-  const save = (next: VocabularyEntry[]) =>
-    setValues(dictionaryEntriesSettings(next));
+  const save = (next: DictionaryItem[]) =>
+    setValues(dictionaryItemsSettings(next));
   const replacements = useConfigValue(
     "personalization_dictionary_replacements",
   );
@@ -71,9 +93,10 @@ export function SettingsDictionary() {
     <div className="flex flex-col gap-8">
       <SettingsPageTitle title={<Trans>Dictionary</Trans>} />
       <div className="flex flex-col gap-2">
-        <DictionarySettings entries={entries} onSave={save} />
+        <DictionarySettings entries={entries} usage={usage} onSave={save} />
+        <TaughtPronunciation entries={entries} onSave={save} />
         <DictionaryModelNotice
-          terms={entries.map((entry) => entry.term)}
+          terms={active.map((entry) => entry.term)}
           replacements={replacements.map((replacement) => replacement.from)}
         />
         <CsvFileActions
@@ -89,7 +112,9 @@ export function SettingsDictionary() {
             };
           }}
         />
+        <DictionaryBulkAdd entries={entries} onSave={save} />
       </div>
+      <DictionaryPacks entries={entries} onSave={save} />
       <DictionaryStrengthSetting />
       <DictionaryFuzzySetting />
       <DictionaryInMeetingsSetting />
@@ -112,10 +137,13 @@ export function SettingsDictionary() {
 
 export function DictionarySettings({
   entries,
+  usage,
   onSave,
 }: {
-  entries: VocabularyEntry[];
-  onSave: (entries: VocabularyEntry[]) => void;
+  entries: DictionaryItem[];
+  /** How many kept dictations use each term, by its lower-case key. */
+  usage?: Map<string, number>;
+  onSave: (entries: DictionaryItem[]) => void;
 }) {
   const { t } = useLingui();
 
@@ -143,8 +171,12 @@ export function DictionarySettings({
     onSave(entries.filter((entry) => entry.term !== term));
   };
 
-  const editEntry = (term: string, next: VocabularyEntry) => {
+  const editEntry = (term: string, next: DictionaryItem) => {
     onSave(entries.map((entry) => (entry.term === term ? next : entry)));
+  };
+
+  const toggleEntry = (term: string, on: boolean) => {
+    onSave(toggleDictionaryItem(entries, term, !on));
   };
 
   return (
@@ -255,7 +287,9 @@ export function DictionarySettings({
                   key={entry.term}
                   entry={entry}
                   entries={entries}
+                  uses={usage?.get(entry.term.toLocaleLowerCase())}
                   onEdit={editEntry}
+                  onToggle={toggleEntry}
                   onRemove={removeEntry}
                 />
               ))}
@@ -270,17 +304,22 @@ export function DictionarySettings({
 function DictionaryEntryRow({
   entry,
   entries,
+  uses,
   onEdit,
+  onToggle,
   onRemove,
 }: {
-  entry: VocabularyEntry;
-  entries: VocabularyEntry[];
-  onEdit: (term: string, next: VocabularyEntry) => void;
+  entry: DictionaryItem;
+  entries: DictionaryItem[];
+  uses?: number;
+  onEdit: (term: string, next: DictionaryItem) => void;
+  onToggle: (term: string, on: boolean) => void;
   onRemove: (term: string) => void;
 }) {
   const { t } = useLingui();
   const { term } = entry;
   const spellings = entry.soundsLike ?? [];
+  const teaching = useTeachPronunciation((state) => state.teaching === term);
   const [draft, setDraft] = useState<{
     term: string;
     soundsLike: string;
@@ -356,11 +395,53 @@ function DictionaryEntryRow({
 
   return (
     <div className="group flex min-h-12 items-center gap-3 py-3 pr-3 pl-4">
-      <span className="min-w-0 flex-1 truncate text-sm">{term}</span>
+      <Switch
+        checked={!entry.disabled}
+        onCheckedChange={(on) => onToggle(term, on)}
+        aria-label={t`Use ${term}`}
+      />
+      <span
+        className={cn([
+          "min-w-0 flex-1 truncate text-sm",
+          entry.disabled && "text-muted-foreground line-through",
+        ])}
+      >
+        {term}
+      </span>
       <span className="text-muted-foreground min-w-0 flex-1 truncate text-sm">
         {spellings.join(", ")}
       </span>
+      {teaching && (
+        <span className="text-primary shrink-0 text-xs" role="status">
+          <Trans>Dictate the term now</Trans>
+        </span>
+      )}
+      {uses !== undefined && (
+        <span
+          className="text-muted-foreground shrink-0 text-xs tabular-nums"
+          title={t`Dictations in your history that use this term`}
+        >
+          <Plural value={uses} one="# use" other="# uses" />
+        </span>
+      )}
       <div className="flex items-center">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={cn([
+            "size-7 shrink-0 transition-opacity focus-visible:opacity-100",
+            teaching
+              ? "text-primary"
+              : "text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100",
+          ])}
+          onClick={() => (teaching ? stopTeaching() : startTeaching(term))}
+          aria-pressed={teaching}
+          aria-label={t`Teach pronunciation: ${term}`}
+          title={t`Dictate the term once, and what your speech model writes for it is kept as a misheard spelling`}
+        >
+          <Microphone className="size-4" />
+        </Button>
         <Button
           type="button"
           variant="ghost"
@@ -386,6 +467,57 @@ function DictionaryEntryRow({
   );
 }
 
+/**
+ * Keeps what the speech model wrote while you taught a term how you say it
+ * as one of the term's misheard spellings.
+ */
+function TaughtPronunciation({
+  entries,
+  onSave,
+}: {
+  entries: DictionaryItem[];
+  onSave: (entries: DictionaryItem[]) => void;
+}) {
+  const { t } = useLingui();
+  const heard = useTeachPronunciation((state) => state.heard);
+
+  useEffect(() => {
+    if (!heard) return;
+    useTeachPronunciation.setState({ heard: null });
+    const entry = entries.find((item) => item.term === heard.term);
+    if (!entry) return;
+    const spelling = taughtSpelling(heard.term, heard.text);
+    const spellings = entry.soundsLike ?? [];
+    if (!spelling) {
+      toast.info(t`Your speech model already writes ${heard.term} correctly`);
+      return;
+    }
+    if (
+      spellings.some(
+        (known) => known.toLocaleLowerCase() === spelling.toLocaleLowerCase(),
+      )
+    ) {
+      toast.info(
+        t`${spelling} is already a misheard spelling of ${heard.term}`,
+      );
+      return;
+    }
+    const soundsLike = cleanSoundsLike(entry.term, [...spellings, spelling]);
+    if (soundsLike.length === spellings.length) {
+      toast.error(t`${heard.term} can't hold another misheard spelling`);
+      return;
+    }
+    onSave(
+      entries.map((item) =>
+        item.term === entry.term ? { ...item, soundsLike } : item,
+      ),
+    );
+    toast.success(t`${spelling} will now be written as ${heard.term}`);
+  }, [heard, entries, onSave, t]);
+
+  return null;
+}
+
 export function ProblemMessage({ problem }: { problem: Problem | null }) {
   if (!problem) return null;
   return (
@@ -405,10 +537,10 @@ export function ProblemMessage({ problem }: { problem: Problem | null }) {
 
 /** `entries` with the typed terms added, or the typed spellings added to the one term typed. */
 export function addEntries(
-  entries: VocabularyEntry[],
+  entries: DictionaryItem[],
   termText: string,
   soundsLikeText: string,
-): VocabularyEntry[] {
+): DictionaryItem[] {
   const terms = parseDictionaryTermsText(termText);
   const spellings = parseSoundsLikeText(soundsLikeText);
   if (terms.length !== 1 && spellings.length > 0) return entries;
@@ -434,7 +566,7 @@ export function addEntries(
 
 /** Why the typed terms and spellings can't be added, if they can't. */
 export function problem(
-  entries: VocabularyEntry[],
+  entries: DictionaryItem[],
   value: { term: string; soundsLike: string },
   editing: boolean,
 ): Problem | null {
@@ -470,10 +602,10 @@ function editProblem(draft: { term: string; soundsLike: string }) {
 }
 
 function getEditedEntry(
-  entries: VocabularyEntry[],
-  current: VocabularyEntry,
+  entries: DictionaryItem[],
+  current: DictionaryItem,
   draft: { term: string; soundsLike: string },
-): VocabularyEntry | null {
+): DictionaryItem | null {
   const [term] = normalizeKeywordList([draft.term]);
   if (!term || editProblem(draft)) return null;
   const soundsLike = cleanSoundsLike(
@@ -484,7 +616,7 @@ function getEditedEntry(
     (entry) => entry !== current && same(entry.term, term),
   );
   if (isDuplicate) return null;
-  const next = { term, soundsLike };
+  const next = { ...current, term, soundsLike };
   return changed([current], [next]) ? next : null;
 }
 
@@ -497,9 +629,9 @@ function same(left: string, right: string) {
 }
 
 function getVisibleEntries(
-  entries: VocabularyEntry[],
+  entries: DictionaryItem[],
   value: string,
-): VocabularyEntry[] {
+): DictionaryItem[] {
   const queries = parseDictionaryTermsText(value).map((term) =>
     term.toLocaleLowerCase(),
   );

@@ -37,6 +37,8 @@ export type DictationMode = {
   promptId: string | null;
   /** Slash commands and file mentions by voice; null decides by the app. */
   codeCommands: boolean | null;
+  /** Said first, it chooses this mode for one dictation; empty for none. */
+  trigger?: string;
 };
 
 const strings = (value: unknown) =>
@@ -83,6 +85,7 @@ export function parseDictationModes(value: unknown): DictationMode[] {
               ? mode.promptId
               : null,
           codeCommands: choice(mode.codeCommands),
+          trigger: typeof mode.trigger === "string" ? mode.trigger.trim() : "",
         },
       ];
     })
@@ -91,6 +94,46 @@ export function parseDictationModes(value: unknown): DictationMode[] {
 
 export function useDictationModes(): DictationMode[] {
   return parseDictationModes(useConfigValue("dictation_modes"));
+}
+
+const spokenWords = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+
+/**
+ * The mode whose spoken word starts `text`, with the rest of the text; null
+ * when none does. The word must be followed by more words, so a dictation
+ * that is only the word is typed.
+ */
+export function spokenMode(
+  text: string,
+  modes: readonly DictationMode[],
+): { mode: DictationMode; text: string } | null {
+  const said = spokenWords(text);
+  for (const mode of modes) {
+    const trigger = spokenWords(mode.trigger ?? "");
+    if (
+      trigger.length === 0 ||
+      said.length <= trigger.length ||
+      trigger.some((word, index) => said[index] !== word)
+    )
+      continue;
+    // Drop the trigger's words and what separates them from the rest.
+    const pattern = new RegExp(
+      `^[^\\p{L}\\p{N}]*${trigger
+        .map(() => "[\\p{L}\\p{M}\\p{N}]+")
+        .join("[^\\p{L}\\p{N}]+")}[^\\p{L}\\p{N}]*`,
+      "u",
+    );
+    const rest = text.normalize("NFD").replace(pattern, "").normalize("NFC");
+    if (!rest) continue;
+    return { mode, text: rest.charAt(0).toUpperCase() + rest.slice(1) };
+  }
+  return null;
 }
 
 /** What the native side chooses a mode by; a mode with neither is never chosen. */

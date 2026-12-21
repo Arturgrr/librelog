@@ -307,10 +307,22 @@
           "markdownDescription": "Denies the export command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-export`",
+          "description": "Enables the export_docx command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-docx",
+          "markdownDescription": "Enables the export_docx command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_docx command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-docx",
+          "markdownDescription": "Denies the export_docx command without any pre-configured scope."
+        },
+        {
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-export`\n- `allow-export-docx`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-export`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-export`\n- `allow-export-docx`"
         }
       ]
     }

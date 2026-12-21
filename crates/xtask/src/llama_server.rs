@@ -3,7 +3,9 @@
 //! web UI, RPC, HTTPS and subprocess support left out. On macOS it embeds the
 //! Metal shaders; on Linux x86-64 it carries the Vulkan backend, links only
 //! glibc and the system's Vulkan loader, and runs on the CPU when no Vulkan
-//! GPU is usable.
+//! GPU is usable. On Windows x86-64 it carries the Vulkan backend too, with
+//! the C runtime linked in, so it needs only system DLLs and the
+//! `vulkan-1.dll` GPU drivers install.
 
 use anyhow::{Context, Result, bail, ensure};
 use std::{fs, path::Path};
@@ -15,11 +17,12 @@ const TAG: &str = "b12110";
 const COMMIT: &str = "cd959bae99ff4bed22bef2604f45241c09bbb8c8";
 
 /// Built-in models ship for Apple silicon outside the App Store and for Linux
-/// on x86-64.
+/// and Windows on x86-64.
 fn configure(triple: &str) -> Option<&'static [&'static str]> {
     match triple {
         "aarch64-apple-darwin" => Some(MACOS_CONFIGURE),
         "x86_64-unknown-linux-gnu" => Some(LINUX_X86_64_CONFIGURE),
+        "x86_64-pc-windows-msvc" => Some(WINDOWS_X86_64_CONFIGURE),
         _ => None,
     }
 }
@@ -69,6 +72,40 @@ const LINUX_X86_64_CONFIGURE: &[&str] = &[
     "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc -s",
 ];
 
+const WINDOWS_X86_64_CONFIGURE: &[&str] = &[
+    "-DCMAKE_BUILD_TYPE=Release",
+    "-DBUILD_SHARED_LIBS=OFF",
+    "-DLLAMA_BUILD_SERVER=ON",
+    "-DLLAMA_BUILD_TOOLS=ON",
+    "-DLLAMA_BUILD_TESTS=OFF",
+    "-DLLAMA_BUILD_EXAMPLES=OFF",
+    "-DLLAMA_BUILD_APP=OFF",
+    "-DGGML_VULKAN=ON",
+    // The same AVX2 floor as Linux; the plugin checks the CPU first.
+    "-DGGML_NATIVE=OFF",
+    "-DGGML_AVX2=ON",
+    "-DGGML_FMA=ON",
+    "-DGGML_F16C=ON",
+    "-DGGML_OPENMP=OFF",
+    "-DGGML_RPC=OFF",
+    "-DLLAMA_CONNECT=OFF",
+    "-DLLAMA_OPENSSL=OFF",
+    "-DLLAMA_BUILD_UI=OFF",
+    "-DLLAMA_USE_PREBUILT_UI=OFF",
+    "-DLLAMA_SUBPROCESS=OFF",
+    // The static C runtime: no Visual C++ redistributable to install.
+    "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
+];
+
+/// The server's file name, as Tauri expects an external binary.
+fn executable(triple: &str, name: &str) -> String {
+    if triple.contains("windows") {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    }
+}
+
 pub(crate) fn prepare(
     sh: &Shell,
     triple: &str,
@@ -84,7 +121,10 @@ pub(crate) fn prepare(
 
     let source = work_dir.join(format!("llama.cpp-{TAG}"));
     let build = source.join("build-librelog");
-    let dst = binaries_dir.join(format!("librelog-llama-server-{triple}"));
+    let dst = binaries_dir.join(executable(
+        triple,
+        &format!("librelog-llama-server-{triple}"),
+    ));
     let stamp = build.join("librelog-stamp");
     let expected_stamp = format!("{COMMIT}\n{}\n", configure.join("\n"));
     if dst.is_file() && fs::read_to_string(&stamp).ok().as_deref() == Some(&expected_stamp) {
@@ -130,13 +170,26 @@ pub(crate) fn prepare(
     )
     .run()?;
 
-    let built = build.join("bin").join("llama-server");
+    // Multi-config generators (Visual Studio) add the configuration.
+    let built = [build.join("bin"), build.join("bin").join("Release")]
+        .into_iter()
+        .map(|dir| dir.join(executable(triple, "llama-server")))
+        .find(|path| path.is_file())
+        .with_context(|| {
+            format!(
+                "llama-server not found under {}",
+                build.join("bin").display()
+            )
+        })?;
     check_system_libraries_only(sh, &built)?;
     fs::create_dir_all(binaries_dir).context("create binaries/")?;
     fs::copy(&built, &dst)
         .with_context(|| format!("copy {} -> {}", built.display(), dst.display()))?;
     fs::write(&stamp, expected_stamp).context("write build stamp")?;
-    println!("prepare-binaries: binaries/librelog-llama-server-{triple}");
+    println!(
+        "prepare-binaries: binaries/{}",
+        executable(triple, &format!("librelog-llama-server-{triple}"))
+    );
     Ok(())
 }
 
@@ -164,6 +217,9 @@ fn checkout_head(sh: &Shell, source: &Path) -> Option<String> {
 fn check_system_libraries_only(sh: &Shell, binary: &Path) -> Result<()> {
     if cfg!(target_os = "linux") {
         return check_linux_libraries(sh, binary);
+    }
+    if cfg!(windows) {
+        return check_windows_libraries(sh, binary);
     }
     let linked = cmd!(sh, "otool -L {binary}").read()?;
     let foreign: Vec<&str> = linked
@@ -220,4 +276,78 @@ fn check_linux_libraries(sh: &Shell, binary: &Path) -> Result<()> {
         binary.display()
     );
     Ok(())
+}
+
+/// Windows' own DLLs, which every supported version has, and the Vulkan
+/// loader GPU drivers install; the plugin checks for it before starting.
+fn windows_system_library(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name == "vulkan-1.dll"
+        || name.starts_with("api-ms-win-")
+        || [
+            "kernel32.dll",
+            "advapi32.dll",
+            "ws2_32.dll",
+            "user32.dll",
+            "shell32.dll",
+            "ole32.dll",
+            "bcrypt.dll",
+            "ntdll.dll",
+        ]
+        .contains(&name.as_str())
+}
+
+/// The DLLs `dumpbin /dependents` lists, from a Visual Studio prompt.
+fn check_windows_libraries(sh: &Shell, binary: &Path) -> Result<()> {
+    let dependents = cmd!(sh, "dumpbin /nologo /dependents {binary}").read()?;
+    let foreign: Vec<&str> = dependents
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.to_ascii_lowercase().ends_with(".dll"))
+        .filter(|name| !windows_system_library(name))
+        .collect();
+    if !foreign.is_empty() {
+        bail!(
+            "{} links DLLs outside Windows and the Vulkan loader: {}",
+            binary.display(),
+            foreign.join(", ")
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_gets_an_exe_and_its_own_configuration() {
+        assert_eq!(
+            executable("x86_64-pc-windows-msvc", "llama-server"),
+            "llama-server.exe"
+        );
+        assert_eq!(
+            executable("x86_64-unknown-linux-gnu", "llama-server"),
+            "llama-server"
+        );
+        let windows = configure("x86_64-pc-windows-msvc").unwrap();
+        assert!(windows.contains(&"-DGGML_VULKAN=ON"));
+        assert!(windows.contains(&"-DLLAMA_SUBPROCESS=OFF"));
+        assert!(configure("aarch64-pc-windows-msvc").is_none());
+    }
+
+    // The C runtime is linked in, so its DLLs must fail the check.
+    #[test]
+    fn only_windows_and_vulkan_dlls_pass() {
+        for allowed in [
+            "KERNEL32.dll",
+            "vulkan-1.dll",
+            "api-ms-win-core-synch-l1-2-0.dll",
+        ] {
+            assert!(windows_system_library(allowed), "{allowed}");
+        }
+        for foreign in ["VCRUNTIME140.dll", "MSVCP140.dll", "ggml.dll"] {
+            assert!(!windows_system_library(foreign), "{foreign}");
+        }
+    }
 }

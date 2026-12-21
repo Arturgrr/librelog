@@ -33,7 +33,8 @@ export interface MentionItem {
 }
 
 export type MentionConfig = {
-  trigger: string;
+  /** What opens the picker; several, like `@` and `[[`, each open it. */
+  trigger: string | readonly string[];
   handleSearch: (query: string) => Promise<MentionItem[]>;
 };
 
@@ -48,7 +49,7 @@ interface MentionState {
 
 export function findMention(
   state: EditorState,
-  trigger: string,
+  triggers: string | readonly string[],
 ): MentionState | null {
   const { $from } = state.selection;
   if (!state.selection.empty) return null;
@@ -60,7 +61,18 @@ export function findMention(
     "\ufffc",
   );
 
-  const triggerIndex = textBefore.lastIndexOf(trigger);
+  // The trigger typed last wins, so `[[` inside an `@` query starts anew.
+  let trigger = "";
+  let triggerIndex = -1;
+  for (const candidate of typeof triggers === "string"
+    ? [triggers]
+    : triggers) {
+    const index = textBefore.lastIndexOf(candidate);
+    if (index > triggerIndex) {
+      trigger = candidate;
+      triggerIndex = index;
+    }
+  }
   if (triggerIndex === -1) return null;
   if (triggerIndex > 0 && !/\s/.test(textBefore[triggerIndex - 1])) return null;
 

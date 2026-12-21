@@ -231,7 +231,7 @@ impl PyannoteAdapter {
             .bearer_auth(api_key)
             .json(&DiarizeRequest {
                 url: media_url.to_string(),
-                model: PyannoteDiarizationModel::Precision2,
+                model: PyannoteDiarizationModel::default(),
                 transcription: true,
                 transcription_config: TranscriptionConfig {
                     model: Self::resolve_transcription_model(params.model.as_deref()),
@@ -532,6 +532,7 @@ mod tests {
         })
         .unwrap();
 
+        assert_eq!(value["model"], "precision-2");
         assert_eq!(value["maxSpeakers"], 4);
         assert_eq!(value["minSpeakers"], 2);
         assert_eq!(value["numSpeakers"], 2);
@@ -550,6 +551,10 @@ mod tests {
         })
         .unwrap();
 
+        assert_eq!(
+            serde_json::to_value(PyannoteDiarizationModel::default()).unwrap(),
+            "precision-3"
+        );
         assert!(value.get("maxSpeakers").is_none());
         assert!(value.get("minSpeakers").is_none());
         assert!(value.get("numSpeakers").is_none());

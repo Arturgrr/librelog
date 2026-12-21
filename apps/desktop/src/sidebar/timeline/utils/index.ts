@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 
 import {
+  addDays,
   differenceInCalendarDays,
   differenceInCalendarMonths,
   safeParseDate,
@@ -25,6 +26,8 @@ export type TimelineSessionRow = {
   title?: string | null;
   created_at?: string | null;
   folder_id?: string | null;
+  /** Folders the note is also filed in, besides its main `folder_id`. */
+  extra_folder_ids?: string[];
   locked?: boolean | number | null;
   tags?: string[];
 };
@@ -52,15 +55,17 @@ export type TimelineIndicatorPlacement =
   | { type: "before"; index: number }
   | { type: "after" };
 
-export function getBucketInfo(
-  date: Date,
-  timezone?: string,
-): {
+type BucketInfo = {
   label: string;
   sortKey: number;
   precision: TimelinePrecision;
-} {
-  const now = new Date();
+};
+
+export function getBucketInfo(
+  date: Date,
+  timezone?: string,
+  now: Date = new Date(),
+): BucketInfo {
   const tzDate = toTZ(date, timezone);
   const tzNow = toTZ(now, timezone);
   const daysDiff = differenceInCalendarDays(tzDate, tzNow);
@@ -204,41 +209,55 @@ export function filterTimelineSessionsByFolder(
   }
 
   return Object.fromEntries(
-    Object.entries(timelineSessionsTable).filter(([, row]) =>
-      folderPathMatchesFilter(row.folder_id, folderFilter),
+    Object.entries(timelineSessionsTable).filter(
+      ([, row]) =>
+        folderPathMatchesFilter(row.folder_id, folderFilter) ||
+        // A note with extra folders but no main one still counts as unfiled.
+        (folderFilter !== "" &&
+          (row.extra_folder_ids ?? []).some((path) =>
+            folderPathMatchesFilter(path, folderFilter),
+          )),
     ),
   );
 }
 
+type DatedTimelineItem = { item: TimelineItem; time: number };
+
+// Each date is parsed once here rather than in every comparison and bucket
+// lookup, which with thousands of notes is most of the cost.
 function collectTimelineItems(
   timelineSessionsTable: TimelineSessionsTable,
-): TimelineItem[] {
+): DatedTimelineItem[] {
   if (!timelineSessionsTable) {
     return [];
   }
 
-  return Object.entries(timelineSessionsTable).flatMap(([sessionId, row]) =>
-    safeParseDate(row.created_at)
-      ? [{ type: "session" as const, id: sessionId, data: row }]
-      : [],
-  );
+  return Object.entries(timelineSessionsTable).flatMap(([sessionId, row]) => {
+    const date = safeParseDate(row.created_at);
+    return date
+      ? [
+          {
+            item: { type: "session" as const, id: sessionId, data: row },
+            time: date.getTime(),
+          },
+        ]
+      : [];
+  });
 }
 
 function compareTimelineItems(
-  left: TimelineItem,
-  right: TimelineItem,
+  left: DatedTimelineItem,
+  right: DatedTimelineItem,
   sortOrder: TimelineSortOrder,
 ): number {
-  const timeAValue = getItemTimestamp(left)?.getTime() ?? 0;
-  const timeBValue = getItemTimestamp(right)?.getTime() ?? 0;
-  if (timeAValue !== timeBValue) {
+  if (left.time !== right.time) {
     return sortOrder === "newest"
-      ? timeBValue - timeAValue
-      : timeAValue - timeBValue;
+      ? right.time - left.time
+      : left.time - right.time;
   }
 
-  return (left.data.title ?? "Untitled").localeCompare(
-    right.data.title ?? "Untitled",
+  return (left.item.data.title ?? "Untitled").localeCompare(
+    right.item.data.title ?? "Untitled",
   );
 }
 
@@ -276,12 +295,35 @@ function buildFolderBuckets(items: TimelineItem[]): TimelineBucket[] {
     }));
 }
 
+/**
+ * The bucket of each time, worked out once per calendar day: a note's bucket
+ * depends only on its day, and time zone math per note is slow enough to
+ * stall a library of thousands. Items arrive sorted, so the last day found
+ * nearly always holds the next item.
+ */
+function createDayBucketLookup(timezone: string | undefined, now: Date) {
+  let day: { start: number; end: number; info: BucketInfo } | null = null;
+  return (time: number): BucketInfo => {
+    if (day && time >= day.start && time < day.end) {
+      return day.info;
+    }
+    const date = toTZ(new Date(time), timezone);
+    const start = startOfDay(date);
+    day = {
+      start: start.getTime(),
+      end: startOfDay(addDays(start, 1)).getTime(),
+      info: getBucketInfo(date, timezone, now),
+    };
+    return day.info;
+  };
+}
+
 function buildDateBuckets({
   items,
   sortOrder,
   timezone,
 }: {
-  items: TimelineItem[];
+  items: DatedTimelineItem[];
   sortOrder: TimelineSortOrder;
   timezone?: string;
 }): TimelineBucket[] {
@@ -289,12 +331,10 @@ function buildDateBuckets({
     string,
     { sortKey: number; precision: TimelinePrecision; items: TimelineItem[] }
   >();
+  const bucketOf = createDayBucketLookup(timezone, new Date());
 
-  items.forEach((item) => {
-    const bucket = getBucketInfo(
-      getItemTimestamp(item) ?? new Date(0),
-      timezone,
-    );
+  items.forEach(({ item, time }) => {
+    const bucket = bucketOf(time);
 
     if (!bucketMap.has(bucket.label)) {
       bucketMap.set(bucket.label, {
@@ -338,7 +378,7 @@ export function buildTimelineBuckets({
   items.sort((left, right) => compareTimelineItems(left, right, sortOrder));
 
   if (groupBy === "folder") {
-    return buildFolderBuckets(items);
+    return buildFolderBuckets(items.map(({ item }) => item));
   }
 
   return buildDateBuckets({ items, sortOrder, timezone });

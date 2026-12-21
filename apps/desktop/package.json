@@ -54,7 +54,6 @@
     "@anlg/plugin-permissions": "workspace:*",
     "@anlg/plugin-relay": "workspace:*",
     "@anlg/plugin-semantic-search": "workspace:*",
-    "@anlg/plugin-server": "workspace:*",
     "@anlg/plugin-session": "workspace:*",
     "@anlg/plugin-settings": "workspace:*",
     "@anlg/plugin-sfx": "workspace:*",

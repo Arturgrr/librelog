@@ -27,10 +27,10 @@ describe("local provider availability", () => {
     ).resolves.toBe(true);
     expect(mocks.fetch).toHaveBeenCalledWith(
       "http://127.0.0.1:11434/api/version",
-      {
+      expect.objectContaining({
         method: "GET",
         headers: { Origin: "http://127.0.0.1:11434" },
-      },
+      }),
     );
   });
 
@@ -50,10 +50,10 @@ describe("local provider availability", () => {
     ).resolves.toBe(true);
     expect(mocks.fetch).toHaveBeenCalledWith(
       "http://127.0.0.1:1234/api/v1/models",
-      {
+      expect.objectContaining({
         method: "GET",
         headers: { Authorization: "Bearer secret" },
-      },
+      }),
     );
   });
 
@@ -68,7 +68,7 @@ describe("local provider availability", () => {
     expect(mocks.fetch).toHaveBeenNthCalledWith(
       2,
       "http://127.0.0.1:1234/v1/models",
-      { method: "GET", headers: {} },
+      expect.objectContaining({ method: "GET", headers: {} }),
     );
   });
 
@@ -80,10 +80,10 @@ describe("local provider availability", () => {
     ).resolves.toBe(true);
     expect(mocks.fetch).toHaveBeenCalledWith(
       "http://127.0.0.1:8888/v1/models",
-      {
+      expect.objectContaining({
         method: "GET",
         headers: { Authorization: "Bearer sk-unsloth-test" },
-      },
+      }),
     );
   });
 

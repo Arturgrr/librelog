@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "set_retention",
     "annotations_dir",
     "latest",
+    "list",
     "surface",
     "ink_pointer",
     "ink_escape",

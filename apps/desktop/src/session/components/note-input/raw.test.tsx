@@ -184,6 +184,9 @@ vi.mock("~/stt/meeting-chat-records", () => ({
   useMeetingChatRecords: () => hoisted.meetingChatRecords,
 }));
 
+vi.mock("./meeting-screen-video", () => ({
+  MeetingScreenVideoPlayer: () => null,
+}));
 vi.mock("./meeting-screen-gallery", () => ({
   MeetingScreenGallery: () => null,
 }));

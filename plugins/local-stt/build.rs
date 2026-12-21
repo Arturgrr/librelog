@@ -20,6 +20,8 @@ const COMMANDS: &[&str] = &[
     "hold_model",
     "release_model_hold",
     "set_model_unload",
+    "set_network_proxy",
+    "foundry_local_endpoint",
 ];
 
 fn main() {

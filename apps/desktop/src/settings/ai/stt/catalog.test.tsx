@@ -28,6 +28,7 @@ vi.mock("~/shared/config", async (importOriginal) => ({
 }));
 
 import { useSttCatalog } from "./catalog";
+import { sttDevicesQuery } from "./speech-engine";
 
 import { localSttQueries } from "~/stt/useLocalSttModel";
 
@@ -67,25 +68,26 @@ test.each([true, false])(
   },
 );
 
+const gguf = (key: GgufModel, languages: string[]): SttModelInfo => ({
+  key,
+  display_name: key,
+  description: "",
+  size_bytes: 740e6,
+  model_type: "gguf",
+  supports_realtime: false,
+  recommended_memory_bytes: 4e9,
+  languages,
+  license: {
+    spdx: "CC-BY-4.0",
+    name: "CC BY 4.0",
+    url: "https://creativecommons.org/licenses/by/4.0/",
+    attribution: null,
+  },
+  source_url: `https://huggingface.co/example/${key}`,
+  timestamps: "word",
+});
+
 test("lists only the GGUF models the engine reports and hides Mac-only engines on Linux", () => {
-  const gguf = (key: GgufModel, languages: string[]): SttModelInfo => ({
-    key,
-    display_name: key,
-    description: "",
-    size_bytes: 740e6,
-    model_type: "gguf",
-    supports_realtime: false,
-    recommended_memory_bytes: 4e9,
-    languages,
-    license: {
-      spdx: "CC-BY-4.0",
-      name: "CC BY 4.0",
-      url: "https://creativecommons.org/licenses/by/4.0/",
-      attribution: null,
-    },
-    source_url: `https://huggingface.co/example/${key}`,
-    timestamps: "word",
-  });
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -126,4 +128,41 @@ test("lists only the GGUF models the engine reports and hides Mac-only engines o
   expect(soniqo.unsupportedPlatform).toBe(true);
   expect(local_file.unsupportedPlatform).toBe(false);
   expect(local_file.configured).toBe(true);
+});
+
+test("recommends a model that keeps up on the CPU when there is no GPU", () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  client.setQueryData(["device-info"], {
+    platform: "linux",
+    arch: "x86_64",
+    totalMemoryBytes: 16e9,
+  });
+  client.setQueryData(sttDevicesQuery.queryKey, [
+    { id: "cpu", name: "CPU", kind: "cpu", backend: "cpu", failed: false },
+  ]);
+  client.setQueryData(localSttQueries.supportedModels().queryKey, {
+    status: "ok",
+    data: [
+      gguf("gguf-whisper-large-v3-turbo", ["*"]),
+      gguf("gguf-whisper-small", ["*"]),
+    ],
+  });
+  useProviderAvailabilityMock.mockReturnValue({});
+  config.ai_language = "ja";
+  config.spoken_languages = [];
+  config.local_stt_device = "auto";
+
+  const { result } = renderCatalog(client);
+
+  expect(
+    result.current.providers.gguf.models.map(({ id, recommended }) => [
+      id,
+      recommended,
+    ]),
+  ).toEqual([
+    ["gguf-whisper-small", "cpu"],
+    ["gguf-whisper-large-v3-turbo", null],
+  ]);
 });

@@ -23,6 +23,10 @@ struct HudPlacing: Equatable {
   var followPointer = false
   /// The plate's gap above the Dock or the screen's bottom edge at Bottom.
   var bottomGap = HudPlacement.bottomOffset
+  /// The panel's opacity, from 0.2 to 1.
+  var opacity: CGFloat = 1
+  /// Still whatever the system says, as with its reduced motion.
+  var reduceMotion = false
 }
 
 /// One screen as `NSScreen` describes it, in AppKit coordinates (y up).

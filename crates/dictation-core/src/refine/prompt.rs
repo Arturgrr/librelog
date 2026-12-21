@@ -217,6 +217,20 @@ fn terms_block(terms: &[String]) -> String {
     format!("\n\nTerms to spell exactly: {}", terms.join(", "))
 }
 
+const VOCABULARY_VARIABLE: &str = "{{vocabulary}}";
+
+/// A cleanup prompt that writes `{{vocabulary}}` says where the Dictionary's terms go: they are
+/// put there instead of in their own block.
+fn place_vocabulary(terms: &[String], instructions: Option<&str>) -> (String, Option<String>) {
+    match instructions {
+        Some(text) if text.contains(VOCABULARY_VARIABLE) => (
+            String::new(),
+            Some(text.replace(VOCABULARY_VARIABLE, &terms.join(", "))),
+        ),
+        _ => (terms_block(terms), instructions.map(str::to_owned)),
+    }
+}
+
 /// The Dictionary's misheard spellings, worded as Hex's rewrite prompt words them.
 fn misheard_block(vocabulary: &[VocabularyEntry]) -> String {
     let entries = misheard(vocabulary)
@@ -286,16 +300,17 @@ pub(super) fn cleanup(
     instructions: Option<&str>,
     spoken_marks: bool,
 ) -> Prompt {
+    let (terms, instructions) = place_vocabulary(terms, instructions);
     let system = format!(
         "{CLEANUP_INTRO}{WRITTEN_FORMS}{CLEANUP_RULES}{}{}{}{}{}{}{}{}",
         if spoken_marks { SPOKEN_MARKS } else { "" },
         screen_block(screen),
         extra_block(extra),
         continuation(before),
-        terms_block(terms),
+        terms,
         misheard_block(vocabulary),
         spoken_language(text),
-        personal(instructions),
+        personal(instructions.as_deref()),
     );
     Prompt {
         system,
@@ -333,11 +348,12 @@ pub(super) fn edit(
     instructions: Option<&str>,
 ) -> Prompt {
     // The language of an edit is the spoken instruction's to choose ("translate it to English").
+    let (terms, instructions) = place_vocabulary(terms, instructions);
     let system = format!(
         "{EDIT_INTRO}{WRITTEN_FORMS}{EDIT_RULES}{}{}{}",
-        terms_block(terms),
+        terms,
         misheard_block(vocabulary),
-        personal(instructions),
+        personal(instructions.as_deref()),
     );
     Prompt {
         system,
@@ -396,16 +412,87 @@ pub(super) fn named(
     extra: Option<&ExtraContext>,
     instructions: Option<&str>,
 ) -> Prompt {
+    // The chosen prompt is where the person writes `{{vocabulary}}`, as their own instructions
+    // are for cleanup.
+    let (terms, instruction) = place_vocabulary(terms, Some(instruction));
+    let instruction = instruction.unwrap_or_default();
     let system = format!(
         "{NAMED_INTRO}{WRITTEN_FORMS}{REWRITE_RULES}{}{}{}{}{}",
         screen_block(screen),
         extra_block(extra),
-        terms_block(terms),
+        terms,
         misheard_block(vocabulary),
         background(instructions),
     );
     Prompt {
         system,
         prompt: format!("<text>\n{text}\n</text>\n\n<instruction>\n{instruction}\n</instruction>"),
+    }
+}
+
+#[cfg(test)]
+mod vocabulary_variable_tests {
+    #[test]
+    fn vocabulary_variable_places_the_terms_in_the_persons_prompt() {
+        let terms = vec!["Librelog".to_string(), "Ada".to_string()];
+        let prompt = super::cleanup(
+            "hi",
+            &terms,
+            &[],
+            None,
+            None,
+            None,
+            Some("Prefer these spellings: {{vocabulary}}."),
+            false,
+        );
+        assert!(
+            prompt
+                .system
+                .contains("Prefer these spellings: Librelog, Ada.")
+        );
+        assert!(!prompt.system.contains("Terms to spell exactly"));
+
+        let prompt = super::cleanup(
+            "hi",
+            &terms,
+            &[],
+            None,
+            None,
+            None,
+            Some("Be brief."),
+            false,
+        );
+        assert!(
+            prompt
+                .system
+                .contains("Terms to spell exactly: Librelog, Ada")
+        );
+    }
+
+    #[test]
+    fn vocabulary_variable_places_the_terms_in_a_chosen_prompt() {
+        let terms = vec!["Librelog".to_string(), "Ada".to_string()];
+        let prompt = super::named(
+            "hi",
+            "Write an email. Spell {{vocabulary}} exactly.",
+            &terms,
+            &[],
+            None,
+            None,
+            None,
+        );
+        assert!(
+            prompt
+                .prompt
+                .contains("Write an email. Spell Librelog, Ada exactly.")
+        );
+        assert!(!prompt.system.contains("Terms to spell exactly"));
+
+        let prompt = super::named("hi", "Write an email.", &terms, &[], None, None, None);
+        assert!(
+            prompt
+                .system
+                .contains("Terms to spell exactly: Librelog, Ada")
+        );
     }
 }

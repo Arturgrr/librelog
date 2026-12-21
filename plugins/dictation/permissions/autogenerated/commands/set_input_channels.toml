@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-input-channels"
+description = "Enables the set_input_channels command without any pre-configured scope."
+commands.allow = ["set_input_channels"]
+
+[[permission]]
+identifier = "deny-set-input-channels"
+description = "Denies the set_input_channels command without any pre-configured scope."
+commands.deny = ["set_input_channels"]
