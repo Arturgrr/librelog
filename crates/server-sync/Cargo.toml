@@ -16,4 +16,5 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 anlg-db-core = { workspace = true }
-tokio = { workspace = true, features = ["rt", "macros"] }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros", "time"] }

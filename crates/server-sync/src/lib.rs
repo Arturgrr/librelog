@@ -268,7 +268,9 @@ pub async fn apply(
         }
     }
 
-    let mut tx = pool.begin().await?;
+    // It reads before it writes, and SQLite fails such a transaction at once,
+    // without waiting, when another connection wrote in between.
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     sqlx::query("PRAGMA defer_foreign_keys = ON")
         .execute(&mut *tx)
         .await?;

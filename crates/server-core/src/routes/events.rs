@@ -190,6 +190,11 @@ async fn append_update(
         ));
     }
     let mut tx = state.db.pool().begin().await?;
+    // Writers of a space take turns from here: this reads before it writes.
+    sqlx::query("UPDATE spaces SET head_seq = head_seq WHERE id = $1")
+        .bind(space_id)
+        .execute(&mut *tx)
+        .await?;
     let seq: i64 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(seq), 0) + 1 FROM live_updates WHERE doc_id = $1 AND space_id = $2",
     )
