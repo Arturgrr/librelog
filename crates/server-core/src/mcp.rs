@@ -1806,6 +1806,7 @@ impl LibrelogRemoteMcp {
                     std::slice::from_ref(&space_id),
                     None,
                     Some(since_ms),
+                    None,
                     100,
                 )
                 .await
@@ -1880,6 +1881,7 @@ impl LibrelogRemoteMcp {
             &self.state,
             std::slice::from_ref(&ctx.space_id),
             status,
+            None,
             None,
             limit,
         )

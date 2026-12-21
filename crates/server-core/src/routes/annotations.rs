@@ -30,6 +30,7 @@ pub fn router() -> Router<AppState> {
             "/v1/annotations/{id}",
             get(one).patch(update).delete(remove),
         )
+        .route("/v1/annotations/{id}/manifest", get(manifest))
         .route("/v1/annotations/{id}/replies", post(reply))
         .route(
             "/v1/annotations/{id}/replies/{reply_id}",
@@ -118,6 +119,7 @@ pub async fn list_in(
     space_ids: &[String],
     status: Option<AnnotationStatus>,
     since: Option<i64>,
+    before: Option<i64>,
     limit: i64,
 ) -> Result<Vec<AnnotationInfo>> {
     let mut out = Vec::new();
@@ -125,11 +127,13 @@ pub async fn list_in(
         let rows = sqlx::query(
             "SELECT * FROM annotations WHERE space_id = $1 AND deleted_at IS NULL
                AND ($2 IS NULL OR status = $2) AND updated_at > $3
-             ORDER BY created_at DESC LIMIT $4",
+               AND created_at < $4
+             ORDER BY created_at DESC LIMIT $5",
         )
         .bind(space)
         .bind(status.as_ref().map(enum_str))
         .bind(since.unwrap_or(-1))
+        .bind(before.unwrap_or(i64::MAX))
         .bind(limit)
         .fetch_all(state.db.pool())
         .await?;
@@ -233,11 +237,28 @@ async fn create(
     Ok(Json(load(&state, &id).await?))
 }
 
+/// The bundle's own `annotation.json`, to copy the annotation elsewhere.
+async fn manifest(
+    State(state): State<AppState>,
+    caller: Caller,
+    Path(id): Path<String>,
+) -> Result<Json<Value>> {
+    caller.require(TokenScope::Read)?;
+    readable(&state, &caller, &id).await?;
+    let stored: String = sqlx::query_scalar("SELECT manifest FROM annotations WHERE id = $1")
+        .bind(&id)
+        .fetch_one(state.db.pool())
+        .await?;
+    Ok(Json(serde_json::from_str(&stored)?))
+}
+
 #[derive(Deserialize)]
 struct ListQuery {
     space_id: Option<String>,
     status: Option<String>,
     limit: Option<i64>,
+    /// Only annotations created before this time, to page back.
+    before: Option<i64>,
 }
 
 async fn list(
@@ -268,6 +289,7 @@ async fn list(
             &spaces,
             status,
             None,
+            query.before,
             query.limit.unwrap_or(100).clamp(1, 500),
         )
         .await?,

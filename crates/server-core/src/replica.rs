@@ -119,9 +119,10 @@ impl Replicas {
                         .ok()
                 })
                 .collect();
-            let report = anlg_server_sync::apply(replica.pool(), &rows)
-                .await
-                .map_err(Error::internal)?;
+            let report =
+                anlg_server_sync::apply(replica.pool(), &rows, anlg_server_sync::Waiting::Keep)
+                    .await
+                    .map_err(Error::internal)?;
             for (table, row, error) in &report.failed {
                 tracing::warn!(table, row, error, "the space copy refused a row");
             }
