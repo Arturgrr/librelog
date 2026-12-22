@@ -9,11 +9,12 @@ use tauri_specta::Event;
 
 pub use dispatch::{EVENT_MEETING_COMPLETED, EVENT_NOTE_ENHANCED, KNOWN_EVENTS};
 pub use transcription_api::{
-    API_VERSION as TRANSCRIPTION_API_VERSION, DictationControlAbandoned, DictationControlAction,
-    DictationControlOutcome, DictationControlRequest, DictationControlState,
-    TranscriptionApiConfig, TranscriptionApiJob, TranscriptionApiJobCancelled,
-    TranscriptionApiJobOutcome, TranscriptionApiModel, TranscriptionApiProcessing,
-    TranscriptionApiSettingsChanged, TranscriptionApiStatus, TranscriptionApiWord,
+    API_VERSION as TRANSCRIPTION_API_VERSION, AnnotationRequest, AnnotationRequestState,
+    DictationControlAbandoned, DictationControlAction, DictationControlOutcome,
+    DictationControlRequest, DictationControlState, TranscriptionApiConfig, TranscriptionApiJob,
+    TranscriptionApiJobCancelled, TranscriptionApiJobOutcome, TranscriptionApiModel,
+    TranscriptionApiProcessing, TranscriptionApiSettingsChanged, TranscriptionApiStatus,
+    TranscriptionApiWord,
 };
 pub use types::*;
 
@@ -28,6 +29,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             DictationControlRequest,
             DictationControlAbandoned,
             TranscriptionApiSettingsChanged,
+            AnnotationRequest,
         ])
         .commands(tauri_specta::collect_commands![
             commands::list_webhooks::<tauri::Wry>,
@@ -47,6 +49,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             transcription_api::commands::complete_transcription_api_job,
             transcription_api::commands::complete_dictation_control,
             transcription_api::commands::set_meeting_status,
+            transcription_api::commands::set_annotation_request,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
@@ -75,6 +78,9 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                         }
                         transcription_api::bridge::BridgeEvent::SettingsChanged(changed) => {
                             changed.emit(&handle)
+                        }
+                        transcription_api::bridge::BridgeEvent::Annotation(request) => {
+                            request.emit(&handle)
                         }
                         transcription_api::bridge::BridgeEvent::DataChanged(tables) => {
                             if let Some(db) = handle.try_state::<tauri_plugin_db::ManagedState>() {

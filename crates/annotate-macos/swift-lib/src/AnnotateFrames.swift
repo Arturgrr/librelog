@@ -9,6 +9,7 @@ import Foundation
 enum AnnotateFrames {
   static let durationTimeout: Double = 10
   static let frameTimeout: Double = 15
+  static let soundTimeout: Double = 5 * 60
 
   /// Blocks while it decodes; off the main thread.
   static func extract(_ request: AnnotateExtractRequest) -> Result<
@@ -57,6 +58,106 @@ enum AnnotateFrames {
       return .failure(AnnotateFailure(.extract, first.message))
     }
     return .success(reply)
+  }
+
+  /// The candidates and the sound of a movie recorded elsewhere, as a
+  /// recording's own. Blocks while it decodes; off the main thread.
+  static func sample(_ request: AnnotateSampleRequest) -> Result<
+    AnnotateSampleReply, AnnotateFailure
+  > {
+    guard request.video.hasPrefix("/"), request.dir.hasPrefix("/") else {
+      return .failure(AnnotateFailure(.invalidArgument, "video and dir must be absolute paths"))
+    }
+    let dir = URL(fileURLWithPath: request.dir, isDirectory: true)
+    let folder = dir.appendingPathComponent(AnnotateFiles.candidates, isDirectory: true)
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    } catch {
+      return .failure(AnnotateFailure(.io, "could not create \(folder.path): \(error)"))
+    }
+    let asset = AVURLAsset(url: URL(fileURLWithPath: request.video))
+    guard let durationMs = duration(of: asset) else {
+      return .failure(AnnotateFailure(.extract, "this file is not a video macOS can read"))
+    }
+    let full = AVAssetImageGenerator(asset: asset)
+    full.appliesPreferredTrackTransform = true
+    let first: CGImage
+    switch image(full, at: 0) {
+    case .success(let (image, _)): first = image
+    case .failure(let failure): return .failure(failure)
+    }
+    let small = AVAssetImageGenerator(asset: asset)
+    small.appliesPreferredTrackTransform = true
+    let edge = AnnotateRecorder.candidateLongEdge
+    small.maximumSize = CGSize(width: edge, height: edge)
+    let times = AnnotateFiles.sampleTimes(durationMs: durationMs)
+    let near = CMTime(
+      value: CMTimeValue(times.count > 1 ? times[1] / 2 : 0), timescale: 1000)
+    small.requestedTimeToleranceBefore = near
+    small.requestedTimeToleranceAfter = near
+    var candidates: [AnnotateCandidate] = []
+    for tMs in times {
+      guard case .success(let (image, _)) = image(small, at: tMs) else { continue }
+      let url = folder.appendingPathComponent(AnnotateFiles.candidateName(tMs: tMs))
+      if AnnotateImages.write(image, to: url, type: AnnotateImages.jpeg) {
+        candidates.append(AnnotateCandidate(tMs: tMs, path: url.path))
+      }
+    }
+    guard !candidates.isEmpty else {
+      return .failure(AnnotateFailure(.extract, "no frame of the video could be read"))
+    }
+    let audio = dir.appendingPathComponent(AnnotateFiles.audio)
+    return .success(
+      AnnotateSampleReply(
+        durationMs: durationMs, width: first.width, height: first.height,
+        candidates: candidates, audioPath: sound(of: asset, to: audio) ? audio.path : nil))
+  }
+
+  /// Writes the movie's sound, every track mixed, as the 16 kHz mono WAV a
+  /// transcriber takes. False when it has none or it can't be read.
+  private static func sound(of asset: AVURLAsset, to url: URL) -> Bool {
+    let loaded = AnnotateLocked<[AVAssetTrack]>([])
+    let done = DispatchSemaphore(value: 0)
+    Task {
+      loaded.set((try? await asset.loadTracks(withMediaType: .audio)) ?? [])
+      done.signal()
+    }
+    let tracks = done.wait(timeout: .now() + durationTimeout) == .success ? loaded.get() : []
+    guard !tracks.isEmpty, let reader = try? AVAssetReader(asset: asset) else { return false }
+    let settings: [String: Any] = [
+      AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
+      AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+      AVLinearPCMIsNonInterleaved: false,
+    ]
+    let output = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: settings)
+    guard reader.canAdd(output) else { return false }
+    reader.add(output)
+    guard let writer = try? AVAssetWriter(outputURL: url, fileType: .wav) else { return false }
+    let input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings)
+    guard writer.canAdd(input) else { return false }
+    writer.add(input)
+    guard reader.startReading(), writer.startWriting() else { return false }
+    writer.startSession(atSourceTime: .zero)
+    let finished = DispatchSemaphore(value: 0)
+    let queue = DispatchQueue(label: "librelog.annotate.sound")
+    input.requestMediaDataWhenReady(on: queue) {
+      while input.isReadyForMoreMediaData {
+        if let buffer = output.copyNextSampleBuffer(), input.append(buffer) { continue }
+        input.markAsFinished()
+        finished.signal()
+        return
+      }
+    }
+    let inTime = finished.wait(timeout: .now() + soundTimeout) == .success
+    if !inTime {
+      reader.cancelReading()
+      writer.cancelWriting()
+      return false
+    }
+    let written = DispatchSemaphore(value: 0)
+    writer.finishWriting { written.signal() }
+    return written.wait(timeout: .now() + durationTimeout) == .success
+      && writer.status == .completed && reader.status == .completed
   }
 
   private static func duration(of asset: AVURLAsset) -> Int? {

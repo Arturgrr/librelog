@@ -24,6 +24,29 @@ export function annotateTarget(value: string): "screen" | "area" | "window" {
   return value === "area" || value === "window" ? value : "screen";
 }
 
+/** The ink's colours; blue is what clicks and pointing are shown in. */
+export const INK_COLORS = [
+  "#ff3b30",
+  "#ff9500",
+  "#ffd60a",
+  "#34c759",
+  "#bf5af2",
+  "#ffffff",
+] as const;
+export type InkColor = (typeof INK_COLORS)[number];
+
+/** The ink's colour from the setting; anything else is red. */
+export function annotateInkColor(value: string | null | undefined): InkColor {
+  return INK_COLORS.find((color) => color === value) ?? INK_COLORS[0];
+}
+
+/** The movies an annotation can be made of here. */
+export function annotateVideoExtensions() {
+  return annotateOnLinux()
+    ? ["mp4", "mov", "m4v", "webm", "mkv"]
+    : ["mp4", "mov", "m4v"];
+}
+
 export async function openScreenRecordingSettings() {
   const result = await annotate.openScreenRecordingSettings();
   if (result.status === "error") throw new Error(result.error);

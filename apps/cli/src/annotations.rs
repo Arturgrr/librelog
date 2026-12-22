@@ -63,10 +63,154 @@ pub struct AnnotationDetail {
     pub contact_sheet: String,
     /// The numbered key frames at full size, with the ink drawn on them.
     pub key_frames: Vec<String>,
+    /// The marked part of each key frame on its own, where it is a small part.
+    pub details: Vec<String>,
+    /// What the pointer did besides drawing: clicks, pointing and rests.
+    pub gestures: Vec<AnnotationGesture>,
+    /// What was not recorded or was lost.
+    pub not_captured: Vec<String>,
     /// The screen recording, until retention removes it.
     pub video: Option<String>,
     /// The narration audio, until retention removes it.
     pub audio: Option<String>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct AnnotationGesture {
+    /// `click`, `point` or `rest`.
+    pub kind: String,
+    /// In ms from the start of the annotation.
+    pub start_ms: u64,
+    pub end_ms: u64,
+    /// Where, as fractions of the recorded area from its top-left corner.
+    pub x: f32,
+    pub y: f32,
+    /// The name of what was clicked or pointed at, when it is known.
+    pub label: Option<String>,
+    /// What it is, such as button or link.
+    pub role: Option<String>,
+    /// The words said with it.
+    pub said: Option<String>,
+    pub description: String,
+    /// The key frame that shows it.
+    pub key_frame: Option<String>,
+}
+
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+pub struct RequestAnnotationInput {
+    /// What the person should show and say, in one or two sentences and in their language, such
+    /// as "Show me how the menu jumps when you open it". Required unless request_id is given.
+    pub message: Option<String>,
+    /// Your name as the person knows you, such as Claude Code.
+    pub from: Option<String>,
+    /// Keeps waiting for an earlier request instead of asking again.
+    pub request_id: Option<String>,
+    /// How long to wait for the annotation before returning (default 50, at most 600 seconds).
+    pub wait_seconds: Option<u64>,
+}
+
+pub const DEFAULT_REQUEST_WAIT_SECS: u64 = 50;
+pub const MAX_REQUEST_WAIT_SECS: u64 = 600;
+
+/// Where a request for an annotation stands.
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct AnnotationRequestStatus {
+    /// Pass it as request_id to keep waiting.
+    pub request_id: String,
+    /// `asked`, `recording` or `preparing` while it is under way; `done`, `declined`, `expired`,
+    /// `replaced` (another request took its place) or `failed` once it is over.
+    pub state: String,
+    /// Why it failed.
+    pub message: Option<String>,
+    /// What to do next.
+    pub next: String,
+    /// The annotation, once it is done.
+    pub annotation: Option<AnnotationDetail>,
+}
+
+/// Asks the running app for an annotation, or follows `request_id`, for up to `wait`. The person
+/// records it, or not: nothing records by itself. Returns the id, the state, why it failed and
+/// the annotation's id once it is done.
+pub async fn request(
+    api: &crate::local_api::LocalApi,
+    message: Option<&str>,
+    from: Option<&str>,
+    request_id: Option<&str>,
+    wait: std::time::Duration,
+) -> crate::Result<(AnnotationRequestStatus, Option<String>)> {
+    const PATH: &str = "/v1/annotations/requests";
+    /// The longest one look waits in the app.
+    const LOOK_SECS: u64 = 20;
+    let until = std::time::Instant::now() + wait;
+    let id = match request_id {
+        Some(id) => {
+            if id.is_empty() || !id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+                return Err(crate::Error::InvalidRequest(
+                    "request_id is not one this tool returned".into(),
+                ));
+            }
+            id.to_owned()
+        }
+        None => {
+            let message = message
+                .map(str::trim)
+                .filter(|message| !message.is_empty())
+                .ok_or_else(|| {
+                    crate::Error::InvalidRequest("say in message what to show".into())
+                })?;
+            let asked = api
+                .post_json(
+                    PATH,
+                    Some(serde_json::json!({ "message": message, "from": from })),
+                    Some(crate::local_api::QUICK_TIMEOUT),
+                )
+                .await?;
+            asked["request"]["id"]
+                .as_str()
+                .ok_or_else(|| crate::Error::operation("ask for an annotation", "no id"))?
+                .to_owned()
+        }
+    };
+    loop {
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        let look = left.as_secs().min(LOOK_SECS);
+        let reply = api.get_json(&format!("{PATH}/{id}?wait={look}")).await?;
+        let state = reply["request"]["state"]
+            .as_str()
+            .unwrap_or("failed")
+            .to_owned();
+        let waiting = matches!(state.as_str(), "asked" | "recording" | "preparing");
+        if waiting && look > 0 {
+            continue;
+        }
+        let next = match state.as_str() {
+            "asked" => {
+                "The person has not started yet. Call request_annotation again with this request_id to keep waiting, or go on without it."
+            }
+            "recording" | "preparing" => {
+                "The annotation is on its way. Call request_annotation again with this request_id."
+            }
+            "done" => {
+                "Read the summary beside the contact sheet, and get_annotation_frame for a closer look."
+            }
+            "declined" => "The person chose not to record. Do not ask again; go on without it.",
+            "expired" => "The person did not answer. Ask in the conversation instead.",
+            "replaced" => "A newer request took this one's place.",
+            _ => "Tell the person what went wrong.",
+        };
+        return Ok((
+            AnnotationRequestStatus {
+                request_id: id,
+                message: reply["request"]["message"].as_str().map(str::to_owned),
+                next: next.into(),
+                state,
+                annotation: None,
+            },
+            reply["request"]["annotation_id"]
+                .as_str()
+                .map(str::to_owned),
+        ));
+    }
 }
 
 fn item(entry: &anlg_annotate_core::library::Entry) -> AnnotationListItem {
@@ -170,6 +314,33 @@ pub fn get(root: &Path, id: Option<&str>) -> Result<(AnnotationDetail, Option<Ve
             .iter()
             .filter_map(|k| path(&k.file))
             .collect(),
+        details: annotation
+            .keyframes
+            .iter()
+            .filter_map(|k| path(k.detail.as_deref()?))
+            .collect(),
+        gestures: annotation
+            .gestures
+            .iter()
+            .map(|gesture| AnnotationGesture {
+                kind: match gesture.kind {
+                    anlg_annotate_core::GestureKind::Click => "click",
+                    anlg_annotate_core::GestureKind::Point => "point",
+                    anlg_annotate_core::GestureKind::Rest => "rest",
+                }
+                .into(),
+                start_ms: gesture.t0,
+                end_ms: gesture.t1,
+                x: gesture.at[0],
+                y: gesture.at[1],
+                label: gesture.label.clone(),
+                role: gesture.role.clone(),
+                said: gesture.said.clone(),
+                description: gesture.description.clone(),
+                key_frame: gesture.frame.as_deref().and_then(path),
+            })
+            .collect(),
+        not_captured: annotation.gaps.clone(),
         video: annotation.video.as_deref().and_then(path),
         audio: annotation.audio.as_deref().and_then(path),
     };

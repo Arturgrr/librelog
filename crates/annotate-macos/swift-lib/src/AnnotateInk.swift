@@ -103,10 +103,39 @@ struct AnnotateStrokeRecorder {
   }
 }
 
-enum AnnotateInkLook {
+/// The ink's colour, from the host as `#rrggbb`.
+struct AnnotateInkColor: Equatable {
+  var r: Double
+  var g: Double
+  var b: Double
+
   /// `#ff3b30`.
-  static let red = (r: 1.0, g: 59.0 / 255, b: 48.0 / 255)
+  static let red = AnnotateInkColor(r: 1, g: 59.0 / 255, b: 48.0 / 255)
+  /// `#0a84ff`, what the pointer shows without ink; never an ink colour.
+  static let pointer = AnnotateInkColor(r: 10.0 / 255, g: 132.0 / 255, b: 1)
+
+  init(r: Double, g: Double, b: Double) {
+    self.r = r
+    self.g = g
+    self.b = b
+  }
+
+  init?(hex: String) {
+    let digits = hex.dropFirst()
+    guard hex.first == "#", digits.count == 6, digits.allSatisfy({ $0.isHexDigit }),
+      let value = UInt32(digits, radix: 16)
+    else { return nil }
+    self.init(
+      r: Double(value >> 16) / 255, g: Double(value >> 8 & 0xff) / 255,
+      b: Double(value & 0xff) / 255)
+  }
+}
+
+enum AnnotateInkLook {
+  static let red = AnnotateInkColor.red
   static let lineWidth: CGFloat = 4.5
+  /// The halo round the pointer while it points.
+  static let haloRadius: CGFloat = 24
   static let holdMs = 650
   static let fadeMs = 650
   static let glowRiseMs = 120.0

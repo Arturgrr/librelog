@@ -882,6 +882,23 @@ export const SETTING_DEFINITIONS = {
     path: ["annotate", "target"],
     default: "screen" as string,
   },
+  annotate_clicks: {
+    type: "boolean",
+    path: ["annotate", "clicks"],
+    default: true as boolean,
+  },
+  // Control held alone points while an annotation records.
+  annotate_pointing: {
+    type: "boolean",
+    path: ["annotate", "pointing"],
+    default: true as boolean,
+  },
+  // "#rrggbb"; blue is what clicks and pointing are shown in.
+  annotate_ink_color: {
+    type: "string",
+    path: ["annotate", "ink_color"],
+    default: "#ff3b30" as string,
+  },
   // "week" | "month" | "forever"; see `anlg_annotate_core::retention::Preset`.
   annotate_retention: {
     type: "string",

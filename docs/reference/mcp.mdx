@@ -190,7 +190,7 @@ Lists the [annotations](/annotate) recorded on this computer, newest first. Each
 
 ### `get_annotation`
 
-Optional parameter: `id`, from `list_annotations`; the newest annotation when omitted. Returns the `summary` (what was said and marked on each numbered key frame), the `transcript`, the paths of the `contact_sheet` and `key_frames`, and of the `video` and `audio` while retention keeps them (`null` once removed). The contact sheet also comes back as PNG image content beside the JSON.
+Optional parameter: `id`, from `list_annotations`; the newest annotation when omitted. Returns the `summary` (what was said, marked, clicked and pointed at on each numbered key frame), the `transcript`, the paths of the `contact_sheet`, `key_frames` and `details` (close-ups of small marks), the `gestures` (each `click`, `point` or `rest` with when, where, the `label` and `role` of what it was on, and the words `said` with it), what was `not_captured`, and the paths of the `video` and `audio` while retention keeps them (`null` once removed). The contact sheet also comes back as PNG image content beside the JSON.
 
 ### `get_annotation_frame`
 
@@ -201,6 +201,19 @@ Optional parameter: `id`, from `list_annotations`; the newest annotation when om
 | `region` | object | whole frame | `x`, `y`, `width` and `height` as fractions (0 to 1) of the frame from its top-left corner, such as `{"x": 0.5, "y": 0, "width": 0.5, "height": 0.5}` for the top-right quarter. |
 
 Returns the key frame at full size, or the region of it, as PNG image content, with `id`, `frame`, `t_ms` (when it was on screen), `event` (why it was chosen), `said`, the frame's `file` and the `crop` in pixels. Use it to read small text or look closer at what was marked. `librelog annotations frame` saves the same image, and `librelog annotations bundle` packs an annotation's folder into one zip.
+
+### `request_annotation`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `message` | string | required for a new request | What the person should show and say, up to 500 characters. |
+| `from` | string | — | The agent's name, shown to the person. |
+| `request_id` | string | — | Keeps waiting for an earlier request instead of asking again. |
+| `wait_seconds` | integer | `50` | How long to wait before returning, at most 600. |
+
+Asks the person at this computer to record an annotation. Librelog shows them the message with a **Record** button; nothing records until they start it, and they can decline. Returns `request_id`, `state` (`asked`, `recording`, `preparing`, `done`, `declined`, `expired`, `replaced` or `failed`), what to do `next`, and once it is `done` the `annotation` as `get_annotation` returns it, with the contact sheet image. When it returns while still `asked`, `recording` or `preparing`, call it again with `request_id`.
+
+It needs the Librelog app open with **Settings → Annotate → Enable Annotate** and **Settings → Developers → Local transcription API** turned on. A new request replaces one nobody answered yet; requests expire after 30 minutes. `librelog annotations request` does the same from a terminal.
 
 ### `get_agent_profile`
 

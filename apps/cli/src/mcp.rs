@@ -134,7 +134,7 @@ impl LibrelogMcpServer {
 
     #[tool(
         title = "Get annotation",
-        description = "Get one screen annotation, the newest when id is omitted: its summary (what was said and marked on each numbered key frame), the transcript, the contact sheet as an image, the key frame paths, and the video and audio paths while retention keeps them. Read the summary beside the image.",
+        description = "Get one screen annotation, the newest when id is omitted: its summary (what was said, marked, clicked and pointed at on each numbered key frame), the transcript, the contact sheet as an image, the key frame paths, the gestures with the names of what was clicked, what was not captured, and the video and audio paths while retention keeps them. Read the summary beside the image.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<annotations::AnnotationDetail>(),
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
@@ -152,13 +152,55 @@ impl LibrelogMcpServer {
                     _ => McpError::invalid_params(error.to_string(), None),
                 })?;
         let mut result = structured(&detail)?;
-        result.content.push(match sheet {
-            Some(sheet) => ContentBlock::image(annotations::base64_png(&sheet), "image/png"),
-            None => ContentBlock::text(format!(
-                "The contact sheet is too large to return as an image; open it at {}.",
-                detail.contact_sheet
-            )),
-        });
+        result.content.push(sheet_content(sheet, &detail));
+        Ok(result)
+    }
+
+    #[tool(
+        title = "Request annotation",
+        description = "Ask the person at this computer to show you something: Librelog notifies them with your message, and they record their screen with drawings, clicks and narration, or decline. Nothing records unless they start it. Use it when seeing the problem would settle what words don't, such as a visual bug or a flow you can't reproduce, and not for what you can check yourself. Waits up to wait_seconds; when it returns before the annotation is done, call it again with request_id to keep waiting. Needs the Librelog app running with Annotate and the local transcription API turned on.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<annotations::AnnotationRequestStatus>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
+    )]
+    async fn request_annotation(
+        &self,
+        Parameters(input): Parameters<annotations::RequestAnnotationInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let failed = |error: Error| match error {
+            Error::InvalidRequest(_) => McpError::invalid_params(error.to_string(), None),
+            _ => internal_error(error),
+        };
+        let discovery = self
+            .local_api
+            .as_deref()
+            .ok_or_else(|| internal_error("Librelog's local API is not known here"))?;
+        let api = crate::local_api::LocalApi::from_discovery(discovery).map_err(failed)?;
+        let wait = input
+            .wait_seconds
+            .unwrap_or(annotations::DEFAULT_REQUEST_WAIT_SECS)
+            .min(annotations::MAX_REQUEST_WAIT_SECS);
+        let (mut status, id) = annotations::request(
+            &api,
+            input.message.as_deref(),
+            input.from.as_deref(),
+            input.request_id.as_deref(),
+            std::time::Duration::from_secs(wait),
+        )
+        .await
+        .map_err(failed)?;
+        let mut sheet = None;
+        if let Some(id) = id {
+            let root = self.annotations.clone();
+            let (detail, image) =
+                tokio::task::spawn_blocking(move || annotations::get(&root, Some(&id)))
+                    .await
+                    .map_err(internal_error)?
+                    .map_err(internal_error)?;
+            sheet = Some(sheet_content(image, &detail));
+            status.annotation = Some(detail);
+        }
+        let mut result = structured(&status)?;
+        result.content.extend(sheet);
         Ok(result)
     }
 
@@ -756,7 +798,7 @@ impl ServerHandler for LibrelogMcpServer {
         .with_protocol_version(ProtocolVersion::V_2026_07_28)
         .with_server_info(Implementation::new("librelog", crate::VERSION))
         .with_instructions(
-            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes and add_live_note writes a timestamped line in its note when the user asks you to take notes. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes and add_live_note writes a timestamped line in its note when the user asks you to take notes. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. When the user would explain something better by showing it, request_annotation asks them to record one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
         )
     }
 
@@ -916,6 +958,16 @@ pub async fn serve(
         .await
         .map_err(|error| Error::operation("run MCP server", error.to_string()))?;
     Ok(())
+}
+
+fn sheet_content(sheet: Option<Vec<u8>>, detail: &annotations::AnnotationDetail) -> ContentBlock {
+    match sheet {
+        Some(sheet) => ContentBlock::image(annotations::base64_png(&sheet), "image/png"),
+        None => ContentBlock::text(format!(
+            "The contact sheet is too large to return as an image; open it at {}.",
+            detail.contact_sheet
+        )),
+    }
 }
 
 fn parse_resource_uri(uri: &str) -> std::result::Result<ResourceRequest, McpError> {
@@ -1142,6 +1194,19 @@ mod tests {
                 ..Default::default()
             },
             strokes: Vec::new(),
+            ink_color: None,
+            pointer: core::PointerTrack {
+                clicks: vec![core::PointerClick {
+                    t: 1_000,
+                    x: 700.0,
+                    y: 400.0,
+                    secondary: false,
+                    label: Some("Save".into()),
+                    role: Some("button".into()),
+                }],
+                ..Default::default()
+            },
+            gaps: vec!["The microphone was off.".into()],
             candidates: (0..6).map(|i| gray(i * 500)).collect(),
             video_offset_ms: 0,
         };
@@ -1188,6 +1253,9 @@ mod tests {
                 .unwrap()
                 .contains("This button is broken.")
         );
+        assert_eq!(detail["gestures"][0]["kind"], "click");
+        assert_eq!(detail["gestures"][0]["label"], "Save");
+        assert_eq!(detail["not_captured"][0], "The microphone was off.");
         assert!(detail["video"].is_null());
         assert!(detail["audio"].as_str().unwrap().ends_with("audio.wav"));
         assert!(!detail["key_frames"].as_array().unwrap().is_empty());

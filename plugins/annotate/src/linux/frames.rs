@@ -55,6 +55,8 @@ pub trait Decoder: Send + Sync {
         within: Duration,
         frame: &mut dyn FnMut(&[u8]) -> bool,
     ) -> Result<usize, String>;
+    /// Writes the movie's sound to `wav`, 16 kHz mono; false when it has none.
+    fn sound(&self, video: &Path, wav: &Path, within: Duration) -> Result<bool, String>;
 }
 
 /// The longest side at most `edge`, never larger, both sides even.
@@ -185,6 +187,67 @@ pub fn sample(
 }
 
 #[derive(Deserialize)]
+struct SampleRequest {
+    video: PathBuf,
+    dir: PathBuf,
+}
+
+/// Candidates kept of a movie recorded elsewhere, however long it is.
+const MAX_CANDIDATES: usize = 600;
+/// The longest movie read: its frames all go through GStreamer.
+const LONGEST_MS: i64 = 4 * 60 * 60 * 1000;
+
+/// The contract's `sample_movie`: a movie recorded elsewhere read as an
+/// annotation's.
+pub fn sample_movie(decoder: &dyn Decoder, request: &str) -> Result<String, AnnotateError> {
+    let SampleRequest { video, dir } = super::parse(request)?;
+    if !video.is_absolute() || !dir.is_absolute() {
+        return Err(fail(
+            codes::INVALID_ARGUMENT,
+            "video and dir must be absolute paths",
+        ));
+    }
+    let folder = dir.join(crate::bundle::CANDIDATES_DIR);
+    let mut sampled = sample(decoder, &video, &folder, LONGEST_MS, Vec::new())
+        .map_err(|error| fail(codes::EXTRACT, error))?;
+    let count = sampled.movie.count;
+    let step = count.div_ceil(MAX_CANDIDATES).max(1);
+    let mut k = 0;
+    sampled.candidates.retain(|(_, path)| {
+        let kept = k % step == 0;
+        k += 1;
+        if !kept {
+            let _ = std::fs::remove_file(path);
+        }
+        kept
+    });
+    let duration_ms = count as i64 * PERIOD_MS;
+    let audio = dir.join(anlg_annotate_core::AUDIO_FILE);
+    let heard = decoder
+        .sound(&video, &audio, read_within(duration_ms))
+        .unwrap_or_else(|error| {
+            tracing::warn!(%error, "annotate: the video's sound");
+            false
+        });
+    if !heard {
+        let _ = std::fs::remove_file(&audio);
+    }
+    let (width, height) = sampled.movie.size;
+    Ok(json!({
+        "duration_ms": duration_ms,
+        "width": width,
+        "height": height,
+        "candidates": sampled
+            .candidates
+            .iter()
+            .map(|(t, path)| json!({ "t_ms": t, "path": path }))
+            .collect::<Vec<_>>(),
+        "audio_path": heard.then_some(audio),
+    })
+    .to_string())
+}
+
+#[derive(Deserialize)]
 struct ExtractRequest {
     video: PathBuf,
     #[serde(default)]
@@ -311,6 +374,34 @@ pub fn frames_args(input: RawFd, output: RawFd, (width, height): (u32, u32)) -> 
     .into()
 }
 
+pub const SOUND_HZ: u32 = 16_000;
+
+/// `gst-launch-1.0` arguments: the sound of the movie on `input` as raw
+/// 16-bit mono samples on `output`.
+pub fn sound_args(input: RawFd, output: RawFd) -> Vec<String> {
+    let caps = format!("audio/x-raw,format=S16LE,layout=interleaved,rate={SOUND_HZ},channels=1");
+    [
+        "-q".to_owned(),
+        "fdsrc".to_owned(),
+        format!("fd={input}"),
+        "!".to_owned(),
+        // Only the sound is decoded; without any the pipeline fails.
+        "decodebin".to_owned(),
+        "expose-all-streams=false".to_owned(),
+        "caps=audio/x-raw".to_owned(),
+        "!".to_owned(),
+        "audioconvert".to_owned(),
+        "!".to_owned(),
+        "audioresample".to_owned(),
+        "!".to_owned(),
+        caps,
+        "!".to_owned(),
+        "fdsink".to_owned(),
+        format!("fd={output}"),
+    ]
+    .into()
+}
+
 pub struct Gstreamer(pub Arc<dyn Gst>);
 
 fn missing() -> String {
@@ -424,5 +515,44 @@ impl Decoder for Gstreamer {
             ));
         }
         Ok(count)
+    }
+
+    fn sound(&self, video: &Path, wav: &Path, within: Duration) -> Result<bool, String> {
+        let (mut process, mut output) = self.launch(video, sound_args)?;
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: SOUND_HZ,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::create(wav, spec).map_err(|error| error.to_string())?;
+        let reader = std::thread::spawn(move || -> Result<bool, String> {
+            let mut buffer = [0_u8; 32 * 1024];
+            let mut held = 0;
+            loop {
+                match output.read(&mut buffer[held..]) {
+                    Ok(0) => break,
+                    Ok(read) => held += read,
+                    Err(error) => return Err(error.to_string()),
+                }
+                let whole = held - held % 2;
+                for sample in buffer[..whole].as_chunks::<2>().0 {
+                    writer
+                        .write_sample(i16::from_le_bytes(*sample))
+                        .map_err(|error| error.to_string())?;
+                }
+                buffer.copy_within(whole..held, 0);
+                held -= whole;
+            }
+            let heard = writer.len() > 0;
+            writer.finalize().map_err(|error| error.to_string())?;
+            Ok(heard)
+        });
+        if wait(process.as_mut(), within).is_none() {
+            process.kill();
+        }
+        reader
+            .join()
+            .map_err(|_| "reading the sound panicked".to_owned())?
     }
 }

@@ -26,6 +26,7 @@
 
 mod frames;
 mod ink;
+mod pointer;
 mod windows;
 mod x11;
 
@@ -52,6 +53,7 @@ use crate::session::CapsuleLabels;
 
 use frames::{Decoder, Gstreamer, Movie};
 use ink::{Machine, Press, Strokes};
+use pointer::Mouse;
 use windows::{Surfaces, Windows};
 
 const FPS: u32 = 30;
@@ -88,6 +90,9 @@ const NO_PLACING: &str = "Librelog runs as a native Wayland app here, where it c
 const NO_MONITOR: &str = "Librelog could not tell which screen the desktop shared, so this annotation has no ink and no capsule.";
 const NO_INK: &str = "The drawing layer could not be shown, so this annotation has no ink.";
 const NO_WINDOW_INK: &str = "This annotation recorded a window, whose place on the screen Linux doesn't tell Librelog, so it has no ink.";
+const NO_POINTER: &str =
+    "Clicks and pointing were not recorded: Wayland doesn't tell Librelog where the pointer is.";
+const NO_POINTER_PLACE: &str = "Clicks and pointing were not recorded: Librelog could not tell where on the screen the recording was.";
 const INK_LOST: &str =
     "The drawing layer stopped responding and was closed, so ink stopped part way.";
 
@@ -219,6 +224,11 @@ struct StartRequest {
     target: Option<String>,
     #[serde(default)]
     labels: Option<LabelsRequest>,
+    #[serde(default)]
+    pointer: Option<anlg_annotate_macos::Pointer>,
+    /// `#rrggbb`.
+    #[serde(default)]
+    ink_color: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -239,6 +249,9 @@ struct Current {
     display: (f64, f64, f64),
     machine: Machine,
     strokes: Strokes,
+    /// Follows the pointer, in an X session.
+    watch: Option<pointer::Watch>,
+    ink_color: Option<String>,
     /// The overlay is up, ignoring the pointer while ink is off.
     ink: bool,
     labels: CapsuleLabels,
@@ -271,6 +284,8 @@ pub struct Linux {
     surfaces: Arc<dyn Surfaces>,
     clock: Arc<dyn Clock>,
     placeable: bool,
+    /// Where the pointer is; None where X can't tell.
+    mouse: Mutex<Option<Arc<dyn Mouse>>>,
     /// The portal's token for the screen shared last.
     token_file: PathBuf,
     state: Mutex<State>,
@@ -299,14 +314,21 @@ impl Linux {
             probe: Duration::from_secs(5),
             tick: Duration::from_millis(100),
         });
-        Ok(Self::new(
+        let linux = Self::new(
             Arc::new(Capture { recorder, events }),
             Arc::new(Gstreamer(gst)),
             Arc::new(Windows::new(app)),
             Arc::new(HostClock),
             placeable(),
             root.join(TOKEN_FILE),
-        ))
+        );
+        if pointer::followed() {
+            match pointer::Server::connect() {
+                Ok(server) => *linux.mouse() = Some(Arc::new(server)),
+                Err(error) => tracing::warn!(%error, "annotate: following the pointer"),
+            }
+        }
+        Ok(linux)
     }
 
     fn new(
@@ -323,6 +345,7 @@ impl Linux {
             surfaces,
             clock,
             placeable,
+            mouse: Mutex::new(None),
             token_file,
             state: Mutex::new(State::Idle),
             after: Arc::default(),
@@ -385,6 +408,10 @@ impl Linux {
         self.movie.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn mouse(&self) -> std::sync::MutexGuard<'_, Option<Arc<dyn Mouse>>> {
+        self.mouse.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn now(&self, current: &Current) -> u64 {
         self.clock.now_ns().saturating_sub(current.zero_ns) / 1_000_000
     }
@@ -399,6 +426,7 @@ impl Linux {
             asking: current.machine.asking(),
             started_wall_ms: current.wall_ms,
             unheard: current.unheard,
+            ink_color: current.ink_color.clone(),
             labels: current.labels.clone(),
         }
     }
@@ -429,7 +457,36 @@ impl Linux {
                 }
             }
         }
+        if let Some(watch) = &current.watch {
+            watch.inking(current.machine.ink() != InkMode::Off);
+        }
         self.surfaces.publish(&Self::surface_of(current));
+    }
+
+    /// Follows the pointer over `recorded`, unless nothing of it is wanted or
+    /// it can't be told, which goes in `warnings`.
+    fn watch(
+        &self,
+        wanted: Option<anlg_annotate_macos::Pointer>,
+        recorded: Option<windows::Monitor>,
+        zero_ns: u64,
+        warnings: &mut Vec<String>,
+    ) -> Option<pointer::Watch> {
+        let wanted = wanted.filter(|wanted| wanted.clicks || wanted.pointing)?;
+        let Some(mouse) = self.mouse().clone() else {
+            warnings.push(NO_POINTER.to_owned());
+            return None;
+        };
+        let Some(recorded) = recorded else {
+            warnings.push(NO_POINTER_PLACE.to_owned());
+            return None;
+        };
+        Some(pointer::Watch::start(
+            mouse,
+            self.clock.clone(),
+            zero_ns,
+            pointer::Recorder::new(recorded, wanted.clicks, wanted.pointing),
+        ))
     }
 
     fn begin(&self, request: &StartRequest) -> Result<String, AnnotateError> {
@@ -538,6 +595,7 @@ impl Linux {
                 }
             }
         }
+        let watch = self.watch(request.pointer, recorded, zero_ns, &mut warnings);
         let labels = request
             .labels
             .as_ref()
@@ -557,6 +615,8 @@ impl Linux {
             display,
             machine: Machine::new(0),
             strokes: Strokes::new((display.0, display.1)),
+            watch,
+            ink_color: request.ink_color.clone(),
             ink,
             labels,
             warnings,
@@ -699,6 +759,9 @@ impl Linux {
             return;
         }
         let now = self.now(current);
+        if let Some(watch) = &current.watch {
+            watch.forget_click(now);
+        }
         if current.machine.press(press, now) {
             self.ink_changed(current);
         } else {
@@ -767,9 +830,11 @@ impl Native for Linux {
             wall_ms,
             display,
             strokes,
+            watch,
             mut warnings,
             ..
         } = *current;
+        let pointer = watch.map(pointer::Watch::finish);
         let strokes = strokes.finish();
         let reply: StopReply = serde_json::from_str(&self.screen.stop()?)
             .map_err(|error| fail(codes::INTERNAL, error))?;
@@ -814,6 +879,7 @@ impl Native for Linux {
                 .map(|(t, path)| json!({ "t_ms": t, "path": path }))
                 .collect::<Vec<_>>(),
             "strokes": strokes.iter().map(ink::Stroke::to_json).collect::<Vec<_>>(),
+            "pointer": pointer,
             "ended_by": ended_by,
             "warnings": warnings,
         })
@@ -991,6 +1057,10 @@ impl Native for Linux {
             self.surfaces.level(level);
         }
         Ok(())
+    }
+
+    fn sample_movie(&self, request: &str) -> Result<String, AnnotateError> {
+        frames::sample_movie(self.decoder.as_ref(), request)
     }
 
     fn extract_frames(&self, request: &str) -> Result<String, AnnotateError> {

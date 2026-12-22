@@ -59,6 +59,8 @@ private final class AnnotateCurrent {
   var display: AnnotateDisplayInfo?
   var createdCandidates = false
   var strokes: AnnotateStrokeRecorder
+  var pointer: AnnotatePointerRecorder
+  let names = AnnotatePointerNames()
   var lastMouse: CGPoint?
   var animating = true
   /// A scroll going through the overlay, and the window it is for.
@@ -67,18 +69,20 @@ private final class AnnotateCurrent {
 
   init(
     screen: AnnotateScreen, region: CGRect, dir: URL, front: AnnotateFrontApp,
-    labels: AnnotateLabels
+    labels: AnnotateLabels, pointer: AnnotatePointerOptions, ink color: AnnotateInkColor
   ) {
     self.screen = screen
     self.region = region
     self.dir = dir
     self.front = front
     ink = AnnotateInkPanel(screen: screen, region: region)
+    ink.inkView.color = color
     pill = AnnotatePill(screen: screen, labels: labels)
     outline =
       region == AnnotateGeometry.whole(screen)
       ? nil : CaptureOutlinePanel(region: region, on: screen)
     strokes = AnnotateStrokeRecorder(size: region.size)
+    self.pointer = AnnotatePointerRecorder(options: pointer)
   }
 }
 
@@ -87,6 +91,7 @@ private struct AnnotateFinishing {
   var current: AnnotateCurrent
   var recorder: AnnotateRecorder
   var strokes: [AnnotateStroke]
+  var pointer: AnnotatePointerRecorder
   var stopTicks: UInt64
   var endedBy: String
 }
@@ -184,7 +189,11 @@ final class AnnotateSession {
     let current: AnnotateCurrent
     let labels = request.labels ?? AnnotateLabels()
     let region = request.region
-    switch annotateOnMain({ reserve(dir: dir, labels: labels, region: region) }) {
+    let pointer = request.pointer ?? AnnotatePointerOptions()
+    let color = AnnotateInkColor(hex: request.inkColor ?? "") ?? .red
+    switch annotateOnMain({
+      reserve(dir: dir, labels: labels, region: region, pointer: pointer, ink: color)
+    }) {
     case .success(let reserved): current = reserved
     case .failure(let failure): return .failure(failure)
     }
@@ -467,6 +476,7 @@ final class AnnotateSession {
           durationMs: timebase.milliseconds(from: current.anchorTicks, to: finishing.stopTicks),
           videoOffsetMs: offset, videoDurationMs: outcome.videoDurationMs, display: display,
           frontApp: current.front, candidates: outcome.candidates, strokes: finishing.strokes,
+          pointer: finishing.pointer.named(current.names.collect()),
           endedBy: finishing.endedBy, warnings: outcome.warnings))
     } else {
       result = .failure(AnnotateFailure(.internal, "the recording has no display"))
@@ -504,9 +514,10 @@ final class AnnotateSession {
     case wait(AnnotateFinish)
   }
 
-  private func reserve(dir: URL, labels: AnnotateLabels, region: AnnotateRegion?) -> Result<
-    AnnotateCurrent, AnnotateFailure
-  > {
+  private func reserve(
+    dir: URL, labels: AnnotateLabels, region: AnnotateRegion?, pointer: AnnotatePointerOptions,
+    ink: AnnotateInkColor
+  ) -> Result<AnnotateCurrent, AnnotateFailure> {
     if machine.phase == .idle, pending.get()?.isDone == true {
       // An unclaimed result of a recording that ended by itself; its files
       // stay where they are.
@@ -550,7 +561,8 @@ final class AnnotateSession {
       front.windowTitle = region.windowTitle
     }
     let current = AnnotateCurrent(
-      screen: screen, region: area, dir: dir, front: front, labels: labels)
+      screen: screen, region: area, dir: dir, front: front, labels: labels,
+      pointer: pointer, ink: ink)
     // On screen before the filter is built, so it can leave them out.
     current.outline?.orderFrontRegardless()
     current.ink.orderFrontRegardless()
@@ -605,6 +617,20 @@ final class AnnotateSession {
       return event
     }
     if let scrolls { monitors.append(scrolls) }
+    if current.pointer.options.clicks {
+      // A global monitor sees the other apps' clicks, a local one this
+      // app's; neither takes them.
+      let presses: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
+      let others = NSEvent.addGlobalMonitorForEvents(matching: presses) { [weak self] event in
+        self?.clicked(event)
+      }
+      if let others { monitors.append(others) }
+      let own = NSEvent.addLocalMonitorForEvents(matching: presses) { [weak self] event in
+        self?.clicked(event)
+        return event
+      }
+      if let own { monitors.append(own) }
+    }
     let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
     RunLoop.main.add(timer, forMode: .common)
     self.timer = timer
@@ -636,8 +662,10 @@ final class AnnotateSession {
     guard let current, let recorder = current.recorder, machine.finishing() else { return nil }
     let stopTicks = AnnotateHostClock.now()
     current.strokes.end(tMs: timebase.milliseconds(from: current.anchorTicks, to: stopTicks))
+    if let hold = current.pointer.end() { name(hold, current) }
     let finishing = AnnotateFinishing(
       current: current, recorder: recorder, strokes: current.strokes.strokes,
+      pointer: current.pointer,
       stopTicks: stopTicks, endedBy: endedBy)
     // A stopped recording's capsule stays to show it being prepared.
     tearDown(keepingPill: endedBy != "cancel")
@@ -731,7 +759,7 @@ final class AnnotateSession {
       let own = ProcessInfo.processInfo.processIdentifier
       let point = event.cgEvent?.location ?? .zero
       current.scrollTarget = AnnotateScrollTarget.window(
-        at: point, in: Self.windows(), own: own)
+        at: point, in: AnnotateWindows.read(), own: own)
     }
     if let target = current.scrollTarget {
       Self.forward(event, to: target)
@@ -764,23 +792,6 @@ final class AnnotateSession {
     }
   }
 
-  /// The on-screen windows, front to back.
-  private static func windows() -> [AnnotateWindowInfo] {
-    let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-    guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]
-    else { return [] }
-    return list.compactMap { info in
-      guard let number = info[kCGWindowNumber as String] as? Int,
-        let pid = info[kCGWindowOwnerPID as String] as? Int32,
-        let layer = info[kCGWindowLayer as String] as? Int,
-        let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-        let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
-      else { return nil }
-      let alpha = info[kCGWindowAlpha as String] as? Double ?? 1
-      return AnnotateWindowInfo(number: number, pid: pid, layer: layer, alpha: alpha, bounds: rect)
-    }
-  }
-
   /// Hands a copy of `event` to `target`'s app, addressed to that window.
   /// Like any synthetic event it needs Accessibility, which pasting a
   /// dictation already asks for; `passThrough` checks it first.
@@ -793,6 +804,54 @@ final class AnnotateSession {
       }
     }
     copy.postToPid(target.pid)
+  }
+
+  /// A click while the pointer belongs to the apps. One on the capsule or
+  /// the ink is Annotate's own.
+  private func clicked(_ event: NSEvent) {
+    guard let current, machine.phase == .recording, machine.ink == .off,
+      !(event.window is AnnotatePanel)
+    else { return }
+    let global =
+      event.window?.convertPoint(toScreen: event.locationInWindow)
+      ?? event.locationInWindow
+    // Control and a click is the menu, as the other button is.
+    let secondary = event.type == .rightMouseDown || event.modifierFlags.contains(.control)
+    let point = AnnotateGeometry.local(global, in: current.region, on: current.screen)
+    let t = tMs(current, nowTicks().ticks)
+    guard let key = current.pointer.clicked(at: point, tMs: t, secondary: secondary) else {
+      return
+    }
+    name(key, current)
+  }
+
+  /// Asks for the name of what is under the pointer now.
+  private func name(_ key: AnnotatePointerRecorder.Key, _ current: AnnotateCurrent) {
+    guard let point = CGEvent(source: nil)?.location else { return }
+    current.names.ask(key, at: point)
+  }
+
+  /// The pointer's way and Control held, while the pointer is the apps'.
+  private func followPointer(_ mouse: CGPoint, _ current: AnnotateCurrent, _ t: Int) {
+    let pointing = !current.pointer.live.isEmpty
+    guard machine.ink == .off else {
+      if let hold = current.pointer.end() { name(hold, current) }
+      if pointing { current.animating = true }
+      return
+    }
+    let point = AnnotateGeometry.local(mouse, in: current.region, on: current.screen)
+    current.pointer.moved(to: point, tMs: t)
+    if current.pointer.options.pointing {
+      let flags = CGEventSource.flagsState(.combinedSessionState)
+      let others: CGEventFlags = [.maskCommand, .maskAlternate, .maskShift, .maskSecondaryFn]
+      let down = flags.contains(.maskControl)
+      let keys = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
+      let ended = current.pointer.tick(
+        at: point, control: down, alone: down && flags.isDisjoint(with: others), keys: keys,
+        tMs: t)
+      if let ended { name(ended, current) }
+    }
+    if pointing || !current.pointer.live.isEmpty { current.animating = true }
   }
 
   private func nowTicks() -> (ticks: UInt64, seconds: Double) {
@@ -897,6 +956,7 @@ final class AnnotateSession {
         current.animating = true
       }
     }
+    followPointer(mouse, current, t)
     for effect in machine.tick(now: now.seconds) {
       switch effect {
       case .inkOff:
@@ -914,6 +974,7 @@ final class AnnotateSession {
         strokes: AnnotateInkLook.visible(current.strokes, nowMs: t).map { shown in
           (points: shown.stroke.points.map { CGPoint(x: $0.x, y: $0.y) }, alpha: shown.alpha)
         },
+        trail: current.pointer.trail(nowMs: t),
         glow: AnnotateInkLook.glow(ms: Double(t)))
       current.ink.inkView.needsDisplay = true
     }

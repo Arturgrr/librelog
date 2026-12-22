@@ -8,6 +8,7 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::model::*;
+use crate::pointer::PointerTrack;
 use crate::{Error, io_at};
 
 /// Full-resolution frames for the finalize step, so this crate never decodes video.
@@ -33,6 +34,11 @@ pub struct Recording {
     pub target: Target,
     pub transcript: Transcript,
     pub strokes: Vec<Stroke>,
+    /// The ink's colour as `#rrggbb`; red when absent.
+    pub ink_color: Option<String>,
+    pub pointer: PointerTrack,
+    /// What was not recorded or was lost, in words.
+    pub gaps: Vec<String>,
     /// Small frames sampled while recording (see [`crate::select_keyframes`]).
     pub candidates: Vec<RgbaFrame>,
     pub video_offset_ms: u64,
@@ -70,8 +76,8 @@ pub const BUNDLE_PREFIX: &str = "annotation-";
 
 /// Writes the bundle in `dir`, which already holds whatever of `recording.mp4` and `audio.wav`
 /// was recorded: groups the strokes into marks, chooses the keyframes from the candidates, asks
-/// `frames` for them at full size, draws the ink and numbers, and writes `frames/frame-NN.png`,
-/// `contact-sheet.png`, `summary.md` and, last, `annotation.json`. Everything in `dir` ends up
+/// `frames` for them at full size, draws the ink, gestures and numbers, and writes
+/// `frames/frame-NN.png`, their details, `contact-sheet.png`, `summary.md` and, last, `annotation.json`. Everything in `dir` ends up
 /// owner-only (files 0600, folders 0700) on Unix. Nothing is published if a step fails, and a
 /// later call may try again.
 pub fn finalize(
@@ -85,17 +91,31 @@ pub fn finalize(
         target,
         transcript,
         mut strokes,
+        ink_color,
+        pointer,
+        gaps,
         candidates,
         video_offset_ms,
     } = recording;
     strokes.sort_by_key(|s| s.t0);
     let mut marks = crate::marks_of(&strokes);
-    let keyframes = crate::select_keyframes(
+    let mut gestures = crate::gestures_of(
+        &pointer,
+        &strokes,
+        &transcript,
+        target.width,
+        target.height,
+        duration_ms,
+    );
+    let mut keyframes = crate::select_keyframes(
         &candidates,
         &mut marks,
+        &mut gestures,
         &transcript,
         keyframe_budget(duration_ms),
     );
+    // A rest no picture shows was most likely a pause.
+    gestures.retain(|g| g.kind != GestureKind::Rest || g.frame.is_some());
     let times: Vec<u64> = keyframes.iter().map(|k| k.t).collect();
     let full = if times.is_empty() {
         Vec::new()
@@ -104,8 +124,17 @@ pub fn finalize(
     };
     let mut annotated = with_full_frames(&keyframes, full, &candidates);
     drop(candidates);
+    let mut details: Vec<(String, RgbaFrame)> = Vec::new();
     for (keyframe, frame) in &mut annotated {
-        crate::draw_ink(frame, keyframe, &strokes, &marks);
+        crate::draw_ink(frame, keyframe, &strokes, &marks, ink_color.as_deref());
+        crate::draw_gestures(frame, keyframe, &gestures);
+        if let Some(detail) = crate::detail_of(frame, keyframe, &marks, &gestures) {
+            let file = format!("{FRAMES_DIR}/frame-{:02}-detail.png", keyframe.index);
+            if let Some(entry) = keyframes.iter_mut().find(|k| k.index == keyframe.index) {
+                entry.detail = Some(file.clone());
+            }
+            details.push((file, detail));
+        }
     }
     let sheet = crate::render_contact_sheet(&annotated);
     for (keyframe, frame) in &mut annotated {
@@ -125,11 +154,14 @@ pub fn finalize(
         transcript,
         strokes,
         marks,
+        gestures,
+        ink_color,
         keyframes,
         contact_sheet: CONTACT_SHEET_FILE.into(),
         video: present(VIDEO_FILE).or_else(|| present(WEBM_VIDEO_FILE)),
         video_offset_ms,
         audio: present(AUDIO_FILE),
+        gaps,
     };
     let summary = crate::summary_markdown(&annotation, dir);
 
@@ -138,9 +170,9 @@ pub fn finalize(
     std::thread::scope(|scope| -> Result<(), Error> {
         let workers: Vec<_> = annotated
             .iter()
-            .map(|(keyframe, frame)| {
-                scope.spawn(move || save_png(frame, &dir.join(&keyframe.file)))
-            })
+            .map(|(keyframe, frame)| (&keyframe.file, frame))
+            .chain(details.iter().map(|(file, detail)| (file, detail)))
+            .map(|(file, frame)| scope.spawn(move || save_png(frame, &dir.join(file))))
             .collect();
         save_png(&sheet, &dir.join(&annotation.contact_sheet))?;
         for worker in workers {
@@ -292,6 +324,9 @@ mod tests {
                 segments: Vec::new(),
             },
             strokes: vec![Stroke::from_points(&circle, 1000.0, 500.0).unwrap()],
+            ink_color: None,
+            pointer: PointerTrack::default(),
+            gaps: Vec::new(),
             candidates: (0..=24).map(|i| solid(i * 250, 200, 100, 200)).collect(),
             video_offset_ms: 120,
         }
@@ -406,6 +441,7 @@ mod tests {
             event: "scene changed".into(),
             said: None,
             mark_id: None,
+            detail: None,
         };
         let keyframes = [kf(1, 1_000), kf(2, 2_000), kf(3, 3_000)];
         let candidates: Vec<_> = [1_000, 2_000, 3_000].map(|t| solid(t, 32, 32, 10)).into();
@@ -414,5 +450,52 @@ mod tests {
         let merged = with_full_frames(&keyframes, full, &candidates);
         let got: Vec<_> = merged.iter().map(|(_, f)| (f.width, f.t_ms)).collect();
         assert_eq!(got, [(160, 1_000), (32, 2_000), (160, 3_000)]);
+    }
+
+    #[test]
+    fn a_click_gets_its_ring_its_detail_and_its_line() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("annotation-1");
+        std::fs::create_dir(&dir).unwrap();
+        let mut recording = recording();
+        recording.strokes.clear();
+        recording.pointer.clicks.push(crate::PointerClick {
+            t: 2_300,
+            x: 800.0,
+            y: 400.0,
+            secondary: false,
+            label: Some("Pay".into()),
+            role: Some("button".into()),
+        });
+        recording.gaps.push("The microphone was muted.".into());
+        let mut source = |times: &[u64]| times.iter().map(|&t| solid(t, 800, 400, 200)).collect();
+        let done = finalize(&dir, recording, &mut source).unwrap();
+
+        let keyframe = &done.annotation.keyframes[0];
+        assert_eq!(done.annotation.keyframes.len(), 1);
+        assert_eq!(
+            (keyframe.t, keyframe.reason),
+            (2_250, KeyframeReason::Click)
+        );
+        assert_eq!(
+            keyframe.detail.as_deref(),
+            Some("frames/frame-01-detail.png")
+        );
+        let detail =
+            crate::decode_png(&std::fs::read(dir.join("frames/frame-01-detail.png")).unwrap())
+                .unwrap();
+        assert_eq!((detail.width, detail.height), (192, 96));
+        let gesture = &done.annotation.gestures[0];
+        assert_eq!(gesture.said.as_deref(), Some("Look at this"));
+        let on_disk: Annotation =
+            serde_json::from_slice(&std::fs::read(dir.join(MANIFEST)).unwrap()).unwrap();
+        assert_eq!(on_disk, done.annotation);
+        assert!(
+            done.summary
+                .contains("clicked “Pay” (button) at x 0.80, y 0.80 while saying “Look at this”"),
+            "{}",
+            done.summary
+        );
+        assert!(done.summary.contains("The microphone was muted."));
     }
 }

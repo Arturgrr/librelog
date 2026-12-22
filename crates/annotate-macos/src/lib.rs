@@ -6,8 +6,8 @@
 //! whose `code` is one of [`codes`]. On other systems every call returns
 //! [`codes::UNSUPPORTED`].
 //!
-//! Threads: [`start`], [`stop`], [`cancel`], [`probe_screen_recording`] and
-//! [`extract_frames`] block (`start` up to about 30 s, `stop` up to about 80 s,
+//! Threads: [`start`], [`stop`], [`cancel`], [`probe_screen_recording`],
+//! [`extract_frames`] and [`sample_movie`] block (`start` up to about 30 s, `stop` up to about 80 s,
 //! or 120 s when it waits on a recording that ended by itself) and refuse the
 //! main thread with [`codes::MAIN_THREAD`]; call them from a worker. The
 //! others return at once from any thread. The Swift side runs its windows on
@@ -35,6 +35,22 @@ pub struct StartRequest {
     /// pointer when absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub region: Option<serde_json::Value>,
+    /// What to keep of the pointer; everything when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<Pointer>,
+    /// The ink's colour as `#rrggbb`; red when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ink_color: Option<String>,
+}
+
+/// What the pointer tells without ink.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Pointer {
+    /// Clicks, where the pointer rested and, with Accessibility allowed, the
+    /// names of what was clicked.
+    pub clicks: bool,
+    /// Control held alone shows a halo and records where it pointed.
+    pub pointing: bool,
 }
 
 /// The capsule's words; one left out stays English.
@@ -86,7 +102,8 @@ pub fn open_screen_recording_settings() -> Result<(), AnnotateError> {
 /// Starts recording the display under the pointer into
 /// `{"dir": "/abs/path"}`: `recording.mp4` and `candidates/`. An optional
 /// `"labels": {"discard_question", "discard", "keep"}` puts the capsule's
-/// words in the host's language; each one left out stays English. Returns the
+/// words in the host's language; each one left out stays English; `"pointer"`
+/// and `"ink_color"` are [`StartRequest`]'s. Returns the
 /// start as JSON (`started_host_ticks`, `started_host_ns`,
 /// `started_wall_ms`, `display`). Blocks until the movie is being written:
 /// up to 10 s each to list the displays, start the stream and begin the file.
@@ -164,6 +181,14 @@ pub fn extract_frames(request: &str) -> Result<String, AnnotateError> {
     reply::parse(&sys::extract_frames(request)).map(|value| value.to_string())
 }
 
+/// Reads a movie recorded elsewhere as an annotation's: `{"video", "dir"}`
+/// writes `candidates/` and `audio.wav` in `dir`. Returns `{"duration_ms",
+/// "width", "height", "candidates": [{"t_ms", "path"}], "audio_path"}` as
+/// JSON; no `audio_path` without sound. Blocks while it decodes.
+pub fn sample_movie(request: &str) -> Result<String, AnnotateError> {
+    reply::parse(&sys::sample_movie(request)).map(|value| value.to_string())
+}
+
 #[cfg(target_os = "macos")]
 mod sys {
     use swift_rs::{Bool, Double, Int, SRString, swift};
@@ -182,6 +207,7 @@ mod sys {
     swift!(fn _annotate_poll_events() -> SRString);
     swift!(fn _annotate_status() -> SRString);
     swift!(fn _annotate_extract_frames(request: &SRString) -> SRString);
+    swift!(fn _annotate_sample_movie(request: &SRString) -> SRString);
 
     pub fn probe(tcc: isize) -> String {
         unsafe { _annotate_probe(tcc) }.to_string()
@@ -237,6 +263,10 @@ mod sys {
 
     pub fn extract_frames(request: &str) -> String {
         unsafe { _annotate_extract_frames(&SRString::from(request)) }.to_string()
+    }
+
+    pub fn sample_movie(request: &str) -> String {
+        unsafe { _annotate_sample_movie(&SRString::from(request)) }.to_string()
     }
 }
 
@@ -298,6 +328,10 @@ mod sys {
     }
 
     pub fn extract_frames(_request: &str) -> String {
+        UNSUPPORTED.to_owned()
+    }
+
+    pub fn sample_movie(_request: &str) -> String {
         UNSUPPORTED.to_owned()
     }
 }

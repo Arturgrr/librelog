@@ -21,6 +21,7 @@ Default permissions for the plugin
 - `allow-complete-transcription-api-job`
 - `allow-complete-dictation-control`
 - `allow-set-meeting-status`
+- `allow-set-annotation-request`
 
 ## Permission Table
 
@@ -261,6 +262,32 @@ Enables the regenerate_transcription_api_token command without any pre-configure
 <td>
 
 Denies the regenerate_transcription_api_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-set-annotation-request`
+
+</td>
+<td>
+
+Enables the set_annotation_request command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-set-annotation-request`
+
+</td>
+<td>
+
+Denies the set_annotation_request command without any pre-configured scope.
 
 </td>
 </tr>
