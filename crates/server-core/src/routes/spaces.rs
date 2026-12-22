@@ -93,6 +93,7 @@ fn space_from_row(row: &sqlx::any::AnyRow) -> Space {
         key_id: row.get("key_id"),
         upload_recordings: row.get::<i64, _>("upload_recordings") != 0,
         upload_attachments: row.get::<i64, _>("upload_attachments") != 0,
+        team: row.get::<i64, _>("team") != 0,
     }
 }
 
@@ -129,13 +130,17 @@ async fn create(
     if name.is_empty() {
         return Err(Error::bad_request("Name the space."));
     }
+    state
+        .policy
+        .check_new_space(&state, &caller.user_id, body.team)
+        .await?;
     let encrypted = body.encrypted.unwrap_or(state.policy.e2ee_default());
     let id = new_id();
     let now = now_ms();
     let mut tx = state.db.pool().begin().await?;
     sqlx::query(
-        "INSERT INTO spaces (id, name, owner_user_id, encrypted, processing_allowed, key_id, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO spaces (id, name, owner_user_id, encrypted, processing_allowed, key_id, created_at, team, upload_recordings, upload_attachments)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9)",
     )
     .bind(&id)
     .bind(name)
@@ -144,6 +149,9 @@ async fn create(
     .bind(i64::from(!encrypted))
     .bind(&body.key_id)
     .bind(now)
+    .bind(i64::from(body.team))
+    // The server cannot open what an encrypted space holds, so files stay out.
+    .bind(i64::from(body.team && !encrypted))
     .execute(&mut *tx)
     .await?;
     sqlx::query(
@@ -466,10 +474,16 @@ async fn invite(
     {
         return Err(Error::forbidden("You cannot invite with that role."));
     }
-    let owner: String = sqlx::query_scalar("SELECT owner_user_id FROM spaces WHERE id = $1")
-        .bind(&space_id)
-        .fetch_one(state.db.pool())
-        .await?;
+    let (owner, team): (String, i64) =
+        sqlx::query_as("SELECT owner_user_id, team FROM spaces WHERE id = $1")
+            .bind(&space_id)
+            .fetch_one(state.db.pool())
+            .await?;
+    if team == 0 {
+        return Err(Error::bad_request(
+            "This space holds one person's own notes. Create a team space to invite people.",
+        ));
+    }
     state.policy.check_new_member(&state, &owner).await?;
     let email = body
         .email
@@ -597,6 +611,8 @@ async fn accept(
 ) -> Result<Json<Space>> {
     caller.require(TokenScope::Write)?;
     let now = now_ms();
+    // An invitation refused below stays valid for the person it was sent to.
+    let mut tx = state.db.pool().begin().await?;
     let row = sqlx::query(
         "UPDATE invitations SET accepted_at = $1, accepted_by = $2
          WHERE token_hash = $3 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > $1
@@ -605,7 +621,7 @@ async fn accept(
     .bind(now)
     .bind(&caller.user_id)
     .bind(sha256_hex(body.token.trim()))
-    .fetch_optional(state.db.pool())
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| Error::gone("This invitation was used, revoked or has expired."))?;
     let space_id: String = row.get("space_id");
@@ -627,8 +643,9 @@ async fn accept(
     .bind(&caller.user_id)
     .bind(&role)
     .bind(now)
-    .execute(state.db.pool())
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     notify_space(&state, &space_id);
     Ok(Json(space_for(&state, &caller, &space_id).await?))
 }

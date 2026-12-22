@@ -99,9 +99,18 @@ async fn minute_packs(State(cloud): State<Cloud>) -> Json<Vec<MinutePack>> {
 }
 
 pub async fn subscription_for(state: &AppState, user_id: &str) -> Result<Subscription> {
-    let standing = policy::standing(state, user_id).await?;
-    let usage = policy::usage(state, user_id).await?;
-    let extra = policy::extra_minutes(state, user_id).await?;
+    let payer = policy::payer(state, user_id).await?;
+    let mut standing = policy::standing(state, &payer).await?;
+    let usage = policy::usage(state, &payer).await?;
+    let extra = policy::extra_minutes(state, &payer).await?;
+    let covered_by = if payer == user_id {
+        None
+    } else {
+        // The dates of the bill are the owner's business.
+        standing.current_period_end = None;
+        standing.cancel_at_period_end = false;
+        Some(anlg_server_core::auth::load_user(state, &payer).await?.name)
+    };
     let limits = standing.plan.map(policy::limits);
     Ok(Subscription {
         warnings: limits
@@ -111,6 +120,7 @@ pub async fn subscription_for(state: &AppState, user_id: &str) -> Result<Subscri
         plan: standing.plan,
         status: standing.status,
         access: standing.access,
+        covered_by,
         current_period_end: standing.current_period_end,
         cancel_at_period_end: standing.cancel_at_period_end,
         grace_until: standing.grace_until,

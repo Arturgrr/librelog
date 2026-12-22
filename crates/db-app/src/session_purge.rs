@@ -46,6 +46,15 @@ pub(crate) async fn has_synced_content(
     Ok(cloud_attachment || shared || replicas)
 }
 
+/// Takes a session out of this device because another space keeps it: the
+/// caller answers for that copy.
+pub async fn remove_session_rows(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: &str,
+) -> Result<(), sqlx::Error> {
+    delete_session_rows(tx, id).await
+}
+
 pub(crate) async fn delete_session_rows(
     tx: &mut Transaction<'_, Sqlite>,
     id: &str,
@@ -70,7 +79,8 @@ pub(crate) async fn delete_session_rows(
     // Only names enumerated by SQLite and quoted as identifiers are used.
     // This includes document history, proposals and local attachment jobs.
     let tables: Vec<String> = sqlx::query_scalar(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+        // session_spaces stays: the deletion still has to reach the note's team only.
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name<>'session_spaces'",
     )
     .fetch_all(&mut **tx)
     .await?;

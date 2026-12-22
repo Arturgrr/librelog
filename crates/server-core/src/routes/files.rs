@@ -59,9 +59,23 @@ pub fn file_from_row(row: &sqlx::any::AnyRow) -> FileInfo {
 }
 
 /// Recordings stay with the person who made them: other members of a space
-/// see them only through a link they were given.
+/// see them only through a link they were given. The one exception is the
+/// audio of a team space's note, which is the team's like the note.
 pub fn is_recording(kind: FileKind) -> bool {
     matches!(kind, FileKind::Audio | FileKind::Capture)
+}
+
+async fn is_team_note_audio(state: &AppState, file: &FileInfo) -> Result<bool> {
+    let (FileKind::Audio, Some(space_id), Some(_)) = (file.kind, &file.space_id, &file.parent_id)
+    else {
+        return Ok(false);
+    };
+    let team: Option<i64> =
+        sqlx::query_scalar("SELECT team FROM spaces WHERE id = $1 AND deleted_at IS NULL")
+            .bind(space_id)
+            .fetch_optional(state.db.pool())
+            .await?;
+    Ok(team == Some(1))
 }
 
 /// A file the caller may read: their own, or one in a space they belong to.
@@ -74,7 +88,7 @@ pub async fn readable_file(state: &AppState, caller: &Caller, id: &str) -> Resul
     let owner: String = row.get("user_id");
     let file = file_from_row(&row);
     if owner != caller.user_id {
-        if is_recording(file.kind) {
+        if is_recording(file.kind) && !is_team_note_audio(state, &file).await? {
             return Err(Error::not_found("file"));
         }
         match &file.space_id {
@@ -87,7 +101,7 @@ pub async fn readable_file(state: &AppState, caller: &Caller, id: &str) -> Resul
     Ok(file)
 }
 
-async fn owned_file(state: &AppState, caller: &Caller, id: &str) -> Result<FileInfo> {
+pub async fn owned_file(state: &AppState, caller: &Caller, id: &str) -> Result<FileInfo> {
     let row = sqlx::query("SELECT * FROM files WHERE id = $1 AND user_id = $2")
         .bind(id)
         .bind(&caller.user_id)
@@ -157,7 +171,13 @@ async fn list(
 ) -> Result<Json<Vec<FileInfo>>> {
     caller.require(TokenScope::Read)?;
     let rows = sqlx::query(
-        "SELECT * FROM files WHERE user_id = $1 AND ($2 IS NULL OR kind = $2) AND ($3 IS NULL OR space_id = $3)
+        // Asking for one note's files in a team space lists every member's.
+        "SELECT * FROM files WHERE (user_id = $1 OR (
+             parent_id = $4 AND space_id = $3 AND status = 'ready' AND kind IN ('audio', 'attachment')
+             AND EXISTS (SELECT 1 FROM spaces s JOIN space_members m ON m.space_id = s.id
+                         WHERE s.id = $3 AND s.team = 1 AND s.deleted_at IS NULL AND m.user_id = $1)
+           ))
+           AND ($2 IS NULL OR kind = $2) AND ($3 IS NULL OR space_id = $3)
            AND ($4 IS NULL OR parent_id = $4)
            AND created_at < $5
          ORDER BY created_at DESC LIMIT 500",

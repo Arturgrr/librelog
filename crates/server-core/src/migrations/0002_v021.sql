@@ -7,6 +7,9 @@ CREATE INDEX files_parent ON files (parent_id);
 
 ALTER TABLE spaces ADD COLUMN upload_recordings BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE spaces ADD COLUMN upload_attachments BIGINT NOT NULL DEFAULT 0;
+-- A team space takes members; any other holds one person's library.
+ALTER TABLE spaces ADD COLUMN team BIGINT NOT NULL DEFAULT 0;
+UPDATE spaces SET team = 1 WHERE (SELECT COUNT(*) FROM space_members m WHERE m.space_id = spaces.id) > 1;
 
 ALTER TABLE publications ADD COLUMN audience TEXT NOT NULL DEFAULT 'anyone';
 -- A link made from a recording already on the server leaves that recording alone.

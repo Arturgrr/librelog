@@ -345,3 +345,121 @@ async fn asaas_payments_open_the_plan_and_a_failed_one_leaves_reading_only() {
         7 * 24 * 60 * 60 * 1000
     );
 }
+
+#[tokio::test]
+async fn the_team_plan_covers_its_members_only_in_the_team() {
+    let (app, state, inbox, _dir) = app().await;
+    let (_, boss) = sign_in(&app, &inbox, "dona@example.com", "Mac").await;
+    let boss_token = boss["token"].as_str().unwrap().to_string();
+    let boss_id = boss["user"]["id"].as_str().unwrap().to_string();
+    sqlx::query(
+        "INSERT INTO subscriptions (user_id, plan, status, customer_id, subscription_id, updated_at)
+         VALUES ($1, 'team', 'active', 'cus_9', 'sub_9', 0)",
+    )
+    .bind(&boss_id)
+    .execute(state.db.pool())
+    .await
+    .unwrap();
+    let (_, team) = call(
+        &app,
+        "POST",
+        "/v1/spaces",
+        Some(&boss_token),
+        json!({ "name": "Acme", "team": true }),
+    )
+    .await;
+    let team = team["id"].as_str().unwrap().to_string();
+    let (status, invitation) = call(
+        &app,
+        "POST",
+        &format!("/v1/spaces/{team}/invitations"),
+        Some(&boss_token),
+        json!({ "role": "editor", "email": "eva@example.com" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{invitation:?}");
+    let accept = json!({ "token": invitation["token"] });
+
+    // The invitation is Eva's: someone else trying it does not use it up.
+    let (_, other) = sign_in(&app, &inbox, "otto@example.com", "PC").await;
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/invitations/accept",
+        other["token"].as_str(),
+        accept.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (_, eva) = sign_in(&app, &inbox, "eva@example.com", "PC").await;
+    let eva_token = eva["token"].as_str().unwrap().to_string();
+    let eva_id = eva["user"]["id"].as_str().unwrap().to_string();
+    let (status, joined) = call(
+        &app,
+        "POST",
+        "/v1/invitations/accept",
+        Some(&eva_token),
+        accept,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{joined:?}");
+    let (_, sub) = call(
+        &app,
+        "GET",
+        "/v1/cloud/subscription",
+        Some(&eva_token),
+        Value::Null,
+    )
+    .await;
+    assert_eq!(sub["access"], "full");
+    assert_eq!(sub["coveredBy"], "dona");
+    let (status, _) = call(
+        &app,
+        "POST",
+        &format!("/v1/spaces/{team}/changes"),
+        Some(&eva_token),
+        json!({ "baseSeq": 0, "changes": [] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    // Her own notes are not on the company's bill.
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/v1/spaces",
+        Some(&eva_token),
+        json!({ "name": "Pessoal" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYMENT_REQUIRED);
+
+    // What she uses counts for the team.
+    sqlx::query(
+        "INSERT INTO files (id, user_id, kind, name, mime, size_bytes, encrypted, status, part_size, created_at)
+         VALUES ('f1', $1, 'audio', 'a', 'audio/mpeg', 1234, 0, 'ready', 1, 0)",
+    )
+    .bind(&eva_id)
+    .execute(state.db.pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        crate::policy::usage(&state, &boss_id)
+            .await
+            .unwrap()
+            .storage_bytes,
+        1234
+    );
+
+    // Out of the team, out of its plan.
+    call(
+        &app,
+        "DELETE",
+        &format!("/v1/spaces/{team}/members/{eva_id}"),
+        Some(&boss_token),
+        Value::Null,
+    )
+    .await;
+    let (status, _) = call(&app, "GET", "/v1/spaces", Some(&eva_token), Value::Null).await;
+    assert_eq!(status, StatusCode::PAYMENT_REQUIRED);
+}
