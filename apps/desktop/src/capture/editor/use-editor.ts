@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -8,6 +8,8 @@ import {
   useState,
 } from "react";
 
+import { loadBackdrop } from "../backdrop/image";
+import { outerRect } from "../backdrop/layout";
 import { canvasMeasure, HANDLE_CURSORS, type Source, sourceSize } from "./draw";
 import { flatten } from "./flatten";
 import {
@@ -16,6 +18,7 @@ import {
   constrainSquare,
   contains,
   cropIsBigEnough,
+  exportRect,
   type Handle,
   handleAt,
   hitTest,
@@ -152,10 +155,18 @@ export function useEditor({
 
   const doc = draft ?? history.present;
   const cropping = tool === "crop";
-  const region =
-    !cropping && doc.crop
-      ? doc.crop
-      : { x: 0, y: 0, width: doc.width, height: doc.height };
+  const region = cropping
+    ? { x: 0, y: 0, width: doc.width, height: doc.height }
+    : outerRect(exportRect(doc), doc.backdrop, doc.aspect);
+  const backdropPath = doc.backdrop.image;
+  const backdropImage = useQuery({
+    queryKey: ["capture-backdrop", backdropPath],
+    queryFn: () => loadBackdrop(backdropPath ?? ""),
+    enabled: backdropPath !== null,
+    retry: false,
+    staleTime: Infinity,
+  });
+  const backdropDraft = useRef<Doc | null>(null);
   const view: View = computeView(stage, region, scale, viewState);
   const unit = uiUnit(scale, view.zoom);
   const selected = tool === "select" ? findMark(doc, selectedId) : undefined;
@@ -210,6 +221,30 @@ export function useEditor({
     if (tool === "select" && mark && mark.kind !== "pixelate") {
       apply((current) => restyleMark(current, mark.id, patch));
     }
+  };
+
+  const previewBackdrop = (
+    change: Partial<Pick<Doc, "backdrop" | "aspect">>,
+  ) => {
+    commitTextEdit();
+    const next = {
+      ...(backdropDraft.current ?? historyRef.current.present),
+      ...change,
+    };
+    backdropDraft.current = next;
+    setDraft(next);
+  };
+
+  const settleBackdrop = () => {
+    const next = backdropDraft.current;
+    if (!next) return;
+    backdropDraft.current = null;
+    setDraft(null);
+    apply((current) => ({
+      ...current,
+      backdrop: next.backdrop,
+      aspect: next.aspect,
+    }));
   };
 
   const doUndo = () => {
@@ -278,11 +313,13 @@ export function useEditor({
 
   const run = (kind: ActionKind) => {
     commitTextEdit();
+    settleBackdrop();
     if (!action.isPending) action.mutate(kind);
   };
 
   const requestClose = () => {
     commitTextEdit();
+    settleBackdrop();
     if (historyRef.current.present !== savedRef.current) {
       setConfirmClose(true);
       return;
@@ -725,6 +762,10 @@ export function useEditor({
 
   return {
     image,
+    region,
+    backdropImage: backdropImage.data ?? null,
+    previewBackdrop,
+    settleBackdrop,
     doc,
     view,
     unit,

@@ -582,6 +582,10 @@ msgid "10 fps"
 msgstr "10 fps"
 
 #: src/settings/capture.tsx
+msgid "10 seconds"
+msgstr ""
+
+#: src/settings/capture.tsx
 msgid "1080 pixels"
 msgstr "1080 pixels"
 
@@ -615,6 +619,7 @@ msgstr "3 segundos"
 msgid "30 days"
 msgstr "30 dias"
 
+#: src/capture/video/export-panel.tsx
 #: src/settings/capture.tsx
 msgid "30 fps"
 msgstr "30 fps"
@@ -623,6 +628,11 @@ msgstr "30 fps"
 msgid "480 pixels"
 msgstr "480 pixels"
 
+#: src/settings/capture.tsx
+msgid "5 seconds"
+msgstr "5 segundos"
+
+#: src/capture/video/export-panel.tsx
 #: src/settings/capture.tsx
 msgid "60 fps"
 msgstr "60 fps"
@@ -1083,6 +1093,10 @@ msgstr "Adiciona uma linha no fim de cada ditado, como \"— enviado por voz\". 
 msgid "Adds three example meetings, with notes, summaries and transcripts, to a folder named “Sample meetings”, so you can try search, chat and exports before recording. Removing them deletes them for good, along with their example people."
 msgstr "Adiciona três reuniões de exemplo, com notas, resumos e transcrições, a uma pasta chamada “Reuniões de exemplo”, para você experimentar a pesquisa, o chat e as exportações antes de gravar. Removê-las as apaga para sempre, junto com as pessoas de exemplo."
 
+#: src/settings/capture.tsx
+msgid "Adjust the area before capturing"
+msgstr "Ajustar a área antes de capturar"
+
 #: src/settings/ai/llm/model-parameters.tsx
 #: src/settings/ai/shared/provider-connection.tsx
 #: src/sidebar/settings-nav-groups.ts
@@ -1365,6 +1379,10 @@ msgstr "e mais {0}"
 msgid "and {more} more"
 msgstr "e mais {more}"
 
+#: src/capture/backdrop/panel.tsx
+msgid "Angle"
+msgstr "Ângulo"
+
 #: src/templates/template-icon-picker.tsx
 msgid "Animals & Nature"
 msgstr "Animais e natureza"
@@ -1430,6 +1448,10 @@ msgstr "Outro app está usando o microfone em modo exclusivo. Feche-o ou desativ
 #: src/dictation/voice-edit-preview-screen.tsx
 msgid "Another change"
 msgstr "Outra alteração"
+
+#: src/capture/backdrop/panel.tsx
+msgid "Another color"
+msgstr "Outra cor"
 
 #: src/settings/assistant.tsx
 msgid "Another prompt is named /{name}."
@@ -1607,6 +1629,10 @@ msgstr "Conversas arquivadas ({0})"
 msgid "Are you in a meeting?"
 msgstr "Você está em uma reunião?"
 
+#: src/capture/lifecycle.tsx
+msgid "Area"
+msgstr "Área"
+
 #: src/capture/editor/toolbar.tsx
 msgid "Arrow"
 msgstr "Seta"
@@ -1782,10 +1808,6 @@ msgstr "Os arquivos de áudio que chegam na pasta, como notas de voz sincronizad
 msgid "Audio files without a native path must be smaller than 4 MB"
 msgstr "Arquivos de áudio sem um caminho nativo devem ter menos de 4 MB"
 
-#: src/settings/capture.tsx
-msgid "Audio in recordings is experimental. A movie with both has two audio tracks. GIFs have no sound."
-msgstr "O áudio nas gravações é experimental. Um vídeo com os dois tem duas faixas de áudio. GIFs não têm som."
-
 #: src/settings/search-index.ts
 msgid "audio interface input channel mono stereo multichannel"
 msgstr "interface de áudio entrada canal mono estéreo multicanal"
@@ -1931,6 +1953,12 @@ msgstr "Voltar"
 #: src/chat/components/toolbar-controls.tsx
 msgid "Back to chat"
 msgstr "Voltar ao chat"
+
+#: src/capture/backdrop/panel.tsx
+#: src/capture/editor/toolbar.tsx
+#: src/capture/video/index.tsx
+msgid "Background"
+msgstr "Fundo"
 
 #: src/settings/general/timezone.tsx
 msgid "Bangkok"
@@ -2121,6 +2149,10 @@ msgstr "Chamar seu assistente pelo nome"
 msgid "Callout"
 msgstr "Destaque"
 
+#: src/capture/lifecycle.tsx
+msgid "Camera"
+msgstr "Câmera"
+
 #: src/settings/general/camera-detection.tsx
 #: src/settings/search-index.ts
 msgid "Camera detection"
@@ -2141,6 +2173,7 @@ msgstr "Não transcreve todos os seus idiomas juntos."
 
 #: src/capture/editor/index.tsx
 #: src/capture/linux/area.tsx
+#: src/capture/video/export-panel.tsx
 #: src/chat/components/message/tool/change-setting.tsx
 #: src/i18n/native-labels.tsx
 #: src/session/components/note-input/regenerate-summary.tsx
@@ -2219,6 +2252,10 @@ msgstr "Caps Lock"
 #: src/i18n/external-messages.ts
 msgid "Caps Lock dictation is only available on macOS."
 msgstr "O ditado pelo Caps Lock só está disponível no macOS."
+
+#: src/capture/lifecycle.tsx
+msgid "Capture"
+msgstr "Capturar"
 
 #: src/onboarding/index.tsx
 msgid "Capture an area, a window or the whole screen, record it as a movie or a GIF, and mark it up, with shortcuts that work in any app. Everything stays on this Mac."
@@ -2470,6 +2507,10 @@ msgstr "Escolher"
 #: src/settings/ai/stt/local-file-model.tsx
 msgid "Choose a .bin or .gguf model"
 msgstr "Escolher um modelo .bin ou .gguf"
+
+#: src/capture/backdrop/panel.tsx
+msgid "Choose a background picture"
+msgstr "Escolha uma imagem de fundo"
 
 #: src/session/components/outer-header/overflow/export-modal.tsx
 msgid "Choose a file format and what to include."
@@ -2886,6 +2927,10 @@ msgstr "Clique aqui e use um atalho de ditado."
 msgid "Click here, then use your dictation shortcut and say something."
 msgstr "Clique aqui, use o atalho do ditado e fale alguma coisa."
 
+#: src/capture/video/index.tsx
+msgid "Click the picture to choose where it closes in. Drag its edges on the timeline to change how long it lasts."
+msgstr "Clique na imagem para escolher onde ele se aproxima. Arraste as bordas dele na linha do tempo para mudar a duração."
+
 #: src/settings/capture-shortcuts.tsx
 msgid "Click the window you want."
 msgstr "Clique na janela que você quer."
@@ -2972,6 +3017,10 @@ msgstr "Fechar aba"
 msgid "Close Window"
 msgstr "Fechar Janela"
 
+#: src/capture/video/index.tsx
+msgid "Closes in where you clicked while recording. It replaces the zooms on the timeline."
+msgstr "Aproxima onde você clicou durante a gravação. Substitui os zooms da linha do tempo."
+
 #: src/i18n/component-labels.tsx
 msgid "Closing in {count} {seconds, plural, one {second} other {seconds}}"
 msgstr "Fechando em {count} {seconds, plural, one {segundo} other {segundos}}"
@@ -3020,6 +3069,10 @@ msgstr "cor tema destaque azul verde roxo"
 #: src/settings/appearance/theme.tsx
 msgid "Color theme"
 msgstr "Tema de cores"
+
+#: src/capture/backdrop/panel.tsx
+msgid "Colors"
+msgstr "Cores"
 
 #: src/settings/appearance/accent-color.tsx
 msgid "Colors buttons, switches, and focus outlines across Librelog."
@@ -3107,6 +3160,10 @@ msgstr "Som de conclusão"
 #: src/composer/index.tsx
 msgid "Composer"
 msgstr "Compositor"
+
+#: src/capture/video/export-panel.tsx
+msgid "Compression"
+msgstr "Compressão"
 
 #: src/settings/diagnostics.tsx
 msgid "Computer audio"
@@ -3358,6 +3415,7 @@ msgstr "Copiar a transcrição com instruções para um agente de IA"
 msgid "Copy this signing secret now — it is only shown once."
 msgstr "Copie este segredo de assinatura agora — ele só é exibido uma vez."
 
+#: src/capture/video/export-panel.tsx
 #: src/settings/capture.tsx
 msgid "Copy to the clipboard"
 msgstr "Copiar para a área de transferência"
@@ -3824,6 +3882,7 @@ msgstr "Não foi possível digitar o texto"
 msgid "Couldn’t verify this key. Check your connection and try again."
 msgstr "Não foi possível verificar esta chave. Confira a sua conexão e tente novamente."
 
+#: src/capture/lifecycle.tsx
 #: src/settings/capture.tsx
 msgid "Countdown"
 msgstr "Contagem regressiva"
@@ -4166,6 +4225,14 @@ msgstr "Excluir esta versão da transcrição?"
 #: src/settings/note-types/index.tsx
 msgid "Delete type \"{0}\"?"
 msgstr "Excluir o tipo \"{0}\"?"
+
+#: src/capture/video/index.tsx
+msgid "Delete what is selected"
+msgstr "Excluir o que está selecionado"
+
+#: src/capture/video/index.tsx
+msgid "Delete zoom"
+msgstr "Excluir zoom"
 
 #: src/settings/general/storage/disk-usage.tsx
 msgid "Delete…"
@@ -5287,6 +5354,8 @@ msgstr "Experimental. Grava sua tela inteira, sem som, enquanto uma reunião é 
 msgid "Experimental. Times the downloaded models on your latest dictation and suggests the one that keeps up on this computer."
 msgstr "Experimental. Cronometra os modelos baixados no seu ditado mais recente e sugere o que dá conta neste computador."
 
+#: src/capture/video/export-panel.tsx
+#: src/capture/video/index.tsx
 #: src/session/components/outer-header/overflow/export-modal.tsx
 #: src/session/components/outer-header/overflow/index.tsx
 msgid "Export"
@@ -5326,9 +5395,17 @@ msgstr "Exportar a reunião em Markdown"
 msgid "Export…"
 msgstr "Exportar…"
 
+#: src/capture/video/export-panel.tsx
+msgid "Exported"
+msgstr "Exportado"
+
 #: src/session/components/outer-header/overflow/export-modal.tsx
 msgid "Exporting..."
 msgstr "Exportando..."
+
+#: src/capture/video/export-panel.tsx
+msgid "Exporting…"
+msgstr "Exportando…"
 
 #: src/settings/general/watched-folder.tsx
 msgid "Extensions to import, separated by commas: m4a, mp3, wav, ogg, flac, webm, aac or mp4. Leave empty for all of them."
@@ -5401,6 +5478,7 @@ msgstr "Favoritar modelo"
 msgid "Feedback on how I did."
 msgstr "Feedback sobre como eu fui."
 
+#: src/capture/video/export-panel.tsx
 #: src/i18n/native-labels.tsx
 #: src/main/windows-title-bar.tsx
 #: src/settings/dictation-output.tsx
@@ -5508,6 +5586,10 @@ msgstr "Finalizando conexão…"
 #: src/settings/annotate.tsx
 msgid "Finishing the annotation…"
 msgstr "Finalizando a anotação…"
+
+#: src/capture/video/export-panel.tsx
+msgid "Finishing…"
+msgstr "Finalizando…"
 
 #: src/settings/ai/llm/builtin.tsx
 msgid "Fits"
@@ -5688,6 +5770,7 @@ msgstr "Esqueceu de gravar?"
 msgid "forgotten silence stop recording automatic quiet"
 msgstr "esquecida silêncio parar gravação automático quieto"
 
+#: src/capture/video/export-panel.tsx
 #: src/settings/automations/starter-config.tsx
 #: src/settings/capture.tsx
 msgid "Format"
@@ -5713,9 +5796,18 @@ msgstr "Encontrados neste computador"
 msgid "Foundry Local isn't running. Start it with <0>foundry service start</0>, load a Whisper model, and try again."
 msgstr "O Foundry Local não está em execução. Inicie-o com <0>foundry service start</0>, carregue um modelo Whisper e tente de novo."
 
+#: src/capture/backdrop/panel.tsx
+msgid "Frame"
+msgstr "Moldura"
+
+#: src/capture/video/export-panel.tsx
 #: src/settings/capture.tsx
 msgid "Frame rate"
 msgstr "Taxa de quadros"
+
+#: src/capture/lifecycle.tsx
+msgid "Free"
+msgstr "Livre"
 
 #: src/store/zustand/listener/general-live.ts
 msgid "Free up disk space. Audio is kept in memory and saved once storage is available. Live transcription continues."
@@ -5895,6 +5987,15 @@ msgstr "Ir para o mais recente"
 msgid "GPU"
 msgstr "GPU"
 
+#. placeholder {0}: index + 1
+#: src/capture/backdrop/panel.tsx
+msgid "Gradient {0}"
+msgstr "Gradiente {0}"
+
+#: src/capture/backdrop/panel.tsx
+msgid "Gradients"
+msgstr "Gradientes"
+
 #: src/settings/diagnostics.tsx
 msgid "Graphics acceleration"
 msgstr "Aceleração gráfica"
@@ -5972,6 +6073,10 @@ msgstr "Título 3"
 #: src/settings/dictation-ai.tsx
 msgid "Hear the names on screen"
 msgstr "Ouvir os nomes da tela"
+
+#: src/capture/lifecycle.tsx
+msgid "Height"
+msgstr "Altura"
 
 #: src/i18n/native-labels.tsx
 #: src/main/windows-title-bar.tsx
@@ -7530,6 +7635,10 @@ msgstr "Deixa textos e controles maiores ou menores na janela principal e nas ja
 msgid "Manage"
 msgstr "Gerenciar"
 
+#: src/capture/backdrop/panel.tsx
+msgid "Margin"
+msgstr "Margem"
+
 #: src/tasks/task-row.tsx
 msgid "Mark as done"
 msgstr "Marcar como concluída"
@@ -7753,6 +7862,7 @@ msgstr "Mensagem para o Librelog AI"
 msgid "Metadata"
 msgstr "Metadados"
 
+#: src/capture/lifecycle.tsx
 #: src/onboarding/permissions.tsx
 #: src/settings/diagnostics.tsx
 #: src/settings/dictation-microphone.tsx
@@ -8006,6 +8116,10 @@ msgstr "Mover a nota selecionada para a Lixeira?"
 msgid "Move down"
 msgstr "Mover para baixo"
 
+#: src/settings/capture.tsx
+msgid "Move it, resize it or type its size, then press Return. When this is off, letting go of the mouse takes the screenshot."
+msgstr "Mova, redimensione ou digite o tamanho e pressione Return. Com isto desligado, a captura é feita ao soltar o mouse."
+
 #: src/settings/automations/workflow-builder.tsx
 msgid "Move the note to a folder"
 msgstr "Mover a nota para uma pasta"
@@ -8059,6 +8173,10 @@ msgstr "silenciar microfone segurar espaço tecla atalho"
 #: src/settings/search-index.ts
 msgid "mute microphone hold space pause"
 msgstr "silenciar microfone segurar espaço pausar"
+
+#: src/capture/lifecycle.tsx
+msgid "Mute the microphone"
+msgstr "Silenciar o microfone"
 
 #: src/meeting-float/overlay/bar.tsx
 #: src/session/components/outer-header/index.tsx
@@ -8744,6 +8862,7 @@ msgstr "ruído fundo processamento de voz modo do microfone"
 msgid "Noise reduction"
 msgstr "Redução de ruído"
 
+#: src/capture/backdrop/panel.tsx
 #: src/settings/ai/stt/run-options.tsx
 #: src/settings/dictation-modes.tsx
 msgid "None"
@@ -9424,6 +9543,11 @@ msgstr "Organização"
 msgid "Organization name"
 msgstr "Nome da organização"
 
+#: src/capture/backdrop/panel.tsx
+#: src/capture/video/export-panel.tsx
+msgid "Original"
+msgstr "Original"
+
 #: src/settings/developers/transcription-api.tsx
 msgid "Other apps on this computer can send audio to an OpenAI-compatible endpoint and get it back transcribed by your on-device model. Nothing leaves your computer, and dictation always goes first."
 msgstr "Outros apps deste computador podem mandar áudio para um endpoint compatível com a OpenAI e recebê-lo transcrito pelo seu modelo local. Nada sai do seu computador, e o ditado sempre vem primeiro."
@@ -9485,6 +9609,11 @@ msgstr "Parágrafos"
 #: src/settings/general/timezone.tsx
 msgid "Paris"
 msgstr "Paris"
+
+#. placeholder {0}: index + 1
+#: src/capture/video/timeline.tsx
+msgid "Part {0}"
+msgstr "Parte {0}"
 
 #: src/stt/capture-lifecycle.ts
 msgid "Part of this meeting could not be transcribed yet, so Librelog kept its temporary audio on purpose. It will be deleted automatically once transcription succeeds."
@@ -9622,6 +9751,8 @@ msgid "Pastes your last dictation into the focused app exactly as it was heard, 
 msgstr "Cola o seu último ditado no app em foco exatamente como foi ouvido, antes da limpeza, dos prompts, das substituições ou dos comandos falados."
 
 #: src/audio-player/timeline.tsx
+#: src/capture/lifecycle.tsx
+#: src/capture/video/index.tsx
 #: src/i18n/component-labels.tsx
 #: src/settings/developers/webhooks.tsx
 msgid "Pause"
@@ -9726,6 +9857,14 @@ msgstr "Telefone"
 msgid "Pick a window"
 msgstr "Escolher uma janela"
 
+#: src/capture/backdrop/panel.tsx
+msgid "Picture…"
+msgstr "Imagem…"
+
+#: src/capture/backdrop/panel.tsx
+msgid "Pictures"
+msgstr "Imagens"
+
 #: src/contacts/contact-page-header.tsx
 msgid "Pin"
 msgstr "Fixar"
@@ -9767,6 +9906,7 @@ msgid "Pixelate"
 msgstr "Pixelizar"
 
 #: src/audio-player/timeline.tsx
+#: src/capture/video/index.tsx
 msgid "Play"
 msgstr "Reproduzir"
 
@@ -9795,6 +9935,10 @@ msgstr "Reproduzir daqui"
 #: src/settings/search-index.ts
 msgid "Play sounds on"
 msgstr "Tocar sons em"
+
+#: src/capture/video/index.tsx
+msgid "Playback"
+msgstr "Reprodução"
 
 #: src/settings/capture.tsx
 msgid "PNG keeps every pixel; JPEG makes smaller files."
@@ -10262,6 +10406,7 @@ msgstr "Recomendado"
 msgid "Reconnecting live transcription; stop listening"
 msgstr "Reconectando a transcrição ao vivo; parar de ouvir"
 
+#: src/capture/lifecycle.tsx
 #: src/session/components/outer-header/index.tsx
 #: src/settings/annotate.tsx
 msgid "Record"
@@ -10308,6 +10453,10 @@ msgstr "Gravar o microfone"
 msgid "Record the screen in meetings"
 msgstr "Gravar a tela nas reuniões"
 
+#: src/capture/linux/area.tsx
+msgid "Record this area"
+msgstr "Gravar esta área"
+
 #: src/settings/general/auto-record-apps.tsx
 #: src/settings/search-index.ts
 msgid "Record when you forgot to"
@@ -10325,6 +10474,7 @@ msgstr "Gravar sua voz em reuniões e chamadas."
 msgid "Recorded without narration"
 msgstr "Gravado sem narração"
 
+#: src/capture/video/preview.tsx
 #: src/session/components/outer-header/overflow/index.tsx
 msgid "Recording"
 msgstr "Gravação"
@@ -10452,6 +10602,7 @@ msgid "Red"
 msgstr "Vermelho"
 
 #: src/capture/editor/toolbar.tsx
+#: src/capture/video/index.tsx
 #: src/i18n/native-labels.tsx
 #: src/main/windows-title-bar.tsx
 msgid "Redo"
@@ -10761,6 +10912,7 @@ msgstr "Redimensionar imagem pela esquerda"
 msgid "Resize image from right"
 msgstr "Redimensionar imagem pela direita"
 
+#: src/capture/video/export-panel.tsx
 #: src/settings/capture.tsx
 msgid "Resolution"
 msgstr "Resolução"
@@ -10796,6 +10948,7 @@ msgid "Restore"
 msgstr "Restaurar"
 
 #: src/audio-player/timeline.tsx
+#: src/capture/lifecycle.tsx
 #: src/i18n/component-labels.tsx
 msgid "Resume"
 msgstr "Retomar"
@@ -10911,6 +11064,10 @@ msgstr "Sobe e desce"
 #: src/settings/dictation-voice-filter.tsx
 msgid "Robot"
 msgstr "Robô"
+
+#: src/capture/backdrop/panel.tsx
+msgid "Rounded corners"
+msgstr "Cantos arredondados"
 
 #: src/onboarding/index.tsx
 msgid "Run a model on this computer, sign in with a subscription or use an API key. It’s the same list as Settings › Intelligence."
@@ -11169,6 +11326,10 @@ msgstr "Bloco de rascunho"
 msgid "Scratchpad tabs"
 msgstr "Abas do bloco de rascunho"
 
+#: src/capture/lifecycle.tsx
+msgid "Screen"
+msgstr "Tela"
+
 #: src/settings/diagnostics.tsx
 msgid "Screen and computer audio"
 msgstr "Tela e áudio do computador"
@@ -11212,6 +11373,10 @@ msgstr "Tela a gravar"
 #: src/settings/search-index.ts
 msgid "screen video recording meeting record display note experimental"
 msgstr "tela vídeo gravação reunião gravar monitor nota experimental"
+
+#: src/capture/lifecycle.tsx
+msgid "Screenshot"
+msgstr "Captura"
 
 #: src/settings/search-index.ts
 msgid "screenshot area shortcut"
@@ -11491,6 +11656,10 @@ msgstr "O modelo selecionado não foi baixado."
 msgid "Selected text"
 msgstr "Texto selecionado"
 
+#: src/capture/video/index.tsx
+msgid "Selected zoom"
+msgstr "Zoom selecionado"
+
 #: src/settings/search-index.ts
 msgid "selection edit voice AI"
 msgstr "seleção editar voz IA"
@@ -11679,6 +11848,14 @@ msgstr "Configurações"
 msgid "Setup guide"
 msgstr "Guia de configuração"
 
+#: src/capture/backdrop/panel.tsx
+msgid "Shadow"
+msgstr "Sombra"
+
+#: src/capture/backdrop/panel.tsx
+msgid "Shape"
+msgstr "Proporção"
+
 #: src/settings/stats/share-card-dialog.tsx
 msgid "Share card"
 msgstr "Cartão para compartilhar"
@@ -11788,6 +11965,7 @@ msgid "Show in Files"
 msgstr "Mostrar em Arquivos"
 
 #: src/annotate/lifecycle.tsx
+#: src/capture/editor-window.tsx
 #: src/capture/lifecycle.tsx
 #: src/settings/ai/llm/builtin.tsx
 #: src/settings/ai/stt/model-rows.tsx
@@ -11840,6 +12018,10 @@ msgstr "Mostrar Barra Lateral"
 #: src/settings/appearance/sidebar-item-fields.tsx
 msgid "Show tags under the date and time."
 msgstr "Mostrar tags abaixo da data e hora."
+
+#: src/settings/capture.tsx
+msgid "Show the camera"
+msgstr "Mostrar a câmera"
 
 #: src/settings/dictation-ai.tsx
 msgid "Show the edited text in a floating panel first. Dictate or type more changes, then choose Insert to write it over your selection. Experimental."
@@ -11955,6 +12137,7 @@ msgid "Singapore"
 msgstr "Singapura"
 
 #: src/capture/editor/toolbar.tsx
+#: src/capture/video/index.tsx
 #: src/settings/ai/stt/compare.tsx
 #: src/settings/ai/stt/index.tsx
 msgid "Size"
@@ -12138,6 +12321,7 @@ msgstr "Origem: OpenRouter (serviço de roteamento de IA)"
 msgid "Source: OpenRouter or the AI model provider"
 msgstr "Origem: OpenRouter ou o provedor do modelo de IA"
 
+#: src/capture/video/index.tsx
 #: src/settings/dictation-shortcut-extra.tsx
 msgid "Space"
 msgstr "Espaço"
@@ -12237,6 +12421,10 @@ msgstr "Siglas soletradas"
 msgid "Spellings, separated by commas"
 msgstr "Grafias, separadas por vírgulas"
 
+#: src/capture/video/index.tsx
+msgid "Split here"
+msgstr "Dividir aqui"
+
 #: src/settings/general/meeting-settings.tsx
 msgid "Split the transcript into topics while you record, using your Intelligence model. Sends new transcript to it about every three minutes."
 msgstr "Divide a transcrição em assuntos enquanto você grava, usando o seu modelo de Inteligência. Envia a transcrição nova a ele mais ou menos a cada três minutos."
@@ -12317,6 +12505,14 @@ msgstr "Começar a ouvir"
 #: src/shared/command-palette/actions.ts
 msgid "Start meeting"
 msgstr "Iniciar reunião"
+
+#: src/capture/lifecycle.tsx
+msgid "Start over"
+msgstr "Recomeçar"
+
+#: src/capture/lifecycle.tsx
+msgid "Start over?"
+msgstr "Recomeçar?"
 
 #: src/shared/new-note-dialog.tsx
 msgid "Start recording"
@@ -12462,6 +12658,10 @@ msgstr "Parar reunião"
 #: src/chat/components/message/normal.tsx
 msgid "Stop reading"
 msgstr "Parar a leitura"
+
+#: src/capture/lifecycle.tsx
+msgid "Stop recording"
+msgstr "Parar a gravação"
 
 #: src/settings/general/meeting-auto-stop.tsx
 msgid "Stop recording a meeting that has run this long. You get a minute to keep recording first. Every recording stops at 12 hours."
@@ -12751,6 +12951,7 @@ msgstr "Sincronizado"
 msgid "System"
 msgstr "Sistema"
 
+#: src/capture/lifecycle.tsx
 #: src/onboarding/permissions.tsx
 #: src/settings/general/permissions.tsx
 msgid "System audio"
@@ -13023,6 +13224,10 @@ msgstr "O áudio do seu ditado mais recente não existe mais."
 msgid "The audio service restarted. Try the microphone again."
 msgstr "O serviço de áudio foi reiniciado. Tente o microfone de novo."
 
+#: src/settings/capture.tsx
+msgid "The bar that opens with a recording has these switches too, and keeps them as you leave them. GIFs have no sound."
+msgstr "A barra que abre com a gravação também tem estes botões e os mantém como você deixar. GIFs não têm som."
+
 #. placeholder {0}: error.message
 #: src/ai/builtin-fetch.ts
 msgid "The built-in model couldn’t start: {0}"
@@ -13087,6 +13292,10 @@ msgstr "O e-mail é longo demais para abrir inteiro"
 #: src/session/components/outer-header/overflow/trim-recording-dialog.tsx
 msgid "The end must come after the start."
 msgstr "O fim precisa vir depois do início."
+
+#: src/capture/video/export-panel.tsx
+msgid "The export is a new file beside the recording, which stays as it is."
+msgstr "A exportação é um arquivo novo ao lado da gravação, que continua como está."
 
 #: src/settings/dictionary/files.tsx
 msgid "The file could not be saved: {message}"
@@ -13380,6 +13589,10 @@ msgstr "O teste de som não conseguiu abrir o seu microfone."
 msgid "The sound check runs once your meeting ends."
 msgstr "O teste de som roda quando a sua reunião terminar."
 
+#: src/capture/backdrop/panel.tsx
+msgid "The space around it shows the background you pick."
+msgstr "O espaço em volta mostra o fundo que você escolher."
+
 #: src/settings/dictation-sounds.tsx
 msgid "The speaker or headphones dictation's sounds play on, like your headphones instead of the room's speakers."
 msgstr "O alto-falante ou fone de ouvido em que tocam os sons do ditado, como seus fones em vez dos alto-falantes da sala."
@@ -13604,6 +13817,10 @@ msgstr "Esta versão do Librelog para Windows não inclui o servidor de modelos,
 msgid "This built-in model isn’t downloaded. Download it in Settings › Intelligence."
 msgstr "Este modelo integrado não foi baixado. Baixe-o em Configurações › Inteligência."
 
+#: src/capture/editor-window.tsx
+msgid "This capture could not be opened."
+msgstr "Não foi possível abrir esta captura."
+
 #: src/i18n/external-messages.ts
 msgid "This capture is no longer in the list."
 msgstr "Esta captura não está mais na lista."
@@ -13725,6 +13942,10 @@ msgstr "Esta nota não tem transcrição para exportar."
 msgid "This note was edited on another device at the same time. The later edit was kept."
 msgstr "Esta nota foi editada em outro dispositivo ao mesmo tempo. A edição mais recente foi mantida."
 
+#: src/capture/editor-window.tsx
+msgid "This one is no longer in your captures."
+msgstr "Este item não está mais nas suas capturas."
+
 #: src/session/queries/proposals.ts
 msgid "This proposal is stale. The meeting changed after it was created."
 msgstr "Esta proposta está desatualizada. A reunião mudou depois que ela foi criada."
@@ -13733,17 +13954,13 @@ msgstr "Esta proposta está desatualizada. A reunião mudou depois que ela foi c
 msgid "This provider uses a different sign-in flow."
 msgstr "Este provedor usa outro processo de login."
 
+#: src/capture/video/index.tsx
+msgid "This recording has no clicks to zoom on."
+msgstr "Esta gravação não tem cliques para aproximar."
+
 #: src/chat/components/session-provider.tsx
 msgid "This recording is using batch transcription, so the transcript isn't available to chat yet. Ask again after transcription finishes, or switch to a Pro model for live transcription."
 msgstr "Esta gravação usa transcrição em lote, então a transcrição ainda não está disponível para o chat. Pergunte novamente quando a transcrição terminar ou mude para um modelo Pro para ter transcrição ao vivo."
-
-#: src/capture/editor-window.tsx
-msgid "This screenshot could not be opened."
-msgstr "Não foi possível abrir esta captura de tela."
-
-#: src/capture/editor-window.tsx
-msgid "This screenshot is no longer in your captures."
-msgstr "Esta captura de tela não está mais nas suas capturas."
 
 #: src/settings/dictation-shortcut-extra.tsx
 #: src/settings/dictation-shortcut.tsx
@@ -14250,6 +14467,14 @@ msgstr "Ativar capturas e gravações de tela"
 msgid "Turn on: {title}"
 msgstr "Ativar: {title}"
 
+#: src/capture/video/index.tsx
+msgid "Turn the sound off"
+msgstr "Desligar o som"
+
+#: src/capture/video/index.tsx
+msgid "Turn the sound on"
+msgstr "Ligar o som"
+
 #: src/dictation/cleanup-prompts.ts
 msgid "Turn this into a short, clear prompt for a coding agent. State the task first, then the files, constraints and what done looks like. Keep file names, commands, code and error messages exactly as said, leave out filler, and write it as an instruction to the agent, not as a reply."
 msgstr "Transforme isto num prompt curto e claro para um agente de programação. Diga primeiro a tarefa, depois os arquivos, as restrições e como fica quando estiver pronto. Mantenha nomes de arquivos, comandos, código e mensagens de erro exatamente como foram ditos, deixe de fora as palavras de enchimento e escreva como uma instrução para o agente, não como uma resposta."
@@ -14356,6 +14581,7 @@ msgid "Under {option} words"
 msgstr "Menos de {option} palavras"
 
 #: src/capture/editor/toolbar.tsx
+#: src/capture/video/index.tsx
 #: src/i18n/native-labels.tsx
 #: src/main/windows-title-bar.tsx
 #: src/sidebar/toast/undo-delete-toast.tsx
@@ -14451,6 +14677,10 @@ msgstr "Desmarcar como Sensível"
 #: src/onboarding/index.tsx
 msgid "Unmute"
 msgstr "Ativar som"
+
+#: src/capture/lifecycle.tsx
+msgid "Unmute the microphone"
+msgstr "Reativar o microfone"
 
 #: src/meeting-float/overlay/bar.tsx
 #: src/session/components/outer-header/index.tsx
@@ -15014,6 +15244,10 @@ msgstr "Versão"
 msgid "Version history"
 msgstr "Histórico de versões"
 
+#: src/capture/lifecycle.tsx
+msgid "Video"
+msgstr "Vídeo"
+
 #: src/settings/annotate.tsx
 msgid "Video and audio are deleted after 30 days, the rest of each annotation after 90."
 msgstr "Vídeo e áudio são apagados após 30 dias, e o resto de cada anotação após 90."
@@ -15021,6 +15255,10 @@ msgstr "Vídeo e áudio são apagados após 30 dias, e o resto de cada anotaçã
 #: src/settings/annotate.tsx
 msgid "Video and audio are deleted after 7 days, the rest of each annotation after 30."
 msgstr "Vídeo e áudio são apagados após 7 dias, e o resto de cada anotação após 30."
+
+#: src/capture/video/index.tsx
+msgid "Video editor"
+msgstr "Editor de vídeo"
 
 #: src/settings/capture.tsx
 msgid "Video format"
@@ -15416,6 +15654,11 @@ msgstr "Quem escreve seus resumos"
 msgid "Whole screen"
 msgstr "Tela inteira"
 
+#: src/capture/lifecycle.tsx
+msgid "Width"
+msgstr "Largura"
+
+#: src/capture/lifecycle.tsx
 #: src/i18n/native-labels.tsx
 msgid "Window"
 msgstr "Janela"
@@ -15698,6 +15941,10 @@ msgstr "Seus dias da semana mais movimentados estão empatados com {peakCount} c
 msgid "Your camera turned on. Are you in a meeting?"
 msgstr "Sua câmera ligou. Você está em uma reunião?"
 
+#: src/settings/capture.tsx
+msgid "Your camera's picture in a bubble over the recording. Drag it anywhere, click it to change its size, and double-click it to change its shape."
+msgstr "A imagem da sua câmera numa bolha sobre a gravação. Arraste para qualquer lugar, clique para mudar o tamanho e clique duas vezes para mudar a forma."
+
 #: src/settings/dictation-ai.tsx
 msgid "Your cleanup model doesn't run on this computer, so Neutral voice is paused and dictation is written as before. Choose a model on this computer as your cleanup model to use it."
 msgstr "Seu modelo de limpeza não roda neste computador, então a Voz neutra está pausada e o ditado é escrito como antes. Escolha um modelo deste computador como modelo de limpeza para usá-la."
@@ -15916,9 +16163,19 @@ msgstr "Suas palavras aparecem no campo quando você terminar."
 msgid "Z to A"
 msgstr "Z a A"
 
+#: src/capture/video/index.tsx
 #: src/i18n/native-labels.tsx
 msgid "Zoom"
 msgstr "Zoom"
+
+#. placeholder {0}: index + 1
+#: src/capture/video/timeline.tsx
+msgid "Zoom {0}"
+msgstr "Zoom {0}"
+
+#: src/capture/video/index.tsx
+msgid "Zoom here"
+msgstr "Zoom aqui"
 
 #: src/capture/editor/index.tsx
 msgid "Zoom in"
@@ -15927,6 +16184,10 @@ msgstr "Ampliar"
 #: src/i18n/native-labels.tsx
 msgid "Zoom In"
 msgstr "Aumentar Zoom"
+
+#: src/capture/video/index.tsx
+msgid "Zoom on my clicks"
+msgstr "Zoom nos meus cliques"
 
 #: src/capture/editor/index.tsx
 msgid "Zoom out"
@@ -15943,3 +16204,7 @@ msgstr "zoom escala tamanho do texto maior menor"
 #: src/capture/editor/index.tsx
 msgid "Zoom to fit"
 msgstr "Ajustar à janela"
+
+#: src/capture/video/index.tsx
+msgid "Zooms"
+msgstr "Zooms"

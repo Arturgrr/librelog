@@ -3,7 +3,7 @@ title: "Screenshots and recordings"
 description: "Capture an area, a window or the whole screen, record it as a movie or a GIF, and mark it up."
 ---
 
-Librelog can take screenshots and record the screen with shortcuts that work in any app. A recording becomes a movie (MP4) or an animated GIF. After a capture, Librelog can copy it to the clipboard, save it to a folder, show a card in the corner of the screen and open the editor, where you can draw arrows, boxes and text, blur what should stay private and crop.
+Librelog can take screenshots and record the screen with shortcuts that work in any app. A recording becomes a movie (MP4) or an animated GIF. After a capture, Librelog can copy it to the clipboard, save it to a folder, show a card in the corner of the screen and open the editor, where you can draw arrows, boxes and text, blur what should stay private, crop and put a background behind it. On a Mac, recordings have an editor too: cut them, zoom in on your clicks and export them with a background.
 
 Screenshots and recordings are available in the macOS and Linux apps downloaded from the website, not in the App Store version or on Windows. Linux works differently in places: see [On Linux](#on-linux).
 
@@ -11,7 +11,7 @@ Screenshots and recordings are available in the macOS and Linux apps downloaded 
 
 1. Open **Settings → Screenshots** and turn on **Enable screenshots and recordings**. It is off by default. You can also turn it on during onboarding.
 2. Allow Screen Recording. macOS asks the first time you capture. If you allowed it in System Settings while Librelog was open, quit and reopen Librelog. **Screen Recording** in **Settings → Screenshots** shows whether it is allowed, and **Open System Settings** takes you there.
-3. To record your voice in screen recordings, turn on **Record the microphone** and allow microphone access in **Settings → Permissions**.
+3. To record your voice in screen recordings, turn on **Record the microphone** and allow microphone access in **Settings → Permissions**. The selector's bar asks for it too when you turn the microphone on there, and for the camera.
 
 Keep Librelog running to use the shortcuts in other apps. While it is on, the menu bar icon's menu also has **Capture Area** and **Record Screen**.
 
@@ -37,30 +37,38 @@ Press **Capture area**. Every display freezes and dims, so menus and hover effec
 - **Space** switches to window mode: the window under the pointer is highlighted, and a click takes it. Press Space again to go back to dragging an area.
 - **Esc** cancels.
 
-A window is captured as you saw it, without its shadow. **Capture full screen** takes the display under the pointer without showing the selector. Choose PNG or JPEG under **Format**, and whether the pointer is in the picture with **Include the pointer**.
+A bar at the bottom switches between **Screenshot**, **Video** and **GIF**, and between **Area**, **Window** and **Screen**. Turn on **Adjust the area before capturing** in **Settings → Screenshots** to move and resize the area before it is taken: then press Return or choose **Capture**.
+
+A window is captured by itself, even when others cover part of it, without its shadow. **Capture full screen** takes the display under the pointer without showing the selector. Choose PNG or JPEG under **Format**, and whether the pointer is in the picture with **Include the pointer**.
 
 ## Record the screen
 
 Press **Record screen** for a movie or **Record GIF** for a GIF. The selector is live, not frozen:
 
-- **Drag** over an area to record it.
-- **Space** switches to window mode; click a window to record its area. The recording keeps that area of the screen: if you move the window, it does not follow.
-- **Return**, or a click without dragging, records the whole display under the pointer.
+- **Drag** over an area. It stays up: drag inside it to move it, drag its handles to resize it, or use the arrow keys. You can also type its width and height in the bar, or keep a shape such as 16:9 or 1:1. The bar offers the last area you recorded.
+- **Space** switches to window mode; click a window to record it. The recording follows the window when you move it, and other windows over it are not recorded.
+- **Return** or **Record** in the bar starts. Without an area, Return or a click records the whole display under the pointer.
 - **Esc** cancels.
 
-With **Countdown** set to 3 seconds, a 3-2-1 countdown comes first. While you record, a thin outline marks the area and a small capsule shows the time, with **Stop** and **Discard**. Neither is in the recording. **Discard** asks **Discard?**: choose **Discard** to delete the recording or **Keep** to go on.
+The bar also has switches for the microphone, the system audio, the camera and a countdown of 3, 5 or 10 seconds. Librelog keeps them as you leave them; they are in **Settings → Screenshots** as well.
 
-To stop, press the same shortcut again (either record shortcut stops any recording), choose **Stop** in the capsule, or pick **Record Screen** in the menu bar icon's menu. Pressing a record shortcut while its selector or countdown is still up cancels it. A recording stops by itself after 30 minutes.
+While you record, a thin outline marks the area and a small bar shows the time, with **Stop**, **Pause**, **Start over**, a microphone button when the microphone is recorded, and **Discard**. None of them is in the recording. What happens while it is paused is left out. **Start over** and **Discard** ask first, since they delete what was recorded.
 
-Quitting Librelog while recording stops the recording and keeps the movie. If Librelog quits or stops before a recording could be finished, the movie is not lost: when Librelog opens again, it appears in **Recent captures** as `Librelog Recording … (recovered).mp4`, kept in Librelog's data folder. To be sure no recording is still being written, Librelog waits until the file is two hours old, so a recording from a recent session shows up at a later launch. A recovered movie has no length or size information, and may have no thumbnail.
+To stop, press the same shortcut again (either record shortcut stops any recording), choose **Stop** in the bar, or pick **Record Screen** in the menu bar icon's menu. Pressing a record shortcut while its selector or countdown is still up cancels it. A recording stops by itself after 30 minutes.
 
-Movies are H.264 MP4 at 30 or 60 frames per second (**Frame rate**), at most 4096 × 2304 pixels: a larger area is scaled down. **Show the pointer** chooses whether the pointer is in them.
+Quitting Librelog while recording stops the recording and keeps the movie. If Librelog quits or stops before a recording could be finished, the movie is not lost: when Librelog opens again, it appears in **Recent captures** with `(recovered)` in its name, kept in Librelog's data folder. To be sure no recording is still being written, Librelog waits until the file is two hours old, so a recording from a recent session shows up at a later launch. A recovered movie has no length or size information, and may have no thumbnail.
+
+Movies are MP4 at 30 or 60 frames per second (**Frame rate**), at most 4096 × 2304 pixels: a larger area is scaled down. **Show the pointer** chooses whether the pointer is in them.
 
 A GIF is made from the movie when you stop, and the movie is then removed. Choose its **GIF frame rate** (10, 15 or 20 frames per second) and **GIF width** (480, 720 or 1080 pixels at most; a smaller area keeps its size). Long GIFs use a lower frame rate to stay a reasonable size. GIFs have no sound and loop forever.
 
 ### Audio
 
-Audio in recordings is experimental. **Record the microphone** records your voice and **Record system audio** records what the Mac plays. A movie with both has two audio tracks, which some players play one at a time. Both are off by default.
+**Record the microphone** records your voice and **Record system audio** records what the Mac plays. With both on, they are mixed into one track, so every player plays both. Both are off by default.
+
+### Camera
+
+**Show the camera** puts your picture in a bubble over what you record. Drag it anywhere, click it to change its size and double-click it to change its shape. It is part of the movie: the editor can't move it afterwards.
 
 ## After a capture
 
@@ -68,7 +76,7 @@ What happens next is set under **After capturing**:
 
 - **Copy to the clipboard** (on by default). A screenshot is copied as an image, so you can paste it into a message or a document. A GIF or a movie is copied as a file.
 - **Save to a folder** (on by default) saves it to Downloads, or to the folder you pick with **Choose…**. **Use Downloads** goes back to Downloads. When this is off, captures are kept in Librelog's data folder and listed under **Recent captures**.
-- **Show a card** (on by default) shows a preview in the bottom-right corner of the screen for 8 seconds, longer while the pointer is over it. Up to four cards stack there. Hover over a card for **Copy**, **Save** (or **Show in Finder** once the capture is in a folder), **Edit** for screenshots, and **Close**. Click a card to edit a screenshot or open a recording, or drag it into another app to drop the file there. Cards are never in your captures.
+- **Show a card** (on by default) shows a preview in the bottom-right corner of the screen for 8 seconds, longer while the pointer is over it. Up to four cards stack there. Hover over a card for **Copy**, **Save** (or **Show in Finder** once the capture is in a folder), **Edit** for screenshots and movies, and **Close**. Click a card to edit it (a GIF opens), or drag it into another app to drop the file there. Cards are never in your captures.
 - **Open the editor right away** opens every new screenshot in the editor.
 
 When cards are off and Librelog is in front, a short message says the capture was saved or copied, with **Show in Finder**.
@@ -95,11 +103,25 @@ The editor opens in its own window from a card, from **Recent captures**, or aft
 
 Pick a colour and a size in the toolbar. Delete or Backspace removes the selected mark, and the arrow keys nudge it (with Shift, further). Hold Space and drag to move around; ⌘+ and ⌘− zoom, and ⌘0 fits the picture to the window. ⌘Z undoes and ⇧⌘Z redoes.
 
+**Background** in the toolbar puts the picture on a gradient, a colour or a picture of yours, with a margin, rounded corners and a shadow, in the shape you choose (16:9, 1:1…). The screenshot keeps its size: the canvas grows around it.
+
 - **Save** (⌘S) replaces the capture's file with the edited picture. A JPEG stays a JPEG.
 - **Save As…** (⇧⌘S) saves a PNG where you choose and leaves the capture as it was.
 - **Copy** (⌘C) puts the edited picture on the clipboard.
 
 Esc or ⌘W closes the editor, and asks first if there are changes you haven't saved or copied.
+
+## Edit a recording
+
+On a Mac, open a movie from its card or with **Edit** in **Recent captures**. The recording itself never changes: Librelog remembers your edit with it, and **Export** writes a new file beside it.
+
+- **Cut**: drag the edges of a part on the timeline to trim it. **Split here** (S) cuts it in two at the playhead, and Delete removes the selected part. What you removed stays on the timeline as a gap, so you can drag an edge back out.
+- **Zoom**: **Zoom here** (Z) adds a zoom at the playhead and **Zoom on my clicks** adds one wherever you clicked while recording. Select a zoom to change its size, and click the picture to choose where it closes in.
+- **Background**: a gradient, a colour or a picture behind the recording, with a margin, rounded corners, a shadow and a shape, as for screenshots.
+- **Sound**: the speaker button leaves the sound out.
+- **Export**: choose MP4 or GIF, the resolution, the frame rate and the compression. You can cancel while it runs.
+
+Space plays and pauses, the arrow keys move one frame (with Shift, one second), and ⌘Z undoes.
 
 ## Files and names
 
@@ -133,11 +155,11 @@ On Linux, Librelog uses your desktop's own tools: its screenshot picker and its 
 
 ### Recordings
 
-- **Record screen** and **Record GIF** first freeze the screen: drag the area to record (the size shows below it), press **Return** or click without dragging for the whole screen, **Space** to record a window instead, or **Esc** to cancel. The buttons at the top (**Record whole screen**, **Pick a window**, **Cancel**) do the same. Then your desktop's screen-sharing dialog asks what to share: pick the screen (or the window). GNOME remembers the screen you picked, so it may not ask again; it asks again when you draw an area on another screen, or after **Ask which screen to record again** in **Settings → Screenshots**.
+- **Record screen** and **Record GIF** first freeze the screen: drag the area to record (the size shows below it), move it or drag its handles, and press **Return** or **Record this area**. Press **Return** or click without dragging for the whole screen, **Space** to record a window instead, or **Esc** to cancel. The buttons at the top (**Record whole screen**, **Pick a window**, **Cancel**) do the same. Then your desktop's screen-sharing dialog asks what to share: pick the screen (or the window). GNOME remembers the screen you picked, so it may not ask again; it asks again when you draw an area on another screen, or after **Ask which screen to record again** in **Settings → Screenshots**.
 - If the area can't be matched to the screen being shared (for example, you picked another monitor in the dialog), the whole screen is recorded.
 - To stop, press the record shortcut again, pick **Record Screen** in Librelog's menu in the top bar, or stop sharing from your desktop's screen-sharing indicator. A recording stops by itself after 30 minutes.
 - Movies are H.264 MP4 when an H.264 encoder is installed for GStreamer, and otherwise WebM (VP9 or VP8), named `Librelog Recording … .webm`.
-- Nothing of Librelog's shows during a recording: there is no countdown, outline or capsule on Linux, and cards close when a capture starts.
+- Nothing of Librelog's shows during a recording: there is no countdown, outline or bar on Linux, and cards close when a capture starts.
 
 Recordings and GIFs need GStreamer with its PipeWire plugin. On Fedora:
 
@@ -160,7 +182,8 @@ A screenshot is copied as an image, a GIF or a movie as a file that file manager
 ### Not on Linux yet
 
 - A frozen-screen selector of Librelog's own for screenshots (your desktop's picker is used instead) and **Include the pointer**.
-- A countdown, the recording outline and capsule, and **Discard** while recording.
+- The bar that switches between kinds of capture, a countdown, the recording outline and controls (**Pause**, **Start over**, **Discard**).
+- The camera in recordings, and the editor for recordings.
 - Sound in recordings (**Record the microphone** and **Record system audio**).
 - Dragging a card into another app.
 - Replacing your desktop's own screenshot shortcuts.
@@ -173,7 +196,7 @@ You can take screenshots and record the screen while Librelog records a meeting;
 
 - Only in the macOS and Linux apps downloaded from the website.
 - One capture at a time: a shortcut pressed while a selector is up or a recording runs is ignored, except a record shortcut, which stops the recording.
-- A window recording records the window's area, not the window itself.
+- On Linux, recordings can't be edited.
 - Long GIFs get a lower frame rate.
 - Turning off **Enable screenshots and recordings** while you record doesn't stop the recording: the record shortcut still stops it.
 

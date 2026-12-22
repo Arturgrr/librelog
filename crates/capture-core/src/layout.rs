@@ -225,6 +225,7 @@ mod tests {
         let movies = [
             layout.files_dir().join(".capture-a.mp4"),
             layout.files_dir().join(".capture-c.webm"),
+            layout.files_dir().join(".capture-d.mov"),
             layout.files_dir().join(".recording-cap-1-0000.mp4"),
         ];
         let swept = [

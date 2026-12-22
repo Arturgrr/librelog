@@ -1,3 +1,6 @@
+import { drawOnBackdrop } from "../backdrop/draw";
+import { loadBackdrop } from "../backdrop/image";
+import { hasBackdrop, outerRect } from "../backdrop/layout";
 import {
   canvasMeasure,
   type Ctx,
@@ -10,15 +13,35 @@ import { type Doc } from "./model";
 
 export async function flatten(doc: Doc, image: Source): Promise<Blob> {
   const rect = exportRect(doc);
-  const canvas = makeCanvas(rect.width, rect.height);
+  const outer = outerRect(rect, doc.backdrop, doc.aspect);
+  const backdropImage = doc.backdrop.image
+    ? await loadBackdrop(doc.backdrop.image)
+    : null;
+  const canvas = makeCanvas(outer.width, outer.height);
   const ctx = canvas.getContext("2d") as Ctx | null;
   if (!ctx) throw new Error("Canvas is not available");
-  ctx.translate(-rect.x, -rect.y);
-  drawScene(
-    ctx,
-    { ...doc, marks: marksInRect(doc, rect, canvasMeasure) },
-    image,
-  );
+  ctx.translate(-outer.x, -outer.y);
+  const picture = () =>
+    drawScene(
+      ctx,
+      { ...doc, marks: marksInRect(doc, rect, canvasMeasure) },
+      image,
+    );
+  if (hasBackdrop(doc.backdrop)) {
+    drawOnBackdrop(
+      ctx,
+      {
+        outer,
+        inner: rect,
+        backdrop: doc.backdrop,
+        image: backdropImage,
+        pixels: 1,
+      },
+      picture,
+    );
+  } else {
+    picture();
+  }
   if ("convertToBlob" in canvas)
     return canvas.convertToBlob({ type: "image/png" });
   return new Promise((resolve, reject) => {

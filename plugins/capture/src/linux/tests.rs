@@ -108,6 +108,8 @@ fn recording(output: RecordingOutput) -> RecordingRequest {
         scale: None,
         max_height: None,
         codec: crate::VideoCodec::H264,
+        camera: false,
+        bar: false,
     }
 }
 
@@ -152,6 +154,8 @@ async fn a_cards_buttons_on_linux_reach_the_plugin_through_its_event_poll() {
         folder: None,
         show_card: true,
         labels: CaptureLabels::default(),
+        bar: false,
+        adjust: false,
     };
     let CaptureOutcome::Captured { entry } = s.session.screenshot(request).await.unwrap() else {
         panic!("cancelled");

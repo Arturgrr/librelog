@@ -6,6 +6,7 @@
 // ring, the area's ring with its dark hairline, and the W × H badge. Main
 // thread only; `CaptureSession` owns them and feeds them plain state.
 
+import AVFoundation
 import AppKit
 
 enum CaptureLevels {
@@ -13,6 +14,8 @@ enum CaptureLevels {
   static let selector = AnnotateLevels.ink
   static let outline = AnnotateLevels.ink
   static let countdown = AnnotateLevels.capsule
+  /// The camera's bubble is moved around while the selector is up.
+  static let camera = AnnotateLevels.capsule
   /// Above normal windows, under menus.
   static let card = NSWindow.Level.floating
 }
@@ -22,6 +25,11 @@ enum CaptureKeys {
   static let space: UInt16 = 49
   static let returnKey: UInt16 = 36
   static let enter: UInt16 = 76
+  /// The arrow keys, as the way each moves an area.
+  static let arrows: [UInt16: CGPoint] = [
+    123: CGPoint(x: -1, y: 0), 124: CGPoint(x: 1, y: 0), 125: CGPoint(x: 0, y: 1),
+    126: CGPoint(x: 0, y: -1),
+  ]
 }
 
 /// A panel that takes the keyboard without activating the app, so the
@@ -48,11 +56,23 @@ final class CaptureSelectorView: NSView {
   var hints = CaptureHints(area: "", window: "")
   var onMouse: ((AnnotateMouse, CGPoint) -> Void)?
   var onMove: ((CGPoint) -> Void)?
+  /// The pointer's shape at a point.
+  var cursor: ((CGPoint) -> NSCursor)?
+  /// A bar shows in the hint's place.
+  var showsHint = true {
+    didSet { if showsHint != oldValue { needsDisplay = true } }
+  }
 
   override var isFlipped: Bool { true }
   override var isOpaque: Bool { false }
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+  private func point(_ event: NSEvent) -> CGPoint {
+    let point = convert(event.locationInWindow, from: nil)
+    (cursor?(point) ?? .crosshair).set()
+    return point
+  }
 
   override func updateTrackingAreas() {
     super.updateTrackingAreas()
@@ -64,14 +84,12 @@ final class CaptureSelectorView: NSView {
   }
 
   override func mouseEntered(with event: NSEvent) {
-    NSCursor.crosshair.set()
-    onMove?(convert(event.locationInWindow, from: nil))
+    onMove?(point(event))
   }
 
   override func mouseMoved(with event: NSEvent) {
-    NSCursor.crosshair.set()
     takeKeys()
-    onMove?(convert(event.locationInWindow, from: nil))
+    onMove?(point(event))
   }
 
   override func mouseDown(with event: NSEvent) {
@@ -142,12 +160,47 @@ final class CaptureSelectorView: NSView {
       context.setStrokeColor(CGColor(gray: 1, alpha: 1))
       context.setLineWidth(ring)
       context.stroke(target.insetBy(dx: -ring / 2, dy: -ring / 2))
+      if scene.adjustable { drawHandles(target, context) }
       context.restoreGState()
     }
 
     if let badge = scene.badge { drawBadge(badge) }
-    if scene.kind != .area {
+    if scene.kind != .area, showsHint {
       drawHint(mode == .area ? hints.area : hints.window)
+    }
+  }
+
+  /// White bars on the area's corners and edges, and the thirds inside.
+  private func drawHandles(_ rect: CGRect, _ context: CGContext) {
+    context.setFillColor(CGColor(gray: 1, alpha: 0.22))
+    for third in [1, 2] {
+      let (x, y) = (
+        rect.minX + rect.width * CGFloat(third) / 3, rect.minY + rect.height * CGFloat(third) / 3
+      )
+      context.fill(CGRect(x: x, y: rect.minY, width: 0.5, height: rect.height))
+      context.fill(CGRect(x: rect.minX, y: y, width: rect.width, height: 0.5))
+    }
+    context.setShadow(offset: .zero, blur: 3, color: CGColor(gray: 0, alpha: 0.5))
+    context.setFillColor(CGColor(gray: 1, alpha: 1))
+    let thick: CGFloat = 4
+    let arm = min(20, rect.width / 4, rect.height / 4)
+    func bar(_ rect: CGRect) {
+      context.addPath(
+        CGPath(roundedRect: rect, cornerWidth: thick / 2, cornerHeight: thick / 2, transform: nil))
+      context.fillPath()
+    }
+    for handle in CaptureHandle.all {
+      let at = handle.point(on: rect)
+      if handle.x != 0 {
+        let y =
+          handle.y == 0 ? at.y - arm / 2 : handle.y < 0 ? at.y - thick / 2 : at.y + thick / 2 - arm
+        bar(CGRect(x: at.x - thick / 2, y: y, width: thick, height: arm))
+      }
+      if handle.y != 0 {
+        let x =
+          handle.x == 0 ? at.x - arm / 2 : handle.x < 0 ? at.x - thick / 2 : at.x + thick / 2 - arm
+        bar(CGRect(x: x, y: at.y - thick / 2, width: arm, height: thick))
+      }
     }
   }
 
@@ -216,10 +269,36 @@ final class CaptureSelectorController {
   private var shown: [Shown] = []
   private var monitors: [Any] = []
   private var completion: ((CaptureSelection) -> Void)?
+  /// With a bar: what it shows, and what its switches ended as.
+  private var bar: CaptureBar?
+  private(set) var what: CaptureWhat
+  private(set) var options = CaptureOptions()
+  /// The bar chose another kind of capture; the selection is `cancelled`.
+  private(set) var switchedTo: CaptureWhat?
+  private var works: [UInt32: CGRect] = [:]
+  /// The camera's bubble, up while its switch is on.
+  private(set) var camera: CaptureCamera?
+  private var frames: [UInt32: AnnotateScreen] = [:]
 
   init(selector: CaptureSelector, hints: CaptureHints) {
     self.selector = selector
     self.hints = hints
+    what = selector.purpose == .screenshot ? .screenshot : .video
+  }
+
+  /// Adds the bar; before `show`.
+  func useBar(_ labels: CaptureBarLabels, what: CaptureWhat, options: CaptureOptions) {
+    self.what = what
+    self.options = options
+    let bar = CaptureBar(labels: labels)
+    bar.onAction = { [weak self] in self?.act($0) }
+    self.bar = bar
+  }
+
+  /// Hands the camera over to the recording.
+  func takeCamera() -> CaptureCamera? {
+    defer { camera = nil }
+    return camera
   }
 
   /// One panel per display, over `image` when the display was frozen.
@@ -243,7 +322,14 @@ final class CaptureSelectorController {
       let view = CaptureSelectorView(frame: bounds)
       view.hints = hints
       view.mode = selector.mode
+      view.showsHint = bar == nil
       let id = screen.id
+      frames[id] = screen
+      let visible = screen.visibleFrame
+      works[id] = CGRect(
+        x: visible.minX - screen.frame.minX, y: screen.frame.maxY - visible.maxY,
+        width: visible.width, height: visible.height)
+      view.cursor = { [weak self] point in self?.cursor(point, on: id) ?? .crosshair }
       view.onMouse = { [weak self] kind, point in self?.mouse(kind, point, on: id) }
       view.onMove = { [weak self] point in self?.moved(point, on: id) }
       container.addSubview(view)
@@ -268,11 +354,179 @@ final class CaptureSelectorController {
     }
     let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
       guard let self, self.completion != nil else { return event }
+      // A size being typed keeps its keys.
+      if self.bar?.editing == true { return event }
       self.key(event.keyCode)
       return nil
     }
     if let local { monitors.append(local) }
+    if bar != nil, selector.adjusts, let last = CaptureRemembered.load(),
+      frames[last.display] != nil
+    {
+      selector.setRatio(last.ratio)
+      if selector.mode == .area { selector.setArea(last.rect, on: last.display) }
+    }
     refresh()
+    if options.camera {
+      options.camera = false
+      switchCamera()
+    }
+  }
+
+  private func cursor(_ point: CGPoint, on display: UInt32) -> NSCursor {
+    if onBar(point, display) { return .arrow }
+    guard selector.mode == .area else { return .pointingHand }
+    switch selector.gripAt(point, on: display) {
+    case .draw: return .crosshair
+    case .move: return .openHand
+    case .resize(let handle):
+      return NSCursor.frameResize(position: Self.position(handle), directions: .all)
+    }
+  }
+
+  private static func position(_ handle: CaptureHandle) -> NSCursor.FrameResizePosition {
+    switch (handle.x, handle.y) {
+    case (-1, -1): return .topLeft
+    case (1, -1): return .topRight
+    case (-1, 1): return .bottomLeft
+    case (1, 1): return .bottomRight
+    case (0, -1): return .top
+    case (0, 1): return .bottom
+    case (-1, _): return .left
+    default: return .right
+    }
+  }
+
+  /// The bar's frame in its display's top-left points.
+  private var barFrame: CGRect {
+    guard let bar, let holder = bar.superview else { return .null }
+    return CGRect(
+      x: bar.frame.minX, y: holder.bounds.height - bar.frame.maxY, width: bar.frame.width,
+      height: bar.frame.height)
+  }
+
+  private func onBar(_ point: CGPoint, _ display: UInt32) -> Bool {
+    guard let bar, !bar.isHidden, let holder = bar.superview,
+      shown(display)?.view.superview === holder
+    else { return false }
+    return barFrame.contains(point)
+  }
+
+  private func shown(_ display: UInt32) -> Shown? { shown.first { $0.id == display } }
+
+  // MARK: The bar
+
+  private func act(_ action: CaptureBarAction) {
+    guard completion != nil else { return }
+    switch action {
+    case .what(let next):
+      guard next != what else { return }
+      // A movie and a GIF record alike; a picture freezes the screen.
+      if next.purpose == what.purpose {
+        what = next
+        break
+      }
+      switchedTo = next
+      finish(.cancelled)
+      return
+    case .mode(let mode): selector.setMode(mode)
+    case .ratio(let ratio): selector.setRatio(ratio)
+    case .width(let width): selector.setSize(width: CGFloat(width), height: nil)
+    case .height(let height): selector.setSize(width: nil, height: CGFloat(height))
+    case .microphone:
+      if options.microphone {
+        options.microphone = false
+      } else {
+        ask(.audio) { [weak self] allowed in
+          self?.options.microphone = allowed
+          self?.refresh()
+        }
+      }
+    case .systemAudio: options.systemAudio.toggle()
+    case .camera: switchCamera()
+    case .countdown: options.nextCountdown()
+    case .go:
+      go()
+      return
+    case .close:
+      finish(.cancelled)
+      return
+    }
+    refresh()
+  }
+
+  private func go() {
+    if let selection = selector.returnKey() {
+      finish(selection)
+    } else if selector.mode == .display, let display = selector.pointer?.display {
+      finish(.display(display))
+    }
+  }
+
+  private func switchCamera() {
+    if let camera {
+      camera.close()
+      self.camera = nil
+      options.camera = false
+      refresh()
+      return
+    }
+    ask(.video) { [weak self] allowed in
+      guard let self, self.completion != nil, allowed,
+        let camera = CaptureCamera(region: self.cameraRegion())
+      else { return }
+      self.camera = camera
+      self.options.camera = true
+      camera.show()
+      self.refresh()
+    }
+  }
+
+  /// Where the camera's bubble belongs now, in AppKit's global points.
+  private func cameraRegion() -> CGRect {
+    if selector.mode == .area, let area = selector.area, let screen = frames[area.display] {
+      return CaptureGeometry.global(area.rect, on: screen)
+    }
+    let display = selector.pointer?.display ?? shown.first?.id
+    return display.flatMap { frames[$0] }?.visibleFrame ?? .zero
+  }
+
+  /// Asks macOS for the microphone or the camera the first time. Its
+  /// question would open under the selector, which steps aside meanwhile.
+  private func ask(_ kind: AVMediaType, _ then: @escaping (Bool) -> Void) {
+    guard AVCaptureDevice.authorizationStatus(for: kind) == .notDetermined else {
+      let allowed = AVCaptureDevice.authorizationStatus(for: kind) == .authorized
+      if !allowed { NSSound.beep() }
+      then(allowed)
+      return
+    }
+    for item in shown { item.panel.orderOut(nil) }
+    AVCaptureDevice.requestAccess(for: kind) { [weak self] granted in
+      DispatchQueue.main.async {
+        guard let self, self.completion != nil else { return }
+        for item in self.shown { item.panel.orderFrontRegardless() }
+        self.shown.first?.panel.makeKey()
+        then(granted)
+      }
+    }
+  }
+
+  private func placeBar() {
+    guard let bar else { return }
+    // Out of the way while the mouse is down.
+    bar.isHidden = selector.press != nil
+    let area = selector.mode == .area ? selector.area : nil
+    guard let display = area?.display ?? selector.pointer?.display ?? shown.first?.id,
+      let item = shown(display), let holder = item.view.superview, let work = works[display]
+    else { return }
+    bar.show(
+      CaptureBarState(
+        what: what, mode: selector.mode, options: options, ratio: selector.ratio,
+        size: area?.rect.size))
+    if bar.superview !== holder { holder.addSubview(bar) }
+    let origin = CaptureBarLayout.origin(bar: bar.frame.size, area: area?.rect, work: work)
+    bar.setFrameOrigin(
+      NSPoint(x: origin.x, y: holder.bounds.height - origin.y - bar.frame.height))
   }
 
   /// Closes every panel and answers once; later calls do nothing.
@@ -281,7 +535,17 @@ final class CaptureSelectorController {
     self.completion = nil
     for monitor in monitors { NSEvent.removeMonitor(monitor) }
     monitors.removeAll()
+    if bar != nil, case .area(let display, let rect) = selection {
+      CaptureRemembered(display: display, rect: rect, ratio: selector.ratio).save()
+    }
+    if case .cancelled = selection {
+      camera?.close()
+      camera = nil
+    }
+    bar?.onAction = nil
+    bar?.removeFromSuperview()
     for item in shown {
+      item.view.cursor = nil
       item.view.onMouse = nil
       item.view.onMove = nil
       item.panel.onKey = nil
@@ -302,14 +566,19 @@ final class CaptureSelectorController {
       selector.toggleMode()
       refresh()
     case CaptureKeys.returnKey, CaptureKeys.enter:
-      if let selection = selector.returnKey() { finish(selection) }
+      go()
     default:
-      break
+      guard let way = CaptureKeys.arrows[code] else { return }
+      let step: CGFloat = NSEvent.modifierFlags.contains(.shift) ? 10 : 1
+      selector.nudge(dx: way.x * step, dy: way.y * step)
+      refresh()
     }
   }
 
   private func moved(_ point: CGPoint, on display: UInt32) {
     guard completion != nil else { return }
+    // The windows behind the bar are not what the pointer is on.
+    if onBar(point, display) { return }
     selector.moved(point, on: display)
     refresh()
   }
@@ -335,6 +604,8 @@ final class CaptureSelectorController {
       item.view.mode = selector.mode
       item.view.scene = selector.scene(on: item.id)
     }
+    placeBar()
+    if selector.press == nil { camera?.place(in: cameraRegion()) }
   }
 }
 

@@ -44,8 +44,11 @@ struct CaptureLabels: Decodable, Equatable {
   var show: String?
   var edit: String?
   var close: String?
+  /// The selector's bar and the recording's controls.
+  var bar: CaptureBarLabels?
 
   enum CodingKeys: String, CodingKey {
+    case bar
     case areaHint = "area_hint"
     case windowHint = "window_hint"
     case discardQuestion = "discard_question"
@@ -132,8 +135,14 @@ struct CaptureScreenshotRequest: Decodable {
   var thumbnailLongEdge: Int?
   var showCursor: Bool?
   var labels: CaptureLabels?
+  /// The selector's bar shows, to switch between pictures and movies.
+  var bar: Bool?
+  /// A drawn area stays up to be adjusted before it is taken.
+  var adjust: Bool?
 
   enum CodingKeys: String, CodingKey {
+    case bar
+    case adjust
     case mode
     case outPath = "out_path"
     case format
@@ -204,13 +213,20 @@ struct CaptureShot: Encodable, Equatable {
 enum CaptureOutcome<Value: Encodable & Equatable>: Encodable, Equatable {
   case done(Value)
   case cancelled
+  /// The bar chose another kind of capture: the host starts that one.
+  case switched(CaptureWhat)
 
   private enum CodingKeys: String, CodingKey {
     case status
+    case to
   }
 
   func encode(to encoder: Encoder) throws {
     switch self {
+    case .switched(let what):
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode("switched", forKey: .status)
+      try container.encode(what, forKey: .to)
     case .done(let value):
       try value.encode(to: encoder)
     case .cancelled:
@@ -238,8 +254,16 @@ struct CaptureRecordRequest: Decodable {
   var maxHeight: Int?
   /// "h264" or "hevc".
   var codec: String?
+  var camera: Bool?
+  /// `video` or `gif`: what the bar shows as chosen.
+  var what: CaptureWhat?
+  /// The selector's bar shows, and a drawn area stays up to be adjusted.
+  var bar: Bool?
 
   enum CodingKeys: String, CodingKey {
+    case camera
+    case what
+    case bar
     case mode
     case outPath = "out_path"
     case scale
@@ -271,6 +295,11 @@ struct CaptureRecordRequest: Decodable {
     return value
   }
   var hints: CaptureHints { (labels ?? CaptureLabels()).hints(for: .recording) }
+  var options: CaptureOptions {
+    CaptureOptions(
+      microphone: microphone ?? false, systemAudio: systemAudio ?? false,
+      camera: camera ?? false, countdown: countdown)
+  }
 
   func problem() -> AnnotateFailure? {
     captureAbsolute(outPath, "out_path")
@@ -285,8 +314,13 @@ struct CaptureRecordingStarted: Encodable, Equatable {
   var widthPx: Int
   var heightPx: Int
   var scale: Double
+  /// The bar's switches as the user left them, for the host to keep.
+  var options: CaptureOptions?
+  /// `video` or `gif`, as the bar was left.
+  var what: CaptureWhat?
 
   enum CodingKeys: String, CodingKey {
+    case what
     case status
     case kind
     case displayId = "display_id"
@@ -294,6 +328,7 @@ struct CaptureRecordingStarted: Encodable, Equatable {
     case widthPx = "width_px"
     case heightPx = "height_px"
     case scale
+    case options
   }
 
   func encode(to encoder: Encoder) throws {
@@ -305,6 +340,22 @@ struct CaptureRecordingStarted: Encodable, Equatable {
     try container.encode(widthPx, forKey: .widthPx)
     try container.encode(heightPx, forKey: .heightPx)
     try container.encode(scale, forKey: .scale)
+    try container.encodeIfPresent(options, forKey: .options)
+    try container.encodeIfPresent(what, forKey: .what)
+  }
+}
+
+/// A mouse click during a recording: when, in the movie's time, and where,
+/// 0 to 1 from the picture's top-left corner.
+struct CaptureClick: Codable, Equatable {
+  var tMs: Int
+  var x: Double
+  var y: Double
+
+  enum CodingKeys: String, CodingKey {
+    case tMs = "t_ms"
+    case x
+    case y
   }
 }
 
@@ -316,8 +367,10 @@ struct CaptureRecordResult: Codable, Equatable {
   /// `stop`, `cap` or `stream_error`.
   var endedBy: String
   var warnings: [String]
+  var clicks: [CaptureClick]? = nil
 
   enum CodingKeys: String, CodingKey {
+    case clicks
     case videoPath = "video_path"
     case durationMs = "duration_ms"
     case widthPx = "width_px"
@@ -568,9 +621,14 @@ struct CaptureMachine {
   private(set) var cancelRequested = false
   private(set) var startedAt: Double?
   private(set) var askingSince: Double?
+  private(set) var question: CaptureQuestion?
   private(set) var maxDuration: Double = 1800
+  private(set) var pausedAt: Double?
+  /// Seconds spent paused, over by now.
+  private var paused: Double = 0
   private var events: [CaptureEvent] = []
 
+  var isPaused: Bool { pausedAt != nil }
   var asking: Bool { askingSince != nil }
   var isIdle: Bool { phase == .idle }
 
@@ -586,6 +644,9 @@ struct CaptureMachine {
     cancelRequested = false
     startedAt = nil
     askingSince = nil
+    question = nil
+    pausedAt = nil
+    paused = 0
     events.removeAll()
     return true
   }
@@ -626,26 +687,56 @@ struct CaptureMachine {
 
   func elapsedMs(now: Double) -> Int {
     guard let startedAt, phase == .recording || phase == .finishing else { return 0 }
-    return max(0, Int(((now - startedAt) * 1000).rounded(.down)))
+    let end = min(now, pausedAt ?? now)
+    return max(0, Int(((end - startedAt - paused) * 1000).rounded(.down)))
+  }
+
+  mutating func pause(now: Double) {
+    guard phase == .recording, pausedAt == nil else { return }
+    pausedAt = now
+  }
+
+  mutating func resume(now: Double) {
+    guard phase == .recording, let from = pausedAt else { return }
+    pausedAt = nil
+    paused += max(now - from, 0)
+  }
+
+  /// The recording begins again from nothing.
+  mutating func restarted(now: Double) {
+    guard phase == .recording else { return }
+    startedAt = now
+    pausedAt = nil
+    paused = 0
+    askingSince = nil
+    question = nil
+  }
+
+  /// Asks before starting over or discarding.
+  mutating func ask(_ question: CaptureQuestion, now: Double) {
+    guard phase == .recording else { return }
+    askingSince = now
+    self.question = question
   }
 
   mutating func capsule(_ action: AnnotateCapsuleAction, now: Double) {
     guard phase == .recording else { return }
     switch action {
     case .pen:
-      break
-    case .stop:
-      askingSince = nil
-      if events.last?.type != .recordStop { events.append(CaptureEvent(.recordStop)) }
+      return
     case .discard:
-      askingSince = now
+      ask(.discard, now: now)
+      return
+    case .stop:
+      if events.last?.type != .recordStop { events.append(CaptureEvent(.recordStop)) }
     case .confirmDiscard:
       guard askingSince != nil else { return }
-      askingSince = nil
       if events.last?.type != .recordDiscard { events.append(CaptureEvent(.recordDiscard)) }
     case .keep:
-      askingSince = nil
+      break
     }
+    askingSince = nil
+    question = nil
   }
 
   mutating func tick(now: Double) -> [CaptureTickEffect] {
@@ -653,9 +744,10 @@ struct CaptureMachine {
     var effects: [CaptureTickEffect] = []
     if let askingSince, now - askingSince >= AnnotateLimits.discardQuestion {
       self.askingSince = nil
+      question = nil
       effects.append(.questionClosed)
     }
-    if now - startedAt >= maxDuration { effects.append(.cap) }
+    if now >= startedAt, Double(elapsedMs(now: now)) >= maxDuration * 1000 { effects.append(.cap) }
     return effects
   }
 
@@ -664,6 +756,7 @@ struct CaptureMachine {
     guard phase == .recording else { return false }
     phase = .finishing
     askingSince = nil
+    question = nil
     return true
   }
 
@@ -680,6 +773,9 @@ struct CaptureMachine {
     cancelRequested = false
     startedAt = nil
     askingSince = nil
+    question = nil
+    pausedAt = nil
+    paused = 0
   }
 
   mutating func drainEvents() -> [CaptureEvent] {

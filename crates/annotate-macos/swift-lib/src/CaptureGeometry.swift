@@ -68,6 +68,121 @@ enum CaptureGeometry {
     return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
   }
 
+  /// How near a corner or an edge the pointer takes it.
+  static let gripReach: CGFloat = 9
+
+  /// What a press at `point` does to `area`: its handles first, then its
+  /// inside.
+  static func grip(_ point: CGPoint, area: CGRect) -> CaptureGrip {
+    let near = area.insetBy(dx: -gripReach, dy: -gripReach)
+    guard near.contains(point) else { return .draw }
+    // On a small area the handles leave its middle third to moving it.
+    let (rx, ry) = (min(gripReach, area.width / 3), min(gripReach, area.height / 3))
+    let x = point.x <= area.minX + rx ? -1 : point.x >= area.maxX - rx ? 1 : 0
+    let y = point.y <= area.minY + ry ? -1 : point.y >= area.maxY - ry ? 1 : 0
+    return x == 0 && y == 0 ? .move : .resize(CaptureHandle(x: x, y: y))
+  }
+
+  /// `rect` moved, stopping at the display's edges.
+  static func moved(_ rect: CGRect, by: CGSize, size: CGSize) -> CGRect {
+    let x = min(max(rect.minX + by.width, 0), max(size.width - rect.width, 0))
+    let y = min(max(rect.minY + by.height, 0), max(size.height - rect.height, 0))
+    return CGRect(x: x, y: y, width: rect.width, height: rect.height)
+  }
+
+  /// `rect` with the edges `handle` holds moved, at least `minAreaSide` a
+  /// side and on the display. With a ratio, the side the handle does not
+  /// move follows: from the opposite corner, or evenly around an edge's
+  /// middle.
+  static func resized(
+    _ rect: CGRect, handle: CaptureHandle, by: CGSize, ratio: CGFloat?, size: CGSize
+  ) -> CGRect {
+    let low = minAreaSide
+    var (x0, y0, x1, y1) = (rect.minX, rect.minY, rect.maxX, rect.maxY)
+    if handle.x < 0 { x0 = min(max(x0 + by.width, 0), x1 - low) }
+    if handle.x > 0 { x1 = max(min(x1 + by.width, size.width), x0 + low) }
+    if handle.y < 0 { y0 = min(max(y0 + by.height, 0), y1 - low) }
+    if handle.y > 0 { y1 = max(min(y1 + by.height, size.height), y0 + low) }
+    guard let ratio, ratio > 0 else {
+      return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
+    // The room there is on each side of the point that stays put.
+    let ax = handle.x < 0 ? rect.maxX : handle.x > 0 ? rect.minX : rect.midX
+    let ay = handle.y < 0 ? rect.maxY : handle.y > 0 ? rect.minY : rect.midY
+    let roomX =
+      handle.x < 0 ? ax : handle.x > 0 ? size.width - ax : 2 * min(ax, size.width - ax)
+    let roomY =
+      handle.y < 0 ? ay : handle.y > 0 ? size.height - ay : 2 * min(ay, size.height - ay)
+    var width = handle.x == 0 ? (y1 - y0) * ratio : x1 - x0
+    if handle.x != 0 && handle.y != 0 { width = max(width, (y1 - y0) * ratio) }
+    width = max(width, low, low * ratio)
+    width = min(width, roomX, roomY * ratio)
+    let height = width / ratio
+    let x = handle.x < 0 ? ax - width : handle.x > 0 ? ax : ax - width / 2
+    let y = handle.y < 0 ? ay - height : handle.y > 0 ? ay : ay - height / 2
+    return CGRect(x: x, y: y, width: width, height: height)
+  }
+
+  /// `rect` given a ratio around its middle: as wide as it is, or smaller
+  /// where the display ends.
+  static func shaped(_ rect: CGRect, ratio: CGFloat, size: CGSize) -> CGRect {
+    guard ratio > 0 else { return rect }
+    let width = min(
+      max(rect.width, minAreaSide, minAreaSide * ratio), size.width,
+      size.height * ratio)
+    let height = width / ratio
+    let shaped = CGRect(
+      x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height)
+    return moved(shaped, by: .zero, size: size)
+  }
+
+  /// `rect` with a typed width or height, from its top-left corner; moved
+  /// back when that would leave the display.
+  static func sized(
+    _ rect: CGRect, width: CGFloat?, height: CGFloat?, ratio: CGFloat?, size: CGSize
+  ) -> CGRect {
+    var (w, h) = (width ?? rect.width, height ?? rect.height)
+    guard w.isFinite, h.isFinite else { return rect }
+    if let ratio, ratio > 0 {
+      if width != nil { h = w / ratio } else { w = h * ratio }
+      let fit = min(1, size.width / w, size.height / h)
+      let grow = max(1, minAreaSide / min(w, h))
+      (w, h) = (w * min(fit, 1) * (fit < 1 ? 1 : grow), h * min(fit, 1) * (fit < 1 ? 1 : grow))
+    } else {
+      w = min(max(w, minAreaSide), size.width)
+      h = min(max(h, minAreaSide), size.height)
+    }
+    return moved(
+      CGRect(x: rect.minX, y: rect.minY, width: w, height: h), by: .zero, size: size)
+  }
+
+  /// Where a drag from `a` to `b` ends when its rectangle keeps `ratio`:
+  /// the side dragged further leads.
+  static func ratioPoint(_ a: CGPoint, _ b: CGPoint, ratio: CGFloat) -> CGPoint {
+    guard ratio > 0 else { return b }
+    let (dx, dy) = (b.x - a.x, b.y - a.y)
+    let width = max(abs(dx), abs(dy) * ratio)
+    return CGPoint(
+      x: a.x + (dx < 0 ? -width : width), y: a.y + (dy < 0 ? -width : width) / ratio)
+  }
+
+  /// `region` on whole, even pixels, so a movie of it is never stretched by
+  /// part of a pixel, which blurs text. Points in, points out.
+  static func evenRegion(_ region: CGRect, scale: CGFloat, size: CGSize) -> CGRect {
+    guard scale > 0 else { return region }
+    func side(_ start: CGFloat, _ length: CGFloat, _ limit: CGFloat) -> (CGFloat, CGFloat) {
+      let first = max((start * scale).rounded(), 0)
+      let most = (limit * scale).rounded(.down)
+      var pixels = max((length * scale).rounded(), 2)
+      pixels -= pixels.truncatingRemainder(dividingBy: 2)
+      if first + pixels > most { pixels = max(pixels - 2, 2) }
+      return (first / scale, pixels / scale)
+    }
+    let (x, width) = side(region.minX, region.width, size.width)
+    let (y, height) = side(region.minY, region.height, size.height)
+    return CGRect(x: x, y: y, width: width, height: height)
+  }
+
   /// "W × H" in points.
   static func sizeLabel(_ size: CGSize) -> String {
     "\(Int(size.width.rounded())) × \(Int(size.height.rounded()))"

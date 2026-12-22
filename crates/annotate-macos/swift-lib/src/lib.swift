@@ -183,6 +183,30 @@ public func captureMakeGif(request: SRString) -> SRString {
   }
 }
 
+@_cdecl("_capture_export")
+public func captureExport(request: SRString) -> SRString {
+  let json = request.toString()
+  return blocking {
+    AnnotateReply.from(
+      AnnotateReply.decode(CaptureExportRequest.self, from: json).flatMap {
+        CaptureExport.shared.run($0)
+      })
+  }
+}
+
+@_cdecl("_capture_export_progress")
+public func captureExportProgress() -> SRString {
+  reply { AnnotateReply.ok(CaptureExportProgress(progress: CaptureExport.shared.progress)) }
+}
+
+@_cdecl("_capture_export_cancel")
+public func captureExportCancel() -> SRString {
+  reply {
+    CaptureExport.shared.cancel()
+    return AnnotateReply.ok(AnnotateNothing())
+  }
+}
+
 @_cdecl("_capture_thumbnail")
 public func captureThumbnail(request: SRString) -> SRString {
   let json = request.toString()

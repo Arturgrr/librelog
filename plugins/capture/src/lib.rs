@@ -7,6 +7,7 @@
 //! and [`linux`] (portals, GStreamer and Tauri windows) on Linux.
 
 mod commands;
+mod edit;
 mod error;
 mod events;
 mod export;
@@ -23,6 +24,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub use edit::*;
 pub use error::*;
 pub use events::*;
 #[cfg(target_os = "linux")]
@@ -91,6 +93,11 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::area_frame::<tauri::Wry>,
             commands::area_chosen::<tauri::Wry>,
             commands::forget_screen_choice::<tauri::Wry>,
+            commands::video_project::<tauri::Wry>,
+            commands::save_video_edit::<tauri::Wry>,
+            commands::export_video::<tauri::Wry>,
+            commands::export_progress::<tauri::Wry>,
+            commands::cancel_export::<tauri::Wry>,
         ])
         .events(tauri_specta::collect_events![CaptureEvent, CaptureCards])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)

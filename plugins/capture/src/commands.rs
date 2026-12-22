@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use tauri::Manager;
 
+use crate::edit::{VideoEdit, VideoExport, VideoProject};
 use crate::session::{Session, blocking};
 use crate::types::{
     AreaChoice, AreaFrame, CaptureCards, CaptureEntry, CaptureOutcome, CaptureStatus,
@@ -288,4 +289,55 @@ pub(crate) async fn area_chosen<R: tauri::Runtime>(
     }
     let _ = (app, choice);
     Ok(())
+}
+
+/// A recording with its clicks and its edit, for the video editor.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn video_project<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+) -> Result<VideoProject> {
+    on_worker(&app, move |session| session.video_project(&id)).await
+}
+
+/// Keeps a recording's edit with it (null forgets it); the movie stays as
+/// it was recorded.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn save_video_edit<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+    edit: Option<VideoEdit>,
+) -> Result<()> {
+    on_worker(&app, move |session| session.save_video_edit(&id, edit)).await
+}
+
+/// Writes the edited recording as a new capture beside it (macOS). Null
+/// when it was cancelled.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn export_video<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+    request: VideoExport,
+) -> Result<Option<CaptureEntry>> {
+    on_worker(&app, move |session| session.export_video(&id, request)).await
+}
+
+/// How far the export is, 0 to 1; null when there is none.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn export_progress<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Option<f64>> {
+    Ok(session(&app).export_progress())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn cancel_export<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<()> {
+    session(&app)
+        .cancel_export()
+        .map_err(|error| error.to_string())
 }

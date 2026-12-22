@@ -21,6 +21,11 @@ const COMMANDS: &[&str] = &[
     "area_frame",
     "area_chosen",
     "forget_screen_choice",
+    "video_project",
+    "save_video_edit",
+    "export_video",
+    "export_progress",
+    "cancel_export",
 ];
 
 fn main() {

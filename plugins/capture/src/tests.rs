@@ -27,6 +27,9 @@ struct Fake {
     stop_delay: Mutex<Option<Duration>>,
     stop_error: AtomicBool,
     unavailable: AtomicBool,
+    /// What `record_start` answers instead of recording as asked.
+    start_reply: Mutex<Option<String>>,
+    cancel_export: AtomicBool,
 }
 
 fn wait(delay: &Mutex<Option<Duration>>) {
@@ -83,9 +86,17 @@ impl Native for Fake {
         if self.calls().contains(&"record_cancel".to_string()) {
             return Ok(r#"{"status":"cancelled"}"#.into());
         }
+        if let Some(reply) = self.start_reply.lock().unwrap().clone()
+            && reply.contains("switched")
+        {
+            return Ok(reply);
+        }
         let out = path_field(request, "out_path");
         std::fs::write(&out, b"mp4").unwrap();
         *self.movie.lock().unwrap() = Some(out);
+        if let Some(reply) = self.start_reply.lock().unwrap().clone() {
+            return Ok(reply);
+        }
         Ok(r#"{"status":"recording","kind":"area","display_id":1,
             "rect":{"x":0,"y":0,"width":50,"height":25},"width_px":100,"height_px":50,"scale":2}"#
             .into())
@@ -107,6 +118,7 @@ impl Native for Fake {
         Ok(serde_json::json!({
             "video_path": movie, "duration_ms": 1500, "width_px": 100, "height_px": 50,
             "ended_by": "stop", "warnings": [],
+            "clicks": [{"t_ms": 400, "x": 0.25, "y": 0.5}],
         })
         .to_string())
     }
@@ -146,6 +158,22 @@ impl Native for Fake {
         std::fs::write(&out, b"GIF89a").unwrap();
         Ok(serde_json::json!({
             "path": out, "width_px": 72, "height_px": 36, "frames": 10, "fps": 15, "bytes": 6,
+        })
+        .to_string())
+    }
+
+    fn export(&self, request: &str) -> Result<String, AnnotateError> {
+        self.call(format!("export {request}"));
+        let out = path_field(request, "out_path");
+        std::fs::write(&out, b"edited").unwrap();
+        if self.cancel_export.load(Ordering::SeqCst) {
+            return Err(AnnotateError {
+                code: "cancelled".into(),
+                message: "the export was cancelled".into(),
+            });
+        }
+        Ok(serde_json::json!({
+            "path": out, "width_px": 1920, "height_px": 1080, "duration_ms": 900,
         })
         .to_string())
     }
@@ -249,6 +277,8 @@ fn screenshot(format: ImageFormat, save_dir: Option<&str>) -> ScreenshotRequest 
         folder: None,
         show_card: true,
         labels: CaptureLabels::default(),
+        bar: false,
+        adjust: false,
     }
 }
 
@@ -272,6 +302,8 @@ fn recording(output: RecordingOutput, save_dir: Option<&str>) -> RecordingReques
         scale: None,
         max_height: None,
         codec: VideoCodec::H264,
+        camera: false,
+        bar: false,
     }
 }
 
@@ -349,7 +381,8 @@ async fn a_gif_is_made_from_the_movie_which_is_removed_or_kept_when_the_gif_fail
     assert_eq!(
         started,
         RecordingStart::Recording {
-            output: RecordingOutput::Gif
+            output: RecordingOutput::Gif,
+            options: None,
         }
     );
     let movie = h.fake.movie.lock().unwrap().clone().unwrap();
@@ -867,4 +900,112 @@ async fn exporting_over_a_jpeg_capture_keeps_it_a_jpeg_and_refreshes_its_entry()
     let listed = h.session.list_captures().unwrap();
     assert_eq!((listed[0].width, listed[0].height), (64, 32));
     assert_eq!(listed[0].bytes, bytes.len() as u64);
+}
+
+#[tokio::test]
+async fn the_bar_can_change_what_is_captured_and_its_switches_come_back() {
+    let h = Harness::new();
+    *h.fake.start_reply.lock().unwrap() = Some(r#"{"status":"switched","to":"screenshot"}"#.into());
+    let started = h
+        .session
+        .start_recording(recording(RecordingOutput::Mp4, None))
+        .await
+        .unwrap();
+    assert_eq!(
+        started,
+        RecordingStart::Switched {
+            to: CaptureKind::Screenshot
+        }
+    );
+    assert_eq!(h.session.status().phase, CapturePhase::Idle);
+
+    *h.fake.start_reply.lock().unwrap() = Some(
+        r#"{"status":"recording","what":"gif","options":{"microphone":true,
+            "system_audio":false,"camera":true,"countdown_s":5}}"#
+            .into(),
+    );
+    let started = h
+        .session
+        .start_recording(recording(RecordingOutput::Mp4, None))
+        .await
+        .unwrap();
+    assert_eq!(
+        started,
+        RecordingStart::Recording {
+            output: RecordingOutput::Gif,
+            options: Some(RecordingOptions {
+                microphone: true,
+                system_audio: false,
+                camera: true,
+                countdown_s: 5,
+            }),
+        }
+    );
+    let Ok(CaptureOutcome::Captured { entry }) = h.session.stop_recording().await else {
+        panic!("not captured");
+    };
+    assert_eq!(entry.kind, CaptureKind::Gif);
+}
+
+#[tokio::test]
+async fn an_edited_recording_exports_beside_the_original_and_keeps_its_edit() {
+    let h = Harness::new();
+    h.session
+        .start_recording(recording(RecordingOutput::Mp4, Some("")))
+        .await
+        .unwrap();
+    let Ok(CaptureOutcome::Captured { entry }) = h.session.stop_recording().await else {
+        panic!("not captured");
+    };
+    let project = h.session.video_project(&entry.id).unwrap();
+    assert_eq!(project.clicks.len(), 1);
+    assert_eq!(project.clicks[0].t_ms, 400);
+    assert_eq!(project.edit, None);
+
+    let edit = VideoEdit {
+        clips: vec![VideoClip {
+            start_ms: 100.0,
+            end_ms: 1000.0,
+        }],
+        aspect: "16:9".into(),
+        ..VideoEdit::default()
+    };
+    h.session
+        .save_video_edit(&entry.id, Some(edit.clone()))
+        .unwrap();
+    let project = h.session.video_project(&entry.id).unwrap();
+    assert_eq!(project.edit, Some(edit.clone()));
+    assert_eq!(project.clicks.len(), 1);
+
+    let request = VideoExport {
+        edit,
+        output: RecordingOutput::Mp4,
+        width: 1920,
+        height: 1080,
+        fps: 60,
+        codec: VideoCodec::H264,
+        gif_fps: 15,
+        gif_max_width: 720,
+        copy: false,
+    };
+    let session = h.session.clone();
+    let (id, asked) = (entry.id.clone(), request.clone());
+    let made = tokio::task::spawn_blocking(move || session.export_video(&id, asked))
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!((made.width, made.duration_ms), (1920, 900));
+    assert_eq!(
+        Path::new(&made.path).parent(),
+        Path::new(&entry.path).parent()
+    );
+    assert_eq!(std::fs::read(&entry.path).unwrap(), b"mp4");
+    assert_eq!(h.session.list_captures().unwrap().len(), 2);
+
+    h.fake.cancel_export.store(true, Ordering::SeqCst);
+    assert_eq!(h.session.export_video(&entry.id, request).unwrap(), None);
+    assert_eq!(h.session.list_captures().unwrap().len(), 2);
+    let files = h.dir.path().join("captures/files");
+    assert_eq!(std::fs::read_dir(files).unwrap().count(), 0);
 }
