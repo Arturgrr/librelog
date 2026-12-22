@@ -1,5 +1,7 @@
 //! What the frontend sends and gets back.
 
+use std::collections::BTreeMap;
+
 use anlg_capture_core::{Entry, Kind};
 use serde::{Deserialize, Serialize};
 
@@ -62,6 +64,9 @@ pub struct CaptureLabels {
     pub show: Option<String>,
     pub edit: Option<String>,
     pub close: Option<String>,
+    /// The words of the selector's bar and the recording's controls on
+    /// macOS, by the names `CaptureBarLabels` gives them (`system_audio`).
+    pub bar: BTreeMap<String, String>,
 }
 
 fn or(label: &Option<String>, english: &str) -> String {
@@ -77,6 +82,7 @@ impl CaptureLabels {
         serde_json::json!({
             "area_hint": or(&self.area_hint, "Drag to capture · Space for a window · Esc to cancel"),
             "window_hint": or(&self.window_hint, "Click a window · Space for an area · Esc to cancel"),
+            "bar": self.bar,
         })
     }
 
@@ -90,6 +96,7 @@ impl CaptureLabels {
             "discard_question": or(&self.discard_question, "Discard?"),
             "discard": or(&self.discard, "Discard"),
             "keep": or(&self.keep, "Keep"),
+            "bar": self.bar,
         })
     }
 
@@ -120,6 +127,24 @@ pub struct ScreenshotRequest {
     pub folder: Option<String>,
     pub show_card: bool,
     pub labels: CaptureLabels,
+    /// The selector shows its bar, to choose another kind of capture (macOS).
+    #[serde(default)]
+    pub bar: bool,
+    /// A drawn area stays up to be adjusted before it is taken.
+    #[serde(default)]
+    pub adjust: bool,
+}
+
+/// The switches of the selector's bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordingOptions {
+    pub microphone: bool,
+    #[serde(alias = "system_audio")]
+    pub system_audio: bool,
+    pub camera: bool,
+    #[serde(alias = "countdown_s")]
+    pub countdown_s: u32,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
@@ -157,6 +182,13 @@ pub struct RecordingRequest {
     pub max_height: Option<u32>,
     #[serde(default)]
     pub codec: VideoCodec,
+    /// The camera's picture over the movie (macOS).
+    #[serde(default)]
+    pub camera: bool,
+    /// The selector shows its bar, and a drawn area stays up to be adjusted
+    /// before it records.
+    #[serde(default)]
+    pub bar: bool,
 }
 
 /// How a movie is compressed. HEVC makes smaller files at the same quality,
@@ -261,15 +293,29 @@ impl From<Entry> for CaptureEntry {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum CaptureOutcome {
-    Captured { entry: CaptureEntry },
+    Captured {
+        entry: CaptureEntry,
+    },
     Cancelled,
+    /// The selector's bar chose another kind: start that one instead.
+    Switched {
+        to: CaptureKind,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub enum RecordingStart {
-    Recording { output: RecordingOutput },
+    Recording {
+        output: RecordingOutput,
+        /// The bar's switches as the user left them; null without a bar.
+        options: Option<RecordingOptions>,
+    },
     Cancelled,
+    /// The selector's bar chose a screenshot: take one instead.
+    Switched {
+        to: CaptureKind,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

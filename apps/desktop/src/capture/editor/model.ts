@@ -1,3 +1,7 @@
+import type { Backdrop } from "@anlg/plugin-capture";
+
+import { NO_BACKDROP } from "../backdrop/layout";
+
 export type Point = { x: number; y: number };
 export type Rect = { x: number; y: number; width: number; height: number };
 export type Size = "s" | "m" | "l";
@@ -41,6 +45,9 @@ export type Doc = {
   scale: number;
   marks: Mark[];
   crop: Rect | null;
+  backdrop: Backdrop;
+  /** The shape of the picture with its background: `auto`, `16:9`… */
+  aspect: string;
 };
 
 export const COLORS = [
@@ -98,7 +105,15 @@ export function markId() {
 }
 
 export function createDoc(width: number, height: number, scale: number): Doc {
-  return { width, height, scale, marks: [], crop: null };
+  return {
+    width,
+    height,
+    scale,
+    marks: [],
+    crop: null,
+    backdrop: NO_BACKDROP,
+    aspect: "auto",
+  };
 }
 
 export function addMark(doc: Doc, mark: Mark): Doc {

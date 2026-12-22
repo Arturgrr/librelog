@@ -23,4 +23,9 @@ permissions = [
   "allow-area-frame",
   "allow-area-chosen",
   "allow-forget-screen-choice",
+  "allow-video-project",
+  "allow-save-video-edit",
+  "allow-export-video",
+  "allow-export-progress",
+  "allow-cancel-export",
 ]

@@ -37,6 +37,7 @@ const labels = {
   show: null,
   edit: null,
   close: null,
+  bar: {},
 };
 
 const entry: CaptureEntry = {
@@ -76,6 +77,7 @@ function setup(
     startRecording: vi.fn(async (request) => ({
       status: "recording" as const,
       output: request.output,
+      options: null,
     })),
     stopRecording: vi.fn(async () => ({
       status: "captured" as const,
@@ -88,6 +90,7 @@ function setup(
   const deps: CaptureDeps = {
     plugin,
     settings: () => ({ ...settings, ...current }),
+    saveOptions: vi.fn(),
     labels: () => labels,
     microphoneAuthorized: vi.fn(async () => true),
     frontmost: vi.fn(async () => true),
@@ -105,6 +108,8 @@ describe("Capture flow", () => {
     await flow.onShortcut("area");
     expect(plugin.screenshot).toHaveBeenCalledWith({
       mode: "area",
+      bar: false,
+      adjust: false,
       format: "png",
       showCursor: false,
       copy: true,
@@ -240,5 +245,47 @@ describe("Capture flow", () => {
     expect(plugin.stopRecording).not.toHaveBeenCalled();
     expect(plugin.startRecording).toHaveBeenCalledOnce();
     expect(flow.phase).toBe("idle");
+  });
+
+  it("moves between a picture and a movie from the selector's bar", async () => {
+    const options = {
+      microphone: true,
+      systemAudio: false,
+      camera: true,
+      countdownS: 5,
+    };
+    const { flow, deps, plugin } = setup(
+      {
+        screenshot: vi.fn(async () => ({
+          status: "switched" as const,
+          to: "gif" as const,
+        })),
+        startRecording: vi.fn(async (request) => ({
+          status: "recording" as const,
+          output: request.output,
+          options,
+        })),
+      },
+      { bar: true },
+    );
+    await flow.onShortcut("window");
+    expect(plugin.startRecording).toHaveBeenCalledWith(
+      expect.objectContaining({ output: "gif", bar: true }),
+    );
+    expect(deps.saveOptions).toHaveBeenCalledWith(options);
+    expect(flow.phase).toBe("recording");
+  });
+
+  it("opens the bar with the microphone off while it is not allowed", async () => {
+    const { flow, deps, plugin, notify } = setup(
+      {},
+      { bar: true, microphone: true },
+    );
+    vi.mocked(deps.microphoneAuthorized).mockResolvedValue(false);
+    await flow.onShortcut("record");
+    expect(plugin.startRecording).toHaveBeenCalledWith(
+      expect.objectContaining({ microphone: false }),
+    );
+    expect(notify.microphoneDenied).not.toHaveBeenCalled();
   });
 });

@@ -1007,6 +1007,16 @@ export const SETTING_DEFINITIONS = {
     path: ["capture", "record_countdown"],
     default: 0 as number,
   },
+  capture_record_camera: {
+    type: "boolean",
+    path: ["capture", "record_camera"],
+    default: false as boolean,
+  },
+  capture_adjust_area: {
+    type: "boolean",
+    path: ["capture", "adjust_area"],
+    default: false as boolean,
+  },
   capture_gif_fps: {
     type: "number",
     path: ["capture", "gif_fps"],

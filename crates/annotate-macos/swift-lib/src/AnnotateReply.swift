@@ -9,6 +9,7 @@ enum AnnotateErrorCode: String, Codable {
   case unsupported
   case mainThread = "main_thread"
   case busy
+  case cancelled
   case notRecording = "not_recording"
   case permission
   case noDisplay = "no_display"

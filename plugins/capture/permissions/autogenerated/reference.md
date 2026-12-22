@@ -26,6 +26,11 @@ Default permissions for the plugin
 - `allow-area-frame`
 - `allow-area-chosen`
 - `allow-forget-screen-choice`
+- `allow-video-project`
+- `allow-save-video-edit`
+- `allow-export-video`
+- `allow-export-progress`
+- `allow-cancel-export`
 
 ## Permission Table
 
@@ -84,6 +89,32 @@ Enables the area_frame command without any pre-configured scope.
 <td>
 
 Denies the area_frame command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:allow-cancel-export`
+
+</td>
+<td>
+
+Enables the cancel_export command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:deny-cancel-export`
+
+</td>
+<td>
+
+Denies the cancel_export command without any pre-configured scope.
 
 </td>
 </tr>
@@ -299,6 +330,58 @@ Denies the export_png command without any pre-configured scope.
 <tr>
 <td>
 
+`capture:allow-export-progress`
+
+</td>
+<td>
+
+Enables the export_progress command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:deny-export-progress`
+
+</td>
+<td>
+
+Denies the export_progress command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:allow-export-video`
+
+</td>
+<td>
+
+Enables the export_video command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:deny-export-video`
+
+</td>
+<td>
+
+Denies the export_video command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `capture:allow-forget-screen-choice`
 
 </td>
@@ -455,6 +538,32 @@ Denies the save_edited command without any pre-configured scope.
 <tr>
 <td>
 
+`capture:allow-save-video-edit`
+
+</td>
+<td>
+
+Enables the save_video_edit command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:deny-save-video-edit`
+
+</td>
+<td>
+
+Denies the save_video_edit command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `capture:allow-screenshot`
 
 </td>
@@ -604,6 +713,32 @@ Enables the system_shortcuts command without any pre-configured scope.
 <td>
 
 Denies the system_shortcuts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:allow-video-project`
+
+</td>
+<td>
+
+Enables the video_project command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:deny-video-project`
+
+</td>
+<td>
+
+Denies the video_project command without any pre-configured scope.
 
 </td>
 </tr>

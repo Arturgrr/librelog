@@ -319,6 +319,18 @@
           "markdownDescription": "Denies the area_frame command without any pre-configured scope."
         },
         {
+          "description": "Enables the cancel_export command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-export",
+          "markdownDescription": "Enables the cancel_export command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cancel_export command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-export",
+          "markdownDescription": "Denies the cancel_export command without any pre-configured scope."
+        },
+        {
           "description": "Enables the cancel_recording command without any pre-configured scope.",
           "type": "string",
           "const": "allow-cancel-recording",
@@ -415,6 +427,30 @@
           "markdownDescription": "Denies the export_png command without any pre-configured scope."
         },
         {
+          "description": "Enables the export_progress command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-progress",
+          "markdownDescription": "Enables the export_progress command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_progress command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-progress",
+          "markdownDescription": "Denies the export_progress command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the export_video command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-export-video",
+          "markdownDescription": "Enables the export_video command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the export_video command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-export-video",
+          "markdownDescription": "Denies the export_video command without any pre-configured scope."
+        },
+        {
           "description": "Enables the forget_screen_choice command without any pre-configured scope.",
           "type": "string",
           "const": "allow-forget-screen-choice",
@@ -485,6 +521,18 @@
           "type": "string",
           "const": "deny-save-edited",
           "markdownDescription": "Denies the save_edited command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_video_edit command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-video-edit",
+          "markdownDescription": "Enables the save_video_edit command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_video_edit command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-video-edit",
+          "markdownDescription": "Denies the save_video_edit command without any pre-configured scope."
         },
         {
           "description": "Enables the screenshot command without any pre-configured scope.",
@@ -559,10 +607,22 @@
           "markdownDescription": "Denies the system_shortcuts command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-status`\n- `allow-screenshot`\n- `allow-start-recording`\n- `allow-stop-recording`\n- `allow-cancel-recording`\n- `allow-list-captures`\n- `allow-delete-capture`\n- `allow-copy-capture`\n- `allow-save-capture-as`\n- `allow-save-edited`\n- `allow-show-card`\n- `allow-close-cards`\n- `allow-system-shortcuts`\n- `allow-replace-system-shortcuts`\n- `allow-restore-system-shortcuts`\n- `allow-export-png`\n- `allow-card-stack`\n- `allow-card-pressed`\n- `allow-card-hovered`\n- `allow-area-frame`\n- `allow-area-chosen`\n- `allow-forget-screen-choice`",
+          "description": "Enables the video_project command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-video-project",
+          "markdownDescription": "Enables the video_project command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the video_project command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-video-project",
+          "markdownDescription": "Denies the video_project command without any pre-configured scope."
+        },
+        {
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-status`\n- `allow-screenshot`\n- `allow-start-recording`\n- `allow-stop-recording`\n- `allow-cancel-recording`\n- `allow-list-captures`\n- `allow-delete-capture`\n- `allow-copy-capture`\n- `allow-save-capture-as`\n- `allow-save-edited`\n- `allow-show-card`\n- `allow-close-cards`\n- `allow-system-shortcuts`\n- `allow-replace-system-shortcuts`\n- `allow-restore-system-shortcuts`\n- `allow-export-png`\n- `allow-card-stack`\n- `allow-card-pressed`\n- `allow-card-hovered`\n- `allow-area-frame`\n- `allow-area-chosen`\n- `allow-forget-screen-choice`\n- `allow-video-project`\n- `allow-save-video-edit`\n- `allow-export-video`\n- `allow-export-progress`\n- `allow-cancel-export`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-status`\n- `allow-screenshot`\n- `allow-start-recording`\n- `allow-stop-recording`\n- `allow-cancel-recording`\n- `allow-list-captures`\n- `allow-delete-capture`\n- `allow-copy-capture`\n- `allow-save-capture-as`\n- `allow-save-edited`\n- `allow-show-card`\n- `allow-close-cards`\n- `allow-system-shortcuts`\n- `allow-replace-system-shortcuts`\n- `allow-restore-system-shortcuts`\n- `allow-export-png`\n- `allow-card-stack`\n- `allow-card-pressed`\n- `allow-card-hovered`\n- `allow-area-frame`\n- `allow-area-chosen`\n- `allow-forget-screen-choice`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-status`\n- `allow-screenshot`\n- `allow-start-recording`\n- `allow-stop-recording`\n- `allow-cancel-recording`\n- `allow-list-captures`\n- `allow-delete-capture`\n- `allow-copy-capture`\n- `allow-save-capture-as`\n- `allow-save-edited`\n- `allow-show-card`\n- `allow-close-cards`\n- `allow-system-shortcuts`\n- `allow-replace-system-shortcuts`\n- `allow-restore-system-shortcuts`\n- `allow-export-png`\n- `allow-card-stack`\n- `allow-card-pressed`\n- `allow-card-hovered`\n- `allow-area-frame`\n- `allow-area-chosen`\n- `allow-forget-screen-choice`\n- `allow-video-project`\n- `allow-save-video-edit`\n- `allow-export-video`\n- `allow-export-progress`\n- `allow-cancel-export`"
         }
       ]
     }

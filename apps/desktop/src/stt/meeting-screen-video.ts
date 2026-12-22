@@ -60,6 +60,8 @@ export async function startMeetingScreenVideo({
       microphone: false,
       systemAudio: false,
       countdownS: 0,
+      camera: false,
+      bar: false,
       gifFps: 15,
       gifMaxWidth: 720,
       copy: false,
@@ -77,6 +79,7 @@ export async function startMeetingScreenVideo({
         show: null,
         edit: null,
         close: null,
+        bar: {},
       },
       maxDurationS: MAX_MEETING_VIDEO_S,
     })
