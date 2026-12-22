@@ -10,6 +10,7 @@ import {
 } from "~/note-types/queries";
 import { createSession, createSessionReportingFolder } from "~/session/queries";
 import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
+import { loadTeams, teamOfFolder } from "~/spaces/queries";
 import { listenerStore } from "~/store/zustand/listener/instance";
 import { useTabs } from "~/store/zustand/tabs";
 import {
@@ -166,6 +167,13 @@ export async function takeTrayMeetingStart({
   if (pending) await startMeetingInBackground();
 }
 
+// The window may be hidden, so nobody sees whose the note is: it starts
+// personal, and the note's space chip gives it to a company.
+async function personalFolderId(folderId: string | undefined) {
+  if (!folderId) return folderId;
+  return teamOfFolder(await loadTeams(), folderId) ? undefined : folderId;
+}
+
 let trayMeetingStart: Promise<void> | null = null;
 
 // The menu bar and the meeting shortcut start a meeting this way.
@@ -195,7 +203,11 @@ async function recordNewMeetingInBackground() {
 
   try {
     const { sessionId, folderError } = await createRequestedNote(
-      { record: true, behavior: "new", folderId: currentFolderId() },
+      {
+        record: true,
+        behavior: "new",
+        folderId: await personalFolderId(currentFolderId()),
+      },
       { title: "", noteType: { typeId: null, subtypeId: null } },
     );
     if (folderError) {

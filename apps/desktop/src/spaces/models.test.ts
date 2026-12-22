@@ -4,7 +4,12 @@ import { createElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  connections: [] as { id: string; name: string; url: string }[],
+  connections: [] as {
+    id: string;
+    name: string;
+    url: string;
+    personal: boolean;
+  }[],
   models: [] as { id: string; kind: string; inUse: boolean }[],
   offline: false,
   // The space of each note, as the database returns it.
@@ -113,7 +118,7 @@ beforeEach(() => {
     { id: "mine", name: "Home", url: "https://mine.test", personal: true },
     { id: "acme", name: "Acme", url: "https://acme.test/", personal: false },
     { id: "beta", name: "Beta", url: "https://beta.test", personal: false },
-  ] as typeof mocks.connections;
+  ];
   mocks.models = [
     { id: "whisper", kind: "transcription", inUse: true },
     { id: "qwen", kind: "llm", inUse: true },

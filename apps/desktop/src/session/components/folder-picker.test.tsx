@@ -11,6 +11,7 @@ import { FolderPicker, FolderPickerContent } from "./folder-picker";
 
 const mocks = vi.hoisted(() => ({
   createNamedFolder: vi.fn(() => Promise.resolve("clients")),
+  crossesSpaces: vi.fn(() => Promise.resolve(false)),
   folderId: "",
   folderPaths: [] as string[],
   icons: {} as Record<string, { type: "icon"; value: string; color: string }>,
@@ -48,7 +49,10 @@ vi.mock("~/store/zustand/tabs", () => ({
 
 vi.mock("~/session/folder-catalog", () => ({
   createNamedFolder: mocks.createNamedFolder,
+  folderError: (error: unknown) => String(error),
 }));
+
+vi.mock("~/spaces/moving", () => ({ crossesSpaces: mocks.crossesSpaces }));
 
 vi.mock("~/session/queries", () => ({
   useFolderIcons: () => mocks.icons,
@@ -101,9 +105,24 @@ describe("FolderPicker", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Select folder" }));
     fireEvent.click(screen.getByRole("option", { name: "work" }));
 
-    expect(mocks.updateSession).toHaveBeenCalledWith({
-      folder_id: "work",
+    await waitFor(() =>
+      expect(mocks.updateSession).toHaveBeenCalledWith({
+        folder_id: "work",
+      }),
+    );
+  });
+
+  it("leaves the note where it is while its company is asked about", async () => {
+    mocks.crossesSpaces.mockResolvedValueOnce(true);
+    render(<FolderPicker sessionId="session-1" />);
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Select folder" }));
+    fireEvent.click(screen.getByRole("option", { name: "work" }));
+
+    await waitFor(() => {
+      expect(mocks.crossesSpaces).toHaveBeenCalledWith("session-1", "work");
     });
+    expect(mocks.updateSession).not.toHaveBeenCalled();
   });
 
   it("creates a folder from the search query and assigns the note", async () => {
@@ -117,7 +136,9 @@ describe("FolderPicker", () => {
       await screen.findByRole("option", { name: 'Create "clients"' }),
     );
 
-    expect(mocks.createNamedFolder).toHaveBeenCalledWith("clients");
+    await waitFor(() =>
+      expect(mocks.createNamedFolder).toHaveBeenCalledWith("clients"),
+    );
     await waitFor(() => {
       expect(mocks.setSelectedPath).toHaveBeenCalledWith("clients");
       expect(mocks.updateSession).toHaveBeenCalledWith({
@@ -137,7 +158,9 @@ describe("FolderPicker", () => {
       await screen.findByRole("option", { name: 'Create "clients/acme"' }),
     );
 
-    expect(mocks.createNamedFolder).toHaveBeenCalledWith("clients/acme");
+    await waitFor(() =>
+      expect(mocks.createNamedFolder).toHaveBeenCalledWith("clients/acme"),
+    );
     await waitFor(() => {
       expect(mocks.updateSession).toHaveBeenCalledWith({
         folder_id: "clients/acme",
@@ -160,7 +183,7 @@ describe("FolderPicker", () => {
     expect(screen.queryByRole("option", { name: "No folder" })).toBeNull();
   });
 
-  it("can remove the current note from its folder", () => {
+  it("can remove the current note from its folder", async () => {
     mocks.folderId = "work";
 
     render(<FolderPicker sessionId="session-1" />);
@@ -168,10 +191,12 @@ describe("FolderPicker", () => {
     fireEvent.click(screen.getByRole("combobox", { name: "Folder: work" }));
     fireEvent.click(screen.getByRole("option", { name: "work" }));
 
-    expect(mocks.updateSession).toHaveBeenCalledWith({ folder_id: "" });
+    await waitFor(() =>
+      expect(mocks.updateSession).toHaveBeenCalledWith({ folder_id: "" }),
+    );
   });
 
-  it("keeps a nested stored path selected and can move the note to the parent", () => {
+  it("keeps a nested stored path selected and can move the note to the parent", async () => {
     mocks.folderId = "work/meetings";
     mocks.folderPaths = ["work", "work/meetings"];
 
@@ -182,7 +207,9 @@ describe("FolderPicker", () => {
     );
     fireEvent.click(screen.getByRole("option", { name: "work" }));
 
-    expect(mocks.updateSession).toHaveBeenCalledWith({ folder_id: "work" });
+    await waitFor(() =>
+      expect(mocks.updateSession).toHaveBeenCalledWith({ folder_id: "work" }),
+    );
   });
 
   it("routes selection through onSelectFolder and highlights selectedPath when overridden", async () => {

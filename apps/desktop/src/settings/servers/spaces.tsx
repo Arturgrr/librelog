@@ -57,7 +57,13 @@ import {
 } from "./ui";
 
 import { SettingsPageTitle } from "~/settings/page-title";
-import { SettingRow, SettingSwitchRow } from "~/settings/setting-row";
+import {
+  SETTING_CONTROL_CLASS,
+  SettingRow,
+  SettingSwitchRow,
+} from "~/settings/setting-row";
+import { leaveTeam } from "~/spaces/moving";
+import { type Team, useTeams } from "~/spaces/queries";
 
 export type SpaceEntry = { connection: Connection; space: Space };
 
@@ -96,8 +102,13 @@ export function SettingsSpaces() {
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
+  const teams = useTeams();
   const current =
     spaces.find((entry) => entry.space.id === selected) ?? spaces[0] ?? null;
+  // Personal ones first: every note is one of them unless it is a company's.
+  const sorted = [...spaces].sort(
+    (a, b) => Number(!!a.space.team) - Number(!!b.space.team),
+  );
 
   if (connections.length === 0) {
     return (
@@ -105,8 +116,9 @@ export function SettingsSpaces() {
         <SettingsPageTitle title={<Trans>Spaces</Trans>} />
         <p className="text-muted-foreground text-sm">
           <Trans>
-            Spaces live on a server. Add one in Settings → Servers to share
-            notes with family or a team.
+            Your notes are personal and stay on this computer. Add a server in
+            Settings → Servers to sync them, or to work with a company's notes
+            in a space of their own.
           </Trans>
         </p>
       </div>
@@ -121,9 +133,11 @@ export function SettingsSpaces() {
           <span className="text-muted-foreground px-2 text-xs">
             <Trans>Your spaces</Trans>
           </span>
-          {spaces.map(({ connection, space }) => {
-            const Icon = space.memberCount > 1 ? UsersThree : House;
-            const synced = connection.spaceId === space.id;
+          {sorted.map(({ connection, space }) => {
+            const Icon = space.team ? UsersThree : House;
+            const synced = space.team
+              ? teams.some((team) => team.spaceId === space.id)
+              : connection.spaceId === space.id;
             return (
               <button
                 key={space.id}
@@ -179,6 +193,7 @@ export function SettingsSpaces() {
         </div>
       </div>
       <NewSpaceDialog
+        key={creating ? "open" : "closed"}
         open={creating}
         connections={connections}
         onClose={() => setCreating(false)}
@@ -241,6 +256,7 @@ function SpaceDetail({
     onError: (error) => toast.error(error.message),
   });
   const synced = connection.spaceId === space.id;
+  const joined = useTeams().find((team) => team.spaceId === space.id) ?? null;
   const pending = (invitations.data ?? []).filter(
     (invitation) => !invitation.acceptedAt && !invitation.revokedAt,
   );
@@ -251,14 +267,14 @@ function SpaceDetail({
         <div className="flex flex-col gap-0.5">
           <h2 className="text-lg font-semibold">{space.name}</h2>
           <span className="text-muted-foreground text-xs">
-            {connection.name} ·{" "}
-            {space.encrypted ? t`encrypted` : t`not encrypted`} ·{" "}
+            {connection.name} · {space.team ? t`team space` : t`personal`}
+            {space.encrypted && ` · ${t`encrypted`}`} ·{" "}
             {space.memberCount === 1
               ? t`1 person`
               : t`${space.memberCount} people`}
           </span>
         </div>
-        {manage && (
+        {manage && space.team && (
           <Button onClick={() => setInviting(true)}>
             <Plus className="size-3.5" />
             <Trans>Invite</Trans>
@@ -356,43 +372,59 @@ function SpaceDetail({
       />
 
       <ServerSection title={<Trans>Space</Trans>}>
-        <SettingRow
-          title={<Trans>Sync this computer with this space</Trans>}
-          description={
-            synced ? (
-              <Trans>
-                Your local notes sync with this space. Notes you share in it
-                follow each note's permissions.
-              </Trans>
-            ) : (
-              <Trans>
-                Your local library syncs with one space at a time. Choosing this
-                one sends all your notes here and stops the sync with any other.
-              </Trans>
-            )
-          }
-          controlWidth="content"
-        >
-          {() =>
-            synced ? (
-              <Button
-                variant="outline"
-                disabled={bind.isPending}
-                onClick={() => bind.mutate(null)}
-              >
-                <Trans>Stop syncing</Trans>
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                disabled={bind.isPending}
-                onClick={() => bind.mutate(space.id)}
-              >
-                <Trans>Sync here</Trans>
-              </Button>
-            )
-          }
-        </SettingRow>
+        {space.team ? (
+          <TeamOnThisComputer
+            connection={connection}
+            space={space}
+            team={joined}
+          />
+        ) : connection.personal === false ? (
+          <p className="text-muted-foreground text-sm">
+            <Trans>
+              This server is marked as a company's, so your personal notes do
+              not sync with it. Change it in Settings → Servers.
+            </Trans>
+          </p>
+        ) : (
+          <SettingRow
+            title={<Trans>Sync your personal notes here</Trans>}
+            description={
+              synced ? (
+                <Trans>
+                  Your personal notes sync with this space. Notes of a company
+                  never come here.
+                </Trans>
+              ) : (
+                <Trans>
+                  Personal notes sync with one space at a time. Choosing this
+                  one stops the sync with any other. Notes of a company stay in
+                  the company's space.
+                </Trans>
+              )
+            }
+            controlWidth="content"
+          >
+            {() =>
+              synced ? (
+                <Button
+                  variant="outline"
+                  disabled={bind.isPending}
+                  onClick={() => bind.mutate(null)}
+                >
+                  <Trans>Stop syncing</Trans>
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  disabled={bind.isPending}
+                  onClick={() => bind.mutate(space.id)}
+                >
+                  <Trans>Sync here</Trans>
+                </Button>
+              )
+            }
+          </SettingRow>
+        )}
         {manage && !space.encrypted && (
           <>
             <SettingSwitchRow
@@ -400,8 +432,8 @@ function SpaceDetail({
               description={
                 <Trans>
                   Computers that sync here send the audio of the last 30 days'
-                  meetings and of new ones. Only the person who recorded opens
-                  it. Agents never do.
+                  meetings and of new ones. In a team space its members can
+                  listen to it. Agents never do.
                 </Trans>
               }
               checked={space.uploadRecordings ?? false}
@@ -435,8 +467,15 @@ function SpaceDetail({
                 variant="ghost"
                 className="text-danger"
                 onClick={async () => {
-                  if (await ask(t`Leave ${space.name}?`, { kind: "warning" }))
-                    removeMember.mutate(connection.user.id);
+                  if (
+                    !(await ask(
+                      t`Leave ${space.name}? Its notes are removed from this computer. Notes not sent yet stay.`,
+                      { kind: "warning" },
+                    ))
+                  )
+                    return;
+                  if (joined) await leaveTeam(space.id, true);
+                  removeMember.mutate(connection.user.id);
                 }}
               >
                 <Trans>Leave</Trans>
@@ -461,6 +500,168 @@ function SpaceDetail({
   );
 }
 
+/** A team's notes on this computer: kept or not, in which folder, with whose models. */
+function TeamOnThisComputer({
+  connection,
+  space,
+  team,
+}: {
+  connection: Connection;
+  space: Space;
+  team: Team | null;
+}) {
+  const { t } = useLingui();
+  const [leaving, setLeaving] = useState(false);
+  const onError = (error: Error) => {
+    toast.error(error.message);
+  };
+  const join = useMutation({
+    mutationFn: () => joinTeam(connection.id, space.id),
+    onSuccess: (folder) =>
+      toast.success(t`${space.name} is on this computer`, {
+        description: t`Its notes are in the folder ${folder}.`,
+      }),
+    onError,
+  });
+  const leave = useMutation({
+    mutationFn: (removeNotes: boolean) => leaveTeam(space.id, removeNotes),
+    onSuccess: () => setLeaving(false),
+    onError,
+  });
+  const models = useMutation({
+    mutationFn: async (value: string) =>
+      unwrap(commands.useTeamModels(space.id, value === "team")),
+    onError,
+  });
+
+  if (space.encrypted) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        <Trans>
+          End-to-end encrypted team spaces are not supported yet, so its notes
+          cannot come to this computer.
+        </Trans>
+      </p>
+    );
+  }
+  if (!team) {
+    return (
+      <SettingRow
+        title={<Trans>Use on this computer</Trans>}
+        description={
+          <Trans>
+            Its notes get a folder of their own here. Your personal notes stay
+            yours: none is sent unless you move it.
+          </Trans>
+        }
+        controlWidth="content"
+      >
+        {() => (
+          <Button disabled={join.isPending} onClick={() => join.mutate()}>
+            <Trans>Add to this computer</Trans>
+          </Button>
+        )}
+      </SettingRow>
+    );
+  }
+  return (
+    <>
+      {team.lastError && (
+        <p className="text-danger text-xs">{team.lastError}</p>
+      )}
+      <SettingRow
+        title={<Trans>On this computer</Trans>}
+        description={
+          <Trans>
+            Its notes are in the folder {team.rootFolder}. What you create there
+            is the company's; your other notes are never sent.
+          </Trans>
+        }
+        controlWidth="content"
+      >
+        {() => (
+          <Button variant="outline" onClick={() => setLeaving(true)}>
+            <Trans>Remove from this computer</Trans>
+          </Button>
+        )}
+      </SettingRow>
+      <SettingRow
+        title={<Trans>Models for its notes</Trans>}
+        description={
+          team.models === "team" ? (
+            <Trans>
+              Transcribed and summarized on {connection.name}, so the text shows
+              up after the meeting. What that server has no model for uses
+              yours.
+            </Trans>
+          ) : (
+            <Trans>
+              Transcribed and summarized with the models you chose in Settings,
+              with live text if yours has it.
+            </Trans>
+          )
+        }
+      >
+        {(label) => (
+          <Select
+            value={models.isPending ? models.variables : team.models}
+            onValueChange={(value) => models.mutate(value)}
+          >
+            <SelectTrigger className={SETTING_CONTROL_CLASS} {...label}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="team">{t`The company's`}</SelectItem>
+              <SelectItem value="own">{t`Mine`}</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
+      </SettingRow>
+      <Dialog open={leaving} onOpenChange={setLeaving}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              <Trans>Remove {space.name} from this computer?</Trans>
+            </DialogTitle>
+            <DialogDescription>
+              <Trans>
+                The company keeps everything that was sent. Notes that were not
+                sent yet stay here either way.
+              </Trans>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setLeaving(false)}>
+              <Trans>Cancel</Trans>
+            </Button>
+            <Button
+              variant="outline"
+              disabled={leave.isPending}
+              onClick={() => leave.mutate(false)}
+            >
+              <Trans>Keep the notes here</Trans>
+            </Button>
+            <Button
+              disabled={leave.isPending}
+              onClick={() => leave.mutate(true)}
+            >
+              <Trans>Remove the notes</Trans>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** Brings a team's notes to this computer and returns their folder. */
+async function joinTeam(connectionId: string, spaceId: string) {
+  const folder = await unwrap(commands.joinTeam(connectionId, spaceId));
+  // A failed first sync shows on the space's page; the team stays joined.
+  await commands.syncNow(connectionId);
+  return folder;
+}
+
 function NewSpaceDialog({
   open,
   connections,
@@ -476,12 +677,17 @@ function NewSpaceDialog({
     mutationFn: (value: {
       connectionId: string;
       name: string;
+      team: boolean;
       encrypted: boolean;
     }) =>
       serverRequest<Space>(value.connectionId, "POST", "/v1/spaces", {
         name: value.name.trim(),
-        encrypted: value.encrypted,
+        team: value.team,
+        encrypted: !value.team && value.encrypted,
         keyId: null,
+      }).then(async (space) => {
+        // Whoever makes a team's space works in it.
+        if (value.team) await joinTeam(value.connectionId, space.id);
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["servers"] });
@@ -493,6 +699,7 @@ function NewSpaceDialog({
     defaultValues: {
       connectionId: connections[0]?.id ?? "",
       name: "",
+      team: true,
       encrypted: false,
     },
     onSubmit: ({ value }) => {
@@ -515,11 +722,38 @@ function NewSpaceDialog({
               <Trans>New space</Trans>
             </DialogTitle>
           </DialogHeader>
+          <form.Field name="team">
+            {(field) => (
+              <div className="flex flex-col gap-2">
+                <Segmented
+                  value={field.state.value ? "team" : "personal"}
+                  onChange={(value) => field.handleChange(value === "team")}
+                  options={[
+                    { value: "team", label: t`Team space` },
+                    { value: "personal", label: t`Personal` },
+                  ]}
+                />
+                <p className="text-muted-foreground text-xs">
+                  {field.state.value ? (
+                    <Trans>
+                      For a company or group. The people you invite see its
+                      notes, and only the notes made or moved there go to it.
+                    </Trans>
+                  ) : (
+                    <Trans>
+                      Only for you, to sync your personal notes between your
+                      computers.
+                    </Trans>
+                  )}
+                </p>
+              </div>
+            )}
+          </form.Field>
           <form.Field name="name">
             {(field) => (
               <Input
                 autoFocus
-                placeholder={t`Family, Product team…`}
+                placeholder={t`Acme, Product team…`}
                 value={field.state.value}
                 onChange={(event) => field.handleChange(event.target.value)}
               />
@@ -546,29 +780,35 @@ function NewSpaceDialog({
               )}
             </form.Field>
           )}
-          <form.Field name="encrypted">
-            {(field) => (
-              <label className="flex items-start gap-2 text-sm">
-                <Checkbox
-                  className="mt-0.5"
-                  checked={field.state.value}
-                  onCheckedChange={(value) =>
-                    field.handleChange(value === true)
-                  }
-                />
-                <span className="flex flex-col">
-                  <Trans>End-to-end encrypted</Trans>
-                  <span className="text-muted-foreground text-xs">
-                    <Trans>
-                      Not even the server reads it, so agents and search on the
-                      server do not work in this space. Processing on the server
-                      needs your permission.
-                    </Trans>
-                  </span>
-                </span>
-              </label>
-            )}
-          </form.Field>
+          <form.Subscribe selector={(state) => state.values.team}>
+            {(team) =>
+              team ? null : (
+                <form.Field name="encrypted">
+                  {(field) => (
+                    <label className="flex items-start gap-2 text-sm">
+                      <Checkbox
+                        className="mt-0.5"
+                        checked={field.state.value}
+                        onCheckedChange={(value) =>
+                          field.handleChange(value === true)
+                        }
+                      />
+                      <span className="flex flex-col">
+                        <Trans>End-to-end encrypted</Trans>
+                        <span className="text-muted-foreground text-xs">
+                          <Trans>
+                            Not even the server reads it, so agents and search
+                            on the server do not work in this space. Processing
+                            on the server needs your permission.
+                          </Trans>
+                        </span>
+                      </span>
+                    </label>
+                  )}
+                </form.Field>
+              )
+            }
+          </form.Subscribe>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>
               <Trans>Cancel</Trans>
@@ -803,10 +1043,16 @@ export function AcceptInviteDialog({
     ],
   })[0];
   const accept = useMutation({
-    mutationFn: () =>
-      serverRequest<Space>(connection!.id, "POST", "/v1/invitations/accept", {
-        token: invite!.token,
-      }),
+    mutationFn: async () => {
+      const space = await serverRequest<Space>(
+        connection!.id,
+        "POST",
+        "/v1/invitations/accept",
+        { token: invite!.token },
+      );
+      if (!space.encrypted) await joinTeam(connection!.id, space.id);
+      return space;
+    },
     onSuccess: (space) => {
       void queryClient.invalidateQueries({ queryKey: ["servers"] });
       toast.success(t`You joined ${space.name}`);
@@ -871,6 +1117,7 @@ export function AcceptInviteDialog({
             <Ticks
               items={[
                 t`You join as ${roleLabel(info.role)}.`,
+                t`Its notes get a folder of their own on this computer. Your personal notes are not sent.`,
                 info.encrypted
                   ? t`The server cannot read this space's notes.`
                   : t`The server can read this space's notes to search and process them.`,

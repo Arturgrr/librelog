@@ -67,6 +67,10 @@ msgstr "— enviado por voz"
 msgid "\"{term}\" was said in the meeting"
 msgstr "\"{term}\" foi dito na reunião"
 
+#: src/spaces/dialogs.tsx
+msgid "“{title}” becomes the company's. Once sent, it does not go back to your personal notes."
+msgstr "“{title}” passa a ser da empresa. Depois de enviada, ela não volta para Pessoal."
+
 #: src/services/enhancer/summary-notification.ts
 msgid "\"{title}\" is ready to read."
 msgstr "\"{title}\" está disponível para leitura."
@@ -230,6 +234,11 @@ msgstr "{0} tem {1} entradas. Grave só aquela em que seu microfone está ligado
 msgid "{0} invited you"
 msgstr "{0} convidou você"
 
+#. placeholder {0}: space.name
+#: src/settings/servers/spaces.tsx
+msgid "{0} is on this computer"
+msgstr "{0} está neste computador"
+
 #. placeholder {0}: status.commandName
 #: src/settings/developers/cli.tsx
 msgid "{0} is ready to use"
@@ -276,6 +285,11 @@ msgstr "{0} de {minutes} min, {extraGpuMinutes} deles extras"
 msgid "{0} paired devices"
 msgstr "{0} dispositivos pareados"
 
+#. placeholder {0}: sub.coveredBy
+#: src/settings/servers/cloud.tsx
+msgid "{0} pays for your access to the team's spaces. A plan of your own is only needed to sync your personal notes."
+msgstr "{0} paga o seu acesso aos espaços da equipe. Você só precisa de um plano próprio para sincronizar as suas notas pessoais."
+
 #. placeholder {0}: proposals.length
 #: src/session/components/pending-proposals-banner.tsx
 msgid "{0} pending edits"
@@ -283,6 +297,8 @@ msgstr "{0} edições pendentes"
 
 #. placeholder {0}: info.memberCount
 #. placeholder {0}: space.memberCount
+#. placeholder {0}: team.memberCount
+#: src/settings/servers/space-indicator.tsx
 #: src/settings/servers/spaces.tsx
 msgid "{0} people"
 msgstr "{0} pessoas"
@@ -522,7 +538,7 @@ msgstr "{player}: permitido"
 
 #: src/settings/dictation-audio.tsx
 msgid "{player}: not allowed. Turn it on in System Settings > Privacy & Security > Automation."
-msgstr "{player}: não permitido. Ative em Ajustes do Sistema > Privacidade e Segurança > Automação."
+msgstr "{player}: não permitido. Ative em Configurações do Sistema > Privacidade e Segurança > Automação."
 
 #: src/settings/dictation-audio.tsx
 msgid "{player}: not decided"
@@ -667,6 +683,7 @@ msgstr "1 dispositivo pareado"
 msgid "1 pending edit"
 msgstr "1 edição pendente"
 
+#: src/settings/servers/space-indicator.tsx
 #: src/settings/servers/spaces.tsx
 msgid "1 person"
 msgstr "1 pessoa"
@@ -764,6 +781,11 @@ msgstr "Um modelo integrado escreve resumos e títulos sem enviar suas reuniões
 msgid "A calendar feed of your meetings to subscribe to."
 msgstr "Um feed de calendário das suas reuniões para assinar."
 
+#: src/settings/servers/detail.tsx
+#: src/spaces/chip.tsx
+msgid "A company's"
+msgstr "De uma empresa"
+
 #: src/dictation/history/page.tsx
 msgid "A dictation that could not be transcribed is kept with its audio for 24 hours, so you can retry it."
 msgstr "Um ditado que não pôde ser transcrito fica guardado com o áudio por 24 horas, para você tentar de novo."
@@ -772,7 +794,7 @@ msgstr "Um ditado que não pôde ser transcrito fica guardado com o áudio por 2
 msgid "A fast model just for cleaning up dictation, from the providers you set up in Intelligence. Edits by voice still use your selected AI model."
 msgstr "Um modelo rápido só para limpar o ditado, dos provedores que você configurou em Inteligência. As edições por voz continuam usando o modelo de IA selecionado."
 
-#: src/sidebar/folder-name-dialog.tsx
+#: src/session/folder-catalog.ts
 msgid "A folder with this name already exists."
 msgstr "Já existe uma pasta com este nome."
 
@@ -917,6 +939,10 @@ msgstr "Acesso de Acessibilidade ativado"
 msgid "account since {0}"
 msgstr "conta desde {0}"
 
+#: src/settings/servers/spaces.tsx
+msgid "Acme, Product team…"
+msgstr "Acme, Time de produto…"
+
 #: src/settings/search-index.ts
 msgid "acronym letters spell initials abbreviation"
 msgstr "acrônimo letras soletrar iniciais sigla abreviação"
@@ -978,12 +1004,12 @@ msgstr "Adicionar \"<0>{0}</0>\""
 #. placeholder {0}: formatLanguageList(appleSettingsLanguages, i18n)
 #: src/settings/ai/stt/model-rows.tsx
 msgid "Add {0} in System Settings › General › Language & Region to use it."
-msgstr "Adicione {0} em Ajustes do Sistema › Geral › Idioma e Região para usá-lo."
+msgstr "Adicione {0} em Configurações do Sistema › Geral › Idioma e Região para usá-lo."
 
 #. placeholder {0}: formatLanguageList(needsSystemSettings, i18n)
 #: src/settings/ai/stt/in-use.tsx
 msgid "Add {0} in System Settings > General > Language & Region to transcribe with {model}, or choose another model."
-msgstr "Adicione {0} em Ajustes do Sistema > Geral > Idioma e Região para transcrever com {model} ou escolha outro modelo."
+msgstr "Adicione {0} em Configurações do Sistema > Geral > Idioma e Região para transcrever com {model} ou escolha outro modelo."
 
 #: src/settings/dictionary/meeting-suggestions.tsx
 #: src/settings/dictionary/replacements.tsx
@@ -1015,8 +1041,8 @@ msgid "Add a server in Settings → Servers to send events and notes to other ap
 msgstr "Adicione um servidor em Configurações → Servidores para mandar eventos e notas para outros apps, mesmo com este computador desligado. Os webhooks locais continuam em Desenvolvedores."
 
 #: src/settings/servers/upload.ts
-msgid "Add a server with a space that is not end-to-end encrypted first."
-msgstr "Adicione primeiro um servidor com um espaço sem criptografia de ponta a ponta."
+msgid "Add a server of your own, with a personal space that is not end-to-end encrypted, first."
+msgstr "Adicione antes um servidor seu, com um espaço pessoal sem criptografia de ponta a ponta."
 
 #: src/settings/dictionary/packs-ui.tsx
 msgid "Add a set of common terms on a subject in one go. Removing a pack keeps the terms you gave misheard spellings to."
@@ -1224,6 +1250,10 @@ msgstr "Adicionar à agenda"
 #: src/i18n/native-labels.tsx
 msgid "Add to Dictionary…"
 msgstr "Adicionar ao Dicionário…"
+
+#: src/settings/servers/spaces.tsx
+msgid "Add to this computer"
+msgstr "Adicionar a este computador"
 
 #: src/settings/note-types/index.tsx
 msgid "Add type"
@@ -1460,6 +1490,10 @@ msgstr "Todas as Notas"
 msgid "All servers"
 msgstr "Todos os servidores"
 
+#: src/settings/servers/space-indicator.tsx
+msgid "All spaces"
+msgstr "Todos os espaços"
+
 #: src/settings/stats/date-range.tsx
 msgid "All time"
 msgstr "Todo o período"
@@ -1505,7 +1539,7 @@ msgstr "Permitir para este espaço"
 #: src/annotate/lifecycle.tsx
 #: src/capture/lifecycle.tsx
 msgid "Allow Librelog in System Settings › Privacy & Security › Screen Recording, then try again."
-msgstr "Permita o Librelog em Ajustes do Sistema › Privacidade e Segurança › Gravação de Tela e tente de novo."
+msgstr "Permita o Librelog em Configurações do Sistema › Privacidade e Segurança › Gravação de Tela e tente de novo."
 
 #: src/settings/diagnostics.tsx
 msgid "Allow microphone access"
@@ -2020,6 +2054,10 @@ msgstr "Anexar Markdown ou texto"
 #: src/templates/auto-format-examples-dialog.tsx
 msgid "Attach up to three past summaries you like. Librelog will learn how you prefer meeting notes to be structured and written."
 msgstr "Anexe até três resumos anteriores de que você gosta. O Librelog vai aprender como você prefere que as notas de reunião sejam estruturadas e escritas."
+
+#: src/spaces/dialogs.tsx
+msgid "Attachments"
+msgstr "Anexos"
 
 #: src/shared/hooks/useFileUpload.ts
 msgid "Attachments must be smaller than 4 MB"
@@ -2554,6 +2592,7 @@ msgstr "Não transcreve todos os seus idiomas juntos."
 #: src/shared/note-details-form.tsx
 #: src/shared/ui/destructive-confirmation-dialog.tsx
 #: src/sidebar/folder-name-dialog.tsx
+#: src/spaces/dialogs.tsx
 #: src/stt/forgot-to-record.ts
 #: src/tasks/task-row.tsx
 #: src/templates/auto-format-examples-dialog.tsx
@@ -3519,6 +3558,10 @@ msgstr "Comentarista"
 msgid "Commitments by person."
 msgstr "Compromissos por pessoa."
 
+#: src/settings/servers/index.tsx
+msgid "company"
+msgstr "empresa"
+
 #: src/contacts/details.tsx
 msgid "Company"
 msgstr "Empresa"
@@ -3550,8 +3593,8 @@ msgid "Computer audio"
 msgstr "Áudio do computador"
 
 #: src/settings/servers/spaces.tsx
-msgid "Computers that sync here send the audio of the last 30 days' meetings and of new ones. Only the person who recorded opens it. Agents never do."
-msgstr "Os computadores que sincronizam aqui enviam o áudio das reuniões dos últimos 30 dias e das novas. Só quem gravou abre. Agentes, nunca."
+msgid "Computers that sync here send the audio of the last 30 days' meetings and of new ones. In a team space its members can listen to it. Agents never do."
+msgstr "Os computadores que sincronizam aqui enviam o áudio das reuniões dos últimos 30 dias e das novas. Em um espaço de equipe, os membros podem ouvir. Os agentes, nunca."
 
 #: src/stt/useStartListening.ts
 msgid "Configure"
@@ -3758,6 +3801,14 @@ msgstr "{0} notas e registros, {1} arquivos e {2} anotações copiados."
 msgid "Copied to clipboard"
 msgstr "Copiado para a área de transferência"
 
+#: src/spaces/dialogs.tsx
+msgid "Copied to your personal notes"
+msgstr "Copiada para Pessoal"
+
+#: src/spaces/dialogs.tsx
+msgid "Copied, but not all of the note's files came along."
+msgstr "Copiada, mas nem todos os arquivos da nota vieram junto."
+
 #: src/settings/servers/integrations.tsx
 msgid "Copies notes and summaries to a vault folder on the server."
 msgstr "Copia notas e resumos para uma pasta de cofre no servidor."
@@ -3856,6 +3907,18 @@ msgstr "Copie este segredo de assinatura agora — ele só é exibido uma vez."
 #: src/settings/servers/integrations.tsx
 msgid "Copy this token now. It is shown only once."
 msgstr "Copie este token agora. Ele só aparece uma vez."
+
+#: src/spaces/dialogs.tsx
+msgid "Copy to Personal"
+msgstr "Copiar para Pessoal"
+
+#: src/spaces/dialogs.tsx
+msgid "Copy to Personal?"
+msgstr "Copiar para Pessoal?"
+
+#: src/spaces/chip.tsx
+msgid "Copy to Personal…"
+msgstr "Copiar para Pessoal…"
 
 #: src/settings/capture.tsx
 msgid "Copy to the clipboard"
@@ -5278,6 +5341,10 @@ msgstr "Baixar Ollama"
 msgid "Download stopped"
 msgstr "Download interrompido"
 
+#: src/spaces/chip.tsx
+msgid "Download the recording and files ({missingCount})"
+msgstr "Baixar a gravação e os arquivos ({missingCount})"
+
 #: src/settings/ai/llm/shared.tsx
 msgid "Download Unsloth"
 msgstr "Baixar Unsloth"
@@ -5660,7 +5727,7 @@ msgstr "Ativar ditado"
 
 #: src/i18n/external-messages.ts
 msgid "Enable Librelog in System Settings > Privacy & Security > Accessibility to insert dictation into other apps."
-msgstr "Ative o Librelog em Ajustes do Sistema > Privacidade e Segurança > Acessibilidade para inserir ditados em outros apps."
+msgstr "Ative o Librelog em Configurações do Sistema > Privacidade e Segurança > Acessibilidade para inserir ditados em outros apps."
 
 #: src/dictation/lifecycle.tsx
 msgid "Enable microphone permission in Settings > Permissions before dictating."
@@ -5685,7 +5752,6 @@ msgstr "Ativar capturas e gravações de tela"
 msgid "Enabled"
 msgstr "Ativada"
 
-#: src/settings/servers/space-indicator.tsx
 #: src/settings/servers/spaces.tsx
 msgid "encrypted"
 msgstr "cifrado"
@@ -5726,6 +5792,10 @@ msgstr "Ponta a ponta"
 #: src/settings/servers/spaces.tsx
 msgid "End-to-end encrypted"
 msgstr "Cifrado de ponta a ponta"
+
+#: src/settings/servers/spaces.tsx
+msgid "End-to-end encrypted team spaces are not supported yet, so its notes cannot come to this computer."
+msgstr "Espaços de equipe com criptografia de ponta a ponta ainda não funcionam, então as notas dele não podem vir para este computador."
 
 #: src/settings/developers/transcription-api.tsx
 #: src/settings/servers/backups.tsx
@@ -5900,6 +5970,29 @@ msgstr "Todo resumo e toda resposta do chat levam isto em conta, para serem escr
 #: src/settings/automations/workflow-builder.tsx
 msgid "Every week"
 msgstr "Toda semana"
+
+#. placeholder {0}: team.name
+#: src/spaces/dialogs.tsx
+msgid "Everyone in {0}"
+msgstr "Todos da {0}"
+
+#. placeholder {0}: value.name
+#. placeholder {1}: value.memberCount
+#: src/spaces/destination.tsx
+msgid "Everyone in {0} ({1}) can see it a few minutes after your last change."
+msgstr "Todos da {0} ({1}) podem ver alguns minutos depois da sua última edição."
+
+#. placeholder {0}: value.name
+#. placeholder {1}: value.memberCount
+#: src/spaces/destination.tsx
+msgid "Everyone in {0} ({1}) can see it after the meeting. Nothing is sent while recording."
+msgstr "Todos da {0} ({1}) podem ver depois da reunião. Nada é enviado durante a gravação."
+
+#. placeholder {0}: team.name
+#. placeholder {1}: team.memberCount
+#: src/spaces/chip.tsx
+msgid "Everyone in {0} ({1}) can see it."
+msgstr "Todos da {0} ({1}) podem ver."
 
 #. placeholder {0}: target.space.name
 #: src/settings/servers/share.tsx
@@ -6079,10 +6172,6 @@ msgstr "Falha ao atualizar esta proposta."
 msgid "Fallback model"
 msgstr "Modelo reserva"
 
-#: src/settings/servers/spaces.tsx
-msgid "Family, Product team…"
-msgstr "Família, Equipe de produto…"
-
 #: src/settings/ai/stt/model-rows.tsx
 msgid "Fast without a GPU"
 msgstr "Rápido sem GPU"
@@ -6146,6 +6235,10 @@ msgstr "Nome do arquivo"
 #: src/settings/servers/move.tsx
 msgid "Files"
 msgstr "Arquivos"
+
+#: src/spaces/chip.tsx
+msgid "Files downloaded"
+msgstr "Arquivos baixados"
 
 #: src/settings/search-index.ts
 msgid "filler um uh words"
@@ -6362,6 +6455,10 @@ msgstr "Continua"
 #: src/templates/template-icon-picker.tsx
 msgid "Food & Drink"
 msgstr "Comidas e Bebidas"
+
+#: src/settings/servers/spaces.tsx
+msgid "For a company or group. The people you invite see its notes, and only the notes made or moved there go to it."
+msgstr "Para uma empresa ou um grupo. Quem você convidar vê as notas dele, e só vão para lá as notas criadas nele ou movidas para ele."
 
 #: src/settings/general/notification.tsx
 msgid "For enabled notifications"
@@ -7335,9 +7432,17 @@ msgstr "Convidar para {0}"
 msgid "Invited, but didn't speak and wasn't mentioned"
 msgstr "Convidado, mas não falou nem foi mencionado"
 
+#: src/spaces/chip.tsx
+msgid "It belongs to a company that is no longer on this computer."
+msgstr "Ela é de uma empresa que não está mais neste computador."
+
 #: src/session/components/note-input/transcript/versions.tsx
 msgid "It cannot be brought back."
 msgstr "Não é possível recuperá-la."
+
+#: src/spaces/dialogs.tsx
+msgid "It goes a few minutes after your last change. Until then you can take it back."
+msgstr "Vai alguns minutos depois da sua última edição. Até lá, você pode voltar atrás."
 
 #: src/settings/servers/recovery-key.tsx
 msgid "It is the only way to open your encrypted notes if you lose every device. The Librelog team cannot recover it."
@@ -7355,9 +7460,30 @@ msgstr "Ela foi mantida nas versões da transcrição."
 msgid "It works. Your words went straight into the field."
 msgstr "Funcionou. Suas palavras foram direto para o campo."
 
+#: src/settings/servers/detail.tsx
+msgid "It's mine"
+msgstr "É meu"
+
 #: src/chat/components/message/tool/drafts.tsx
 msgid "Its full text is on the clipboard. Paste it over the shortened body."
 msgstr "O texto completo está na área de transferência. Cole-o por cima do corpo encurtado."
+
+#. placeholder {0}: team.rootFolder
+#: src/settings/servers/spaces.tsx
+msgid "Its notes are in the folder {0}. What you create there is the company's; your other notes are never sent."
+msgstr "As notas dele ficam na pasta {0}. O que você cria ali é da empresa; as suas outras notas nunca são enviadas."
+
+#: src/settings/servers/spaces.tsx
+msgid "Its notes are in the folder {folder}."
+msgstr "As notas dele ficam na pasta {folder}."
+
+#: src/settings/servers/spaces.tsx
+msgid "Its notes get a folder of their own here. Your personal notes stay yours: none is sent unless you move it."
+msgstr "As notas dele ganham uma pasta própria aqui. As suas notas pessoais continuam suas: nenhuma é enviada, a não ser que você a mova."
+
+#: src/settings/servers/spaces.tsx
+msgid "Its notes get a folder of their own on this computer. Your personal notes are not sent."
+msgstr "As notas dele ganham uma pasta própria neste computador. As suas notas pessoais não são enviadas."
 
 #: src/settings/note-types/index.tsx
 msgid "Its subtypes are deleted too. Notes of this type will show no type."
@@ -7433,6 +7559,10 @@ msgstr "Manter ditados por"
 msgid "Keep editing"
 msgstr "Continuar editando"
 
+#: src/spaces/chip.tsx
+msgid "Keep it personal"
+msgstr "Deixar em Pessoal"
+
 #: src/settings/dictation-paste-last.tsx
 #: src/settings/search-index.ts
 msgid "Keep last dictation on the clipboard"
@@ -7471,6 +7601,10 @@ msgstr "Continuar gravando"
 #: src/settings/capture-shortcuts.tsx
 msgid "Keep the macOS shortcuts"
 msgstr "Manter os atalhos do macOS"
+
+#: src/settings/servers/spaces.tsx
+msgid "Keep the notes here"
+msgstr "Manter as notas aqui"
 
 #: src/session/components/note-input/enhanced/index.tsx
 msgid "Keep this summary"
@@ -7689,8 +7823,8 @@ msgstr "Sair"
 
 #. placeholder {0}: space.name
 #: src/settings/servers/spaces.tsx
-msgid "Leave {0}?"
-msgstr "Sair de {0}?"
+msgid "Leave {0}? Its notes are removed from this computer. Notes not sent yet stay."
+msgstr "Sair de {0}? As notas dele saem deste computador. As que ainda não foram enviadas ficam."
 
 #: src/settings/automations/markdown-export-options.tsx
 msgid "Leave blank to use the meeting date and title."
@@ -8425,6 +8559,10 @@ msgstr "Deixa textos e controles maiores ou menores na janela principal e nas ja
 msgid "Manage"
 msgstr "Gerenciar"
 
+#: src/settings/servers/space-indicator.tsx
+msgid "Manage spaces"
+msgstr "Gerenciar espaços"
+
 #: src/tasks/task-row.tsx
 msgid "Mark as done"
 msgstr "Marcar como concluída"
@@ -8761,6 +8899,7 @@ msgstr "A migração precisa de atenção"
 msgid "Migration status unavailable"
 msgstr "Status da migração indisponível"
 
+#: src/settings/servers/spaces.tsx
 #: src/tasks/index.tsx
 #: src/tasks/task-row.tsx
 msgid "Mine"
@@ -8862,6 +9001,10 @@ msgstr "Modelos"
 msgid "Models & Pricing"
 msgstr "Modelos e Preços"
 
+#: src/settings/servers/spaces.tsx
+msgid "Models for its notes"
+msgstr "Modelos para as notas dele"
+
 #: src/settings/servers/detail.tsx
 msgid "Models in use"
 msgstr "Modelos em uso"
@@ -8948,6 +9091,21 @@ msgstr "Mover para baixo"
 #: src/settings/automations/workflow-builder.tsx
 msgid "Move the note to a folder"
 msgstr "Mover a nota para uma pasta"
+
+#. placeholder {0}: team.name
+#: src/spaces/dialogs.tsx
+msgid "Move to {0}"
+msgstr "Mover para {0}"
+
+#. placeholder {0}: team.name
+#: src/spaces/dialogs.tsx
+msgid "Move to {0}?"
+msgstr "Mover para {0}?"
+
+#. placeholder {0}: option.name
+#: src/spaces/chip.tsx
+msgid "Move to {0}…"
+msgstr "Mover para {0}…"
 
 #: src/session/components/folder-suggestion.tsx
 msgid "Move to {name}"
@@ -9040,6 +9198,10 @@ msgstr "Meus insights do Librelog"
 #: src/settings/servers/links.tsx
 msgid "My links"
 msgstr "Meus links"
+
+#: src/settings/servers/detail.tsx
+msgid "My own"
+msgstr "Meu"
 
 #: src/settings/servers/index.tsx
 msgid "My server"
@@ -9269,7 +9431,6 @@ msgstr "Novo atalho para repetir o último ditado"
 msgid "New shortcut to undo the last dictation"
 msgstr "Novo atalho para desfazer o último ditado"
 
-#: src/settings/servers/space-indicator.tsx
 #: src/settings/servers/spaces.tsx
 msgid "New space"
 msgstr "Novo espaço"
@@ -9620,6 +9781,10 @@ msgstr "Nenhum chat recente"
 msgid "No recent dictations"
 msgstr "Nenhum ditado recente"
 
+#: src/spaces/dialogs.tsx
+msgid "No recording"
+msgstr "Sem gravação"
+
 #: src/i18n/external-messages.ts
 msgid "No recording is running."
 msgstr "Nenhuma gravação em andamento."
@@ -9642,10 +9807,6 @@ msgstr "Nenhum resultado encontrado."
 #: src/settings/stats/dictation-section.tsx
 msgid "No saved dictations yet. Statistics appear here once you dictate."
 msgstr "Ainda não há ditados salvos. As estatísticas aparecem aqui depois que você ditar."
-
-#: src/settings/servers/space-indicator.tsx
-msgid "No server"
-msgstr "Sem servidor"
 
 #: src/settings/stats/insights.tsx
 msgid "No single busiest day"
@@ -9747,6 +9908,7 @@ msgstr "Redução de ruído"
 #: src/settings/dictation-modes.tsx
 #: src/settings/servers/agent-scope.tsx
 #: src/settings/servers/links.tsx
+#: src/spaces/dialogs.tsx
 msgid "None"
 msgstr "Nenhum"
 
@@ -9817,11 +9979,6 @@ msgstr "Indisponível neste Mac"
 #: src/settings/general/microphone-priority.tsx
 msgid "Not connected"
 msgstr "Não conectado"
-
-#: src/settings/servers/space-indicator.tsx
-#: src/settings/servers/spaces.tsx
-msgid "not encrypted"
-msgstr "sem criptografia"
 
 #: src/session/components/note-input/enhanced/index.tsx
 msgid "Not enough transcript recorded to summarize."
@@ -9931,6 +10088,16 @@ msgstr "Notas"
 msgid "Notes database"
 msgstr "Banco de dados das notas"
 
+#. placeholder {0}: team.name
+#: src/settings/servers/provider.tsx
+msgid "Notes in {0} use the company's models. Change it in Settings → Spaces."
+msgstr "As notas da {0} usam os modelos da empresa. Mude em Configurações → Espaços."
+
+#. placeholder {0}: team.name
+#: src/settings/servers/provider.tsx
+msgid "Notes in {0} use the model chosen here. Change it in Settings → Spaces."
+msgstr "As notas da {0} usam o modelo escolhido aqui. Mude em Configurações → Espaços."
+
 #: src/settings/appearance/sidebar-item-fields.tsx
 msgid "Notes list"
 msgstr "Lista de notas"
@@ -9993,6 +10160,12 @@ msgstr "Nada em andamento."
 msgid "Nothing is sent until you list an app."
 msgstr "Nada é enviado até você listar um app."
 
+#. placeholder {0}: team.name
+#. placeholder {1}: team.memberCount
+#: src/spaces/chip.tsx
+msgid "Nothing is sent while recording. Afterwards, everyone in {0} ({1}) can see it."
+msgstr "Nada é enviado durante a gravação. Depois dela, todos da {0} ({1}) podem ver."
+
 #: src/settings/dictation-indicator.tsx
 msgid "Nothing is shown; the start and stop sounds, if on, are the only cue."
 msgstr "Nada é mostrado; os sons de início e fim do ditado, se ativados, são o único sinal."
@@ -10013,6 +10186,10 @@ msgstr "Nada novo desde a sua última cópia"
 #: src/settings/servers/files.tsx
 msgid "Nothing on the server yet. Send a file, or turn on sending captures in Settings → Capture and meeting recordings in Settings → Spaces."
 msgstr "Nada no servidor ainda. Envie um arquivo, ou ligue o envio de capturas em Configurações → Captura e o de gravações de reuniões em Configurações → Espaços."
+
+#: src/settings/servers/detail.tsx
+msgid "Nothing personal goes to this server. Only notes in the company's spaces do."
+msgstr "Nada pessoal vai para este servidor. Só as notas dos espaços da empresa."
 
 #: src/settings/servers/links.tsx
 msgid "Nothing published yet. After a screenshot or recording, choose Copy link."
@@ -10189,6 +10366,7 @@ msgstr "No servidor"
 
 #: src/settings/ai/llm/index.tsx
 #: src/settings/ai/stt/index.tsx
+#: src/settings/servers/spaces.tsx
 msgid "On this computer"
 msgstr "Neste computador"
 
@@ -10260,7 +10438,7 @@ msgstr "Um termo por linha, ou separados por vírgulas"
 msgid "One word or phrase per line"
 msgstr "Uma palavra ou frase por linha"
 
-#. placeholder {0}: target.space.name
+#. placeholder {0}: team.name
 #: src/settings/servers/publish.ts
 msgid "Only {0}"
 msgstr "Só {0}"
@@ -10268,6 +10446,10 @@ msgstr "Só {0}"
 #: src/settings/diagnostics.tsx
 msgid "Only {size} free. Recordings and models need room; delete old audio or unused models."
 msgstr "Só {size} livres. Gravações e modelos precisam de espaço; exclua áudios antigos ou modelos sem uso."
+
+#: src/settings/servers/spaces.tsx
+msgid "Only for you, to sync your personal notes between your computers."
+msgstr "Só para você, para sincronizar as suas notas pessoais entre os seus computadores."
 
 #: src/settings/servers/publish.ts
 msgid "Only images, video and audio become links."
@@ -10285,6 +10467,10 @@ msgstr "Só nestes apps"
 #: src/settings/servers/files.tsx
 msgid "Only members of this space open it, signed in to Librelog."
 msgstr "Só membros deste espaço abrem, com a conta do Librelog aberta."
+
+#: src/spaces/dialogs.tsx
+msgid "Only names and email addresses"
+msgstr "Só nome e e-mail"
 
 #: src/settings/automations/workflow-builder.tsx
 msgid "Only notes of this subtype."
@@ -10310,9 +10496,22 @@ msgstr "Só capturas de tela podem ser editadas."
 msgid "Only when using speakers"
 msgstr "Só quando usar alto-falantes"
 
+#. placeholder {0}: personal.name
+#: src/settings/servers/space-indicator.tsx
+msgid "Only you · syncs with {0}"
+msgstr "Só você · sincroniza com {0}"
+
 #: src/settings/servers/publish.ts
 msgid "Only you can open it until you share it."
 msgstr "Só você pode abrir até compartilhar."
+
+#: src/spaces/destination.tsx
+msgid "Only you see it."
+msgstr "Só você vê."
+
+#: src/spaces/chip.tsx
+msgid "Only you see it. It does not use a company's server or models."
+msgstr "Só você vê. Não usa o servidor nem os modelos de uma empresa."
 
 #: src/stt/system-audio-silence.ts
 msgid "Only your microphone is reaching the recording"
@@ -10636,6 +10835,7 @@ msgstr "Parte desta reunião ainda não pôde ser transcrita, então o Librelog 
 
 #: src/session/components/note-input/transcript/renderer/speaker-assign.tsx
 #: src/session/components/outer-header/overflow/export-modal.tsx
+#: src/spaces/dialogs.tsx
 msgid "Participants"
 msgstr "Participantes"
 
@@ -10884,9 +11084,21 @@ msgstr "Pessoa"
 msgid "Person for {0}: {personName}"
 msgstr "Pessoa para {0}: {personName}"
 
+#: src/settings/servers/spaces.tsx
+msgid "personal"
+msgstr "pessoal"
+
 #: src/settings/servers/cloud.tsx
+#: src/settings/servers/space-indicator.tsx
+#: src/settings/servers/spaces.tsx
+#: src/spaces/chip.tsx
+#: src/spaces/destination.tsx
 msgid "Personal"
 msgstr "Pessoal"
+
+#: src/settings/servers/spaces.tsx
+msgid "Personal notes sync with one space at a time. Choosing this one stops the sync with any other. Notes of a company stay in the company's space."
+msgstr "As notas pessoais sincronizam com um espaço por vez. Escolher este para a sincronização com qualquer outro. As notas de uma empresa ficam no espaço dela."
 
 #: src/settings/servers/cloud.tsx
 msgid "Personal space only"
@@ -11294,7 +11506,7 @@ msgstr "Links publicados"
 msgid "Published, but this server has no public address yet."
 msgstr "Publicado, mas este servidor ainda não tem endereço público."
 
-#. placeholder {0}: connection.name
+#. placeholder {0}: own.name
 #: src/settings/servers/publish.ts
 msgid "Publishing copies the file to {0}'s public area, outside end-to-end encryption. Revoking the link deletes the copy."
 msgstr "Publicar copia o arquivo para a área pública do {0}, fora da criptografia de ponta a ponta. Revogar o link apaga a cópia."
@@ -11635,6 +11847,10 @@ msgstr "Gravando {time}"
 msgid "Recording {transcriptNumber}"
 msgstr "Gravação {transcriptNumber}"
 
+#: src/spaces/dialogs.tsx
+msgid "Recording and transcript"
+msgstr "Áudio e transcrição"
+
 #: src/settings/search-index.ts
 msgid "recording audio wav history"
 msgstr "gravação áudio wav histórico"
@@ -11870,6 +12086,11 @@ msgstr "Remover"
 msgid "Remove {0}"
 msgstr "Remover {0}"
 
+#. placeholder {0}: space.name
+#: src/settings/servers/spaces.tsx
+msgid "Remove {0} from this computer?"
+msgstr "Remover {0} deste computador?"
+
 #: src/settings/general/microphone-priority.tsx
 msgid "Remove {device}"
 msgstr "Remover {device}"
@@ -11911,6 +12132,10 @@ msgstr "Remover exemplo {0}"
 msgid "Remove from {path}"
 msgstr "Remover de {path}"
 
+#: src/settings/servers/spaces.tsx
+msgid "Remove from this computer"
+msgstr "Remover deste computador"
+
 #: src/settings/dictation-spoken.tsx
 #: src/settings/search-index.ts
 msgid "Remove hesitations"
@@ -11948,6 +12173,10 @@ msgstr "Remover atalho {keys}"
 #: src/settings/automations/workflow-builder.tsx
 msgid "Remove step"
 msgstr "Remover etapa"
+
+#: src/settings/servers/spaces.tsx
+msgid "Remove the notes"
+msgstr "Remover as notas"
 
 #: src/settings/dictation-ai.tsx
 msgid "Removes filler words, fixes punctuation and applies the corrections you say (\"no, I mean Friday\") using your selected AI model. If the model is slow or fails, your words are typed as you said them."
@@ -13032,6 +13261,7 @@ msgid "Send message"
 msgstr "Enviar mensagem"
 
 #: src/settings/servers/integrations.tsx
+#: src/spaces/chip.tsx
 msgid "Send now"
 msgstr "Enviar agora"
 
@@ -13082,8 +13312,11 @@ msgid "Sent by {0}, even with this computer turned off."
 msgstr "Disparados pelo {0}, mesmo com este computador desligado."
 
 #. placeholder {0}: connection.name
+#. placeholder {0}: own.name
+#. placeholder {0}: target.name
 #: src/dictation/history/annotation-review.tsx
 #: src/settings/servers/publish.ts
+#: src/spaces/chip.tsx
 msgid "Sent to {0}"
 msgstr "Enviado para {0}"
 
@@ -13771,6 +14004,7 @@ msgstr "Origem: OpenRouter ou o provedor do modelo de IA"
 #: src/settings/servers/encryption.tsx
 #: src/settings/servers/shared-links.tsx
 #: src/settings/servers/spaces.tsx
+#: src/spaces/destination.tsx
 msgid "Space"
 msgstr "Espaço"
 
@@ -13779,9 +14013,17 @@ msgstr "Espaço"
 msgid "Space Chinese from English"
 msgstr "Separar o chinês do inglês com espaço"
 
+#: src/spaces/destination.tsx
+msgid "Space of the note"
+msgstr "Espaço da nota"
+
 #: src/settings/general/storage/disk-usage.tsx
 msgid "Space used"
 msgstr "Espaço usado"
+
+#: src/spaces/chip.tsx
+msgid "Space: {name}"
+msgstr "Espaço: {name}"
 
 #: src/settings/servers/agents.tsx
 #: src/settings/servers/encryption.tsx
@@ -13790,10 +14032,6 @@ msgstr "Espaço usado"
 #: src/sidebar/settings-nav-groups.ts
 msgid "Spaces"
 msgstr "Espaços"
-
-#: src/settings/servers/spaces.tsx
-msgid "Spaces live on a server. Add one in Settings → Servers to share notes with family or a team."
-msgstr "Espaços ficam num servidor. Adicione um em Configurações → Servidores para compartilhar notas com a família ou uma equipe."
 
 #: src/settings/general/notification.tsx
 msgid "Sparkle"
@@ -14060,6 +14298,11 @@ msgstr "Ainda numa reunião?"
 msgid "Still indicator"
 msgstr "Indicador parado"
 
+#. placeholder {0}: team.name
+#: src/spaces/chip.tsx
+msgid "Still only on this computer. It goes to {0} a few minutes after your last change."
+msgstr "Ainda está só neste computador. Vai para a {0} alguns minutos depois da sua última edição."
+
 #: src/annotate/lifecycle.tsx
 #: src/audio-player/timeline.tsx
 #: src/composer/index.tsx
@@ -14135,7 +14378,6 @@ msgstr "Parar de renovar o plano? Ele funciona até o fim do período que você 
 msgid "Stop response"
 msgstr "Parar resposta"
 
-#: src/settings/servers/space-indicator.tsx
 #: src/settings/servers/spaces.tsx
 msgid "Stop syncing"
 msgstr "Parar de sincronizar"
@@ -14292,6 +14534,10 @@ msgstr "Resumindo a parte {currentPart} de {partCount}..."
 msgid "Summary"
 msgstr "Resumo"
 
+#: src/spaces/dialogs.tsx
+msgid "Summary and notes"
+msgstr "Resumo e anotações"
+
 #: src/settings/search-index.ts
 msgid "summary automatic generate meeting ends"
 msgstr "resumo automático gerar reunião termina"
@@ -14445,14 +14691,8 @@ msgid "Sync this computer with a shared space in Settings → Spaces to share no
 msgstr "Sincronize este computador com um espaço compartilhado em Configurações → Espaços para compartilhar notas e pastas."
 
 #: src/settings/servers/spaces.tsx
-msgid "Sync this computer with this space"
-msgstr "Sincronizar este computador com este espaço"
-
-#. placeholder {0}: space.name
-#. placeholder {1}: connection.name
-#: src/settings/servers/space-indicator.tsx
-msgid "Sync this computer's notes with {0} on {1}? Notes here are sent to that space."
-msgstr "Sincronizar as notas deste computador com {0} no {1}? As notas daqui vão para esse espaço."
+msgid "Sync your personal notes here"
+msgstr "Sincronizar as suas notas pessoais aqui"
 
 #: src/settings/servers/index.tsx
 msgid "Sync, process and share using your own server or Librelog Cloud. Without a server, everything keeps working on this computer."
@@ -14562,6 +14802,7 @@ msgstr "Lista de tarefas"
 
 #: src/settings/general/storage/spreadsheet-export-row.tsx
 #: src/sidebar/settings-nav-groups.ts
+#: src/spaces/dialogs.tsx
 #: src/tasks/index.tsx
 msgid "Tasks"
 msgstr "Tarefas"
@@ -14585,6 +14826,14 @@ msgstr "Verde-azulado"
 #: src/settings/servers/cloud.tsx
 msgid "Team"
 msgstr "Equipe"
+
+#: src/settings/servers/spaces.tsx
+msgid "team space"
+msgstr "espaço de equipe"
+
+#: src/settings/servers/spaces.tsx
+msgid "Team space"
+msgstr "Espaço de equipe"
 
 #. placeholder {0}: limits.teamMembers
 #: src/settings/servers/cloud.tsx
@@ -14790,7 +15039,7 @@ msgstr "O modelo integrado falhou ao iniciar três vezes seguidas. Abra Configur
 msgid "The cancel shortcut cancels only the dictation you're recording; earlier ones still finish. Let go of a held shortcut to finish, or use the indicator to cancel."
 msgstr "O atalho de cancelar cancela só o ditado que você está gravando; os anteriores terminam. Solte um atalho segurado para terminar, ou use o indicador para cancelar."
 
-#. placeholder {0}: connection.name
+#. placeholder {0}: target.connection.name
 #: src/settings/servers/publish.ts
 msgid "The capture could not be sent to {0}."
 msgstr "Não foi possível enviar a captura para {0}."
@@ -14806,6 +15055,14 @@ msgstr "O cartão mostra só totais: nada de títulos, nomes, apps ou texto. Ele
 #: src/settings/dictation-indicator.tsx
 msgid "The color of the line that follows your voice."
 msgstr "A cor da linha que acompanha sua voz."
+
+#: src/settings/servers/spaces.tsx
+msgid "The company keeps everything that was sent. Notes that were not sent yet stay here either way."
+msgstr "A empresa fica com tudo o que já foi enviado. As notas que ainda não foram enviadas ficam aqui de qualquer jeito."
+
+#: src/settings/servers/spaces.tsx
+msgid "The company's"
+msgstr "Os da empresa"
 
 #: src/settings/servers/backups.tsx
 msgid "The database and every file, in any S3-compatible bucket, such as Cloudflare R2, Backblaze B2 or AWS S3. Use a different provider from where the server runs."
@@ -14854,6 +15111,10 @@ msgstr "O fim precisa vir depois do início."
 #: src/settings/dictionary/files.tsx
 msgid "The file could not be saved: {message}"
 msgstr "Não foi possível salvar o arquivo: {message}"
+
+#: src/settings/servers/publish.ts
+msgid "The file is only on this computer until you share it."
+msgstr "O arquivo está só neste computador até você compartilhar."
 
 #: src/settings/servers/add-server.tsx
 msgid "The first code shows in the server's log (<0>docker logs librelog</0>) and in pairing-code.txt in its data folder. A paired device makes more in Servers → Devices."
@@ -14966,6 +15227,10 @@ msgstr "O microfone parou. Transcrevendo o que foi gravado."
 msgid "The microphone you were using was disconnected."
 msgstr "O microfone que você estava usando foi desconectado."
 
+#: src/spaces/models.ts
+msgid "The model chosen in Settings runs on {name}, a company's server. What is personal is not sent there: choose another model for it."
+msgstr "O modelo escolhido nas Configurações roda em {name}, o servidor de uma empresa. O que é pessoal não vai para lá: escolha outro modelo."
+
 #: src/settings/ai/llm/builtin.tsx
 msgid "The model file is removed from this computer. You can download it again later."
 msgstr "O arquivo do modelo é removido deste computador. Você pode baixá-lo novamente depois."
@@ -15023,6 +15288,10 @@ msgstr "A próxima gravação pergunta qual tela gravar."
 msgid "The note and its recording will be deleted. This can't be undone."
 msgstr "A nota e a gravação dela serão excluídas. Não dá para desfazer."
 
+#: src/spaces/chip.tsx
+msgid "The note is personal. Nothing was sent."
+msgstr "A nota é pessoal. Nada foi enviado."
+
 #: src/settings/automations/workflow-builder.tsx
 msgid "The note type this automation applied to was deleted, so it matches no note. Choose another type or clear it."
 msgstr "O tipo de nota a que esta automação se aplicava foi excluído, então ela não corresponde a nenhuma nota. Escolha outro tipo ou remova-o."
@@ -15046,6 +15315,15 @@ msgstr "O modelo de transcrição local não está pronto. Confira se ele foi ba
 #: src/settings/dictation-modes.tsx
 msgid "The ones in use"
 msgstr "Os que estão em uso"
+
+#. placeholder {0}: team.name
+#: src/spaces/dialogs.tsx
+msgid "The original note stays in {0}. Only you have the copy, and changes to one do not reach the other."
+msgstr "A nota original continua na {0}. A cópia fica só com você, e as mudanças de uma não passam para a outra."
+
+#: src/spaces/dialogs.tsx
+msgid "The original note stays the company's. Only you have the copy, and changes to one do not reach the other."
+msgstr "A nota original continua sendo da empresa. A cópia fica só com você, e as mudanças de uma não passam para a outra."
 
 #: src/session/components/outer-header/live-language.tsx
 msgid "The other side of the call speaks"
@@ -15497,6 +15775,14 @@ msgstr "Este endereço não aceita verificação de chave de API. Use um endere�
 msgid "This field does not expose whether it is editable. Copy your last dictation from Settings > Dictation."
 msgstr "Este campo não informa se é editável. Copie seu último ditado em Configurações > Ditado."
 
+#: src/i18n/external-messages.ts
+msgid "This folder belongs to another space. Change the note's space next to its title instead."
+msgstr "Esta pasta é de outro espaço. Para isso, mude o espaço da nota ao lado do título dela."
+
+#: src/i18n/external-messages.ts
+msgid "This folder holds a team's notes. Leave the team in Settings › Spaces to remove it."
+msgstr "Esta pasta guarda as notas de uma equipe. Para tirá-la, remova a equipe deste computador em Configurações › Espaços."
+
 #: src/settings/automations/workflow-builder.tsx
 msgid "This folder no longer exists. Choose another one."
 msgstr "Esta pasta não existe mais. Escolha outra."
@@ -15547,6 +15833,7 @@ msgid "This model needs more memory than this computer has. Choose a smaller bui
 msgstr "Este modelo precisa de mais memória do que este computador tem. Escolha um modelo integrado menor."
 
 #: src/session/documents/dialog.tsx
+#: src/spaces/moving.ts
 msgid "This note could not be read."
 msgstr "Não foi possível ler esta nota."
 
@@ -15557,6 +15844,10 @@ msgstr "Esta nota não tem transcrições anteriores."
 #: src/session/components/outer-header/overflow/export-modal.tsx
 msgid "This note has no transcript to export."
 msgstr "Esta nota não tem transcrição para exportar."
+
+#: src/spaces/moving.ts
+msgid "This note was already sent. You can copy it to your personal notes instead."
+msgstr "Esta nota já foi enviada. Você pode copiá-la para Pessoal."
 
 #: src/session/components/note-conflict-banner.tsx
 msgid "This note was edited on another device at the same time. The later edit was kept."
@@ -15606,6 +15897,10 @@ msgstr "Este servidor ainda não tem modelo de linguagem."
 #: src/settings/servers/provider.tsx
 msgid "This server has no transcription model yet."
 msgstr "Este servidor ainda não tem modelo de transcrição."
+
+#: src/settings/servers/spaces.tsx
+msgid "This server is marked as a company's, so your personal notes do not sync with it. Change it in Settings → Servers."
+msgstr "Este servidor está marcado como de uma empresa, então as suas notas pessoais não sincronizam com ele. Mude em Configurações → Servidores."
 
 #: src/settings/servers/detail.tsx
 msgid "This server lists no models."
@@ -15887,6 +16182,15 @@ msgstr "Transcrever para outros apps"
 msgid "Transcribe this recording again, with another model or language if you like. Your settings stay as they are."
 msgstr "Transcreva esta gravação de novo, com outro modelo ou idioma se quiser. Suas configurações continuam como estão."
 
+#. placeholder {0}: connection.name
+#: src/settings/servers/spaces.tsx
+msgid "Transcribed and summarized on {0}, so the text shows up after the meeting. What that server has no model for uses yours."
+msgstr "Transcritas e resumidas em {0}, então o texto aparece depois da reunião. O que esse servidor não tiver modelo para fazer usa os seus."
+
+#: src/settings/servers/spaces.tsx
+msgid "Transcribed and summarized with the models you chose in Settings, with live text if yours has it."
+msgstr "Transcritas e resumidas com os modelos que você escolheu nas Configurações, com texto ao vivo se o seu tiver."
+
 #. placeholder {0}: formatMs(entry.transcribeMs)
 #: src/dictation/history/page.tsx
 msgid "Transcribed in {0}"
@@ -16140,7 +16444,7 @@ msgstr "Desativar: {title}"
 
 #: src/settings/ai/shared/list-apple-foundation.ts
 msgid "Turn on Apple Intelligence in System Settings."
-msgstr "Ative o Apple Intelligence nos Ajustes do Sistema."
+msgstr "Ative o Apple Intelligence nas Configurações do Sistema."
 
 #: src/onboarding/dictation.tsx
 #: src/shared/command-palette/actions.ts
@@ -16441,6 +16745,7 @@ msgstr "Até você desativá-lo, os ditados ficam fora do seu histórico e do ap
 #: src/sidebar/timeline/date-rail.tsx
 #: src/sidebar/timeline/item.tsx
 #: src/sidebar/toast/undo-delete-toast.tsx
+#: src/spaces/dialogs.tsx
 #: src/store/zustand/live-title.ts
 #: src/tasks/index.tsx
 #: src/tasks/task-row.tsx
@@ -16802,6 +17107,10 @@ msgstr "Usar modelo"
 msgid "Use my spoken languages"
 msgstr "Usar meus idiomas falados"
 
+#: src/settings/servers/spaces.tsx
+msgid "Use on this computer"
+msgstr "Usar neste computador"
+
 #: src/session/components/outer-header/overflow/trim-recording-dialog.tsx
 msgid "Use playback position"
 msgstr "Usar a posição da reprodução"
@@ -17119,6 +17428,15 @@ msgstr "Aguardando autorização no seu navegador…"
 msgid "Waiting for payment"
 msgstr "Aguardando pagamento"
 
+#: src/spaces/chip.tsx
+msgid "Waiting to be sent"
+msgstr "Aguardando envio"
+
+#. placeholder {0}: team.name
+#: src/spaces/dialogs.tsx
+msgid "Waiting to be sent to {0}"
+msgstr "Aguardando envio para a {0}"
+
 #: src/annotate/lifecycle.tsx
 msgid "Waiting to transcribe the narration"
 msgstr "Aguardando para transcrever a narração"
@@ -17242,6 +17560,10 @@ msgstr "Quais itens de ação ainda estão pendentes nas minhas reuniões?"
 #: src/dictation/changes.ts
 msgid "What cleanup changed"
 msgstr "O que a limpeza mudou"
+
+#: src/spaces/dialogs.tsx
+msgid "What goes along"
+msgstr "O que vai junto"
 
 #: src/folders/folder-editor.tsx
 msgid "What these notes are usually about"
@@ -17414,13 +17736,26 @@ msgstr "Branco"
 msgid "Who can open it"
 msgstr "Quem pode abrir"
 
+#: src/spaces/dialogs.tsx
+msgid "Who will see it"
+msgstr "Quem vai ver"
+
 #: src/onboarding/index.tsx
 msgid "Who writes your summaries"
 msgstr "Quem escreve seus resumos"
 
+#. placeholder {0}: connection.name
+#: src/settings/servers/detail.tsx
+msgid "Whoever runs {0} may be able to read what you send there. Allow your personal notes, dictations and captures to go to it?"
+msgstr "Quem administra {0} pode conseguir ler o que você envia para lá. Permitir que as suas notas pessoais, ditados e capturas vão para esse servidor?"
+
 #: src/settings/annotate.tsx
 msgid "Whole screen"
 msgstr "Tela inteira"
+
+#: src/settings/servers/detail.tsx
+msgid "Whose server is this"
+msgstr "De quem é este servidor"
 
 #: src/i18n/native-labels.tsx
 msgid "Window"
@@ -17851,14 +18186,6 @@ msgstr "Seus idiomas"
 msgid "Your last dictation sounded like {name}."
 msgstr "O seu último ditado pareceu ser em {name}."
 
-#: src/settings/servers/spaces.tsx
-msgid "Your local library syncs with one space at a time. Choosing this one sends all your notes here and stops the sync with any other."
-msgstr "Sua biblioteca local sincroniza com um espaço por vez. Escolher este envia todas as suas notas para cá e interrompe a sincronização com qualquer outro."
-
-#: src/settings/servers/spaces.tsx
-msgid "Your local notes sync with this space. Notes you share in it follow each note's permissions."
-msgstr "Suas notas locais sincronizam com este espaço. O que você compartilha nele segue as permissões de cada nota."
-
 #: src/settings/general/sound-check.tsx
 msgid "Your microphone barely heard you. Check that it isn't muted or turned down, or choose another one."
 msgstr "O seu microfone mal ouviu você. Confira se ele não está mudo ou com volume baixo, ou escolha outro."
@@ -17909,6 +18236,10 @@ msgstr "Seu modelo falhou, então o ditado digitaria suas palavras como você fa
 msgid "Your notes"
 msgstr "Suas notas"
 
+#: src/settings/servers/spaces.tsx
+msgid "Your notes are personal and stay on this computer. Add a server in Settings → Servers to sync them, or to work with a company's notes in a space of their own."
+msgstr "As suas notas são pessoais e ficam neste computador. Adicione um servidor em Configurações → Servidores para sincronizá-las, ou para trabalhar com as notas de uma empresa em um espaço separado."
+
 #: src/settings/servers/provider.tsx
 msgid "Your notes stay encrypted on the server."
 msgstr "Suas notas continuam cifradas no servidor."
@@ -17932,6 +18263,19 @@ msgstr "Os seus símbolos"
 #: src/settings/ai/stt/shared.tsx
 msgid "Your own transcription server"
 msgstr "Seu próprio servidor de transcrição"
+
+#. placeholder {0}: connection.name
+#: src/settings/servers/detail.tsx
+msgid "Your personal notes stop syncing with {0}. What was already sent stays on it until you delete it."
+msgstr "As suas notas pessoais param de sincronizar com {0}. O que já foi enviado fica lá até você apagar."
+
+#: src/settings/servers/spaces.tsx
+msgid "Your personal notes sync with this space. Notes of a company never come here."
+msgstr "As suas notas pessoais sincronizam com este espaço. As notas de uma empresa nunca vêm para cá."
+
+#: src/settings/servers/detail.tsx
+msgid "Your personal notes, dictations and captures may go to this server."
+msgstr "As suas notas pessoais, ditados e capturas podem ir para este servidor."
 
 #. placeholder {0}: formatDate(sub.graceUntil)
 #: src/settings/servers/cloud.tsx

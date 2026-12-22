@@ -174,9 +174,11 @@ function ServerRow({
           </StatusBadge>
         )}
         <span className="text-muted-foreground text-xs">
-          {connection.spaceId
-            ? t`synced ${timeAgo(connection.lastSyncAt)}`
-            : t`not syncing`}
+          {connection.personal === false
+            ? t`company`
+            : connection.spaceId
+              ? t`synced ${timeAgo(connection.lastSyncAt)}`
+              : t`not syncing`}
         </span>
         <CaretRight className="text-muted-foreground size-3.5" />
       </button>

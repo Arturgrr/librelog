@@ -27,6 +27,7 @@ import {
   WINDOW_CONTROLS_GUTTER_CLASS,
   WINDOW_CONTROLS_GUTTER_PLUS_40_CLASS,
 } from "~/shared/hooks/useWindowControlsGutter";
+import { SpaceChip } from "~/spaces/chip";
 import type { EditorView, Tab } from "~/store/zustand/tabs/schema";
 import { useListener } from "~/stt/contexts";
 import { useStartListening } from "~/stt/useStartListening";
@@ -101,6 +102,7 @@ export function OuterHeader({
           <div className="max-w-56 min-w-0 shrink">
             <TitleInput key={tab.id} tab={tab} variant="breadcrumb" />
           </div>
+          <SpaceChip sessionId={sessionId} />
           <FolderSuggestion sessionId={sessionId} />
           <Backlinks sessionId={sessionId} />
         </div>

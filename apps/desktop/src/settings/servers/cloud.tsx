@@ -190,6 +190,15 @@ export function SettingsCloud() {
         />
       )}
 
+      {sub?.coveredBy && (
+        <p className="border-border rounded-md border p-3 text-sm">
+          <Trans>
+            {sub.coveredBy} pays for your access to the team's spaces. A plan of
+            your own is only needed to sync your personal notes.
+          </Trans>
+        </p>
+      )}
+
       <ServerSection
         title={<Trans>Plan</Trans>}
         description={

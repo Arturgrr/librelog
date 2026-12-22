@@ -48,10 +48,18 @@ import {
 import { Backups } from "./backups";
 import { MoveServer } from "./move";
 import { Processing } from "./processing";
-import { CopyField, DataTable, Meter, ServerSection, StatusBadge } from "./ui";
+import {
+  CopyField,
+  DataTable,
+  Meter,
+  Segmented,
+  ServerSection,
+  StatusBadge,
+} from "./ui";
 
 import { SettingsPageTitle } from "~/settings/page-title";
 import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
+import { useTeams } from "~/spaces/queries";
 
 type Tab =
   | "overview"
@@ -209,6 +217,9 @@ function Overview({
     mutationFn: async () => unwrap(await commands.syncNow(connection.id)),
     onError: (error) => toast.error(error.message),
   });
+  const hasTeams = useTeams().some(
+    (team) => team.connectionId === connection.id,
+  );
   const disk = status?.disk;
   const capacity = disk
     ? (disk.quotaBytes ??
@@ -278,7 +289,7 @@ function Overview({
               variant="link"
               size="sm"
               className="h-auto self-start p-0 text-xs"
-              disabled={!connection.spaceId || sync.isPending}
+              disabled={(!connection.spaceId && !hasTeams) || sync.isPending}
               onClick={() => sync.mutate()}
             >
               <Trans>Sync now</Trans>
@@ -288,6 +299,9 @@ function Overview({
       </div>
       {connection.lastError && (
         <p className="text-danger text-xs">{connection.lastError}</p>
+      )}
+      {connection.kind === "self_hosted" && (
+        <PersonalUse connection={connection} />
       )}
 
       <ServerSection title={<Trans>Processing now</Trans>}>
@@ -760,6 +774,65 @@ function Devices({ connection }: { connection: Connection }) {
           <CopyField value={code.data.code} />
         </div>
       )}
+    </ServerSection>
+  );
+}
+
+/** Whose server it is, which decides whether personal notes may go there. */
+function PersonalUse({ connection }: { connection: Connection }) {
+  const { t } = useLingui();
+  const queryClient = useQueryClient();
+  const personal = connection.personal !== false;
+  const change = useMutation({
+    mutationFn: async (allowed: boolean) =>
+      unwrap(await commands.setPersonalUse(connection.id, allowed)),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["servers"] }),
+    onError: (error) => toast.error(error.message),
+  });
+  return (
+    <ServerSection title={<Trans>Whose server is this</Trans>}>
+      <SettingRow
+        title={personal ? <Trans>It's mine</Trans> : <Trans>A company's</Trans>}
+        description={
+          personal ? (
+            <Trans>
+              Your personal notes, dictations and captures may go to this
+              server.
+            </Trans>
+          ) : (
+            <Trans>
+              Nothing personal goes to this server. Only notes in the company's
+              spaces do.
+            </Trans>
+          )
+        }
+        controlWidth="content"
+      >
+        {() => (
+          <Segmented
+            value={personal ? "mine" : "company"}
+            onChange={async (next) => {
+              if ((next === "mine") === personal) return;
+              const sure =
+                next === "company"
+                  ? !connection.spaceId ||
+                    (await ask(
+                      t`Your personal notes stop syncing with ${connection.name}. What was already sent stays on it until you delete it.`,
+                      { kind: "warning" },
+                    ))
+                  : await ask(
+                      t`Whoever runs ${connection.name} may be able to read what you send there. Allow your personal notes, dictations and captures to go to it?`,
+                      { kind: "warning" },
+                    );
+              if (sure) change.mutate(next === "mine");
+            }}
+            options={[
+              { value: "mine", label: t`My own` },
+              { value: "company", label: t`A company's` },
+            ]}
+          />
+        )}
+      </SettingRow>
     </ServerSection>
   );
 }

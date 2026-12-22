@@ -27,6 +27,7 @@ import { Ticks } from "./ui";
 import { setAiProvider, useAiProvider } from "~/settings/providers";
 import { useSetSettingValues } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
+import { useTeams } from "~/spaces/queries";
 
 // The server speaks OpenAI's API under /openai/v1, so the app reaches it
 // through the providers it already has for that.
@@ -34,12 +35,16 @@ const PROVIDER = { stt: "openai_compatible", llm: "custom" } as const;
 
 /** "Server: <name>" choices above the transcription and AI provider lists. */
 export function ServerProviderCards({ type }: { type: "stt" | "llm" }) {
-  const { data: connections = [] } = useConnections();
+  const { data = [] } = useConnections();
+  // What Settings chooses is for everything personal, so a company's server
+  // is no choice here: its models handle that company's notes on their own.
+  const connections = data.filter(({ personal }) => personal !== false);
+  const teams = useTeams();
   const currentProvider = useConfigValue(
     type === "stt" ? "current_stt_provider" : "current_llm_provider",
   );
   const config = useAiProvider(type, PROVIDER[type]);
-  if (connections.length === 0) return null;
+  if (connections.length === 0 && teams.length === 0) return null;
   const selectedUrl =
     currentProvider === PROVIDER[type] ? config?.base_url : undefined;
 
@@ -55,6 +60,21 @@ export function ServerProviderCards({ type }: { type: "stt" | "llm" }) {
             selectedUrl.startsWith(connection.url.replace(/\/+$/, ""))
           }
         />
+      ))}
+      {teams.map((team) => (
+        <p key={team.spaceId} className="text-muted-foreground text-xs">
+          {team.models === "team" ? (
+            <Trans>
+              Notes in {team.name} use the company's models. Change it in
+              Settings → Spaces.
+            </Trans>
+          ) : (
+            <Trans>
+              Notes in {team.name} use the model chosen here. Change it in
+              Settings → Spaces.
+            </Trans>
+          )}
+        </p>
       ))}
     </div>
   );

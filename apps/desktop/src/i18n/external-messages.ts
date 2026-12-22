@@ -11,7 +11,7 @@ export function localizeExternalMessage(message: string): string {
 
   // Refusals of the database's triggers, which come wrapped in its own words.
   if (text.includes("note_belongs_to_another_space"))
-    return t`This folder belongs to another space. Use Move on the note to change who it belongs to.`;
+    return t`This folder belongs to another space. Change the note's space next to its title instead.`;
   if (text.includes("team_folder_in_use"))
     return t`This folder holds a team's notes. Leave the team in Settings › Spaces to remove it.`;
 
