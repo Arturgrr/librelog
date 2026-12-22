@@ -583,7 +583,7 @@ msgstr "10 fps"
 
 #: src/settings/capture.tsx
 msgid "10 seconds"
-msgstr ""
+msgstr "10 segundos"
 
 #: src/settings/capture.tsx
 msgid "1080 pixels"
