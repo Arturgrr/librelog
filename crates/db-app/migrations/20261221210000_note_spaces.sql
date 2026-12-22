@@ -96,6 +96,24 @@ BEGIN
   SELECT RAISE(ABORT, 'note_belongs_to_another_space');
 END;
 
+-- Taken out of its folder, as when that folder is deleted, a team's note goes
+-- to the team's own folder rather than among the personal ones.
+CREATE TRIGGER IF NOT EXISTS note_space_returns_team
+AFTER UPDATE OF folder_path ON sessions
+WHEN NEW.folder_path = '' AND EXISTS (
+  SELECT 1 FROM session_spaces AS home
+  JOIN team_spaces AS team ON team.space_id = home.space_id
+  WHERE home.session_id = NEW.id
+)
+BEGIN
+  UPDATE sessions SET folder_path = (
+    SELECT team.root_folder FROM session_spaces AS home
+    JOIN team_spaces AS team ON team.space_id = home.space_id
+    WHERE home.session_id = NEW.id
+  )
+  WHERE id = NEW.id;
+END;
+
 -- Renaming a team's folder, or one above it, keeps it the team's.
 CREATE TRIGGER IF NOT EXISTS team_folder_renamed
 AFTER UPDATE OF path ON folders
