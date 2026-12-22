@@ -14024,6 +14024,7 @@ dependencies = [
  "server-sync",
  "specta",
  "specta-typescript",
+ "sqlx",
  "tauri",
  "tauri-plugin",
  "tauri-plugin-db",

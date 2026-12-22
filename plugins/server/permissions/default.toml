@@ -22,4 +22,13 @@ permissions = [
   "allow-rename",
   "allow-row-versions",
   "allow-restore-row",
+  "allow-set-personal-use",
+  "allow-join-team",
+  "allow-leave-team",
+  "allow-give-note",
+  "allow-take-back-note",
+  "allow-hold-note",
+  "allow-copy-note",
+  "allow-use-team-models",
+  "allow-download-file",
 ]

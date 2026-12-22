@@ -51,6 +51,15 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::rename::<tauri::Wry>,
             commands::row_versions::<tauri::Wry>,
             commands::restore_row::<tauri::Wry>,
+            commands::set_personal_use::<tauri::Wry>,
+            commands::join_team::<tauri::Wry>,
+            commands::leave_team::<tauri::Wry>,
+            commands::give_note::<tauri::Wry>,
+            commands::take_back_note::<tauri::Wry>,
+            commands::hold_note::<tauri::Wry>,
+            commands::copy_note::<tauri::Wry>,
+            commands::use_team_models::<tauri::Wry>,
+            commands::download_file::<tauri::Wry>,
         ])
         .events(tauri_specta::collect_events![
             commands::ServerSynced,
@@ -227,7 +236,10 @@ async fn sync_all<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let Ok(connections) = state.store.list() else {
         return;
     };
-    for connection in connections.into_iter().filter(|c| c.space_id.is_some()) {
+    for connection in connections {
+        if !commands::syncs(&state, &connection).await {
+            continue;
+        }
         match commands::sync_connection(app, &state, &connection.id).await {
             Ok(outcome) => {
                 let _ = outcome.emit(app);

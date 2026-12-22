@@ -1,12 +1,13 @@
 use std::sync::Arc;
 
 use anlg_e2ee::RecoveryKey;
-use anlg_server_client::{Client, CopyStep, CopyTarget, SyncTarget};
+use anlg_server_client::{Client, CopyStep, CopyTarget, SyncOutcome, SyncTarget};
 use anlg_server_protocol::{
     AnnotationInfo, Audience, CreateApiToken, CreateFile, CreatePublication, CreatedApiToken,
     FileInfo, FileKind, McpApproval, PairRequest, Publication, PublicationKind, RecordVersion,
-    ServerInfo, StartLogin, TokenScope, VerifyLogin,
+    ServerInfo, ServerKind, Space, StartLogin, TokenScope, UserRole, VerifyLogin,
 };
+use anlg_server_sync::{Scope, Team, teams};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::Manager;
@@ -76,6 +77,9 @@ async fn save_paired(
         url: client.base_url().to_string(),
         name: paired.server.name.clone(),
         kind: paired.server.kind,
+        // A server someone else runs could be a company's: personal notes stay
+        // away from it until the person says it is theirs.
+        personal: paired.server.kind == ServerKind::Cloud || paired.user.role == UserRole::Owner,
         user: paired.user,
         device_id: paired.device.id,
         space_id: None,
@@ -180,7 +184,15 @@ pub(crate) async fn disconnect<R: tauri::Runtime>(
             .delete(&format!("/v1/devices/{}", connection.device_id))
             .await;
     }
-    state.store.remove(&id)
+    let _no_sync_meanwhile = state.syncing.lock().await;
+    for team in team_rows(&state, &id).await? {
+        teams::leave(state.db.pool(), &team.space_id, false)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    state.store.remove(&id)?;
+    changed(&app);
+    Ok(())
 }
 
 /// Calls the server's API as this device. `path` starts with `/v1/`.
@@ -220,7 +232,8 @@ pub struct BoundSpace {
     pub new_recovery_key: Option<String>,
 }
 
-/// Chooses the space the local library syncs with, or stops syncing.
+/// Chooses the space the personal notes sync with, or stops syncing them. A
+/// team's space is never it: see [`join_team`].
 ///
 /// For an end-to-end encrypted space the key comes from the account's
 /// recovery key: the one given, the one this device keeps, or a new one.
@@ -249,6 +262,14 @@ pub(crate) async fn bind_space<R: tauri::Runtime>(
         .get(&format!("/v1/spaces/{space_id}"))
         .await
         .map_err(error)?;
+    if space.team || space.member_count > 1 {
+        return Err("Personal notes cannot sync with a team's space.".into());
+    }
+    if !connection.personal {
+        return Err(
+            "This server is marked as a company's, so personal notes stay out of it.".into(),
+        );
+    }
     let mut new_recovery_key = None;
     if space.encrypted {
         let code = match recovery_key {
@@ -291,22 +312,60 @@ pub(crate) async fn bind_space<R: tauri::Runtime>(
     })
 }
 
-pub(crate) async fn sync_connection<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
+/// A team on this device, with where its last sync stopped.
+struct TeamRow {
+    space_id: String,
+    root_folder: String,
+    cursor: i64,
+}
+
+async fn team_rows(state: &State, connection_id: &str) -> Result<Vec<TeamRow>, String> {
+    let rows: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT space_id, root_folder, cursor FROM team_spaces WHERE connection_id = ? ORDER BY created_at",
+    )
+    .bind(connection_id)
+    .fetch_all(state.db.pool())
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .map(|(space_id, root_folder, cursor)| TeamRow {
+            space_id,
+            root_folder,
+            cursor,
+        })
+        .collect())
+}
+
+/// Tells the app's live queries that notes or their spaces changed.
+fn changed<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(runtime) = app.try_state::<tauri_plugin_db::ManagedState>() {
+        let tables: Vec<String> = anlg_server_sync::SYNCED_TABLES
+            .iter()
+            .chain(&["session_spaces", "team_spaces", "session_extra_folders"])
+            .map(|table| table.to_string())
+            .collect();
+        runtime.notify_external_change(&tables);
+    }
+}
+
+async fn sync_personal(
     state: &State,
-    id: &str,
-) -> Result<ServerSynced, String> {
-    let _one_at_a_time = state.syncing.lock().await;
-    let connection = state.store.get(id)?;
-    let space_id = connection
-        .space_id
-        .clone()
-        .ok_or_else(|| "Choose a space to sync with first.".to_string())?;
-    let client = client(state, &connection)?;
+    client: &Client,
+    connection: &Connection,
+) -> Result<Option<SyncOutcome>, String> {
+    let Some(space_id) = connection.space_id.clone() else {
+        return Ok(None);
+    };
+    if !connection.personal {
+        return Err(
+            "This server is marked as a company's, so personal notes stay out of it.".into(),
+        );
+    }
     let key = if connection.encrypted {
         let code = state
             .store
-            .recovery(id)?
+            .recovery(&connection.id)?
             .ok_or_else(|| "Enter the recovery key to read this encrypted space.".to_string())?;
         let recovery = RecoveryKey::parse(&code).map_err(|e| e.to_string())?;
         Some(
@@ -317,51 +376,376 @@ pub(crate) async fn sync_connection<R: tauri::Runtime>(
     } else {
         None
     };
-    let result = anlg_server_client::sync_space(
-        &client,
+    let outcome = anlg_server_client::sync_space(
+        client,
         state.db.pool(),
         SyncTarget {
             space_id: &space_id,
+            scope: &Scope::Library,
+            own_devices: &[],
+            writes: true,
             key: key.as_ref(),
             device_id: &connection.device_id,
             cursor: connection.cursor,
         },
     )
-    .await;
-    match result {
-        Ok(outcome) => {
-            if outcome.applied > 0
-                && let Some(runtime) = app.try_state::<tauri_plugin_db::ManagedState>()
-            {
-                let tables: Vec<String> = anlg_server_sync::SYNCED_TABLES
-                    .iter()
-                    .map(|t| t.to_string())
-                    .collect();
-                runtime.notify_external_change(&tables);
+    .await
+    .map_err(error)?;
+    state
+        .store
+        .update(&connection.id, |c| c.cursor = outcome.cursor)?;
+    Ok(Some(outcome))
+}
+
+async fn sync_team(
+    state: &State,
+    client: &Client,
+    connection: &Connection,
+    row: &TeamRow,
+) -> Result<SyncOutcome, String> {
+    let space: Space = client
+        .get(&format!("/v1/spaces/{}", row.space_id))
+        .await
+        .map_err(error)?;
+    if !space.team || space.encrypted {
+        return Err("This space is not a team's space any more.".into());
+    }
+    sqlx::query("UPDATE team_spaces SET name = ?, role = ?, member_count = ? WHERE space_id = ?")
+        .bind(&space.name)
+        .bind(anlg_server_protocol::enum_str(&space.role))
+        .bind(space.member_count)
+        .bind(&row.space_id)
+        .execute(state.db.pool())
+        .await
+        .map_err(|e| e.to_string())?;
+    let devices: Vec<anlg_server_protocol::Device> =
+        client.get("/v1/devices").await.map_err(error)?;
+    let own_devices: Vec<String> = devices.into_iter().map(|device| device.id).collect();
+    let scope = Scope::Team(Team {
+        space_id: row.space_id.clone(),
+        root_folder: row.root_folder.clone(),
+        user_id: connection.user.id.clone(),
+        user_name: connection.user.name.clone(),
+    });
+    anlg_server_client::sync_space(
+        client,
+        state.db.pool(),
+        SyncTarget {
+            space_id: &row.space_id,
+            scope: &scope,
+            own_devices: &own_devices,
+            writes: space.role.can_write(),
+            key: None,
+            device_id: &connection.device_id,
+            cursor: row.cursor,
+        },
+    )
+    .await
+    .map_err(error)
+}
+
+/// Syncs the personal space bound to a connection and every team on it. Each
+/// one fails by itself: a team that is away does not hold the others back.
+pub(crate) async fn sync_connection<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    state: &State,
+    id: &str,
+) -> Result<ServerSynced, String> {
+    let _one_at_a_time = state.syncing.lock().await;
+    let connection = state.store.get(id)?;
+    let client = client(state, &connection)?;
+    let teams = team_rows(state, id).await?;
+    if connection.space_id.is_none() && teams.is_empty() {
+        return Err("Choose a space to sync with first.".into());
+    }
+    let mut total = SyncOutcome::default();
+    let mut add = |outcome: &SyncOutcome| {
+        total.pushed += outcome.pushed;
+        total.pulled += outcome.pulled;
+        total.applied += outcome.applied;
+        total.kept_local += outcome.kept_local;
+        total.unreadable += outcome.unreadable;
+    };
+    let mut failure = None;
+    match sync_personal(state, &client, &connection).await {
+        Ok(Some(outcome)) => add(&outcome),
+        Ok(None) => {}
+        Err(message) => failure = Some(message),
+    }
+    let mut team_failure = None;
+    for row in &teams {
+        let saved = match sync_team(state, &client, &connection, row).await {
+            Ok(outcome) => {
+                add(&outcome);
+                sqlx::query(
+                    "UPDATE team_spaces SET cursor = ?, last_sync_at = ?, last_error = NULL WHERE space_id = ?",
+                )
+                .bind(outcome.cursor)
+                .bind(now_ms())
+                .bind(&row.space_id)
+                .execute(state.db.pool())
+                .await
             }
-            let at = now_ms();
-            state.store.update(id, |c| {
-                c.cursor = outcome.cursor;
-                c.last_sync_at = Some(at);
-                c.last_error = None;
-            })?;
-            Ok(ServerSynced {
-                connection_id: id.to_string(),
-                pushed: outcome.pushed as u32,
-                pulled: outcome.pulled as u32,
-                applied: outcome.applied as u32,
-                kept_local: outcome.kept_local as u32,
-                unreadable: outcome.unreadable as u32,
-                at,
-            })
+            Err(message) => {
+                let saved = sqlx::query("UPDATE team_spaces SET last_error = ? WHERE space_id = ?")
+                    .bind(&message)
+                    .bind(&row.space_id)
+                    .execute(state.db.pool())
+                    .await;
+                team_failure.get_or_insert(message);
+                saved
+            }
+        };
+        saved.map_err(|e| e.to_string())?;
+    }
+    if total.applied > 0 || !teams.is_empty() {
+        changed(app);
+    }
+    let at = now_ms();
+    state.store.update(id, |c| {
+        c.last_error = failure.clone();
+        if failure.is_none() && c.space_id.is_some() {
+            c.last_sync_at = Some(at);
         }
-        Err(failure) => {
-            let message = failure.to_string();
-            let _ = state
-                .store
-                .update(id, |c| c.last_error = Some(message.clone()));
-            Err(message)
+    })?;
+    if let Some(message) = failure.or(team_failure) {
+        return Err(message);
+    }
+    Ok(ServerSynced {
+        connection_id: id.to_string(),
+        pushed: total.pushed as u32,
+        pulled: total.pulled as u32,
+        applied: total.applied as u32,
+        kept_local: total.kept_local as u32,
+        unreadable: total.unreadable as u32,
+        at,
+    })
+}
+
+/// Whether a connection has anything to sync.
+pub(crate) async fn syncs(state: &State, connection: &Connection) -> bool {
+    connection.space_id.is_some()
+        || team_rows(state, &connection.id)
+            .await
+            .is_ok_and(|teams| !teams.is_empty())
+}
+
+/// Says whether the person's own notes may use a server. Turning it off also
+/// stops syncing them there.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_personal_use<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+    allowed: bool,
+) -> Result<Connection, String> {
+    let state = state(&app)?;
+    let _no_sync_meanwhile = state.syncing.lock().await;
+    state.store.update(&id, |c| {
+        c.personal = allowed;
+        if !allowed {
+            c.space_id = None;
+            c.cursor = 0;
         }
+    })
+}
+
+/// Keeps a team's notes on this computer, in a folder of their own, next to
+/// the personal ones. Returns the folder.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn join_team<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+    space_id: String,
+) -> Result<String, String> {
+    let state = state(&app)?;
+    let connection = state.store.get(&id)?;
+    let space: Space = client(&state, &connection)?
+        .get(&format!("/v1/spaces/{space_id}"))
+        .await
+        .map_err(error)?;
+    if !space.team {
+        return Err("This space holds one person's notes. Choose a team space.".into());
+    }
+    if space.encrypted {
+        return Err("End-to-end encrypted team spaces are not supported yet.".into());
+    }
+    let _no_sync_meanwhile = state.syncing.lock().await;
+    let folder = teams::join(state.db.pool(), &space.id, &id, &space.name)
+        .await
+        .map_err(|e| e.to_string())?;
+    sqlx::query("UPDATE team_spaces SET role = ?, member_count = ? WHERE space_id = ?")
+        .bind(anlg_server_protocol::enum_str(&space.role))
+        .bind(space.member_count)
+        .bind(&space.id)
+        .execute(state.db.pool())
+        .await
+        .map_err(|e| e.to_string())?;
+    changed(&app);
+    Ok(folder)
+}
+
+/// Stops keeping a team's notes up to date here. Returns the notes taken out
+/// of this computer, whose files the app deletes next.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn leave_team<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    space_id: String,
+    remove_notes: bool,
+) -> Result<Vec<String>, String> {
+    let state = state(&app)?;
+    let _no_sync_meanwhile = state.syncing.lock().await;
+    let removed = teams::leave(state.db.pool(), &space_id, remove_notes)
+        .await
+        .map_err(|e| e.to_string())?;
+    changed(&app);
+    Ok(removed)
+}
+
+/// Gives a personal note to a team, into a folder inside the team's.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn give_note<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+    space_id: String,
+    folder: String,
+) -> Result<(), String> {
+    let state = state(&app)?;
+    let _no_sync_meanwhile = state.syncing.lock().await;
+    teams::give(state.db.pool(), &session_id, &space_id, &folder)
+        .await
+        .map_err(|e| e.to_string())?;
+    changed(&app);
+    Ok(())
+}
+
+/// Makes a team's note personal again, unless the team already has it.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn take_back_note<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+) -> Result<bool, String> {
+    let state = state(&app)?;
+    let _no_sync_meanwhile = state.syncing.lock().await;
+    let back = teams::take_back(state.db.pool(), &session_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    changed(&app);
+    Ok(back)
+}
+
+/// Keeps a team's note here (`held`) or lets the next sync send it.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn hold_note<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+    held: bool,
+) -> Result<(), String> {
+    let state = state(&app)?;
+    let _no_sync_meanwhile = state.syncing.lock().await;
+    let pool = state.db.pool();
+    if held {
+        teams::hold(pool, &session_id).await
+    } else {
+        teams::release(pool, &session_id).await
+    }
+    .map_err(|e| e.to_string())?;
+    changed(&app);
+    Ok(())
+}
+
+/// Copies a team's note into the personal ones and returns the new note.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn copy_note<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+) -> Result<String, String> {
+    let state = state(&app)?;
+    let copy = teams::copy_to_library(state.db.pool(), &session_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    changed(&app);
+    Ok(copy)
+}
+
+/// Which models a team's notes use on this computer: the team server's
+/// (`true`) or the ones chosen in Settings.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn use_team_models<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    space_id: String,
+    on: bool,
+) -> Result<(), String> {
+    let state = state(&app)?;
+    sqlx::query("UPDATE team_spaces SET models = ? WHERE space_id = ?")
+        .bind(if on { "team" } else { "own" })
+        .bind(&space_id)
+        .execute(state.db.pool())
+        .await
+        .map_err(|e| e.to_string())?;
+    changed(&app);
+    Ok(())
+}
+
+/// Downloads a file, such as the recording of a colleague's meeting, to a
+/// temporary place and returns its path.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn download_file<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+    file_id: String,
+) -> Result<String, String> {
+    let state = state(&app)?;
+    let connection = state.store.get(&id)?;
+    let client = client(&state, &connection)?;
+    let file: FileInfo = client
+        .get(&format!("/v1/files/{file_id}/info"))
+        .await
+        .map_err(error)?;
+    let bytes = client.download(&file.id).await.map_err(error)?;
+    // The name comes from someone else's computer: only its ending is used.
+    let extension: String = std::path::Path::new(&file.name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_string())
+        .unwrap_or_default()
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
+        .collect();
+    let path = std::env::temp_dir().join(format!("librelog-{}.{extension}", uuid::Uuid::new_v4()));
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Refuses to send a note's file anywhere but to the space the note belongs to.
+async fn check_note_space(
+    state: &State,
+    connection: &Connection,
+    session_id: &str,
+    space_id: &str,
+) -> Result<(), String> {
+    let home: Option<(String, i64)> =
+        sqlx::query_as("SELECT space_id, held FROM session_spaces WHERE session_id = ?")
+            .bind(session_id)
+            .fetch_optional(state.db.pool())
+            .await
+            .map_err(|e| e.to_string())?;
+    let allowed = match home {
+        Some((home, held)) => home == space_id && held == 0,
+        None => connection.personal && connection.space_id.as_deref() == Some(space_id),
+    };
+    if allowed {
+        Ok(())
+    } else {
+        Err("This note belongs to another space.".into())
     }
 }
 
@@ -437,11 +821,12 @@ pub(crate) async fn upload_once<R: tauri::Runtime>(
 ) -> Result<Option<FileInfo>, String> {
     let state = state(&app)?;
     let connection = state.store.get(&id)?;
+    check_note_space(&state, &connection, &parent_id, &space_id).await?;
     let path = std::path::PathBuf::from(path);
     let name = file_name(&path);
     let size = file_size(&path)?;
     let key = format!(
-        "{}:{parent_id}:{name}:{size}",
+        "{space_id}:{}:{parent_id}:{name}:{size}",
         anlg_server_protocol::enum_str(&kind)
     );
     if size == 0 || state.store.uploaded(&id, &key).is_some() {
@@ -741,10 +1126,22 @@ pub struct RowVersion {
     pub row: Option<Value>,
 }
 
-fn space_key(
+async fn space_key(
     state: &State,
     connection: &Connection,
+    team: Option<String>,
 ) -> Result<(String, Option<anlg_e2ee::WorkspaceKey>), String> {
+    if let Some(team) = team {
+        let known = team_rows(state, &connection.id)
+            .await?
+            .iter()
+            .any(|row| row.space_id == team);
+        return if known {
+            Ok((team, None))
+        } else {
+            Err("This team is not on this computer.".into())
+        };
+    }
     let space_id = connection
         .space_id
         .clone()
@@ -778,10 +1175,11 @@ pub(crate) async fn row_versions<R: tauri::Runtime>(
     id: String,
     table: String,
     row_id: String,
+    team: Option<String>,
 ) -> Result<Vec<RowVersion>, String> {
     let state = state(&app)?;
     let connection = state.store.get(&id)?;
-    let (space_id, key) = space_key(&state, &connection)?;
+    let (space_id, key) = space_key(&state, &connection, team).await?;
     let record = record_id(key.as_ref(), &table, &row_id);
     let versions: Vec<RecordVersion> = client(&state, &connection)?
         .get(&format!("/v1/spaces/{space_id}/records/{record}"))
@@ -822,10 +1220,11 @@ pub(crate) async fn restore_row<R: tauri::Runtime>(
     table: String,
     row_id: String,
     seq: i64,
+    team: Option<String>,
 ) -> Result<ServerSynced, String> {
     let state = state(&app)?;
     let connection = state.store.get(&id)?;
-    let (space_id, key) = space_key(&state, &connection)?;
+    let (space_id, key) = space_key(&state, &connection, team).await?;
     let record = record_id(key.as_ref(), &table, &row_id);
     let _: Value = client(&state, &connection)?
         .post(

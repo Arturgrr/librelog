@@ -620,10 +620,18 @@ wire! {
         /// Devices send meeting attachments (images, videos, documents) to the server.
         #[serde(default)]
         pub upload_attachments: bool,
+        /// Holds the notes of a company or group. A space that is not a team's
+        /// holds one person's library and takes no other members.
+        #[serde(default)]
+        pub team: bool,
     }
 
     pub struct CreateSpace {
         pub name: String,
+        /// A space for a company or group, which others can join. Its devices
+        /// send recordings and attachments unless an admin turns that off.
+        #[serde(default)]
+        pub team: bool,
         /// Defaults to the server's `e2ee_default`.
         pub encrypted: Option<bool>,
         pub key_id: Option<String>,
@@ -1155,6 +1163,9 @@ wire! {
         /// `none`, `pending`, `active`, `past_due`, `canceled`.
         pub status: String,
         pub access: AccountAccess,
+        /// The team whose plan covers this account, when it has none of its own.
+        #[serde(default)]
+        pub covered_by: Option<String>,
         pub current_period_end: Option<i64>,
         pub cancel_at_period_end: bool,
         /// Until when a failed payment keeps read and download access.

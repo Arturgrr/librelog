@@ -508,6 +508,10 @@ pub const APP_MIGRATION_STEPS: &[anlg_db_migrate::MigrationStep] = &[
         sql: include_str!("../migrations/20261221153000_session_app_log.sql"),
     },
     anlg_db_migrate::MigrationStep {
+        id: "20261221210000_note_spaces",
+        sql: include_str!("../migrations/20261221210000_note_spaces.sql"),
+    },
+    anlg_db_migrate::MigrationStep {
         id: "20261221220000_agent_connections",
         sql: include_str!("../migrations/20261221220000_agent_connections.sql"),
     },

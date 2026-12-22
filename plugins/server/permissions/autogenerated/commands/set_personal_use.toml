@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-personal-use"
+description = "Enables the set_personal_use command without any pre-configured scope."
+commands.allow = ["set_personal_use"]
+
+[[permission]]
+identifier = "deny-set-personal-use"
+description = "Denies the set_personal_use command without any pre-configured scope."
+commands.deny = ["set_personal_use"]

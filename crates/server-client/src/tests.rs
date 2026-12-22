@@ -109,6 +109,7 @@ async fn two_devices(encrypted: bool) {
     let space = mac
         .create_space(&CreateSpace {
             name: "Pessoal".into(),
+            team: false,
             encrypted: Some(encrypted),
             key_id: encrypted.then(|| key.key_id().to_string()),
         })
@@ -124,6 +125,9 @@ async fn two_devices(encrypted: bool) {
         a.pool(),
         SyncTarget {
             space_id: &space.id,
+            scope: &Scope::Library,
+            own_devices: &[],
+            writes: true,
             key,
             device_id: &mac_id,
             cursor: 0,
@@ -138,6 +142,9 @@ async fn two_devices(encrypted: bool) {
         b.pool(),
         SyncTarget {
             space_id: &space.id,
+            scope: &Scope::Library,
+            own_devices: &[],
+            writes: true,
             key,
             device_id: &pc_id,
             cursor: 0,
@@ -158,6 +165,9 @@ async fn two_devices(encrypted: bool) {
         b.pool(),
         SyncTarget {
             space_id: &space.id,
+            scope: &Scope::Library,
+            own_devices: &[],
+            writes: true,
             key,
             device_id: &pc_id,
             cursor: received.cursor,
@@ -170,6 +180,9 @@ async fn two_devices(encrypted: bool) {
         a.pool(),
         SyncTarget {
             space_id: &space.id,
+            scope: &Scope::Library,
+            own_devices: &[],
+            writes: true,
             key,
             device_id: &mac_id,
             cursor: first.cursor,
@@ -223,6 +236,7 @@ async fn an_account_moves_to_another_server_once() {
         let space = old
             .create_space(&CreateSpace {
                 name: name.into(),
+                team: false,
                 encrypted: Some(encrypted),
                 key_id: None,
             })
@@ -236,6 +250,9 @@ async fn an_account_moves_to_another_server_once() {
             db.pool(),
             SyncTarget {
                 space_id: &space.id,
+                scope: &Scope::Library,
+                own_devices: &[],
+                writes: true,
                 key: key.as_ref(),
                 device_id: &old_device,
                 cursor: 0,
@@ -316,6 +333,9 @@ async fn an_account_moves_to_another_server_once() {
             db.pool(),
             SyncTarget {
                 space_id: &space.id,
+                scope: &Scope::Library,
+                own_devices: &[],
+                writes: true,
                 key: key.as_ref(),
                 device_id: "another",
                 cursor: 0,
@@ -334,4 +354,91 @@ async fn an_account_moves_to_another_server_once() {
 
     let again = copy().await;
     assert_eq!((again.records, again.files, again.annotations), (0, 0, 0));
+}
+
+/// Two people on a company's server, each with notes of their own: what one
+/// records for the company reaches the other, and nothing else leaves.
+#[tokio::test]
+async fn a_company_gets_its_notes_and_nothing_personal() {
+    let (anonymous, state, _dir) = server().await;
+    let (ana, ana_id) = owner(&anonymous, &state).await;
+    let invite: anlg_server_protocol::PairingCode = ana
+        .post(
+            "/v1/pairing-codes",
+            &serde_json::json!({ "newUser": { "role": "member" } }),
+        )
+        .await
+        .unwrap();
+    let (bia, bia_id) = pair(&anonymous, invite.code, "PC").await;
+    let space = ana
+        .create_space(&CreateSpace {
+            name: "Acme".into(),
+            team: true,
+            encrypted: None,
+            key_id: None,
+        })
+        .await
+        .unwrap();
+    let invitation: anlg_server_protocol::CreatedInvitation = ana
+        .post(
+            &format!("/v1/spaces/{}/invitations", space.id),
+            &serde_json::json!({ "role": "editor" }),
+        )
+        .await
+        .unwrap();
+    let _: Value = bia
+        .post(
+            "/v1/invitations/accept",
+            &serde_json::json!({ "token": invitation.token }),
+        )
+        .await
+        .unwrap();
+
+    let a = app_db().await;
+    let b = app_db().await;
+    write_session(a.pool(), "therapy", "Terapia de terça").await;
+    write_session(b.pool(), "diary", "Diário da Bia").await;
+    write_session(a.pool(), "sales", "Venda para o cliente").await;
+    let mut scopes = Vec::new();
+    for (pool, client) in [(a.pool(), &ana), (b.pool(), &bia)] {
+        let me = client.me().await.unwrap();
+        scopes.push(Scope::Team(anlg_server_sync::Team {
+            space_id: space.id.clone(),
+            root_folder: teams::join(pool, &space.id, "c", "Acme").await.unwrap(),
+            user_id: me.id,
+            user_name: me.name,
+        }));
+    }
+    teams::give(a.pool(), "sales", &space.id, "").await.unwrap();
+    let sync = async |client: &Client, pool: &SqlitePool, device: &str, scope: &Scope| {
+        sync_space(
+            client,
+            pool,
+            SyncTarget {
+                space_id: &space.id,
+                scope,
+                own_devices: &[],
+                writes: true,
+                key: None,
+                device_id: device,
+                cursor: 0,
+            },
+        )
+        .await
+        .unwrap()
+    };
+    // While it waits, not even its title is on the server.
+    assert_eq!(sync(&ana, a.pool(), &ana_id, &scopes[0]).await.pushed, 0);
+    teams::release(a.pool(), "sales").await.unwrap();
+    assert_eq!(sync(&ana, a.pool(), &ana_id, &scopes[0]).await.pushed, 1);
+    sync(&bia, b.pool(), &bia_id, &scopes[1]).await;
+    assert_eq!(
+        title(b.pool(), "sales").await.as_deref(),
+        Some("Venda para o cliente")
+    );
+    let stored: Vec<String> = sqlx::query_scalar("SELECT payload FROM changes")
+        .fetch_all(state.db.pool())
+        .await
+        .unwrap();
+    assert_eq!(stored.len(), 1, "{stored:?}");
 }

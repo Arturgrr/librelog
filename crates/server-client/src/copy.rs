@@ -86,12 +86,14 @@ pub async fn copy_account(
             other.role == SpaceRole::Owner
                 && other.name == space.name
                 && other.encrypted == space.encrypted
+                && other.team == space.team
         });
         let copy = match existing {
             Some(at) => known.remove(at),
             None => {
                 to.create_space(&CreateSpace {
                     name: space.name.clone(),
+                    team: space.team,
                     encrypted: Some(space.encrypted),
                     key_id: space.key_id.clone(),
                 })

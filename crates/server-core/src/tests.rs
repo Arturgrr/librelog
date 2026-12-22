@@ -103,12 +103,16 @@ impl Harness {
     }
 
     async fn space(&self, token: &str, name: &str) -> String {
+        self.new_space(token, name, true).await
+    }
+
+    async fn new_space(&self, token: &str, name: &str, team: bool) -> String {
         let reply = self
             .call(
                 "POST",
                 "/v1/spaces",
                 Some(token),
-                Some(json!({ "name": name })),
+                Some(json!({ "name": name, "team": team })),
             )
             .await;
         assert_eq!(reply.status, StatusCode::OK, "{:?}", reply.json());
@@ -1045,4 +1049,144 @@ async fn a_recording_opens_by_link_and_a_publication_narrows_to_a_space() {
 
     let cleared = settings(json!({ "publicUrl": null })).await.json();
     assert_eq!(cleared["publicUrl"], serde_json::Value::Null);
+}
+
+#[tokio::test]
+async fn a_personal_space_takes_nobody_and_a_team_hears_its_meetings() {
+    let h = Harness::new().await;
+    let owner = h.owner().await;
+    let personal = h.new_space(&owner, "Pessoal", false).await;
+    let refused = h
+        .call(
+            "POST",
+            &format!("/v1/spaces/{personal}/invitations"),
+            Some(&owner),
+            Some(json!({ "role": "editor" })),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+
+    let team = h.space(&owner, "Acme").await;
+    let space = h
+        .call("GET", &format!("/v1/spaces/{team}"), Some(&owner), None)
+        .await
+        .json();
+    assert_eq!(space["team"], true);
+    assert_eq!(space["uploadRecordings"], true);
+    let code = h
+        .call(
+            "POST",
+            "/v1/pairing-codes",
+            Some(&owner),
+            Some(json!({ "newUser": { "role": "member" } })),
+        )
+        .await
+        .json()["code"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let member = h
+        .call(
+            "POST",
+            "/v1/pair",
+            None,
+            Some(
+                json!({ "code": code, "deviceName": "PC", "platform": "linux", "userName": "Bia" }),
+            ),
+        )
+        .await
+        .json()["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let invitation = h
+        .call(
+            "POST",
+            &format!("/v1/spaces/{team}/invitations"),
+            Some(&owner),
+            Some(json!({ "role": "editor" })),
+        )
+        .await
+        .json();
+    h.call(
+        "POST",
+        "/v1/invitations/accept",
+        Some(&member),
+        Some(json!({ "token": invitation["token"] })),
+    )
+    .await;
+
+    // One recording of a team note, one loose capture sent to the team space,
+    // one recording of a personal note.
+    let mut ids = Vec::new();
+    for (space, kind, parent) in [
+        (&team, "audio", json!("s1")),
+        (&team, "capture", Value::Null),
+        (&personal, "audio", json!("s2")),
+    ] {
+        let id = h
+            .call(
+                "POST",
+                "/v1/files",
+                Some(&owner),
+                Some(json!({
+                    "spaceId": space, "kind": kind, "name": "a.mp3", "mime": "audio/mpeg",
+                    "sizeBytes": 3, "encrypted": false, "parentId": parent,
+                })),
+            )
+            .await
+            .json()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        sqlx::query("UPDATE files SET status = 'ready' WHERE id = $1")
+            .bind(&id)
+            .execute(h.state.db.pool())
+            .await
+            .unwrap();
+        ids.push(id);
+    }
+    let mut seen = Vec::new();
+    for id in &ids {
+        seen.push(
+            h.call("GET", &format!("/v1/files/{id}"), Some(&member), None)
+                .await
+                .status
+                != StatusCode::NOT_FOUND,
+        );
+    }
+    assert_eq!(seen, [true, false, false]);
+    let listed = h
+        .call(
+            "GET",
+            &format!("/v1/files?space_id={team}&parent_id=s1"),
+            Some(&member),
+            None,
+        )
+        .await
+        .json();
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    let listed = h
+        .call(
+            "GET",
+            &format!("/v1/files?space_id={personal}&parent_id=s2"),
+            Some(&member),
+            None,
+        )
+        .await
+        .json();
+    assert_eq!(listed.as_array().unwrap().len(), 0);
+    // Hearing a colleague's meeting does not let anyone publish it.
+    let published = h
+        .call(
+            "POST",
+            "/v1/publications",
+            Some(&member),
+            Some(json!({
+                "kind": "audio", "name": "a.mp3", "mime": "audio/mpeg", "enrich": false,
+                "audience": "anyone", "sourceFileId": ids[0],
+            })),
+        )
+        .await;
+    assert_eq!(published.status, StatusCode::NOT_FOUND);
 }

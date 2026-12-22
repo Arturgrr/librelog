@@ -49,6 +49,17 @@ pub trait Policy: Send + Sync + 'static {
     /// Bytes the user may keep on the server; `None` is no limit.
     async fn storage_quota(&self, state: &AppState, user_id: &str) -> Result<Option<i64>>;
 
+    /// Bytes counted against [`Policy::storage_quota`]: the user's, and those of
+    /// everyone else the same plan pays for.
+    async fn storage_used(&self, state: &AppState, user_id: &str) -> Result<i64> {
+        used_bytes(state, user_id).await
+    }
+
+    /// Refuses a new space the account's plan does not cover.
+    async fn check_new_space(&self, _state: &AppState, _user_id: &str, _team: bool) -> Result<()> {
+        Ok(())
+    }
+
     /// Refuses a new device past the user's limit.
     async fn check_new_device(&self, _state: &AppState, _user_id: &str) -> Result<()> {
         Ok(())
@@ -155,7 +166,7 @@ pub async fn used_bytes(state: &AppState, user_id: &str) -> Result<i64> {
 
 pub async fn ensure_room(state: &AppState, user_id: &str, extra: i64) -> Result<()> {
     if let Some(quota) = state.policy.storage_quota(state, user_id).await? {
-        let used = used_bytes(state, user_id).await?;
+        let used = state.policy.storage_used(state, user_id).await?;
         if used + extra > quota {
             return Err(Error::quota(format!(
                 "This needs {extra} bytes and {} of the {quota} bytes allowed are free.",
@@ -177,6 +188,8 @@ fn ungated(path: &str) -> bool {
         "/v1/pair",
         "/v1/me",
         "/v1/devices",
+        // Joining a team is what gives a member access to its plan.
+        "/v1/invitations/",
         "/v1/events",
         "/v1/cloud/",
         "/internal/",

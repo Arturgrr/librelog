@@ -16,6 +16,10 @@ use anlg_server_protocol::SyncChange;
 use serde_json::{Map, Value};
 use sqlx::{Row, SqliteConnection, SqlitePool};
 
+pub mod teams;
+
+pub use teams::{Scope, Team};
+
 /// The tables whose writes the capture triggers record, parents first so a
 /// pull inserts a folder before its notes.
 pub const SYNCED_TABLES: &[&str] = &[
@@ -74,6 +78,9 @@ pub struct IncomingRow {
     pub table: String,
     pub row_id: String,
     pub row: Option<Map<String, Value>>,
+    /// Written by this person, on any of their devices. Only then may a team's
+    /// change take over a note that is personal here.
+    pub mine: bool,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -81,6 +88,8 @@ pub struct ApplyReport {
     pub applied: usize,
     /// Rows the device changed meanwhile: its own edit wins and is pushed next.
     pub kept_local: usize,
+    /// Rows that belong to another space here, and stay there.
+    pub refused: usize,
     /// Tables this build does not know, from a newer app.
     pub skipped: usize,
     /// Rows the database refused, such as a note whose folder never arrived.
@@ -133,30 +142,26 @@ fn quote(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-/// Rows written since the last push, oldest table order first.
+/// Rows of the personal library written since the last push, oldest first.
+/// A team's notes are never among them: see [`teams::pending`].
 pub async fn pending(pool: &SqlitePool, limit: i64) -> Result<Vec<OutgoingRow>> {
-    let workspace_id = local_workspace_id(pool).await?;
-    let mut conn = pool.acquire().await?;
-    let dirty = sqlx::query(
-        "SELECT table_name, row_id, generation FROM e2ee_dirty_rows
-         WHERE workspace_id = ? ORDER BY rowid LIMIT ?",
-    )
-    .bind(&workspace_id)
-    .bind(limit)
-    .fetch_all(&mut *conn)
-    .await?;
+    teams::pending(pool, &Scope::Library, limit).await
+}
 
+/// Reads the rows a queue names, as they are now.
+async fn read_rows(
+    conn: &mut SqliteConnection,
+    workspace_id: &str,
+    dirty: Vec<(String, String, i64)>,
+) -> Result<Vec<OutgoingRow>> {
     let mut cached: HashMap<String, Vec<(String, bool)>> = HashMap::new();
     let mut out = Vec::with_capacity(dirty.len());
-    for entry in dirty {
-        let table: String = entry.get("table_name");
-        let row_id: String = entry.get("row_id");
-        let generation: i64 = entry.get("generation");
+    for (table, row_id, generation) in dirty {
         if !SYNCED_TABLES.contains(&table.as_str()) {
             continue;
         }
         if !cached.contains_key(&table) {
-            let cols = columns(&mut conn, &table).await?;
+            let cols = columns(&mut *conn, &table).await?;
             cached.insert(table.clone(), cols);
         }
         let cols = &cached[&table];
@@ -170,7 +175,7 @@ pub async fn pending(pool: &SqlitePool, limit: i64) -> Result<Vec<OutgoingRow>> 
             "SELECT json_object({object}) FROM {} WHERE workspace_id = ? AND id = ?",
             quote(&table)
         )))
-        .bind(&workspace_id)
+        .bind(workspace_id)
         .bind(&row_id)
         .fetch_optional(&mut *conn)
         .await?;
@@ -196,6 +201,14 @@ pub async fn acknowledge(pool: &SqlitePool, rows: &[OutgoingRow]) -> Result<()> 
     let workspace_id = local_workspace_id(pool).await?;
     let mut tx = pool.begin().await?;
     for row in rows {
+        if row.generation == teams::RETRACTED {
+            sqlx::query("DELETE FROM space_retractions WHERE table_name = ? AND row_id = ?")
+                .bind(&row.table)
+                .bind(&row.row_id)
+                .execute(&mut *tx)
+                .await?;
+            continue;
+        }
         sqlx::query(
             "DELETE FROM e2ee_dirty_rows
              WHERE workspace_id = ? AND table_name = ? AND row_id = ? AND generation = ?",
@@ -211,7 +224,7 @@ pub async fn acknowledge(pool: &SqlitePool, rows: &[OutgoingRow]) -> Result<()> 
     Ok(())
 }
 
-/// Queues the whole library, for a space that has not received it yet. The
+/// Queues the whole library (a team's notes stay out of the push), for a space that has not received it yet. The
 /// queue otherwise holds only what changed since the last push, wherever that
 /// push went.
 pub async fn queue_everything(pool: &SqlitePool) -> Result<()> {
@@ -228,6 +241,10 @@ pub async fn queue_everything(pool: &SqlitePool) -> Result<()> {
         .execute(&mut *tx)
         .await?;
     }
+    // A space new to this library never had what moved to a team.
+    sqlx::query("DELETE FROM space_retractions")
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(())
 }
@@ -244,9 +261,19 @@ pub enum Waiting {
     Newest,
 }
 
-/// Applies a server's rows in one transaction, parents first.
+/// Applies the personal space's rows in one transaction, parents first.
 pub async fn apply(
     pool: &SqlitePool,
+    rows: &[IncomingRow],
+    waiting: Waiting,
+) -> Result<ApplyReport> {
+    apply_in(pool, &Scope::Library, rows, waiting).await
+}
+
+/// Applies a space's rows, keeping the notes of every other space as they are.
+pub async fn apply_in(
+    pool: &SqlitePool,
+    scope: &Scope,
     rows: &[IncomingRow],
     waiting: Waiting,
 ) -> Result<ApplyReport> {
@@ -275,7 +302,19 @@ pub async fn apply(
         .execute(&mut *tx)
         .await?;
     let mut cached: HashMap<String, Vec<(String, bool)>> = HashMap::new();
-    for row in ordered.values() {
+    for original in ordered.values() {
+        let row = match teams::admit(&mut tx, scope, original, &workspace_id).await? {
+            teams::Admission::Take(row) => row,
+            teams::Admission::Refuse => {
+                report.refused += 1;
+                continue;
+            }
+            teams::Admission::Skip => {
+                report.skipped += 1;
+                continue;
+            }
+        };
+        let row = &row;
         let dirty: Option<i64> = sqlx::query_scalar(
             "SELECT generation FROM e2ee_dirty_rows
              WHERE workspace_id = ? AND table_name = ? AND row_id = ?",
@@ -339,7 +378,10 @@ pub async fn apply(
         .await?;
 
         match result {
-            Ok(()) => report.applied += 1,
+            Ok(()) => {
+                teams::applied(&mut tx, scope, row, &workspace_id).await?;
+                report.applied += 1
+            }
             Err(Error::Sqlx(sqlx::Error::Database(error))) => {
                 report
                     .failed
@@ -354,7 +396,7 @@ pub async fn apply(
         if rows.len() > 1 {
             let mut report = ApplyReport::default();
             for row in rows {
-                match Box::pin(apply(pool, std::slice::from_ref(row), waiting)).await {
+                match Box::pin(apply_in(pool, scope, std::slice::from_ref(row), waiting)).await {
                     Ok(single) => merge(&mut report, single),
                     Err(Error::Sqlx(error)) => report.failed.push((
                         row.table.clone(),
@@ -399,6 +441,7 @@ async fn is_newer(
 fn merge(into: &mut ApplyReport, from: ApplyReport) {
     into.applied += from.applied;
     into.kept_local += from.kept_local;
+    into.refused += from.refused;
     into.skipped += from.skipped;
     into.failed.extend(from.failed);
 }
@@ -541,6 +584,7 @@ pub fn open_change(
                 table: table.clone(),
                 row_id: row_id.clone(),
                 row,
+                mine: false,
             })
         }
         _ => {
@@ -558,6 +602,7 @@ pub fn open_change(
                 table: opened.table,
                 row_id: opened.row_id,
                 row,
+                mine: false,
             })
         }
     }

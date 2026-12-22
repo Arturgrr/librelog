@@ -72,7 +72,8 @@ async request(id: string, method: string, path: string, body: JsonValue | null) 
 }
 },
 /**
- * Chooses the space the local library syncs with, or stops syncing.
+ * Chooses the space the personal notes sync with, or stops syncing them. A
+ * team's space is never it: see [`join_team`].
  * 
  * For an end-to-end encrypted space the key comes from the account's
  * recovery key: the one given, the one this device keeps, or a new one.
@@ -206,9 +207,9 @@ async rename(id: string, name: string) : Promise<Result<Connection, string>> {
 /**
  * The versions the server keeps of one synced row, newest first.
  */
-async rowVersions(id: string, table: string, rowId: string) : Promise<Result<RowVersion[], string>> {
+async rowVersions(id: string, table: string, rowId: string, team: string | null) : Promise<Result<RowVersion[], string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:server|row_versions", { id, table, rowId }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|row_versions", { id, table, rowId, team }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -217,9 +218,113 @@ async rowVersions(id: string, table: string, rowId: string) : Promise<Result<Row
 /**
  * Makes an earlier version of a row the current one, then syncs it here.
  */
-async restoreRow(id: string, table: string, rowId: string, seq: number) : Promise<Result<ServerSynced, string>> {
+async restoreRow(id: string, table: string, rowId: string, seq: number, team: string | null) : Promise<Result<ServerSynced, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:server|restore_row", { id, table, rowId, seq }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|restore_row", { id, table, rowId, seq, team }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Says whether the person's own notes may use a server. Turning it off also
+ * stops syncing them there.
+ */
+async setPersonalUse(id: string, allowed: boolean) : Promise<Result<Connection, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|set_personal_use", { id, allowed }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Keeps a team's notes on this computer, in a folder of their own, next to
+ * the personal ones. Returns the folder.
+ */
+async joinTeam(id: string, spaceId: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|join_team", { id, spaceId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Stops keeping a team's notes up to date here. Returns the notes taken out
+ * of this computer, whose files the app deletes next.
+ */
+async leaveTeam(spaceId: string, removeNotes: boolean) : Promise<Result<string[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|leave_team", { spaceId, removeNotes }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Gives a personal note to a team, into a folder inside the team's.
+ */
+async giveNote(sessionId: string, spaceId: string, folder: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|give_note", { sessionId, spaceId, folder }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Makes a team's note personal again, unless the team already has it.
+ */
+async takeBackNote(sessionId: string) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|take_back_note", { sessionId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Keeps a team's note here (`held`) or lets the next sync send it.
+ */
+async holdNote(sessionId: string, held: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|hold_note", { sessionId, held }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Copies a team's note into the personal ones and returns the new note.
+ */
+async copyNote(sessionId: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|copy_note", { sessionId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Which models a team's notes use on this computer: the team server's
+ * (`true`) or the ones chosen in Settings.
+ */
+async useTeamModels(spaceId: string, on: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|use_team_models", { spaceId, on }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Downloads a file, such as the recording of a colleague's meeting, to a
+ * temporary place and returns its path.
+ */
+async downloadFile(id: string, fileId: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:server|download_file", { id, fileId }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -360,6 +465,11 @@ export type Connection = { id: string; url: string; name: string; kind: ServerKi
  */
 spaceId: string | null; encrypted: boolean; 
 /**
+ * Whether the person's own notes may use this server, to sync or to be
+ * processed. Off for one that a company runs.
+ */
+personal?: boolean; 
+/**
  * The last change this device applied.
  */
 cursor: number; lastSyncAt: number | null; lastError: string | null }
@@ -412,6 +522,11 @@ sourceFileId?: string | null }
 export type CreateReport = { reason: string; details: string | null; reporterEmail: string | null }
 export type CreateResourceShare = { kind: ResourceKind; resourceId: string; userId: string; permission: Permission }
 export type CreateSpace = { name: string; 
+/**
+ * A space for a company or group, which others can join. Its devices
+ * send recordings and attachments unless an admin turns that off.
+ */
+team?: boolean; 
 /**
  * Defaults to the server's `e2ee_default`.
  */
@@ -690,7 +805,12 @@ uploadRecordings?: boolean;
 /**
  * Devices send meeting attachments (images, videos, documents) to the server.
  */
-uploadAttachments?: boolean }
+uploadAttachments?: boolean; 
+/**
+ * Holds the notes of a company or group. A space that is not a team's
+ * holds one person's library and takes no other members.
+ */
+team?: boolean }
 export type SpaceRole = "owner" | "admin" | "editor" | "commenter" | "viewer"
 export type StartCheckout = { plan: Plan; 
 /**
@@ -706,7 +826,11 @@ plan: Plan | null;
 /**
  * `none`, `pending`, `active`, `past_due`, `canceled`.
  */
-status: string; access: AccountAccess; currentPeriodEnd: number | null; cancelAtPeriodEnd: boolean; 
+status: string; access: AccountAccess; 
+/**
+ * The team whose plan covers this account, when it has none of its own.
+ */
+coveredBy?: string | null; currentPeriodEnd: number | null; cancelAtPeriodEnd: boolean; 
 /**
  * Until when a failed payment keeps read and download access.
  */

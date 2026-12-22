@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-leave-team"
+description = "Enables the leave_team command without any pre-configured scope."
+commands.allow = ["leave_team"]
+
+[[permission]]
+identifier = "deny-leave-team"
+description = "Denies the leave_team command without any pre-configured scope."
+commands.deny = ["leave_team"]

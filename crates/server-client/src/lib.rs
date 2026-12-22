@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use anlg_e2ee::WorkspaceKey;
 use anlg_server_protocol::*;
-use anlg_server_sync::{ApplyReport, IncomingRow, Waiting};
+use anlg_server_sync::{ApplyReport, IncomingRow, Scope, Waiting, teams};
 use reqwest::{Method, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -314,6 +314,8 @@ pub struct SyncOutcome {
     pub pulled: usize,
     pub applied: usize,
     pub kept_local: usize,
+    /// Changes that would have touched the notes of another space here.
+    pub refused: usize,
     /// Changes this device could not open (a key it lacks, a newer app).
     pub unreadable: usize,
     pub cursor: i64,
@@ -322,6 +324,12 @@ pub struct SyncOutcome {
 /// One space this device syncs with.
 pub struct SyncTarget<'a> {
     pub space_id: &'a str,
+    /// Whose notes go there: the personal library's or one team's.
+    pub scope: &'a Scope,
+    /// This person's devices on the server.
+    pub own_devices: &'a [String],
+    /// `false` for a role that only reads the space.
+    pub writes: bool,
     /// The space key when the space is end-to-end encrypted.
     pub key: Option<&'a WorkspaceKey>,
     pub device_id: &'a str,
@@ -357,7 +365,9 @@ pub async fn sync_space(
     if target.cursor == 0 {
         pull(client, pool, &target, Waiting::Newest, &mut outcome).await?;
     }
-    push(client, pool, &target, &mut outcome).await?;
+    if target.writes {
+        push(client, pool, &target, &mut outcome).await?;
+    }
     pull(client, pool, &target, Waiting::Keep, &mut outcome).await?;
     Ok(outcome)
 }
@@ -370,7 +380,7 @@ async fn push(
 ) -> Result<()> {
     let writer = anlg_server_sync::writer_id(target.device_id);
     loop {
-        let rows = anlg_server_sync::pending(pool, PUSH_BATCH).await?;
+        let rows = teams::pending(pool, target.scope, PUSH_BATCH).await?;
         if rows.is_empty() {
             break;
         }
@@ -398,6 +408,9 @@ async fn push(
                 },
             )
             .await?;
+        if let Scope::Team(team) = target.scope {
+            teams::sent(pool, team, &rows).await?;
+        }
         anlg_server_sync::acknowledge(pool, &rows).await?;
         outcome.pushed += rows.len();
         if (rows.len() as i64) < PUSH_BATCH {
@@ -426,7 +439,13 @@ async fn pull(
                 continue;
             }
             match anlg_server_sync::open_change(&pulled.change, target.space_id, target.key) {
-                Ok(row) => incoming.push(row),
+                Ok(row) => incoming.push(IncomingRow {
+                    mine: pulled
+                        .device_id
+                        .as_ref()
+                        .is_some_and(|id| target.own_devices.contains(id)),
+                    ..row
+                }),
                 Err(_) => outcome.unreadable += 1,
             }
         }
@@ -434,11 +453,13 @@ async fn pull(
             let ApplyReport {
                 applied,
                 kept_local,
+                refused,
                 failed,
                 ..
-            } = anlg_server_sync::apply(pool, &incoming, waiting).await?;
+            } = anlg_server_sync::apply_in(pool, target.scope, &incoming, waiting).await?;
             outcome.applied += applied;
             outcome.kept_local += kept_local;
+            outcome.refused += refused;
             outcome.unreadable += failed.len();
         }
         outcome.cursor = outcome

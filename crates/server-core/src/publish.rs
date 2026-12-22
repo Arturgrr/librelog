@@ -142,7 +142,8 @@ async fn create(
     }
     let (file, keep_source) = match &body.source_file_id {
         Some(source) => {
-            let file = crate::routes::files::readable_file(&state, &caller, source).await?;
+            // Only who recorded it may make a link of it, also in a team space.
+            let file = crate::routes::files::owned_file(&state, &caller, source).await?;
             if file.status != anlg_server_protocol::FileStatus::Ready {
                 return Err(Error::conflict("Finish uploading the recording first."));
             }
@@ -390,7 +391,7 @@ async fn update(
         }
     }
     if let Some(file_id) = body.replace_file_id {
-        let file = crate::routes::files::readable_file(&state, &caller, &file_id).await?;
+        let file = crate::routes::files::owned_file(&state, &caller, &file_id).await?;
         if file.status != anlg_server_protocol::FileStatus::Ready {
             return Err(Error::conflict("Finish uploading the new file first."));
         }

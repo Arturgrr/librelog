@@ -110,6 +110,49 @@ pub async fn standing(state: &AppState, user_id: &str) -> Result<Standing> {
     })
 }
 
+/// Who pays for a user: the user, or without a plan of their own, the owner of
+/// a team they are in who has the Team plan.
+pub async fn payer(state: &AppState, user_id: &str) -> Result<String> {
+    if standing(state, user_id).await?.access != AccountAccess::None {
+        return Ok(user_id.into());
+    }
+    let owners: Vec<String> = sqlx::query_scalar(
+        "SELECT s.owner_user_id FROM space_members m JOIN spaces s ON s.id = m.space_id
+         WHERE m.user_id = $1 AND s.owner_user_id <> $1 AND s.team = 1 AND s.deleted_at IS NULL
+         ORDER BY m.joined_at, s.id",
+    )
+    .bind(user_id)
+    .fetch_all(state.db.pool())
+    .await?;
+    for owner in owners {
+        if plan(state, &owner).await? == Some(Plan::Team) {
+            return Ok(owner);
+        }
+    }
+    Ok(user_id.into())
+}
+
+/// Everyone whose use counts against `payer`'s plan.
+async fn covered(state: &AppState, payer: &str) -> Result<Vec<String>> {
+    let mut users = vec![payer.to_string()];
+    if plan(state, payer).await? != Some(Plan::Team) {
+        return Ok(users);
+    }
+    let members: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT m.user_id FROM space_members m JOIN spaces s ON s.id = m.space_id
+         WHERE s.owner_user_id = $1 AND m.user_id <> $1 AND s.team = 1 AND s.deleted_at IS NULL",
+    )
+    .bind(payer)
+    .fetch_all(state.db.pool())
+    .await?;
+    for member in members {
+        if self::payer(state, &member).await? == payer {
+            users.push(member);
+        }
+    }
+    Ok(users)
+}
+
 /// The plan a user pays for, if any.
 pub async fn plan(state: &AppState, user_id: &str) -> Result<Option<Plan>> {
     Ok(standing(state, user_id).await?.plan)
@@ -151,13 +194,21 @@ pub async fn publication_count(state: &AppState, user_id: &str) -> Result<i64> {
     .await?)
 }
 
-pub async fn usage(state: &AppState, user_id: &str) -> Result<PlanUsage> {
-    Ok(PlanUsage {
-        storage_bytes: used_bytes(state, user_id).await?,
-        devices: device_count(state, user_id).await?,
-        gpu_minutes: anlg_server_core::jobs::compute_minutes_this_month(state, user_id).await?,
-        publications: publication_count(state, user_id).await?,
-    })
+/// What the payer and everyone their plan covers use.
+pub async fn usage(state: &AppState, payer: &str) -> Result<PlanUsage> {
+    let mut usage = PlanUsage {
+        storage_bytes: 0,
+        devices: device_count(state, payer).await?,
+        gpu_minutes: 0,
+        publications: 0,
+    };
+    for user in covered(state, payer).await? {
+        usage.storage_bytes += used_bytes(state, &user).await?;
+        usage.gpu_minutes +=
+            anlg_server_core::jobs::compute_minutes_this_month(state, &user).await?;
+        usage.publications += publication_count(state, &user).await?;
+    }
+    Ok(usage)
 }
 
 /// Limits at 80% or more, so the app warns before they stop anything.
@@ -241,23 +292,42 @@ impl Policy for Cloud {
     }
 
     async fn account_access(&self, state: &AppState, user_id: &str) -> Result<AccountAccess> {
-        Ok(standing(state, user_id).await?.access)
+        Ok(standing(state, &payer(state, user_id).await?).await?.access)
     }
 
     async fn storage_quota(&self, state: &AppState, user_id: &str) -> Result<Option<i64>> {
         Ok(Some(
-            plan(state, user_id)
+            plan(state, &payer(state, user_id).await?)
                 .await?
                 .map(|p| limits(p).storage_bytes)
                 .unwrap_or(0),
         ))
     }
 
+    async fn storage_used(&self, state: &AppState, user_id: &str) -> Result<i64> {
+        let mut used = 0;
+        for user in covered(state, &payer(state, user_id).await?).await? {
+            used += used_bytes(state, &user).await?;
+        }
+        Ok(used)
+    }
+
+    async fn check_new_space(&self, state: &AppState, user_id: &str, _team: bool) -> Result<()> {
+        if payer(state, user_id).await? != user_id {
+            return Err(Error::subscription(
+                "Your team's plan covers the team's notes. To keep your own notes here or create a team, subscribe to a plan.",
+            ));
+        }
+        Ok(())
+    }
+
     async fn check_new_device(&self, state: &AppState, user_id: &str) -> Result<()> {
-        let limit = plan(state, user_id)
-            .await?
-            .map(|p| limits(p).devices)
-            .unwrap_or(DEVICES_WITHOUT_PLAN);
+        let limit = match plan(state, user_id).await? {
+            Some(plan) => limits(plan).devices,
+            // A team's plan covers each member's devices as a personal one would.
+            None if payer(state, user_id).await? != user_id => limits(Plan::Personal).devices,
+            None => DEVICES_WITHOUT_PLAN,
+        };
         if device_count(state, user_id).await? >= limit {
             return Err(upgrade(&format!("Your plan allows {limit} devices.")));
         }
@@ -265,12 +335,13 @@ impl Policy for Cloud {
     }
 
     async fn check_compute(&self, state: &AppState, user_id: &str, kind: JobKind) -> Result<()> {
-        let limits = paid_limits(state, user_id).await?;
+        let payer = payer(state, user_id).await?;
+        let limits = paid_limits(state, &payer).await?;
         if kind == JobKind::Embed {
             return Ok(());
         }
-        let limit = limits.gpu_minutes + extra_minutes(state, user_id).await?;
-        let used = anlg_server_core::jobs::compute_minutes_this_month(state, user_id).await?;
+        let limit = limits.gpu_minutes + extra_minutes(state, &payer).await?;
+        let used = usage(state, &payer).await?.gpu_minutes;
         if used >= limit {
             return Err(upgrade(&format!(
                 "You used the {limit} processing minutes of this month."
@@ -285,14 +356,15 @@ impl Policy for Cloud {
         user_id: &str,
         size: Option<i64>,
     ) -> Result<()> {
-        let limits = paid_limits(state, user_id).await?;
+        let payer = payer(state, user_id).await?;
+        let limits = paid_limits(state, &payer).await?;
         if size.is_some_and(|size| size > limits.publication_bytes) {
             return Err(upgrade(&format!(
                 "Your plan publishes files up to {} MB.",
                 limits.publication_bytes / MB
             )));
         }
-        if publication_count(state, user_id).await? >= limits.publications {
+        if usage(state, &payer).await?.publications >= limits.publications {
             return Err(upgrade(&format!(
                 "Your plan keeps {} public links at a time.",
                 limits.publications

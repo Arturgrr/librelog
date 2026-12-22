@@ -25,6 +25,15 @@ Default permissions for the plugin
 - `allow-rename`
 - `allow-row-versions`
 - `allow-restore-row`
+- `allow-set-personal-use`
+- `allow-join-team`
+- `allow-leave-team`
+- `allow-give-note`
+- `allow-take-back-note`
+- `allow-hold-note`
+- `allow-copy-note`
+- `allow-use-team-models`
+- `allow-download-file`
 
 ## Permission Table
 
@@ -194,6 +203,32 @@ Denies the connections command without any pre-configured scope.
 <tr>
 <td>
 
+`server:allow-copy-note`
+
+</td>
+<td>
+
+Enables the copy_note command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-copy-note`
+
+</td>
+<td>
+
+Denies the copy_note command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `server:allow-copy-server`
 
 </td>
@@ -239,6 +274,136 @@ Enables the disconnect command without any pre-configured scope.
 <td>
 
 Denies the disconnect command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-download-file`
+
+</td>
+<td>
+
+Enables the download_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-download-file`
+
+</td>
+<td>
+
+Denies the download_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-give-note`
+
+</td>
+<td>
+
+Enables the give_note command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-give-note`
+
+</td>
+<td>
+
+Denies the give_note command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-hold-note`
+
+</td>
+<td>
+
+Enables the hold_note command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-hold-note`
+
+</td>
+<td>
+
+Denies the hold_note command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-join-team`
+
+</td>
+<td>
+
+Enables the join_team command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-join-team`
+
+</td>
+<td>
+
+Denies the join_team command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-leave-team`
+
+</td>
+<td>
+
+Enables the leave_team command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-leave-team`
+
+</td>
+<td>
+
+Denies the leave_team command without any pre-configured scope.
 
 </td>
 </tr>
@@ -480,6 +645,32 @@ Denies the send_annotation command without any pre-configured scope.
 <tr>
 <td>
 
+`server:allow-set-personal-use`
+
+</td>
+<td>
+
+Enables the set_personal_use command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-set-personal-use`
+
+</td>
+<td>
+
+Denies the set_personal_use command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `server:allow-sync-now`
 
 </td>
@@ -499,6 +690,32 @@ Enables the sync_now command without any pre-configured scope.
 <td>
 
 Denies the sync_now command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-take-back-note`
+
+</td>
+<td>
+
+Enables the take_back_note command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-take-back-note`
+
+</td>
+<td>
+
+Denies the take_back_note command without any pre-configured scope.
 
 </td>
 </tr>
@@ -577,6 +794,32 @@ Enables the uploads command without any pre-configured scope.
 <td>
 
 Denies the uploads command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:allow-use-team-models`
+
+</td>
+<td>
+
+Enables the use_team_models command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`server:deny-use-team-models`
+
+</td>
+<td>
+
+Denies the use_team_models command without any pre-configured scope.
 
 </td>
 </tr>

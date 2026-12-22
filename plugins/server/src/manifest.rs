@@ -24,4 +24,13 @@ pub(crate) const COMMANDS: &[&str] = &[
     "rename",
     "row_versions",
     "restore_row",
+    "set_personal_use",
+    "join_team",
+    "leave_team",
+    "give_note",
+    "take_back_note",
+    "hold_note",
+    "copy_note",
+    "use_team_models",
+    "download_file",
 ];

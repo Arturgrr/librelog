@@ -20,6 +20,10 @@ pub struct Connection {
     /// The space the local library syncs with.
     pub space_id: Option<String>,
     pub encrypted: bool,
+    /// Whether the person's own notes may use this server, to sync or to be
+    /// processed. Off for one that a company runs.
+    #[serde(default)]
+    pub personal: bool,
     /// The last change this device applied.
     pub cursor: i64,
     pub last_sync_at: Option<i64>,
