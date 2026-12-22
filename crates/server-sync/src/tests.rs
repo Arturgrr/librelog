@@ -390,9 +390,16 @@ INSERT INTO action_items (id, workspace_id, text) VALUES ('loose', '{ws}', 'buy 
             "UPDATE sessions SET folder_path = 'Acme/Sales' WHERE id = 'theirs';
 UPDATE sessions SET folder_path = 'Acmeville' WHERE id = 'mine';
 UPDATE folders SET path = 'Acme Inc' WHERE path = 'Acme';
-UPDATE sessions SET folder_path = 'Acme Inc/Sales' WHERE id = 'theirs'",
+UPDATE sessions SET folder_path = 'Acme Inc/Sales' WHERE id = 'theirs';
+UPDATE sessions SET folder_path = '' WHERE id = 'theirs'",
         )
         .await;
+        let folder: String =
+            sqlx::query_scalar("SELECT folder_path FROM sessions WHERE id = 'theirs'")
+                .fetch_one(pool)
+                .await
+                .unwrap();
+        assert_eq!(folder, "Acme Inc");
         let root: String = sqlx::query_scalar("SELECT root_folder FROM team_spaces")
             .fetch_one(pool)
             .await

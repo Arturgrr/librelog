@@ -796,11 +796,11 @@ pub async fn take_back(pool: &SqlitePool, id: &str) -> Result<bool> {
     if sent.is_some() {
         return Ok(false);
     }
-    sqlx::query("UPDATE sessions SET folder_path = '' WHERE id = ?")
+    sqlx::query("DELETE FROM session_spaces WHERE session_id = ?")
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("DELETE FROM session_spaces WHERE session_id = ?")
+    sqlx::query("UPDATE sessions SET folder_path = '' WHERE id = ?")
         .bind(id)
         .execute(&mut *tx)
         .await?;
