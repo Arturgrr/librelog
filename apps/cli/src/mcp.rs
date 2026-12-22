@@ -1290,6 +1290,79 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_annotation_is_requested_waited_on_and_returned_with_its_image() {
+        use crate::local_api::tests::{mock_server, write_discovery};
+        let root = tempfile::tempdir().unwrap();
+        let dir = annotation(root.path(), 1_000);
+        let id = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let reply = |state: serde_json::Value| {
+            let mut state = state;
+            state["id"] = "ab-12".into();
+            serde_json::json!({ "request": state }).to_string()
+        };
+        let (url, received) = mock_server(vec![
+            (201, reply(serde_json::json!({ "state": "asked" }))),
+            (200, reply(serde_json::json!({ "state": "recording" }))),
+            (
+                200,
+                reply(serde_json::json!({ "state": "done", "annotation_id": id })),
+            ),
+            (200, reply(serde_json::json!({ "state": "asked" }))),
+        ])
+        .await;
+        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        let server = LibrelogMcpServer::with_annotations(Arc::new(db), root.path().to_path_buf())
+            .with_local_api(write_discovery(root.path(), &url, "llt_x"));
+
+        let done = server
+            .request_annotation(Parameters(annotations::RequestAnnotationInput {
+                message: Some("Show me the bug".into()),
+                from: Some("Claude Code".into()),
+                ..Default::default()
+            }))
+            .await
+            .unwrap();
+        let status = done.structured_content.clone().unwrap();
+        assert_eq!(status["state"], "done");
+        assert_eq!(status["annotation"]["id"], id.as_str());
+        let content = serde_json::to_value(&done.content).unwrap();
+        assert!(
+            content
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["type"] == "image")
+        );
+        {
+            let received = received.lock().unwrap();
+            assert!(received[0].0.starts_with("POST /v1/annotations/requests "));
+            assert!(
+                received[1]
+                    .0
+                    .starts_with("GET /v1/annotations/requests/ab-12?wait=")
+            );
+        }
+
+        // Keeps following an earlier one, and returns while it still waits.
+        let waiting = |request_id: &str| annotations::RequestAnnotationInput {
+            request_id: Some(request_id.into()),
+            wait_seconds: Some(0),
+            ..Default::default()
+        };
+        let still = server
+            .request_annotation(Parameters(waiting("ab-12")))
+            .await
+            .unwrap()
+            .structured_content
+            .unwrap();
+        assert_eq!(still["state"], "asked");
+        assert!(still["annotation"].is_null());
+        for bad in [waiting("../health"), Default::default()] {
+            assert!(server.request_annotation(Parameters(bad)).await.is_err());
+        }
+    }
+
+    #[tokio::test]
     async fn client_server_handshake_lists_tools_and_resources() {
         let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
         anlg_db_app::prepare_schema(&db).await.unwrap();
@@ -1347,6 +1420,7 @@ mod tests {
                 "propose_memo_edit",
                 "propose_speaker_name",
                 "propose_summary_edit",
+                "request_annotation",
                 "search_knowledge_base",
                 "search_meetings",
                 "semantic_search",
@@ -1392,6 +1466,7 @@ mod tests {
                     | "decline_proposal"
                     | "propose_speaker_name"
                     | "import_recording"
+                    | "request_annotation"
             );
             assert_eq!(annotations.read_only_hint, Some(!write_tool));
             assert_eq!(annotations.destructive_hint, Some(false));
@@ -1492,7 +1567,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 24);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 25);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();
