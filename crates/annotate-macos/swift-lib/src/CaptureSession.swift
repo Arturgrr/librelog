@@ -41,19 +41,45 @@ private final class CaptureRecording {
   let target: CaptureTarget
   let url: URL
   let size: (width: Int, height: Int)
-  let outline: CaptureOutlinePanel
-  let capsule: AnnotateCapsulePanel
-  var recorder: AnnotateRecorder?
+  /// Around an area or a display; a recorded window moves, so it has none.
+  let outline: CaptureOutlinePanel?
+  let panel: CaptureControlsPanel
+  var camera: CaptureCamera?
+  var recorder: CaptureRecorder?
   var warnings: [String] = []
+  var clicks: [CaptureClick] = []
+  var monitors: [Any] = []
+  var muted = false
+  /// What records now, in AppKit's global points: a window's moves.
+  var region: CGRect
+  /// This app's own windows the filter shows.
+  var ownWindows: Set<UInt32> = []
+  var activity: NSObjectProtocol?
 
-  init(target: CaptureTarget, url: URL, size: (width: Int, height: Int), labels: AnnotateLabels) {
+  init(
+    target: CaptureTarget, url: URL, size: (width: Int, height: Int), labels: CaptureLabels,
+    microphone: Bool, camera: CaptureCamera?
+  ) {
     self.target = target
     self.url = url
     self.size = size
-    outline = CaptureOutlinePanel(region: target.region, on: target.screen)
-    capsule = AnnotateCapsulePanel(screen: target.screen, labels: labels)
-    capsule.capsuleView.showsPen = false
+    self.camera = camera
+    region = CaptureGeometry.global(target.region, on: target.screen)
+    outline =
+      target.window == nil ? CaptureOutlinePanel(region: target.region, on: target.screen) : nil
+    panel = CaptureControlsPanel(
+      screen: target.screen, labels: labels.bar ?? CaptureBarLabels(), words: labels.capsule,
+      microphone: microphone)
   }
+}
+
+/// What the selector answered, with the bar's switches.
+private struct CaptureChoice {
+  var selection: CaptureSelection
+  var options: CaptureOptions
+  var what: CaptureWhat
+  var switched: CaptureWhat?
+  var camera: CaptureCamera?
 }
 
 /// A recording being finished, or finished and not yet claimed.
@@ -88,7 +114,7 @@ private final class CaptureFinish {
 /// What a finishing recording hands its worker.
 private struct CaptureFinishing {
   var recording: CaptureRecording
-  var recorder: AnnotateRecorder
+  var recorder: CaptureRecorder
   var durationMs: Int
   var endedBy: String
 }
@@ -190,21 +216,32 @@ final class CaptureSession {
       let mode: CaptureSelectMode = request.mode == .window ? .window : .area
       let selected = select(
         .screenshot, mode: mode, screens: shown, images: images, windows: begin.windows,
-        hints: request.hints)
+        hints: request.hints, adjusts: request.adjust ?? false,
+        bar: request.bar == true ? request.labels?.bar ?? CaptureBarLabels() : nil,
+        what: .screenshot, options: CaptureOptions())
       switch selected {
       case .failure(let failure):
         return .failure(failure)
-      case .success(let selection):
-        guard let chosen = Self.target(selection, screens: shown) else {
+      case .success(let choice):
+        if let next = choice.switched { return .success(.switched(next)) }
+        guard let chosen = Self.target(choice.selection, screens: shown) else {
           return .success(.cancelled)
         }
         target = chosen
       }
     }
+    // The window alone, whatever covers it; what the screen showed when
+    // that fails.
+    if let window = target.window, let alone = picture(of: window, request.cursor, target.screen) {
+      return write(alone, whole: true, target, request, front: begin.front)
+        .map { CaptureOutcome.done($0) }
+    }
     guard let image = images[target.screen.id] else {
       return .failure(AnnotateFailure(.noDisplay, "the display was not captured"))
     }
-    return write(image, target, request, front: begin.front).map { CaptureOutcome.done($0) }
+    return write(image, whole: false, target, request, front: begin.front).map {
+      CaptureOutcome.done($0)
+    }
   }
 
   /// Every display in `screens` at its own pixels, this app's chrome left
@@ -249,17 +286,43 @@ final class CaptureSession {
     return .failure(AnnotateFailure(.timeout, "ScreenCaptureKit did not capture the screen"))
   }
 
-  /// The crop of the frozen display, written with its thumbnail.
+  /// A window by itself, its corners clear and without its shadow.
+  private func picture(of window: CaptureWindow, _ cursor: Bool, _ screen: AnnotateScreen)
+    -> CGImage?
+  {
+    guard case .success(let content) = AnnotateSession.shareableContent(),
+      let found = content.windows.first(where: { $0.windowID == window.id })
+    else { return nil }
+    let filter = SCContentFilter(desktopIndependentWindow: found)
+    let configuration = SCStreamConfiguration()
+    let scale = CGFloat(filter.pointPixelScale)
+    configuration.width = max(Int((filter.contentRect.width * scale).rounded()), 1)
+    configuration.height = max(Int((filter.contentRect.height * scale).rounded()), 1)
+    configuration.showsCursor = cursor
+    configuration.ignoreShadowsSingleWindow = true
+    configuration.shouldBeOpaque = false
+    configuration.captureResolution = .best
+    let answer = AnnotateLocked<CGImage?>(nil)
+    let done = DispatchSemaphore(value: 0)
+    SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration) {
+      image, _ in
+      answer.set(image)
+      done.signal()
+    }
+    _ = done.wait(timeout: .now() + 3)
+    return answer.get()
+  }
+
+  /// The crop of the frozen display, or a `whole` picture, written with
+  /// its thumbnail.
   private func write(
-    _ image: CGImage, _ target: CaptureTarget, _ request: CaptureScreenshotRequest,
+    _ image: CGImage, whole: Bool, _ target: CaptureTarget, _ request: CaptureScreenshotRequest,
     front: AnnotateFrontApp
   ) -> Result<CaptureShot, AnnotateFailure> {
     let size = target.screen.frame.size
-    guard
-      let crop = CaptureGeometry.cropRect(
-        target.region, display: size, imageWidth: image.width, imageHeight: image.height),
-      let picture = image.cropping(to: crop)
-    else {
+    let crop = CaptureGeometry.cropRect(
+      target.region, display: size, imageWidth: image.width, imageHeight: image.height)
+    guard let picture = whole ? image : crop.flatMap({ image.cropping(to: $0) }) else {
       return .failure(AnnotateFailure(.internal, "the selection is empty"))
     }
     let scale = Double(target.screen.scale)
@@ -312,98 +375,143 @@ final class CaptureSession {
     defer {
       if !running {
         annotateOnMain { abortStart() }
-        if wroteMovie { try? FileManager.default.removeItem(at: url) }
+        if wroteMovie {
+          for kind in ["mov", "mp4"] {
+            let file = url.deletingPathExtension().appendingPathExtension(kind)
+            try? FileManager.default.removeItem(at: file)
+          }
+        }
       }
     }
 
-    let target: CaptureTarget
+    let words = request.labels ?? CaptureLabels()
+    var options = request.options
+    var what = request.what ?? .video
+    var camera: CaptureCamera?
+    var target: CaptureTarget
     if request.mode == .fullscreen {
       target = CaptureTarget(
         screen: begin.pointer, region: CGRect(origin: .zero, size: begin.pointer.frame.size),
         kind: .fullscreen, window: nil)
+      if options.camera, CaptureCamera.allowed() {
+        camera = annotateOnMain {
+          let made = CaptureCamera(region: begin.pointer.visibleFrame)
+          made?.show()
+          return made
+        }
+      }
     } else {
-      let mode: CaptureSelectMode = request.mode == .window ? .window : .area
       let selected = select(
-        .recording, mode: mode, screens: begin.screens, images: [:], windows: begin.windows,
-        hints: request.hints)
+        .recording, mode: request.mode == .window ? .window : .area, screens: begin.screens,
+        images: [:], windows: begin.windows, hints: request.hints, adjusts: request.bar ?? false,
+        bar: request.bar == true ? words.bar ?? CaptureBarLabels() : nil, what: what,
+        options: options)
       switch selected {
       case .failure(let failure):
         return .failure(failure)
-      case .success(let selection):
-        guard let chosen = Self.target(selection, screens: begin.screens) else {
+      case .success(let choice):
+        if let next = choice.switched { return .success(.switched(next)) }
+        guard let chosen = Self.target(choice.selection, screens: begin.screens) else {
+          annotateOnMain { choice.camera?.close() }
           return .success(.cancelled)
         }
         target = chosen
+        options = choice.options
+        what = choice.what
+        camera = choice.camera
       }
     }
+    // The camera's bubble goes with whatever fails before the recording
+    // owns it.
+    var loose = camera
+    defer { if let loose { annotateOnMain { loose.close() } } }
     let counting = annotateOnMain { () -> Bool in
       let next = machine.selected()
       flush()
       return next
     }
     guard counting else { return .success(.cancelled) }
-    if request.countdown > 0 {
-      guard runCountdown(request.countdown, on: target.screen) else { return .success(.cancelled) }
-    }
 
     let screen = target.screen
-    // Settings' scale and height shrink the movie; it never grows.
-    let shrink = CGFloat(
-      request.shrink(height: Int((target.region.height * screen.scale).rounded())))
-    guard
-      let size = CaptureGeometry.recordingSize(
-        target.region.size, scale: screen.scale * shrink,
-        nativeWidth: Int((screen.frame.width * screen.scale).rounded()),
-        nativeHeight: Int((screen.frame.height * screen.scale).rounded()))
-    else {
-      return .failure(AnnotateFailure(.invalidArgument, "the selection is empty"))
-    }
-    let labels = request.labels?.capsule ?? AnnotateLabels()
-    // On screen before the filter is built, so it can leave them out.
-    let shownWindows = annotateOnMain { () -> Set<Int>? in
-      guard machine.phase == .countdown, !machine.cancelRequested else { return nil }
-      let current = CaptureRecording(target: target, url: url, size: size, labels: labels)
-      current.outline.orderFrontRegardless()
-      current.capsule.orderFrontRegardless()
-      recording = current
-      return Set([current.outline.windowNumber, current.capsule.windowNumber])
-    }
-    guard let ownWindows = shownWindows else { return .success(.cancelled) }
-
     let content: SCShareableContent
     switch AnnotateSession.shareableContent() {
     case .success(let value): content = value
     case .failure(let failure): return .failure(failure)
     }
-    guard let display = content.displays.first(where: { $0.displayID == screen.id }) else {
-      return .failure(AnnotateFailure(.noDisplay, "the display to record is gone"))
+    let picked = target.window.flatMap { window in
+      content.windows.first { $0.windowID == window.id }
     }
-    let filter = SCContentFilter(
-      display: display, excludingWindows: Self.ownChrome(content, ids: ownWindows))
-    var warnings: [String] = []
-    let systemAudio = request.systemAudio ?? false
-    let microphone = request.microphone ?? false
-    if systemAudio && microphone {
-      warnings.append(
-        "the movie has two audio tracks (system and microphone); some players play only the first")
+    if target.window != nil, picked == nil { target.window = nil }
+    if picked == nil {
+      target.region = CaptureGeometry.evenRegion(
+        target.region, scale: screen.scale, size: screen.frame.size)
     }
-    let whole = target.region == CGRect(origin: .zero, size: screen.frame.size)
-    let plan = AnnotateRecordingPlan(
-      filter: filter, videoSize: size, candidateSize: (width: 2, height: 2),
-      dir: url.deletingLastPathComponent(), anchorTicks: AnnotateHostClock.now(),
-      outputURL: url, sourceRect: whole ? nil : target.region,
-      frameRate: Int32(request.frameRate), showsCursor: request.cursor, samplesCandidates: false,
-      systemAudio: systemAudio, microphone: microphone, hevc: request.hevc)
-    let recorder = AnnotateRecorder()
+    let filter: SCContentFilter
+    var points = target.region.size
+    var scale = screen.scale
+    if let picked {
+      // The window itself: it can move, and others can cover it.
+      filter = SCContentFilter(desktopIndependentWindow: picked)
+      points = filter.contentRect.size
+      scale = CGFloat(filter.pointPixelScale)
+    } else {
+      guard let made = Self.displayFilter(content, screen) else {
+        return .failure(AnnotateFailure(.noDisplay, "the display to record is gone"))
+      }
+      filter = made
+    }
+    // Settings' scale and height shrink the movie; it never grows.
+    let shrink = CGFloat(request.shrink(height: Int((points.height * scale).rounded())))
+    guard
+      let size = CaptureGeometry.recordingSize(
+        points, scale: scale * shrink,
+        nativeWidth: Int((max(screen.frame.width, points.width) * scale).rounded()),
+        nativeHeight: Int((max(screen.frame.height, points.height) * scale).rounded()))
+    else {
+      return .failure(AnnotateFailure(.invalidArgument, "the selection is empty"))
+    }
+    let source = url.deletingPathExtension().appendingPathExtension("mov")
+    let gif = what == .gif
+    let shownCamera = camera
+    let ready = annotateOnMain { () -> Bool in
+      guard machine.phase == .countdown, !machine.cancelRequested else { return false }
+      let current = CaptureRecording(
+        target: target, url: url, size: size, labels: words,
+        microphone: options.microphone && !gif, camera: shownCamera)
+      current.ownWindows = Self.ownNormalWindows()
+      shownCamera?.place(in: current.region)
+      current.outline?.orderFrontRegardless()
+      recording = current
+      return true
+    }
+    guard ready else { return .success(.cancelled) }
+    loose = nil
+
+    let whole = target.region.size == screen.frame.size
+    let recorder = CaptureRecorder()
     recorder.onFailure = { _ in
       DispatchQueue.main.async { self.streamFailed() }
     }
-    wroteMovie = true
+    let plan = CaptureRecorderPlan(
+      filter: filter, width: size.width, height: size.height,
+      sourceRect: picked != nil || whole ? nil : target.region, fps: request.frameRate,
+      showsCursor: request.cursor, systemAudio: options.systemAudio && !gif,
+      microphone: options.microphone && !gif, hevc: request.hevc, url: source,
+      camera: shownCamera.map { camera in { camera.frame() } })
     if let failure = recorder.start(plan) { return .failure(failure) }
+    // The stream runs through the countdown, so nothing is late after it.
+    if options.countdown > 0, !runCountdown(options.countdown, on: screen) {
+      recorder.discard()
+      return .success(.cancelled)
+    }
+    wroteMovie = true
+    if let failure = recorder.begin() {
+      recorder.discard()
+      return .failure(failure)
+    }
     let began = annotateOnMain { () -> Bool in
       guard let current = recording, machine.started(now: Self.now()) else { return false }
       current.recorder = recorder
-      current.warnings = warnings
       startTicking(current)
       flush()
       if failedEarly {
@@ -416,7 +524,7 @@ final class CaptureSession {
     }
     guard began else {
       // Cancelled while the stream started.
-      _ = recorder.stop()
+      recorder.discard()
       return .success(.cancelled)
     }
     running = true
@@ -424,7 +532,30 @@ final class CaptureSession {
       .done(
         CaptureRecordingStarted(
           kind: target.kind, displayId: screen.id, rect: CaptureRect(target.region),
-          widthPx: size.width, heightPx: size.height, scale: Double(screen.scale))))
+          widthPx: size.width, heightPx: size.height, scale: Double(screen.scale),
+          options: request.bar == true ? options : nil, what: what)))
+  }
+
+  /// The display without this app's chrome (panels, HUDs, cards), now or
+  /// later; its normal windows show like any app's.
+  private static func displayFilter(_ content: SCShareableContent, _ screen: AnnotateScreen)
+    -> SCContentFilter?
+  {
+    guard let display = content.displays.first(where: { $0.displayID == screen.id }) else {
+      return nil
+    }
+    let pid = ProcessInfo.processInfo.processIdentifier
+    let mine = content.applications.filter { $0.processID == pid }
+    let normal = content.windows.filter {
+      $0.owningApplication?.processID == pid && $0.windowLayer == 0
+    }
+    return SCContentFilter(
+      display: display, excludingApplications: mine, exceptingWindows: normal)
+  }
+
+  private static func ownNormalWindows() -> Set<UInt32> {
+    let pid = ProcessInfo.processInfo.processIdentifier
+    return Set(CaptureWindowList.read().filter { $0.pid == pid }.map { $0.id })
   }
 
   func recordStop() -> Result<CaptureRecordResult, AnnotateFailure> {
@@ -438,7 +569,7 @@ final class CaptureSession {
     case .run(let finishing, let finish):
       result = runFinish(finishing, finish)
     case .wait(let finish):
-      result = finish.wait(AnnotateRecorder.finishTimeout * 2)
+      result = finish.wait(CaptureRecorder.finishTimeout * 3)
     case .idle:
       return .failure(AnnotateFailure(.notRecording, "nothing is recording"))
     }
@@ -468,27 +599,33 @@ final class CaptureSession {
         }
       }
     }
-    let finish: CaptureFinish
     switch step {
     case .idle:
       return .success(AnnotateNothing())
     case .run(let finishing, let started):
-      _ = runFinish(finishing, started)
-      finish = started
+      finishing.recorder.discard()
+      annotateOnMain {
+        started.complete(.failure(AnnotateFailure(.notRecording, "the recording was discarded")))
+        machine.reset()
+        flush()
+      }
     case .wait(let waiting):
-      _ = waiting.wait(AnnotateRecorder.finishTimeout * 2)
-      finish = waiting
+      if case .success(let result) = waiting.wait(CaptureRecorder.finishTimeout * 3) {
+        try? FileManager.default.removeItem(atPath: result.videoPath)
+      }
     }
     claim()
-    try? FileManager.default.removeItem(at: finish.url)
     return .success(AnnotateNothing())
   }
 
   /// Shows the selector and waits for it on this worker.
   private func select(
     _ purpose: CapturePurpose, mode: CaptureSelectMode, screens: [AnnotateScreen],
-    images: [UInt32: CGImage], windows: [CaptureWindow], hints: CaptureHints
-  ) -> Result<CaptureSelection, AnnotateFailure> {
+    images: [UInt32: CGImage], windows: [CaptureWindow], hints: CaptureHints, adjusts: Bool,
+    bar: CaptureBarLabels?, what: CaptureWhat, options: CaptureOptions
+  ) -> Result<CaptureChoice, AnnotateFailure> {
+    let nothing = CaptureChoice(
+      selection: .cancelled, options: options, what: what, switched: nil, camera: nil)
     guard !screens.isEmpty else { return .failure(AnnotateFailure(.noDisplay, "no display")) }
     let answer = AnnotateLocked<CaptureSelection?>(nil)
     let done = DispatchSemaphore(value: 0)
@@ -497,8 +634,9 @@ final class CaptureSession {
       let displays = screens.map { CaptureDisplay(id: $0.id, bounds: CGDisplayBounds($0.id)) }
       let controller = CaptureSelectorController(
         selector: CaptureSelector(
-          purpose: purpose, mode: mode, displays: displays, windows: windows),
+          purpose: purpose, mode: mode, displays: displays, windows: windows, adjusts: adjusts),
         hints: hints)
+      if let bar { controller.useBar(bar, what: what, options: options) }
       selector = controller
       controller.show(screens.map { (screen: $0, image: images[$0.id]) }) { selection in
         answer.set(selection)
@@ -506,16 +644,20 @@ final class CaptureSession {
       }
       return true
     }
-    guard shown else { return .success(.cancelled) }
+    guard shown else { return .success(nothing) }
     let timedOut = done.wait(timeout: .now() + CaptureTimeouts.selection) == .timedOut
-    annotateOnMain {
-      selector?.finish(.cancelled)
-      selector = nil
+    let choice = annotateOnMain { () -> CaptureChoice in
+      defer { selector = nil }
+      guard let selector else { return nothing }
+      selector.finish(.cancelled)
+      return CaptureChoice(
+        selection: answer.get() ?? .cancelled, options: selector.options, what: selector.what,
+        switched: selector.switchedTo, camera: selector.takeCamera())
     }
     if timedOut {
       return .failure(AnnotateFailure(.timeout, "nothing was selected in 15 minutes"))
     }
-    return .success(answer.get() ?? .cancelled)
+    return .success(choice)
   }
 
   /// Counts down on this worker; false when cancelled.
@@ -554,10 +696,10 @@ final class CaptureSession {
     } else {
       result = .success(
         CaptureRecordResult(
-          videoPath: current.url.path,
-          durationMs: outcome.videoDurationMs ?? finishing.durationMs,
+          videoPath: outcome.url.path, durationMs: outcome.durationMs,
           widthPx: current.size.width, heightPx: current.size.height,
-          endedBy: finishing.endedBy, warnings: current.warnings + outcome.warnings))
+          endedBy: finishing.endedBy, warnings: current.warnings + outcome.warnings,
+          clicks: current.clicks))
     }
     annotateOnMain {
       finish.complete(result)
@@ -670,7 +812,21 @@ final class CaptureSession {
   }
 
   private func startTicking(_ current: CaptureRecording) {
-    current.capsule.capsuleView.onAction = { [weak self] target in self?.capsuleAction(target) }
+    current.panel.controls.onAction = { [weak self] in self?.control($0) }
+    current.panel.orderFrontRegardless()
+    current.activity = ProcessInfo.processInfo.beginActivity(
+      options: [.idleDisplaySleepDisabled, .userInitiated], reason: "Recording the screen")
+    let clicked: (NSEvent) -> Void = { [weak self] _ in self?.clicked(NSEvent.mouseLocation) }
+    let mouse: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
+    if let monitor = NSEvent.addGlobalMonitorForEvents(matching: mouse, handler: clicked) {
+      current.monitors.append(monitor)
+    }
+    let local = NSEvent.addLocalMonitorForEvents(matching: mouse) { event in
+      // Not the controls' own buttons.
+      if !(event.window is AnnotatePanel) { clicked(event) }
+      return event
+    }
+    if let local { current.monitors.append(local) }
     let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
     RunLoop.main.add(timer, forMode: .common)
     self.timer = timer
@@ -731,28 +887,75 @@ final class CaptureSession {
     timer?.invalidate()
     timer = nil
     if let current = recording {
-      current.capsule.capsuleView.onAction = nil
-      current.outline.orderOut(nil)
-      current.capsule.orderOut(nil)
-      current.outline.close()
-      current.capsule.close()
+      for monitor in current.monitors { NSEvent.removeMonitor(monitor) }
+      current.monitors.removeAll()
+      if let activity = current.activity { ProcessInfo.processInfo.endActivity(activity) }
+      current.activity = nil
+      current.panel.controls.onAction = nil
+      current.camera?.close()
+      current.camera = nil
+      for panel in [current.outline, current.panel].compactMap({ $0 }) {
+        panel.orderOut(nil)
+        panel.close()
+      }
     }
     recording = nil
   }
 
-  private func capsuleAction(_ target: AnnotateCapsuleTarget) {
-    guard let current = recording else { return }
-    let action: AnnotateCapsuleAction
-    switch target {
-    case .pen: action = .pen
-    case .stop: action = .stop
-    case .discard: action = .discard
-    case .confirmDiscard: action = .confirmDiscard
-    case .keep: action = .keep
+  /// A click on what records, for the editor's zooms.
+  private func clicked(_ mouse: CGPoint) {
+    guard let current = recording, machine.phase == .recording, !machine.isPaused,
+      current.region.contains(mouse), current.region.width > 0, current.region.height > 0
+    else { return }
+    current.clicks.append(
+      CaptureClick(
+        tMs: machine.elapsedMs(now: Self.now()),
+        x: Double((mouse.x - current.region.minX) / current.region.width),
+        y: Double((current.region.maxY - mouse.y) / current.region.height)))
+  }
+
+  private func control(_ control: CaptureControl) {
+    guard let current = recording, let recorder = current.recorder else { return }
+    let now = Self.now()
+    switch control {
+    case .stop: machine.capsule(.stop, now: now)
+    case .pause:
+      if machine.isPaused {
+        recorder.resume()
+        machine.resume(now: now)
+      } else {
+        recorder.pause()
+        machine.pause(now: now)
+      }
+    case .mute:
+      current.muted.toggle()
+      recorder.setMuted(current.muted)
+    case .restart: machine.ask(.restart, now: now)
+    case .discard: machine.capsule(.discard, now: now)
+    case .keep: machine.capsule(.keep, now: now)
+    case .confirm:
+      guard machine.question == .restart else {
+        machine.capsule(.confirmDiscard, now: now)
+        break
+      }
+      if recorder.restart() != nil {
+        finishByItself(reason: "stream_error")
+        return
+      }
+      current.clicks.removeAll()
+      machine.restarted(now: Self.now())
     }
-    machine.capsule(action, now: Self.now())
-    current.capsule.capsuleView.asking = machine.asking
+    showControls(current)
     flush()
+  }
+
+  private func showControls(_ current: CaptureRecording) {
+    let controls = current.panel.controls
+    controls.show(
+      CaptureControlsState(
+        clock: AnnotateMachine.clock(ms: machine.elapsedMs(now: Self.now())),
+        paused: machine.isPaused, muted: current.muted, asking: machine.question))
+    controls.level = machine.isPaused ? 0 : current.recorder?.microphoneLevel ?? 0
   }
 
   private func tick() {
@@ -761,18 +964,35 @@ final class CaptureSession {
       if machine.phase != .recording && machine.phase != .countdown { tearDownRecording() }
       return
     }
-    let now = Self.now()
-    for effect in machine.tick(now: now) {
-      switch effect {
-      case .questionClosed:
-        current.capsule.capsuleView.asking = false
-      case .cap:
-        finishByItself(reason: "cap")
-        return
-      }
+    if machine.tick(now: Self.now()).contains(.cap) {
+      finishByItself(reason: "cap")
+      return
     }
-    current.capsule.capsuleView.clock = AnnotateMachine.clock(ms: machine.elapsedMs(now: now))
+    if let window = current.target.window {
+      if let frame = CaptureWindowList.frame(of: window.id) {
+        current.region = frame
+        current.camera?.follow(frame)
+      }
+    } else {
+      showOwnWindows(current)
+    }
+    showControls(current)
     flush()
+  }
+
+  /// A window this app opened since joins the recording, as its others
+  /// did; panels stay out.
+  private func showOwnWindows(_ current: CaptureRecording) {
+    let mine = Self.ownNormalWindows()
+    guard !mine.isSubset(of: current.ownWindows), let recorder = current.recorder else { return }
+    current.ownWindows.formUnion(mine)
+    let screen = current.target.screen
+    DispatchQueue.global(qos: .userInitiated).async {
+      guard case .success(let content) = AnnotateSession.shareableContent(),
+        let filter = Self.displayFilter(content, screen)
+      else { return }
+      recorder.show(filter)
+    }
   }
 
   /// Publishes the machine's events and phase for the host's polls.
@@ -791,6 +1011,16 @@ final class CaptureSession {
 /// Other apps' windows the selector can pick, from the window list.
 enum CaptureWindowList {
   static let minSize = CGSize(width: 60, height: 40)
+
+  /// Where a window is now, in AppKit's global points; nil when it is gone.
+  static func frame(of id: UInt32) -> CGRect? {
+    guard let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]],
+      let bounds = list.first?[kCGWindowBounds as String] as? NSDictionary,
+      let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+    else { return nil }
+    let top = CGDisplayBounds(CGMainDisplayID()).height
+    return CGRect(x: frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height)
+  }
 
   /// Front to back: on screen, the normal level, at least 60 × 40 points.
   /// This app's own normal windows count too; its panels, cards and

@@ -221,6 +221,8 @@ function Switch({
     | "capture_record_cursor"
     | "capture_record_microphone"
     | "capture_record_system_audio"
+    | "capture_record_camera"
+    | "capture_adjust_area"
   >;
   title: ReactNode;
   description?: ReactNode;
@@ -410,10 +412,22 @@ function ScreenshotSettings() {
         ]}
       />
       {!captureOnLinux() && (
-        <Switch
-          setting="capture_show_cursor"
-          title={<Trans>Include the pointer</Trans>}
-        />
+        <>
+          <Switch
+            setting="capture_adjust_area"
+            title={<Trans>Adjust the area before capturing</Trans>}
+            description={
+              <Trans>
+                Move it, resize it or type its size, then press Return. When
+                this is off, letting go of the mouse takes the screenshot.
+              </Trans>
+            }
+          />
+          <Switch
+            setting="capture_show_cursor"
+            title={<Trans>Include the pointer</Trans>}
+          />
+        </>
       )}
     </>
   );
@@ -494,6 +508,8 @@ function RecordingSettings() {
             options={[
               { value: "0", label: t`Off` },
               { value: "3", label: t`3 seconds` },
+              { value: "5", label: t`5 seconds` },
+              { value: "10", label: t`10 seconds` },
             ]}
           />
           <Switch
@@ -504,10 +520,21 @@ function RecordingSettings() {
             setting="capture_record_system_audio"
             title={<Trans>Record system audio</Trans>}
           />
+          <Switch
+            setting="capture_record_camera"
+            title={<Trans>Show the camera</Trans>}
+            description={
+              <Trans>
+                Your camera's picture in a bubble over the recording. Drag it
+                anywhere, click it to change its size, and double-click it to
+                change its shape.
+              </Trans>
+            }
+          />
           <p className="text-muted-foreground -mt-2 text-xs">
             <Trans>
-              Audio in recordings is experimental. A movie with both has two
-              audio tracks. GIFs have no sound.
+              The bar that opens with a recording has these switches too, and
+              keeps them as you leave them. GIFs have no sound.
             </Trans>
           </p>
         </>

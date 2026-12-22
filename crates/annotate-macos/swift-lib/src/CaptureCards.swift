@@ -273,13 +273,13 @@ final class CaptureCards {
       (action: CaptureCardAction.copy, symbol: "doc.on.doc", label: labels.copy),
       (action: CaptureCardAction.save, symbol: saveSymbol, label: saveLabel),
     ]
-    if request.kind == .screenshot {
+    if request.kind != .gif {
       items.append((action: CaptureCardAction.edit, symbol: "pencil", label: labels.edit))
     }
     items.append((action: CaptureCardAction.close, symbol: "xmark", label: labels.close))
     let id = request.id
     card.view.setButtons(items) { [weak self] action in self?.act(id, action) }
-    let click: CaptureCardAction = request.kind == .screenshot ? .edit : .open
+    let click: CaptureCardAction = request.kind == .gif ? .open : .edit
     card.view.onClick = { [weak self] in self?.act(id, click) }
     card.view.onDragged = { [weak self] in self?.act(id, .dragged) }
     card.view.onHover = { [weak card] inside in card?.hovered = inside }

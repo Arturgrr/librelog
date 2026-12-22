@@ -129,8 +129,8 @@ impl FileName {
     }
 
     /// A movie named for its own file: `.webm` (what the Linux recorder
-    /// writes when no H.264 encoder is installed) stays `.webm`; anything
-    /// else is `.mp4`.
+    /// writes when no H.264 encoder is installed) stays `.webm`, and `.mov`
+    /// (a macOS recording that ended early) `.mov`; anything else is `.mp4`.
     pub fn movie(at: Stamp, movie: &Path) -> Self {
         Self {
             extension: movie_extension(movie),
@@ -146,7 +146,7 @@ impl FileName {
         }
     }
 
-    /// [`FileName::recovered`] for the movie at `movie`, keeping `.webm`.
+    /// [`FileName::recovered`] for the movie at `movie`, keeping its extension.
     pub fn recovered_movie(at: Stamp, movie: &Path) -> Self {
         Self {
             extension: movie_extension(movie),
@@ -160,8 +160,9 @@ impl FileName {
     }
 }
 
-/// The movie extensions Capture writes: `webm` or `mp4`.
-pub const MOVIE_EXTENSIONS: [&str; 2] = ["mp4", "webm"];
+/// The movie extensions Capture writes: `mov` is what the macOS recorder
+/// writes until it ends, and what a crash leaves.
+pub const MOVIE_EXTENSIONS: [&str; 3] = ["mp4", "webm", "mov"];
 
 fn movie_extension(movie: &Path) -> &'static str {
     match movie
@@ -171,6 +172,7 @@ fn movie_extension(movie: &Path) -> &'static str {
         .as_deref()
     {
         Some("webm") => "webm",
+        Some("mov") => "mov",
         _ => "mp4",
     }
 }

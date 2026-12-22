@@ -346,6 +346,87 @@ export const commands = {
       else return { status: "error", error: e as any };
     }
   },
+  /**
+   * A recording with its clicks and its edit, for the video editor.
+   */
+  async videoProject(id: string): Promise<Result<VideoProject, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:capture|video_project", { id }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
+   * Keeps a recording's edit with it (null forgets it); the movie stays as
+   * it was recorded.
+   */
+  async saveVideoEdit(
+    id: string,
+    edit: VideoEdit | null,
+  ): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:capture|save_video_edit", {
+          id,
+          edit,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
+   * Writes the edited recording as a new capture beside it (macOS). Null
+   * when it was cancelled.
+   */
+  async exportVideo(
+    id: string,
+    request: VideoExport,
+  ): Promise<Result<CaptureEntry | null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:capture|export_video", {
+          id,
+          request,
+        }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
+   * How far the export is, 0 to 1; null when there is none.
+   */
+  async exportProgress(): Promise<Result<number | null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:capture|export_progress"),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  async cancelExport(): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:capture|cancel_export"),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
 };
 
 /** user-defined events **/
@@ -392,6 +473,31 @@ export type AreaFrame = {
  * Pixels of the area selector's picture.
  */
 export type AreaRect = { x: number; y: number; width: number; height: number };
+export type Backdrop = {
+  /**
+   * "#rrggbb": none for no background, one for a plain one, more for a
+   * gradient.
+   */
+  colors: string[];
+  /**
+   * Degrees, as CSS counts them.
+   */
+  angle: number;
+  /**
+   * A picture's path, instead of the colours.
+   */
+  image: string | null;
+  /**
+   * Shares of the output's shorter side, and of the picture's for the
+   * corners.
+   */
+  padding: number;
+  radius: number;
+  /**
+   * 0 to 1.
+   */
+  shadow: number;
+};
 /**
  * A card in the Linux card window.
  */
@@ -486,6 +592,11 @@ export type CaptureLabels = {
   show: string | null;
   edit: string | null;
   close: string | null;
+  /**
+   * The words of the selector's bar and the recording's controls on
+   * macOS, by the names `CaptureBarLabels` gives them (`system_audio`).
+   */
+  bar: Partial<{ [key in string]: string }>;
 };
 export type CaptureMode =
   /**
@@ -502,7 +613,11 @@ export type CaptureMode =
   | "fullscreen";
 export type CaptureOutcome =
   | { status: "captured"; entry: CaptureEntry }
-  | { status: "cancelled" };
+  | { status: "cancelled" }
+  /**
+   * The selector's bar chose another kind: start that one instead.
+   */
+  | { status: "switched"; to: CaptureKind };
 export type CapturePhase =
   | "idle"
   /**
@@ -551,6 +666,15 @@ export type CardLabels = {
   close: string;
 };
 export type ImageFormat = "png" | "jpeg";
+/**
+ * The switches of the selector's bar.
+ */
+export type RecordingOptions = {
+  microphone: boolean;
+  systemAudio: boolean;
+  camera: boolean;
+  countdownS: number;
+};
 export type RecordingOutput = "mp4" | "gif";
 export type RecordingRequest = {
   mode: CaptureMode;
@@ -595,10 +719,27 @@ export type RecordingRequest = {
    */
   maxHeight?: number | null;
   codec?: VideoCodec;
+  /**
+   * The camera's picture over the movie (macOS).
+   */
+  camera?: boolean;
+  /**
+   * The selector shows its bar, and a drawn area stays up to be adjusted
+   * before it records.
+   */
+  bar?: boolean;
 };
 export type RecordingStart =
-  | { status: "recording"; output: RecordingOutput }
-  | { status: "cancelled" };
+  | {
+      status: "recording";
+      output: RecordingOutput;
+      options: RecordingOptions | null;
+    }
+  | { status: "cancelled" }
+  /**
+   * The selector's bar chose a screenshot: take one instead.
+   */
+  | { status: "switched"; to: CaptureKind };
 export type ScreenshotRequest = {
   mode: CaptureMode;
   format: ImageFormat;
@@ -619,6 +760,14 @@ export type ScreenshotRequest = {
   folder: string | null;
   showCard: boolean;
   labels: CaptureLabels;
+  /**
+   * The selector shows its bar, to choose another kind of capture (macOS).
+   */
+  bar?: boolean;
+  /**
+   * A drawn area stays up to be adjusted before it is taken.
+   */
+  adjust?: boolean;
 };
 /**
  * Which of macOS's own screenshot shortcuts are on.
@@ -642,10 +791,64 @@ export type SystemShortcuts = {
   replaced: boolean;
 };
 /**
+ * A mouse click during a recording: when, in the movie's time, and where,
+ * 0 to 1 from the picture's top-left corner.
+ */
+export type VideoClick = { tMs: number; x: number; y: number };
+/**
+ * A part of the movie that stays, in its own milliseconds.
+ */
+export type VideoClip = { startMs: number; endMs: number };
+/**
  * How a movie is compressed. HEVC makes smaller files at the same quality,
  * but older players and some sites cannot open it.
  */
 export type VideoCodec = "h264" | "hevc";
+export type VideoEdit = {
+  clips: VideoClip[];
+  zooms: VideoZoom[];
+  backdrop: Backdrop;
+  muted: boolean;
+  /**
+   * The output's shape: `auto` or `16:9`, `1:1`…
+   */
+  aspect: string;
+};
+export type VideoExport = {
+  edit: VideoEdit;
+  output: RecordingOutput;
+  /**
+   * The movie's pixels.
+   */
+  width: number;
+  height: number;
+  fps: number;
+  codec: VideoCodec;
+  gifFps: number;
+  gifMaxWidth: number;
+  /**
+   * Put it on the clipboard.
+   */
+  copy: boolean;
+};
+export type VideoProject = {
+  entry: CaptureEntry;
+  clicks: VideoClick[];
+  /**
+   * Null until it is edited.
+   */
+  edit: VideoEdit | null;
+};
+export type VideoZoom = {
+  startMs: number;
+  endMs: number;
+  scale: number;
+  /**
+   * The point it closes in on, 0 to 1 from the top-left corner.
+   */
+  x: number;
+  y: number;
+};
 
 /** tauri-specta globals **/
 

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-save-video-edit"
+description = "Enables the save_video_edit command without any pre-configured scope."
+commands.allow = ["save_video_edit"]
+
+[[permission]]
+identifier = "deny-save-video-edit"
+description = "Denies the save_video_edit command without any pre-configured scope."
+commands.deny = ["save_video_edit"]

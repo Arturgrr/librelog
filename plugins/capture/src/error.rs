@@ -14,6 +14,8 @@ pub enum Error {
     UnknownCapture,
     #[error("Only screenshots can be edited.")]
     NotAScreenshot,
+    #[error("Only recordings can be edited as videos.")]
+    NotAVideo,
     #[error("{0}")]
     Path(#[from] anlg_capture_core::layout::PathError),
     #[error("The destination must be an absolute file path.")]

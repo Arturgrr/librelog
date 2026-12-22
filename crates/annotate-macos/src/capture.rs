@@ -5,7 +5,7 @@
 //! [`crate::codes::UNSUPPORTED`].
 //!
 //! Threads: [`screenshot`], [`record_start`], [`record_stop`],
-//! [`record_cancel`], [`make_gif`], [`thumbnail`] and [`copy`] block and
+//! [`record_cancel`], [`make_gif`], [`export`], [`thumbnail`] and [`copy`] block and
 //! refuse the main thread with [`crate::codes::MAIN_THREAD`]; call them from
 //! a worker. [`screenshot`] and [`record_start`] block for as long as the
 //! user takes to select. The others return at once from any thread. The
@@ -24,27 +24,36 @@ fn value(reply: &str) -> Result<String, AnnotateError> {
 /// Shows the selector (unless `mode` is `"fullscreen"`) and writes the
 /// picture. Request: `{"mode": "area" | "window" | "fullscreen", "out_path",
 /// "format": "png" | "jpeg", "jpeg_quality", "thumbnail_path",
-/// "thumbnail_long_edge", "show_cursor", "labels": {"area_hint",
-/// "window_hint"}}`. Returns `{"status": "captured", "path",
+/// "thumbnail_long_edge", "show_cursor", "bar", "adjust", "labels":
+/// {"area_hint", "window_hint", "bar"}}`: `bar` shows the bar that switches
+/// between kinds of capture, `adjust` keeps a drawn area up until it is
+/// confirmed. Returns `{"status": "captured", "path",
 /// "thumbnail_path", "width_px", "height_px", "scale", "kind", "display_id",
-/// "rect", "app", "window_title"}` or `{"status": "cancelled"}` as JSON.
+/// "rect", "app", "window_title"}`, `{"status": "cancelled"}` or
+/// `{"status": "switched", "to": "video" | "gif"}` as JSON.
 pub fn screenshot(request: &str) -> Result<String, AnnotateError> {
     value(&sys::screenshot(request))
 }
 
 /// Shows the live selector, counts down and starts recording. Request:
 /// `{"mode", "out_path", "fps", "show_cursor", "microphone", "system_audio",
-/// "countdown_s", "max_duration_s", "labels": {"area_hint", "window_hint",
-/// "discard_question", "discard", "keep"}}`. Returns `{"status":
-/// "recording", "kind", "display_id", "rect", "width_px", "height_px",
-/// "scale"}` or `{"status": "cancelled"}` as JSON.
+/// "camera", "countdown_s", "max_duration_s", "what": "video" | "gif",
+/// "bar", "labels": {"area_hint", "window_hint", "discard_question",
+/// "discard", "keep", "bar"}}`. Returns `{"status": "recording", "kind",
+/// "display_id", "rect", "width_px", "height_px", "scale", "what",
+/// "options"}` (`options`, only with a bar: its switches as they were left),
+/// `{"status": "cancelled"}` or `{"status": "switched", "to":
+/// "screenshot"}` as JSON.
+///
+/// The movie is written as `out_path` with the extension `mov` until the
+/// recording ends; that file is what a crash leaves.
 pub fn record_start(request: &str) -> Result<String, AnnotateError> {
     value(&sys::record_start(request))
 }
 
 /// Ends the recording and waits for the movie: `{"video_path",
 /// "duration_ms", "width_px", "height_px", "ended_by": "stop" | "cap" |
-/// "stream_error", "warnings"}` as JSON.
+/// "stream_error", "warnings", "clicks": [{"t_ms", "x", "y"}]}` as JSON.
 pub fn record_stop() -> Result<String, AnnotateError> {
     value(&sys::record_stop())
 }
@@ -79,6 +88,25 @@ pub fn poll_events() -> Result<String, AnnotateError> {
 /// "height_px", "frames", "fps", "bytes"}` as JSON.
 pub fn make_gif(request: &str) -> Result<String, AnnotateError> {
     value(&sys::make_gif(request))
+}
+
+/// Writes an edited movie as a new MP4: `{"video", "out_path", "width",
+/// "height", "fps", "hevc", "clips": [{"start_ms", "end_ms"}], "zooms":
+/// [{"start_ms", "end_ms", "scale", "x", "y"}], "backdrop": {"colors",
+/// "angle", "image", "padding", "radius", "shadow"}, "muted"}`. Blocks until
+/// it is written; one at a time. Returns `{"path", "width_px", "height_px",
+/// "duration_ms"}` as JSON, or fails with [`crate::codes::CANCELLED`].
+pub fn export(request: &str) -> Result<String, AnnotateError> {
+    value(&sys::export(request))
+}
+
+/// `{"progress"}`, 0 to 1, or without it when nothing is being exported.
+pub fn export_progress() -> Result<String, AnnotateError> {
+    value(&sys::export_progress())
+}
+
+pub fn export_cancel() -> Result<(), AnnotateError> {
+    reply::parse(&sys::export_cancel()).map(drop)
 }
 
 /// Writes a PNG thumbnail of a picture, GIF or movie (its first frame).
@@ -117,6 +145,9 @@ mod sys {
     swift!(fn _capture_record_status() -> SRString);
     swift!(fn _capture_poll_events() -> SRString);
     swift!(fn _capture_make_gif(request: &SRString) -> SRString);
+    swift!(fn _capture_export(request: &SRString) -> SRString);
+    swift!(fn _capture_export_progress() -> SRString);
+    swift!(fn _capture_export_cancel() -> SRString);
     swift!(fn _capture_thumbnail(request: &SRString) -> SRString);
     swift!(fn _capture_copy(request: &SRString) -> SRString);
     swift!(fn _capture_card_show(request: &SRString) -> SRString);
@@ -148,6 +179,18 @@ mod sys {
 
     pub fn make_gif(request: &str) -> String {
         unsafe { _capture_make_gif(&SRString::from(request)) }.to_string()
+    }
+
+    pub fn export(request: &str) -> String {
+        unsafe { _capture_export(&SRString::from(request)) }.to_string()
+    }
+
+    pub fn export_progress() -> String {
+        unsafe { _capture_export_progress() }.to_string()
+    }
+
+    pub fn export_cancel() -> String {
+        unsafe { _capture_export_cancel() }.to_string()
     }
 
     pub fn thumbnail(request: &str) -> String {
@@ -201,6 +244,18 @@ mod sys {
     }
 
     pub fn make_gif(_request: &str) -> String {
+        unsupported()
+    }
+
+    pub fn export(_request: &str) -> String {
+        unsupported()
+    }
+
+    pub fn export_progress() -> String {
+        unsupported()
+    }
+
+    pub fn export_cancel() -> String {
         unsupported()
     }
 

@@ -4,6 +4,7 @@ import type {
   CaptureLabels,
   CaptureOutcome,
   CaptureStatus,
+  RecordingOptions,
   RecordingOutput,
   RecordingRequest,
   RecordingStart,
@@ -35,6 +36,11 @@ export type CaptureSettings = {
   countdown: number;
   gifFps: number;
   gifMaxWidth: number;
+  camera?: boolean;
+  /** The selector has the bar that switches between kinds of capture. */
+  bar?: boolean;
+  /** A screenshot's area stays up to be adjusted before it is taken. */
+  adjustArea?: boolean;
 };
 
 /** What the flow needs from the app; each throws on failure. */
@@ -50,6 +56,8 @@ export type CaptureDeps = {
     listCaptures: () => Promise<CaptureEntry[]>;
   };
   settings: () => CaptureSettings;
+  /** Keeps the bar's switches as the user left them. */
+  saveOptions: (options: RecordingOptions) => void;
   labels: (kind: "screenshot" | "recording") => CaptureLabels;
   microphoneAuthorized: () => Promise<boolean>;
   /** Whether a Librelog window is in front. */
@@ -81,6 +89,8 @@ const MODES = {
   window: "window",
 } as const;
 
+export const COUNTDOWNS = [0, 3, 5, 10];
+
 export function screenshotRequest(
   mode: ScreenshotRequest["mode"],
   settings: CaptureSettings,
@@ -95,6 +105,8 @@ export function screenshotRequest(
     folder: settings.folder || null,
     showCard: settings.showCard,
     labels,
+    bar: settings.bar ?? false,
+    adjust: settings.adjustArea ?? false,
   };
 }
 
@@ -111,7 +123,11 @@ export function recordingRequest(
     showCursor: settings.recordCursor,
     microphone: settings.microphone,
     systemAudio: settings.systemAudio,
-    countdownS: settings.countdown === 3 ? 3 : 0,
+    countdownS: COUNTDOWNS.includes(settings.countdown)
+      ? settings.countdown
+      : 0,
+    camera: settings.camera ?? false,
+    bar: settings.bar ?? false,
     gifFps: settings.gifFps,
     gifMaxWidth: settings.gifMaxWidth,
     copy: settings.copy,
@@ -158,14 +174,17 @@ export function createCaptureFlow(deps: CaptureDeps) {
     await recover();
   }
 
-  async function screenshot(mode: ScreenshotRequest["mode"]) {
+  async function screenshot(mode: ScreenshotRequest["mode"]): Promise<void> {
     if (phase !== "idle") return;
     set("selecting");
     try {
       if (!(await screenRecordingAllowed())) return set("idle");
-      await deps.plugin.screenshot(
+      const outcome = await deps.plugin.screenshot(
         screenshotRequest(mode, deps.settings(), deps.labels("screenshot")),
       );
+      if (outcome.status === "switched") {
+        return await startRecording(outcome.to === "gif" ? "gif" : "mp4");
+      }
       // `captured` arrives as an event.
       if (now() === "selecting") set("idle");
     } catch (error) {
@@ -173,14 +192,19 @@ export function createCaptureFlow(deps: CaptureDeps) {
     }
   }
 
-  async function startRecording(output: RecordingOutput) {
+  async function startRecording(output: RecordingOutput): Promise<void> {
     set("selecting");
     try {
       if (!(await screenRecordingAllowed())) return set("idle");
-      const settings = deps.settings();
+      let settings = deps.settings();
       if (settings.microphone && !(await deps.microphoneAuthorized())) {
-        deps.notify.microphoneDenied();
-        return set("idle");
+        if (!settings.bar) {
+          deps.notify.microphoneDenied();
+          return set("idle");
+        }
+        // The bar shows it off, and asks for the permission when it is
+        // turned on.
+        settings = { ...settings, microphone: false };
       }
       recordingSelector = true;
       const started = await deps.plugin
@@ -188,6 +212,13 @@ export function createCaptureFlow(deps: CaptureDeps) {
           recordingRequest(output, settings, deps.labels("recording")),
         )
         .finally(() => (recordingSelector = false));
+      if (started.status === "switched") {
+        set("idle");
+        return await screenshot("area");
+      }
+      if (started.status === "recording" && started.options) {
+        deps.saveOptions(started.options);
+      }
       set(started.status === "recording" ? "recording" : "idle");
     } catch (error) {
       await failed(error);

@@ -7,6 +7,9 @@ use std::sync::Arc;
 use anlg_annotate_macos::{AnnotateError, capture, codes};
 use serde::Deserialize;
 
+use crate::edit::VideoClick;
+use crate::types::{CaptureKind, RecordingOptions};
+
 /// `anlg_annotate_macos::capture`'s calls, plus revealing a file in Finder
 /// and moving one to the Trash. `screenshot`, `record_start`, `record_stop`,
 /// `record_cancel`, `make_gif`, `thumbnail`, `copy` and `trash` block and
@@ -22,6 +25,19 @@ pub trait Native: Send + Sync + 'static {
     fn record_status(&self) -> Result<String, AnnotateError>;
     fn poll_events(&self) -> Result<String, AnnotateError>;
     fn make_gif(&self, request: &str) -> Result<String, AnnotateError>;
+    /// Writes an edited movie; blocks for as long as it takes. macOS only.
+    fn export(&self, _request: &str) -> Result<String, AnnotateError> {
+        Err(failure(
+            codes::UNSUPPORTED,
+            "Videos are only edited on macOS",
+        ))
+    }
+    fn export_progress(&self) -> Result<String, AnnotateError> {
+        Ok("{}".into())
+    }
+    fn export_cancel(&self) -> Result<(), AnnotateError> {
+        Ok(())
+    }
     fn thumbnail(&self, request: &str) -> Result<String, AnnotateError>;
     fn copy(&self, request: &str) -> Result<(), AnnotateError>;
     fn card_show(&self, request: &str) -> Result<(), AnnotateError>;
@@ -102,6 +118,18 @@ impl Native for System {
         capture::make_gif(request)
     }
 
+    fn export(&self, request: &str) -> Result<String, AnnotateError> {
+        capture::export(request)
+    }
+
+    fn export_progress(&self) -> Result<String, AnnotateError> {
+        capture::export_progress()
+    }
+
+    fn export_cancel(&self) -> Result<(), AnnotateError> {
+        capture::export_cancel()
+    }
+
     fn thumbnail(&self, request: &str) -> Result<String, AnnotateError> {
         capture::thumbnail(request)
     }
@@ -140,10 +168,13 @@ impl Native for System {
     }
 }
 
-/// What `screenshot` answers: `status` is `captured` or `cancelled`.
+/// What `screenshot` answers: `status` is `captured`, `cancelled` or
+/// `switched` (then `to` is what the bar chose instead).
 #[derive(Clone, Debug, Deserialize)]
 pub struct ScreenshotReply {
     pub status: String,
+    #[serde(default)]
+    pub to: Option<CaptureKind>,
     #[serde(default)]
     pub path: Option<String>,
     #[serde(default)]
@@ -158,14 +189,22 @@ pub struct ScreenshotReply {
     pub display_id: Option<u64>,
 }
 
-/// What `record_start` answers: `status` is `recording` or `cancelled`.
+/// What `record_start` answers: `status` is `recording`, `cancelled` or
+/// `switched`.
 #[derive(Clone, Debug, Deserialize)]
 pub struct RecordStartReply {
     pub status: String,
     #[serde(default)]
+    pub to: Option<CaptureKind>,
+    #[serde(default)]
     pub display_id: Option<u64>,
     #[serde(default)]
     pub scale: f64,
+    #[serde(default)]
+    pub options: Option<RecordingOptions>,
+    /// `video` or `gif`, as the bar was left; none means as asked.
+    #[serde(default)]
+    pub what: Option<CaptureKind>,
 }
 
 /// What `record_stop` answers; every field may be missing.
@@ -183,6 +222,8 @@ pub struct RecordStopReply {
     pub ended_by: String,
     #[serde(default)]
     pub warnings: Vec<String>,
+    #[serde(default)]
+    pub clicks: Vec<VideoClick>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -199,6 +240,19 @@ pub struct GifReply {
     pub width_px: u32,
     #[serde(default)]
     pub height_px: u32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ExportReply {
+    pub width_px: u32,
+    pub height_px: u32,
+    pub duration_ms: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct ExportProgress {
+    #[serde(default)]
+    pub progress: Option<f64>,
 }
 
 /// One of `poll_events`' events.

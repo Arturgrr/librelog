@@ -7,6 +7,7 @@ import {
   DownloadSimple,
   FloppyDisk,
   Highlighter,
+  Palette,
   Pencil,
   Square,
   TextT,
@@ -68,7 +69,15 @@ function Divider() {
 const keepFocus = (event: { preventDefault: () => void }) =>
   event.preventDefault();
 
-export function Toolbar({ editor }: { editor: Editor }) {
+export function Toolbar({
+  editor,
+  backgroundOpen,
+  onToggleBackground,
+}: {
+  editor: Editor;
+  backgroundOpen: boolean;
+  onToggleBackground: () => void;
+}) {
   const { t } = useLingui();
   const icon = "size-4";
   const tools: { tool: Tool; label: string; keys: string; icon: ReactNode }[] =
@@ -259,6 +268,20 @@ export function Toolbar({ editor }: { editor: Editor }) {
           onClick={editor.redo}
         >
           <RedoIcon className="size-4" />
+        </Button>
+      </Tip>
+      <Divider />
+      <Tip label={t`Background`}>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t`Background`}
+          aria-pressed={backgroundOpen}
+          disabled={editor.cropping}
+          onClick={onToggleBackground}
+          className={cn(["text-icon", backgroundOpen && "before:bg-pressed"])}
+        >
+          <Palette className="size-4" />
         </Button>
       </Tip>
       <div className="min-w-2 flex-1" />

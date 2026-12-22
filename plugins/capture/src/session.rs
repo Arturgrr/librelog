@@ -25,15 +25,15 @@ use crate::native::{
     Event, GifReply, Native, RecordStartReply, RecordStatus, RecordStopReply, ScreenshotReply,
 };
 use crate::types::{
-    CaptureEntry, CaptureLabels, CaptureOutcome, CapturePhase, CaptureStatus, ImageFormat,
-    RecordingOutput, RecordingRequest, RecordingStart, ScreenshotRequest,
+    CaptureEntry, CaptureKind, CaptureLabels, CaptureOutcome, CapturePhase, CaptureStatus,
+    ImageFormat, RecordingOutput, RecordingRequest, RecordingStart, ScreenshotRequest,
 };
 
 const POLL: Duration = Duration::from_millis(100);
 /// A card leaves by itself (the native layer then posts `card_closed`); this
 /// only stops the poll for a card whose `card_closed` never came.
 const CARD_SAFETY_CAP: Duration = Duration::from_secs(10 * 60);
-const MAX_GIF_FRAMES: u32 = 900;
+pub(crate) const MAX_GIF_FRAMES: u32 = 900;
 const MAX_RECORDING_S: u32 = 30 * 60;
 const JPEG_QUALITY: f64 = 0.9;
 /// Hidden files older than this in the library were left by a quit or a
@@ -176,12 +176,24 @@ pub(crate) fn now_ms() -> i64 {
         })
 }
 
-fn parse<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, Error> {
+pub(crate) fn parse<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, Error> {
     serde_json::from_str(json).map_err(|error| Error::Native(error.to_string()))
 }
 
-fn path_text(path: &Path) -> String {
+pub(crate) fn path_text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
+}
+
+/// The hidden movie and the QuickTime file the macOS recorder writes before
+/// it, one of which holds what was recorded.
+fn movie_files(movie: &Path) -> [PathBuf; 2] {
+    [movie.to_path_buf(), movie.with_extension("mov")]
+}
+
+fn remove_movie(movie: &Path) {
+    for file in movie_files(movie) {
+        let _ = std::fs::remove_file(file);
+    }
 }
 
 impl Session {
@@ -418,6 +430,8 @@ impl Session {
             "thumbnail_long_edge": THUMBNAIL_LONG_EDGE,
             "show_cursor": request.show_cursor,
             "labels": request.labels.screenshot_json(),
+            "bar": request.bar,
+            "adjust": request.adjust,
         })
         .to_string();
         let native = self.native.clone();
@@ -430,7 +444,10 @@ impl Session {
             other => {
                 let _ = std::fs::remove_file(&temp);
                 let _ = std::fs::remove_file(&temp_thumbnail);
-                return other.map(|_| CaptureOutcome::Cancelled);
+                return other.map(|reply| match reply.to {
+                    Some(to) if reply.status == "switched" => CaptureOutcome::Switched { to },
+                    _ => CaptureOutcome::Cancelled,
+                });
             }
         };
         *self.lock() = State::Finishing;
@@ -555,14 +572,29 @@ impl Session {
             "scale": request.scale.filter(|scale| scale.is_finite()).map(|scale| scale.clamp(0.25, 1.0)),
             "max_height": request.max_height,
             "codec": request.codec.as_str(),
+            "camera": request.camera,
+            "what": match request.output {
+                RecordingOutput::Mp4 => "video",
+                RecordingOutput::Gif => "gif",
+            },
+            "bar": request.bar,
         })
         .to_string();
         let native = self.native.clone();
         let reply: RecordStartReply = parse(&blocking(move || native.record_start(&json)).await??)?;
         if reply.status != "recording" {
-            let _ = std::fs::remove_file(&movie);
-            return Ok(RecordingStart::Cancelled);
+            remove_movie(&movie);
+            return Ok(match reply.to {
+                Some(to) if reply.status == "switched" => RecordingStart::Switched { to },
+                _ => RecordingStart::Cancelled,
+            });
         }
+        // The bar may have turned a video into a GIF, or back.
+        let output = match reply.what {
+            Some(CaptureKind::Gif) => RecordingOutput::Gif,
+            Some(CaptureKind::Video) => RecordingOutput::Mp4,
+            _ => request.output,
+        };
         let created_ms = now_ms();
         let id = new_id(created_ms);
         {
@@ -577,7 +609,7 @@ impl Session {
             );
         }
         let recording = Box::new(Recording {
-            output: request.output,
+            output,
             movie,
             dest,
             in_library,
@@ -604,15 +636,14 @@ impl Session {
             if let Ok(Err(error)) = blocking(move || native.record_cancel()).await {
                 tracing::warn!(%error, "capture cancel after start");
             }
-            let _ = std::fs::remove_file(&recording.movie);
+            remove_movie(&recording.movie);
             return Ok(RecordingStart::Cancelled);
         }
         self.ensure_poll();
-        (self.emit)(CaptureEvent::RecordingStarted {
-            output: request.output,
-        });
+        (self.emit)(CaptureEvent::RecordingStarted { output });
         Ok(RecordingStart::Recording {
-            output: request.output,
+            output,
+            options: reply.options,
         })
     }
 
@@ -674,13 +705,14 @@ impl Session {
                 // The native side may still be finishing a movie with frames
                 // in it: that one stays, hidden, for recovery at a later
                 // launch. Only an empty or missing one goes.
-                let kept =
-                    std::fs::metadata(&recording.movie).is_ok_and(|metadata| metadata.len() > 0);
-                if !kept {
-                    let _ = std::fs::remove_file(&recording.movie);
+                let kept = movie_files(&recording.movie)
+                    .into_iter()
+                    .find(|file| std::fs::metadata(file).is_ok_and(|metadata| metadata.len() > 0));
+                let Some(kept) = kept else {
+                    remove_movie(&recording.movie);
                     return Err(error.into());
-                }
-                let error = Error::Unfinished(path_text(&recording.movie), error.to_string());
+                };
+                let error = Error::Unfinished(path_text(&kept), error.to_string());
                 self.failed(error.to_string());
                 return Err(error);
             }
@@ -803,7 +835,10 @@ impl Session {
             scale: recording.scale,
             duration_ms: stop.duration_ms,
             in_library,
-            extra: Default::default(),
+            extra: match kind {
+                Kind::Video => crate::edit::extra(stop.clicks),
+                _ => Default::default(),
+            },
         };
         let (meta, labels) = {
             let cards = self.lock_cards();
@@ -862,7 +897,7 @@ impl Session {
             // The selector answers `cancelled` to whoever waits on it.
             return Ok(());
         };
-        let _ = std::fs::remove_file(&recording.movie);
+        remove_movie(&recording.movie);
         self.set_idle();
         cancelled.map_err(Error::from)
     }

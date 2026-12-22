@@ -4,6 +4,8 @@
   <dict>
     <key>NSMicrophoneUsageDescription</key>
     <string>Librelog records your microphone during meetings so it can transcribe what you say.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Librelog shows your camera in screen recordings when you turn it on.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Librelog records system audio during meetings so it can transcribe the other participants.</string>
     <key>NSRemindersFullAccessUsageDescription</key>

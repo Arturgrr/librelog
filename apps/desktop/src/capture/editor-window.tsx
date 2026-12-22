@@ -6,12 +6,16 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { writeImage } from "@tauri-apps/plugin-clipboard-manager";
 import { save } from "@tauri-apps/plugin-dialog";
 
-import { commands as capture } from "@anlg/plugin-capture";
+import { commands as capture, type CaptureEntry } from "@anlg/plugin-capture";
+import { commands as opener } from "@anlg/plugin-opener2";
 import { Button } from "@anlg/ui/components/ui/button";
 
 import { CaptureEditor, imageFromBlob } from "./editor";
+import { captureOnLinux } from "./system";
+import { VideoEditor } from "./video";
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
+import { useConfigValues } from "~/shared/config";
 
 /** Sent to every window after the editor rewrote a capture's file. */
 export const CAPTURE_EDITED_EVENT = "capture-edited";
@@ -48,10 +52,12 @@ export function CaptureEditorWindow({ id }: { id: string }) {
       const entry = unwrap(await capture.listCaptures()).find(
         (candidate) => candidate.id === id,
       );
-      if (!entry || entry.kind !== "screenshot") return null;
+      const video = entry?.kind === "video" && !captureOnLinux();
+      if (!entry || (entry.kind !== "screenshot" && !video)) return null;
       void getCurrentWindow()
         .setTitle(fileName(entry.path))
         .catch((error) => console.error("[capture] title", error));
+      if (video) return { entry, image: null };
       // Loaded as bytes, not as an <img> from another origin, so the
       // canvas can still be exported.
       const response = await fetch(convertFileSrc(entry.path));
@@ -73,9 +79,9 @@ export function CaptureEditorWindow({ id }: { id: string }) {
       <div className="bg-background text-foreground flex h-screen w-screen flex-col items-center justify-center gap-4 p-8 text-center">
         <p className="text-sm">
           {loaded.isError ? (
-            <Trans>This screenshot could not be opened.</Trans>
+            <Trans>This capture could not be opened.</Trans>
           ) : (
-            <Trans>This screenshot is no longer in your captures.</Trans>
+            <Trans>This one is no longer in your captures.</Trans>
           )}
         </p>
         <Button variant="outline" onClick={close}>
@@ -86,6 +92,7 @@ export function CaptureEditorWindow({ id }: { id: string }) {
   }
 
   const { entry, image } = loaded.data;
+  if (!image) return <VideoEditorWindow entry={entry} />;
   const stem = fileName(entry.path).replace(/\.[^.]+$/u, "");
   const folder = entry.path.slice(0, entry.path.lastIndexOf("/"));
 
@@ -113,6 +120,65 @@ export function CaptureEditorWindow({ id }: { id: string }) {
           unwrap(await capture.exportPng(dest, await asDataUrl(png)));
         }}
         onClose={close}
+      />
+    </div>
+  );
+}
+
+function VideoEditorWindow({ entry }: { entry: CaptureEntry }) {
+  const { t } = useLingui();
+  const values = useConfigValues([
+    "capture_record_fps",
+    "capture_record_codec",
+    "capture_gif_fps",
+    "capture_gif_max_width",
+  ] as const);
+  const project = useQuery({
+    queryKey: ["video-project", entry.id],
+    queryFn: async () => unwrap(await capture.videoProject(entry.id)),
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  if (project.isPending) {
+    return <div className="bg-background h-screen w-screen" />;
+  }
+  if (!project.data) {
+    return (
+      <p className="bg-background text-foreground flex h-screen w-screen items-center justify-center p-8 text-sm">
+        {project.error?.message}
+      </p>
+    );
+  }
+  return (
+    <div className="h-screen w-screen">
+      <VideoEditor
+        project={project.data}
+        defaults={{
+          fps: values.capture_record_fps,
+          codec: values.capture_record_codec,
+          gifFps: values.capture_gif_fps,
+          gifMaxWidth: values.capture_gif_max_width,
+        }}
+        onSave={async (edit) => {
+          unwrap(await capture.saveVideoEdit(entry.id, edit));
+        }}
+        exporting={{
+          run: async (request) => {
+            const made = unwrap(await capture.exportVideo(entry.id, request));
+            if (made) await emit(CAPTURE_EDITED_EVENT, made.id);
+            return made;
+          },
+          progress: async () => unwrap(await capture.exportProgress()),
+          cancel: async () => {
+            unwrap(await capture.cancelExport());
+          },
+          show: async (path) => {
+            unwrap(await opener.revealItemInDir(path));
+          },
+          showLabel: t`Show in Finder`,
+        }}
       />
     </div>
   );
