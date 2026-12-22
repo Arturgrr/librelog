@@ -107,10 +107,13 @@ enum AnnotateFrames {
       return .failure(AnnotateFailure(.extract, "no frame of the video could be read"))
     }
     let audio = dir.appendingPathComponent(AnnotateFiles.audio)
+    let heard = sound(of: asset, to: audio)
+    // Half a file would pass for the narration.
+    if !heard { try? FileManager.default.removeItem(at: audio) }
     return .success(
       AnnotateSampleReply(
         durationMs: durationMs, width: first.width, height: first.height,
-        candidates: candidates, audioPath: sound(of: asset, to: audio) ? audio.path : nil))
+        candidates: candidates, audioPath: heard ? audio.path : nil))
   }
 
   /// Writes the movie's sound, every track mixed, as the 16 kHz mono WAV a
