@@ -993,6 +993,64 @@ struct AnnotationFileLink {
     url: Option<String>,
 }
 
+/// What an annotation's manifest (version 2 on) says beyond its summary.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct AnnotationExtras {
+    gestures: Vec<ManifestGesture>,
+    gaps: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ManifestGesture {
+    kind: String,
+    t0: u64,
+    t1: u64,
+    at: [f32; 2],
+    label: Option<String>,
+    role: Option<String>,
+    said: Option<String>,
+    #[serde(default)]
+    description: String,
+    frame: Option<String>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+struct AnnotationGesture {
+    /// click, point (shown without drawing) or rest (the pointer stayed there).
+    kind: String,
+    start_ms: u64,
+    end_ms: u64,
+    /// Where on the screen, from 0 to 1.
+    x: f32,
+    y: f32,
+    /// The name of what was clicked or pointed at.
+    label: Option<String>,
+    role: Option<String>,
+    /// The words said with it.
+    said: Option<String>,
+    description: String,
+    /// The key frame that shows it, for get_annotation_frame.
+    key_frame: Option<String>,
+}
+
+impl From<ManifestGesture> for AnnotationGesture {
+    fn from(gesture: ManifestGesture) -> Self {
+        Self {
+            kind: gesture.kind,
+            start_ms: gesture.t0,
+            end_ms: gesture.t1,
+            x: gesture.at[0],
+            y: gesture.at[1],
+            label: gesture.label,
+            role: gesture.role,
+            said: gesture.said,
+            description: gesture.description,
+            key_frame: gesture.frame,
+        }
+    }
+}
+
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 struct AnnotationDetail {
     id: String,
@@ -1007,6 +1065,11 @@ struct AnnotationDetail {
     status: String,
     resolved_by: Option<String>,
     files: Vec<AnnotationFileLink>,
+    /// Clicks, pointing and rests, in time order.
+    gestures: Vec<AnnotationGesture>,
+    /// What was not recorded, so its absence isn't read as nothing having
+    /// happened.
+    not_captured: Vec<String>,
     #[schemars(with = "Vec<serde_json::Value>")]
     replies: Vec<anlg_server_protocol::AnnotationReply>,
 }
@@ -1901,7 +1964,7 @@ impl LibrelogRemoteMcp {
 
     #[tool(
         title = "Get annotation",
-        description = "Get one screen annotation: its summary (what was said and marked on each numbered key frame), the narration, its replies, the contact sheet as an image, its files, and one-hour links to its video and audio. Read the summary beside the image; get_annotation_frame returns one key frame.",
+        description = "Get one screen annotation: its summary (what was said, marked, clicked and pointed at on each numbered key frame), the narration, the gestures with the names of what was clicked, what was not captured, its replies, the contact sheet as an image, its files, and one-hour links to its video and audio. Read the summary beside the image; get_annotation_frame returns one key frame.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<AnnotationDetail>(),
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
@@ -1932,6 +1995,11 @@ impl LibrelogRemoteMcp {
             .iter()
             .find(|f| f.name.ends_with("contact-sheet.png"))
             .cloned();
+        let extras = crate::routes::annotations::stored_manifest(&self.state, &annotation.id)
+            .await
+            .map_err(api_error)?;
+        // One a newer app wrote differently still opens, without these.
+        let extras: AnnotationExtras = serde_json::from_str(&extras).unwrap_or_default();
         let detail = AnnotationDetail {
             id: annotation.id.clone(),
             space_id: annotation.space_id.clone(),
@@ -1944,6 +2012,8 @@ impl LibrelogRemoteMcp {
             status: enum_str(&annotation.status),
             resolved_by: annotation.resolved_by.clone(),
             files,
+            gestures: extras.gestures.into_iter().map(Into::into).collect(),
+            not_captured: extras.gaps,
             replies: annotation.replies.clone(),
         };
         let mut result = structured(&detail)?;
@@ -1967,7 +2037,7 @@ impl LibrelogRemoteMcp {
 
     #[tool(
         title = "Get annotation frame",
-        description = "Get one image of an annotation, such as a numbered key frame (frames/03.png), by the name get_annotation lists.",
+        description = "Get one image of an annotation, such as a numbered key frame or its enlarged detail (a name ending in -detail.png, for small text), by the name get_annotation lists.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
