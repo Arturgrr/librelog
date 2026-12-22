@@ -29,7 +29,7 @@ import {
 import { openScreenRecordingSettings } from "~/annotate/system";
 import { shortcutsReleased, useDictationStatus } from "~/dictation/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
-import { useSettingsReady } from "~/settings/queries";
+import { setSettingValue, useSettingsReady } from "~/settings/queries";
 import { afterCapture } from "~/settings/servers/publish";
 import { useConfigValue, useConfigValues } from "~/shared/config";
 import { isAppWindowInactive } from "~/shared/window-activity";
@@ -68,6 +68,33 @@ export function useCaptureLabels() {
     show: captureOnLinux() ? t`Show in Files` : t`Show in Finder`,
     edit: t`Edit`,
     close: t`Close`,
+    // The names `CaptureBarLabels` reads on macOS.
+    bar: {
+      screenshot: t`Screenshot`,
+      video: t`Video`,
+      gif: "GIF",
+      area: t`Area`,
+      window: t`Window`,
+      screen: t`Screen`,
+      width: t`Width`,
+      height: t`Height`,
+      free: t`Free`,
+      microphone: t`Microphone`,
+      system_audio: t`System audio`,
+      camera: t`Camera`,
+      countdown: t`Countdown`,
+      capture: t`Capture`,
+      record: t`Record`,
+      close: t`Close`,
+      stop: t`Stop recording`,
+      pause: t`Pause`,
+      resume: t`Resume`,
+      restart: t`Start over`,
+      mute: t`Mute the microphone`,
+      unmute: t`Unmute the microphone`,
+      restart_question: t`Start over?`,
+      discard_question: t`Discard?`,
+    },
   };
   return {
     screenshot: {
@@ -98,6 +125,8 @@ function useCaptureSettings(): CaptureSettings {
     "capture_record_microphone",
     "capture_record_system_audio",
     "capture_record_countdown",
+    "capture_record_camera",
+    "capture_adjust_area",
     "capture_gif_fps",
     "capture_gif_max_width",
   ] as const);
@@ -123,6 +152,9 @@ function useCaptureSettings(): CaptureSettings {
     countdown: linux ? 0 : values.capture_record_countdown,
     gifFps: values.capture_gif_fps,
     gifMaxWidth: values.capture_gif_max_width,
+    camera: !linux && values.capture_record_camera,
+    bar: !linux,
+    adjustArea: values.capture_adjust_area,
   };
 }
 
@@ -194,6 +226,18 @@ function ActiveCapture() {
         listCaptures: async () => unwrap(await capture.listCaptures()),
       },
       settings: () => current.current.settings,
+      saveOptions: (options) => {
+        for (const [key, value] of [
+          ["capture_record_microphone", options.microphone],
+          ["capture_record_system_audio", options.systemAudio],
+          ["capture_record_camera", options.camera],
+          ["capture_record_countdown", options.countdownS],
+        ] as const) {
+          void setSettingValue(key, value as never).catch((error: unknown) =>
+            console.error("[capture] options", error),
+          );
+        }
+      },
       labels: (kind) => current.current.labels[kind],
       microphoneAuthorized: async () =>
         unwrap(await permissions.checkPermission("microphone")) ===

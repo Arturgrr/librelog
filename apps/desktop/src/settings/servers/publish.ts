@@ -9,6 +9,7 @@ import {
   type Publication,
   type PublicationKind,
 } from "@anlg/plugin-server";
+import { getCurrentWebviewWindowLabel } from "@anlg/plugin-windows";
 import { toast } from "@anlg/ui/components/ui/toast";
 
 import { serverRequest, unwrap } from "./api";
@@ -171,12 +172,16 @@ export async function copyPublicationLink(publication: Publication) {
   await navigator.clipboard.writeText(publication.url);
   toast.success(t`Link copied`, {
     description: publication.url,
-    action: {
-      label: t`Link options`,
-      onClick: () =>
-        useTabs
-          .getState()
-          .openNew({ type: "settings", state: { tab: "links" } }),
-    },
+    // Only the main window has the tabs that show the settings.
+    action:
+      getCurrentWebviewWindowLabel() === "main"
+        ? {
+            label: t`Link options`,
+            onClick: () =>
+              useTabs
+                .getState()
+                .openNew({ type: "settings", state: { tab: "links" } }),
+          }
+        : undefined,
   });
 }

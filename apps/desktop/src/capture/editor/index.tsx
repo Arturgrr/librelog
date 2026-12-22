@@ -7,6 +7,7 @@ import { Button } from "@anlg/ui/components/ui/button";
 import { TooltipProvider } from "@anlg/ui/components/ui/tooltip";
 import { cn } from "@anlg/utils";
 
+import { BackdropPanel } from "../backdrop/panel";
 import { EditorCanvas } from "./canvas";
 import { type Source } from "./draw";
 import { shortcut, Tip, Toolbar } from "./toolbar";
@@ -35,15 +36,32 @@ export function CaptureEditor(props: {
 
 function EditorShell(props: Parameters<typeof useEditor>[0]) {
   const editor = useEditor(props);
+  const [panel, setPanel] = useState(false);
   return (
     <div className="bg-background text-foreground flex h-full min-h-0 w-full flex-col select-none">
-      <Toolbar editor={editor} />
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <EditorCanvas editor={editor} />
-        <Status editor={editor} />
-        {editor.confirmClose && <ConfirmClose editor={editor} />}
-        {editor.cropping && <CropBar editor={editor} />}
-        <Zoom editor={editor} />
+      <Toolbar
+        editor={editor}
+        backgroundOpen={panel}
+        onToggleBackground={() => setPanel((open) => !open)}
+      />
+      <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <EditorCanvas editor={editor} />
+          <Status editor={editor} />
+          {editor.confirmClose && <ConfirmClose editor={editor} />}
+          {editor.cropping && <CropBar editor={editor} />}
+          <Zoom editor={editor} />
+        </div>
+        {panel && !editor.cropping && (
+          <aside className="border-border bg-layer-1 w-64 shrink-0 overflow-y-auto border-l p-4">
+            <BackdropPanel
+              backdrop={editor.doc.backdrop}
+              aspect={editor.doc.aspect}
+              onChange={editor.previewBackdrop}
+              onDone={editor.settleBackdrop}
+            />
+          </aside>
+        )}
       </div>
     </div>
   );

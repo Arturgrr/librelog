@@ -60,7 +60,7 @@ impl Session {
         result
     }
 
-    fn entry(&self, id: &str) -> Result<Entry, Error> {
+    pub(crate) fn entry(&self, id: &str) -> Result<Entry, Error> {
         self.with_index(|index| index.get(id).cloned().ok_or(Error::UnknownCapture))
     }
 

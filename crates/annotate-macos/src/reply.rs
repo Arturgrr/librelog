@@ -10,6 +10,7 @@ pub mod codes {
     pub const MAIN_THREAD: &str = "main_thread";
     /// A recording is already starting, recording or finishing.
     pub const BUSY: &str = "busy";
+    pub const CANCELLED: &str = "cancelled";
     pub const NOT_RECORDING: &str = "not_recording";
     /// Screen Recording is not granted to this process.
     pub const PERMISSION: &str = "permission";

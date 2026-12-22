@@ -112,6 +112,9 @@ function CaptureItem({
       await client.invalidateQueries({ queryKey: QUERY_KEY });
     },
   });
+  const editable =
+    entry.kind === "screenshot" ||
+    (entry.kind === "video" && !captureOnLinux());
   const name = entry.path.split("/").pop() ?? entry.path;
   const when = i18n.date(new Date(entry.createdMs), {
     dateStyle: "medium",
@@ -166,7 +169,7 @@ function CaptureItem({
         </div>
       ) : (
         <div className="flex items-center gap-0.5">
-          {entry.kind === "screenshot" && (
+          {editable && (
             <Button
               size="icon"
               variant="ghost"

@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 
 import { cn } from "@anlg/utils";
 
+import { drawOnBackdrop } from "../backdrop/draw";
+import { hasBackdrop } from "../backdrop/layout";
 import {
   canvasMeasure,
   contrastColor,
@@ -55,6 +57,8 @@ export function EditorCanvas({ editor }: { editor: Editor }) {
     cropping,
     cropDraft,
     textEdit,
+    region,
+    backdropImage,
   } = editor;
 
   useLayoutEffect(() => {
@@ -87,20 +91,48 @@ export function EditorCanvas({ editor }: { editor: Editor }) {
     ctx.shadowBlur = 12 * dpr;
     ctx.shadowOffsetY = 2 * dpr;
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(visible.x, visible.y, visible.width, visible.height);
+    const whole = cropping ? visible : region;
+    ctx.fillRect(whole.x, whole.y, whole.width, whole.height);
     ctx.restore();
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(visible.x, visible.y, visible.width, visible.height);
-    ctx.clip();
     ctx.imageSmoothingQuality = "high";
-    drawScene(ctx, doc, image, textEdit?.id ?? null);
+    const scene = () => drawScene(ctx, doc, image, textEdit?.id ?? null);
+    if (!cropping && hasBackdrop(doc.backdrop)) {
+      drawOnBackdrop(
+        ctx,
+        {
+          outer: region,
+          inner: visible,
+          backdrop: doc.backdrop,
+          image: backdropImage,
+          pixels: dpr * view.zoom,
+        },
+        scene,
+      );
+    } else {
+      ctx.beginPath();
+      ctx.rect(visible.x, visible.y, visible.width, visible.height);
+      ctx.clip();
+      scene();
+    }
     ctx.restore();
     if (selected && !textEdit) {
       drawSelection(ctx, selected, doc.scale, unit, canvasMeasure);
     }
     if (cropping) drawCropOverlay(ctx, doc, cropDraft, unit);
-  }, [doc, view, unit, stage, image, selected, cropping, cropDraft, textEdit]);
+  }, [
+    doc,
+    view,
+    unit,
+    stage,
+    image,
+    selected,
+    cropping,
+    cropDraft,
+    textEdit,
+    region,
+    backdropImage,
+  ]);
 
   return (
     <div

@@ -4,6 +4,9 @@
 <dict>
     <key>com.apple.security.device.audio-input</key>
     <true/>
+    <!-- Your own picture in a screen recording, when turned on. -->
+    <key>com.apple.security.device.camera</key>
+    <true/>
     <!-- Apple Reminders reads through EventKit, which needs the calendars entitlement. -->
     <key>com.apple.security.personal-information.calendars</key>
     <true/>
