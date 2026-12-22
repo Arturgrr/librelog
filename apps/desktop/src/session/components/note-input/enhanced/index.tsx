@@ -50,7 +50,7 @@ export const Enhanced = forwardRef<
     ref,
   ) => {
     const taskId = createTaskId(enhancedNoteId, "enhance");
-    const llmStatus = useLLMConnectionStatus();
+    const llmStatus = useLLMConnectionStatus(sessionId);
     const { status, error, streamedText } = useAITaskTask(taskId, "enhance");
     const enhancedNote = useEnhancedNote(enhancedNoteId);
     const content = enhancedNote?.content;
@@ -80,7 +80,7 @@ export const Enhanced = forwardRef<
         />
       ) : enhancedNoteId === defaultSummaryDocumentId(sessionId) ? (
         isConfigError ? (
-          <ConfigError />
+          <ConfigError status={llmStatus} />
         ) : (
           <EmptySummary sessionId={sessionId} />
         )
@@ -88,7 +88,7 @@ export const Enhanced = forwardRef<
     }
 
     if (status === "idle" && isConfigError && !hasContent) {
-      return <ConfigError />;
+      return <ConfigError status={llmStatus} />;
     }
 
     if (showStreaming) {

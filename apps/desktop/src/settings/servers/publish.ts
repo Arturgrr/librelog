@@ -12,52 +12,72 @@ import {
 import { toast } from "@anlg/ui/components/ui/toast";
 
 import { serverRequest, unwrap } from "./api";
-import {
-  findUploadTarget,
-  mimeOf,
-  sendCapture,
-  type UploadTarget,
-} from "./upload";
+import { findUploadTarget, mimeOf, sendCapture, WRITES } from "./upload";
 
+import { loadTeams } from "~/spaces/queries";
 import { useTabs } from "~/store/zustand/tabs";
 
 type Capture = { path: string; kind: "screenshot" | "video" | "gif" };
 
 /**
- * After a capture: sends it to the server when the person asked for that in
- * the settings, and offers to share it as a link either way.
+ * After a capture: sends it to the person's own space when they asked for
+ * that in the settings, and offers to share it either way. A company only
+ * gets it when the person picks that company.
  */
 export async function afterCapture(capture: Capture, send: boolean) {
   const connections = await commands.connections();
   if (connections.status === "error" || connections.data.length === 0) return;
   const target = await findUploadTarget().catch(() => null);
-  const connection = target?.connection ?? connections.data[0]!;
+  const own =
+    target?.connection ??
+    connections.data.find((connection) => connection.personal !== false) ??
+    null;
+  const teams = (await loadTeams()).filter((team) =>
+    WRITES.includes(team.role),
+  );
+  const team =
+    teams.find((team) => team.connectionId === own?.id) ?? teams[0] ?? null;
+  const teamConnection = connections.data.find(
+    (connection) => connection.id === team?.connectionId,
+  );
 
   let file: FileInfo | null = null;
   if (target && send) {
     try {
       file = await sendCapture(target, capture.path);
     } catch (error) {
-      toast.error(t`The capture could not be sent to ${connection.name}.`, {
-        description: message(error),
-      });
+      toast.error(
+        t`The capture could not be sent to ${target.connection.name}.`,
+        { description: message(error) },
+      );
     }
   }
 
-  const share = (audience: Audience) =>
-    void shareCapture({ capture, connection, target, file, audience });
-  toast(file ? t`Sent to ${connection.name}` : t`Share it as a link?`, {
+  const anyone = own && {
+    label: t`Copy link`,
+    onClick: () => void shareCapture({ capture, connection: own, file }),
+  };
+  const members = team &&
+    teamConnection && {
+      label: t`Only ${team.name}`,
+      onClick: () =>
+        void shareCapture({
+          capture,
+          connection: teamConnection,
+          file: teamConnection.id === own?.id ? file : null,
+          spaceId: team.spaceId,
+        }),
+    };
+  const action = anyone || members;
+  if (!action) return;
+  toast(file && own ? t`Sent to ${own.name}` : t`Share it as a link?`, {
     description: file
       ? t`Only you can open it until you share it.`
-      : t`Publishing copies the file to ${connection.name}'s public area, outside end-to-end encryption. Revoking the link deletes the copy.`,
-    action: { label: t`Copy link`, onClick: () => share("anyone") },
-    secondaryAction:
-      target && target.space.memberCount > 1
-        ? {
-            label: t`Only ${target.space.name}`,
-            onClick: () => share("members"),
-          }
-        : undefined,
+      : own
+        ? t`Publishing copies the file to ${own.name}'s public area, outside end-to-end encryption. Revoking the link deletes the copy.`
+        : t`The file is only on this computer until you share it.`,
+    action,
+    secondaryAction: anyone && members ? members : undefined,
   });
 }
 
@@ -65,23 +85,22 @@ function message(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** Makes a link to a capture, for anyone or for the members of `spaceId`. */
 async function shareCapture({
   capture,
   connection,
-  target,
   file,
-  audience,
+  spaceId = null,
 }: {
   capture: Capture;
   connection: Connection;
-  target: UploadTarget | null;
   file: FileInfo | null;
-  audience: Audience;
+  spaceId?: string | null;
 }) {
   const sending = toast.loading(t`Uploading…`);
+  const audience: Audience = spaceId ? "members" : "anyone";
   try {
     const kind = capture.kind === "screenshot" ? "image" : capture.kind;
-    const spaceId = audience === "members" ? (target?.space.id ?? null) : null;
     const publication = file
       ? await publishUploaded(connection.id, file, audience, spaceId)
       : await unwrap(

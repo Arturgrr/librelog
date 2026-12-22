@@ -39,7 +39,7 @@ export function useCreatePreMeetingBrief({
   getMemoEditor: () => MemoBriefEditor | null;
 }) {
   const language = useConfigValue("ai_language") || "en";
-  const model = useLanguageModel();
+  const model = useLanguageModel(sessionId);
   const enabled = sessionMode === "inactive";
   const session = useSession(sessionId);
   const participants = useSessionParticipants(sessionId);

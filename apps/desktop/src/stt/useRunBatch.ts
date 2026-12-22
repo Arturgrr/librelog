@@ -30,6 +30,7 @@ import { useSession, useSessionParticipants } from "~/session/queries";
 import { useAiProvidersState } from "~/settings/providers";
 import { useConfigValue } from "~/shared/config";
 import { id } from "~/shared/utils";
+import { assertNoteMayUse } from "~/spaces/models";
 import type { BatchPhase } from "~/store/zustand/listener/batch";
 import {
   acknowledgeCompletedBatch,
@@ -474,7 +475,7 @@ export const useRunBatch = (sessionId: string) => {
 
   const startTranscription = useListener((state) => state.startTranscription);
   const stopTranscription = useListener((state) => state.stopTranscription);
-  const { conn } = useSTTConnection();
+  const { conn } = useSTTConnection(sessionId);
   const aiLanguage = useConfigValue("ai_language");
   const spokenLanguages = useConfigValue("spoken_languages");
   const languageAuto = useConfigValue("spoken_language_auto") === true;
@@ -728,6 +729,7 @@ export const useRunBatch = (sessionId: string) => {
       // handed it some is not tried again with the fallback model.
       let handedToCaller = false;
       const run = async (params: TranscriptionParams) => {
+        await assertNoteMayUse(sessionId, params.base_url);
         options?.signal?.throwIfAborted();
         try {
           await startTranscription(params, {

@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   ),
   ensureFolderCatalog: vi.fn(),
   execute: vi.fn(),
+  loadTeams: vi.fn(async () => [] as { rootFolder: string }[]),
   moveSession: vi.fn(),
   renameFolder: vi.fn(),
   renameFolderCatalog: vi.fn(),
@@ -43,6 +44,11 @@ vi.mock("~/db", () => ({
   useLiveQuery: () => ({ data: [] }),
 }));
 
+vi.mock("~/spaces/queries", async (original) => ({
+  ...(await original<object>()),
+  loadTeams: mocks.loadTeams,
+}));
+
 vi.mock("~/db/write-queue", () => ({
   enqueueDatabaseWrite: mocks.enqueueDatabaseWrite,
 }));
@@ -73,6 +79,32 @@ describe("folder catalog", () => {
     mocks.deleteFolder.mockResolvedValue({ status: "ok", data: null });
     mocks.moveSession.mockResolvedValue({ status: "ok", data: null });
     mocks.renameFolder.mockResolvedValue({ status: "ok", data: null });
+  });
+
+  it("keeps a team's folder, and folders on their side of it", async () => {
+    mocks.loadTeams.mockResolvedValue([{ rootFolder: "Work/Acme" }]);
+
+    for (const [from, to] of [
+      ["Home", "Work/Acme/Home"],
+      ["Work/Acme/Sales", "Sales"],
+      ["Work/Acme", "Work/Acme/Again"],
+    ]) {
+      await expect(renameNamedFolder(from!, to!)).rejects.toThrow(
+        "note_belongs_to_another_space",
+      );
+    }
+    for (const path of ["Work", "Work/Acme"]) {
+      await expect(deleteNamedFolder(path)).rejects.toThrow(
+        "team_folder_in_use",
+      );
+    }
+    expect(mocks.renameFolder).not.toHaveBeenCalled();
+    expect(mocks.moveSession).not.toHaveBeenCalled();
+
+    await renameNamedFolder("Work/Acme", "Acme Inc");
+    await renameNamedFolder("Work/Acme/Sales", "Work/Acme/Growth");
+    expect(mocks.renameFolderCatalog).toHaveBeenCalledTimes(2);
+    mocks.loadTeams.mockResolvedValue([]);
   });
 
   it("creates a named folder", async () => {

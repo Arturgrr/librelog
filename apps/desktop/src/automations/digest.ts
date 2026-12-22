@@ -15,9 +15,13 @@ const MEETING_DATE = "COALESCE(NULLIF(started_at, ''), created_at)";
 /**
  * The meetings a digest may read since `since`, oldest first. Sensitive and
  * locked notes stay out: the digest is written in the background, by a model
- * that may be elsewhere, into a note anyone at the computer can open.
+ * that may be elsewhere, into a note anyone at the computer can open. A digest
+ * written for a company reads that company's notes only.
  */
-export async function loadDigestSessionIds(since: Date): Promise<string[]> {
+export async function loadDigestSessionIds(
+  since: Date,
+  teamSpaceId: string | null = null,
+): Promise<string[]> {
   const rows = await liveQueryClient.execute<{ id: string }>(
     `
       SELECT id FROM sessions
@@ -25,10 +29,13 @@ export async function loadDigestSessionIds(since: Date): Promise<string[]> {
         AND COALESCE(sensitive, 0) = 0
         AND COALESCE(locked, 0) = 0
         AND ${MEETING_DATE} >= ?
+        AND (? IS NULL OR id IN (
+          SELECT session_id FROM session_spaces WHERE space_id = ?
+        ))
       ORDER BY ${MEETING_DATE}, id
       LIMIT ${MAX_MEETINGS}
     `,
-    [since.toISOString()],
+    [since.toISOString(), teamSpaceId, teamSpaceId],
   );
   return rows.map((row) => row.id);
 }

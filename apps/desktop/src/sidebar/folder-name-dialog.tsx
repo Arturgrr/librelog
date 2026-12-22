@@ -11,6 +11,7 @@ import {
 } from "@anlg/ui/components/ui/dialog";
 import { Input } from "@anlg/ui/components/ui/input";
 
+import { folderError } from "~/session/folder-catalog";
 import { normalizeFolderPath } from "~/session/folders";
 import {
   GlassDialogCancelButton,
@@ -64,10 +65,10 @@ export function FolderNameDialog({
       onOpenChange(false);
     } catch (cause) {
       setError(
-        String(cause instanceof Error ? cause.message : cause).includes(
-          "folder_target_exists",
+        /^(folder_target_exists|note_belongs_to_another_space)$/.test(
+          cause instanceof Error ? cause.message : "",
         )
-          ? t`A folder with this name already exists.`
+          ? folderError(cause)
           : t`Could not save the folder.`,
       );
     } finally {

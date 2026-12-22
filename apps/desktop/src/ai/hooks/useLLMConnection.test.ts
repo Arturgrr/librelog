@@ -12,6 +12,14 @@ const mocks = vi.hoisted(() => ({
 }));
 const managed = vi.hoisted(() => ({ ready: true, disabled: false }));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
+vi.mock("~/settings/servers/api", () => ({
+  useConnections: () => ({ data: [], isPending: false }),
+}));
+vi.mock("~/spaces/models", () => ({
+  blockedServer: () => null,
+  useBlockedServer: () => ({ checked: true, server: null }),
+  useNoteModels: () => ({ status: "own", team: null }),
+}));
 vi.mock("~/settings/queries", () => ({
   useSettingsReady: () => managed.ready,
 }));

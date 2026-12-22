@@ -11,23 +11,28 @@ import { serverRequest, unwrap } from "./api";
 
 export type UploadTarget = { connection: Connection; space: Space };
 
-const WRITES: Space["role"][] = ["owner", "admin", "editor"];
+export const WRITES: Space["role"][] = ["owner", "admin", "editor"];
 
 /**
  * Where this computer sends annotations and captures: the space the library
- * syncs with, or else the first one it can write to. Encrypted spaces are
- * left out, because the server and agents could not open what goes there.
+ * syncs with, or else the first personal one it can write to. They are the
+ * person's own, so a company's server or space is never the answer. Encrypted
+ * spaces are left out, because the server and agents could not open what goes
+ * there.
  */
 export async function findUploadTarget(): Promise<UploadTarget | null> {
-  const connections = [...((await unwrap(commands.connections())) ?? [])].sort(
-    (a, b) => Number(!!b.spaceId) - Number(!!a.spaceId),
-  );
+  const connections = ((await unwrap(commands.connections())) ?? [])
+    .filter((connection) => connection.personal !== false)
+    .sort((a, b) => Number(!!b.spaceId) - Number(!!a.spaceId));
   let failure: unknown = null;
   for (const connection of connections) {
     try {
       const spaces = (
         await serverRequest<Space[]>(connection.id, "GET", "/v1/spaces")
-      ).filter((space) => !space.encrypted && WRITES.includes(space.role));
+      ).filter(
+        (space) =>
+          !space.team && !space.encrypted && WRITES.includes(space.role),
+      );
       const space =
         spaces.find((space) => space.id === connection.spaceId) ??
         spaces.find((space) => space.role === "owner") ??
@@ -46,7 +51,7 @@ export async function requireUploadTarget(): Promise<UploadTarget> {
   const target = await findUploadTarget();
   if (!target)
     throw new Error(
-      t`Add a server with a space that is not end-to-end encrypted first.`,
+      t`Add a server of your own, with a personal space that is not end-to-end encrypted, first.`,
     );
   return target;
 }

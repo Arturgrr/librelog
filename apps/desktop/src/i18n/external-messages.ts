@@ -9,6 +9,12 @@ export function localizeExternalMessage(message: string): string {
     return text.split("\n").map(localizeExternalMessage).join("\n");
   }
 
+  // Refusals of the database's triggers, which come wrapped in its own words.
+  if (text.includes("note_belongs_to_another_space"))
+    return t`This folder belongs to another space. Use Move on the note to change who it belongs to.`;
+  if (text.includes("team_folder_in_use"))
+    return t`This folder holds a team's notes. Leave the team in Settings › Spaces to remove it.`;
+
   switch (text) {
     case "Enable Librelog in System Settings > Privacy & Security > Accessibility to insert dictation into other apps.":
       return t`Enable Librelog in System Settings > Privacy & Security > Accessibility to insert dictation into other apps.`;

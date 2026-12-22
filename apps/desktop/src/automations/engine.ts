@@ -22,6 +22,7 @@ import {
   type WorkflowTrigger,
 } from "./workflows";
 
+import { localizeExternalMessage } from "~/i18n/external-messages";
 import {
   getSessionNoteType,
   type NoteTypeSelection,
@@ -167,7 +168,11 @@ async function runWorkflow(
       await persistWorkflowResult(workflow.id, { sessionId });
     } catch (error) {
       record.status = "error";
-      details.push(error instanceof Error ? error.message : String(error));
+      details.push(
+        localizeExternalMessage(
+          error instanceof Error ? error.message : String(error),
+        ),
+      );
       console.error("[automations] workflow step failed", error);
       if (step.type === "markdown_export") {
         break;

@@ -130,7 +130,11 @@ describe("the knowledge base", () => {
     });
 
     expect(read).toBe(1);
-    expect(execute.mock.calls[0][1]).toEqual(["2026-12-19T00:00:00.000Z"]);
+    expect(execute.mock.calls[0][1]).toEqual([
+      "2026-12-19T00:00:00.000Z",
+      null,
+      null,
+    ]);
     const saved = setSettingValues.mock.calls[0][0];
     expect(saved.knowledge_base_updated_at).toBe(now.toISOString());
     const topics = JSON.parse(saved.knowledge_base_topics) as KnowledgeTopic[];

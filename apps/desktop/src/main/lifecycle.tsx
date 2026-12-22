@@ -1,7 +1,11 @@
 import { useRouteContext } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 
-import { useLanguageModel, useLanguageModelFactory } from "~/ai/hooks";
+import {
+  loadNoteLanguageModel,
+  useNoteModelFactory,
+  useOwnLLMConnection,
+} from "~/ai/hooks";
 import { AnnotateLifecycle, AnnotateRetention } from "~/annotate/lifecycle";
 import { ScheduledAutomations } from "~/automations/scheduled";
 import { CaptureLifecycle } from "~/capture/lifecycle";
@@ -31,6 +35,7 @@ import { useConfigValue } from "~/shared/config";
 import { useDesktopTabLifecycle } from "~/shared/desktop-tab-lifecycle";
 import { PrivacyModeLifecycle } from "~/shared/privacy-mode";
 import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
+import { NoteSendingLifecycle } from "~/spaces/lifecycle";
 import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
@@ -95,6 +100,7 @@ export function ClassicMainServices() {
       <AnnotateLifecycle />
       <AnnotateRetention />
       <CaptureLifecycle />
+      <NoteSendingLifecycle />
       <MeetingUploads />
       <AgentNotices />
       <ToolRegistration />
@@ -150,13 +156,13 @@ function EnhancerInit() {
     from: "__root__",
   });
 
-  const model = useLanguageModel();
-  const modelFor = useLanguageModelFactory();
+  const { conn } = useOwnLLMConnection();
+  const modelFor = useNoteModelFactory();
   const selectedTemplateId = useConfigValue("selected_template_id");
   const autoSummary = useConfigValue("auto_summary");
 
-  const modelRef = useRef(model);
-  modelRef.current = model;
+  const connRef = useRef(conn);
+  connRef.current = conn;
   const modelForRef = useRef(modelFor);
   modelForRef.current = modelFor;
   const autoSummaryRef = useRef(autoSummary);
@@ -169,8 +175,10 @@ function EnhancerInit() {
 
     const service = initEnhancerService({
       aiTaskStore,
-      getModel: () => modelRef.current,
-      getModelFor: (choice) => modelForRef.current(choice),
+      getModel: (sessionId) =>
+        loadNoteLanguageModel(sessionId, connRef.current),
+      getModelFor: (choice, sessionId) =>
+        modelForRef.current(choice, sessionId),
       getSelectedTemplateId: () => templateIdRef.current || undefined,
       isAutoSummaryOn: () => autoSummaryRef.current !== false,
     });

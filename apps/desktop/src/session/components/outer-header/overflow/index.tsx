@@ -97,7 +97,7 @@ export function OverflowButton({
   const [hasOpenedDocuments, setHasOpenedDocuments] = useState(false);
   const [isFollowUpPickerOpen, setIsFollowUpPickerOpen] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
-  const shareTarget = useShareTarget();
+  const shareTarget = useShareTarget(sessionId);
   const [followUpPickerOpenCount, setFollowUpPickerOpenCount] = useState(0);
   const hasTranscript = useHasTranscript(sessionId);
   const currentNoteHasContent = useCurrentNoteHasContent(

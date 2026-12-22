@@ -8,6 +8,7 @@ import { providerFetch } from "~/ai/provider-fetch";
 import { PROVIDERS } from "~/settings/ai/llm/shared";
 import { useAiProvider } from "~/settings/providers";
 import { useConfigValues } from "~/shared/config";
+import { useBlockedServer } from "~/spaces/models";
 
 /**
  * Providers whose models hear audio and write text in one call, as the
@@ -113,11 +114,13 @@ export function useAudioDictationModel(): AudioDictationModel | null {
     "dictation_audio_model",
   ] as const);
   const config = useAiProvider("llm", provider);
+  const { server } = useBlockedServer(config?.base_url, null);
 
   return useMemo(() => {
     if (
       intelligence_disabled ||
       !modelId ||
+      server ||
       !isAudioDictationProvider(provider)
     )
       return null;
@@ -133,7 +136,7 @@ export function useAudioDictationModel(): AudioDictationModel | null {
           )
         : createOpenAI({ fetch: providerFetch, baseURL, apiKey }).chat(modelId);
     return { provider, modelId, model };
-  }, [intelligence_disabled, provider, modelId, config]);
+  }, [intelligence_disabled, provider, modelId, config, server]);
 }
 
 /**

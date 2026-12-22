@@ -4,6 +4,7 @@ import { executeTransaction, liveQueryClient, useLiveQuery } from "~/db";
 import { enqueueDatabaseWrite } from "~/db/write-queue";
 import { stripSummaryMarkers } from "~/session/citations/markers";
 import { loadSessionContentSnapshot } from "~/session/content-queries";
+import { sameSpaceSql } from "~/spaces/queries";
 import { SUMMARY_ACTION_ITEM_SOURCE } from "~/tasks/sync";
 
 export type LinkedMeeting = { id: string; title: string; date: string };
@@ -64,11 +65,12 @@ export function usePastMeetings(
         WHERE deleted_at IS NULL
           AND id <> ?
           AND follow_up_of <> ?
+          AND ${sameSpaceSql("sessions.id", "?")}
           AND instr(lower(title), lower(?)) > 0
         ORDER BY date DESC, id
         LIMIT 30
       `,
-    params: [sessionId, sessionId, search.trim()],
+    params: [sessionId, sessionId, sessionId, search.trim()],
     enabled: Boolean(sessionId),
   });
   return data;
@@ -219,6 +221,7 @@ export function useFollowUpSuggestion(sessionId: string): LinkedMeeting | null {
         WHERE session.deleted_at IS NULL
           AND session.id <> current.id
           AND session.follow_up_of <> current.id
+          AND ${sameSpaceSql("session.id", "current.id")}
           AND COALESCE(NULLIF(session.started_at, ''), session.created_at) < current.date
           AND COALESCE(NULLIF(session.started_at, ''), session.created_at)
             >= strftime('%Y-%m-%dT%H:%M:%fZ', current.date, '-${SUGGESTION_WINDOW_DAYS} days')
@@ -308,6 +311,7 @@ async function loadPreviousMeetingRow(
       FROM sessions AS current
       JOIN sessions AS previous
         ON previous.id = current.follow_up_of AND previous.deleted_at IS NULL
+        AND ${sameSpaceSql("previous.id", "current.id")}
       WHERE current.id = ? AND current.deleted_at IS NULL
       LIMIT 1
     `,

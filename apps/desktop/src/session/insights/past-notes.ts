@@ -18,6 +18,7 @@ import { useLanguageModel } from "~/ai/hooks";
 import { executeTransaction, useLiveQuery } from "~/db";
 import { enqueueDatabaseWrite } from "~/db/write-queue";
 import { extractPlainText } from "~/search/contexts/engine/utils";
+import { sameSpaceSql } from "~/spaces/queries";
 
 export type PastSessionNote = {
   sessionId: string;
@@ -113,9 +114,9 @@ export function usePastSessionNotes(
   );
   const activeMutationCount = useIsMutating({ mutationKey });
   const { sessions, participants, enhancedNotes, keyFacts } =
-    usePastSessionNotesData(enabled);
+    usePastSessionNotesData(sessionId, enabled);
   const userId = sessions[sessionId]?.user_id || null;
-  const model = useLanguageModel();
+  const model = useLanguageModel(sessionId);
 
   const built = useMemo(() => {
     if (!enabled) {
@@ -216,7 +217,10 @@ export function usePastSessionNotes(
   };
 }
 
-function usePastSessionNotesData(enabled: boolean): PastSessionNotesData {
+function usePastSessionNotesData(
+  sessionId: string,
+  enabled: boolean,
+): PastSessionNotesData {
   const { data: sessions = EMPTY_SESSIONS } = useLiveQuery<
     PastSessionRow,
     Record<string, PastSessionRow>
@@ -229,8 +233,10 @@ function usePastSessionNotesData(enabled: boolean): PastSessionNotesData {
         created_at
       FROM sessions
       WHERE deleted_at IS NULL AND locked = 0
+        AND ${sameSpaceSql("sessions.id", "?")}
       ORDER BY created_at, id
     `,
+    params: [sessionId],
     enabled,
     mapRows: (rows) =>
       Object.fromEntries(rows.map((row) => [row.id, row])) as Record<

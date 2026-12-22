@@ -236,7 +236,7 @@ function ShareDialog({
   const { t } = useLingui();
   const { spaces } = useAllSpaces();
   const options = spaces.filter(
-    (entry) => entry.connection.id === connection.id,
+    (entry) => entry.connection.id === connection.id && entry.space.team,
   );
   const [who, setWho] = useState("anyone");
   const share = useMutation({

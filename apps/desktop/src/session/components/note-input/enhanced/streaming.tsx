@@ -48,7 +48,7 @@ export function StreamingView({
     taskId,
     "enhance",
   );
-  const { conn } = useLLMConnection();
+  const { conn } = useLLMConnection(sessionId);
   const isLocalModel = !!conn && isLocalModelProviderId(conn.providerId);
   const isReasoning = currentStep?.type === "reasoning";
   const currentPart =

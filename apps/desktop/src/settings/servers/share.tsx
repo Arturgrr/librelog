@@ -29,18 +29,17 @@ import { useServerGet, useServerMutation } from "./api";
 import { useAllSpaces, useRoleLabel } from "./spaces";
 import { DataTable } from "./ui";
 
-/** The shared space this computer syncs with, if it has other people in it. */
-export function useShareTarget(): {
+import { useNoteSpace } from "~/spaces/queries";
+
+/** The team space a note is in, once the team has the note. */
+export function useShareTarget(sessionId: string): {
   connection: Connection;
   space: Space;
 } | null {
   const { spaces } = useAllSpaces();
-  return (
-    spaces.find(
-      ({ connection, space }) =>
-        connection.spaceId === space.id && space.memberCount > 1,
-    ) ?? null
-  );
+  const home = useNoteSpace(sessionId);
+  if (!home?.team || home.held) return null;
+  return spaces.find(({ space }) => space.id === home.spaceId) ?? null;
 }
 
 const INHERIT = "inherit";
@@ -60,7 +59,7 @@ export function ShareDialog({
 }) {
   const { t } = useLingui();
   const roleLabel = useRoleLabel();
-  const target = useShareTarget();
+  const target = useShareTarget(resourceId);
   const connectionId = target?.connection.id;
   const base = target ? `/v1/spaces/${target.space.id}` : null;
   const members = useServerGet<Member[]>(

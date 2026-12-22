@@ -46,8 +46,18 @@ import {
   useAiProviders,
 } from "~/settings/providers";
 import { useSettingsReady } from "~/settings/queries";
+import { useConnections } from "~/settings/servers/api";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValues } from "~/shared/config";
+import {
+  blockedServer,
+  loadConnections,
+  loadNoteModels,
+  type TeamEndpoint,
+  useBlockedServer,
+  useNoteModels,
+} from "~/spaces/models";
+import { loadNoteSpace, type Team } from "~/spaces/queries";
 
 // App attribution per https://openrouter.ai/docs/app-attribution.
 const OPENROUTER_APP_URL = "https://github.com/Arturgrr/librelog";
@@ -75,6 +85,13 @@ export type LLMConnectionStatus =
       providerId: ProviderId;
       missing: Array<"base_url" | "api_key">;
     }
+  // The chosen model runs on a company's server, which this can't go to.
+  | {
+      status: "error";
+      reason: "company_server";
+      providerId: ProviderId;
+      serverName: string;
+    }
   | { status: "success"; providerId: ProviderId };
 
 type LLMConnectionResult = {
@@ -82,8 +99,11 @@ type LLMConnectionResult = {
   status: LLMConnectionStatus;
 };
 
-export const useLanguageModel = (): LanguageModelV3 | null => {
-  const { conn } = useLLMConnection();
+/** The model for a note's work, or for personal work when no note is given. */
+export const useLanguageModel = (
+  sessionId?: string,
+): LanguageModelV3 | null => {
+  const { conn } = useLLMConnection(sessionId);
 
   return useMemo(() => (conn ? createLanguageModel(conn) : null), [conn]);
 };
@@ -208,6 +228,7 @@ const useDictationCleanupConnection = (): LLMConnectionInfo | null => {
     | AIProviderStorage
     | undefined;
 
+  const { data: servers } = useConnections();
   const conn = useMemo(() => {
     if (
       !settingsReady ||
@@ -225,9 +246,14 @@ const useDictationCleanupConnection = (): LLMConnectionInfo | null => {
       reasoningEffort: "default",
       providerConfig,
     });
-    return chosen.conn ?? main.conn;
+    // What is dictated is personal, so a company's server never gets it.
+    return chosen.conn &&
+      !blockedServer(chosen.conn.baseUrl, null, servers ?? [])
+      ? chosen.conn
+      : main.conn;
   }, [
     main.conn,
+    servers,
     settingsReady,
     intelligence_disabled,
     dictation_cleanup_provider,
@@ -239,10 +265,39 @@ const useDictationCleanupConnection = (): LLMConnectionInfo | null => {
 };
 
 /**
- * Builds the model for a one-off pick, such as regenerating a summary with
- * another model; null when that provider isn't set up.
+ * The model for a one-off pick, such as regenerating a note's summary with
+ * another model; null when that provider isn't set up, or runs on a company's
+ * server the note is not from.
  */
+export const useNoteModelFactory = () => {
+  const connectionFor = useLLMConnectionFactory();
+  return useCallback(
+    async (choice: { provider: string; model: string }, sessionId: string) => {
+      const conn = connectionFor(choice);
+      return conn
+        ? loadNoteLanguageModel(sessionId, conn, { picked: true })
+        : null;
+    },
+    [connectionFor],
+  );
+};
+
+/** The model for a one-off pick in personal work, such as the help chat. */
 export const useLanguageModelFactory = () => {
+  const connectionFor = useLLMConnectionFactory();
+  const { data: servers } = useConnections();
+  return useCallback(
+    (choice: { provider: string; model: string }): LanguageModelV3 | null => {
+      const conn = connectionFor(choice);
+      return conn && !blockedServer(conn.baseUrl, null, servers ?? [])
+        ? createLanguageModel(conn)
+        : null;
+    },
+    [connectionFor, servers],
+  );
+};
+
+const useLLMConnectionFactory = () => {
   const providers = useAiProviders("llm");
   const {
     intelligence_disabled,
@@ -257,7 +312,7 @@ export const useLanguageModelFactory = () => {
   ] as const);
 
   return useCallback(
-    (choice: { provider: string; model: string }): LanguageModelV3 | null => {
+    (choice: { provider: string; model: string }): LLMConnectionInfo | null => {
       if (intelligence_disabled) return null;
       const isMain =
         choice.provider === current_llm_provider &&
@@ -272,7 +327,7 @@ export const useLanguageModelFactory = () => {
           | AIProviderStorage
           | undefined,
       });
-      return conn ? createLanguageModel(conn) : null;
+      return conn;
     },
     [
       providers,
@@ -284,7 +339,108 @@ export const useLanguageModelFactory = () => {
   );
 };
 
-export const useLLMConnection = (): LLMConnectionResult => {
+const teamConnection = (endpoint: TeamEndpoint): LLMConnectionInfo => ({
+  providerId: "custom",
+  modelId: endpoint.model,
+  baseUrl: endpoint.baseUrl,
+  apiKey: endpoint.apiKey,
+  reasoningEffort: "default",
+});
+
+/** Keeps a connection from reaching a company server it has no business with. */
+function guarded(
+  result: LLMConnectionResult,
+  server: { name: string } | null,
+): LLMConnectionResult {
+  if (!server || !result.conn) return result;
+  return {
+    conn: null,
+    status: {
+      status: "error",
+      reason: "company_server",
+      providerId: result.conn.providerId,
+      serverName: server.name,
+    },
+  };
+}
+
+/**
+ * How a language model is reached: the one chosen in Settings, or the
+ * company's for a note of its space. Without a note the work is personal and
+ * never goes to a company's server.
+ */
+export const useLLMConnection = (sessionId?: string): LLMConnectionResult => {
+  const own = useOwnLLMConnection();
+  const models = useNoteModels(sessionId, "llm");
+  const blocked = useBlockedServer(
+    own.conn?.baseUrl,
+    models.status === "own" ? models.team : null,
+  );
+  const intelligenceOff =
+    own.status.status === "pending" &&
+    (own.status.reason === "managed_disabled" ||
+      own.status.reason === "settings_loading");
+  return useMemo<LLMConnectionResult>(() => {
+    if (intelligenceOff) return own;
+    if (models.status === "team") {
+      return {
+        conn: teamConnection(models.endpoint),
+        status: { status: "success", providerId: "custom" },
+      };
+    }
+    if (
+      models.status === "loading" ||
+      (!blocked.checked && own.conn?.providerId === "custom")
+    ) {
+      return {
+        conn: null,
+        status: { status: "pending", reason: "settings_loading" },
+      };
+    }
+    return guarded(own, blocked.server);
+  }, [
+    own,
+    intelligenceOff,
+    models.status,
+    models.status === "team" ? models.endpoint : null,
+    blocked.checked,
+    blocked.server,
+  ]);
+};
+
+/**
+ * The model for a note, read when the work starts: `own` is what Settings (or
+ * a one-off pick) resolved to. Null when none is set up, or when `own` is on a
+ * company's server and the note is not that company's. A `picked` model wins
+ * over the company's; `ownOnly` gives none for a note on the company's models.
+ */
+export async function loadNoteLanguageModel(
+  sessionId: string,
+  own: LLMConnectionInfo | null,
+  {
+    picked = false,
+    ownOnly = false,
+  }: { picked?: boolean; ownOnly?: boolean } = {},
+): Promise<LanguageModelV3 | null> {
+  const space = await loadNoteSpace(sessionId);
+  if (!picked) {
+    const models = await loadNoteModels(space, "llm");
+    if (models.status === "team") {
+      return ownOnly
+        ? null
+        : createLanguageModel(teamConnection(models.endpoint));
+    }
+  }
+  return own && !(await isBlocked(own, space.team))
+    ? createLanguageModel(own)
+    : null;
+}
+
+async function isBlocked(conn: LLMConnectionInfo, team: Team | null) {
+  return blockedServer(conn.baseUrl, team, await loadConnections()) !== null;
+}
+
+export const useOwnLLMConnection = (): LLMConnectionResult => {
   const settingsReady = useSettingsReady();
 
   const {
@@ -333,8 +489,10 @@ export const useLLMConnection = (): LLMConnectionResult => {
   );
 };
 
-export const useLLMConnectionStatus = (): LLMConnectionStatus => {
-  const { status } = useLLMConnection();
+export const useLLMConnectionStatus = (
+  sessionId?: string,
+): LLMConnectionStatus => {
+  const { status } = useLLMConnection(sessionId);
   return status;
 };
 

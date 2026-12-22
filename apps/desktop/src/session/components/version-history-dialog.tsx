@@ -20,6 +20,7 @@ import {
   useSessionDocumentVersions,
 } from "~/session/queries";
 import { unwrap, useConnections } from "~/settings/servers/api";
+import { useNoteSpace } from "~/spaces/queries";
 
 export function VersionHistoryDialog({
   sessionId,
@@ -139,16 +140,32 @@ export function VersionHistoryDialog({
 /** The versions each server this note syncs with keeps of it. */
 function useServerVersions(sessionId: string, enabled: boolean) {
   const { data: connections = [] } = useConnections();
-  const syncing = connections.filter((connection) => connection.spaceId);
+  const space = useNoteSpace(sessionId);
+  const team = space?.team ?? null;
+  // A company's note has its versions on that company's server only.
+  const syncing = !space
+    ? []
+    : connections.filter((connection) =>
+        space.spaceId
+          ? connection.id === team?.connectionId
+          : connection.spaceId,
+      );
   const results = useQueries({
     queries: syncing.map((connection) => ({
-      queryKey: ["servers", connection.id, "versions", sessionId],
+      queryKey: [
+        "servers",
+        connection.id,
+        "versions",
+        team?.spaceId,
+        sessionId,
+      ],
       queryFn: async () =>
         unwrap(
           await serverCommands.rowVersions(
             connection.id,
             "session_documents",
             sessionId,
+            team?.spaceId ?? null,
           ),
         ),
       enabled,

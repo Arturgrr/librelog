@@ -6,7 +6,7 @@ import { toast } from "@anlg/ui/components/ui/toast";
 import {
   useAITaskTask,
   useLanguageModel,
-  useLanguageModelFactory,
+  useNoteModelFactory,
 } from "~/ai/hooks";
 import {
   isMainAITaskHostWindow,
@@ -26,8 +26,8 @@ export function useEnhancedNoteActions({
   enhancedNoteId: string | null;
   sessionId: string;
 }) {
-  const configuredModel = useLanguageModel();
-  const modelFor = useLanguageModelFactory();
+  const configuredModel = useLanguageModel(sessionId);
+  const modelFor = useNoteModelFactory();
   const taskId = enhancedNoteId
     ? createTaskId(enhancedNoteId, "enhance")
     : null;
@@ -46,7 +46,9 @@ export function useEnhancedNoteActions({
         return;
       }
 
-      const model = options.model ? modelFor(options.model) : configuredModel;
+      const model = options.model
+        ? await modelFor(options.model, sessionId)
+        : configuredModel;
       if (!model) {
         toast.error(
           t`Set up Intelligence in Settings before regenerating this summary.`,

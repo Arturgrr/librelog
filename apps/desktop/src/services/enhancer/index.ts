@@ -70,8 +70,14 @@ type EnhancerDeps = {
   aiTaskStore: {
     getState: () => Pick<TasksActions, "generate" | "getState" | "reset">;
   };
-  getModel: () => LanguageModel | null;
-  getModelFor?: (choice: LlmChoice) => LanguageModel | null;
+  // A company's note uses the company's model, so the note decides.
+  getModel: (
+    sessionId: string,
+  ) => LanguageModel | null | Promise<LanguageModel | null>;
+  getModelFor?: (
+    choice: LlmChoice,
+    sessionId: string,
+  ) => LanguageModel | null | Promise<LanguageModel | null>;
   getSelectedTemplateId: () => string | undefined;
   isAutoSummaryOn?: () => boolean;
 };
@@ -523,8 +529,9 @@ export class EnhancerService {
     const { aiTaskStore, getModel, getModelFor, getSelectedTemplateId } =
       this.deps;
 
-    const model =
-      opts?.model && getModelFor ? getModelFor(opts.model) : getModel();
+    const model = await (opts?.model && getModelFor
+      ? getModelFor(opts.model, sessionId)
+      : getModel(sessionId));
     if (!model) return { type: "no_model" };
 
     const snapshot = await this.loadSession(sessionId);
