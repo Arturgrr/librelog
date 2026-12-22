@@ -5,6 +5,11 @@ name: cla
 # pull request code: its only step is the pinned action, which reads the pull
 # request's commits and comments through the API and writes signatures to the
 # cla-signatures branch.
+#
+# GitHub blocks pull_request_target in public repositories by default, and a
+# blocked run ends in startup_failure with no jobs. The "Allow CLA check" policy
+# (Settings > Actions > Policies) allows this file's two events. Update it when
+# this file is renamed or its triggers change.
 on: # zizmor: ignore[dangerous-triggers]
   issue_comment:
     types: [created]
