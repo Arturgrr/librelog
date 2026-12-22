@@ -458,7 +458,11 @@ async fn agents_work_annotations_as_tasks_and_the_person_can_undo_it() {
                 "spaceId": space,
                 "manifest": { "id": "ann-1", "createdAtMs": 1000, "durationMs": 4000,
                   "target": { "app": "Safari", "windowTitle": "Checkout" },
-                  "transcript": { "text": "this button is cut off" } },
+                  "transcript": { "text": "this button is cut off" },
+                  "gestures": [{ "id": "g1", "kind": "click", "t0": 900, "t1": 950, "at": [0.5, 0.9],
+                    "count": 1, "label": "Pay", "role": "button", "description": "clicked Pay",
+                    "frame": "frames/01.png" }],
+                  "gaps": ["The microphone was off."] },
                 "summary": "1. The pay button is cut off at the bottom."
             })),
         )
@@ -530,6 +534,20 @@ async fn agents_work_annotations_as_tasks_and_the_person_can_undo_it() {
         listed.contains("ann-1") && listed.contains("this button is cut off"),
         "{listed}"
     );
+    let detail = String::from_utf8_lossy(
+        &call("get_annotation", json!({ "annotation_id": "ann-1" }))
+            .await
+            .body,
+    )
+    .to_string();
+    for part in [
+        "\"kind\":\"click\"",
+        "\"label\":\"Pay\"",
+        "\"key_frame\":\"frames/01.png\"",
+        "\"not_captured\":[\"The microphone was off.\"]",
+    ] {
+        assert!(detail.contains(part), "{part}: {detail}");
+    }
     let frame = String::from_utf8_lossy(
         &call(
             "get_annotation_frame",

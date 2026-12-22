@@ -245,11 +245,18 @@ async fn manifest(
 ) -> Result<Json<Value>> {
     caller.require(TokenScope::Read)?;
     readable(&state, &caller, &id).await?;
-    let stored: String = sqlx::query_scalar("SELECT manifest FROM annotations WHERE id = $1")
-        .bind(&id)
-        .fetch_one(state.db.pool())
-        .await?;
-    Ok(Json(serde_json::from_str(&stored)?))
+    Ok(Json(serde_json::from_str(
+        &stored_manifest(&state, &id).await?,
+    )?))
+}
+
+pub(crate) async fn stored_manifest(state: &AppState, id: &str) -> Result<String> {
+    Ok(
+        sqlx::query_scalar("SELECT manifest FROM annotations WHERE id = $1")
+            .bind(id)
+            .fetch_one(state.db.pool())
+            .await?,
+    )
 }
 
 #[derive(Deserialize)]
