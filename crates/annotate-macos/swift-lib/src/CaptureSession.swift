@@ -654,6 +654,7 @@ final class CaptureSession {
         selection: answer.get() ?? .cancelled, options: selector.options, what: selector.what,
         switched: selector.switchedTo, camera: selector.takeCamera())
     }
+    if timedOut || choice.switched != nil { annotateOnMain { choice.camera?.close() } }
     if timedOut {
       return .failure(AnnotateFailure(.timeout, "nothing was selected in 15 minutes"))
     }

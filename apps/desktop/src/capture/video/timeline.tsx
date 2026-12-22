@@ -72,6 +72,10 @@ export function Timeline({ editor }: { editor: VideoEditorState }) {
         if (track === "clips" && part === "all")
           return editor.seek(at(event.clientX));
         editor.pause();
+        // What it closes in on shows, to aim it.
+        if (track === "zooms" && (time <= startMs || time >= endMs)) {
+          editor.seek((startMs + endMs) / 2);
+        }
         grab.current = { base: edit, which, part, from: at(event.clientX) };
       };
     const move = (event: React.PointerEvent) => {
@@ -141,7 +145,8 @@ export function Timeline({ editor }: { editor: VideoEditorState }) {
   const marks = Array.from(
     { length: Math.floor(duration / step) + 1 },
     (_, index) => index * step,
-  );
+    // One at the very end would stick out.
+  ).filter((ms) => ms <= duration * 0.96);
 
   return (
     <div className="border-border bg-layer-1 shrink-0 border-t px-5 pt-2 pb-4 select-none">
