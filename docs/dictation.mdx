@@ -253,7 +253,7 @@ On Windows, the text is typed into the focused field. Terminals receive it as a 
 
 The paste works with any keyboard layout, including Dvorak, Dvorak – QWERTY ⌘, AZERTY and Cyrillic layouts. Librelog waits up to two seconds for you to release the shortcut keys before it inserts text.
 
-Dictation does not insert into password fields. On macOS it is also unavailable while the focused app has Secure Keyboard Entry on, which Terminal and iTerm2 offer in their app menus.
+Dictation does not insert into password fields. On macOS it is also unavailable while the focused app has Secure Keyboard Entry on, which Terminal and iTerm2 offer in their app menus. Your shortcuts keep working meanwhile, including Fn, a side modifier and double taps, so you can still dictate into another app, copy the text or stop a recording. Librelog reads only which modifier keys are down for this, never what you type.
 
 To also hand each dictation's text to a script of yours, on its standard input, set a command for **When a dictation ends** under [hooks](/agents/hooks).
 

@@ -179,9 +179,8 @@ async restartCoreAudio() : Promise<Result<AudioReset, string>> {
 }
 },
 /**
- * The app holding macOS's Secure Keyboard Entry, which keeps shortcuts
- * watched through the event tap (Fn, a side modifier, a double tap) from
- * seeing keys; none while it is off, its owner is unknown, or elsewhere.
+ * The app holding macOS's Secure Keyboard Entry, which keeps dictation
+ * from typing into it; none while it is off, its owner is unknown, or elsewhere.
  */
 async secureInputHolder() : Promise<string | null> {
     return await TAURI_INVOKE("plugin:dictation|secure_input_holder");

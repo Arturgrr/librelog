@@ -379,9 +379,8 @@ pub(crate) async fn restart_core_audio<R: tauri::Runtime>(
     Ok(reset)
 }
 
-/// The app holding macOS's Secure Keyboard Entry, which keeps shortcuts
-/// watched through the event tap (Fn, a side modifier, a double tap) from
-/// seeing keys; none while it is off, its owner is unknown, or elsewhere.
+/// The app holding macOS's Secure Keyboard Entry, which keeps dictation
+/// from typing into it; none while it is off, its owner is unknown, or elsewhere.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn secure_input_holder() -> Option<String> {
