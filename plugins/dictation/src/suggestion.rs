@@ -12,6 +12,8 @@ pub use webview::show;
 #[cfg(any(test, not(target_os = "macos")))]
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod webview {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
     use tauri::{Emitter, Manager, PhysicalPosition};
 
     use crate::insertion::CaretBox;
@@ -34,12 +36,16 @@ mod webview {
 
     /// The last suggestion, for a page that was still loading when it was sent.
     static LAST: std::sync::Mutex<Option<Suggestion>> = std::sync::Mutex::new(None);
+    /// Counts what was asked to show or hide: a suggestion shows only if nothing was asked for
+    /// while its caret was looked for.
+    static ASKED: AtomicU64 = AtomicU64::new(0);
 
     /// Shows `text` with the `key` that takes it, or hides it when empty.
     pub fn show<R: tauri::Runtime>(app: &tauri::AppHandle<R>, text: &str, key: &str) {
         let app = app.clone();
         let text = text.trim().to_owned();
         let key = key.to_owned();
+        let asked = ASKED.fetch_add(1, Ordering::SeqCst) + 1;
         if text.is_empty() {
             *LAST.lock().unwrap_or_else(|error| error.into_inner()) = None;
             let hidden = app.clone();
@@ -57,16 +63,14 @@ mod webview {
                 key,
                 at_caret: caret.is_some(),
             };
-            *LAST.lock().unwrap_or_else(|error| error.into_inner()) = Some(suggestion.clone());
             let shown = app.clone();
             let _ = app.run_on_main_thread(move || {
-                // Hidden again while the caret was looked for.
-                if LAST
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner())
-                    .is_none()
                 {
-                    return;
+                    let mut last = LAST.lock().unwrap_or_else(|error| error.into_inner());
+                    if ASKED.load(Ordering::SeqCst) != asked {
+                        return;
+                    }
+                    *last = Some(suggestion.clone());
                 }
                 if let Err(error) = present(&shown, caret, suggestion) {
                     tracing::warn!(%error, "the autocomplete suggestion could not show");

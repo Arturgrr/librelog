@@ -279,9 +279,17 @@ unsafe extern "system" fn answer(
     wide: WPARAM,
     long: LPARAM,
 ) -> LRESULT {
+    if message == WM_ERASEBKGND {
+        return LRESULT(1);
+    }
     let at = || (i32::from(long.0 as i16), i32::from((long.0 >> 16) as i16));
-    let handled = SELECTOR.with_borrow_mut(|selector| {
-        let Some(selector) = selector else {
+    let handled = SELECTOR.with(|selector| {
+        // Some calls below send this window messages of their own, as `BeginPaint` does: those
+        // are Windows' to answer.
+        let Ok(mut selector) = selector.try_borrow_mut() else {
+            return false;
+        };
+        let Some(selector) = selector.as_mut() else {
             return false;
         };
         match message {
@@ -308,7 +316,6 @@ unsafe extern "system" fn answer(
                 selector.picking_window = !selector.picking_window;
                 selector.from = None;
             }
-            WM_ERASEBKGND => return true,
             WM_PAINT => {
                 let mut paint = PAINTSTRUCT::default();
                 let dc = unsafe { BeginPaint(window, &mut paint) };
@@ -326,7 +333,7 @@ unsafe extern "system" fn answer(
         let _ = unsafe { ReleaseCapture() };
     }
     if handled {
-        return LRESULT(if message == WM_ERASEBKGND { 1 } else { 0 });
+        return LRESULT(0);
     }
     unsafe { DefWindowProcW(window, message, wide, long) }
 }

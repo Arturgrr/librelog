@@ -541,7 +541,7 @@ private enum FieldReader {
 
   /// Where the caret is on screen, in AppKit's coordinates (from the bottom left); nil where the
   /// field doesn't say.
-  static func caretRect() -> NSRect? {
+  @MainActor static func caretRect() -> NSRect? {
     guard let element = element(deep: true),
       let range = element.range(kAXSelectedTextRangeAttribute)
     else { return nil }
