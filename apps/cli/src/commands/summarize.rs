@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use anlg_agent_access as access;
+use anlg_pii::Redactor;
 use serde_json::{Value, json};
 
 use super::local_transcribe::ai_setting;
@@ -85,7 +87,18 @@ pub async fn run(
             request.file.display()
         )));
     }
-    let summary = summarize(&provider, transcript).await?;
+    // The app's choice of what to hide, or its default where there is no app.
+    let mut redactor = if access::stays_on_this_computer(&provider.base_url) {
+        Redactor::default()
+    } else if db::resolve_path(args)?.is_file() {
+        access::private_data_redactor(db::open(args).await?.pool())
+            .await
+            .map_err(|error| Error::operation("hide private data", error.to_string()))?
+    } else {
+        Redactor::new(anlg_pii::DEFAULT_KINDS)
+    };
+    let transcript = redactor.redact(transcript);
+    let summary = redactor.restore(&summarize(&provider, &transcript).await?);
     let rendered = if json {
         output::json(
             "summarize",

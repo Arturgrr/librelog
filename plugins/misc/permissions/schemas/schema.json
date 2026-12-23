@@ -427,6 +427,18 @@
           "markdownDescription": "Denies the opinionated_md_to_html command without any pre-configured scope."
         },
         {
+          "description": "Enables the redact_private_data command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-redact-private-data",
+          "markdownDescription": "Enables the redact_private_data command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the redact_private_data command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-redact-private-data",
+          "markdownDescription": "Denies the redact_private_data command without any pre-configured scope."
+        },
+        {
           "description": "Enables the reveal_session_in_finder command without any pre-configured scope.",
           "type": "string",
           "const": "allow-reveal-session-in-finder",
@@ -439,10 +451,10 @@
           "markdownDescription": "Denies the reveal_session_in_finder command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-get-git-hash`\n- `allow-get-fingerprint`\n- `allow-get-device-info`\n- `allow-get-process-memory-bytes`\n- `allow-opinionated-md-to-html`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-get-git-hash`\n- `allow-get-fingerprint`\n- `allow-get-device-info`\n- `allow-get-process-memory-bytes`\n- `allow-opinionated-md-to-html`\n- `allow-redact-private-data`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-get-git-hash`\n- `allow-get-fingerprint`\n- `allow-get-device-info`\n- `allow-get-process-memory-bytes`\n- `allow-opinionated-md-to-html`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-get-git-hash`\n- `allow-get-fingerprint`\n- `allow-get-device-info`\n- `allow-get-process-memory-bytes`\n- `allow-opinionated-md-to-html`\n- `allow-redact-private-data`"
         }
       ]
     }

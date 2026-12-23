@@ -1444,6 +1444,13 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "hide_windows_from_screen_share"],
     default: false as boolean,
   },
+  // The kinds of private data hidden from online AI services, as a JSON array;
+  // Rust reads it too (`crates/pii`, which has the same default).
+  privacy_redact_kinds: {
+    type: "string",
+    path: ["general", "privacy_redact_kinds"],
+    default: '["cards","documents","secrets"]' as string,
+  },
   // Opens the command palette inside Librelog; empty turns it off.
   command_palette_shortcut: {
     type: "string",

@@ -851,6 +851,31 @@ export const SETTINGS_INDEX = {
     title: msg`Hide windows from screen sharing`,
     keywords: msg`screen share recording zoom meet hide invisible privacy`,
   },
+  "hide-private-cards": {
+    tab: "privacy",
+    title: msg`Cards and bank accounts`,
+    keywords: msg`credit card iban redact hide private data provider`,
+  },
+  "hide-private-documents": {
+    tab: "privacy",
+    title: msg`Personal documents`,
+    keywords: msg`cpf cnpj rg passport ssn redact hide private data provider`,
+  },
+  "hide-private-secrets": {
+    tab: "privacy",
+    title: msg`Passwords and keys`,
+    keywords: msg`password api key token pin redact hide private data provider`,
+  },
+  "hide-private-emails": {
+    tab: "privacy",
+    title: msg`Email addresses`,
+    keywords: msg`email redact hide private data provider`,
+  },
+  "hide-private-phones": {
+    tab: "privacy",
+    title: msg`Phone numbers`,
+    keywords: msg`phone redact hide private data provider`,
+  },
   "command-palette-shortcut": {
     tab: "app",
     title: msg`Command palette shortcut`,

@@ -53,6 +53,8 @@ pub use connections::{
 };
 mod screens;
 pub use screens::{MeetingScreen, MeetingScreens, MeetingScreensInput, meeting_screens};
+mod private_data;
+pub use private_data::{private_data_kinds, private_data_redactor, stays_on_this_computer};
 mod transcript_render;
 mod workflow;
 pub use workflow::{

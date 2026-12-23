@@ -3,7 +3,7 @@ source: apps/cli/src/mcp.rs
 expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": info.protocol_version, \"instructions\":\n    info.instructions, \"tools\": tools, \"resource_templates\": templates,\n}))"
 ---
 {
-  "instructions": "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes get_live_meeting returns the whole of it with its note, add_live_note writes a timestamped line in its note when the user asks you to take notes, and propose_live_item suggests a note, decision, question or action item for the user to accept. control_recording starts, pauses and stops the recording, only when the user asks. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, rename_note, move_note, complete_next_step) or control the recording; respect a refusal and tell them where to change it instead of looking for another way in. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+  "instructions": "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes, get_live_meeting returns the whole of it with its note, add_live_note writes a timestamped line in its note when the user asks you to take notes, and propose_live_item suggests a note, decision, question or action item for the user to accept. control_recording starts, pauses and stops the recording, only when the user asks. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. When the user would explain something better by showing it, request_annotation asks them to record one. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, rename_note, move_note, complete_next_step) or control the recording; respect a refusal and tell them where to change it instead of looking for another way in. Labels such as [CPF 1] or [EMAIL 2] stand for private values the user hides from you: keep them exactly as written, also when you write to a note, where they become the real values again. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
   "protocol_version": "2026-07-28",
   "resource_templates": [
     {
@@ -835,6 +835,74 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
       "name": "get_annotation",
       "outputSchema": {
         "$defs": {
+          "AnnotationGesture": {
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "end_ms": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "key_frame": {
+                "description": "The key frame that shows it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "`click`, `point` or `rest`.",
+                "type": "string"
+              },
+              "label": {
+                "description": "The name of what was clicked or pointed at, when it is known.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "role": {
+                "description": "What it is, such as button or link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "said": {
+                "description": "The words said with it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start_ms": {
+                "description": "In ms from the start of the annotation.",
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "x": {
+                "description": "Where, as fractions of the recorded area from its top-left corner.",
+                "format": "float",
+                "type": "number"
+              },
+              "y": {
+                "format": "float",
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "start_ms",
+              "end_ms",
+              "x",
+              "y",
+              "description"
+            ],
+            "type": "object"
+          },
           "AnnotationReviewReply": {
             "properties": {
               "agent": {
@@ -925,6 +993,13 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
           },
           "key_frames": {
             "description": "The numbered key frames at full size, with the ink drawn on them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "not_captured": {
+            "description": "What was not recorded or was lost.",
             "items": {
               "type": "string"
             },
@@ -3932,269 +4007,6 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
     {
       "annotations": {
         "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": false,
-        "readOnlyHint": false
-      },
-      "description": "Ask the person at this computer to show you something: Librelog notifies them with your message, and they record their screen with drawings, clicks and narration, or decline. Nothing records unless they start it. Use it when seeing the problem would settle what words don't, such as a visual bug or a flow you can't reproduce, and not for what you can check yourself. Waits up to wait_seconds; when it returns before the annotation is done, call it again with request_id to keep waiting. Needs the Librelog app running with Annotate and the local transcription API turned on.",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "properties": {
-          "from": {
-            "description": "Your name as the person knows you, such as Claude Code.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "message": {
-            "description": "What the person should show and say, in one or two sentences and in their language, such\nas \"Show me how the menu jumps when you open it\". Required unless request_id is given.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "request_id": {
-            "description": "Keeps waiting for an earlier request instead of asking again.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "wait_seconds": {
-            "description": "How long to wait for the annotation before returning (default 50, at most 600 seconds).",
-            "format": "uint64",
-            "minimum": 0,
-            "type": [
-              "integer",
-              "null"
-            ]
-          }
-        },
-        "type": "object"
-      },
-      "name": "request_annotation",
-      "outputSchema": {
-        "$defs": {
-          "AnnotationDetail": {
-            "properties": {
-              "app": {
-                "description": "The app in front when it started.",
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "audio": {
-                "description": "The narration audio, until retention removes it.",
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "contact_sheet": {
-                "description": "Every key frame on one image; also returned as image content.",
-                "type": "string"
-              },
-              "created_at_ms": {
-                "description": "When the recording started, in ms since the Unix epoch.",
-                "format": "uint64",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "details": {
-                "description": "The marked part of each key frame on its own, where it is a small part.",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "duration_ms": {
-                "format": "uint64",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "folder": {
-                "description": "The annotation's folder on this computer.",
-                "type": "string"
-              },
-              "gestures": {
-                "description": "What the pointer did besides drawing: clicks, pointing and rests.",
-                "items": {
-                  "$ref": "#/$defs/AnnotationGesture"
-                },
-                "type": "array"
-              },
-              "id": {
-                "type": "string"
-              },
-              "key_frames": {
-                "description": "The numbered key frames at full size, with the ink drawn on them.",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "not_captured": {
-                "description": "What was not recorded or was lost.",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "summary": {
-                "description": "The summary.md text: what was said and marked, frame by frame.",
-                "type": "string"
-              },
-              "transcript": {
-                "description": "The narration's transcript.",
-                "type": "string"
-              },
-              "video": {
-                "description": "The screen recording, until retention removes it.",
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "window_title": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            },
-            "required": [
-              "id",
-              "created_at_ms",
-              "duration_ms",
-              "folder",
-              "summary",
-              "transcript",
-              "contact_sheet",
-              "key_frames",
-              "details",
-              "gestures",
-              "not_captured"
-            ],
-            "type": "object"
-          },
-          "AnnotationGesture": {
-            "properties": {
-              "description": {
-                "type": "string"
-              },
-              "end_ms": {
-                "format": "uint64",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "key_frame": {
-                "description": "The key frame that shows it.",
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "kind": {
-                "description": "`click`, `point` or `rest`.",
-                "type": "string"
-              },
-              "label": {
-                "description": "The name of what was clicked or pointed at, when it is known.",
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "role": {
-                "description": "What it is, such as button or link.",
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "said": {
-                "description": "The words said with it.",
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "start_ms": {
-                "description": "In ms from the start of the annotation.",
-                "format": "uint64",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "x": {
-                "description": "Where, as fractions of the recorded area from its top-left corner.",
-                "format": "float",
-                "type": "number"
-              },
-              "y": {
-                "format": "float",
-                "type": "number"
-              }
-            },
-            "required": [
-              "kind",
-              "start_ms",
-              "end_ms",
-              "x",
-              "y",
-              "description"
-            ],
-            "type": "object"
-          }
-        },
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "Where a request for an annotation stands.",
-        "properties": {
-          "annotation": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/AnnotationDetail"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The annotation, once it is done."
-          },
-          "message": {
-            "description": "Why it failed.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "next": {
-            "description": "What to do next.",
-            "type": "string"
-          },
-          "request_id": {
-            "description": "Pass it as request_id to keep waiting.",
-            "type": "string"
-          },
-          "state": {
-            "description": "`asked`, `recording` or `preparing` while it is under way; `done`, `declined`, `expired`,\n`replaced` (another request took its place) or `failed` once it is over.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "request_id",
-          "state",
-          "next"
-        ],
-        "title": "AnnotationRequestStatus",
-        "type": "object"
-      },
-      "title": "Request annotation"
-    },
-    {
-      "annotations": {
-        "destructiveHint": false,
         "idempotentHint": true,
         "openWorldHint": false,
         "readOnlyHint": false
@@ -4309,6 +4121,317 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "Reply to annotation"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Ask the person at this computer to show you something: Librelog notifies them with your message, and they record their screen with drawings, clicks and narration, or decline. Nothing records unless they start it. Use it when seeing the problem would settle what words don't, such as a visual bug or a flow you can't reproduce, and not for what you can check yourself. Waits up to wait_seconds; when it returns before the annotation is done, call it again with request_id to keep waiting. Needs the Librelog app running with Annotate and the local transcription API turned on.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "from": {
+            "description": "Your name as the person knows you, such as Claude Code.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "description": "What the person should show and say, in one or two sentences and in their language, such\nas \"Show me how the menu jumps when you open it\". Required unless request_id is given.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_id": {
+            "description": "Keeps waiting for an earlier request instead of asking again.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wait_seconds": {
+            "description": "How long to wait for the annotation before returning (default 50, at most 600 seconds).",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "request_annotation",
+      "outputSchema": {
+        "$defs": {
+          "AnnotationDetail": {
+            "properties": {
+              "app": {
+                "description": "The app in front when it started.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "audio": {
+                "description": "The narration audio, until retention removes it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contact_sheet": {
+                "description": "Every key frame on one image; also returned as image content.",
+                "type": "string"
+              },
+              "created_at_ms": {
+                "description": "When the recording started, in ms since the Unix epoch.",
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "details": {
+                "description": "The marked part of each key frame on its own, where it is a small part.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "duration_ms": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "folder": {
+                "description": "The annotation's folder on this computer.",
+                "type": "string"
+              },
+              "gestures": {
+                "description": "What the pointer did besides drawing: clicks, pointing and rests.",
+                "items": {
+                  "$ref": "#/$defs/AnnotationGesture"
+                },
+                "type": "array"
+              },
+              "id": {
+                "type": "string"
+              },
+              "key_frames": {
+                "description": "The numbered key frames at full size, with the ink drawn on them.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "not_captured": {
+                "description": "What was not recorded or was lost.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "replies": {
+                "description": "The replies on it, oldest first.",
+                "items": {
+                  "$ref": "#/$defs/AnnotationReviewReply"
+                },
+                "type": "array"
+              },
+              "resolved": {
+                "description": "Resolved by the person or an agent (resolve_annotation).",
+                "type": "boolean"
+              },
+              "summary": {
+                "description": "The summary.md text: what was said and marked, frame by frame.",
+                "type": "string"
+              },
+              "transcript": {
+                "description": "The narration's transcript.",
+                "type": "string"
+              },
+              "video": {
+                "description": "The screen recording, until retention removes it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "window_title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "created_at_ms",
+              "duration_ms",
+              "folder",
+              "resolved",
+              "replies",
+              "summary",
+              "transcript",
+              "contact_sheet",
+              "key_frames",
+              "details",
+              "gestures",
+              "not_captured"
+            ],
+            "type": "object"
+          },
+          "AnnotationGesture": {
+            "properties": {
+              "description": {
+                "type": "string"
+              },
+              "end_ms": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "key_frame": {
+                "description": "The key frame that shows it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "`click`, `point` or `rest`.",
+                "type": "string"
+              },
+              "label": {
+                "description": "The name of what was clicked or pointed at, when it is known.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "role": {
+                "description": "What it is, such as button or link.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "said": {
+                "description": "The words said with it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start_ms": {
+                "description": "In ms from the start of the annotation.",
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "x": {
+                "description": "Where, as fractions of the recorded area from its top-left corner.",
+                "format": "float",
+                "type": "number"
+              },
+              "y": {
+                "format": "float",
+                "type": "number"
+              }
+            },
+            "required": [
+              "kind",
+              "start_ms",
+              "end_ms",
+              "x",
+              "y",
+              "description"
+            ],
+            "type": "object"
+          },
+          "AnnotationReviewReply": {
+            "properties": {
+              "agent": {
+                "description": "Written by an agent rather than the person.",
+                "type": "boolean"
+              },
+              "author_name": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "link": {
+                "description": "A link that goes with it, such as a pull request.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "author_name",
+              "agent",
+              "body",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "Where a request for an annotation stands.",
+        "properties": {
+          "annotation": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AnnotationDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The annotation, once it is done."
+          },
+          "message": {
+            "description": "Why it failed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next": {
+            "description": "What to do next.",
+            "type": "string"
+          },
+          "request_id": {
+            "description": "Pass it as request_id to keep waiting.",
+            "type": "string"
+          },
+          "state": {
+            "description": "`asked`, `recording` or `preparing` while it is under way; `done`, `declined`, `expired`,\n`replaced` (another request took its place) or `failed` once it is over.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "state",
+          "next"
+        ],
+        "title": "AnnotationRequestStatus",
+        "type": "object"
+      },
+      "title": "Request annotation"
     },
     {
       "annotations": {
