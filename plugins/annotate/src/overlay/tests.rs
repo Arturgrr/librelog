@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use super::windows::{Monitor, Opened};
@@ -187,7 +188,7 @@ fn monitor() -> Monitor {
 
 struct Rig {
     dir: tempfile::TempDir,
-    linux: Linux,
+    linux: Overlay,
     screen: Arc<FakeScreen>,
     surfaces: Arc<FakeSurfaces>,
     clock: Arc<FakeClock>,
@@ -199,7 +200,7 @@ fn rig_with(surfaces: FakeSurfaces, placeable: bool, frames: usize) -> Rig {
     let clock = Arc::new(FakeClock::default());
     // The recording's zero is 200 ms before the start returns.
     clock.at_ms(200);
-    let linux = Linux::new(
+    let linux = Overlay::new(
         screen.clone(),
         Arc::new(FakeDecoder {
             frames,
@@ -723,11 +724,7 @@ fn the_shared_stream_is_matched_to_its_monitor() {
         ..monitor()
     };
     let monitors = [left, right, hidpi];
-    let stream = |position: Option<(i32, i32)>, size: Option<(i32, i32)>| Stream {
-        node: 1,
-        position,
-        size,
-    };
+    let stream = |position: Option<(i32, i32)>, size: Option<(i32, i32)>| Stream { position, size };
     assert_eq!(
         windows::pick(
             Some(&stream(Some((1920, 0)), Some((1920, 1080)))),
@@ -799,7 +796,7 @@ struct FakeServer {
     unmapped: AtomicUsize,
 }
 
-impl x11::Shape for FakeServer {
+impl shape::Shape for FakeServer {
     fn passes_pointer(&self, _xid: u32) -> Result<bool, String> {
         (*self.passes.lock().unwrap()).ok_or_else(|| "no X server".into())
     }
@@ -820,23 +817,23 @@ impl x11::Shape for FakeServer {
 fn the_pointer_is_let_go_through_x_whenever_gtk_does_not_confirm_it() {
     let server = FakeServer::default();
     *server.passes.lock().unwrap() = Some(true);
-    assert!(x11::settle(Some(Ok(())), false, 7, &server).is_ok());
-    assert!(x11::settle(Some(Ok(())), true, 7, &server).is_err());
+    assert!(shape::settle(Some(Ok(())), false, 7, &server).is_ok());
+    assert!(shape::settle(Some(Ok(())), true, 7, &server).is_err());
     assert_eq!(server.released.load(Ordering::SeqCst), 0);
     // A hung main thread, a GTK error, or a shape that didn't change.
-    assert!(x11::settle(None, false, 7, &server).is_err());
-    assert!(x11::settle(Some(Err("gone".into())), false, 7, &server).is_err());
+    assert!(shape::settle(None, false, 7, &server).is_err());
+    assert!(shape::settle(Some(Err("gone".into())), false, 7, &server).is_err());
     *server.passes.lock().unwrap() = Some(false);
-    assert!(x11::settle(Some(Ok(())), false, 7, &server).is_err());
+    assert!(shape::settle(Some(Ok(())), false, 7, &server).is_err());
     assert_eq!(server.released.load(Ordering::SeqCst), 3);
     // Taking it never forces anything.
-    assert!(x11::settle(None, true, 7, &server).is_err());
+    assert!(shape::settle(None, true, 7, &server).is_err());
     assert_eq!(server.released.load(Ordering::SeqCst), 3);
 
-    x11::closed(Some(()), Some(7), &server);
-    x11::closed(None, None, &server);
+    shape::closed(Some(()), Some(7), &server);
+    shape::closed(None, None, &server);
     assert_eq!(server.unmapped.load(Ordering::SeqCst), 0);
-    x11::closed(None, Some(7), &server);
+    shape::closed(None, Some(7), &server);
     assert_eq!(server.unmapped.load(Ordering::SeqCst), 1);
 }
 
@@ -907,8 +904,8 @@ fn a_scroll_on_the_pen_goes_through_to_the_app_and_the_pen_takes_the_pointer_bac
     rig.linux.pointer("down", 10.0, 10.0);
     rig.linux.scroll(1.0, 0.0);
     assert_eq!(rig.surfaces.scrolled.lock().unwrap().len(), 4);
-    assert_eq!(x11::wheel_button(-30.0, 2.0), Some(6));
-    assert_eq!(x11::wheel_button(0.0, 0.0), None);
+    assert_eq!(shape::wheel_button(-30.0, 2.0), Some(6));
+    assert_eq!(shape::wheel_button(0.0, 0.0), None);
 }
 
 #[test]
