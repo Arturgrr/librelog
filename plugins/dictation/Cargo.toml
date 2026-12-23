@@ -27,6 +27,7 @@ anlg-dictation-core = { workspace = true }
 anlg-language = { workspace = true, features = ["dominant"] }
 anlg-recording-environment = { workspace = true }
 anlg-script-transform = { workspace = true }
+anlg-vad = { workspace = true, features = ["earshot"] }
 arboard = { version = "3.6", features = ["wayland-data-control"] }
 owhisper-client = { workspace = true, features = ["local"] }
 owhisper-interface = { workspace = true }
@@ -35,6 +36,7 @@ url = { workspace = true }
 futures-util = { workspace = true }
 hound = { workspace = true }
 nnnoiseless = { version = "0.5.2", default-features = false }
+reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 specta = { workspace = true }
@@ -55,6 +57,8 @@ anlg-device-monitor = { workspace = true }
 anlg-dictation-ui-macos = { workspace = true }
 objc2 = { workspace = true }
 objc2-app-kit = { workspace = true, features = ["NSRunningApplication", "NSWorkspace"] }
+objc2-core-foundation = { workspace = true, features = ["CFDictionary", "CFNumber", "CFString"] }
+objc2-core-graphics = { workspace = true, features = ["CGSession"] }
 objc2-foundation = { workspace = true, features = ["NSString"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -72,4 +76,4 @@ zbus = { version = "5", default-features = false, features = ["tokio", "p2p"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 anlg-detect = { workspace = true, features = ["list"] }
-windows = { workspace = true, features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Globalization", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Ole", "Win32_System_StationsAndDesktops", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

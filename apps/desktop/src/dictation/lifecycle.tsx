@@ -122,6 +122,7 @@ import {
   reviseDraft,
   reviseVoiceEditDraft,
 } from "./voice-edit-preview";
+import { useWakeWordState, WakeWord } from "./wake-word";
 
 import {
   useDictationCleanupModel,
@@ -204,6 +205,7 @@ export function DictationLifecycle() {
       <MicrophoneOptions />
       <InputChannels />
       <WarmMicrophone />
+      <WakeWord />
       <DictationMute />
       <SoundSettings />
       <ClamshellMicrophone />
@@ -245,10 +247,13 @@ function setWarmMicrophone(
 
 /**
  * Keeps the microphone open while dictation is on and "Keep microphone
- * ready" is, so each dictation starts a moment before its shortcut.
+ * ready" is, so each dictation starts a moment before its shortcut, or while
+ * the wake word is listened for.
  */
 function WarmMicrophone() {
-  const enabled = useConfigValue("dictation_warm_microphone");
+  const ready = useConfigValue("dictation_warm_microphone");
+  const listens = useWakeWordState((state) => state.listens);
+  const enabled = ready || listens;
   const microphone = useMicrophoneDevice();
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
   if (!enabled) return null;
@@ -731,6 +736,8 @@ function ActiveDictation() {
       app: Promise<{ name: string; id: string | null } | null>;
       copied: CopiedText | null;
       typer: ReturnType<typeof liveTyper> | null;
+      /** The stop phrase that ended it, left off its text. */
+      ending: { phrase: StopPhrase | null };
     } | null = null;
     // The mode of the shortcut whose press starts the next capture, and
     // whether a shortcut started it at all: the CLI starts one too.
@@ -1233,6 +1240,7 @@ function ActiveDictation() {
           createdAt: new Date(pressedAtMs).toISOString(),
           app,
           copied,
+          ending,
         };
         live = capture;
         // A start from the CLI may name a microphone for this one dictation.
@@ -1977,6 +1985,11 @@ function ActiveDictation() {
       cancel,
       control: {
         run,
+        stopHeard: (phrase) => {
+          if (disposed || !status.capturing || !live?.handsFree) return;
+          live.ending.phrase = phrase;
+          controller.release();
+        },
         abandon: (print) => {
           if (controller.captureRequest === print)
             void controller.cancelCapture();

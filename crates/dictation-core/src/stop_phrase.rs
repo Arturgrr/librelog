@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::voice_prompt::{is_joining, phrase_keys, phrases_for, words};
+use crate::wake::near;
 
 const ENGLISH_PHRASES: &[&str] = &["stop dictation"];
 const PORTUGUESE_PHRASES: &[&str] = &["parar ditado", "pare o ditado", "parar o ditado"];
@@ -20,6 +21,10 @@ pub struct StopPhrase {
     pub phrase: Option<String>,
     /// The dictation's languages as BCP 47 tags.
     pub languages: Vec<String>,
+    /// The wake word's listener heard the phrase, so the dictation's own model may have spelled
+    /// it a little differently: a near miss at the end is left out too.
+    #[serde(default)]
+    pub heard: bool,
 }
 
 impl StopPhrase {
@@ -41,7 +46,29 @@ impl StopPhrase {
     /// while a sentence's own final `.?!` stays: "we ship friday. stop dictation." becomes "we
     /// ship friday.". Text that doesn't end with a phrase stays as it is.
     pub fn strip(&self, text: &str) -> String {
-        strip_trailing(&self.phrases(), text).unwrap_or_else(|| text.to_owned())
+        if let Some(text) = strip_trailing(&self.phrases(), text) {
+            return text;
+        }
+        let near = self.heard.then(|| self.near_end(text)).flatten();
+        match near {
+            Some(start) => text[..start].trim_end_matches(is_joining).to_owned(),
+            None => text.to_owned(),
+        }
+    }
+
+    /// Where the phrase ends `text`, give or take a few letters.
+    pub(crate) fn near_end(&self, text: &str) -> Option<usize> {
+        let words = words(text);
+        self.phrases().iter().find_map(|phrase| {
+            let count = phrase_keys(phrase).len();
+            // As many words as the phrase first, then one fewer or more.
+            [count, count.saturating_sub(1), count + 1]
+                .into_iter()
+                .filter(|count| (1..=words.len()).contains(count))
+                .map(|count| &words[words.len() - count..])
+                .find(|said| near(said, phrase))
+                .map(|said| said[0].start)
+        })
     }
 }
 
@@ -102,6 +129,7 @@ mod tests {
         StopPhrase {
             phrase: None,
             languages: vec!["en".into()],
+            heard: false,
         }
     }
 
@@ -146,6 +174,7 @@ mod tests {
         let portuguese = StopPhrase {
             phrase: None,
             languages: vec!["pt-BR".into()],
+            heard: false,
         };
         assert_eq!(
             portuguese.strip("Entregamos sexta. Pare o ditado."),
@@ -155,6 +184,7 @@ mod tests {
         let own = StopPhrase {
             phrase: Some(" that's all folks ".into()),
             languages: vec!["en".into()],
+            heard: false,
         };
         assert_eq!(
             own.strip("we ship friday, that's all folks"),

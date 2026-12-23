@@ -295,6 +295,18 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the accept_autocomplete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-accept-autocomplete",
+          "markdownDescription": "Enables the accept_autocomplete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the accept_autocomplete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-accept-autocomplete",
+          "markdownDescription": "Denies the accept_autocomplete command without any pre-configured scope."
+        },
+        {
           "description": "Enables the apply_dictation_replacements command without any pre-configured scope.",
           "type": "string",
           "const": "allow-apply-dictation-replacements",
@@ -859,6 +871,18 @@
           "markdownDescription": "Denies the running_apps command without any pre-configured scope."
         },
         {
+          "description": "Enables the screen_locked command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-screen-locked",
+          "markdownDescription": "Enables the screen_locked command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the screen_locked command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-screen-locked",
+          "markdownDescription": "Denies the screen_locked command without any pre-configured scope."
+        },
+        {
           "description": "Enables the secure_input_holder command without any pre-configured scope.",
           "type": "string",
           "const": "allow-secure-input-holder",
@@ -967,6 +991,18 @@
           "markdownDescription": "Denies the skip_long_pauses command without any pre-configured scope."
         },
         {
+          "description": "Enables the start_autocomplete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-autocomplete",
+          "markdownDescription": "Enables the start_autocomplete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_autocomplete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-autocomplete",
+          "markdownDescription": "Denies the start_autocomplete command without any pre-configured scope."
+        },
+        {
           "description": "Enables the start_input_level command without any pre-configured scope.",
           "type": "string",
           "const": "allow-start-input-level",
@@ -1003,6 +1039,30 @@
           "markdownDescription": "Denies the start_system_recording command without any pre-configured scope."
         },
         {
+          "description": "Enables the start_wake_word command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-wake-word",
+          "markdownDescription": "Enables the start_wake_word command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_wake_word command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-wake-word",
+          "markdownDescription": "Denies the start_wake_word command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_autocomplete command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-autocomplete",
+          "markdownDescription": "Enables the stop_autocomplete command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_autocomplete command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-autocomplete",
+          "markdownDescription": "Denies the stop_autocomplete command without any pre-configured scope."
+        },
+        {
           "description": "Enables the stop_input_level command without any pre-configured scope.",
           "type": "string",
           "const": "allow-stop-input-level",
@@ -1025,6 +1085,18 @@
           "type": "string",
           "const": "deny-stop-recording",
           "markdownDescription": "Denies the stop_recording command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the stop_wake_word command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-wake-word",
+          "markdownDescription": "Enables the stop_wake_word command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_wake_word command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-wake-word",
+          "markdownDescription": "Denies the stop_wake_word command without any pre-configured scope."
         },
         {
           "description": "Enables the strip_dictation_send_phrase command without any pre-configured scope.",
@@ -1099,10 +1171,10 @@
           "markdownDescription": "Denies the watch_keyboard_layout command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-hud`\n- `allow-start-recording`\n- `allow-start-system-recording`\n- `allow-stop-recording`\n- `allow-cancel-recording`\n- `allow-cancel-recording-keeping-audio`\n- `allow-discard-recording`\n- `allow-skip-long-pauses`\n- `allow-set-warm-microphone`\n- `allow-set-microphone-options`\n- `allow-set-dictation-muted`\n- `allow-set-vad-tuning`\n- `allow-set-input-channels`\n- `allow-microphone-channels`\n- `allow-restart-core-audio`\n- `allow-secure-input-holder`\n- `allow-detect-dictation-language`\n- `allow-dictation-microphone`\n- `allow-start-input-level`\n- `allow-stop-input-level`\n- `allow-check-insertion`\n- `allow-set-dictation-insertion`\n- `allow-insert-text`\n- `allow-insert-dictation`\n- `allow-type-dictation-live`\n- `allow-finish-live-typing`\n- `allow-dictation-return-target`\n- `allow-read-dictation-field`\n- `allow-frontmost-app`\n- `allow-read-dictation-mode`\n- `allow-running-apps`\n- `allow-keep-history-audio`\n- `allow-history-audio-path`\n- `allow-copy-history-audio`\n- `allow-insert-text-into`\n- `allow-delete-history-audio`\n- `allow-prune-history-audio`\n- `allow-undo-dictation`\n- `allow-learn-dictation-punctuation`\n- `allow-parse-voice-command`\n- `allow-run-voice-command`\n- `allow-set-clamshell-microphone`\n- `allow-history-audio-over-limit`\n- `allow-export-history-audio`\n- `allow-request-media-control`\n- `allow-apply-dictation-replacements`\n- `allow-fit-dictation-text`\n- `allow-join-dictation-transcript`\n- `allow-drop-dictation-ghost-text`\n- `allow-strip-dictation-stop-phrase`\n- `allow-strip-dictation-send-phrase`\n- `allow-cancel-dictation-send`\n- `allow-prepare-dictation-refinement`\n- `allow-resolve-dictation-refinement`\n- `allow-dictation-output-wants-clipboard`\n- `allow-finish-dictation-output`\n- `allow-check-dictation-script`\n- `allow-run-dictation-scripts`\n- `allow-decide-dictation-context`\n- `allow-may-read-dictation-for-fitting`\n- `allow-extract-dictation-terms`\n- `allow-rank-dictation-terms`\n- `allow-record-dictation-terms`\n- `allow-suggest-dictation-terms`\n- `allow-kept-dictation-text`\n- `allow-keyboard-layouts`\n- `allow-watch-keyboard-layout`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-hud`\n- `allow-start-recording`\n- `allow-start-system-recording`\n- `allow-stop-recording`\n- `allow-cancel-recording`\n- `allow-cancel-recording-keeping-audio`\n- `allow-discard-recording`\n- `allow-skip-long-pauses`\n- `allow-set-warm-microphone`\n- `allow-set-microphone-options`\n- `allow-set-dictation-muted`\n- `allow-set-vad-tuning`\n- `allow-set-input-channels`\n- `allow-microphone-channels`\n- `allow-restart-core-audio`\n- `allow-secure-input-holder`\n- `allow-detect-dictation-language`\n- `allow-dictation-microphone`\n- `allow-start-input-level`\n- `allow-stop-input-level`\n- `allow-check-insertion`\n- `allow-set-dictation-insertion`\n- `allow-insert-text`\n- `allow-insert-dictation`\n- `allow-type-dictation-live`\n- `allow-finish-live-typing`\n- `allow-dictation-return-target`\n- `allow-read-dictation-field`\n- `allow-frontmost-app`\n- `allow-read-dictation-mode`\n- `allow-running-apps`\n- `allow-keep-history-audio`\n- `allow-history-audio-path`\n- `allow-copy-history-audio`\n- `allow-insert-text-into`\n- `allow-delete-history-audio`\n- `allow-prune-history-audio`\n- `allow-undo-dictation`\n- `allow-learn-dictation-punctuation`\n- `allow-parse-voice-command`\n- `allow-run-voice-command`\n- `allow-set-clamshell-microphone`\n- `allow-history-audio-over-limit`\n- `allow-export-history-audio`\n- `allow-request-media-control`\n- `allow-apply-dictation-replacements`\n- `allow-fit-dictation-text`\n- `allow-join-dictation-transcript`\n- `allow-drop-dictation-ghost-text`\n- `allow-strip-dictation-stop-phrase`\n- `allow-strip-dictation-send-phrase`\n- `allow-cancel-dictation-send`\n- `allow-prepare-dictation-refinement`\n- `allow-resolve-dictation-refinement`\n- `allow-dictation-output-wants-clipboard`\n- `allow-finish-dictation-output`\n- `allow-check-dictation-script`\n- `allow-run-dictation-scripts`\n- `allow-decide-dictation-context`\n- `allow-may-read-dictation-for-fitting`\n- `allow-extract-dictation-terms`\n- `allow-rank-dictation-terms`\n- `allow-record-dictation-terms`\n- `allow-suggest-dictation-terms`\n- `allow-kept-dictation-text`\n- `allow-keyboard-layouts`\n- `allow-watch-keyboard-layout`\n- `allow-start-wake-word`\n- `allow-stop-wake-word`\n- `allow-screen-locked`\n- `allow-start-autocomplete`\n- `allow-stop-autocomplete`\n- `allow-accept-autocomplete`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-hud`\n- `allow-start-recording`\n- `allow-start-system-recording`\n- `allow-stop-recording`\n- `allow-cancel-recording`\n- `allow-cancel-recording-keeping-audio`\n- `allow-discard-recording`\n- `allow-skip-long-pauses`\n- `allow-set-warm-microphone`\n- `allow-set-microphone-options`\n- `allow-set-dictation-muted`\n- `allow-set-vad-tuning`\n- `allow-set-input-channels`\n- `allow-microphone-channels`\n- `allow-restart-core-audio`\n- `allow-secure-input-holder`\n- `allow-detect-dictation-language`\n- `allow-dictation-microphone`\n- `allow-start-input-level`\n- `allow-stop-input-level`\n- `allow-check-insertion`\n- `allow-set-dictation-insertion`\n- `allow-insert-text`\n- `allow-insert-dictation`\n- `allow-type-dictation-live`\n- `allow-finish-live-typing`\n- `allow-dictation-return-target`\n- `allow-read-dictation-field`\n- `allow-frontmost-app`\n- `allow-read-dictation-mode`\n- `allow-running-apps`\n- `allow-keep-history-audio`\n- `allow-history-audio-path`\n- `allow-copy-history-audio`\n- `allow-insert-text-into`\n- `allow-delete-history-audio`\n- `allow-prune-history-audio`\n- `allow-undo-dictation`\n- `allow-learn-dictation-punctuation`\n- `allow-parse-voice-command`\n- `allow-run-voice-command`\n- `allow-set-clamshell-microphone`\n- `allow-history-audio-over-limit`\n- `allow-export-history-audio`\n- `allow-request-media-control`\n- `allow-apply-dictation-replacements`\n- `allow-fit-dictation-text`\n- `allow-join-dictation-transcript`\n- `allow-drop-dictation-ghost-text`\n- `allow-strip-dictation-stop-phrase`\n- `allow-strip-dictation-send-phrase`\n- `allow-cancel-dictation-send`\n- `allow-prepare-dictation-refinement`\n- `allow-resolve-dictation-refinement`\n- `allow-dictation-output-wants-clipboard`\n- `allow-finish-dictation-output`\n- `allow-check-dictation-script`\n- `allow-run-dictation-scripts`\n- `allow-decide-dictation-context`\n- `allow-may-read-dictation-for-fitting`\n- `allow-extract-dictation-terms`\n- `allow-rank-dictation-terms`\n- `allow-record-dictation-terms`\n- `allow-suggest-dictation-terms`\n- `allow-kept-dictation-text`\n- `allow-keyboard-layouts`\n- `allow-watch-keyboard-layout`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-hud`\n- `allow-start-recording`\n- `allow-start-system-recording`\n- `allow-stop-recording`\n- `allow-cancel-recording`\n- `allow-cancel-recording-keeping-audio`\n- `allow-discard-recording`\n- `allow-skip-long-pauses`\n- `allow-set-warm-microphone`\n- `allow-set-microphone-options`\n- `allow-set-dictation-muted`\n- `allow-set-vad-tuning`\n- `allow-set-input-channels`\n- `allow-microphone-channels`\n- `allow-restart-core-audio`\n- `allow-secure-input-holder`\n- `allow-detect-dictation-language`\n- `allow-dictation-microphone`\n- `allow-start-input-level`\n- `allow-stop-input-level`\n- `allow-check-insertion`\n- `allow-set-dictation-insertion`\n- `allow-insert-text`\n- `allow-insert-dictation`\n- `allow-type-dictation-live`\n- `allow-finish-live-typing`\n- `allow-dictation-return-target`\n- `allow-read-dictation-field`\n- `allow-frontmost-app`\n- `allow-read-dictation-mode`\n- `allow-running-apps`\n- `allow-keep-history-audio`\n- `allow-history-audio-path`\n- `allow-copy-history-audio`\n- `allow-insert-text-into`\n- `allow-delete-history-audio`\n- `allow-prune-history-audio`\n- `allow-undo-dictation`\n- `allow-learn-dictation-punctuation`\n- `allow-parse-voice-command`\n- `allow-run-voice-command`\n- `allow-set-clamshell-microphone`\n- `allow-history-audio-over-limit`\n- `allow-export-history-audio`\n- `allow-request-media-control`\n- `allow-apply-dictation-replacements`\n- `allow-fit-dictation-text`\n- `allow-join-dictation-transcript`\n- `allow-drop-dictation-ghost-text`\n- `allow-strip-dictation-stop-phrase`\n- `allow-strip-dictation-send-phrase`\n- `allow-cancel-dictation-send`\n- `allow-prepare-dictation-refinement`\n- `allow-resolve-dictation-refinement`\n- `allow-dictation-output-wants-clipboard`\n- `allow-finish-dictation-output`\n- `allow-check-dictation-script`\n- `allow-run-dictation-scripts`\n- `allow-decide-dictation-context`\n- `allow-may-read-dictation-for-fitting`\n- `allow-extract-dictation-terms`\n- `allow-rank-dictation-terms`\n- `allow-record-dictation-terms`\n- `allow-suggest-dictation-terms`\n- `allow-kept-dictation-text`\n- `allow-keyboard-layouts`\n- `allow-watch-keyboard-layout`\n- `allow-start-wake-word`\n- `allow-stop-wake-word`\n- `allow-screen-locked`\n- `allow-start-autocomplete`\n- `allow-stop-autocomplete`\n- `allow-accept-autocomplete`"
         }
       ]
     }

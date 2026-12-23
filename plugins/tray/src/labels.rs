@@ -28,6 +28,8 @@ pub struct TrayLabels {
     pub resume_shortcuts: String,
     #[serde(default = "english_privacy_mode")]
     pub privacy_mode: String,
+    #[serde(default = "english_listening_for_wake_word")]
+    pub listening_for_wake_word: String,
     /// Contains `{time}`, the elapsed recording time.
     #[serde(default = "english_recording_tooltip")]
     pub recording_tooltip: String,
@@ -116,6 +118,10 @@ fn english_resume_shortcuts() -> String {
     "Resume Shortcuts".into()
 }
 
+fn english_listening_for_wake_word() -> String {
+    "Listening for Wake Word".into()
+}
+
 fn english_privacy_mode() -> String {
     "Privacy Mode".into()
 }
@@ -139,6 +145,7 @@ impl Default for TrayLabels {
             pause_shortcuts: english_pause_shortcuts(),
             resume_shortcuts: english_resume_shortcuts(),
             privacy_mode: english_privacy_mode(),
+            listening_for_wake_word: english_listening_for_wake_word(),
             recording_tooltip: english_recording_tooltip(),
             settings: "Settings".into(),
             check_for_updates: "Check for Updates".into(),

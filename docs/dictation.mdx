@@ -152,6 +152,17 @@ With a shortcut in a mode other than **Hold**, turn on **Stop by voice** to fini
 - The phrases follow the languages you dictate in. Under the switch you can set your own phrase of at least two words and six letters, which replaces them.
 - It works only for hands-free dictations: in **Tap** or **Double tap**, or in **Hold or double-tap** once a double tap locked it. Holding the shortcut ends when you release it.
 
+### Wake word
+
+**Wake word** starts and ends a dictation without touching the keyboard. It is off by default. Turn it on in **Settings → Dictation** and download its listening model there; then say "start dictation" ("começar ditado", "iniciar ditado" or "comece o ditado" in Portuguese), wait for the start sound, dictate, and finish with "stop dictation" ("parar ditado" or "pare o ditado"). Both phrases are yours to change: at least two words and six letters each.
+
+- While it is on, the microphone stays open and your system's microphone indicator stays on. The tray menu shows **Listening for Wake Word**, and clicking it turns it off.
+- Everything happens on your computer, whichever transcription model you dictate with. What the listener hears is never saved or sent anywhere.
+- Say the start phrase on its own, with a short pause before and after it. Longer talk isn't transcribed at all, which keeps it light on the processor and keeps conversations from starting a dictation. A room where speech never pauses, such as one with a TV on, can keep it from hearing you.
+- It ends any hands-free dictation, including one you started with a shortcut, but not one you hold a shortcut for.
+- It pauses while a meeting records, while your screen is locked, and while your shortcuts are paused. On Linux, it sees the lock screen when the desktop tells logind, as GNOME and KDE do.
+- It isn't available on Macs with an Intel processor.
+
 ### Stop when you stop talking
 
 Set **Stop when you stop talking** to 2, 3, 5 or 10 seconds to end a hands-free dictation on its own once you have spoken and then stayed quiet that long, as if you pressed the shortcut again. Silence before you start speaking never ends it. It works with any transcription model, since Librelog listens to the microphone itself, and only for hands-free dictations, as **Stop by voice** does. It is off by default.
@@ -327,6 +338,17 @@ Scripts only run on this computer's app: agents and the CLI can't add or change 
 - Turn on **Paste the clipboard by voice** and say "paste clipboard" ("colar área de transferência" in Portuguese) in a dictation to put the text you copied there: "Fix the error paste clipboard, please" types "Fix the error index out of range, please". It is replaced after cleanup and rewrites, so your AI model never changes the copied text. The clipboard is read only when you say the phrase, before the dictation itself goes through it; with nothing on the clipboard, the phrase is typed as you said it. You can set your own phrase, which replaces the default ones. Edits of selected text by voice don't use it.
 
 Both are off by default.
+
+## Autocomplete
+
+**Autocomplete** suggests how your sentence goes on, in any app, while you type. It is experimental and off by default: turn it on in **Settings → Dictation**. After a short pause the suggestion shows beside the cursor. Press Tab to type it, type along with it, or keep typing something else to ignore it. Tab is taken only while a suggestion shows, and you can choose another key in **Accept a suggestion**.
+
+- It only uses a model on your computer: your selected AI model when it is a built-in one or runs in Ollama, LM Studio or Unsloth here, or else a built-in model you have downloaded. It never uses a cloud model; without a local one it stays off and Settings says so.
+- It reads the text around the cursor. **Use the window's text** also gives the model the window's title and visible text, except in web browsers. Nothing read is saved.
+- It never reads password fields, password managers, or the apps and websites in **Apps and websites dictation never reads**.
+- It pauses during meetings and dictations, and while your shortcuts are paused.
+- On macOS it works in apps that show their text to Accessibility. On Windows it works in fields that support UI Automation. On Linux it works where apps support accessibility editing, such as GTK apps; on X11 the suggestion shows beside the cursor, and on Wayland at the foot of the screen.
+- On Wayland the desktop can't lend Librelog a key only now and then, so choose a shortcut with Ctrl, Alt or Super.
 
 ## Clean up typed text
 

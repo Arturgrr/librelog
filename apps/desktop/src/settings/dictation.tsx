@@ -7,6 +7,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Button } from "@anlg/ui/components/ui/button";
 import { Textarea } from "@anlg/ui/components/ui/textarea";
 
+import { AutocompleteSettings } from "./autocomplete";
 import { DesktopShortcutsNote } from "./desktop-shortcuts";
 import { DictationAiSettings } from "./dictation-ai";
 import { DictationAudioSettings } from "./dictation-audio";
@@ -44,6 +45,7 @@ import { ShortcutModeExplainer } from "./dictation-shortcut-modes";
 import { DictationSoundSettings } from "./dictation-sounds";
 import { DictationSpokenSettings } from "./dictation-spoken";
 import { DictationVoiceFilterSettings } from "./dictation-voice-filter";
+import { DictationWakeWordSettings } from "./dictation-wake-word";
 import { DictationWritingSettings } from "./dictation-writing";
 
 import { useDictationShortcutEntries } from "~/dictation/shortcut-modes";
@@ -185,6 +187,7 @@ export function SettingsDictation() {
             <DictationSilenceStopSetting />
           </>
         )}
+        <DictationWakeWordSettings />
         <DictationVadSettings />
         <DictationSoundSettings />
         <DictationIndicatorSetting />
@@ -252,6 +255,7 @@ export function SettingsDictation() {
         <DictationSpokenSettings />
         <DictationWritingSettings />
         <DictationAiSettings />
+        <AutocompleteSettings />
         <DictationCleanupPromptSettings />
         <DictationScriptSettings />
         <DictationModeSettings />

@@ -517,6 +517,7 @@ mod tests {
                 stop_phrase: Some(anlg_dictation_core::StopPhrase {
                     phrase: None,
                     languages: vec!["en".into()],
+                    heard: false,
                 }),
                 faster: false,
             },

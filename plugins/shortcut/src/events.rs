@@ -162,6 +162,11 @@ common_event_derives! {
 }
 
 common_event_derives! {
+    /// The key that takes the autocomplete suggestion was pressed and released.
+    pub struct AutocompleteShortcutEvent {}
+}
+
+common_event_derives! {
     /// The mute key went down (`muted`) or up while a dictation records.
     pub struct MuteShortcutEvent {
         pub muted: bool,

@@ -87,6 +87,16 @@ export function localizeExternalMessage(message: string): string {
       return t`Choose a shortcut with Control, Alt, Shift, or Command.`;
     case "Double-tap shortcuts are only available on macOS.":
       return t`Double-tap shortcuts are only available on macOS.`;
+    case "Your desktop can't take this shortcut. A left or right modifier works alone; with other modifiers or a mouse button, choose either side.":
+      return t`Your desktop can't take this shortcut. A left or right modifier works alone; with other modifiers or a mouse button, choose either side.`;
+    case "On Wayland, this shortcut needs Ctrl, Alt or Super.":
+      return t`On Wayland, this shortcut needs Ctrl, Alt or Super.`;
+    case "This build has no local speech engine.":
+      return t`This build has no local speech engine.`;
+    case "Autocomplete only uses a model that runs on this computer.":
+      return t`Autocomplete only uses a model that runs on this computer.`;
+    case "The model's answer couldn't be read.":
+      return t`The model's answer couldn't be read.`;
     case "Wayland shortcuts need a key with modifiers. Modifiers alone, left or right modifiers and mouse buttons aren't available there.":
       return t`Wayland shortcuts need a key with modifiers. Modifiers alone, left or right modifiers and mouse buttons aren't available there.`;
     case "Fn shortcuts are only available on macOS.":

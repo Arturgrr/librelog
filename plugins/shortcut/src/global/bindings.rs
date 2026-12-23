@@ -177,6 +177,10 @@ impl Held {
                     "dictation-action".into(),
                     format!("Librelog dictation shortcut ({})", index + 1),
                 ),
+                Action::AcceptAutocomplete => (
+                    "accept-autocomplete".into(),
+                    "Accept the Librelog autocomplete suggestion".into(),
+                ),
                 Action::Cancel | Action::AnnotatePen | Action::Mute => continue,
             };
             let trigger = trigger_for(*key, kde)?;
@@ -251,6 +255,7 @@ fn order(action: Action) -> (u8, usize) {
         Action::AnnotatePen => (9, 0),
         Action::Run(index) => (10, index),
         Action::Mute => (11, 0),
+        Action::AcceptAutocomplete => (12, 0),
     }
 }
 

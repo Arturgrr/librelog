@@ -517,6 +517,27 @@ export const SETTINGS_INDEX = {
     title: msg`Most audio kept`,
     keywords: msg`audio size limit gb disk storage zip export`,
   },
+  autocomplete: {
+    tab: "dictation",
+    title: msg`Autocomplete`,
+    keywords: msg`suggest continue sentence text prediction predictive typing any app tab ghost`,
+  },
+  "autocomplete-shortcut": {
+    tab: "dictation",
+    title: msg`Accept a suggestion`,
+    keywords: msg`autocomplete tab key shortcut insert`,
+    shortcut: true,
+  },
+  "autocomplete-window-text": {
+    tab: "dictation",
+    title: msg`Use the window's text`,
+    keywords: msg`autocomplete context screen window suggestions`,
+  },
+  "wake-word": {
+    tab: "dictation",
+    title: msg`Wake word`,
+    keywords: msg`hey voice activation always listening hands-free phrase start stop`,
+  },
   "stop-on-silence": {
     tab: "dictation",
     title: msg`Stop when you stop talking`,

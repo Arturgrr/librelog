@@ -539,6 +539,40 @@ private enum FieldReader {
     ])
   }
 
+  /// Where the caret is on screen, in AppKit's coordinates (from the bottom left); nil where the
+  /// field doesn't say.
+  static func caretRect() -> NSRect? {
+    guard let element = element(deep: true),
+      let range = element.range(kAXSelectedTextRangeAttribute)
+    else { return nil }
+    func bounds(_ location: Int, _ length: Int) -> CGRect? {
+      var part = CFRange(location: location, length: length)
+      guard let value = AXValueCreate(.cfRange, &part) else { return nil }
+      var result: CFTypeRef?
+      guard
+        AXUIElementCopyParameterizedAttributeValue(
+          element, kAXBoundsForRangeParameterizedAttribute as CFString, value, &result) == .success,
+        let result, CFGetTypeID(result) == AXValueGetTypeID()
+      else { return nil }
+      var rect = CGRect.zero
+      // swiftlint:disable:next force_cast
+      guard AXValueGetValue(result as! AXValue, .cgRect, &rect), rect.height > 0 else { return nil }
+      return rect
+    }
+    // Some apps give an empty range no bounds: the letter before the caret ends where it is.
+    let rect: CGRect
+    if let caret = bounds(range.location, 0) {
+      rect = caret
+    } else if range.location > 0, let letter = bounds(range.location - 1, 1) {
+      rect = CGRect(x: letter.maxX, y: letter.minY, width: 0, height: letter.height)
+    } else {
+      return nil
+    }
+    guard let primary = NSScreen.screens.first else { return nil }
+    return NSRect(
+      x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
+  }
+
   /// Static text of the field's window in reading order, the newest `max` characters, within a
   /// small time and node budget. Secure fields and the field itself are skipped.
   static func windowText(max: Int) -> String {
@@ -703,6 +737,17 @@ public func dictationSecureInputHolder() -> SRString {
 @_cdecl("_dictation_browser_url")
 public func dictationBrowserURL() -> SRString {
   SRString(onMain { FieldReader.browserURL() })
+}
+
+/// Shows an autocomplete suggestion beside the caret, with the `key` that takes it; an empty
+/// `text` hides it.
+@_cdecl("_show_suggestion")
+public func showSuggestion(text: SRString, key: SRString) {
+  let text = text.toString()
+  let key = key.toString()
+  DispatchQueue.main.async {
+    SuggestionPanel.shared.show(text, key: key, caret: text.isEmpty ? nil : FieldReader.caretRect())
+  }
 }
 
 /// Waits up to `timeout` seconds for the app to read what the last insertion pasted, so the next

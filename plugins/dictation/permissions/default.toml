@@ -68,4 +68,10 @@ permissions = [
   "allow-kept-dictation-text",
   "allow-keyboard-layouts",
   "allow-watch-keyboard-layout",
+  "allow-start-wake-word",
+  "allow-stop-wake-word",
+  "allow-screen-locked",
+  "allow-start-autocomplete",
+  "allow-stop-autocomplete",
+  "allow-accept-autocomplete",
 ]

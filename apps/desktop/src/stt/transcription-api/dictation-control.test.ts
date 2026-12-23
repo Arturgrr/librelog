@@ -56,6 +56,7 @@ describe("dictation commands from the local API", () => {
           started = print;
           return true;
         },
+        stopHeard: () => {},
         abandon: () => {},
       },
     });

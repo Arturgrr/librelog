@@ -50,6 +50,8 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             global::validate_action,
             global::configure_mute,
             global::validate_mute,
+            global::configure_autocomplete,
+            global::validate_autocomplete,
             global::status::desktop_shortcuts,
             global::status::ask_desktop_again,
             pause::shortcuts_paused,
@@ -66,6 +68,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             MeetingShortcutEvent,
             ActionShortcutEvent,
             MuteShortcutEvent,
+            AutocompleteShortcutEvent,
             DesktopShortcutsEvent,
             ShortcutsPausedEvent
         ])

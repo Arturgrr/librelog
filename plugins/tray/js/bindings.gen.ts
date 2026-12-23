@@ -92,6 +92,18 @@ async setTrayPrivacyMode(on: boolean) : Promise<Result<null, string>> {
 }
 },
 /**
+ * Shows "Listening for Wake Word" in the tray menu while the microphone is
+ * listened to for it, and says so on hover.
+ */
+async setTrayWakeWord(on: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:anlg-tray|set_tray_wake_word", { on }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Claims a "Start a new meeting" click from the menu bar icon. Returns true
  * once per click, so it starts one recording however many times it is asked.
  */
@@ -123,11 +135,13 @@ async trayIconShownByDesktop() : Promise<Result<boolean, string>> {
 export const events = __makeEvents__<{
 addToDictionaryEvent: AddToDictionaryEvent,
 copyRecentDictationEvent: CopyRecentDictationEvent,
-privacyModeEvent: PrivacyModeEvent
+privacyModeEvent: PrivacyModeEvent,
+wakeWordOffEvent: WakeWordOffEvent
 }>({
 addToDictionaryEvent: "plugin:anlg-tray:add-to-dictionary-event",
 copyRecentDictationEvent: "plugin:anlg-tray:copy-recent-dictation-event",
-privacyModeEvent: "plugin:anlg-tray:privacy-mode-event"
+privacyModeEvent: "plugin:anlg-tray:privacy-mode-event",
+wakeWordOffEvent: "plugin:anlg-tray:wake-word-off-event"
 })
 
 /** user-defined constants **/
@@ -167,7 +181,7 @@ openApp: string; startMeeting: string; pauseMeeting?: string; resumeMeeting?: st
 /**
  * Sent by frontends that know Capture; English otherwise.
  */
-captureArea?: string; recordScreen?: string; addToDictionary?: string; pauseShortcuts?: string; resumeShortcuts?: string; privacyMode?: string; 
+captureArea?: string; recordScreen?: string; addToDictionary?: string; pauseShortcuts?: string; resumeShortcuts?: string; privacyMode?: string; listeningForWakeWord?: string; 
 /**
  * Contains `{time}`, the elapsed recording time.
  */
@@ -199,6 +213,11 @@ id: string; preview: string }
  * disabled.
  */
 export type TrayRecentDictations = { title: string; empty: string; items: TrayRecentDictation[] }
+/**
+ * "Listening for Wake Word" was chosen: the frontend turns the wake word off,
+ * and says so back with `set_tray_wake_word`.
+ */
+export type WakeWordOffEvent = null
 
 /** tauri-specta globals **/
 

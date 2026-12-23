@@ -307,6 +307,33 @@ async validateMute(shortcut: string, taken: string[]) : Promise<Result<null, str
 }
 },
 /**
+ * Sets the key that takes the autocomplete suggestion, or turns it off
+ * (`None`); pressed and let go it emits [`AutocompleteShortcutEvent`]. It is
+ * taken from other apps only while a suggestion is `showing`. Wayland's
+ * portal binds its shortcuts for good, so there it is held all along and
+ * needs a modifier.
+ */
+async configureAutocomplete(shortcut: string | null, showing: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|configure_autocomplete", { shortcut, showing }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Checks the key that takes the autocomplete suggestion: any key that none
+ * of `taken` (the other Librelog shortcuts) uses.
+ */
+async validateAutocomplete(shortcut: string, taken: string[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|validate_autocomplete", { shortcut, taken }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * What the desktop did with the shortcuts on Wayland. `unused` elsewhere,
  * and while no shortcut is set.
  */
@@ -334,6 +361,7 @@ async setShortcutsPaused(paused: boolean) : Promise<void> {
 export const events = __makeEvents__<{
 actionShortcutEvent: ActionShortcutEvent,
 annotateShortcutEvent: AnnotateShortcutEvent,
+autocompleteShortcutEvent: AutocompleteShortcutEvent,
 captureShortcutEvent: CaptureShortcutEvent,
 desktopShortcutsEvent: DesktopShortcutsEvent,
 dictationPresetEvent: DictationPresetEvent,
@@ -347,6 +375,7 @@ typedTextEvent: TypedTextEvent
 }>({
 actionShortcutEvent: "plugin:shortcut:action-shortcut-event",
 annotateShortcutEvent: "plugin:shortcut:annotate-shortcut-event",
+autocompleteShortcutEvent: "plugin:shortcut:autocomplete-shortcut-event",
 captureShortcutEvent: "plugin:shortcut:capture-shortcut-event",
 desktopShortcutsEvent: "plugin:shortcut:desktop-shortcuts-event",
 dictationPresetEvent: "plugin:shortcut:dictation-preset-event",
@@ -392,6 +421,10 @@ export type AnnotateShortcutEvent = { type: "start" } | { type: "stop" } |
  * off.
  */
 { type: "pen" }
+/**
+ * The key that takes the autocomplete suggestion was pressed and released.
+ */
+export type AutocompleteShortcutEvent = Record<string, never>
 /**
  * What a Capture shortcut, or its menu bar item, asks for.
  */

@@ -126,6 +126,47 @@ async setMicrophoneOptions(keepOpenSeconds: number, voiceIsolation: boolean, noi
 }
 },
 /**
+ * Listens to the open microphone ([`set_warm_microphone`]) for the wake word's phrases with the
+ * downloaded `model`, until stopped or started again.
+ */
+async startWakeWord(model: string, phrases: WakePhrases, updates: TAURI_CHANNEL<WakeUpdate>) : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|start_wake_word", { model, phrases, updates });
+},
+async stopWakeWord() : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|stop_wake_word");
+},
+/**
+ * Whether the screen is locked; false where the system doesn't say.
+ */
+async screenLocked() : Promise<boolean> {
+    return await TAURI_INVOKE("plugin:dictation|screen_locked");
+},
+/**
+ * Suggests how the text being typed goes on, in any app, until stopped or started again.
+ */
+async startAutocomplete(options: AutocompleteOptions, updates: TAURI_CHANNEL<AutocompleteUpdate>) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|start_autocomplete", { options, updates }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async stopAutocomplete() : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|stop_autocomplete");
+},
+/**
+ * Types the suggestion shown; false when none is, or the field changed since.
+ */
+async acceptAutocomplete(exclusions: ContextExclusions) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|accept_autocomplete", { exclusions }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Mutes the dictation that records, or unmutes it: muted, what the
  * microphone hears is left out of the recording, which goes on.
  */
@@ -676,6 +717,36 @@ export type AudioReset = "restarted" |
  * The person dismissed the password prompt.
  */
 "cancelled"
+/**
+ * A model server on this computer.
+ */
+export type AutocompleteModel = { 
+/**
+ * An OpenAI-compatible API's base, such as `http://127.0.0.1:11434/v1`.
+ */
+baseUrl: string; model: string; apiKey: string | null; 
+/**
+ * Ollama puts a prompt into the model's chat template unless its own API is asked not to.
+ */
+ollama: boolean }
+export type AutocompleteOptions = { model: AutocompleteModel; exclusions: ContextExclusions; 
+/**
+ * Also give the model the text of the window the field is in.
+ */
+windowText: boolean; 
+/**
+ * What the suggestion says takes it, such as "Tab".
+ */
+keyLabel: string }
+export type AutocompleteUpdate = 
+/**
+ * Whether a suggestion shows, for its key to be taken only then.
+ */
+{ type: "showing"; showing: boolean } | 
+/**
+ * The model didn't answer; nothing is suggested until this starts again.
+ */
+{ type: "failed"; message: string }
 /**
  * How a dictation lands at the caret.
  */
@@ -1568,7 +1639,12 @@ export type StopPhrase = { phrase: string | null;
 /**
  * The dictation's languages as BCP 47 tags.
  */
-languages: string[] }
+languages: string[]; 
+/**
+ * The wake word's listener heard the phrase, so the dictation's own model may have spelled
+ * it a little differently: a near miss at the end is left out too.
+ */
+heard?: boolean }
 /**
  * The style to write a dictation in, and the languages it is dictated in.
  */
@@ -1669,6 +1745,35 @@ export type VoicePrompt = { phrase: string | null;
  * and any other language uses the English one.
  */
 languages: string[] }
+/**
+ * The phrases listened for.
+ */
+export type WakePhrases = { 
+/**
+ * The person's own start phrase, or `None` for those of the languages they dictate in.
+ */
+start: string | null; 
+/**
+ * The person's own stop phrase, or `None` likewise.
+ */
+stop: string | null; 
+/**
+ * The dictation's languages as BCP 47 tags.
+ */
+languages: string[] }
+export type WakeUpdate = 
+/**
+ * The model is loaded and the microphone is heard.
+ */
+{ type: "listening" } | 
+/**
+ * The start phrase was said while nothing recorded.
+ */
+{ type: "start" } | 
+/**
+ * The stop phrase was said while a dictation recorded.
+ */
+{ type: "stop" } | { type: "failed"; message: string }
 /**
  * What the native side knows about the window and field a dictation is typed into. Every
  * privacy fact is `None` when it couldn't be told, and an unknown fact denies the read.

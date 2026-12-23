@@ -245,6 +245,60 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
         .map_err(|error| crate::Error::InvalidModelPath(error.to_string()))?
     }
 
+    /// Loads `model` on the CPU, apart from the server, to transcribe short stretches of speech
+    /// in `languages` as they come: what the wake word listens with.
+    pub async fn load_listener(
+        &self,
+        model: &str,
+        languages: Vec<String>,
+    ) -> Result<impl FnMut(&[f32]) -> Result<String, String> + Send + use<R, M>, crate::Error> {
+        let model = LocalModel::Gguf(
+            serde_json::from_value(model.into()).map_err(|_| crate::Error::UnsupportedModelType)?,
+        );
+        Self::ensure_stt_model(&model)?;
+        let path = self
+            .model_file(&model)
+            .ok_or(crate::Error::UnsupportedModelType)?;
+        if !path.is_file() {
+            return Err(crate::Error::ModelNotDownloaded);
+        }
+
+        #[cfg(feature = "gguf")]
+        {
+            let LocalModel::Gguf(catalog) = model else {
+                return Err(crate::Error::UnsupportedModelType);
+            };
+            let mut engine = tokio::task::spawn_blocking(move || {
+                anlg_transcribe_gguf::Engine::load(
+                    &path,
+                    &anlg_transcribe_gguf::LoadOptions {
+                        catalog: Some(catalog),
+                        device: anlg_transcribe_gguf::DevicePreference::Cpu,
+                    },
+                )
+            })
+            .await
+            .map_err(|error| crate::Error::ModelLoadFailed(error.to_string()))?
+            .map_err(|error| crate::Error::ModelLoadFailed(error.to_string()))?;
+            let request = anlg_transcribe_gguf::Request {
+                languages,
+                ..Default::default()
+            };
+            Ok(move |samples: &[f32]| {
+                engine
+                    .transcribe(samples, &request)
+                    .map(|heard| heard.text)
+                    .map_err(|error| error.to_string())
+            })
+        }
+
+        #[cfg(not(feature = "gguf"))]
+        {
+            let _ = languages;
+            Err::<fn(&[f32]) -> Result<String, String>, _>(crate::Error::UnsupportedPlatform)
+        }
+    }
+
     pub fn inspect_custom_model_path(
         &self,
         path: &str,

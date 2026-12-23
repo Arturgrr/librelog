@@ -580,6 +580,67 @@ pub(crate) async fn stop_input_level<R: tauri::Runtime>(app: tauri::AppHandle<R>
     app.state::<Recorder>().stop_level();
 }
 
+/// Listens to the open microphone ([`set_warm_microphone`]) for the wake word's phrases with the
+/// downloaded `model`, until stopped or started again.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn start_wake_word<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    model: String,
+    phrases: anlg_dictation_core::WakePhrases,
+    updates: tauri::ipc::Channel<crate::wake::WakeUpdate>,
+) {
+    app.state::<crate::wake::Wake>()
+        .start(app.clone(), model, phrases, move |update| {
+            updates.send(update).is_ok()
+        });
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn stop_wake_word<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
+    app.state::<crate::wake::Wake>().stop();
+}
+
+/// Suggests how the text being typed goes on, in any app, until stopped or started again.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn start_autocomplete<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    options: crate::autocomplete::AutocompleteOptions,
+    updates: tauri::ipc::Channel<crate::autocomplete::AutocompleteUpdate>,
+) -> Result<(), String> {
+    app.state::<crate::autocomplete::Completer>()
+        .start(app.clone(), options, move |update| {
+            updates.send(update).is_ok()
+        })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn stop_autocomplete<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
+    app.state::<crate::autocomplete::Completer>().stop(&app);
+}
+
+/// Types the suggestion shown; false when none is, or the field changed since.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn accept_autocomplete<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    exclusions: anlg_dictation_core::context::ContextExclusions,
+) -> Result<bool, String> {
+    app.state::<crate::autocomplete::Completer>()
+        .accept(&app, &exclusions)
+        .await
+}
+
+/// Whether the screen is locked; false where the system doesn't say.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn screen_locked() -> bool {
+    crate::screen_lock::locked().await
+}
+
 /// Asks macOS to let "Pause media" control each known media player that is
 /// running, prompting for any it has not asked about yet, and says where each
 /// stands. Empty on other platforms.

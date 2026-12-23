@@ -16,9 +16,9 @@ use super::bindings::{Binding, Does, RELEASE_WAIT, ReleaseGate, stale};
 use super::desktop::Triggers;
 
 use crate::{
-    ActionShortcutEvent, AnnotateShortcutEvent, CaptureShortcutEvent, DictationPresetEvent,
-    MeetingShortcutEvent, PasteLastAnnotationEvent, PasteLastEvent, TypedTextEvent, annotate,
-    press,
+    ActionShortcutEvent, AnnotateShortcutEvent, AutocompleteShortcutEvent, CaptureShortcutEvent,
+    DictationPresetEvent, MeetingShortcutEvent, PasteLastAnnotationEvent, PasteLastEvent,
+    TypedTextEvent, annotate, press,
 };
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -350,6 +350,9 @@ impl Handler {
             Action::TransformTypedText if !pressed => {
                 let _ = TypedTextEvent {}.emit(app);
             }
+            Action::AcceptAutocomplete if !pressed => {
+                let _ = AutocompleteShortcutEvent {}.emit(app);
+            }
             Action::ToggleMeeting if pressed => {
                 let _ = MeetingShortcutEvent {}.emit(app);
             }
@@ -362,6 +365,7 @@ impl Handler {
             | Action::SwitchPreset
             | Action::TransformTypedText
             | Action::ToggleMeeting
+            | Action::AcceptAutocomplete
             | Action::Run(_)
             | Action::Cancel
             | Action::AnnotatePen

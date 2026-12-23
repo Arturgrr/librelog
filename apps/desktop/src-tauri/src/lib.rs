@@ -361,6 +361,7 @@ pub fn main() {
         .setup(move |app| {
             let app_handle = app.handle().clone();
             tauri_plugin_shortcut::initialize_global_shortcuts(&app_handle);
+            app.manage(wake_recognizer(app_handle.clone()));
             shortcuts_app::install();
 
             specta_builder.mount_events(&app_handle);
@@ -690,6 +691,21 @@ fn get_onboarding_flag() -> Option<bool> {
         })
 }
 
+/// The wake word listens with a small model of the local speech engine.
+fn wake_recognizer(app: tauri::AppHandle) -> tauri_plugin_dictation::WakeRecognizer {
+    tauri_plugin_dictation::WakeRecognizer(Box::new(move |model, languages| {
+        let app = app.clone();
+        Box::pin(async move {
+            use tauri_plugin_local_stt::LocalSttPluginExt;
+            app.local_stt()
+                .load_listener(&model, languages)
+                .await
+                .map(|recognize| Box::new(recognize) as tauri_plugin_dictation::Recognize)
+                .map_err(|error| error.to_string())
+        })
+    }))
+}
+
 fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
     tauri_specta::Builder::<R>::new()
         .commands(tauri_specta::collect_commands![
@@ -710,6 +726,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::install_embedded_cli::<tauri::Wry>,
             commands::list_skill_agents,
             commands::install_agent_skill,
+            shortcuts_app::listen_for_shortcuts_actions,
+            shortcuts_app::answer_shortcuts_action,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
@@ -725,8 +743,6 @@ mod test {
         assert!(!should_allow_immediate_exit());
         EXIT_FLUSH_REQUESTED.store(true, Ordering::SeqCst);
         assert!(should_allow_immediate_exit());
-            shortcuts_app::listen_for_shortcuts_actions,
-            shortcuts_app::answer_shortcuts_action,
     }
 
     #[test]

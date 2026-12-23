@@ -14,6 +14,7 @@ Default permissions for the plugin
 - `allow-take-pending-tray-start`
 - `allow-tray-icon-shown-by-desktop`
 - `allow-set-tray-privacy-mode`
+- `allow-set-tray-wake-word`
 
 ## Permission Table
 
@@ -228,6 +229,32 @@ Enables the set_tray_recording_title command without any pre-configured scope.
 <td>
 
 Denies the set_tray_recording_title command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`anlg-tray:allow-set-tray-wake-word`
+
+</td>
+<td>
+
+Enables the set_tray_wake_word command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`anlg-tray:deny-set-tray-wake-word`
+
+</td>
+<td>
+
+Denies the set_tray_wake_word command without any pre-configured scope.
 
 </td>
 </tr>
