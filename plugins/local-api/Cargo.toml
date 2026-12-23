@@ -15,11 +15,11 @@ anlg-db-core = { workspace = true }
 specta-typescript = { workspace = true }
 
 [dependencies]
-anlg-portable = { workspace = true }
 anlg-agent-access = { workspace = true }
 anlg-audio-utils = { workspace = true }
 anlg-automation-runtime = { workspace = true }
 anlg-db-app = { workspace = true }
+anlg-portable = { workspace = true }
 tauri-plugin-db = { workspace = true }
 tauri-plugin-store2 = { workspace = true }
 

@@ -46,7 +46,9 @@ struct ActionError: Error, CustomLocalizedStringResourceConvertible {
 }
 
 @_cdecl("librelog_app_intents_install")
-public func installAppIntents(_ handler: @escaping @convention(c) (UInt64, UnsafePointer<CChar>) -> Void) {
+public func installAppIntents(
+  _ handler: @escaping @convention(c) (UInt64, UnsafePointer<CChar>) -> Void
+) {
   // Keeps the linker from dropping the actions, which only macOS calls, by name.
   _ = actions.count
   Bridge.shared.install(handler)

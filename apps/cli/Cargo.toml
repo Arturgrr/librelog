@@ -9,14 +9,14 @@ name = "librelog"
 path = "src/main.rs"
 
 [dependencies]
-anlg-portable = { workspace = true }
 anlg-agent-access = { workspace = true }
 anlg-annotate-core = { workspace = true }
 anlg-backup = { workspace = true }
 anlg-db-app = { workspace = true }
 anlg-db-core = { workspace = true }
-anlg-pii = { workspace = true }
 anlg-gguf-model = { workspace = true }
+anlg-pii = { workspace = true }
+anlg-portable = { workspace = true }
 anlg-text-embedding = { workspace = true }
 
 axum = { workspace = true }

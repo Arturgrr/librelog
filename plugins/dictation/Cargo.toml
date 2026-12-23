@@ -27,9 +27,9 @@ anlg-dictation-core = { workspace = true }
 anlg-dictation-runtime = { workspace = true }
 anlg-language = { workspace = true, features = ["dominant"] }
 anlg-recording-environment = { workspace = true }
+anlg-screen-ocr = { workspace = true, features = ["window"] }
 anlg-script-transform = { workspace = true }
 anlg-vad = { workspace = true, features = ["earshot"] }
-anlg-screen-ocr = { workspace = true, features = ["window"] }
 arboard = { version = "3.6", features = ["wayland-data-control"] }
 owhisper-client = { workspace = true, features = ["local"] }
 owhisper-interface = { workspace = true }

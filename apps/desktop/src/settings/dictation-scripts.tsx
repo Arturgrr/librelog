@@ -217,7 +217,9 @@ function ScriptNetwork({
     <div className="flex items-center gap-2">
       <p className="text-muted-foreground min-w-0 flex-1 text-xs break-words">
         {allowed ? (
-          <Trans>Can use the network, so it can send your dictations out.</Trans>
+          <Trans>
+            Can use the network, so it can send your dictations out.
+          </Trans>
         ) : (
           <Trans>Wants to use the network. It can't until you allow it.</Trans>
         )}
@@ -258,8 +260,8 @@ function ScriptNetwork({
           {access.partial && (
             <p className="text-destructive text-sm">
               <Trans>
-                It puts some addresses together as it runs, so it may connect
-                to others that can't be listed here.
+                It puts some addresses together as it runs, so it may connect to
+                others that can't be listed here.
               </Trans>
             </p>
           )}

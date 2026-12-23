@@ -53,7 +53,9 @@ final class SuggestionPanel {
   /// the field doesn't say where its caret is.
   private static func origin(size: NSSize, caret: NSRect?) -> NSPoint {
     let screen =
-      caret.flatMap { caret in NSScreen.screens.first { $0.frame.intersects(caret.insetBy(dx: -1, dy: -1)) } }
+      caret.flatMap { caret in
+        NSScreen.screens.first { $0.frame.intersects(caret.insetBy(dx: -1, dy: -1)) }
+      }
       ?? NSScreen.main
     let area = screen?.visibleFrame ?? .zero
     guard let caret else {

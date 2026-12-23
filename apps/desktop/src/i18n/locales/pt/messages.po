@@ -12742,6 +12742,10 @@ msgstr "Salvar slides e telas que outras pessoas compartilham nas reuniões. Req
 msgid "Save slides and screens others share in meetings. Works only for call apps that run through X11, not native Wayland ones."
 msgstr "Salva slides e telas que outras pessoas compartilham em reuniões. Funciona só com apps de chamada que rodam via X11, não com os nativos do Wayland."
 
+#: src/settings/general/meeting-settings.tsx
+msgid "Save the Google Meet chat that the browser extension sees while its panel is open."
+msgstr "Salva o chat do Google Meet que a extensão do navegador vê enquanto o painel dele está aberto."
+
 #: src/screen-history/lifecycle.tsx
 msgid "Save the Last 15 Seconds"
 msgstr "Salvar os últimos 15 segundos"
@@ -15021,6 +15025,10 @@ msgstr "A barra que abre com a gravação também tem estes botões e os mantém
 #: src/settings/general/browser-extension.tsx
 msgid "The browser extension can't connect: {0}"
 msgstr "A extensão do navegador não consegue se conectar: {0}"
+
+#: src/settings/general/meeting-settings.tsx
+msgid "The browser extension tells participants in Google Meet; this does not confirm consent."
+msgstr "A extensão do navegador avisa os participantes no Google Meet; isso não confirma o consentimento."
 
 #. placeholder {0}: error.message
 #: src/ai/builtin-fetch.ts

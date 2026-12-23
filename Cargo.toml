@@ -42,6 +42,7 @@ anlg-audio-norm = { path = "crates/audio-norm", package = "audio-norm" }
 anlg-audio-snapshot = { path = "crates/audio-snapshot", package = "audio-snapshot" }
 anlg-audio-sync = { path = "crates/audio-sync", package = "audio-sync" }
 anlg-audio-utils = { path = "crates/audio-utils", package = "audio-utils" }
+anlg-automation-runtime = { path = "crates/automation-runtime", package = "automation-runtime" }
 anlg-backup = { path = "crates/backup", package = "backup" }
 anlg-buffer = { path = "crates/buffer", package = "buffer" }
 anlg-bundle = { path = "crates/bundle", package = "bundle" }
@@ -60,7 +61,6 @@ anlg-desktop-portal = { path = "crates/desktop-portal", package = "desktop-porta
 anlg-detect = { path = "crates/detect", package = "detect" }
 anlg-device-monitor = { path = "crates/device-monitor", package = "device-monitor" }
 anlg-dictation-core = { path = "crates/dictation-core", package = "dictation-core" }
-anlg-automation-runtime = { path = "crates/automation-runtime", package = "automation-runtime" }
 anlg-dictation-runtime = { path = "crates/dictation-runtime", package = "dictation-runtime" }
 anlg-dictation-ui-macos = { path = "crates/dictation-ui-macos", package = "dictation-ui-macos" }
 anlg-download-interface = { path = "crates/download-interface", package = "download-interface" }
@@ -99,8 +99,8 @@ anlg-recording-environment = { path = "crates/recording-environment", package = 
 anlg-resampler = { path = "crates/resampler", package = "resampler" }
 anlg-screen-movie = { path = "crates/screen-movie", package = "screen-movie" }
 anlg-screen-ocr = { path = "crates/screen-ocr", package = "screen-ocr" }
-anlg-session-ingest = { path = "crates/session-ingest", package = "session-ingest" }
 anlg-script-transform = { path = "crates/script-transform", package = "script-transform" }
+anlg-session-ingest = { path = "crates/session-ingest", package = "session-ingest" }
 anlg-shortcut-macos = { path = "crates/shortcut-macos", package = "shortcut-macos" }
 anlg-storage = { path = "crates/storage", package = "storage" }
 anlg-summary = { path = "crates/summary", package = "summary" }
@@ -122,9 +122,9 @@ anlg-vad = { path = "crates/vad", package = "vad" }
 anlg-vad-masking = { path = "crates/vad-masking", package = "vad-masking" }
 anlg-virtual-mic = { path = "crates/virtual-mic", package = "virtual-mic" }
 anlg-voiceprint = { path = "crates/voiceprint", package = "voiceprint" }
+anlg-wayland-input = { path = "crates/wayland-input", package = "wayland-input" }
 anlg-whisper = { path = "crates/whisper", package = "whisper" }
 anlg-whisper-local-model = { path = "crates/whisper-local-model", package = "whisper-local-model" }
-anlg-wayland-input = { path = "crates/wayland-input", package = "wayland-input" }
 anlg-ws-client = { path = "crates/ws-client", package = "ws-client" }
 anlg-ws-utils = { path = "crates/ws-utils", package = "ws-utils" }
 keyring = "4.1.4"
@@ -165,11 +165,11 @@ tauri-plugin-detect = { path = "plugins/detect" }
 tauri-plugin-dictation = { path = "plugins/dictation" }
 tauri-plugin-dock = { path = "plugins/dock" }
 tauri-plugin-export = { path = "plugins/export" }
-tauri-plugin-library = { path = "plugins/library" }
 tauri-plugin-fs-sync = { path = "plugins/fs-sync" }
 tauri-plugin-fs2 = { path = "plugins/fs2" }
 tauri-plugin-hooks = { path = "plugins/hooks" }
 tauri-plugin-icon = { path = "plugins/icon" }
+tauri-plugin-library = { path = "plugins/library" }
 tauri-plugin-local-api = { path = "plugins/local-api" }
 tauri-plugin-local-auth = { path = "plugins/local-auth" }
 tauri-plugin-local-llm = { path = "plugins/local-llm" }

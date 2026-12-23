@@ -1,6 +1,9 @@
 import { t } from "@lingui/core/macro";
 
-import { commands as dictation, type ScriptContext } from "@anlg/plugin-dictation";
+import {
+  commands as dictation,
+  type ScriptContext,
+} from "@anlg/plugin-dictation";
 import { toast } from "@anlg/ui/components/ui/toast";
 
 import { useConfigValue } from "~/shared/config";
