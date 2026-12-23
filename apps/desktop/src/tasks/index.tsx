@@ -29,6 +29,7 @@ import {
   FilterDivider,
 } from "~/settings/ai/shared/filter-chips";
 import { useCurrentDay } from "~/shared/hooks/useCurrentDay";
+import { useDateTimeText } from "~/shared/hooks/useDateTimeText";
 import { useLocalUserId } from "~/shared/owner-user";
 import { EmptyState, Page, PageHeader } from "~/shared/ui/page";
 import { Segments } from "~/shared/ui/segments";
@@ -265,7 +266,8 @@ function AddTaskForm({
 }
 
 function RecentNotes({ items }: { items: ActionItem[] }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
+  const dateText = useDateTimeText();
   const openNew = useTabs((state) => state.openNew);
   const recent = Object.entries(useTimelineSessionsTable() ?? {})
     .sort(([, left], [, right]) =>
@@ -283,7 +285,6 @@ function RecentNotes({ items }: { items: ActionItem[] }) {
           const open = items.filter(
             (item) => item.sessionId === id && !item.done,
           ).length;
-          const created = new Date(String(session.created_at));
           return (
             <button
               key={id}
@@ -298,12 +299,7 @@ function RecentNotes({ items }: { items: ActionItem[] }) {
                 {session.title || t`Untitled`}
               </span>
               <span className="text-muted-foreground text-xs">
-                {Number.isNaN(created.getTime())
-                  ? null
-                  : i18n.date(created, {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
+                {dateText(String(session.created_at))}
                 {open ? (
                   <>
                     {" · "}

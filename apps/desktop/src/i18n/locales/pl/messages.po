@@ -2864,7 +2864,11 @@ msgid "Change speaker from here"
 msgstr ""
 
 #: src/settings/servers/agent-history.tsx
+msgid "Changed"
+msgstr ""
+
 #: src/shortcuts/page.tsx
+msgctxt "shortcuts"
 msgid "Changed"
 msgstr ""
 

@@ -63,7 +63,7 @@ export function SettingsShortcuts() {
   );
   const filters: [Filter, string][] = [
     ["all", t`All`],
-    ["changed", t`Changed`],
+    ["changed", t({ message: "Changed", context: "shortcuts" })],
     ["unset", t`Without a shortcut`],
     [
       "conflict",

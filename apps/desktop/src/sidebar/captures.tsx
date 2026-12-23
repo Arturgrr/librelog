@@ -16,6 +16,7 @@ import { ListHeader } from "./list-header";
 import { type CaptureLibraryItem, useCaptureLibrary } from "~/capture/library";
 import { openSettingsPage } from "~/settings/links";
 import { useConfigValue } from "~/shared/config";
+import { useTimeText } from "~/shared/hooks/useDateTimeText";
 import { useDayGroups } from "~/shared/hooks/useDayGroups";
 import { IconButton } from "~/shared/ui/icon-button";
 import { ListEmpty, ListRow } from "~/shared/ui/list-row";
@@ -59,7 +60,8 @@ export function useCaptureText() {
 }
 
 export function CapturesNav() {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
+  const timeText = useTimeText();
   const [query, setQuery] = useState("");
   const { items, version, isLoading } = useCaptureLibrary();
   const describe = useCaptureText();
@@ -121,7 +123,7 @@ export function CapturesNav() {
                     <>
                       <span className="shrink-0">{type}</span>
                       <span className="shrink-0 font-mono">
-                        {i18n.date(new Date(item.time), { timeStyle: "short" })}
+                        {timeText(item.time)}
                       </span>
                       {tagged ? (
                         <TagLine

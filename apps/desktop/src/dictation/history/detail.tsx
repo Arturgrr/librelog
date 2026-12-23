@@ -380,6 +380,7 @@ export function DictationDetail({
   const formatDate = new Intl.DateTimeFormat(i18n.locale, {
     dateStyle: "medium",
     timeStyle: "short",
+    hour12: !useConfigValue("use_24_hour_time"),
   });
   const text = entry.finalText || entry.rawText;
   const hasVersions = !!entry.finalText && entry.finalText !== entry.rawText;

@@ -2880,9 +2880,13 @@ msgid "Change speaker from here"
 msgstr "Alterar falante a partir daqui"
 
 #: src/settings/servers/agent-history.tsx
-#: src/shortcuts/page.tsx
 msgid "Changed"
 msgstr "Alterou"
+
+#: src/shortcuts/page.tsx
+msgctxt "shortcuts"
+msgid "Changed"
+msgstr "Alterados"
 
 #: src/settings/servers/agent-history.tsx
 msgid "Changes"

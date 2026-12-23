@@ -30,6 +30,7 @@ import { useAnnotateStatus } from "~/annotate/state";
 import { annotateAvailable } from "~/annotate/system";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useConfigValue } from "~/shared/config";
+import { useDateTimeText } from "~/shared/hooks/useDateTimeText";
 import { DestructiveConfirmationDialog } from "~/shared/ui/destructive-confirmation-dialog";
 import { IconButton } from "~/shared/ui/icon-button";
 import { EmptyState, Page, PageHeader } from "~/shared/ui/page";
@@ -73,7 +74,8 @@ function CaptureDetail({
   item: CaptureLibraryItem;
   version: number;
 }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
+  const dateText = useDateTimeText();
   const { title, type } = useCaptureText()(item);
   const tagged = useConfigValue("tag_captures_and_dictations");
   const tags = useItemTags("capture").get(item.id) ?? [];
@@ -88,10 +90,7 @@ function CaptureDetail({
         title={item.kind === "annotation" ? type : title}
         description={[
           type,
-          i18n.date(new Date(item.time), {
-            dateStyle: "medium",
-            timeStyle: "short",
-          }),
+          dateText(item.time),
           seconds !== null && t`${seconds} s`,
         ]
           .filter(Boolean)

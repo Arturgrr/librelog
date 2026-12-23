@@ -26,6 +26,7 @@ import {
 } from "~/dictation/history/store";
 import { openSettingsPage } from "~/settings/links";
 import { useConfigValue } from "~/shared/config";
+import { useTimeText } from "~/shared/hooks/useDateTimeText";
 import { useDayGroups } from "~/shared/hooks/useDayGroups";
 import { DestructiveConfirmationDialog } from "~/shared/ui/destructive-confirmation-dialog";
 import { IconButton } from "~/shared/ui/icon-button";
@@ -38,7 +39,8 @@ import { TagLine } from "~/tags/tag";
 const PAGE_SIZE = 50;
 
 export function DictationsNav() {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
+  const timeText = useTimeText();
   const [search, setSearch] = useState("");
   const [query] = useDebounceValue(search, 200);
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -152,9 +154,7 @@ export function DictationsNav() {
                         {entry.targetAppName ?? t`Unknown app`}
                       </span>
                       <span className="shrink-0 font-mono">
-                        {i18n.date(new Date(entry.createdAt), {
-                          timeStyle: "short",
-                        })}
+                        {timeText(entry.createdAt)}
                       </span>
                       {tagged ? (
                         <TagLine
