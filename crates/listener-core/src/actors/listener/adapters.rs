@@ -5,12 +5,12 @@ use bytes::Bytes;
 use ractor::{ActorProcessingErr, ActorRef};
 
 use owhisper_client::{
-    AdapterKind, AlebexAdapter, AssemblyAIAdapter, CartesiaAdapter, DashScopeAdapter,
+    AdapterKind, AlebexAdapter, AssemblyAIAdapter, CartesiaAdapter, CortiAdapter, DashScopeAdapter,
     DashScopeStreamingAdapter, DeepgramAdapter, DeepgramFluxAdapter, ElevenLabsAdapter,
     FireworksAdapter, GladiaAdapter, GoogleGenerativeAiAdapter, GradiumAdapter, InworldAdapter,
     MetaAdapter, MistralAdapter, ModulateAdapter, NariAdapter, NvidiaAdapter, OpenAIAdapter,
     RealtimeSttAdapter, SmallestAIAdapter, SonioxAdapter, WisprFlowAdapter, XaiAdapter,
-    anlg_ws_client,
+    ZoomScribeAdapter, anlg_ws_client,
 };
 use owhisper_interface::stream::{Extra, StreamResponse};
 use owhisper_interface::{ControlMessage, MixedMessage};
@@ -213,6 +213,8 @@ pub(super) async fn spawn_rx_task(
         SmallestAI => SmallestAIAdapter,
         WisprFlow => WisprFlowAdapter,
         GoogleGenerativeAi => GoogleGenerativeAiAdapter,
+        ZoomScribe => ZoomScribeAdapter,
+        Corti => CortiAdapter,
     }, batch_only: [
         AmazonBedrock,
         AquaVoice,
@@ -232,7 +234,6 @@ pub(super) async fn spawn_rx_task(
         Tinfoil,
         FishAudio,
         Sarvam,
-        ZoomScribe,
         OpenAICompatible
     ])?;
 

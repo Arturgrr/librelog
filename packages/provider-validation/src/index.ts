@@ -326,6 +326,27 @@ function credentialRequest({ provider, baseUrl, apiKey }: ProviderCredential) {
       accept = (value) => Array.isArray(record(value).publisherModels);
       checkAuthentication = true;
       break;
+    case "corti": {
+      // Trading the client id and secret for a token is Corti's key check.
+      const api = new URL(base);
+      const region = /^api\.(eu|us)\.corti\.app$/.exec(api.hostname)?.[1];
+      if (!region) throw new ProviderCredentialError("invalid_base_url");
+      const [id, ...secret] = apiKey.split(":");
+      if (!id || !secret.join(":"))
+        throw new ProviderCredentialError("invalid_api_key");
+      const tenant = api.pathname.replace(/\//g, "") || "base";
+      url = `https://auth.${region}.corti.app/realms/${tenant}/protocol/openid-connect/token`;
+      method = "POST";
+      headers = { "Content-Type": "application/x-www-form-urlencoded" };
+      body = new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: id.trim(),
+        client_secret: secret.join(":").trim(),
+        scope: "openid",
+      }).toString();
+      accept = (value) => typeof record(value).access_token === "string";
+      break;
+    }
     case "venice":
       // Venice's model catalog is public, even with an invalid bearer key.
       url = `${base}/api_keys/rate_limits`;

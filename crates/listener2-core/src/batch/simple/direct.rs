@@ -2,12 +2,13 @@ use std::time::Duration;
 
 use owhisper_client::{
     AdapterKind, AquaVoiceAdapter, AssemblyAIAdapter, AwsTranscribeAdapter, AzureSpeechAdapter,
-    BatchSttAdapter, BatchUploadLimit, CartesiaAdapter, CohereAdapter, DeepgramAdapter,
-    ElevenLabsAdapter, FireworksAdapter, FishAudioAdapter, GladiaAdapter, GoogleCloudAdapter,
-    GoogleGenerativeAiAdapter, GroqAdapter, MetaAdapter, MistralAdapter, OpenAIAdapter,
-    OpenAICompatibleAdapter, OpenRouterAdapter, PyannoteAdapter, RevAiAdapter, SarvamAdapter,
-    ScalewayAdapter, SiliconFlowAdapter, SmallestAIAdapter, SonioxAdapter, SpeechmaticsAdapter,
-    TinfoilAdapter, TogetherAdapter, WisprFlowAdapter, XaiAdapter, ZaiAdapter, ZoomScribeAdapter,
+    BatchSttAdapter, BatchUploadLimit, CartesiaAdapter, CohereAdapter, CortiAdapter,
+    DeepgramAdapter, ElevenLabsAdapter, FireworksAdapter, FishAudioAdapter, GladiaAdapter,
+    GoogleCloudAdapter, GoogleGenerativeAiAdapter, GroqAdapter, MetaAdapter, MistralAdapter,
+    OpenAIAdapter, OpenAICompatibleAdapter, OpenRouterAdapter, PyannoteAdapter, RevAiAdapter,
+    SarvamAdapter, ScalewayAdapter, SiliconFlowAdapter, SmallestAIAdapter, SonioxAdapter,
+    SpeechmaticsAdapter, TinfoilAdapter, TogetherAdapter, WisprFlowAdapter, XaiAdapter, ZaiAdapter,
+    ZoomScribeAdapter,
 };
 use owhisper_interface::batch::{Alternatives, Channel, Response, Results};
 use tracing::Instrument;
@@ -96,6 +97,7 @@ pub(in crate::batch) async fn run_direct_batch_for_adapter_kind(
         FishAudio => FishAudioAdapter,
         Sarvam => SarvamAdapter,
         ZoomScribe => ZoomScribeAdapter,
+        Corti => CortiAdapter,
     }, unsupported: [DashScope, Nari, Inworld, Gradium, Modulate, Alebex, Nvidia])
 }
 

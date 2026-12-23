@@ -22,7 +22,7 @@ impl BatchSttAdapter for ZoomScribeAdapter {
         languages: &[anlg_language::Language],
         model: Option<&str>,
     ) -> bool {
-        Self::language_support_batch(languages, model).is_supported()
+        Self::language_support(languages, model).is_supported()
     }
 
     fn transcribe_file<'a, P: AsRef<Path> + Send + 'a>(
@@ -35,7 +35,7 @@ impl BatchSttAdapter for ZoomScribeAdapter {
     ) -> BatchFuture<'a> {
         Box::pin(async move {
             Self::require_key(key)?;
-            let config = config(params)?;
+            let config = config(params, false)?;
             if params.channels > 2 {
                 return Err(Error::provider_configuration(
                     "zoom_scribe",
@@ -261,7 +261,7 @@ mod tests {
     async fn requires_a_key_before_any_request() {
         let server = MockServer::start().await;
         let file = wav_file("zoom-key", 12);
-        let result = ZoomScribeAdapter
+        let result = ZoomScribeAdapter::default()
             .transcribe_file(
                 &crate::http_client::create_client(),
                 &server.uri(),
@@ -297,7 +297,7 @@ mod tests {
             .mount(&server)
             .await;
         let file = wav_file("zoom-stereo", 12);
-        let response = ZoomScribeAdapter
+        let response = ZoomScribeAdapter::default()
             .transcribe_file(
                 &crate::http_client::create_client(),
                 &format!("{}/scribe", server.uri()),
@@ -327,7 +327,7 @@ mod tests {
     async fn rejects_audio_over_the_request_cap_before_upload() {
         let server = MockServer::start().await;
         let file = wav_file("zoom-large", ZoomScribeAdapter::MAX_AUDIO_BYTES as u64 + 1);
-        let result = ZoomScribeAdapter
+        let result = ZoomScribeAdapter::default()
             .transcribe_file(
                 &crate::http_client::create_client(),
                 &server.uri(),

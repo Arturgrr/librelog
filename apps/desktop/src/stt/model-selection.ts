@@ -51,6 +51,7 @@ const DEFAULT_EXTERNAL_STT_MODELS: Record<string, string> = {
   fishaudio: "transcribe-2-pro",
   sarvam: "saaras:v3",
   zoom_scribe: "zoom-scribe-multilingual",
+  corti: "corti-transcribe",
 };
 
 export function getDefaultSttModel(provider?: string | null) {

@@ -741,3 +741,32 @@ for (const [type, provider, input, expected] of [
     assert.equal(normalizeProviderBaseUrl(type, provider, input), expected);
   });
 }
+
+test("Corti's client secret is checked for a token, and only at Corti", async () => {
+  const corti = {
+    type: "stt",
+    provider: "corti",
+    baseUrl: "https://api.us.corti.app/acme",
+    apiKey: "client:secret",
+  };
+  const requests = [];
+  await verifyProviderCredentials(corti, async (url, init) => {
+    requests.push({ url, body: init.body });
+    return Response.json({ access_token: "token" });
+  });
+  assert.deepEqual(requests, [
+    {
+      url: "https://auth.us.corti.app/realms/acme/protocol/openid-connect/token",
+      body: "grant_type=client_credentials&client_id=client&client_secret=secret&scope=openid",
+    },
+  ]);
+  for (const wrong of [
+    { apiKey: "no-colon" },
+    { baseUrl: "https://corti.example.com" },
+  ])
+    await assert.rejects(
+      verifyProviderCredentials({ ...corti, ...wrong }, async () => {
+        assert.fail("nothing is sent");
+      }),
+    );
+});

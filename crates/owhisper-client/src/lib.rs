@@ -22,7 +22,7 @@ pub use adapter::deepgram::DeepgramModel;
 pub use adapter::{
     AdapterKind, AlebexAdapter, AmazonBedrockAdapter, AquaVoiceAdapter, AssemblyAIAdapter,
     AwsTranscribeAdapter, AzureSpeechAdapter, BatchSttAdapter, BatchUploadLimit, CallbackResult,
-    CallbackSttAdapter, CartesiaAdapter, CohereAdapter, DashScopeAdapter,
+    CallbackSttAdapter, CartesiaAdapter, CohereAdapter, CortiAdapter, DashScopeAdapter,
     DashScopeStreamingAdapter, DeepgramAdapter, DeepgramFluxAdapter, ElevenLabsAdapter,
     FireworksAdapter, FishAudioAdapter, GladiaAdapter, GoogleCloudAdapter,
     GoogleGenerativeAiAdapter, GradiumAdapter, GroqAdapter, InworldAdapter, LanguageQuality,
