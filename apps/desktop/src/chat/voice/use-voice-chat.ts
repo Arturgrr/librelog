@@ -168,7 +168,14 @@ export function useVoiceConversation({
         // Only checked: talking over an answer isn't worth asking for it.
         permissions.checkPermission("systemAudio").catch(() => null),
       ]);
-      if (!mounted.current) return;
+      // Finding a voice takes a moment, in which these may have begun.
+      if (
+        !mounted.current ||
+        meetingRecords() ||
+        useDictationStatus.getState().capturing ||
+        useTabs.getState().chatMode === "FloatingClosed"
+      )
+        return;
       if (!speaker) {
         toast.error(t`This computer has no voice to read answers aloud`, {
           description: t`Install one in your system's settings. On Linux, install speech-dispatcher or espeak-ng.`,

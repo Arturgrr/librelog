@@ -16,6 +16,7 @@ import {
   TRAY_RECORDING_TIMEOUT_MS,
 } from "~/shared/useNewNote";
 import { listenerStore } from "~/store/zustand/listener/instance";
+import { receiveBrowserMeetingChat } from "~/stt/meeting-chat-capture";
 import {
   finishBrowserDisclosure,
   MEETING_DISCLOSURE_MESSAGE,
@@ -54,6 +55,7 @@ function BrowserMeetingBridge() {
     // Read when a call starts, so a change in Settings applies to the next one.
     let camera: string | null = null;
     let postNotice = false;
+    let keepsChat = false;
     const controller = createBrowserMeetingController({
       recorder: () => {
         const { live } = listenerStore.getState();
@@ -79,6 +81,8 @@ function BrowserMeetingBridge() {
       },
       noticePosted: (sessionId, outcome) =>
         void finishBrowserDisclosure(sessionId, outcome),
+      keepsChat: () => keepsChat,
+      chat: receiveBrowserMeetingChat,
       camera: () => camera,
       cameraChosen: (outcome) => {
         if (["chosen", "already_using", "already_tried"].includes(outcome))
@@ -100,6 +104,7 @@ function BrowserMeetingBridge() {
             const { values } = await getStoredSettingValues();
             camera = String(values.browser_extension_camera ?? "").trim();
             postNotice = values.consent_auto_send_chat === true;
+            keepsChat = values.capture_meeting_chat === true;
           } catch (error) {
             toast.error(String(error));
           }

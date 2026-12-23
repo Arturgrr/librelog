@@ -1,4 +1,5 @@
 import type {
+  BrowserMeetingChatMessage,
   BrowserMeetingEvent,
   BrowserMeetingMessage,
 } from "@anlg/plugin-local-api";
@@ -29,6 +30,13 @@ export type BrowserMeetingDeps = {
   /** The message for the call's chat, for a recording the tab started. */
   claimNotice: (sessionId: string) => string | null;
   noticePosted: (sessionId: string, outcome: string) => void;
+  /** Whether the call's chat goes into the note. */
+  keepsChat: () => boolean;
+  chat: (
+    sessionId: string,
+    url: string,
+    messages: BrowserMeetingChatMessage[],
+  ) => void;
   camera: () => string | null;
   cameraChosen: (outcome: string) => void;
   startTimeoutMs: number;
@@ -36,6 +44,7 @@ export type BrowserMeetingDeps = {
 
 type Tab = {
   connection: string;
+  url: string;
   /** Null until the note exists. */
   sessionId: string | null;
   /** The recording ends with the tab only when the tab started it. */
@@ -88,6 +97,7 @@ export function createBrowserMeetingController(deps: BrowserMeetingDeps) {
       deps.send(tab.connection, {
         event: "started",
         pausable: true,
+        chat: deps.keepsChat(),
         ...(tab.notice ? { notice: tab.notice } : {}),
         ...(camera ? { camera } : {}),
       });
@@ -114,6 +124,7 @@ export function createBrowserMeetingController(deps: BrowserMeetingDeps) {
     }
     const mine: Tab = {
       connection,
+      url,
       sessionId: joined,
       startedIt: !joined,
       notice: null,
@@ -197,6 +208,10 @@ export function createBrowserMeetingController(deps: BrowserMeetingDeps) {
         case "meeting_chat":
           if (tab.sessionId && tab.notice)
             deps.noticePosted(tab.sessionId, message.outcome);
+          return;
+        case "meeting_chat_messages":
+          if (tab.told !== "nothing" && tab.sessionId && !tab.leaving)
+            deps.chat(tab.sessionId, tab.url, message.messages);
           return;
         case "meeting_camera":
           deps.cameraChosen(message.outcome);

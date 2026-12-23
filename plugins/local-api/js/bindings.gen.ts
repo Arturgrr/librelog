@@ -495,11 +495,16 @@ export type AutomationTrigger = "note_enhanced" | "meeting_completed" | "speaker
  * Effects wait for the window that carries them out.
  */
 export type AutomationsWaiting = null
+export type BrowserMeetingChatMessage = { sender: string | null; 
+/**
+ * As Meet shows it, such as `10:42 AM`.
+ */
+timestamp: string | null; text: string; links: string[] }
 export type BrowserMeetingCue = { kind: "speaker"; at: number; participantId: string | null } | { kind: "roster"; at: number; selfId: string | null; participants: BrowserMeetingPerson[] } | { kind: "heartbeat"; at: number; meetingCode: string | null }
 /**
  * What the app answers.
  */
-export type BrowserMeetingEvent = { event: "started"; pausable: boolean; notice?: string | null; camera?: string | null } | { event: "paused" } | { event: "resumed" } | 
+export type BrowserMeetingEvent = { event: "started"; pausable: boolean; chat: boolean; notice?: string | null; camera?: string | null } | { event: "paused" } | { event: "resumed" } | 
 /**
  * The recording is over.
  */
@@ -528,6 +533,10 @@ export type BrowserMeetingMessage =
  * How posting the recording notice in the call's chat went.
  */
 { type: "meeting_chat"; outcome: string } | 
+/**
+ * Everything the call's open chat panel shows, oldest first.
+ */
+{ type: "meeting_chat_messages"; messages: BrowserMeetingChatMessage[] } | 
 /**
  * How choosing the camera in the call went.
  */

@@ -100,6 +100,7 @@
             globalThis.librelogMeetingChat?.cancel();
             globalThis.librelogMeetingCamera?.cancel();
             globalThis.librelogMeetingSpeakers?.stop?.();
+            globalThis.librelogMeetingChatReader?.stop?.();
             globalThis.librelogMeetingMonitor?.stop?.();
           },
         })
@@ -136,6 +137,20 @@
           const outcome = results && results[0] && results[0].result;
           if (link === held && typeof outcome === "string")
             held.port.postMessage({ type: "meeting_chat", outcome });
+        })
+        .catch(() => {});
+    }
+
+    /** Only once the app says that it keeps the chat, and only while the panel is open. */
+    function readChat(id) {
+      if (!api.scripting) return;
+      void api.scripting
+        .executeScript({
+          target: { tabId: id },
+          files: ["meeting-chat-reader.js"],
+        })
+        .then(() => {
+          if (link?.tabId !== id) quietTab(id);
         })
         .catch(() => {});
     }
@@ -208,7 +223,11 @@
           held.state === "stopping" || held.state === "leaving"
             ? null
             : message.event;
-        if (wanted === "started") held.pausable = message.pausable === true;
+        if (wanted === "started") {
+          held.pausable = message.pausable === true;
+          held.chat = message.chat === true;
+          if (held.chat) readChat(tab.id);
+        }
         if (wanted === "started" || wanted === "resumed")
           transition("recording");
         if (wanted === "paused") transition("paused");
@@ -315,6 +334,15 @@
         )
           link.port.postMessage({ type: "meeting_cues", events });
       },
+      chat: (sender, messages) => {
+        if (!link?.chat || !Array.isArray(messages)) return;
+        if (link.state !== "recording" && link.state !== "paused") return;
+        if (
+          sender?.tab?.id === link.tabId &&
+          meetingUrl(sender.url) === link.url
+        )
+          link.port.postMessage({ type: "meeting_chat_messages", messages });
+      },
       active: () => link !== null,
       removed: (id) => {
         if (id === link?.tabId) leave();
@@ -342,5 +370,7 @@
     if (message?.type === "librelog_meeting_ended") controller.ended(sender);
     if (message?.type === "librelog_meeting_speakers")
       controller.speakers(sender, message.events);
+    if (message?.type === "librelog_meeting_chat_messages")
+      controller.chat(sender, message.messages);
   });
 })(globalThis);

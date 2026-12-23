@@ -108,7 +108,14 @@ function ScreenHistory() {
       .listen(({ payload }) =>
         useScreenHistoryStatus.setState({ status: payload }),
       )
-      .then(keep);
+      .then(keep)
+      // What it did before this window listened, as after a reload.
+      .then(() => screenHistory.status())
+      .then((result) => {
+        if (!disposed)
+          useScreenHistoryStatus.setState({ status: unwrap(result) });
+      })
+      .catch((error) => console.error("[screen history] status", error));
     void events.captureShortcutEvent
       .listen(({ payload }) => {
         if (useDictationStatus.getState().capturingShortcut) return;

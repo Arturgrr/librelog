@@ -56,11 +56,13 @@ import { useVoiceChat } from "./state";
 import { useVoiceConversation } from "./use-voice-chat";
 
 import type { AnlgUIMessage } from "~/chat/types";
+import { useTabs } from "~/store/zustand/tabs";
 
 const message = (id: string, role: "user" | "assistant", text: string) =>
   ({ id, role, parts: [{ type: "text", text }] }) as AnlgUIMessage;
 
 it("sends what was said, reads the answer and keeps no audio", async () => {
+  useTabs.setState({ chatMode: "FloatingOpen" });
   const send = vi.fn();
   const chat = (messages: AnlgUIMessage[], status: ChatStatus) => ({
     messages,
@@ -74,6 +76,13 @@ it("sends what was said, reads the answer and keeps no audio", async () => {
   // It never opens the microphone by itself, nor over a meeting.
   mocks.live.status = "active";
   act(() => result.current.start());
+  expect(mocks.startVoiceTurn).not.toHaveBeenCalled();
+  mocks.live.status = "inactive";
+
+  // Nor once a meeting began while it was looking for a voice.
+  act(() => result.current.start());
+  mocks.live.status = "active";
+  await act(() => new Promise((done) => setTimeout(done, 20)));
   expect(mocks.startVoiceTurn).not.toHaveBeenCalled();
   mocks.live.status = "inactive";
 

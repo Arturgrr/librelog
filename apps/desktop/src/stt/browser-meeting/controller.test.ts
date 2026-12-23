@@ -27,6 +27,8 @@ function setup(initial: Partial<RecorderView> = {}) {
     look: vi.fn(),
     claimNotice: vi.fn(() => "recording this"),
     noticePosted: vi.fn(),
+    keepsChat: () => false,
+    chat: vi.fn(),
     camera: () => null,
     cameraChosen: vi.fn(),
     startTimeoutMs: 1_000,
@@ -56,6 +58,7 @@ describe("browser meeting controller", () => {
     expect(deps.send).toHaveBeenCalledWith("a", {
       event: "started",
       pausable: true,
+      chat: false,
       notice: "recording this",
     });
     controller.receive("a", { type: "meeting_pause" });
@@ -105,6 +108,24 @@ describe("browser meeting controller", () => {
       "a",
       expect.objectContaining({ event: "error" }),
     );
+  });
+
+  it("takes the call's chat only while it is recording", async () => {
+    const { deps, controller, becomes, click } = setup();
+    const messages = [
+      { sender: "Ana", timestamp: "10:42", text: "hi", links: [] },
+    ];
+    const report = () =>
+      controller.receive("a", { type: "meeting_chat_messages", messages });
+    await click();
+    report();
+    expect(deps.chat).not.toHaveBeenCalled();
+    becomes({ sessionId: "s1", active: true, idle: false });
+    report();
+    controller.receive("a", { type: "meeting_stop" });
+    report();
+    expect(deps.chat).toHaveBeenCalledTimes(1);
+    expect(deps.chat).toHaveBeenCalledWith("s1", URL, messages);
   });
 
   it("turns the page's reports into who was speaking", async () => {

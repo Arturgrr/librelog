@@ -42,7 +42,8 @@ While you record, the extension reads the names on Meet's tiles and which one is
 
 ## Chat and camera
 
-- **Chat.** When **Settings → Meetings** is set to post the recording notice in the meeting chat, the extension posts it for recordings that started from the tab. To keep the call's chat in your note, turn on [meeting chat capture](/automatic-capture#capture-meeting-chat).
+- **Chat.** When **Settings → Meetings** is set to post the recording notice in the meeting chat, the extension posts it for recordings that started from the tab.
+- **Keep the chat.** With **Capture meeting chat in Memos** on in **Settings → Meetings**, the extension also reads the call's chat while it records, and Librelog adds the new messages to your note. It reads only what the open chat panel shows: open the panel in Meet, since the extension doesn't open it to read. Messages already there when it starts reading, and those sent while the recording is paused, aren't kept. A message that [meeting chat capture](/automatic-capture#capture-meeting-chat) also sees is kept once. A change of this setting applies to the next recording.
 - **Camera.** To switch Meet to a certain camera when a recording starts, write its name in **Camera in Google Meet**. The extension never turns on a camera that is off.
 
 The extension doesn't record video. To record the call's window with its cameras, use Librelog's own meeting video setting.
@@ -57,4 +58,4 @@ When the setting is on, Librelog writes a small file into each browser it finds 
 
 - **"Open Librelog and turn on the browser extension in Settings."** Open Librelog, check the setting, and click the button again. If you installed the browser after turning the setting on, turn it off and on.
 - **Browsers installed as a Snap or Flatpak** usually can't start a program outside their sandbox, so the extension can't reach Librelog from them. Use the browser's regular package.
-- **No names appear.** Google can change Meet's page at any time. The recording goes on without names, and you can name the speakers yourself.
+- **No names appear, or no chat is kept.** Google can change Meet's page at any time. The recording goes on without them, and you can name the speakers yourself. Chat is read only with Meet in English or Portuguese, and not where your organization shows Google Chat inside Meet.
