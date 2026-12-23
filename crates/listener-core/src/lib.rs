@@ -3,11 +3,13 @@ mod events;
 mod live_diarization;
 mod live_transcript;
 mod runtime;
+mod transcription_health;
 
 pub use events::*;
 pub use live_diarization::{LiveDiarizer, SpeakerEmbedder};
 pub use live_transcript::*;
 pub use runtime::*;
+pub use transcription_health::{TranscriptionHealth, TranscriptionHealthEvent};
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]

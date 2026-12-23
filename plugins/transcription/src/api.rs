@@ -30,6 +30,9 @@ pub struct CaptureSnapshot {
     pub paused: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_ms: Option<i64>,
+    /// Whether the live transcription has stopped bringing text while there is sound.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcription_stalled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub degraded: Option<listener::DegradedError>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -164,6 +167,8 @@ pub enum CaptureLifecycleEvent {
         audio_path: Option<String>,
         requested_live_transcription: bool,
         live_transcription_active: bool,
+        /// The live text misses something, so it must be written again from the audio.
+        needs_batch_repair: bool,
         error: Option<String>,
     },
 }
@@ -210,6 +215,9 @@ pub enum CaptureDataEvent {
     MicIsolated { session_id: String, value: bool },
     #[serde(rename = "mic_dropouts")]
     MicDropouts { session_id: String, ratio: f32 },
+    /// The live transcription stopped bringing text while there is sound, or does again.
+    #[serde(rename = "transcription_stalled")]
+    TranscriptionStalled { session_id: String, value: bool },
     #[serde(rename = "transcript_delta")]
     TranscriptDelta {
         session_id: String,
@@ -377,6 +385,7 @@ impl From<listener::Snapshot> for CaptureSnapshot {
             mic_muted: None,
             paused: None,
             paused_ms: None,
+            transcription_stalled: None,
             degraded: None,
             capture_health: None,
         }

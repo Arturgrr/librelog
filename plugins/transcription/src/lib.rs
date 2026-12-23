@@ -82,6 +82,8 @@ pub struct SessionStateSnapshot {
     pub started_at_ms: Option<i64>,
     pub degraded: Option<DegradedError>,
     pub pause: PauseClock,
+    /// How the live transcription goes, and whether the text needs the audio when it stops.
+    pub health: anlg_transcription_core::listener::TranscriptionHealth,
 }
 
 /// How long a recording has been paused, so its own time leaves the pauses out.
