@@ -25,12 +25,14 @@ use axum::middleware::Next;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Form, Json, Router};
+use rmcp::handler::server::tool::ToolCallContext;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::*;
+use rmcp::service::RequestContext;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 use rmcp::{
-    ErrorData as McpError, ServerHandler, prompt, prompt_handler, prompt_router, tool,
+    ErrorData as McpError, RoleServer, ServerHandler, prompt, prompt_handler, prompt_router, tool,
     tool_handler, tool_router,
 };
 use serde::{Deserialize, Serialize};
@@ -1131,6 +1133,22 @@ struct AppendInput {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct RenameNoteInput {
+    #[schemars(description = "Meeting or note id")]
+    meeting_id: String,
+    #[schemars(description = "The new title")]
+    title: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+struct MoveNoteInput {
+    #[schemars(description = "Meeting or note id")]
+    meeting_id: String,
+    #[schemars(description = "The folder it goes to; empty takes it out of its folder")]
+    folder_path: String,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct WhatsNewInput {
     #[schemars(
         description = "ISO 8601 time; defaults to this connection's last whats_new call, or seven days ago"
@@ -1805,6 +1823,72 @@ impl LibrelogRemoteMcp {
     }
 
     #[tool(
+        title = "Rename note",
+        description = "Rename a note or meeting this connection reads. Needs the person's permission to edit notes on this connection. The person can undo it in the app.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<WriteResult>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn rename_note(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<SpaceInput<RenameNoteInput>>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let scope = ctx.connection.meetings();
+        let RenameNoteInput { meeting_id, title } = input.input;
+        self.write_notes(
+            &ctx,
+            "rename_note",
+            Some(&meeting_id),
+            format!("Renamed a note to {}", title.trim()),
+            async |pool| {
+                scope.require_meeting(pool, &meeting_id).await?;
+                access::rename_note(pool, &meeting_id, &title).await
+            },
+        )
+        .await
+    }
+
+    #[tool(
+        title = "Move note",
+        description = "Move a note or meeting this connection reads to another folder, which is created when missing. Needs the person's permission to edit notes on this connection; a connection limited to folders moves notes only within them. The person can undo it in the app.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<WriteResult>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
+    )]
+    async fn move_note(
+        &self,
+        rmcp::handler::server::common::Extension(parts): Http,
+        Parameters(input): Parameters<SpaceInput<MoveNoteInput>>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let ctx = self.ctx(&parts, input.space_id).await?;
+        let scope = ctx.connection.meetings();
+        let MoveNoteInput {
+            meeting_id,
+            folder_path,
+        } = input.input;
+        let folder = folder_path.trim();
+        self.write_notes(
+            &ctx,
+            "move_note",
+            Some(&meeting_id),
+            if folder.is_empty() {
+                "Moved a note out of its folder".into()
+            } else {
+                format!("Moved a note to {folder}")
+            },
+            async |pool| {
+                scope.require_meeting(pool, &meeting_id).await?;
+                scope.require_writable_folder(Some(folder))?;
+                if !folder.is_empty() {
+                    access::create_folder(pool, folder).await?;
+                }
+                access::move_note(pool, &meeting_id, folder).await
+            },
+        )
+        .await
+    }
+
+    #[tool(
         title = "Get context",
         description = "Everything about a person or a project at once: their meetings newest first with participants and the start of each summary, and the next steps still open. Name a person, a folder_path (the project) or a tag; several narrow it.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<access::Context>(),
@@ -2404,9 +2488,98 @@ impl LibrelogRemoteMcp {
     }
 }
 
+/// Tools whose text is kept, so a label they carry must be a known one.
+const WRITE_TOOLS: &[&str] = &[
+    "append_to_note",
+    "create_note",
+    "move_note",
+    "rename_note",
+    "reply_to_annotation",
+    "resolve_annotation",
+];
+
+/// Hides private data in what a tool answers. Images are returned as they are.
+fn hide_in_result(
+    redactor: &mut anlg_pii::Redactor,
+    result: &mut CallToolResult,
+    put_back: &[anlg_pii::Replacement],
+) {
+    for block in &mut result.content {
+        if let ContentBlock::Text(content) = block {
+            let mut text = serde_json::Value::String(std::mem::take(&mut content.text));
+            redactor.redact_json_after(&mut text, put_back);
+            if let serde_json::Value::String(text) = text {
+                content.text = text;
+            }
+        }
+    }
+    if let Some(value) = &mut result.structured_content {
+        redactor.redact_json_after(value, put_back);
+    }
+}
+
 #[tool_handler(router = self.tool_router)]
 #[prompt_handler(router = self.prompt_router)]
 impl ServerHandler for LibrelogRemoteMcp {
+    /// Agents read labels for the private data their person hides, and what
+    /// they write with a label gets the real value back.
+    async fn call_tool(
+        &self,
+        mut request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> std::result::Result<CallToolResponse, McpError> {
+        let connection = context
+            .extensions
+            .get::<http::request::Parts>()
+            .ok_or_else(|| McpError::internal_error("no connection", None))
+            .and_then(connection_of)?;
+        let redactor = crate::agents::redactor(&self.state, &connection)
+            .await
+            .map_err(api_error)?;
+        let mut put_back = Vec::new();
+        if let Some(arguments) = request.arguments.take() {
+            let mut arguments = serde_json::Value::Object(arguments);
+            let written = arguments.to_string();
+            let redactor = redactor.lock().unwrap();
+            if WRITE_TOOLS.contains(&&*request.name)
+                && let Some(label) = redactor.unknown_label(&written)
+            {
+                return Err(McpError::invalid_params(
+                    format!(
+                        "{label} stands for no value now, so it would be written as it is. Read the text again to get the current label, or write it without the brackets if it is not a label"
+                    ),
+                    None,
+                ));
+            }
+            put_back = redactor.labels_in(&written);
+            redactor.restore_json(&mut arguments);
+            if let serde_json::Value::Object(arguments) = arguments {
+                request.arguments = Some(arguments);
+            }
+        }
+        let answer = self
+            .tool_router
+            .call(ToolCallContext::new(self, request, context))
+            .await;
+        let mut redactor = redactor.lock().unwrap();
+        match answer {
+            Ok(CallToolResponse::Complete(mut result)) => {
+                hide_in_result(&mut redactor, &mut result, &put_back);
+                Ok(result.into())
+            }
+            Ok(other) => Ok(other),
+            Err(mut error) => {
+                let mut message = serde_json::Value::String(error.message.into_owned());
+                redactor.redact_json_after(&mut message, &put_back);
+                error.message = message.as_str().unwrap_or_default().to_owned().into();
+                if let Some(data) = &mut error.data {
+                    redactor.redact_json_after(data, &put_back);
+                }
+                Err(error)
+            }
+        }
+    }
+
     fn get_info(&self) -> ServerInfo {
         ServerInfo::new(
             ServerCapabilities::builder()
@@ -2417,7 +2590,7 @@ impl ServerHandler for LibrelogRemoteMcp {
         .with_protocol_version(ProtocolVersion::V_2026_07_28)
         .with_server_info(Implementation::new("librelog-server", env!("CARGO_PKG_VERSION")))
         .with_instructions(
-            "Librelog meetings and screen annotations kept on a Librelog server. This connection reads only what the person allowed: call list_spaces to see its spaces and scope. Start with whats_new to catch up. Use list_meetings or search_meetings to resolve a meeting_id, semantic_search to find meetings by meaning, get_context for a person or project, and list_next_steps for open tasks; then get_meeting and get_meeting_transcript page by page. Annotations are tasks: read one with get_annotation, fix it, then resolve_annotation with a comment and link, or reply_to_annotation. create_note, append_to_note and complete_next_step work only when the person allowed editing notes; every change shows in the app and can be undone. End-to-end encrypted spaces cannot be read here. Never invent meeting titles, dates or ids.",
+            "Librelog meetings and screen annotations kept on a Librelog server. This connection reads only what the person allowed: call list_spaces to see its spaces and scope. Start with whats_new to catch up. Use list_meetings or search_meetings to resolve a meeting_id, semantic_search to find meetings by meaning, get_context for a person or project, and list_next_steps for open tasks; then get_meeting and get_meeting_transcript page by page. Annotations are tasks: read one with get_annotation, fix it, then resolve_annotation with a comment and link, or reply_to_annotation. create_note, append_to_note, rename_note, move_note and complete_next_step work only when the person allowed editing notes; every change shows in the app and can be undone. Labels such as [CPF 1] or [EMAIL 2] stand for private values the person hides from you: keep them exactly as written, also when you write to a note, where they become the real values again. End-to-end encrypted spaces cannot be read here. Never invent meeting titles, dates or ids.",
         )
     }
 }

@@ -12236,6 +12236,7 @@ dependencies = [
  "lettre",
  "model-downloader",
  "object_store",
+ "pii",
  "reqwest 0.13.2",
  "rmcp",
  "schemars 1.2.1",

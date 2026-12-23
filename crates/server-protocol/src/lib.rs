@@ -378,6 +378,12 @@ wire! {
         pub created_at: i64,
     }
 
+    /// The private data agents read as labels, such as `[CPF 1]`, over remote MCP.
+    pub struct McpPrivacy {
+        /// `cards`, `documents`, `emails`, `phones` and `secrets`; empty hides nothing.
+        pub hide: Vec<String>,
+    }
+
     pub struct UpdateMcpClient {
         pub enabled: Option<bool>,
         pub scope: Option<McpScope>,
