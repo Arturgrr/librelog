@@ -4,11 +4,15 @@
 //! Metal shaders; on Linux x86-64 it carries the Vulkan backend, links only
 //! glibc and the system's Vulkan loader, and runs on the CPU when no Vulkan
 //! GPU is usable. On Windows x86-64 it carries the Vulkan backend too, with
-//! the C runtime linked in, so it needs only system DLLs and the
-//! `vulkan-1.dll` GPU drivers install.
+//! the C runtime linked in, so it needs only system DLLs; `vulkan-1.dll`, which
+//! GPU drivers install, is loaded on first use, so the server also starts on
+//! the CPU where it is missing.
 
 use anyhow::{Context, Result, bail, ensure};
-use std::{fs, path::Path};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 use xshell::{Shell, cmd};
 
 const REPOSITORY: &str = "https://github.com/ggml-org/llama.cpp";
@@ -95,7 +99,91 @@ const WINDOWS_X86_64_CONFIGURE: &[&str] = &[
     "-DLLAMA_SUBPROCESS=OFF",
     // The static C runtime: no Visual C++ redistributable to install.
     "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
+    "-DCMAKE_EXE_LINKER_FLAGS=/DELAYLOAD:vulkan-1.dll delayimp.lib",
+    // MSBuild's file tracker cannot write its logs under the path of ggml's
+    // nested shader generator build (MAX_PATH); Ninja keeps no such logs.
+    "-GNinja",
 ];
+
+/// Where llama.cpp is built. On Windows that is a short path of its own:
+/// ggml builds its shader generator in a nested project whose object paths
+/// outgrow MAX_PATH from a target directory a few folders deep.
+fn build_dir(source: &Path) -> PathBuf {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    if cfg!(windows)
+        && let Some(base) = env::var_os("LOCALAPPDATA").or_else(|| env::var_os("TEMP"))
+    {
+        // One per checkout: CMake refuses a build directory of another source.
+        let mut hasher = DefaultHasher::new();
+        source.hash(&mut hasher);
+        return PathBuf::from(base)
+            .join("llb")
+            .join(format!("{:08x}", hasher.finish() as u32));
+    }
+    source.join("build-librelog")
+}
+
+/// Puts the MSVC tools and Ninja on `sh`'s PATH, as a Visual Studio x64 prompt
+/// does; the Ninja generator, unlike Visual Studio's, does not look for them.
+#[cfg(windows)]
+fn enter_msvc_environment(sh: &Shell) -> Result<()> {
+    use std::os::windows::process::CommandExt;
+
+    if cmd!(sh, "where cl")
+        .quiet()
+        .ignore_stdout()
+        .ignore_stderr()
+        .run()
+        .is_err()
+    {
+        let installer = env::var_os("ProgramFiles(x86)")
+            .map(PathBuf::from)
+            .context("ProgramFiles(x86) is not set")?
+            .join("Microsoft Visual Studio/Installer/vswhere.exe");
+        let found = cmd!(
+            sh,
+            "{installer} -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath"
+        )
+        .read()
+        .context("run vswhere to find the Visual Studio C++ tools")?;
+        let root = PathBuf::from(found.trim());
+        let vcvars = root.join("VC/Auxiliary/Build/vcvars64.bat");
+        ensure!(
+            vcvars.is_file(),
+            "the Visual Studio C++ tools are not installed: {} is missing",
+            vcvars.display()
+        );
+        // cmd.exe reads its own quoting, so the line is passed as it is.
+        let output = std::process::Command::new("cmd.exe")
+            .raw_arg(format!(
+                "/d /s /c \"call \"{}\" >nul && set\"",
+                vcvars.display().to_string().replace('/', "\\")
+            ))
+            .output()
+            .context("run vcvars64.bat")?;
+        ensure!(output.status.success(), "vcvars64.bat failed");
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            if let Some((name, value)) = line.split_once('=')
+                && !name.is_empty()
+            {
+                sh.set_var(name, value);
+            }
+        }
+        // Visual Studio ships a Ninja that vcvars64.bat leaves off the PATH.
+        let ninja = root.join("Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja");
+        if ninja.is_dir() {
+            let mut path = sh.var_os("PATH").unwrap_or_default();
+            path.push(";");
+            path.push(&ninja);
+            sh.set_var("PATH", path);
+        }
+    }
+    // Any GCC or Clang on the PATH would come before cl otherwise, in the
+    // nested shader generator build too.
+    sh.set_var("CC", "cl");
+    sh.set_var("CXX", "cl");
+    Ok(())
+}
 
 /// The server's file name, as Tauri expects an external binary.
 fn executable(triple: &str, name: &str) -> String {
@@ -120,7 +208,7 @@ pub(crate) fn prepare(
     };
 
     let source = work_dir.join(format!("llama.cpp-{TAG}"));
-    let build = source.join("build-librelog");
+    let build = build_dir(&source);
     let dst = binaries_dir.join(executable(
         triple,
         &format!("librelog-llama-server-{triple}"),
@@ -153,6 +241,9 @@ pub(crate) fn prepare(
         source.display()
     );
 
+    #[cfg(windows)]
+    enter_msvc_environment(sh)?;
+
     let build_number = TAG.trim_start_matches('b');
     let short_commit = &COMMIT[..8];
     cmd!(
@@ -170,17 +261,8 @@ pub(crate) fn prepare(
     )
     .run()?;
 
-    // Multi-config generators (Visual Studio) add the configuration.
-    let built = [build.join("bin"), build.join("bin").join("Release")]
-        .into_iter()
-        .map(|dir| dir.join(executable(triple, "llama-server")))
-        .find(|path| path.is_file())
-        .with_context(|| {
-            format!(
-                "llama-server not found under {}",
-                build.join("bin").display()
-            )
-        })?;
+    let built = build.join("bin").join(executable(triple, "llama-server"));
+    ensure!(built.is_file(), "{} was not built", built.display());
     check_system_libraries_only(sh, &built)?;
     fs::create_dir_all(binaries_dir).context("create binaries/")?;
     fs::copy(&built, &dst)
@@ -278,12 +360,11 @@ fn check_linux_libraries(sh: &Shell, binary: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Windows' own DLLs, which every supported version has, and the Vulkan
-/// loader GPU drivers install; the plugin checks for it before starting.
+/// Windows' own DLLs, which every supported version has. The Vulkan loader,
+/// which only GPU drivers install, must be delay-loaded instead.
 fn windows_system_library(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
-    name == "vulkan-1.dll"
-        || name.starts_with("api-ms-win-")
+    name.starts_with("api-ms-win-")
         || [
             "kernel32.dll",
             "advapi32.dll",
@@ -297,22 +378,43 @@ fn windows_system_library(name: &str) -> bool {
         .contains(&name.as_str())
 }
 
-/// The DLLs `dumpbin /dependents` lists, from a Visual Studio prompt.
+/// The DLLs a program needs to start and those it loads on first use, from
+/// `dumpbin /dependents`.
+fn parse_dependents(output: &str) -> (Vec<&str>, Vec<&str>) {
+    let mut delayed = false;
+    let (mut at_start, mut on_use) = (Vec::new(), Vec::new());
+    for line in output.lines().map(str::trim) {
+        if line.contains("delay load dependencies") {
+            delayed = true;
+        } else if line.to_ascii_lowercase().ends_with(".dll") && !line.contains(' ') {
+            let list = if delayed { &mut on_use } else { &mut at_start };
+            list.push(line);
+        }
+    }
+    (at_start, on_use)
+}
+
 fn check_windows_libraries(sh: &Shell, binary: &Path) -> Result<()> {
     let dependents = cmd!(sh, "dumpbin /nologo /dependents {binary}").read()?;
-    let foreign: Vec<&str> = dependents
-        .lines()
-        .map(str::trim)
-        .filter(|line| line.to_ascii_lowercase().ends_with(".dll"))
+    let (at_start, on_use) = parse_dependents(&dependents);
+    let foreign: Vec<&str> = at_start
+        .into_iter()
         .filter(|name| !windows_system_library(name))
         .collect();
     if !foreign.is_empty() {
         bail!(
-            "{} links DLLs outside Windows and the Vulkan loader: {}",
+            "{} needs DLLs outside Windows to start: {}",
             binary.display(),
             foreign.join(", ")
         );
     }
+    ensure!(
+        on_use
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case("vulkan-1.dll")),
+        "{} was built without the Vulkan backend",
+        binary.display()
+    );
     Ok(())
 }
 
@@ -336,18 +438,19 @@ mod tests {
         assert!(configure("aarch64-pc-windows-msvc").is_none());
     }
 
-    // The C runtime is linked in, so its DLLs must fail the check.
+    // The C runtime is linked in and the Vulkan loader loads on first use, so
+    // the server starts on a PC without either.
     #[test]
-    fn only_windows_and_vulkan_dlls_pass() {
-        for allowed in [
-            "KERNEL32.dll",
-            "vulkan-1.dll",
-            "api-ms-win-core-synch-l1-2-0.dll",
-        ] {
-            assert!(windows_system_library(allowed), "{allowed}");
-        }
-        for foreign in ["VCRUNTIME140.dll", "MSVCP140.dll", "ggml.dll"] {
-            assert!(!windows_system_library(foreign), "{foreign}");
-        }
+    fn a_dll_the_server_needs_to_start_must_come_with_windows() {
+        let (at_start, on_use) = parse_dependents(
+            "Dump of file C:\\llb\\bin\\llama-server.exe\r\n\r\n  Image has the following dependencies:\r\n\r\n    KERNEL32.dll\r\n    api-ms-win-core-synch-l1-2-0.dll\r\n    VCRUNTIME140.dll\r\n\r\n  Image has the following delay load dependencies:\r\n\r\n    vulkan-1.dll\r\n",
+        );
+        assert_eq!(on_use, ["vulkan-1.dll"]);
+        let foreign = at_start
+            .into_iter()
+            .filter(|name| !windows_system_library(name))
+            .collect::<Vec<_>>();
+        assert_eq!(foreign, ["VCRUNTIME140.dll"]);
+        assert!(!windows_system_library("vulkan-1.dll"));
     }
 }

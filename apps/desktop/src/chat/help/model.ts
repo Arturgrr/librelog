@@ -3,6 +3,7 @@ import { useMemo } from "react";
 
 import type { LlmModelEntry } from "@anlg/plugin-local-llm";
 
+import { isCleanupOnlyModel } from "~/ai/cleanup-only-model";
 import { useLanguageModel, useLanguageModelFactory } from "~/ai/hooks";
 import { BUILTIN_PROVIDER_ID } from "~/settings/ai/llm/builtin-downloads";
 import { builtinQueries } from "~/settings/ai/shared/list-builtin";
@@ -23,7 +24,10 @@ export type HelpModel =
  * onboarding offers.
  */
 export function pickBuiltinHelpModel(models: LlmModelEntry[]) {
-  const fitting = models.filter((model) => model.admission.fit !== "tooLarge");
+  const fitting = models.filter(
+    (model) =>
+      model.admission.fit !== "tooLarge" && !isCleanupOnlyModel(model.id),
+  );
   return (
     fitting.find((model) => model.downloaded) ??
     fitting.find((model) => model.best) ??

@@ -36,7 +36,9 @@ import {
   useCleanupPreferences,
   useSpokenRules,
 } from "~/dictation/refine";
+import { BUILTIN_PROVIDER_ID } from "~/settings/ai/llm/builtin-downloads";
 import { useConfiguredLlmModels } from "~/settings/ai/llm/configured-models";
+import { useDownloadedCleanupModels } from "~/settings/ai/shared/list-builtin";
 import { displayLlmModelId } from "~/settings/ai/shared/model-display";
 import { DictationAudioModel } from "~/settings/dictation-audio-model";
 import { TryResultFixes } from "~/settings/dictionary/try-fixes";
@@ -75,6 +77,13 @@ export function CleanupModel() {
   const setValues = useSetSettingValues();
   const chosen = provider && model ? JSON.stringify([provider, model]) : null;
   const groups = useConfiguredLlmModels({ provider, model });
+  const cleanupOnly = useDownloadedCleanupModels().filter(
+    (id) =>
+      !groups.some(
+        (group) =>
+          group.provider.id === BUILTIN_PROVIDER_ID && group.shown.includes(id),
+      ),
+  );
 
   return (
     <SettingRow
@@ -121,6 +130,19 @@ export function CleanupModel() {
                 ))}
               </SelectGroup>
             ))}
+            {cleanupOnly.length > 0 && (
+              <SelectGroup>
+                <SelectLabel>{t`Dictation cleanup only`}</SelectLabel>
+                {cleanupOnly.map((id) => (
+                  <SelectItem
+                    key={id}
+                    value={JSON.stringify([BUILTIN_PROVIDER_ID, id])}
+                  >
+                    {displayLlmModelId(id)}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            )}
             {localCliCleanupAvailable() && (
               <SelectGroup>
                 <SelectLabel>{t`Command-line tools`}</SelectLabel>
