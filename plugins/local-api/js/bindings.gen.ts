@@ -159,6 +159,29 @@ async setAnnotationRequest(id: string, state: AnnotationRequestState) : Promise<
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Listens for the browser extension and tells the installed browsers.
+ */
+async startBrowserMeetingBridge() : Promise<BrowserMeetingStatus> {
+    return await TAURI_INVOKE("plugin:local-api|start_browser_meeting_bridge");
+},
+async stopBrowserMeetingBridge() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|stop_browser_meeting_bridge") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async browserMeetingStatus() : Promise<BrowserMeetingStatus> {
+    return await TAURI_INVOKE("plugin:local-api|browser_meeting_status");
+},
+/**
+ * Answers one tab. False when it already left.
+ */
+async sendBrowserMeetingEvent(connection: string, event: BrowserMeetingEvent) : Promise<boolean> {
+    return await TAURI_INVOKE("plugin:local-api|send_browser_meeting_event", { connection, event });
 }
 }
 
@@ -167,6 +190,7 @@ async setAnnotationRequest(id: string, state: AnnotationRequestState) : Promise<
 
 export const events = __makeEvents__<{
 annotationRequest: AnnotationRequest,
+browserMeetingReceived: BrowserMeetingReceived,
 dictationControlAbandoned: DictationControlAbandoned,
 dictationControlRequest: DictationControlRequest,
 transcriptionApiJob: TranscriptionApiJob,
@@ -174,6 +198,7 @@ transcriptionApiJobCancelled: TranscriptionApiJobCancelled,
 transcriptionApiSettingsChanged: TranscriptionApiSettingsChanged
 }>({
 annotationRequest: "plugin:local-api:annotation-request",
+browserMeetingReceived: "plugin:local-api:browser-meeting-received",
 dictationControlAbandoned: "plugin:local-api:dictation-control-abandoned",
 dictationControlRequest: "plugin:local-api:dictation-control-request",
 transcriptionApiJob: "plugin:local-api:transcription-api-job",
@@ -221,6 +246,54 @@ export type AnnotationRequestState =
  * A newer request took its place.
  */
 { state: "replaced" } | { state: "failed"; message: string }
+export type BrowserMeetingCue = { kind: "speaker"; at: number; participantId: string | null } | { kind: "roster"; at: number; selfId: string | null; participants: BrowserMeetingPerson[] } | { kind: "heartbeat"; at: number; meetingCode: string | null }
+/**
+ * What the app answers.
+ */
+export type BrowserMeetingEvent = { event: "started"; pausable: boolean; notice?: string | null; camera?: string | null } | { event: "paused" } | { event: "resumed" } | 
+/**
+ * The recording is over.
+ */
+{ event: "ended" } | 
+/**
+ * The recording goes on without this tab.
+ */
+{ event: "detached" } | 
+/**
+ * The last request can't be done; the recording goes on.
+ */
+{ event: "refused"; message: string } | { event: "error"; message: string }
+/**
+ * What the extension says. Fields it sends beyond these are dropped.
+ */
+export type BrowserMeetingMessage = 
+/**
+ * The toolbar button was clicked on this call.
+ */
+{ type: "meeting_start"; url: string } | { type: "meeting_pause" } | { type: "meeting_resume" } | { type: "meeting_stop" } | 
+/**
+ * The tab left the call, or the extension is gone.
+ */
+{ type: "meeting_detach" } | { type: "meeting_cues"; events: BrowserMeetingCue[] } | 
+/**
+ * How posting the recording notice in the call's chat went.
+ */
+{ type: "meeting_chat"; outcome: string } | 
+/**
+ * How choosing the camera in the call went.
+ */
+{ type: "meeting_camera"; outcome: string }
+export type BrowserMeetingPerson = { participantId: string; name: string }
+/**
+ * A message from one tab, for the main window. `connection` names the tab
+ * until it leaves, which arrives as `MeetingDetach`.
+ */
+export type BrowserMeetingReceived = { connection: string; message: BrowserMeetingMessage }
+export type BrowserMeetingStatus = { running: boolean; 
+/**
+ * The browsers that were told where Librelog is.
+ */
+browsers: string[]; error: string | null }
 export type CreatedWebhook = ({ id: string; url: string; events: string[]; active: boolean; created_at: string; last_delivery_at: string | null; last_delivery_status: string }) & { secret: string }
 /**
  * The caller of a printing dictation went away: the app stops waiting to

@@ -1,3 +1,4 @@
+mod browser_meeting;
 mod commands;
 mod dispatch;
 mod mirror;
@@ -7,6 +8,10 @@ mod types;
 use tauri::Manager;
 use tauri_specta::Event;
 
+pub use browser_meeting::{
+    BrowserMeetingCue, BrowserMeetingEvent, BrowserMeetingMessage, BrowserMeetingPerson,
+    BrowserMeetingReceived, BrowserMeetingStatus,
+};
 pub use dispatch::{EVENT_MEETING_COMPLETED, EVENT_NOTE_ENHANCED, KNOWN_EVENTS};
 pub use transcription_api::{
     API_VERSION as TRANSCRIPTION_API_VERSION, AnnotationRequest, AnnotationRequestState,
@@ -30,6 +35,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             DictationControlAbandoned,
             TranscriptionApiSettingsChanged,
             AnnotationRequest,
+            BrowserMeetingReceived,
         ])
         .commands(tauri_specta::collect_commands![
             commands::list_webhooks::<tauri::Wry>,
@@ -50,6 +56,10 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             transcription_api::commands::complete_dictation_control,
             transcription_api::commands::set_meeting_status,
             transcription_api::commands::set_annotation_request,
+            browser_meeting::commands::start_browser_meeting_bridge::<tauri::Wry>,
+            browser_meeting::commands::stop_browser_meeting_bridge,
+            browser_meeting::commands::browser_meeting_status,
+            browser_meeting::commands::send_browser_meeting_event,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
@@ -62,6 +72,12 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .setup(move |app, _api| {
             specta_builder.mount_events(app);
             mirror::spawn(app.app_handle().clone());
+            let handle = app.app_handle().clone();
+            app.manage(browser_meeting::BrowserMeeting::new(move |received| {
+                if let Err(error) = received.emit(&handle) {
+                    tracing::warn!(%error, "browser_meeting_event_failed");
+                }
+            }));
             let handle = app.app_handle().clone();
             app.manage(transcription_api::TranscriptionApi::new(
                 transcription_api::bridge::Bridge::new(move |event| {
@@ -97,10 +113,13 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             Ok(())
         })
         .on_event(|app, event| {
-            if let tauri::RunEvent::Exit = event
-                && let Some(api) = app.try_state::<transcription_api::TranscriptionApi>()
-            {
-                api.stop_blocking();
+            if let tauri::RunEvent::Exit = event {
+                if let Some(api) = app.try_state::<transcription_api::TranscriptionApi>() {
+                    api.stop_blocking();
+                }
+                if let Some(bridge) = app.try_state::<browser_meeting::BrowserMeeting>() {
+                    bridge.stop_listening();
+                }
             }
         })
         .build()

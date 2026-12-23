@@ -213,6 +213,7 @@ async function recordNewMeetingInBackground() {
 // window may be hidden, and failures bring the note forward.
 export async function recordDetectedMeetingInBackground(
   triggerAppIds: string[],
+  onCreated?: (sessionId: string) => void,
 ): Promise<string | null> {
   const { status, loading } = listenerStore.getState().live;
   const starting = useTabs
@@ -225,6 +226,7 @@ export async function recordDetectedMeetingInBackground(
   }
 
   const sessionId = await createSession();
+  onCreated?.(sessionId);
   markRecordingStartedFromDetection(sessionId);
   if (triggerAppIds.length > 0) {
     listenerStore.getState().setTriggerAppIds(triggerAppIds);

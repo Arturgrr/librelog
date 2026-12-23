@@ -22,6 +22,10 @@ Default permissions for the plugin
 - `allow-complete-dictation-control`
 - `allow-set-meeting-status`
 - `allow-set-annotation-request`
+- `allow-start-browser-meeting-bridge`
+- `allow-stop-browser-meeting-bridge`
+- `allow-browser-meeting-status`
+- `allow-send-browser-meeting-event`
 
 ## Permission Table
 
@@ -31,6 +35,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`local-api:allow-browser-meeting-status`
+
+</td>
+<td>
+
+Enables the browser_meeting_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-browser-meeting-status`
+
+</td>
+<td>
+
+Denies the browser_meeting_status command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -269,6 +299,32 @@ Denies the regenerate_transcription_api_token command without any pre-configured
 <tr>
 <td>
 
+`local-api:allow-send-browser-meeting-event`
+
+</td>
+<td>
+
+Enables the send_browser_meeting_event command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-send-browser-meeting-event`
+
+</td>
+<td>
+
+Denies the send_browser_meeting_event command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `local-api:allow-set-annotation-request`
 
 </td>
@@ -373,6 +429,32 @@ Denies the set_webhook_active command without any pre-configured scope.
 <tr>
 <td>
 
+`local-api:allow-start-browser-meeting-bridge`
+
+</td>
+<td>
+
+Enables the start_browser_meeting_bridge command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-start-browser-meeting-bridge`
+
+</td>
+<td>
+
+Denies the start_browser_meeting_bridge command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `local-api:allow-start-transcription-api`
 
 </td>
@@ -392,6 +474,32 @@ Enables the start_transcription_api command without any pre-configured scope.
 <td>
 
 Denies the start_transcription_api command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-stop-browser-meeting-bridge`
+
+</td>
+<td>
+
+Enables the stop_browser_meeting_bridge command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-stop-browser-meeting-bridge`
+
+</td>
+<td>
+
+Denies the stop_browser_meeting_bridge command without any pre-configured scope.
 
 </td>
 </tr>

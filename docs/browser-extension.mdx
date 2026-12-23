@@ -1,0 +1,60 @@
+---
+title: "Record Google Meet from your browser"
+description: "Start a recording from the Meet tab and get the names of who speaks."
+---
+
+Librelog's browser extension adds a button that records the Google Meet call in the current tab. The Librelog app does the recording. The extension tells it when to start, pause and stop, and who is speaking, so the transcript carries people's names.
+
+It works in Chrome, Edge, Brave, Chromium and Arc, and in Firefox. It isn't in the browsers' stores, so you add it by hand from the files of each [Librelog release](https://github.com/Arturgrr/librelog/releases).
+
+## Turn it on
+
+1. In Librelog, turn on **Settings → Meetings → Browser extension**. It's off by default. The line under it lists the browsers it is ready for.
+2. Add the extension to your browser, as below.
+3. Keep Librelog open while you use it.
+
+### Chrome, Edge, Brave, Chromium and Arc
+
+1. Download `Librelog-extension-chrome_<version>.zip` from the release and unzip it into a folder you will keep.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the folder.
+
+The extension doesn't update itself. For a new version, replace the folder's contents and click the reload button on the extension's card.
+
+### Firefox
+
+Download `Librelog-extension-firefox_<version>.xpi` from the release. The file isn't signed by Mozilla, so:
+
+- In the regular Firefox, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and choose the file. Firefox removes it when it closes.
+- In Firefox Developer Edition, Nightly or ESR, set `xpinstall.signatures.required` to `false` in `about:config`, then install the file from `about:addons`. It stays installed.
+
+## Record a call
+
+Open a Google Meet call and click the Librelog button in the browser's toolbar. Librelog starts a new note and records it, with the same microphone, computer audio and transcription settings as any meeting. The button's icon turns into a red dot.
+
+- Click the button again to pause, and once more to resume.
+- Right-click the button and choose **Stop recording** to stop.
+- Leaving the call, closing the tab or reloading it also stops the recording.
+
+If Librelog is already recording when you click, the tab joins that recording: it adds the names, and leaving the call doesn't stop it.
+
+While you record, the extension reads the names on Meet's tiles and which one is marked as speaking. Librelog puts those names on what people say. A name you set yourself always stays.
+
+## Chat and camera
+
+- **Chat.** When **Settings → Meetings** is set to post the recording notice in the meeting chat, the extension posts it for recordings that started from the tab. To keep the call's chat in your note, turn on [meeting chat capture](/automatic-capture#capture-meeting-chat).
+- **Camera.** To switch Meet to a certain camera when a recording starts, write its name in **Camera in Google Meet**. The extension never turns on a camera that is off.
+
+The extension doesn't record video. To record the call's window with its cameras, use Librelog's own meeting video setting.
+
+## What the extension can do
+
+The extension has no standing access to any site. It can read a Meet tab only after you click its button there, and it sends what it reads only to the Librelog app on this computer. It has no connection to the internet of its own.
+
+When the setting is on, Librelog writes a small file into each browser it finds that tells the browser where Librelog's helper program is. Turning the setting off removes those files.
+
+## If it can't connect
+
+- **"Open Librelog and turn on the browser extension in Settings."** Open Librelog, check the setting, and click the button again. If you installed the browser after turning the setting on, turn it off and on.
+- **Browsers installed as a Snap or Flatpak** usually can't start a program outside their sandbox, so the extension can't reach Librelog from them. Use the browser's regular package.
+- **No names appear.** Google can change Meet's page at any time. The recording goes on without names, and you can name the speakers yourself.
