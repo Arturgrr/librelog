@@ -10,4 +10,9 @@ permissions = [
   "allow-mcp-call-tool",
   "allow-mcp-disconnect",
   "allow-mcp-import-servers",
+  "allow-coding-agents",
+  "allow-open-terminal",
+  "allow-write-terminal",
+  "allow-resize-terminal",
+  "allow-close-terminal",
 ]
