@@ -192,16 +192,20 @@ describe("Basic Tab Actions", () => {
 
     const state = useTabs.getState();
     expect(state).toMatchTabsInOrder([
-      { type: "settings", active: true, state: { tab: "notifications" } },
+      {
+        type: "settings",
+        active: true,
+        state: { tab: "notifications", section: null },
+      },
       { id: "tab1", active: false, type: "sessions" },
     ]);
     expect(state).toHaveCurrentTab({
       type: "settings",
-      state: { tab: "notifications" },
+      state: { tab: "notifications", section: null },
     });
     expect(state).toHaveLastHistoryEntry({
       type: "settings",
-      state: { tab: "notifications" },
+      state: { tab: "notifications", section: null },
     });
   });
 
@@ -289,7 +293,7 @@ describe("Basic Tab Actions", () => {
 
     expect(useTabs.getState()).toHaveCurrentTab({
       type: "settings",
-      state: { tab: "notifications" },
+      state: { tab: "notifications", section: null },
       returnToSlotId: openedSession2.slotId,
     });
   });
@@ -307,7 +311,7 @@ describe("Basic Tab Actions", () => {
 
     expect(useTabs.getState()).toHaveCurrentTab({
       type: "settings",
-      state: { tab: "notifications" },
+      state: { tab: "notifications", section: null },
       returnToSlotId: openedSession.slotId,
     });
   });
@@ -325,7 +329,7 @@ describe("Basic Tab Actions", () => {
 
     expect(useTabs.getState()).toHaveCurrentTab({
       type: "settings",
-      state: { tab: "notifications" },
+      state: { tab: "notifications", section: null },
     });
     expect(useTabs.getState().currentTab?.returnToSlotId).toBeUndefined();
   });
@@ -365,28 +369,31 @@ describe("Basic Tab Actions", () => {
     ["data", "app"],
     ["imports", "app"],
     ["personalization", "dictionary"],
-    ["audio", "meetings"],
+    ["audio", "notes", "recording"],
     ["billing", "app"],
     ["referrals", "app"],
     ["team", "app"],
     ["crm", "app"],
   ] as const)(
     "openNew normalizes settings tab %s to %s",
-    (requested, expected) => {
+    (requested, expected, section: string | null = null) => {
       useTabs
         .getState()
         .openNew(
           requested === undefined
             ? { type: "settings" }
-            : { type: "settings", state: { tab: requested as SettingsTab } },
+            : {
+                type: "settings",
+                state: { tab: requested as string as SettingsTab },
+              },
         );
 
       expect(useTabs.getState()).toHaveCurrentTab({
         type: "settings",
-        state: { tab: expected },
+        state: { tab: expected, section },
       });
       expect(useTabs.getState()).toMatchTabsInOrder([
-        { type: "settings", active: true, state: { tab: expected } },
+        { type: "settings", active: true, state: { tab: expected, section } },
       ]);
     },
   );

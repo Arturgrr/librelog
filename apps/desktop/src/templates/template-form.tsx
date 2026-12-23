@@ -105,7 +105,7 @@ function TemplateTargetsInput({
           onClick={() => setIsAddingTag(true)}
         >
           <Plus className="h-3 w-3" />
-          <Trans>Add tag</Trans>
+          <Trans>Add audience</Trans>
         </button>
       ) : (
         <input

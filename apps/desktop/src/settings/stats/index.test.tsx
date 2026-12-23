@@ -5,6 +5,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DictationStatsRow } from "./dictation-queries";
@@ -35,7 +36,11 @@ vi.mock("~/shared/hooks/useNow", () => ({
   useWeekStartsOn: () => 1,
 }));
 
-import { SettingsInsights } from "./index";
+vi.mock("~/shared/main", () => ({
+  StandardContentWrapper: ({ children }: { children: ReactNode }) => children,
+}));
+
+import { TabContentInsights } from "./index";
 
 describe("merged insights page", () => {
   afterEach(cleanup);
@@ -47,11 +52,11 @@ describe("merged insights page", () => {
 
   it("waits for activity before showing totals", () => {
     mocks.activity.isLoading = true;
-    const { rerender } = render(<SettingsInsights />);
+    const { rerender } = render(<TabContentInsights />);
     expect(screen.getByRole("status").textContent).toContain("Loading");
     expect(screen.queryByRole("region", { name: "Overview" })).toBeNull();
     mocks.activity.isLoading = false;
-    rerender(<SettingsInsights />);
+    rerender(<TabContentInsights />);
     expect(screen.getByRole("region", { name: "Overview" })).toBeTruthy();
   });
 
@@ -64,7 +69,7 @@ describe("merged insights page", () => {
         duration_ms: 3_600_000,
       }),
     );
-    render(<SettingsInsights />);
+    render(<TabContentInsights />);
     const overview = screen.getByRole("region", { name: "Overview" });
     expect(
       within(overview).getByText("Conversations").nextElementSibling
@@ -93,7 +98,7 @@ describe("merged insights page", () => {
 
   it("reports query errors without showing misleading totals", () => {
     mocks.activity.error = new Error("Database unavailable");
-    render(<SettingsInsights />);
+    render(<TabContentInsights />);
     expect(screen.getByRole("alert").textContent).toContain("Couldn't load");
     expect(screen.queryByText("Conversations")).toBeNull();
   });
@@ -117,7 +122,7 @@ describe("merged insights page", () => {
       dictation("2026-09-04T09:00:00.000Z", "five six", "Mail"),
       dictation("2026-08-20T09:00:00.000Z", "expired by retention"),
     ];
-    const { rerender } = render(<SettingsInsights />);
+    const { rerender } = render(<TabContentInsights />);
     const section = screen.getByRole("region", { name: "Dictation" });
     const figure = (label: string) =>
       within(section).getByText(label).nextElementSibling?.textContent;
@@ -136,12 +141,12 @@ describe("merged insights page", () => {
     expect(within(section).getByText(/last 7 days/)).toBeTruthy();
 
     mocks.dictations.data = [];
-    rerender(<SettingsInsights />);
+    rerender(<TabContentInsights />);
     expect(within(section).queryByText("Dictations")).toBeNull();
     expect(within(section).getByText(/No saved dictations yet/)).toBeTruthy();
 
     mocks.retention = "off";
-    rerender(<SettingsInsights />);
+    rerender(<TabContentInsights />);
     expect(within(section).getByText(/Dictation history is off/)).toBeTruthy();
   });
 
@@ -151,7 +156,7 @@ describe("merged insights page", () => {
       isLoading: false,
       error: new Error("Database unavailable"),
     };
-    render(<SettingsInsights />);
+    render(<TabContentInsights />);
     expect(screen.getByRole("region", { name: "Overview" })).toBeTruthy();
     expect(
       within(screen.getByRole("region", { name: "Dictation" })).getByRole(

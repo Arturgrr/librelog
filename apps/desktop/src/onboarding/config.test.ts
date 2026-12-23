@@ -27,24 +27,52 @@ it.each([
       "permissions",
       "transcription",
       "intelligence",
+      "meetings",
       "dictation",
       "capture",
+      "annotate",
       "final",
     ],
   ],
   [
     "macos",
     true,
-    ["permissions", "transcription", "intelligence", "dictation", "final"],
+    [
+      "permissions",
+      "transcription",
+      "intelligence",
+      "meetings",
+      "dictation",
+      "final",
+    ],
   ],
-  ["windows", false, ["transcription", "intelligence", "dictation", "final"]],
+  [
+    "windows",
+    false,
+    [
+      "transcription",
+      "intelligence",
+      "meetings",
+      "dictation",
+      "annotate",
+      "final",
+    ],
+  ],
   [
     "linux",
     false,
-    ["transcription", "intelligence", "dictation", "capture", "final"],
+    [
+      "transcription",
+      "intelligence",
+      "meetings",
+      "dictation",
+      "capture",
+      "annotate",
+      "final",
+    ],
   ],
 ])(
-  "sets up transcription, intelligence and dictation practice (and offers Capture outside the App Store build) before finishing on %s, App Store %s",
+  "sets up each feature this system and build have before finishing on %s, App Store %s",
   (platform, appStore, steps) => {
     mocks.platform = platform;
     mocks.appStore = appStore;

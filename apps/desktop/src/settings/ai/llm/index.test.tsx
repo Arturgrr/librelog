@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   } as Record<string, unknown>,
 }));
 
+vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
 vi.mock("~/ai/provider-fetch", () => ({ providerFetch: mocks.providerFetch }));
 
 vi.mock("~/settings/providers", async () => {
@@ -47,6 +48,7 @@ vi.mock("~/shared/config", () => ({
 vi.mock("~/settings/queries", () => ({
   setSettingValues: vi.fn().mockResolvedValue(undefined),
   useSetSettingValue: () => vi.fn(),
+  useSetSettingValues: () => vi.fn(),
   useSettingsReady: () => true,
 }));
 

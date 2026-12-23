@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("~/settings/queries", () => ({
   useSettingsReady: () => true,
+  useStoredSettingValues: () => ({ values: mocks.settings }),
   getStoredSettingValues: async () => ({
     values: { ...mocks.settings },
     hasValues: new Set(Object.keys(mocks.settings)),
@@ -24,6 +25,8 @@ vi.mock("~/settings/queries", () => ({
 vi.mock("~/shared/config", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/shared/config")>()),
   useConfigValue: (key: string) => mocks.settings[key],
+  useConfigValues: (keys: string[]) =>
+    Object.fromEntries(keys.map((key) => [key, mocks.settings[key]])),
 }));
 vi.mock("~/stt/local-model-hold", () => ({
   holdLocalModel: mocks.holdLocalModel,
@@ -80,8 +83,11 @@ const PRESETS = [
 ];
 
 const current = () => ({
-  provider: mocks.settings.current_stt_provider,
-  model: mocks.settings.current_stt_model,
+  provider:
+    mocks.settings.dictation_stt_provider ||
+    mocks.settings.current_stt_provider,
+  model:
+    mocks.settings.dictation_stt_model || mocks.settings.current_stt_model,
   active: mocks.settings.dictation_preset_active,
 });
 
@@ -156,6 +162,8 @@ describe("dictation presets", () => {
     });
     await press();
     expect(current().active).toBe("pt");
+    // Notes keep the model chosen for them.
+    expect(mocks.settings.current_stt_provider).toBe("deepgram");
   });
 
   it("waits for the dictation in progress and those still transcribing before switching", async () => {

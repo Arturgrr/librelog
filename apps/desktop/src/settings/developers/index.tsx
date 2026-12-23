@@ -15,8 +15,6 @@ import { CodingAgentSection } from "~/coding-agent/settings";
 import { SettingsPage } from "~/settings/page";
 import { docsUrl } from "~/shared/links";
 
-export { buildMcpConfiguration, getCliInstallNotification } from "./cli";
-
 const DEVELOPERS_GUIDE_URL = docsUrl("agents/overview");
 
 export function SettingsIntegrations() {

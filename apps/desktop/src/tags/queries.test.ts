@@ -43,6 +43,8 @@ beforeEach(() => {
       PRIMARY KEY (item_type, item_id, tag_id)
     );
     CREATE TABLE folders (id TEXT PRIMARY KEY, default_tags_json TEXT, updated_at TEXT);
+    CREATE TABLE app_settings (id TEXT PRIMARY KEY, value_json TEXT, updated_at TEXT);
+    CREATE TABLE synced_preferences (id TEXT PRIMARY KEY, value_json TEXT, updated_at TEXT, deleted_at TEXT);
     INSERT INTO sessions (id) VALUES ('a'), ('b');
     INSERT INTO folders VALUES ('f', '["projeto/checkout","ideia"]', '');
   `);

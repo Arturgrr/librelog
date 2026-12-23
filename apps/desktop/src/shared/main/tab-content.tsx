@@ -1,5 +1,7 @@
 import { lazy, Suspense } from "react";
 
+import { StandardContentWrapper } from "./index";
+
 import { type Tab } from "~/store/zustand/tabs";
 
 const TabContentAutomations = lazy(async () => ({
@@ -62,7 +64,9 @@ const TabContentTrash = lazy(async () => ({
 
 export function MainTabContent({ tab }: { tab: Tab }) {
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={<StandardContentWrapper>{null}</StandardContentWrapper>}
+    >
       <LazyTabContent tab={tab} />
     </Suspense>
   );

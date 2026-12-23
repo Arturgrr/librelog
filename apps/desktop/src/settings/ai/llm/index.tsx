@@ -289,7 +289,7 @@ function LlmFunctions({
         : provider === LOCAL_CLI_PROVIDER
           ? t`Command-line tool`
           : undefined,
-      follows: !own,
+      follows: own ? undefined : t`same as summaries`,
     };
   };
   const chosen = llmSelection(active, values);

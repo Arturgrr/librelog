@@ -28,7 +28,7 @@ export function LeftSidebar() {
   if (!kind) return null;
   const List = LISTS[kind];
   return (
-    <div className="h-full w-full min-w-0 overflow-hidden">
+    <div className="h-full w-full min-w-0 overflow-hidden px-1.5">
       <List />
     </div>
   );

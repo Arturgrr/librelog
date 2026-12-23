@@ -29,6 +29,8 @@ vi.mock("~/ai/hooks/useLLMConnection", () => ({
 }));
 vi.mock("~/shared/config", () => ({
   useConfigValue: (key: string) => mocks.settings[key],
+  useConfigValues: (keys: string[]) =>
+    Object.fromEntries(keys.map((key) => [key, mocks.settings[key]])),
   useDictionaryEntries: () => [],
 }));
 vi.mock("~/settings/queries", () => ({

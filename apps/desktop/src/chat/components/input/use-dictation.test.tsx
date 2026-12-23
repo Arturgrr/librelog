@@ -55,6 +55,8 @@ vi.mock("~/shared/config", () => ({
           key === "personalization_dictionary_replacements"
         ? []
         : mocks.config[key],
+  useConfigValues: (keys: string[]) =>
+    Object.fromEntries(keys.map((key) => [key, mocks.config[key]])),
   useDictionaryEntries: () => [],
 }));
 

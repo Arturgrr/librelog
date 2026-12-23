@@ -5,13 +5,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   useStoredSettingValuesQuery: vi.fn(),
   setSettingValues: vi.fn(),
-  meetingSettingsProps: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -29,57 +27,33 @@ vi.mock("@tanstack/react-query", () => ({
 
 vi.mock("~/settings/queries", () => ({
   setSettingValue: vi.fn(),
+  useSetSettingValue: () => vi.fn(),
   useSetSettingValues: () => mocks.setSettingValues,
   useStoredSettingValuesQuery: mocks.useStoredSettingValuesQuery,
 }));
 
-vi.mock("./about", () => ({ AboutSettingsView: () => null }));
-vi.mock("./app-settings", () => ({ AppSettingsView: () => null }));
-vi.mock("./audio-settings", () => ({
-  AudioSettingsView: () => <span>Audio settings</span>,
+vi.mock("~/shared/config", async (original) => ({
+  ...(await original<typeof import("~/shared/config")>()),
+  useConfigValue: () => "tasks",
 }));
-vi.mock("./known-voices", () => ({ KnownVoices: () => null }));
+vi.mock("./about", () => ({ AboutSettingsView: () => null }));
+vi.mock("./app-settings", () => ({
+  AppSettingsView: () => null,
+  AutomaticUpdatesSetting: () => null,
+}));
 vi.mock("./main-language", () => ({
   MainLanguageView: ({ value }: { value: string }) => (
     <span data-testid="main-language">{value}</span>
   ),
 }));
-vi.mock("./meeting-settings", () => ({
-  MeetingSettingsView: (props: unknown) => {
-    mocks.meetingSettingsProps(props);
-    return <span>Meeting settings</span>;
-  },
-}));
-vi.mock("./meeting-auto-stop", () => ({ MeetingAutoStopSettings: () => null }));
-vi.mock("./browser-extension", () => ({
-  BrowserExtensionSettings: () => null,
-}));
-vi.mock("./meeting-audio", () => ({ MeetingAudioSettings: () => null }));
-vi.mock("./meeting-word-radar", () => ({
-  MeetingWordRadarSetting: () => null,
-}));
-vi.mock("./meeting-app-log", () => ({ MeetingAppLogSetting: () => null }));
-vi.mock("./contact-suggestions", () => ({
-  ContactSuggestionsSetting: () => null,
-}));
-vi.mock("./meeting-shortcut", () => ({ MeetingShortcutSetting: () => null }));
-vi.mock("./microphone-priority", () => ({
-  MicrophonePrioritySetting: () => null,
-}));
 vi.mock("./network-proxy", () => ({ NetworkProxySetting: () => null }));
-vi.mock("./notification", () => ({ NotificationSettingsView: () => null }));
-vi.mock("./permissions", () => ({ Permissions: () => null }));
-vi.mock("./sound-check", () => ({ SoundCheckSetting: () => null }));
-vi.mock("./command-palette-shortcut", () => ({
-  CommandPaletteShortcutSetting: () => null,
-}));
 vi.mock("./spoken-languages", () => ({ SpokenLanguagesView: () => null }));
-vi.mock("./storage", () => ({ StorageSettingsView: () => null }));
+vi.mock("./storage", () => ({ StorageSettingsRows: () => null }));
 vi.mock("./timezone", () => ({ TimezoneSelector: () => null }));
 vi.mock("./week-start", () => ({ WeekStartSelector: () => null }));
-vi.mock("./watched-folder", () => ({ WatchedFolderSettings: () => null }));
+vi.mock("~/settings/release-notes", () => ({ ReleaseNotes: () => null }));
 
-import { SettingsApp, SettingsMeetings } from "./index";
+import { SettingsApp } from "./index";
 
 describe("SettingsApp", () => {
   afterEach(() => {
@@ -115,35 +89,6 @@ describe("SettingsApp", () => {
     render(<SettingsApp />);
 
     expect(screen.getByTestId("main-language").textContent).toBe("ko");
-  });
-
-  it("persists meeting switch toggles", async () => {
-    mocks.useStoredSettingValuesQuery.mockReturnValue({
-      data: {
-        values: {},
-        hasValues: new Set(),
-      },
-      isLoading: false,
-      error: null,
-    });
-
-    render(<SettingsMeetings />);
-
-    const props = mocks.meetingSettingsProps.mock.lastCall?.[0] as {
-      autoStopMeetings: {
-        value: boolean;
-        onChange: (value: boolean) => void;
-      };
-    };
-    expect(props.autoStopMeetings.value).toBe(true);
-
-    act(() => props.autoStopMeetings.onChange(false));
-
-    await waitFor(() => {
-      expect(mocks.setSettingValues).toHaveBeenCalledWith(
-        expect.objectContaining({ auto_stop_meetings: false }),
-      );
-    });
   });
 
   it("persists the main-language summary option without removing Korean transcription", async () => {

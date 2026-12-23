@@ -51,8 +51,6 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
   useEffect(() => {
     const container = scrollRef.current;
     if (!target || !container) return;
-    let highlighted: Element | null = null;
-    let clearHighlight: ReturnType<typeof setTimeout> | undefined;
     // A page's rows can appear after its settings load, so look for a while.
     const started = Date.now();
     const find = setInterval(() => {
@@ -65,7 +63,6 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
       if (!row) return;
       row.scrollIntoView({ block: "center", behavior: "smooth" });
       row.setAttribute("data-setting-highlighted", "");
-      highlighted = row;
       // A shortcut row marks its recorder's button; any other row offers its
       // first control.
       if (record)
@@ -73,27 +70,21 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
           row.querySelector<HTMLElement>("[data-shortcut-record]") ??
           row.querySelector<HTMLElement>("button:not(:disabled)")
         )?.click();
-      clearHighlight = setTimeout(
-        () => row.removeAttribute("data-setting-highlighted"),
-        2_000,
-      );
+      // Outlives this effect, which ends as the target is cleared above.
+      setTimeout(() => row.removeAttribute("data-setting-highlighted"), 2_000);
     }, 100);
-    return () => {
-      clearInterval(find);
-      clearTimeout(clearHighlight);
-      highlighted?.removeAttribute("data-setting-highlighted");
-    };
+    return () => clearInterval(find);
   }, [target, record, activeTab, section]);
 
   // Each page and part of a page opens at its top.
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: 0 });
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
   }, [activeTab, section]);
 
   return (
     <div
       data-settings-content
-      className="bg-card dark:bg-accent flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden"
+      className="bg-card flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden"
     >
       <div className="relative min-h-0 w-full min-w-0 flex-1 overflow-hidden">
         <div

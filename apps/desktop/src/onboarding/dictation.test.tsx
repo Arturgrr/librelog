@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
   cleanup,
@@ -11,13 +12,21 @@ const mocks = vi.hoisted(() => ({
   config: {} as Record<string, unknown>,
 }));
 
-vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
+vi.mock("@tauri-apps/plugin-os", () => ({
+  arch: () => "aarch64",
+  platform: () => "macos",
+}));
 vi.mock("~/shared/config", () => ({
   useConfigValue: (key: string) => mocks.config[key],
+  useConfigValues: (keys: string[]) =>
+    Object.fromEntries(keys.map((key) => [key, mocks.config[key]])),
 }));
 vi.mock("~/settings/queries", () => ({
   setSettingValue: vi.fn(),
   setSettingValues: vi.fn(),
+  useSettingsReady: () => true,
+  useSetSettingValue: () => vi.fn(),
+  useSetSettingValues: () => vi.fn(),
 }));
 vi.mock("~/dictation/lifecycle", () => ({
   waitForDictationCleanup: () => Promise.resolve(),
@@ -57,7 +66,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 function renderStep() {
-  return render(<DictationStep onContinue={vi.fn()} onChooseModel={vi.fn()} />);
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <DictationStep onContinue={vi.fn()} onChooseModel={vi.fn()} />
+    </QueryClientProvider>,
+  );
 }
 
 test("the practice step explains the dictation shortcut the person has configured", () => {
@@ -65,7 +78,8 @@ test("the practice step explains the dictation shortcut the person has configure
   renderStep();
 
   const keys = screen.getAllByText(/./, { selector: "kbd" });
-  expect(keys.map((key) => key.textContent)).toEqual([
+  // The shortcut's own editor lists them again further down.
+  expect(keys.slice(0, 3).map((key) => key.textContent)).toEqual([
     "L⌥",
     "×2",
     "Fn / Globe",

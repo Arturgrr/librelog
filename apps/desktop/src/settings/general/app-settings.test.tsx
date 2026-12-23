@@ -2,65 +2,47 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  platform: vi.fn(() => "macos"),
+  setSettingValue: vi.fn(() => Promise.resolve()),
 }));
 
-vi.mock("@tauri-apps/plugin-os", () => ({
-  platform: mocks.platform,
+vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
+vi.mock("~/settings/queries", () => ({
+  setSettingValue: mocks.setSettingValue,
 }));
+vi.mock("~/shared/config", () => ({ useConfigValue: () => false }));
+vi.mock("./portable-copy", () => ({ PortableCopySettings: () => null }));
 
-import { AppSettingsView } from "./app-settings";
+import { AppSettingsView, AutomaticUpdatesSetting } from "./app-settings";
 
-function setting(value = true) {
-  return {
-    value,
-    onChange: vi.fn(),
-  };
-}
-
-function renderAppSettings({
-  appStoreBuild = false,
-  automaticUpdates = setting(),
-} = {}) {
-  return {
-    ...render(
-      <AppSettingsView
-        appStoreBuild={appStoreBuild}
-        autostart={setting()}
-        automaticUpdates={automaticUpdates}
-        showAppInDock={setting()}
-        showTrayIcon={setting()}
-      />,
-    ),
-    automaticUpdates,
-  };
-}
-
-describe("AppSettingsView", () => {
-  afterEach(() => {
-    cleanup();
-    mocks.platform.mockReturnValue("macos");
-  });
+describe("app settings", () => {
+  afterEach(cleanup);
 
   it("toggles automatic updates", () => {
-    const automaticUpdates = setting(false);
-    renderAppSettings({ automaticUpdates });
-
+    render(<AutomaticUpdatesSetting appStoreBuild={false} />);
     fireEvent.click(
       screen.getByRole("switch", { name: "Automatically install updates" }),
     );
-
-    expect(automaticUpdates.onChange).toHaveBeenCalledWith(true);
+    expect(mocks.setSettingValue).toHaveBeenCalledWith(
+      "automatic_updates",
+      true,
+    );
   });
 
   it("hides direct-distribution controls in App Store builds", () => {
-    renderAppSettings({ appStoreBuild: true });
-
+    render(
+      <>
+        <AppSettingsView appStoreBuild />
+        <AutomaticUpdatesSetting appStoreBuild />
+      </>,
+    );
     expect(
       screen.queryByRole("switch", { name: "Start Librelog at login" }),
     ).toBeNull();
     expect(
       screen.queryByRole("switch", { name: "Automatically install updates" }),
     ).toBeNull();
+    expect(
+      screen.getByRole("switch", { name: "Show app in Dock" }),
+    ).toBeTruthy();
   });
 });

@@ -74,10 +74,10 @@ vi.mock("@anlg/ui/components/ui/toast", () => ({
 }));
 
 import {
-  SettingsDevelopers,
+  CliSettingsSections,
   buildMcpConfiguration,
   getCliInstallNotification,
-} from "./index";
+} from "./cli";
 
 describe("buildMcpConfiguration", () => {
   it("uses the exact installed CLI path", () => {
@@ -128,7 +128,7 @@ describe("getCliInstallNotification", () => {
   );
 });
 
-describe("SettingsDevelopers", () => {
+describe("CliSettingsSections", () => {
   beforeEach(() => {
     mocks.checkEmbeddedCli.mockReset();
     mocks.installEmbeddedCli.mockReset();
@@ -168,7 +168,7 @@ describe("SettingsDevelopers", () => {
     });
     render(
       <QueryClientProvider client={queryClient}>
-        <SettingsDevelopers />
+        <CliSettingsSections />
       </QueryClientProvider>,
     );
 
@@ -211,7 +211,7 @@ describe("SettingsDevelopers", () => {
     });
     render(
       <QueryClientProvider client={queryClient}>
-        <SettingsDevelopers />
+        <CliSettingsSections />
       </QueryClientProvider>,
     );
 
@@ -286,7 +286,7 @@ describe("SettingsDevelopers", () => {
     });
     render(
       <QueryClientProvider client={queryClient}>
-        <SettingsDevelopers />
+        <CliSettingsSections />
       </QueryClientProvider>,
     );
 
@@ -364,7 +364,7 @@ describe("SettingsDevelopers", () => {
     });
     render(
       <QueryClientProvider client={queryClient}>
-        <SettingsDevelopers />
+        <CliSettingsSections />
       </QueryClientProvider>,
     );
 

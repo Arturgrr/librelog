@@ -48,16 +48,9 @@ export function SettingsOtherModels() {
           title={<Trans>Remember speakers</Trans>}
         />
       </SettingsSection>
-      <SettingsSection
-        title={<Trans>Wake word</Trans>}
-        description={
-          <Trans>
-            A small model listens for the phrase that starts a dictation.
-          </Trans>
-        }
-      >
+      <div className="flex flex-col gap-6 empty:hidden">
         <DictationWakeWordSettings />
-      </SettingsSection>
+      </div>
     </SettingsPage>
   );
 }

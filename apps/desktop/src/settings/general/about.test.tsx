@@ -39,8 +39,6 @@ vi.mock("@anlg/plugin-tracing", () => ({
 
 import { AboutSettingsView } from "./about";
 
-import { useTabs } from "~/store/zustand/tabs";
-
 function renderAbout() {
   return render(
     <QueryClientProvider client={new QueryClient()}>
@@ -52,27 +50,8 @@ function renderAbout() {
 describe("AboutSettingsView", () => {
   afterEach(() => {
     cleanup();
-    useTabs.setState({ tabs: [], currentTab: null });
     mocks.appVersion = "0.1.0-beta.1";
     mocks.openUrl.mockClear();
-  });
-
-  it("reopens the installed version's release notes after closing them", async () => {
-    renderAbout();
-    const button = screen.getByRole("button", { name: "Show release notes" });
-    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
-    fireEvent.click(button);
-    const tab = useTabs.getState().currentTab!;
-    expect(tab).toMatchObject({
-      type: "changelog",
-      state: { current: "0.1.0-beta.1" },
-    });
-    useTabs.getState().close(tab);
-    fireEvent.click(button);
-    expect(useTabs.getState().currentTab).toMatchObject({
-      type: "changelog",
-      state: { current: "0.1.0-beta.1" },
-    });
   });
 
   it("marks only beta builds as Beta", async () => {

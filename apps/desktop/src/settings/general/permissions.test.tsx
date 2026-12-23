@@ -35,6 +35,14 @@ vi.mock("~/shared/hooks/usePermissions", () => ({
   closePermissionAssistant: mocks.closePermissionAssistant,
 }));
 
+vi.mock("~/settings/screen-recording", () => ({
+  useScreenRecordingAccess: () => ({
+    access: { data: "granted", error: null },
+    request: { isPending: false, mutate: vi.fn() },
+    open: { isPending: false, mutate: vi.fn() },
+  }),
+}));
+
 import { Permissions } from "./permissions";
 
 function permission(status: PermissionStatus) {

@@ -2,27 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  currentTab: { type: "settings", state: { tab: "app" } } as {
-    type: "settings";
-    state: { tab?: string };
-  } | null,
-  tabs: [] as Array<{
-    active: boolean;
-    pinned: boolean;
-    slotId: string;
-    type: "templates";
-    state: {
-      showHomepage: boolean;
-      selectedMineId: string | null;
-    };
-  }>,
-  openNew: vi.fn(),
-  select: vi.fn(),
-  transitionChatMode: vi.fn(),
-  updateSettingsTabState: vi.fn(),
-  updateTemplatesTabState: vi.fn(),
-}));
+const mocks = vi.hoisted(() => ({ openNew: vi.fn() }));
 
 const lingui = vi.hoisted(() => {
   const t = (
@@ -67,6 +47,8 @@ vi.mock("@lingui/react/macro", () => ({
   }),
 }));
 
+vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
+
 vi.mock("~/annotate/system", () => ({
   annotateAvailable: () => false,
 }));
@@ -75,27 +57,17 @@ vi.mock("~/capture/system", () => ({
   captureAvailable: () => true,
 }));
 
-vi.mock("./custom-sidebar-header", () => ({
-  CustomSidebarHeader: () => <div />,
-}));
-
-vi.mock("~/store/zustand/tabs", () => {
-  const getState = () => ({
-    currentTab: mocks.currentTab,
-    tabs: mocks.tabs,
+vi.mock("~/store/zustand/tabs", async (original) => {
+  const state = {
+    currentTab: { type: "settings", state: { tab: "app" } },
     openNew: mocks.openNew,
-    select: mocks.select,
-    transitionChatMode: mocks.transitionChatMode,
-    updateSettingsTabState: mocks.updateSettingsTabState,
-    updateTemplatesTabState: mocks.updateTemplatesTabState,
-  });
-  const useTabs = Object.assign(
-    (selector: (state: unknown) => unknown) => selector(getState()),
-    { getState },
-  );
-
+  };
   return {
-    useTabs,
+    ...(await original<typeof import("~/store/zustand/tabs")>()),
+    useTabs: Object.assign(
+      (selector: (value: typeof state) => unknown) => selector(state),
+      { getState: () => state },
+    ),
   };
 });
 
@@ -106,58 +78,19 @@ import { useSettingTarget } from "~/settings/links";
 describe("SettingsNav", () => {
   afterEach(cleanup);
 
-  beforeEach(() => {
-    mocks.currentTab = { type: "settings", state: { tab: "app" } };
-    mocks.tabs = [];
-    mocks.openNew.mockClear();
-    mocks.select.mockClear();
-    mocks.transitionChatMode.mockClear();
-    mocks.updateSettingsTabState.mockClear();
-    mocks.updateTemplatesTabState.mockClear();
-  });
-
-  const openedSettingsTab = () =>
-    mocks.updateSettingsTabState.mock.lastCall?.[1] as
-      | { tab: string }
-      | undefined;
+  beforeEach(() => mocks.openNew.mockClear());
 
   it.each([
-    ["Permissions", "permissions"],
+    ["Privacy and permissions", "privacy"],
     ["Dictation", "dictation"],
-    ["Screenshots", "capture"],
-  ])("opens %s inside settings", (label, tab) => {
+    ["Captures", "capture"],
+  ])("opens %s", (label, tab) => {
     render(<SettingsNav />);
-
     fireEvent.click(screen.getByRole("button", { name: label }));
-
-    expect(mocks.updateSettingsTabState).toHaveBeenCalledWith(
-      mocks.currentTab,
-      { tab },
-    );
-  });
-
-  it.each([["Automations", "automations"]])(
-    "opens the %s workspace in a new tab",
-    (label, type) => {
-      render(<SettingsNav />);
-
-      fireEvent.click(screen.getByRole("button", { name: label }));
-
-      expect(mocks.openNew).toHaveBeenCalledWith({ type });
-    },
-  );
-
-  it("offers Insights instead of Stats, including via search", () => {
-    render(<SettingsNav />);
-    expect(screen.queryByRole("button", { name: "Stats" })).toBeNull();
-
-    fireEvent.change(screen.getByPlaceholderText("Search settings..."), {
-      target: { value: "insights" },
+    expect(mocks.openNew).toHaveBeenCalledWith({
+      type: "settings",
+      state: { tab, section: null },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Insights" }));
-
-    expect(openedSettingsTab()).toEqual({ tab: "insights" });
-    expect(screen.queryByRole("button", { name: "Stats" })).toBeNull();
   });
 
   it("filters nav items by item or group label", () => {
@@ -166,12 +99,12 @@ describe("SettingsNav", () => {
 
     fireEvent.change(input, { target: { value: "appear" } });
     expect(screen.getByText("Appearance")).toBeTruthy();
-    expect(screen.queryByText("Meetings")).toBeNull();
+    expect(screen.queryByText("Dictation")).toBeNull();
 
-    fireEvent.change(input, { target: { value: "workspace" } });
-    expect(screen.getByText("Meetings")).toBeTruthy();
-    expect(screen.getByText("Templates")).toBeTruthy();
-    expect(screen.queryByText("Appearance")).toBeNull();
+    fireEvent.change(input, { target: { value: "models" } });
+    expect(screen.getByRole("button", { name: "Transcription" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Intelligence" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Appearance" })).toBeNull();
   });
 
   it("finds a setting by its keywords and opens its page on that setting", () => {
@@ -182,7 +115,10 @@ describe("SettingsNav", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Interface size/ }));
 
-    expect(openedSettingsTab()).toEqual({ tab: "appearance" });
+    expect(mocks.openNew).toHaveBeenCalledWith({
+      type: "settings",
+      state: { tab: "appearance", section: null },
+    });
     expect(useSettingTarget.getState().target).toBe("interface-size");
   });
 

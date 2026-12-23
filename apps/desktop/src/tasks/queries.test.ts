@@ -14,6 +14,9 @@ function item(id: string, overrides: Partial<ActionItem> = {}): ActionItem {
     ownerHumanId: "",
     ownerName: "",
     sourceMs: null,
+    folderPath: "",
+    tags: [],
+    noteTags: [],
     ...overrides,
   };
 }
@@ -25,14 +28,13 @@ describe("filterActionItems", () => {
     item("mine-soon", { ownerHumanId: "me", dueAt: "2026-12-10" }),
     item("named-like-me", { ownerName: "me" }),
     item("mine-done", { ownerHumanId: "me", done: true }),
-    item("other-meeting", { ownerHumanId: "me", sessionId: "session-2" }),
   ];
 
   it("lists only the user's own open items, soonest due first", () => {
     expect(
       filterActionItems(
         items,
-        { status: "open", mine: true, sessionId: "session-1" },
+        { status: "open", mine: true },
         "me",
       ).map((entry) => entry.id),
     ).toEqual(["mine-soon", "mine-late", "mine-undated"]);
@@ -42,7 +44,7 @@ describe("filterActionItems", () => {
     expect(
       filterActionItems(
         items,
-        { status: "open", mine: true, sessionId: null },
+        { status: "open", mine: true },
         null,
       ),
     ).toEqual([]);

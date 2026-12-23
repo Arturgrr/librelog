@@ -5,6 +5,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActivityRecord } from "./queries";
@@ -25,7 +26,11 @@ vi.mock("~/shared/hooks/useNow", () => ({
   useWeekStartsOn: () => 1,
 }));
 
-import { SettingsInsights } from "./index";
+vi.mock("~/shared/main", () => ({
+  StandardContentWrapper: ({ children }: { children: ReactNode }) => children,
+}));
+
+import { TabContentInsights } from "./index";
 
 function conversations(dates: string[]) {
   return dates.map((date, index) => ({
@@ -50,7 +55,7 @@ describe("personal insights page", () => {
       "2026-09-03T10:00:00Z",
       "2026-09-04T10:00:00Z",
     ]);
-    render(<SettingsInsights />);
+    render(<TabContentInsights />);
     expect(screen.getByText("Most conversations: Wednesday")).toBeTruthy();
     expect(screen.getByText(/3 of 5 conversations \(60%\)/)).toBeTruthy();
     expect(screen.getByText("30 min")).toBeTruthy();
@@ -76,27 +81,27 @@ describe("personal insights page", () => {
       "2026-08-27T10:00:00Z",
       "2026-09-03T10:00:00Z",
     ]);
-    render(<SettingsInsights />);
+    render(<TabContentInsights />);
     expect(screen.getByText("No single busiest day")).toBeTruthy();
     expect(screen.getByText(/tied at 3 conversations/)).toBeTruthy();
   });
 
   it("distinguishes empty history from loading and failed queries", () => {
     mocks.activity.isLoading = true;
-    const { rerender } = render(<SettingsInsights />);
+    const { rerender } = render(<TabContentInsights />);
     expect(screen.getByRole("status").textContent).toContain(
       "Loading your insights",
     );
     expect(screen.queryByText("A little more history will help")).toBeNull();
     mocks.activity.isLoading = false;
     mocks.activity.error = new Error("Database unavailable");
-    rerender(<SettingsInsights />);
+    rerender(<TabContentInsights />);
     expect(screen.getByRole("alert").textContent).toContain(
       "Couldn't load your insights",
     );
     expect(screen.queryByText("A little more history will help")).toBeNull();
     mocks.activity.error = null;
-    rerender(<SettingsInsights />);
+    rerender(<TabContentInsights />);
     expect(screen.getByText("A little more history will help")).toBeTruthy();
     expect(
       screen.queryByRole("region", { name: "Conversations by weekday" }),

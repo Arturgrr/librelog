@@ -377,7 +377,7 @@ function SttFunctions({
       icon: entry?.icon,
       model: model ? displayModelLabel(model) : undefined,
       provider: entry ? providerDisplayName(entry, i18n) : undefined,
-      follows: !own,
+      follows: own ? undefined : t`same as notes`,
     };
   };
   const functions = [

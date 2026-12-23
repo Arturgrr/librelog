@@ -1,6 +1,7 @@
 import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 
+import { availableShortcuts } from "~/shortcuts/registry";
 import type { SettingsTab } from "~/store/zustand/tabs";
 
 /**
@@ -1181,6 +1182,12 @@ export function settingPlace(id: SettingId): {
   return SETTINGS_INDEX[id];
 }
 
+/** Shortcuts of what this computer doesn't have are on no page. */
+function hiddenShortcuts() {
+  const shown = new Set<string>(availableShortcuts().map(({ id }) => id));
+  return (id: string, entry: object) => "shortcut" in entry && !shown.has(id);
+}
+
 const fold = (value: string) =>
   value
     .normalize("NFD")
@@ -1200,10 +1207,11 @@ export function searchSettings(
 ) {
   const words = fold(query).split(/\s+/u).filter(Boolean);
   if (words.length === 0) return [];
+  const hidden = hiddenShortcuts();
   return Object.entries(SETTINGS_INDEX)
     .flatMap(([id, entry]) => {
       const page = pageLabel(entry.tab);
-      if (page === undefined) return [];
+      if (page === undefined || hidden(id, entry)) return [];
       const title = translate(entry.title);
       const haystack = fold(`${title} ${translate(entry.keywords)}`);
       if (!words.every((word) => haystack.includes(word))) return [];
@@ -1229,8 +1237,9 @@ export function shortcutSettings(
   translate: (message: MessageDescriptor) => string,
   pageLabel: (tab: SettingsTab) => string | undefined,
 ) {
+  const hidden = hiddenShortcuts();
   return Object.entries(SETTINGS_INDEX).flatMap(([id, entry]) => {
-    if (!("shortcut" in entry)) return [];
+    if (!("shortcut" in entry) || hidden(id, entry)) return [];
     const page = pageLabel(entry.tab);
     if (page === undefined) return [];
     return [

@@ -152,7 +152,6 @@ import { useShell } from "~/contexts/shell";
 import * as shellContext from "~/contexts/shell";
 import { useLeftSidebar } from "~/contexts/shell/leftsidebar";
 import { ZOOM_STORAGE_KEY } from "~/shared/zoom";
-import { useCustomSidebarEffect } from "~/sidebar/use-custom-sidebar";
 
 let restorePanelWidths: (() => void) | null = null;
 
@@ -224,10 +223,10 @@ describe("MainChatPanels", () => {
   });
 
   it.each([
-    ["automations", "automations", {}, "800"],
-    ["settings", "settings", {}, "min(900px, 100%)"],
-    ["sessions", "sessions", {}, "700"],
-    ["empty", "empty", {}, "700"],
+    ["automations", "automations", {}, "760"],
+    ["settings", "settings", {}, "min(860px, 100%)"],
+    ["sessions", "sessions", {}, "720"],
+    ["empty", "empty", {}, "720"],
     [
       "standalone sessions",
       "sessions",
@@ -254,12 +253,12 @@ describe("MainChatPanels", () => {
       leftSidebarExpanded: true,
       widths: {
         bodyPanelWidth: 420,
-        leftSidebarWidth: 200,
+        leftSidebarWidth: 220,
         panelGroupWidth: 720,
         rightPanelWidth: 320,
       },
       props: { leftSidebarAvailable: false, noteSurfaceMinWidth: 420 },
-      sidebarAttr: "data-left-sidebar-chrome",
+      sidebarAttr: "data-primary-sidebar",
       tabType: "sessions",
       expectedArgs: [20, null, false, false, true],
     },
@@ -267,29 +266,20 @@ describe("MainChatPanels", () => {
       name: "the left sidebar",
       chatMode: "FloatingClosed",
       leftSidebarExpanded: true,
-      widths: { bodyPanelWidth: 640, leftSidebarWidth: 200 },
-      sidebarAttr: "data-left-sidebar-chrome",
+      widths: { bodyPanelWidth: 640, leftSidebarWidth: 220 },
+      sidebarAttr: "data-primary-sidebar",
       tabType: "sessions",
-      expectedArgs: [60, null, false, true, false],
+      expectedArgs: [80, null, false, true, false],
     },
     {
       name: "the left sidebar at a zoomed scale",
       chatMode: "FloatingClosed",
       leftSidebarExpanded: true,
       zoom: "3",
-      widths: { bodyPanelWidth: 640, leftSidebarWidth: 200 },
-      sidebarAttr: "data-left-sidebar-chrome",
+      widths: { bodyPanelWidth: 640, leftSidebarWidth: 220 },
+      sidebarAttr: "data-primary-sidebar",
       tabType: "sessions",
-      expectedArgs: [180, null, false, true, false],
-    },
-    {
-      name: "the expanded sidebar panel without sidebar chrome",
-      chatMode: "FloatingClosed",
-      leftSidebarExpanded: true,
-      widths: { bodyPanelWidth: 720, leftSidebarWidth: 276 },
-      sidebarAttr: "data-left-sidebar-panel-content",
-      tabType: "sessions",
-      expectedArgs: [56, null, false, true, false],
+      expectedArgs: [240, null, false, true, false],
     },
     {
       name: "right for docked chat",
@@ -302,18 +292,18 @@ describe("MainChatPanels", () => {
       },
       sidebarAttr: null,
       tabType: "sessions",
-      expectedArgs: [240, null, false, false, true],
+      expectedArgs: [300, null, false, false, true],
     },
     {
       name: "right when docked chat is narrower than 320px",
       chatMode: "RightPanelOpen",
       leftSidebarExpanded: true,
       widths: {
-        bodyPanelWidth: 700,
-        leftSidebarWidth: 200,
+        bodyPanelWidth: 730,
+        leftSidebarWidth: 220,
         rightPanelWidth: 120,
       },
-      sidebarAttr: "data-left-sidebar-chrome",
+      sidebarAttr: "data-primary-sidebar",
       tabType: "sessions",
       expectedArgs: [200, null, false, false, true],
     },
@@ -350,11 +340,11 @@ describe("MainChatPanels", () => {
     mocks.leftSidebarExpanded = true;
     mockPanelWidths({
       bodyPanelWidth: 650,
-      leftSidebarWidth: 200,
+      leftSidebarWidth: 220,
       rightPanelWidth: 320,
     });
 
-    render(renderPanels("data-left-sidebar-chrome"));
+    render(renderPanels("data-primary-sidebar"));
 
     expect(mocks.setLeftSidebarExpanded).toHaveBeenCalledWith(false);
     expect(mocks.windowExpandWidth).not.toHaveBeenCalled();
@@ -365,13 +355,13 @@ describe("MainChatPanels", () => {
     mocks.leftSidebarExpanded = true;
     mockPanelWidths({
       bodyPanelWidth: 640,
-      leftSidebarWidth: 200,
+      leftSidebarWidth: 220,
     });
 
-    const { rerender } = render(renderPanels("data-left-sidebar-chrome"));
+    const { rerender } = render(renderPanels("data-primary-sidebar"));
 
     expect(mocks.windowExpandWidth).toHaveBeenCalledWith(
-      60,
+      80,
       null,
       false,
       true,
@@ -379,7 +369,7 @@ describe("MainChatPanels", () => {
     );
 
     mocks.leftSidebarExpanded = false;
-    rerender(renderPanels("data-left-sidebar-chrome"));
+    rerender(renderPanels("data-primary-sidebar"));
 
     expect(mocks.windowRestoreWidth).not.toHaveBeenCalled();
   });
@@ -398,10 +388,10 @@ describe("MainChatPanels", () => {
       true,
       {
         bodyPanelWidth: 700,
-        leftSidebarWidth: 200,
+        leftSidebarWidth: 220,
         rightPanelWidth: 120,
       },
-      "data-left-sidebar-chrome",
+      "data-primary-sidebar",
     ],
   ] as const)(
     "restores window width after docked chat closes with the sidebar expanded=%s",
@@ -430,24 +420,24 @@ describe("MainChatPanels", () => {
     mocks.leftSidebarExpanded = true;
     mockPanelWidths({
       bodyPanelWidth: 700,
-      leftSidebarWidth: 200,
+      leftSidebarWidth: 220,
       rightPanelWidth: 120,
     });
 
-    const { rerender } = render(renderPanels("data-left-sidebar-chrome"));
+    const { rerender } = render(renderPanels("data-primary-sidebar"));
 
     expect(mocks.windowExpandWidth).toHaveBeenCalled();
     mocks.windowRestoreWidth.mockClear();
 
     mocks.currentTab = { type: "settings" };
-    rerender(renderPanels("data-left-sidebar-chrome"));
+    rerender(renderPanels("data-primary-sidebar"));
 
     expect(mocks.windowRestoreWidth).not.toHaveBeenCalled();
   });
 
   it("restores an automatically hidden sidebar on widening but preserves a manual collapse", () => {
     mocks.currentTab = { type: "sessions" };
-    const panelWidths = { bodyPanelWidth: 720, leftSidebarWidth: 200 };
+    const panelWidths = { bodyPanelWidth: 740, leftSidebarWidth: 220 };
     mockPanelWidths(panelWidths);
 
     function Sidebar() {
@@ -458,14 +448,7 @@ describe("MainChatPanels", () => {
         </button>
       );
     }
-    const { result, rerender: changeTab } = renderHook(
-      ({ settings }) => {
-        const sidebar = useLeftSidebar();
-        useCustomSidebarEffect(settings, sidebar);
-        return sidebar;
-      },
-      { initialProps: { settings: false } },
-    );
+    const { result } = renderHook(() => useLeftSidebar());
     const originalShell = shellContext.useShell();
     const shellSpy = vi
       .spyOn(shellContext, "useShell")
@@ -473,28 +456,24 @@ describe("MainChatPanels", () => {
         ...originalShell,
         leftsidebar: result.current,
       }));
-    const view = () =>
-      renderPanels("data-left-sidebar-chrome", {}, <Sidebar />);
+    const view = () => renderPanels("data-primary-sidebar", {}, <Sidebar />);
     const { rerender } = render(view());
-    panelWidths.bodyPanelWidth = 690;
+    panelWidths.bodyPanelWidth = 700;
     fireEvent.resize(window);
     rerender(view());
     expect(screen.getByRole("button", { name: "Collapsed" })).toBeTruthy();
     mocks.currentTab = { type: "settings" };
-    changeTab({ settings: true });
     rerender(view());
-    expect(screen.getByRole("button", { name: "Expanded" })).toBeTruthy();
     mocks.currentTab = { type: "sessions" };
-    changeTab({ settings: false });
     rerender(view());
     expect(screen.getByRole("button", { name: "Collapsed" })).toBeTruthy();
-    panelWidths.bodyPanelWidth = 720;
+    panelWidths.bodyPanelWidth = 740;
     fireEvent.resize(window);
     rerender(view());
     expect(screen.getByRole("button", { name: "Expanded" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Expanded" }));
     rerender(view());
-    panelWidths.bodyPanelWidth = 690;
+    panelWidths.bodyPanelWidth = 700;
     fireEvent.resize(window);
     panelWidths.bodyPanelWidth = 900;
     fireEvent.resize(window);
@@ -502,7 +481,7 @@ describe("MainChatPanels", () => {
     expect(screen.getByRole("button", { name: "Collapsed" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Collapsed" }));
     rerender(view());
-    panelWidths.bodyPanelWidth = 690;
+    panelWidths.bodyPanelWidth = 700;
     fireEvent.resize(window);
     rerender(view());
     expect(screen.getByRole("button", { name: "Collapsed" })).toBeTruthy();
@@ -515,10 +494,7 @@ describe("MainChatPanels", () => {
 });
 
 function renderPanels(
-  sidebarAttr:
-    | "data-left-sidebar-chrome"
-    | "data-left-sidebar-panel-content"
-    | null,
+  sidebarAttr: "data-primary-sidebar" | null,
   props: {
     leftSidebarAvailable?: boolean;
     noteSurfaceMinWidth?: number;
@@ -555,10 +531,7 @@ function mockPanelWidths(widths: {
         return rectWithWidth(widths.panelGroupWidth ?? 0);
       }
 
-      if (
-        this.hasAttribute("data-left-sidebar-chrome") ||
-        this.hasAttribute("data-left-sidebar-panel-content")
-      ) {
+      if (this.hasAttribute("data-primary-sidebar")) {
         return rectWithWidth(widths.leftSidebarWidth);
       }
 

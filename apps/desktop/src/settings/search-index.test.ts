@@ -1,12 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "linux" }));
+vi.mock("~/capture/system", () => ({
+  captureAvailable: () => false,
+  captureOnLinux: () => false,
+}));
 
 import { shortcutSettings } from "./search-index";
 
 describe("shortcutSettings", () => {
-  it("lists every shortcut row on a page the user can open", () => {
+  it("lists every shortcut row of what this computer has", () => {
     const shortcuts = shortcutSettings(
       (message) => message.message ?? message.id,
-      (tab) => (tab === "capture" ? undefined : tab),
+      (tab) => tab,
     );
     const ids = shortcuts.map((shortcut) => shortcut.id);
 

@@ -56,7 +56,7 @@ vi.mock("./session-provider", () => ({
 }));
 
 vi.mock("~/ai/hooks", () => ({
-  useLanguageModel: () => ({ id: "model-1" }),
+  useAssistantLanguageModel: () => ({ id: "model-1" }),
 }));
 
 vi.mock("~/chat/help/model", () => ({

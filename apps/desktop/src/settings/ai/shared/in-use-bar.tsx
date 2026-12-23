@@ -35,6 +35,7 @@ export function InUseBar({
   emptyMessage: ReactNode;
 }) {
   const { t } = useLingui();
+  if (compact && !chips && !details && !health && !notice) return null;
 
   return (
     <section

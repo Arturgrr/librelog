@@ -140,6 +140,12 @@ export function WritingModelSetting({
     provider: provider ?? "",
     model: model ?? "",
   });
+  // The chosen one shows even while its provider isn't connected.
+  const missing =
+    chosen !== null &&
+    !groups.some(
+      (group) => group.provider.id === provider && group.shown.includes(model!),
+    );
 
   return (
     <div className="flex flex-col gap-1">
@@ -169,6 +175,11 @@ export function WritingModelSetting({
               {feature === "notes" ? null : (
                 <SelectItem value={FOLLOW}>{t`Same as summaries`}</SelectItem>
               )}
+              {missing ? (
+                <SelectItem value={chosen}>
+                  {displayLlmModelId(model!)}
+                </SelectItem>
+              ) : null}
               {groups.map((group) => (
                 <SelectGroup key={group.provider.id}>
                   <SelectLabel>{group.label}</SelectLabel>

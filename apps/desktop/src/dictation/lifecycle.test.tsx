@@ -82,9 +82,14 @@ vi.mock("~/ai/hooks/useLLMConnection", () => ({
   useDictationCleanupRunsLocally: () => false,
 }));
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => mocks.platform }));
-vi.mock("~/settings/queries", () => ({ useSettingsReady: () => true }));
+vi.mock("~/settings/queries", () => ({
+  useSettingsReady: () => true,
+  useStoredSettingValues: () => ({ values: mocks.settings }),
+}));
 vi.mock("~/shared/config", () => ({
   useConfigValue: (key: string) => mocks.settings[key],
+  useConfigValues: (keys: string[]) =>
+    Object.fromEntries(keys.map((key) => [key, mocks.settings[key]])),
   useDictionaryEntries: () => mocks.vocabulary,
 }));
 vi.mock("~/stt/contexts", () => ({
@@ -239,7 +244,7 @@ describe("dictation access and lifecycle", () => {
           { shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" },
           { shortcut: "Fn", mode: "holdOrDoubleTap" },
         ],
-        "Escape",
+        ["Escape"],
       ),
     );
     expect(useDictationStatus.getState().lastTranscript).toBe(
@@ -255,14 +260,14 @@ describe("dictation access and lifecycle", () => {
     await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
     act(() => useDictationStatus.setState({ capturingShortcut: true }));
     await waitFor(() =>
-      expect(mocks.configure).toHaveBeenLastCalledWith([], null),
+      expect(mocks.configure).toHaveBeenLastCalledWith([], []),
     );
     expect(useDictationStatus.getState().ready).toBe(false);
     act(() => useDictationStatus.setState({ capturingShortcut: false }));
     await waitFor(() =>
       expect(mocks.configure).toHaveBeenLastCalledWith(
         [{ shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" }],
-        "Escape",
+        ["Escape"],
       ),
     );
     expect(mocks.startSystemRecording).not.toHaveBeenCalled();
@@ -442,7 +447,7 @@ describe("dictation access and lifecycle", () => {
           { shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" },
           { shortcut: "Control+Alt+KeyR", mode: "holdOrDoubleTap" },
         ],
-        "Escape",
+        ["Escape"],
       );
       await act(async () => {
         mocks.listener?.({ payload: { type: "pressed", source: 1 } });
@@ -465,7 +470,7 @@ describe("dictation access and lifecycle", () => {
     await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
     expect(mocks.configure).toHaveBeenCalledWith(
       [{ shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" }],
-      "Escape",
+      ["Escape"],
     );
     await act(async () => {
       mocks.listener?.({ payload: { type: "pressed" } });
@@ -878,7 +883,7 @@ describe("dictation access and lifecycle", () => {
     mocks.settings.dictation_enabled = false;
     view.rerender(<DictationLifecycle />);
     await waitFor(() =>
-      expect(mocks.configure).toHaveBeenLastCalledWith([], null),
+      expect(mocks.configure).toHaveBeenLastCalledWith([], []),
     );
     expect(mocks.cancelRecording).toHaveBeenCalledWith(
       expect.stringMatching(/^system-dictation-/u),
@@ -1164,7 +1169,7 @@ describe("dictation access and lifecycle", () => {
     );
     act(() => useDictationStatus.setState({ shortcutsPaused: true }));
     await waitFor(() =>
-      expect(mocks.configure).toHaveBeenLastCalledWith([], null),
+      expect(mocks.configure).toHaveBeenLastCalledWith([], []),
     );
     expect(mocks.cancelRecording).toHaveBeenCalledOnce();
     await finishFirst();
@@ -1175,7 +1180,7 @@ describe("dictation access and lifecycle", () => {
     await waitFor(() =>
       expect(mocks.configure).toHaveBeenLastCalledWith(
         [{ shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" }],
-        "Escape",
+        ["Escape"],
       ),
     );
   });
@@ -1195,7 +1200,7 @@ describe("dictation access and lifecycle", () => {
           { shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" },
           { shortcut: "Fn", mode: "holdOrDoubleTap" },
         ],
-        "Escape",
+        ["Escape"],
       ),
     );
     await finishFirst();
@@ -1217,7 +1222,7 @@ describe("dictation access and lifecycle", () => {
     act(() => useDictationStatus.setState({ capturingShortcut: true }));
     await finishFirst();
     await waitFor(() =>
-      expect(mocks.configure).toHaveBeenLastCalledWith([], null),
+      expect(mocks.configure).toHaveBeenLastCalledWith([], []),
     );
     expect(mocks.insertText).not.toHaveBeenCalled();
     act(() => useDictationStatus.setState({ capturingShortcut: false }));
@@ -2037,7 +2042,7 @@ describe("dictation access and lifecycle", () => {
           { shortcut: "Control+Alt+Space", mode: "holdOrDoubleTap" },
           { shortcut: "Control+Alt+KeyC", mode: "holdOrDoubleTap" },
         ],
-        "Escape",
+        ["Escape"],
       );
       expect(mocks.prepareDictationRefinement).toHaveBeenCalledWith(
         expect.objectContaining({

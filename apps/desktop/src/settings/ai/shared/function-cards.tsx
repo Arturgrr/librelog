@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { ReactNode } from "react";
 
-import { Check } from "@anlg/ui/components/icons";
+import { Check, Plus } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import { focusRingClassName } from "@anlg/ui/lib/focus-ring";
 import { cn } from "@anlg/utils";
@@ -14,8 +14,8 @@ export type ModelFunctionCard<Id extends string> = {
   icon?: ReactNode;
   model?: string;
   provider?: string;
-  /** It has no model of its own, so it uses the main one. */
-  follows?: boolean;
+  /** It has no model of its own: whose it uses, such as "same as notes". */
+  follows?: string;
 };
 
 /** The model each function uses; the list below changes the pressed one's. */
@@ -63,7 +63,9 @@ export function ModelFunctionCards<Id extends string>({
                 : "border-border bg-layer-1 hover:bg-hover",
             ])}
           >
-            <ProviderTile>{entry.icon}</ProviderTile>
+            <ProviderTile>
+              {entry.icon ?? <Plus size={14} className="text-icon-muted" />}
+            </ProviderTile>
             <span className="flex min-w-0 flex-1 flex-col">
               <span
                 className={cn([
@@ -80,7 +82,7 @@ export function ModelFunctionCards<Id extends string>({
                 {entry.provider ? (
                   <span className="text-faint font-normal">
                     {" · "}
-                    {entry.follows ? t`same as notes` : entry.provider}
+                    {entry.follows ?? entry.provider}
                   </span>
                 ) : null}
               </span>

@@ -2,11 +2,7 @@
   {
     "key": "theme",
     "type": "string",
-    "options": [
-      "system",
-      "light",
-      "dark"
-    ],
+    "options": ["system", "light", "dark"],
     "synced": true,
     "default": "system",
     "description": "App color theme"
@@ -152,12 +148,7 @@
   {
     "key": "dictation_hud_position",
     "type": "string",
-    "options": [
-      "top",
-      "bottom",
-      "hidden",
-      "notch"
-    ],
+    "options": ["top", "bottom", "hidden", "notch"],
     "default": "top",
     "description": "Where the dictation indicator shows (notch: macOS only)"
   },
@@ -170,12 +161,7 @@
   {
     "key": "dictation_style",
     "type": "string",
-    "options": [
-      "literal",
-      "polished",
-      "casual",
-      "notes"
-    ],
+    "options": ["literal", "polished", "casual", "notes"],
     "default": "literal",
     "description": "How dictated text is written"
   },

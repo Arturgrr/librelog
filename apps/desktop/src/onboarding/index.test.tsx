@@ -25,6 +25,7 @@ vi.mock("~/capture/system", () => ({
   captureAvailable: () => false,
   captureOnLinux: () => false,
 }));
+vi.mock("~/annotate/system", () => ({ annotateAvailable: () => false }));
 vi.mock("./capture", () => ({
   CaptureStep: () => null,
   useSkipCapture: (onNext: () => void) => onNext,
@@ -114,7 +115,7 @@ function renderOnboarding() {
   );
 }
 
-test("going on without a transcription model and skipping dictation reaches the last step, and a restart stays there", async () => {
+test("going on without a transcription model and skipping meetings and dictation reaches the last step, and a restart stays there", async () => {
   renderOnboarding();
 
   fireEvent.click(
@@ -125,9 +126,12 @@ test("going on without a transcription model and skipping dictation reaches the 
       screen.queryByRole("button", { name: "Continue to Intelligence" }),
     ).toBeNull(),
   );
-  const toDictation = screen.getByRole("button", { name: "Continue" });
-  expect((toDictation as HTMLButtonElement).disabled).toBe(false);
-  fireEvent.click(toDictation);
+  const toMeetings = screen.getByRole("button", { name: "Continue" });
+  expect((toMeetings as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(toMeetings);
+
+  expect(await screen.findByText("Your meetings")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Skip" }));
 
   expect(await screen.findByText("Try dictation")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Skip" }));

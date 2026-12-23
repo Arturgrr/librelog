@@ -412,7 +412,7 @@ describe("TimelineView", () => {
     const { rerender } = render(<TimelineView />);
     vi.setSystemTime(new Date("2024-01-16T00:01:00.000Z"));
     mocks.currentTimeMs = Date.now();
-    rerender(<TimelineView topChromeInset />);
+    rerender(<TimelineView />);
 
     const staleTomorrowItem = screen.getByTestId("timeline-item-soon");
     const indicator = screen.getByTestId("current-time-indicator");
@@ -442,7 +442,7 @@ describe("TimelineView", () => {
         ]),
       );
 
-      render(<TimelineView topChromeInset />);
+      render(<TimelineView />);
 
       expect(mocks.useAutoScrollToAnchor).toHaveBeenCalledWith(
         expect.objectContaining({ anchorNode: hasToday ? anchorNode : null }),
@@ -491,7 +491,7 @@ describe("TimelineView", () => {
     };
     useSidebarNotes.getState().setGroupBy("folder");
 
-    render(<TimelineView topChromeInset />);
+    render(<TimelineView />);
 
     expect(screen.getByText("work")).toBeTruthy();
     expect(screen.getByText("No folder")).toBeTruthy();

@@ -60,7 +60,7 @@ import { RowButton, RowCard } from "~/shared/ui/page";
 import { ShortcutGroup } from "~/shortcuts/group";
 import { useTabs } from "~/store/zustand/tabs";
 import { useTagDialog } from "~/tags/dialogs";
-import { TagPill } from "~/tags/tag";
+import { TagName } from "~/tags/tag";
 import { useUserTemplates } from "~/templates/queries";
 
 /** Everything about meetings and notes, from the models to where audio goes. */
@@ -322,7 +322,12 @@ function FoldersAndTags() {
                   </span>
                   <span className="flex min-w-0 flex-wrap justify-end gap-1">
                     {tags.map((tag) => (
-                      <TagPill key={tag} tag={tag} />
+                      <span
+                        key={tag}
+                        className="bg-layer-2 text-foreground inline-flex h-6 max-w-full items-center rounded-sm px-1.5 text-xs"
+                      >
+                        <TagName tag={tag} />
+                      </span>
                     ))}
                   </span>
                 </RowButton>

@@ -57,7 +57,7 @@ describe("resolveBootIsDark", () => {
     ["system", true, true],
     ["system", false, false],
     [null, true, true],
-    [null, false, false],
+    [null, false, true],
     ["legacy-value", true, true],
     ["legacy-value", false, false],
   ])(

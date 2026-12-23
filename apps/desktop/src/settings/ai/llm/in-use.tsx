@@ -57,6 +57,11 @@ export function LlmInUseBar({
             ? { kind: "ready", message: t`Connection verified` }
             : null;
 
+  const readsImages =
+    current !== null &&
+    current !== undefined &&
+    llmModelReadsImages(current.provider, current.model, metadata);
+
   return (
     <InUseBar
       compact={compact}
@@ -71,9 +76,9 @@ export function LlmInUseBar({
         )
       }
       chips={
-        current ? (
+        readsImages || effortLabel ? (
           <>
-            {llmModelReadsImages(current.provider, current.model, metadata) ? (
+            {readsImages ? (
               <Chip>
                 <Trans>Reads images</Trans>
               </Chip>

@@ -30,6 +30,7 @@ import {
 } from "@anlg/ui/components/ui/dialog";
 import { cn } from "@anlg/utils";
 
+import { openDestination, useNavDestinations } from "~/main/nav";
 import { searchByMeaning, useSemanticSearchReady } from "~/search/semantic";
 import { jumpTranscriptTo } from "~/session/chapters/jump";
 import { formatTimestamp } from "~/session/chapters/rules";
@@ -196,38 +197,43 @@ export function OpenNoteDialog({
     [people],
   );
 
-  const pageResults = useMemo<PageResult[]>(
-    () => [
-      ...settingsNavGroups.flatMap((group) =>
-        group.items.map(
-          (item): PageResult => ({
-            id: item.id,
-            label: item.label,
-            hint: t`Settings`,
-            groupLabel: group.label,
-            icon: item.icon,
-            destination: { type: "settings", state: { tab: item.id } },
-          }),
-        ),
-      ),
-      {
-        id: "settings",
-        label: t`Settings`,
+  const { main, library } = useNavDestinations();
+  const screens: PageResult[] = [
+    ...[...main, ...library].map(
+      (item): PageResult => ({
+        id: `screen-${item.id}`,
+        label: item.label,
         hint: null,
         groupLabel: t`Go to`,
-        icon: Gear,
-        destination: { type: "settings", state: { tab: "app" } },
-      },
-    ],
-    [settingsNavGroups, t],
-  );
-
-  const topLevelPageIds = new Set([
-    "settings",
-    ...settingsNavGroups.flatMap((group) =>
-      group.items.flatMap((item) => ("destination" in item ? [item.id] : [])),
+        icon: item.icon,
+        destination: item.tab,
+      }),
     ),
-  ]);
+    {
+      id: "settings",
+      label: t`Settings`,
+      hint: null,
+      groupLabel: t`Go to`,
+      icon: Gear,
+      destination: { type: "settings" },
+    },
+  ];
+  const pageResults: PageResult[] = [
+    ...screens,
+    ...settingsNavGroups.flatMap((group) =>
+      group.items.map(
+        (item): PageResult => ({
+          id: item.id,
+          label: item.label,
+          hint: t`Settings`,
+          groupLabel: group.label,
+          icon: item.icon,
+          destination: { type: "settings", state: { tab: item.id } },
+        }),
+      ),
+    ),
+  ];
+
   const filteredPages = query.trim()
     ? pageResults.filter((page) => {
         const normalizedQuery = query.trim().toLowerCase();
@@ -239,7 +245,7 @@ export function OpenNoteDialog({
       })
     : commandsMode
       ? pageResults
-      : pageResults.filter((page) => topLevelPageIds.has(page.id));
+      : screens;
 
   const sessionsMap = useMemo(() => {
     return new Map<string, NoteResult>(
@@ -424,9 +430,9 @@ export function OpenNoteDialog({
   const handleSelectPage = useCallback(
     (page: PageResult) => {
       handleOpenChange(false);
-      openNew(page.destination);
+      openDestination(page.destination);
     },
-    [handleOpenChange, openNew, query],
+    [handleOpenChange],
   );
 
   const handleSelectFolder = (folder: string) => {
