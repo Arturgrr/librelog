@@ -142,6 +142,17 @@ async startServerForPath(path: string) : Promise<Result<string, string>> {
 }
 },
 /**
+ * Serves `model` to one feature, beside the server the others use.
+ */
+async startFeatureServer(serverType: ServerType, model: LocalModel) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-stt|start_feature_server", { serverType, model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * The devices on-device transcription can run on, GPUs first.
  */
 async listSttDevices() : Promise<Result<SttDevice[], string>> {
@@ -285,7 +296,15 @@ export type GgufModel = "gguf-whisper-large-v3-turbo" | "gguf-parakeet-tdt-0.6b-
 export type LocalModel = SoniqoModel | AppleSpeechModel | WhisperModel | GgufModel
 export type ServerInfo = { url: string | null; status: ServerStatus; model: LocalModel | null; custom_model_path: string | null }
 export type ServerStatus = "unreachable" | "loading" | "ready"
-export type ServerType = "internal"
+export type ServerType = "internal" | 
+/**
+ * Beside it, a model of its own that only dictation transcribes with.
+ */
+"dictation" | 
+/**
+ * Beside it, a model of its own that only Annotate transcribes with.
+ */
+"annotate"
 export type SoniqoModel = "soniqo-parakeet-streaming" | "soniqo-parakeet-batch" | "soniqo-omnilingual" | "soniqo-qwen3-small" | "soniqo-qwen3-large"
 /**
  * One device on-device transcription can run on, for Settings.

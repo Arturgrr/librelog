@@ -1,6 +1,10 @@
 import { useRouteContext } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
 
+import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
+
+import { readLastScreen, saveLastScreen } from "./last-screen";
+
 import { useLanguageModel, useLanguageModelFactory } from "~/ai/hooks";
 import { AnnotateLifecycle, AnnotateRetention } from "~/annotate/lifecycle";
 import { AutomationsLifecycle } from "~/automations/lifecycle";
@@ -28,9 +32,11 @@ import { LiveChaptersLifecycle } from "~/session/chapters/lifecycle";
 import { TrashPurge } from "~/session/trash-purge";
 import { McpServerLifecycle } from "~/settings/developers/mcp-server";
 import { NetworkProxyLifecycle } from "~/settings/general/network-proxy";
+import { getStoredSettingValues } from "~/settings/queries";
 import { AgentNotices } from "~/settings/servers/agent-notices";
 import { useConfigValue } from "~/shared/config";
 import { useDesktopTabLifecycle } from "~/shared/desktop-tab-lifecycle";
+import { homeScreen } from "~/shared/home-screen";
 import { PrivacyModeLifecycle } from "~/shared/privacy-mode";
 import { ShortcutsAppLifecycle } from "~/shared/shortcuts-app";
 import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
@@ -58,6 +64,24 @@ export function useClassicMainLifecycle() {
     openNew({ type: "empty" });
   }, [openNew]);
 
+  const openFirstTab = useCallback(async () => {
+    const { values } = await getStoredSettingValues().catch(() => ({
+      values: {} as { home_screen?: string },
+    }));
+    const last =
+      homeScreen(values.home_screen ?? "") === "last" ? readLastScreen() : null;
+    // Something else, such as a link, may have opened a tab meanwhile.
+    if (useTabs.getState().tabs.length === 0)
+      openNew(last ?? { type: "empty" });
+  }, [openNew]);
+
+  useMountEffect(() =>
+    useTabs.subscribe((state, previous) => {
+      if (state.currentTab !== previous.currentTab)
+        saveLastScreen(state.currentTab);
+    }),
+  );
+
   const openPendingWelcomeTab = useCallback(() => {
     const welcomeSessionId = takePendingWelcomeSession();
     if (welcomeSessionId) {
@@ -68,7 +92,7 @@ export function useClassicMainLifecycle() {
   useDesktopTabLifecycle({
     onEmpty: openDefaultEmptyTab,
     onInitialized: openPendingWelcomeTab,
-    onZeroTabs: openDefaultEmptyTab,
+    onZeroTabs: openFirstTab,
   });
 }
 

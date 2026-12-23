@@ -4,16 +4,21 @@ import { useQuery } from "@tanstack/react-query";
 import { generateText } from "ai";
 import { useEffect } from "react";
 
-import { useLanguageModel } from "~/ai/hooks";
+import { useChosenLanguageModel, useLanguageModel } from "~/ai/hooks";
 
 type LlmHealthStatus = {
   status: "pending" | "error" | "success" | null;
   message?: string;
 };
 
-export function useConnectionHealth(): LlmHealthStatus {
+export function useConnectionHealth(
+  current: { provider: string; model: string } | null,
+  own: boolean,
+): LlmHealthStatus {
   const { t } = useLingui();
-  const model = useLanguageModel();
+  const main = useLanguageModel();
+  const chosen = useChosenLanguageModel(current ?? { provider: "", model: "" });
+  const model = own ? (chosen?.model ?? null) : main;
 
   const text = useQuery({
     enabled: !!model,

@@ -1,7 +1,7 @@
 import { refreshDocumentAccent } from "./accent";
 import { resolveIsDarkMode, type ThemePreference } from "./resolve";
 
-import { getStoredSettingValues } from "~/settings/queries";
+import { getStoredSettingValues, setSettingValue } from "~/settings/queries";
 
 const THEME_STORAGE_KEY = "librelog-theme";
 const THEME_BOOTSTRAP_TIMEOUT_MS = 150;
@@ -21,11 +21,16 @@ export function normalizeThemePreference(
   return "system";
 }
 
+/** Nothing stored yet is a new install, which opens dark whatever the system. */
+function bootThemePreference(stored: string | null): ThemePreference {
+  return stored === null ? "dark" : normalizeThemePreference(stored);
+}
+
 export function resolveBootIsDark(
   stored: string | null,
   prefersDark: boolean,
 ): boolean {
-  return resolveIsDarkMode(normalizeThemePreference(stored), prefersDark);
+  return resolveIsDarkMode(bootThemePreference(stored), prefersDark);
 }
 
 export function writeStoredThemePreference(theme: ThemePreference): void {
@@ -49,9 +54,14 @@ export function applyDocumentTheme(
 async function loadThemeFromSettings(): Promise<void> {
   try {
     const stored = await getStoredSettingValues();
-    const preference = normalizeThemePreference(
-      stored.hasValues.has("theme") ? (stored.values.theme ?? null) : null,
-    );
+    const saved = stored.hasValues.has("theme")
+      ? (stored.values.theme ?? null)
+      : null;
+    const newInstall =
+      saved === null && localStorage.getItem(THEME_STORAGE_KEY) === null;
+    // Kept as the choice, so it stays dark until changed in Appearance.
+    if (newInstall) await setSettingValue("theme", "dark");
+    const preference = newInstall ? "dark" : normalizeThemePreference(saved);
     applyDocumentTheme(preference);
     writeStoredThemePreference(preference);
   } catch {

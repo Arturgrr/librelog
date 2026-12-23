@@ -6,44 +6,58 @@ import {
 } from "@anlg/plugin-deeplink2";
 import { commands as windowsCommands } from "@anlg/plugin-windows";
 
+import {
+  settingPlace,
+  SETTINGS_INDEX,
+  type SettingId,
+} from "~/settings/search-index";
 import { type SettingsTab, type TabInput, useTabs } from "~/store/zustand/tabs";
 
-const settings = (tab: SettingsTab): TabInput => ({
+const settings = (tab: SettingsTab, section?: string): TabInput => ({
   type: "settings",
-  state: { tab },
+  state: { tab, section: section ?? null },
 });
+
+export function openSettingsPage(tab: SettingsTab, section?: string) {
+  useTabs.getState().openNew(settings(tab, section));
+}
 
 /** The page each `librelog://settings/<page>` link opens. */
 export const SETTINGS_LINK_PAGES: Record<string, TabInput> = {
   app: settings("app"),
   general: settings("app"),
-  insights: settings("insights"),
+  "release-notes": settings("app"),
   appearance: settings("appearance"),
   notifications: settings("notifications"),
-  "release-notes": settings("release-notes"),
+  shortcuts: settings("shortcuts"),
   transcription: settings("transcription"),
-  dictation: settings("dictation"),
-  "dictation-history": settings("dictation-history"),
-  annotate: settings("annotate"),
-  screenshots: settings("capture"),
-  "screen-memory": settings("screen-memory"),
   intelligence: settings("intelligence"),
+  "other-models": settings("other-models"),
+  notes: settings("notes"),
+  meetings: settings("notes"),
+  dictation: settings("dictation"),
+  "dictation-history": settings("dictation", "history"),
+  annotate: settings("annotate"),
+  captures: settings("capture"),
+  screenshots: settings("capture"),
+  "screen-memory": settings("capture", "memory"),
   assistant: settings("assistant"),
   dictionary: settings("dictionary"),
-  meetings: settings("meetings"),
+  integrations: settings("integrations"),
+  developers: settings("integrations"),
+  privacy: settings("privacy"),
+  permissions: settings("privacy", "permissions"),
+  diagnostics: settings("diagnostics"),
+  recovery: settings("diagnostics", "recovery"),
+  insights: { type: "insights" },
   folders: { type: "folders" },
   tasks: { type: "tasks" },
   "coding-agent": { type: "coding_agent" },
   contacts: { type: "contacts" },
   templates: { type: "templates" },
+  "note-types": { type: "templates" },
   automations: { type: "automations" },
-  "note-types": settings("note-types"),
-  recovery: settings("recovery"),
-  diagnostics: settings("diagnostics"),
-  trash: settings("trash"),
-  privacy: settings("privacy"),
-  permissions: settings("permissions"),
-  developers: settings("developers"),
+  trash: { type: "trash" },
 };
 
 /**
@@ -62,8 +76,20 @@ export function revealSetting(
   useSettingTarget.setState({ target: id, record: id !== null && record });
 }
 
-/** An unknown page opens General, as an unknown setting highlights nothing. */
-export function settingsLinkDestination({ page }: SettingsSearch): TabInput {
+/**
+ * Where a link leads. The setting it names knows its page and section, so a
+ * link written before the setting moved still finds it; an unknown page opens
+ * General, as an unknown setting highlights nothing.
+ */
+export function settingsLinkDestination({
+  page,
+  setting,
+}: SettingsSearch): TabInput {
+  const place =
+    setting && setting in SETTINGS_INDEX
+      ? settingPlace(setting as SettingId)
+      : null;
+  if (place) return settings(place.tab, place.section);
   return SETTINGS_LINK_PAGES[page] ?? settings("app");
 }
 

@@ -124,7 +124,7 @@ export function useSystemAudioSilenceWarning(store: ListenerStore) {
               void import("~/store/zustand/tabs").then(({ useTabs }) =>
                 useTabs
                   .getState()
-                  .openNew({ type: "settings", state: { tab: "meetings" } }),
+                  .openNew({ type: "settings", state: { tab: "diagnostics" } }),
               );
             },
           },

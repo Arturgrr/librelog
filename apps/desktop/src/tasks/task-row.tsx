@@ -12,22 +12,32 @@ import { cn } from "@anlg/utils";
 
 import {
   type ActionItem,
+  actionItemTags,
   deleteActionItem,
+  localIsoDate,
   setActionItemDone,
   updateActionItem,
 } from "./queries";
 
 import { formatCitationTime } from "~/session/citations/markers";
 import { openCitedSource } from "~/session/citations/open";
+import { IconButton } from "~/shared/ui/icon-button";
+import { addItemTags, removeItemTag } from "~/tags/queries";
+import { TagLine } from "~/tags/tag";
+import { TagRow } from "~/tags/tag-picker";
 
 export function TaskRow({
   item,
   selfHumanId,
-  showMeeting = true,
+  showNote = true,
+  showFolder = true,
+  showTags = true,
 }: {
   item: ActionItem;
   selfHumanId: string | null;
-  showMeeting?: boolean;
+  showNote?: boolean;
+  showFolder?: boolean;
+  showTags?: boolean;
 }) {
   const { t, i18n } = useLingui();
   const [editing, setEditing] = useState(false);
@@ -58,68 +68,79 @@ export function TaskRow({
   const due = item.dueAt
     ? i18n.date(new Date(`${item.dueAt}T00:00:00`), { dateStyle: "medium" })
     : "";
+  const overdue = !item.done && item.dueAt < localIsoDate(new Date());
+  const note = item.sessionId ? item.sessionTitle || t`Untitled` : "";
+  const content = (
+    <>
+      <span
+        className={cn([
+          "text-sm",
+          item.done && ["text-muted-foreground line-through"],
+        ])}
+      >
+        {item.text}
+      </span>
+      <span className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
+        {owner ? <span>{owner}</span> : null}
+        {due ? (
+          <span className={cn([overdue && "text-danger"])}>
+            <Trans>Due {due}</Trans>
+          </span>
+        ) : null}
+        {showFolder && item.folderPath ? (
+          <span>{item.folderPath.split("/").join(" / ")}</span>
+        ) : null}
+        {note ? (
+          <span className="flex min-w-0 gap-1">
+            {showNote ? <span className="truncate">{note}</span> : null}
+            {item.sourceMs !== null ? (
+              <span className="font-mono">
+                {formatCitationTime(item.sourceMs)}
+              </span>
+            ) : null}
+          </span>
+        ) : null}
+        {showTags ? (
+          <TagLine tags={actionItemTags(item)} className="leading-[inherit]" />
+        ) : null}
+      </span>
+    </>
+  );
+  const contentClassName = "flex min-w-0 flex-1 flex-col gap-0.5 text-left";
 
   return (
-    <li className="group hover:bg-muted/40 flex items-start gap-3 rounded-lg px-2 py-2">
+    <li className="group hover:bg-hover flex items-start gap-3 rounded-lg px-2 py-2">
       <Checkbox
-        className="mt-0.5"
+        className="mt-[3px]"
         checked={item.done}
         disabled={toggle.isPending}
         aria-label={item.done ? t`Mark as open` : t`Mark as done`}
         onCheckedChange={(checked) => toggle.mutate(checked === true)}
       />
-      <button
-        type="button"
-        className="flex min-w-0 flex-1 flex-col gap-0.5 text-left"
-        title={t`Open the meeting`}
-        onClick={() => openCitedSource(item.sessionId, { ms: item.sourceMs })}
-      >
-        <span
-          className={cn([
-            "text-sm",
-            item.done && ["text-muted-foreground line-through"],
-          ])}
-        >
-          {item.text}
-        </span>
-        <span className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
-          {owner ? <span>{owner}</span> : null}
-          {due ? (
-            <span>
-              <Trans>Due {due}</Trans>
-            </span>
-          ) : null}
-          {showMeeting ? (
-            <span className="truncate">{item.sessionTitle || t`Untitled`}</span>
-          ) : null}
-          {item.sourceMs !== null ? (
-            <span>{formatCitationTime(item.sourceMs)}</span>
-          ) : null}
-        </span>
-      </button>
-      <div className="flex shrink-0 gap-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
-        <Button
+      {item.sessionId ? (
+        <button
           type="button"
-          size="icon"
-          variant="ghost"
-          className="size-7"
-          aria-label={t`Edit task`}
-          onClick={() => setEditing(true)}
+          className={contentClassName}
+          title={t`Open the note at this moment`}
+          onClick={() => openCitedSource(item.sessionId, { ms: item.sourceMs })}
         >
-          <PencilSimple className="size-4" />
-        </Button>
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="size-7"
-          aria-label={t`Delete task`}
+          {content}
+        </button>
+      ) : (
+        <div className={contentClassName}>{content}</div>
+      )}
+      <span className="flex shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
+        <IconButton label={t`Edit task`} onClick={() => setEditing(true)}>
+          <PencilSimple size={15} />
+        </IconButton>
+        <IconButton
+          label={t`Delete task`}
           disabled={remove.isPending}
           onClick={() => remove.mutate()}
         >
-          <Trash className="size-4" />
-        </Button>
-      </div>
+          <Trash size={15} />
+        </IconButton>
+      </span>
     </li>
   );
 }
@@ -227,6 +248,12 @@ function TaskEditForm({
           )}
         </form.Field>
       </div>
+      <TagRow
+        label={t`Task tags`}
+        tags={item.tags}
+        onAdd={(tag) => void addItemTags("task", item.id, [tag])}
+        onRemove={(tag) => void removeItemTag("task", item.id, tag)}
+      />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onDone}>
           <Trans>Cancel</Trans>

@@ -1,10 +1,12 @@
 import { type Node as PMNode } from "prosemirror-model";
-import { Plugin, PluginKey } from "prosemirror-state";
+import { type EditorState, Plugin, PluginKey } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
 
 import { getChangedTextblockRanges, type ChangedRange } from "./changed-ranges";
 
-const HASHTAG_REGEX = /#([\p{L}\p{N}_\p{Emoji}\p{Emoji_Component}]+)/gu;
+// `/` nests a tag under another, like `#project/checkout`.
+const HASHTAG_REGEX =
+  /#([\p{L}\p{N}_\p{Emoji}\p{Emoji_Component}]+(?:[-/][\p{L}\p{N}_\p{Emoji}\p{Emoji_Component}]+)*)/gu;
 const LEADING_PUNCTUATION_REGEX = /^[([{<"'`]+/u;
 const HTTP_PREFIXES = ["http://", "https://", "www."];
 
@@ -74,9 +76,53 @@ export const findHashtags = (
   return matches;
 };
 
+function hashtagsAwayFromCaret(state: EditorState): Set<string> {
+  const tags = new Set<string>();
+  const { empty, head } = state.selection;
+  state.doc.descendants((node, pos) => {
+    if (!node.isText || !node.text) return;
+    if (node.marks.some((mark) => mark.type.name === "code")) return;
+    for (const { tag, start, end } of findHashtags(node.text)) {
+      const beingTyped = empty && head > pos + start && head <= pos + end;
+      if (!beingTyped) tags.add(tag);
+    }
+  });
+  return tags;
+}
+
+/**
+ * Reports each hashtag once the person is done writing it: when the caret
+ * leaves it, not at every letter. Those already there on opening don't count.
+ */
+export function hashtagCommitPlugin(onCommit: (tag: string) => void) {
+  return new Plugin({
+    key: new PluginKey("hashtagCommit"),
+    view(view) {
+      let known = hashtagsAwayFromCaret(view.state);
+      let typing = false;
+      return {
+        update(view, previous) {
+          const changed = !previous.doc.eq(view.state.doc);
+          if (!changed && !typing) return;
+          const found = hashtagsAwayFromCaret(view.state);
+          typing = changed;
+          // Content that arrives while the person isn't writing here was
+          // loaded, not typed.
+          if (view.hasFocus()) {
+            for (const tag of found) if (!known.has(tag)) onCommit(tag);
+          }
+          known = found;
+        },
+      };
+    },
+  });
+}
+
 export const hashtagPluginKey = new PluginKey("hashtagDecoration");
 
-export function hashtagPlugin() {
+export function hashtagPlugin({
+  onOpen,
+}: { onOpen?: (tag: string) => void } = {}) {
   return new Plugin({
     key: hashtagPluginKey,
     state: {
@@ -103,6 +149,15 @@ export function hashtagPlugin() {
     props: {
       decorations(state) {
         return hashtagPluginKey.getState(state);
+      },
+      handleClick(view, _pos, event) {
+        if (!onOpen || !(event.metaKey || event.ctrlKey)) return false;
+        const target = event.target;
+        const element =
+          target instanceof Element ? target.closest(".hashtag") : null;
+        if (!element || !view.dom.contains(element)) return false;
+        onOpen(element.textContent?.replace(/^#/, "") ?? "");
+        return true;
       },
     },
   });

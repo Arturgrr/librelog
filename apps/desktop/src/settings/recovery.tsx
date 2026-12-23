@@ -6,7 +6,6 @@ import { Button } from "@anlg/ui/components/ui/button";
 import { executeTransaction, liveQueryClient } from "~/db";
 import { getEnhancerService } from "~/services/enhancer";
 import { useRegenerateTranscript } from "~/session/components/note-input/transcript/actions";
-import { SettingsPageTitle } from "~/settings/page-title";
 import { useTabs } from "~/store/zustand/tabs";
 import { useListener } from "~/stt/contexts";
 
@@ -109,13 +108,12 @@ async function dismiss(item: RecoveryItem) {
   ]);
 }
 
-export function SettingsRecovery() {
+export function RecoveryList() {
   const { data: items = [], isLoading, error } = useRecoveryItems();
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <SettingsPageTitle title={<Trans>Recovery</Trans>} />
         <p className="text-muted-foreground text-sm">
           <Trans>
             Transcriptions and summaries that failed or stopped making progress.

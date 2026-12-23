@@ -9,6 +9,7 @@ import { SpeakerHigh, SpeakerX } from "@anlg/ui/components/icons";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { cn } from "@anlg/utils";
 
+import { AnnotateStep } from "./annotate";
 import { CaptureStep, useSkipCapture } from "./capture";
 import {
   getInitialStep,
@@ -24,6 +25,7 @@ import {
 import { DictationStep } from "./dictation";
 import { FinalStep } from "./final";
 import { WelcomeLanguagePicker } from "./language-picker";
+import { MeetingsStep } from "./meetings";
 import {
   IntelligenceStep,
   IntelligenceSummary,
@@ -244,8 +246,8 @@ function OnboardingScreenContent({
               currentPlatform === "macos" ? (
                 <Trans>
                   Librelog needs microphone and system audio to transcribe your
-                  meetings, plus Accessibility to read meeting controls, visible
-                  chat.
+                  meetings, plus Accessibility to read meeting controls and to
+                  type what you dictate.
                 </Trans>
               ) : (
                 <Trans>
@@ -268,8 +270,9 @@ function OnboardingScreenContent({
             completedTitle={<TranscriptionSummary />}
             description={
               <Trans>
-                Install a model on this computer or connect a cloud provider.
-                It’s the same list as Settings › Transcription.
+                Install a model on this computer or connect a cloud provider. It
+                works for notes, dictation and Annotate; each can have its own
+                later.
               </Trans>
             }
             status={getStepStatus("transcription", currentStep)}
@@ -307,6 +310,23 @@ function OnboardingScreenContent({
               onContinue={goNext}
               continuedWithoutTranscription={withoutTranscription}
             />
+          </OnboardingSection>
+
+          <OnboardingSection
+            eyebrow={<Trans>Optional</Trans>}
+            title={<Trans>Your meetings</Trans>}
+            completedTitle={<Trans>Meetings</Trans>}
+            description={
+              <Trans>
+                What Librelog does when a meeting starts and when it ends.
+              </Trans>
+            }
+            status={getStepStatus("meetings", currentStep)}
+            onBack={goBack}
+            onNext={goNext}
+            onEdit={() => goTo("meetings")}
+          >
+            <MeetingsStep onContinue={goNext} />
           </OnboardingSection>
 
           <OnboardingSection
@@ -357,6 +377,24 @@ function OnboardingScreenContent({
             onEdit={() => goTo("capture")}
           >
             <CaptureStep onContinue={goNext} />
+          </OnboardingSection>
+
+          <OnboardingSection
+            eyebrow={<Trans>Optional</Trans>}
+            title={<Trans>Annotate your screen</Trans>}
+            completedTitle={<Trans>Annotate</Trans>}
+            description={
+              <Trans>
+                Record your screen while you draw and talk, to show something to
+                a person or a coding agent.
+              </Trans>
+            }
+            status={getStepStatus("annotate", currentStep)}
+            onBack={goBack}
+            onNext={goNext}
+            onEdit={() => goTo("annotate")}
+          >
+            <AnnotateStep onContinue={goNext} />
           </OnboardingSection>
 
           {currentStep === "final" ? (

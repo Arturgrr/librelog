@@ -1,5 +1,6 @@
 import { getBaseLanguageDisplayName } from "~/settings/general/language";
 import { useConfigValue } from "~/shared/config";
+import { useSttFeatureSelection } from "~/stt/features";
 
 /** A spoken language and the speech model dictation transcribes it with. */
 export type DictationPreset = {
@@ -73,23 +74,12 @@ export function presetLabel(preset: DictationPreset) {
   return `${language} · ${preset.modelLabel || preset.model}`;
 }
 
-/** The preset shortcut while it is registered, so others can't take it. */
-export function useDictationPresetShortcut(): string | null {
-  const enabled = useConfigValue("dictation_enabled");
-  const presets = parseDictationPresets(useConfigValue("dictation_presets"));
-  const shortcut = useConfigValue("dictation_preset_shortcut");
-  return enabled && presets.length >= 2 && shortcut ? shortcut : null;
-}
-
 export function useActiveDictationPreset(): DictationPreset | null {
   const presets = parseDictationPresets(useConfigValue("dictation_presets"));
   const index = activePresetIndex(
     presets,
     useConfigValue("dictation_preset_active"),
-    {
-      provider: useConfigValue("current_stt_provider"),
-      model: useConfigValue("current_stt_model"),
-    },
+    useSttFeatureSelection("dictation"),
   );
   return presets[index] ?? null;
 }

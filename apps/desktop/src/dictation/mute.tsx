@@ -6,7 +6,7 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { useDictationStatus } from "./state";
 
-import { useConfigValue } from "~/shared/config";
+import { useShortcutKeys } from "~/shortcuts/bindings";
 
 // The indicator's notices fade after 3 seconds: a held key keeps its own up.
 const NOTICE_REFRESH_MS = 2_500;
@@ -14,21 +14,14 @@ const NOTICE_REFRESH_MS = 2_500;
 // Sets the mute key one change at a time, in order.
 let configuring: Promise<unknown> = Promise.resolve();
 
-function configureMute(shortcut: string | null) {
+function configureMute(keys: string[]) {
   configuring = configuring
-    .then(() => shortcuts.configureMute(shortcut))
+    .then(() => shortcuts.configureMute(keys))
     .then((result) => {
       if (result.status === "error")
         console.warn("[dictation] the mute key is unavailable", result.error);
     })
     .catch(console.error);
-}
-
-/** The key that mutes a dictation while held, while it is on. */
-export function useMuteShortcut() {
-  const enabled = useConfigValue("dictation_mute_enabled");
-  const shortcut = useConfigValue("dictation_mute_shortcut");
-  return enabled && shortcut ? shortcut : null;
 }
 
 /**
@@ -37,11 +30,11 @@ export function useMuteShortcut() {
  * says so until the key is released.
  */
 export function DictationMute() {
-  const shortcut = useMuteShortcut();
-  return <MuteKey key={shortcut ?? ""} shortcut={shortcut} />;
+  const keys = useShortcutKeys("dictation_mute_shortcut");
+  return <MuteKey key={keys.join()} keys={keys} />;
 }
 
-function MuteKey({ shortcut }: { shortcut: string | null }) {
+function MuteKey({ keys }: { keys: string[] }) {
   useMountEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
@@ -59,7 +52,7 @@ function MuteKey({ shortcut }: { shortcut: string | null }) {
       notice(text);
       refresh = setInterval(() => notice(text), NOTICE_REFRESH_MS);
     };
-    configureMute(shortcut);
+    configureMute(keys);
     void events.muteShortcutEvent
       .listen(({ payload }) => {
         if (useDictationStatus.getState().capturing) setMuted(payload.muted);
@@ -77,7 +70,7 @@ function MuteKey({ shortcut }: { shortcut: string | null }) {
       unlisten?.();
       unsubscribe();
       clearInterval(refresh);
-      configureMute(null);
+      configureMute([]);
     };
   });
   return null;

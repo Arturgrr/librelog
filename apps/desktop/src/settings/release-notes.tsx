@@ -14,9 +14,9 @@ import {
 import { ChangelogBody } from "~/changelog";
 import { useChangelogContent } from "~/changelog/data";
 import { releaseNoteVersions } from "~/changelog/source";
-import { SettingsPageTitle } from "~/settings/page-title";
 
-export function SettingsReleaseNotes() {
+/** What changed in the installed version, or in another one. */
+export function ReleaseNotes() {
   const { t } = useLingui();
   const device = useQuery({
     queryKey: ["device-info"],
@@ -36,9 +36,11 @@ export function SettingsReleaseNotes() {
   const version = chosen ?? installed ?? releaseNoteVersions[0] ?? "";
 
   return (
-    <div className="flex flex-col gap-6">
+    <div data-setting-id="whats-new" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <SettingsPageTitle title={<Trans>What's new</Trans>} />
+        <h3 className="text-sm font-medium">
+          <Trans>What's new</Trans>
+        </h3>
         {version && (
           <Select value={version} onValueChange={setChosen}>
             <SelectTrigger
@@ -57,7 +59,11 @@ export function SettingsReleaseNotes() {
           </Select>
         )}
       </div>
-      {version && <ReleaseNotesBody key={version} version={version} />}
+      {version && (
+        <div className="border-border max-h-96 overflow-y-auto rounded-lg border p-4">
+          <ReleaseNotesBody key={version} version={version} />
+        </div>
+      )}
     </div>
   );
 }

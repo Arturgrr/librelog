@@ -2,29 +2,27 @@ import { platform } from "@tauri-apps/plugin-os";
 
 import type { SectionStatus } from "./shared";
 
+import { annotateAvailable } from "~/annotate/system";
 import { captureAvailable } from "~/capture/system";
-import { isAppStoreBuild } from "~/shared/app-store";
 
 export type OnboardingStep =
   | "permissions"
   | "transcription"
   | "intelligence"
+  | "meetings"
   | "dictation"
   | "capture"
+  | "annotate"
   | "final";
 
-const STEPS_MACOS: OnboardingStep[] = [
+const STEPS: OnboardingStep[] = [
   "permissions",
   "transcription",
   "intelligence",
+  "meetings",
   "dictation",
   "capture",
-  "final",
-];
-const STEPS_OTHER: OnboardingStep[] = [
-  "transcription",
-  "intelligence",
-  "dictation",
+  "annotate",
   "final",
 ];
 
@@ -32,16 +30,12 @@ const SAVED_STEP_KEY = "librelog.onboarding-step";
 const NO_TRANSCRIPTION_KEY = "librelog.onboarding-no-transcription";
 
 export function getOnboardingSteps(): OnboardingStep[] {
-  if (platform() !== "macos") {
-    // Capture also runs on Linux, before the last step.
-    return captureAvailable()
-      ? [...STEPS_OTHER.slice(0, -1), "capture", "final"]
-      : STEPS_OTHER;
-  }
-  // Capture is not in the App Store build.
-  return isAppStoreBuild()
-    ? STEPS_MACOS.filter((step) => step !== "capture")
-    : STEPS_MACOS;
+  return STEPS.filter((step) => {
+    if (step === "permissions") return platform() === "macos";
+    if (step === "capture") return captureAvailable();
+    if (step === "annotate") return annotateAvailable();
+    return true;
+  });
 }
 
 export function getInitialStep(): OnboardingStep {

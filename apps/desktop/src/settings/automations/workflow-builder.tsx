@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useMutation } from "@tanstack/react-query";
 
-import { ArrowRight, Plus, Trash } from "@anlg/ui/components/icons";
+import { ArrowRight, Hash, Plus, Trash } from "@anlg/ui/components/icons";
 import { Badge } from "@anlg/ui/components/ui/badge";
 import { Button } from "@anlg/ui/components/ui/button";
 import {
@@ -40,6 +40,8 @@ import {
 import { NoteTypePicker } from "~/note-types/picker";
 import { useNoteTypes } from "~/note-types/queries";
 import { useFolderPaths } from "~/session/queries/folders";
+import { TagPill } from "~/tags/tag";
+import { TagPicker } from "~/tags/tag-picker";
 import { useUserTemplates } from "~/templates/queries";
 
 const STEP_TYPES: WorkflowStepType[] = [
@@ -132,6 +134,9 @@ export function WorkflowBuilder({
               <SelectItem value="speakers_named">
                 <Trans>After every speaker is named</Trans>
               </SelectItem>
+              <SelectItem value="tagged">
+                <Trans>When a note gets a tag</Trans>
+              </SelectItem>
               <SelectItem value="schedule">
                 <Trans>On a schedule</Trans>
               </SelectItem>
@@ -142,6 +147,36 @@ export function WorkflowBuilder({
               schedule={workflow.schedule}
               onChange={(schedule) => update({ schedule })}
             />
+          ) : null}
+          {workflow.trigger === "tagged" ? (
+            <div className="mt-3 flex flex-col gap-2">
+              {workflow.tag ? (
+                <div>
+                  <TagPill
+                    tag={workflow.tag}
+                    onRemove={() => update({ tag: "" })}
+                  />
+                </div>
+              ) : (
+                <TagPicker selected={[]} onPick={(tag) => update({ tag })}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="self-start"
+                  >
+                    <Hash size={13} />
+                    <Trans>Choose a tag</Trans>
+                  </Button>
+                </TagPicker>
+              )}
+              <p className="text-muted-foreground text-xs">
+                <Trans>
+                  Its subtags count too. Runs once per note, when the note gets
+                  the tag.
+                </Trans>
+              </p>
+            </div>
           ) : null}
           {workflow.trigger === "speakers_named" ? (
             <p className="text-muted-foreground mt-2 text-xs">

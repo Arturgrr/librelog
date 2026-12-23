@@ -39,7 +39,7 @@ pub const EXTENSION: &str = "librelog-backup";
 
 /// The tables a running app shows, to refresh after another process
 /// restored into them.
-pub const SHOWN_TABLES: [&str; 22] = [
+pub const SHOWN_TABLES: [&str; 23] = [
     "sessions",
     "session_documents",
     "transcripts",
@@ -55,6 +55,7 @@ pub const SHOWN_TABLES: [&str; 22] = [
     "organizations",
     "humans",
     "tags",
+    "item_tags",
     "templates",
     "daily_notes",
     "chat_groups",

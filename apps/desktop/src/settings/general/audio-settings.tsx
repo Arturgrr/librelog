@@ -10,83 +10,9 @@ import {
 } from "@anlg/ui/components/ui/select";
 
 import { TRANSCRIPT_RETENTION_OPTIONS } from "~/services/transcript-retention";
-import { setSettingValue } from "~/settings/queries";
-import {
-  SETTING_CONTROL_CLASS,
-  SettingRow,
-  SettingSwitchRow,
-} from "~/settings/setting-row";
+import { setSettingValue, useSetSettingValues } from "~/settings/queries";
+import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
-
-export function AudioSettingsView({
-  audioRetention,
-  microphoneDevice,
-  refineSpeakers,
-  rememberSpeakers,
-}: {
-  audioRetention: {
-    value: string;
-    onChange: (value: string) => void;
-  };
-  microphoneDevice: {
-    value: string;
-    devices: string[];
-    onChange: (value: string) => void;
-  };
-  refineSpeakers: {
-    value: boolean;
-    onChange: (value: boolean) => void;
-  };
-  rememberSpeakers: {
-    value: boolean;
-    onChange: (value: boolean) => void;
-  };
-}) {
-  return (
-    <div className="flex flex-col gap-4">
-      <AudioDeviceRow
-        title={<Trans>Microphone</Trans>}
-        description={
-          <Trans>Choose the microphone that captures your voice.</Trans>
-        }
-        value={microphoneDevice.value}
-        devices={microphoneDevice.devices}
-        onChange={microphoneDevice.onChange}
-      />
-      <AudioRetentionRow
-        value={audioRetention.value}
-        onChange={audioRetention.onChange}
-      />
-      <TranscriptRetentionRow />
-      <SettingSwitchRow
-        id="separate-speakers"
-        title={<Trans>Separate speakers after meetings</Trans>}
-        description={
-          <Trans>
-            When a meeting is transcribed live on this Mac, tell apart the
-            people who shared your microphone or your computer's audio once it
-            ends. Needs saved audio and takes a few minutes after each meeting.
-          </Trans>
-        }
-        checked={refineSpeakers.value}
-        onChange={refineSpeakers.onChange}
-      />
-      <SettingSwitchRow
-        id="remember-speakers"
-        title={<Trans>Remember speakers</Trans>}
-        description={
-          <Trans>
-            Build voiceprints from meeting audio so speakers you name in a
-            transcript are recognized in later meetings. Voiceprints never leave
-            this device, and unnamed ones are deleted after 45 days.
-          </Trans>
-        }
-        checked={rememberSpeakers.value}
-        onChange={rememberSpeakers.onChange}
-      />
-    </div>
-  );
-}
 
 const SYSTEM_DEFAULT_DEVICE = "__system_default_device__";
 
@@ -155,13 +81,11 @@ const AUDIO_RETENTION_OPTIONS = [
   "forever",
 ] as const;
 
-function AudioRetentionRow({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
+export function AudioRetentionRow() {
+  const value = useConfigValue("audio_retention") || "forever";
+  const setValues = useSetSettingValues();
+  const onChange = (next: string) =>
+    setValues({ audio_retention: next, save_recordings: next !== "none" });
   const { t } = useLingui();
   const copyByValue = {
     none: t`Don't save`,
@@ -198,7 +122,7 @@ function AudioRetentionRow({
   );
 }
 
-function TranscriptRetentionRow() {
+export function TranscriptRetentionRow() {
   const { t } = useLingui();
   const value = useConfigValue("transcript_retention");
   const copyByValue = {

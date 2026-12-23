@@ -7,18 +7,17 @@ import { SidebarItemFieldsSettings } from "./sidebar-item-fields";
 import { ThemeSelector } from "./theme";
 import { TimeFormatSettings } from "./time-format";
 
-import { SettingsPageTitle } from "~/settings/page-title";
+import { SettingsPage } from "~/settings/page";
 
 export function SettingsAppearance() {
   return (
-    <div className="flex max-w-5xl flex-col gap-10">
-      <SettingsPageTitle title={<Trans>Appearance</Trans>} />
+    <SettingsPage title={<Trans>Appearance</Trans>}>
       <ThemeSelector />
       <AccentColorSelector />
       <InterfaceZoomSettings />
       <TimeFormatSettings />
       <AppIconSelector />
       <SidebarItemFieldsSettings />
-    </div>
+    </SettingsPage>
   );
 }

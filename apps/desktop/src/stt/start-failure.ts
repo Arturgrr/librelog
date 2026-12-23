@@ -49,7 +49,7 @@ export function classifyStartFailure({
 export function describeStartFailure(kind: StartFailureKind): {
   title: string;
   description: string;
-  action?: { label: string; tab: SettingsTab };
+  action?: { label: string; tab: SettingsTab; section: string };
 } {
   switch (kind) {
     case "already_running":
@@ -66,13 +66,21 @@ export function describeStartFailure(kind: StartFailureKind): {
       return {
         title: t`Librelog doesn't have microphone access`,
         description: t`Allow microphone access for Librelog, then try again.`,
-        action: { label: t`Open permissions`, tab: "permissions" },
+        action: {
+          label: t`Open permissions`,
+          tab: "privacy",
+          section: "permissions",
+        },
       };
     case "recorder":
       return {
         title: t`Recording couldn't start`,
         description: t`Librelog couldn't open your audio input. Check your microphone selection, then try again.`,
-        action: { label: t`Audio settings`, tab: "meetings" },
+        action: {
+          label: t`Audio settings`,
+          tab: "notes",
+          section: "recording",
+        },
       };
   }
 }
@@ -93,7 +101,7 @@ export async function getMicrophonePermission(): Promise<PermissionStatus | null
 
 export function showStartFailureToast(
   kind: StartFailureKind,
-  openSettings: (tab: SettingsTab) => void,
+  openSettings: (tab: SettingsTab, section: string) => void,
 ) {
   const { title, description, action } = describeStartFailure(kind);
   toast.error(title, {
@@ -103,7 +111,7 @@ export function showStartFailureToast(
       ? {
           action: {
             label: action.label,
-            onClick: () => openSettings(action.tab),
+            onClick: () => openSettings(action.tab, action.section),
           },
         }
       : {}),

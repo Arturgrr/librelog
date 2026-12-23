@@ -1,12 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { open as selectVideo } from "@tauri-apps/plugin-dialog";
-import { platform } from "@tauri-apps/plugin-os";
-import { type ReactNode, useId } from "react";
 
 import { commands as annotate } from "@anlg/plugin-annotate";
 import { commands as opener } from "@anlg/plugin-opener2";
-import { commands as shortcutCommands } from "@anlg/plugin-shortcut";
 import { Button } from "@anlg/ui/components/ui/button";
 import {
   Select,
@@ -17,16 +14,9 @@ import {
 } from "@anlg/ui/components/ui/select";
 import { cn } from "@anlg/utils";
 
-import { DesktopShortcutsNote } from "./desktop-shortcuts";
-import {
-  ShortcutCapture,
-  ShortcutCaptureHint,
-  ShortcutKeys,
-  shortcutKeys,
-  useKeyLabel,
-  useShortcutRecorder,
-} from "./dictation-shortcut";
-import { ReplaySettings } from "./replay";
+import { TranscriptionModelSetting } from "./model-select";
+import { SettingsPage, SettingsSection } from "./page";
+import { ScreenRecordingPermission } from "./screen-recording";
 
 import { annotateVideo } from "~/annotate/lifecycle";
 import { useAnnotateStatus } from "~/annotate/state";
@@ -39,34 +29,19 @@ import {
   annotateVideoExtensions,
   INK_COLORS,
   type InkColor,
-  openScreenRecordingSettings,
 } from "~/annotate/system";
-import { useCaptureShortcuts } from "~/capture/system";
-import { useDictationPresetShortcut } from "~/dictation/presets";
-import {
-  useGivingWayShortcuts,
-  useTakenDictationShortcuts,
-} from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
-import { SettingsPageTitle } from "~/settings/page-title";
-import { setSettingValue, useSetSettingValue } from "~/settings/queries";
-import type { SettingId } from "~/settings/search-index";
+import { useSetSettingValue } from "~/settings/queries";
 import {
   SETTING_CONTROL_CLASS,
   SettingRow,
   SettingSwitchRow,
 } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
+import { ShortcutGroup } from "~/shortcuts/group";
 
 const RETENTIONS = ["week", "month", "forever"] as const;
 const TARGETS = ["screen", "area", "window"] as const;
-type Slot = "annotate" | "paste" | "pen";
-
-const SLOT_KEYS = {
-  annotate: "annotate_shortcut",
-  paste: "annotate_paste_shortcut",
-  pen: "annotate_pen_shortcut",
-} as const;
 
 function unwrap<T>(
   result: { status: "ok"; data: T } | { status: "error"; error: string },
@@ -111,14 +86,13 @@ export function SettingsAnnotate() {
 
   if (!available) {
     return (
-      <div className="flex flex-col gap-8">
-        <SettingsPageTitle title={<Trans>Annotate</Trans>} />
+      <SettingsPage title={<Trans>Annotate</Trans>}>
         <p className="text-muted-foreground text-sm">
           <Trans>
             Annotate is available in the apps downloaded from the website.
           </Trans>
         </p>
-      </div>
+      </SettingsPage>
     );
   }
 
@@ -134,17 +108,18 @@ export function SettingsAnnotate() {
   };
 
   return (
-    <div className="flex flex-col gap-8">
-      <SettingsPageTitle title={<Trans>Annotate</Trans>} />
+    <SettingsPage
+      title={<Trans>Annotate</Trans>}
+      lead={
+        <Trans>
+          Experimental. Record your screen while you draw on it, click, point
+          and talk, then paste the result into a coding agent such as Claude
+          Code: numbered key frames with your marks and clicks, and what you
+          said at each one.
+        </Trans>
+      }
+    >
       <div className="flex flex-col gap-6">
-        <p className="text-muted-foreground text-sm">
-          <Trans>
-            Experimental. Record your screen while you draw on it, click, point
-            and talk, then paste the result into a coding agent such as Claude
-            Code: numbered key frames with your marks and clicks, and what you
-            said at each one.
-          </Trans>
-        </p>
         <SettingSwitchRow
           id="enable-annotate"
           title={<Trans>Enable Annotate</Trans>}
@@ -156,7 +131,6 @@ export function SettingsAnnotate() {
           checked={enabled}
           onChange={setEnabled}
         />
-        {enabled && <AnnotateShortcutSettings />}
         {enabled && registrationError && (
           <p role="alert" className="text-destructive text-sm">
             {registrationError}
@@ -183,8 +157,22 @@ export function SettingsAnnotate() {
             <ForgetScreenChoice />
           </>
         ) : mac ? (
-          <ScreenRecordingPermission />
+          <ScreenRecordingPermission
+            notAsked={t`Not asked yet. macOS asks the first time you annotate.`}
+          />
         ) : null}
+        <TranscriptionModelSetting
+          feature="annotate"
+          description={
+            <Trans>
+              Writes down what you say while you annotate. It can be different
+              from the one for notes.
+            </Trans>
+          }
+        />
+      </div>
+      <ShortcutGroup group="annotate" />
+      <SettingsSection title={<Trans>Recording</Trans>}>
         <SettingRow
           title={<Trans>Record</Trans>}
           description={
@@ -269,7 +257,8 @@ export function SettingsAnnotate() {
           checked={pointing}
           onChange={setPointing}
         />
-        <ReplaySettings />
+      </SettingsSection>
+      <SettingsSection title={<Trans>Keeping</Trans>}>
         <SettingRow
           title={<Trans>Keep annotations for</Trans>}
           description={
@@ -376,168 +365,8 @@ export function SettingsAnnotate() {
             </Trans>
           )}
         </p>
-      </div>
-    </div>
-  );
-}
-
-function AnnotateShortcutSettings() {
-  const { t } = useLingui();
-  const label = useKeyLabel();
-  const hintId = useId();
-  const shortcut = useConfigValue("annotate_shortcut");
-  const paste = useConfigValue("annotate_paste_shortcut");
-  const pen = useConfigValue("annotate_pen_shortcut");
-  const dictation = useTakenDictationShortcuts();
-  const pasteLastDictation = useConfigValue("dictation_paste_last_shortcut");
-  const captureShortcuts = useCaptureShortcuts();
-  const presetShortcut = useDictationPresetShortcut();
-  const givingWay = useGivingWayShortcuts();
-  const recorder = useShortcutRecorder<Slot>({
-    validate: async (value, slot) => {
-      const own = { annotate: shortcut, paste, pen };
-      const taken = [
-        ...dictation,
-        pasteLastDictation,
-        ...(Object.keys(own) as Slot[])
-          .filter((other) => other !== slot)
-          .map((other) => own[other]),
-        ...captureShortcuts,
-        ...(presetShortcut ? [presetShortcut] : []),
-        ...givingWay,
-      ];
-      const result = await shortcutCommands.validateAnnotate(value, taken);
-      return result.status === "error"
-        ? localizeExternalMessage(result.error)
-        : null;
-    },
-    persist: (value, slot) => setSettingValue(SLOT_KEYS[slot], value),
-  });
-  const rows: {
-    slot: Slot;
-    id: SettingId;
-    value: string;
-    title: ReactNode;
-    description: ReactNode;
-    captureLabel: string;
-  }[] = [
-    {
-      slot: "annotate",
-      id: "annotate-shortcut",
-      value: shortcut,
-      title: <Trans>Annotate shortcut</Trans>,
-      description: annotateOnLinux() ? (
-        <Trans>
-          Press to start recording the screen you share, and again to finish.
-          While recording, hold it to draw where the pointer goes, for up to 8
-          seconds at a time; let go, click or right click to stop drawing.
-        </Trans>
-      ) : (
-        <Trans>
-          Press to start recording the display under the pointer, and again to
-          finish. While recording, hold it to draw where the pointer goes; let
-          go to stop drawing. Escape turns drawing off.
-        </Trans>
-      ),
-      captureLabel: t`New Annotate shortcut`,
-    },
-    {
-      slot: "paste",
-      id: "annotate-paste-shortcut",
-      value: paste,
-      title: <Trans>Paste last annotation shortcut</Trans>,
-      description: (
-        <Trans>
-          Pastes the contact sheet's file path, then the summary, into the
-          focused app. In Claude Code and similar terminal agents, the path
-          attaches the image.
-        </Trans>
-      ),
-      captureLabel: t`New Paste last annotation shortcut`,
-    },
-    {
-      slot: "pen",
-      id: "annotate-pen-shortcut",
-      value: pen,
-      title: <Trans>Pen shortcut</Trans>,
-      description: annotateOnLinux() ? (
-        <Trans>
-          While recording, press it to turn drawing on or off, as the capsule's
-          pen does. It is held only while recording, so it types as usual the
-          rest of the time. It isn't available on Wayland, where your desktop
-          would keep those keys for good.
-        </Trans>
-      ) : (
-        <Trans>
-          While recording, press it to turn drawing on or off, as the capsule's
-          pen does; scrolling still reaches the app under the pointer. It is
-          held only while recording, so it types as usual the rest of the time.
-        </Trans>
-      ),
-      captureLabel: t`New Pen shortcut`,
-    },
-  ];
-
-  return (
-    <div className="flex flex-col gap-3">
-      {rows.map((row) => {
-        const parts = shortcutKeys(row.value);
-        const keys = parts.map(label).join(" ");
-        return (
-          <SettingRow
-            key={row.slot}
-            id={row.id}
-            title={row.title}
-            description={row.description}
-            controlWidth="content"
-          >
-            {() =>
-              recorder.editing === row.slot ? (
-                <ShortcutCapture
-                  label={row.captureLabel}
-                  doubleTap={false}
-                  describedBy={hintId}
-                  busy={recorder.saving}
-                  onInput={recorder.input}
-                  onConfirm={(value) => recorder.save(value, row.slot)}
-                  onCancel={recorder.finish}
-                />
-              ) : (
-                <Button
-                  type="button"
-                  variant="outline"
-                  aria-label={t`Change shortcut ${keys}`}
-                  disabled={recorder.saving || recorder.editing !== null}
-                  data-shortcut-record
-                  onClick={() => recorder.start(row.slot)}
-                >
-                  <ShortcutKeys keys={parts} />
-                </Button>
-              )
-            }
-          </SettingRow>
-        );
-      })}
-      {platform() === "linux" && (
-        <p className="text-muted-foreground text-xs">
-          <Trans>
-            On Wayland, your desktop asks you to approve each new shortcut and
-            may let you choose other keys; Librelog shows the keys it uses.
-            Control + Alt + period turns drawing off, and holding the shortcut
-            draws only where the desktop reports when you let go.
-          </Trans>
-        </p>
-      )}
-      <DesktopShortcutsNote shortcuts={[shortcut, paste]} />
-      {recorder.editing !== null && (
-        <ShortcutCaptureHint id={hintId} doubleTap={false} />
-      )}
-      {recorder.error && (
-        <p role="alert" className="text-destructive text-sm">
-          {recorder.error.message}
-        </p>
-      )}
-    </div>
+      </SettingsSection>
+    </SettingsPage>
   );
 }
 
@@ -615,48 +444,6 @@ function ForgetScreenChoice() {
           onClick={() => forget.mutate()}
         >
           <Trans>Ask which screen to record again</Trans>
-        </Button>
-      )}
-    </SettingRow>
-  );
-}
-
-function ScreenRecordingPermission() {
-  const { t } = useLingui();
-  // Probed only on this page: the check can fall back to a capture that
-  // macOS may answer with its prompt.
-  const access = useQuery({
-    queryKey: ["annotate-screen-recording"],
-    queryFn: async () => unwrap(await annotate.screenRecording()),
-    refetchOnWindowFocus: true,
-  });
-  const open = useMutation({ mutationFn: openScreenRecordingSettings });
-  const labels: Record<string, string> = {
-    granted: t`Allowed`,
-    denied: t`Not allowed`,
-    not_determined: t`Not asked yet. macOS asks the first time you annotate.`,
-    needs_restart: t`Allowed. Quit and reopen Librelog to use it.`,
-  };
-
-  return (
-    <SettingRow
-      title={<Trans>Screen Recording</Trans>}
-      description={
-        access.data
-          ? (labels[access.data] ?? access.data)
-          : access.isError
-            ? localizeExternalMessage(access.error.message)
-            : t`Checking…`
-      }
-      controlWidth="content"
-    >
-      {() => (
-        <Button
-          variant="outline"
-          disabled={open.isPending}
-          onClick={() => open.mutate()}
-        >
-          <Trans>Open System Settings</Trans>
         </Button>
       )}
     </SettingRow>

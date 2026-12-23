@@ -39,7 +39,7 @@ vi.mock("~/dictation/lifecycle", () => ({
   DictationLifecycle: () => null,
   waitForDictationCleanup: () => Promise.resolve(),
 }));
-vi.mock("~/settings/desktop-shortcuts", () => ({
+vi.mock("~/shortcuts/desktop", () => ({
   DesktopShortcutsNote: () => null,
 }));
 vi.mock("~/shared/window-shell", () => ({

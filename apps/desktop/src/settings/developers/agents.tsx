@@ -1,5 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { useState } from "react";
 
 import { commands as annotate } from "@anlg/plugin-annotate";
@@ -51,14 +56,9 @@ function scopeOf(access: AgentAccess): AgentScope {
 
 const time = (iso: string | null) => (iso ? Date.parse(iso) : null);
 
-/** The agents that use Librelog's MCP on this computer. */
-export function LocalAgentsSection() {
-  const { t } = useLingui();
-  const queryClient = useQueryClient();
-  const summary = useAccessSummary();
-  const [editing, setEditing] = useState<AgentConnection | null>(null);
-  // Agents write from their own process; the counts say when to read again.
-  const { data: version = "" } = useLiveQuery<
+/** Changes when an agent, in its own process, connects or does something. */
+function useAgentDataVersion() {
+  const { data = "" } = useLiveQuery<
     { agents: string | null; activity: string | null },
     string
   >({
@@ -70,28 +70,30 @@ export function LocalAgentsSection() {
     params: [],
     mapRows: (rows) => `${rows[0]?.agents}:${rows[0]?.activity}`,
   });
+  return data;
+}
+
+const refreshAgents = (queryClient: QueryClient) =>
+  queryClient.invalidateQueries({ queryKey: ["local-agents"] });
+
+const showError = (error: Error) => {
+  toast.error(error.message);
+};
+
+/** The agents that use Librelog's MCP on this computer. */
+export function LocalAgentsSection() {
+  const { t } = useLingui();
+  const queryClient = useQueryClient();
+  const summary = useAccessSummary();
+  const [editing, setEditing] = useState<AgentConnection | null>(null);
+  const version = useAgentDataVersion();
   const agents = useQuery({
     queryKey: ["local-agents", "connections", version],
     queryFn: async () => unwrap(await agentCommands.listAgentConnections()),
     placeholderData: (previous) => previous,
   });
-  const activity = useQuery({
-    queryKey: ["local-agents", "activity", version],
-    queryFn: async () =>
-      unwrap(
-        await agentCommands.listAgentActivity({
-          connection_id: null,
-          before: null,
-          limit: 100,
-        }),
-      ),
-    placeholderData: (previous) => previous,
-  });
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ["local-agents"] });
-  const onError = (error: Error) => {
-    toast.error(error.message);
-  };
+  const refresh = () => refreshAgents(queryClient);
+  const onError = showError;
   const update = useMutation({
     mutationFn: async ({
       id,
@@ -114,24 +116,6 @@ export function LocalAgentsSection() {
     onSuccess: refresh,
     onError,
   });
-  const undo = useMutation({
-    mutationFn: async (id: string) => {
-      const dir = await annotate.annotationsDir();
-      unwrap(
-        await agentCommands.undoAgentActivity(
-          id,
-          dir.status === "ok" ? dir.data : "",
-        ),
-      );
-    },
-    onSuccess: () => {
-      toast.success(t`Undone`);
-      void queryClient.invalidateQueries({ queryKey: ["annotate"] });
-      return refresh();
-    },
-    onError,
-  });
-
   return (
     <>
       <ServerSection
@@ -212,21 +196,6 @@ export function LocalAgentsSection() {
           }))}
         />
       </ServerSection>
-      {(activity.data ?? []).length > 0 && (
-        <AgentHistory
-          entries={(activity.data ?? []).map((entry) => ({
-            id: entry.id,
-            agent: entry.connection_name,
-            summary: entry.summary,
-            write: entry.kind === "write",
-            canUndo: entry.can_undo,
-            undone: entry.undone_at !== null,
-            at: time(entry.created_at) ?? 0,
-          }))}
-          undoing={undo.isPending}
-          onUndo={(id) => undo.mutate(id)}
-        />
-      )}
       {editing && (
         <AgentAccessDialog
           key={editing.id}
@@ -245,5 +214,57 @@ export function LocalAgentsSection() {
         />
       )}
     </>
+  );
+}
+
+/** What the agents read and changed, each change with its undo. */
+export function LocalAgentHistory() {
+  const { t } = useLingui();
+  const queryClient = useQueryClient();
+  const version = useAgentDataVersion();
+  const activity = useQuery({
+    queryKey: ["local-agents", "activity", version],
+    queryFn: async () =>
+      unwrap(
+        await agentCommands.listAgentActivity({
+          connection_id: null,
+          before: null,
+          limit: 100,
+        }),
+      ),
+    placeholderData: (previous) => previous,
+  });
+  const undo = useMutation({
+    mutationFn: async (id: string) => {
+      const dir = await annotate.annotationsDir();
+      unwrap(
+        await agentCommands.undoAgentActivity(
+          id,
+          dir.status === "ok" ? dir.data : "",
+        ),
+      );
+    },
+    onSuccess: () => {
+      toast.success(t`Undone`);
+      void queryClient.invalidateQueries({ queryKey: ["annotate"] });
+      return refreshAgents(queryClient);
+    },
+    onError: showError,
+  });
+
+  return (
+    <AgentHistory
+      entries={(activity.data ?? []).map((entry) => ({
+        id: entry.id,
+        agent: entry.connection_name,
+        summary: entry.summary,
+        write: entry.kind === "write",
+        canUndo: entry.can_undo,
+        undone: entry.undone_at !== null,
+        at: time(entry.created_at) ?? 0,
+      }))}
+      undoing={undo.isPending}
+      onUndo={(id) => undo.mutate(id)}
+    />
   );
 }

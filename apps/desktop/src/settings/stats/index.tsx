@@ -10,10 +10,10 @@ import { ShareInsightsButton } from "./share-card-dialog";
 import { StatCard } from "./stat-card";
 import { YearCalendar } from "./year-calendar";
 
-import { SettingsPageTitle } from "~/settings/page-title";
 import { useNow, useTimezone, useWeekStartsOn } from "~/shared/hooks/useNow";
+import { Page, PageHeader } from "~/shared/ui/page";
 
-export function SettingsInsights() {
+export function TabContentInsights() {
   const { t, i18n } = useLingui();
   const activity = useActivity();
   const now = useNow();
@@ -38,11 +38,10 @@ export function SettingsInsights() {
   ];
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-8">
-      <div className="flex items-center justify-between gap-3">
-        <SettingsPageTitle title={<Trans>Your insights</Trans>} />
+    <Page>
+      <PageHeader title={<Trans>Your insights</Trans>}>
         {!activity.isLoading && !activity.error && <ShareInsightsButton />}
-      </div>
+      </PageHeader>
       {activity.error ? (
         <p role="alert" className="text-muted-foreground text-sm">
           <Trans>
@@ -105,6 +104,6 @@ export function SettingsInsights() {
         </>
       )}
       <DictationSection />
-    </div>
+    </Page>
   );
 }

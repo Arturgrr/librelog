@@ -12,6 +12,8 @@ import {
 import { type Tab, useTabs } from "~/store/zustand/tabs";
 
 export const AUTO_TEMPLATE_ID = "__auto__";
+/** The note types, which are edited beside the templates. */
+export const NOTE_TYPES_ID = "__note_types__";
 
 export function resolveSelectedTemplateId({
   selectedMineId,
@@ -20,8 +22,8 @@ export function resolveSelectedTemplateId({
   selectedMineId: string | null | undefined;
   userTemplates: UserTemplate[];
 }) {
-  if (selectedMineId === AUTO_TEMPLATE_ID) {
-    return AUTO_TEMPLATE_ID;
+  if (selectedMineId === AUTO_TEMPLATE_ID || selectedMineId === NOTE_TYPES_ID) {
+    return selectedMineId;
   }
 
   return (

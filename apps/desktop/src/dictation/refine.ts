@@ -24,6 +24,7 @@ import { refineDictation } from "~/ai/dictation-refine";
 import { useDictationCleanupRunsLocally } from "~/ai/hooks/useLLMConnection";
 import { useConfigValue } from "~/shared/config";
 import { detectsSpokenLanguage } from "~/stt/capabilities";
+import { useSttFeatureSelection } from "~/stt/features";
 
 /** The selected text could not be edited by voice; nothing was typed. */
 export class VoiceEditFailed extends Error {}
@@ -122,8 +123,7 @@ export function cleanupSkipWords(stored: unknown) {
  */
 export function useSpokenLanguageDetected() {
   const auto = useConfigValue("spoken_language_auto") === true;
-  const provider = useConfigValue("current_stt_provider");
-  const model = useConfigValue("current_stt_model");
+  const { provider, model } = useSttFeatureSelection("dictation");
   return auto && detectsSpokenLanguage(provider, model);
 }
 

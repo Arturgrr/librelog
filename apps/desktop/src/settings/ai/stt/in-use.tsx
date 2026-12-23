@@ -19,11 +19,14 @@ import {
   InUseBar,
 } from "~/settings/ai/shared/in-use-bar";
 import { providerDisplayName } from "~/settings/ai/shared/provider-labels";
-import { useTabs } from "~/store/zustand/tabs";
+import { openSettingsPage } from "~/settings/links";
 import { canAppleSpeechTranscribe } from "~/stt/capabilities";
+import type { SttFeature } from "~/stt/features";
 
 export function SttInUseBar({
   current,
+  feature = "notes",
+  compact = false,
   displayName,
   mode,
   isDeprecated,
@@ -32,6 +35,8 @@ export function SttInUseBar({
   pendingDownload,
 }: {
   current: { provider: string; model: string } | null;
+  feature?: SttFeature;
+  compact?: boolean;
   displayName?: string;
   mode?: SttMode;
   isDeprecated: boolean;
@@ -40,9 +45,8 @@ export function SttInUseBar({
   pendingDownload: { provider: string; model: string } | null;
 }) {
   const { i18n } = useLingui();
-  const health = useConnectionHealth();
+  const health = useConnectionHealth(feature);
   const { activeDownloads } = useNotifications();
-  const openNew = useTabs((state) => state.openNew);
   const provider = current
     ? PROVIDERS.find(({ id }) => id === current.provider)
     : undefined;
@@ -74,6 +78,7 @@ export function SttInUseBar({
 
   return (
     <InUseBar
+      compact={compact}
       icon={provider?.icon}
       model={modelLabel}
       provider={provider ? providerDisplayName(provider, i18n) : undefined}
@@ -106,7 +111,7 @@ export function SttInUseBar({
             type="button"
             variant="link"
             className="h-auto p-0"
-            onClick={() => openNew({ type: "settings", state: { tab: "app" } })}
+            onClick={() => openSettingsPage("app")}
           >
             <Trans>Edit languages</Trans>
           </Button>

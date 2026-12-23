@@ -2,19 +2,17 @@ import { Trans } from "@lingui/react/macro";
 
 import { Switch } from "@anlg/ui/components/ui/switch";
 
+import { ScreenRecordingBlock } from "./permissions";
 import { OnboardingButton } from "./shared";
 
 import { captureOnLinux } from "~/capture/system";
 import { useSystemShortcuts } from "~/capture/system-shortcuts";
-import {
-  CaptureShortcutRows,
-  ReplaceSystemShortcuts,
-} from "~/settings/capture-shortcuts";
+import { ReplaceSystemShortcuts } from "~/settings/capture-shortcuts";
 import { setSettingValue } from "~/settings/queries";
 import { SettingRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
-
-const MAIN_ACTIONS = ["area", "record"] as const;
+import { RowCard } from "~/shared/ui/page";
+import { ShortcutRow } from "~/shortcuts/row";
 
 /** Turns Capture off again, and gives macOS its shortcuts back, when skipped. */
 export function useSkipCapture(onNext: () => void) {
@@ -35,7 +33,7 @@ export function CaptureStep({ onContinue }: { onContinue: () => void }) {
       <SettingRow
         title={<Trans>Turn on screenshots and recordings</Trans>}
         description={
-          <Trans>You can change this later in Settings › Screenshots.</Trans>
+          <Trans>You can change this later in Settings › Captures.</Trans>
         }
         controlWidth="content"
       >
@@ -54,20 +52,19 @@ export function CaptureStep({ onContinue }: { onContinue: () => void }) {
       </SettingRow>
       {enabled && (
         <>
-          <CaptureShortcutRows actions={MAIN_ACTIONS} />
+          {captureOnLinux() ? null : <ScreenRecordingBlock />}
+          <RowCard>
+            <ShortcutRow shortcut="capture_shortcut_area" />
+            <ShortcutRow shortcut="capture_shortcut_record" />
+          </RowCard>
           <ReplaceSystemShortcuts />
-          <p className="text-muted-foreground text-xs">
-            {captureOnLinux() ? (
+          {captureOnLinux() ? (
+            <p className="text-muted-foreground text-xs">
               <Trans>
                 Your desktop asks before each capture, in its own dialog.
               </Trans>
-            ) : (
-              <Trans>
-                macOS asks you to allow Screen Recording the first time you
-                capture.
-              </Trans>
-            )}
-          </p>
+            </p>
+          ) : null}
         </>
       )}
       <OnboardingButton onClick={onContinue}>

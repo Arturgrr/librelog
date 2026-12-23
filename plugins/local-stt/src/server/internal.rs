@@ -46,8 +46,8 @@ pub struct InternalSTTState {
 pub struct InternalSTTActor;
 
 impl InternalSTTActor {
-    pub fn name() -> ActorName {
-        "internal_stt".into()
+    pub fn name(server_type: super::ServerType) -> ActorName {
+        server_type.actor_name().into()
     }
 }
 

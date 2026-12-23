@@ -15,6 +15,7 @@ const COMMANDS: &[&str] = &[
     "find_cached_models",
     "use_cached_model",
     "start_server_for_path",
+    "start_feature_server",
     "list_stt_devices",
     "forget_stt_gpu_failures",
     "hold_model",

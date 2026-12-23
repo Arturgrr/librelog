@@ -5,147 +5,90 @@ import {
   BookOpen,
   Camera,
   ChatCircle,
-  ChartLineUp,
-  ClockCounterClockwise,
-  Code,
-  FileText,
-  FolderSimple,
   Gear,
   Highlighter,
-  Lightning,
-  ListBullets,
-  ListChecks,
   type Icon,
-  Lock,
-  MagnifyingGlass,
-  Megaphone,
+  Keyboard,
   Microphone,
+  Note,
+  Package,
+  Plugs,
   ShieldCheck,
   Sparkle,
   Stethoscope,
   Sun,
-  Trash,
-  Users,
-  VideoCamera,
   Waveform,
-  Wrench,
 } from "@anlg/ui/components/icons";
 
 import { annotateAvailable } from "~/annotate/system";
 import { captureAvailable } from "~/capture/system";
 import { screenHistoryAvailable } from "~/screen-history/system";
-import { privacyMessages } from "~/settings/general/app-settings";
-import { type SettingsTab, type TabInput } from "~/store/zustand/tabs";
+import type { SettingsTab } from "~/store/zustand/tabs";
 
-type SettingsNavItem =
-  | {
-      id: SettingsTab;
-      label: string;
-      icon: Icon;
-    }
-  | {
-      id: "automations" | "contacts" | "folders" | "tasks" | "templates";
-      label: string;
-      icon: Icon;
-      destination: TabInput;
-    };
-
-export type SettingsNavGroup = { label: string; items: SettingsNavItem[] };
+export type SettingsNavGroup = {
+  label: string;
+  items: { id: SettingsTab; label: string; icon: Icon }[];
+};
 
 export function useSettingsNavGroups(): SettingsNavGroup[] {
-  const { i18n, t } = useLingui();
+  const { t } = useLingui();
 
   return [
     {
       label: t`App`,
       items: [
         { id: "app", label: t`General`, icon: Gear },
-        { id: "insights", label: t`Insights`, icon: ChartLineUp },
         { id: "appearance", label: t`Appearance`, icon: Sun },
         { id: "notifications", label: t`Notifications`, icon: Bell },
-        { id: "release-notes", label: t`What's new`, icon: Megaphone },
+        { id: "shortcuts", label: t`Shortcuts`, icon: Keyboard },
       ],
     },
     {
-      label: t`AI`,
+      label: t`Models`,
       items: [
         { id: "transcription", label: t`Transcription`, icon: Waveform },
+        { id: "intelligence", label: t`Intelligence`, icon: Sparkle },
+        { id: "other-models", label: t`Other models`, icon: Package },
+      ],
+    },
+    {
+      label: t`Features`,
+      items: [
+        { id: "notes", label: t`AI notes`, icon: Note },
         { id: "dictation", label: t`Dictation`, icon: Microphone },
-        {
-          id: "dictation-history",
-          label: t`Dictation history`,
-          icon: ClockCounterClockwise,
-        },
         ...(annotateAvailable()
           ? [{ id: "annotate" as const, label: t`Annotate`, icon: Highlighter }]
           : []),
-        ...(captureAvailable()
-          ? [{ id: "capture" as const, label: t`Screenshots`, icon: Camera }]
+        ...(captureAvailable() || screenHistoryAvailable()
+          ? [{ id: "capture" as const, label: t`Captures`, icon: Camera }]
           : []),
-        ...(screenHistoryAvailable()
-          ? [
-              {
-                id: "screen-memory" as const,
-                label: t`Screen memory`,
-                icon: MagnifyingGlass,
-              },
-            ]
-          : []),
-        { id: "intelligence", label: t`Intelligence`, icon: Sparkle },
         { id: "assistant", label: t`Assistant`, icon: ChatCircle },
         { id: "dictionary", label: t`Dictionary`, icon: BookOpen },
       ],
     },
     {
-      label: t`Workspace`,
+      label: t`Integrations`,
       items: [
-        { id: "meetings", label: t`Meetings`, icon: VideoCamera },
         {
-          id: "folders",
-          label: t`Folders`,
-          icon: FolderSimple,
-          destination: { type: "folders" },
+          id: "integrations",
+          label: t`Agents and integrations`,
+          icon: Plugs,
         },
-        {
-          id: "tasks",
-          label: t`Tasks`,
-          icon: ListChecks,
-          destination: { type: "tasks" },
-        },
-        {
-          id: "contacts",
-          label: t`Contacts`,
-          icon: Users,
-          destination: { type: "contacts" },
-        },
-        {
-          id: "templates",
-          label: t`Templates`,
-          icon: FileText,
-          destination: { type: "templates" },
-        },
-        {
-          id: "automations",
-          label: t`Automations`,
-          icon: Lightning,
-          destination: { type: "automations" },
-        },
-        { id: "note-types", label: t`Note types`, icon: ListBullets },
-        { id: "recovery", label: t`Recovery`, icon: Wrench },
-        { id: "trash", label: t`Trash`, icon: Trash },
       ],
     },
     {
-      label: t`Advanced`,
+      label: t`System`,
       items: [
         {
           id: "privacy",
-          label: i18n._(privacyMessages.title),
+          label: t`Privacy and permissions`,
           icon: ShieldCheck,
         },
-        { id: "permissions", label: t`Permissions`, icon: Lock },
-        { id: "diagnostics", label: t`Diagnostics`, icon: Stethoscope },
-        { id: "developers", label: t`Developers`, icon: Code },
+        {
+          id: "diagnostics",
+          label: t`Diagnostics and recovery`,
+          icon: Stethoscope,
+        },
       ],
     },
   ];

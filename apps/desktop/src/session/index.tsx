@@ -19,6 +19,7 @@ import {
   SessionViewSwitcher,
 } from "./components/note-input/header";
 import { SearchProvider } from "./components/note-input/search/context";
+import { NoteTags } from "./components/note-tags";
 import { OuterHeader } from "./components/outer-header";
 import { PendingProposalsBanner } from "./components/pending-proposals-banner";
 import { SessionSurface } from "./components/session-surface";
@@ -302,6 +303,7 @@ function TabContentNoteInner({
               <PendingProposalsBanner sessionId={sessionId} />
               <LiveAgentItems sessionId={sessionId} />
               <FollowUpBanner sessionId={sessionId} />
+              <NoteTags sessionId={sessionId} />
             </>
           ) : null}
           {showTopAudioPlayer && !lockOverlay ? (

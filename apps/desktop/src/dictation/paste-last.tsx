@@ -124,7 +124,9 @@ export function PasteLastLifecycle() {
   return (
     <>
       <PasteLastRequests />
-      {!released && <PasteLastShortcut key={shortcut} shortcut={shortcut} />}
+      {!released && shortcut && (
+        <PasteLastShortcut key={shortcut} shortcut={shortcut} />
+      )}
     </>
   );
 }

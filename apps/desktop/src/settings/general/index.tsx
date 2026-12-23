@@ -1,162 +1,70 @@
 import { t } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 
-import { commands as listenerCommands } from "@anlg/plugin-transcription";
 import { commands as trayCommands } from "@anlg/plugin-tray";
 import { CircleNotch } from "@anlg/ui/components/icons";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@anlg/ui/components/ui/select";
 
 import { AboutSettingsView } from "./about";
-import { AppSettingsView } from "./app-settings";
-import { AudioSettingsView } from "./audio-settings";
-import { BrowserExtensionSettings } from "./browser-extension";
-import { CommandPaletteShortcutSetting } from "./command-palette-shortcut";
-import { ContactSuggestionsSetting } from "./contact-suggestions";
-import { ImportAppsSettings } from "./import-apps";
-import { ImportRecordingsSettings } from "./import-recordings";
-import { KnownVoices } from "./known-voices";
+import { AppSettingsView, AutomaticUpdatesSetting } from "./app-settings";
 import {
   CORE_TRANSCRIPTION_LANGUAGE_CODES,
   getAdditionalSpokenLanguages,
 } from "./language";
 import { MainLanguageView } from "./main-language";
-import { MeetingAppLogSetting } from "./meeting-app-log";
-import { MeetingAudioSettings } from "./meeting-audio";
-import { MeetingAutoStopSettings } from "./meeting-auto-stop";
-import { MeetingSettingsView } from "./meeting-settings";
-import { MeetingShortcutSetting } from "./meeting-shortcut";
-import { MeetingWordRadarSetting } from "./meeting-word-radar";
-import { MicrophonePrioritySetting } from "./microphone-priority";
 import { NetworkProxySetting } from "./network-proxy";
-import { NotificationSettingsView } from "./notification";
-import { Permissions } from "./permissions";
-import { SampleMeetingsSetting } from "./sample-meetings";
-import { SoundCheckSetting } from "./sound-check";
 import { SpokenLanguagesView } from "./spoken-languages";
-import { StorageSettingsView } from "./storage";
+import { StorageSettingsRows } from "./storage";
 import { TimezoneSelector } from "./timezone";
-import { WatchedFolderSettings } from "./watched-folder";
 import { WeekStartSelector } from "./week-start";
 
-import { SettingsPageTitle } from "~/settings/page-title";
+import { SettingsPage, SettingsSection } from "~/settings/page";
 import {
   type StoredSettingValues,
+  useSetSettingValue,
   useSetSettingValues,
   useStoredSettingValuesQuery,
 } from "~/settings/queries";
-import { SettingSwitchRow } from "~/settings/setting-row";
+import { ReleaseNotes } from "~/settings/release-notes";
+import {
+  SETTING_CONTROL_CLASS,
+  SettingRow,
+  SettingSwitchRow,
+} from "~/settings/setting-row";
 import { isAppStoreBuild } from "~/shared/app-store";
-import { resolveConfigValue, resolveConfigValues } from "~/shared/config";
+import { resolveConfigValues, useConfigValue } from "~/shared/config";
+import { HOME_SCREENS, homeScreen } from "~/shared/home-screen";
 import { detectsSpokenLanguage } from "~/stt/capabilities";
+import { sttSelection } from "~/stt/features";
 
-const SETTINGS_FORM_KEYS = [
-  "autostart",
-  "automatic_updates",
-  "auto_stop_meetings",
-  "show_app_in_dock",
-  "show_tray_icon",
-  "start_in_tray",
-  "notification_detect",
-  "consent_auto_send_chat",
-  "capture_meeting_chat",
-  "capture_shared_screens",
-  "meeting_live_chapters",
+const LANGUAGE_FORM_KEYS = [
   "ai_language",
   "spoken_languages",
   "spoken_language_auto",
   "summary_use_main_language",
   "current_stt_provider",
+  "current_stt_model",
 ] as const;
 
-function useSettingsForm(storedSettings: StoredSettingValues) {
-  const settingsValue = resolveConfigValues(SETTINGS_FORM_KEYS, storedSettings);
-
-  const setSettingValues = useSetSettingValues();
-
-  const form = useForm({
-    defaultValues: {
-      autostart: settingsValue.autostart,
-      automatic_updates: settingsValue.automatic_updates,
-      auto_stop_meetings: settingsValue.auto_stop_meetings,
-      show_app_in_dock: settingsValue.show_app_in_dock,
-      show_tray_icon: settingsValue.show_tray_icon,
-      start_in_tray: settingsValue.start_in_tray,
-      notification_detect: settingsValue.notification_detect,
-      consent_auto_send_chat: settingsValue.consent_auto_send_chat,
-      capture_meeting_chat: settingsValue.capture_meeting_chat,
-      capture_shared_screens: settingsValue.capture_shared_screens,
-      meeting_live_chapters: settingsValue.meeting_live_chapters,
-      ai_language: settingsValue.ai_language,
-      summary_use_main_language: settingsValue.summary_use_main_language,
-      spoken_languages: getAdditionalSpokenLanguages(
-        settingsValue.ai_language,
-        settingsValue.spoken_languages,
-      ),
-      spoken_language_auto: settingsValue.spoken_language_auto,
-    },
-    listeners: {
-      onChange: ({ formApi }) => {
-        const {
-          form: { errors },
-        } = formApi.getAllErrors();
-        if (errors.length > 0) {
-          console.log(errors);
-        }
-        void formApi.handleSubmit();
-      },
-    },
-    onSubmit: ({ value }) => {
-      const normalizedValue = {
-        ...value,
-        spoken_languages: getAdditionalSpokenLanguages(
-          value.ai_language,
-          value.spoken_languages,
-        ),
-      };
-
-      setSettingValues({
-        autostart: normalizedValue.autostart,
-        automatic_updates: normalizedValue.automatic_updates,
-        auto_stop_meetings: normalizedValue.auto_stop_meetings,
-        show_app_in_dock: normalizedValue.show_app_in_dock,
-        show_tray_icon: normalizedValue.show_tray_icon,
-        start_in_tray: normalizedValue.start_in_tray,
-        notification_detect: normalizedValue.notification_detect,
-        consent_auto_send_chat: normalizedValue.consent_auto_send_chat,
-        capture_meeting_chat: normalizedValue.capture_meeting_chat,
-        capture_shared_screens: normalizedValue.capture_shared_screens,
-        meeting_live_chapters: normalizedValue.meeting_live_chapters,
-        ai_language: normalizedValue.ai_language,
-        summary_use_main_language: normalizedValue.summary_use_main_language,
-        spoken_languages: JSON.stringify(normalizedValue.spoken_languages),
-        spoken_language_auto: normalizedValue.spoken_language_auto,
-      });
-    },
-  });
-
-  // form.setFieldValue never reaches the form-level onChange listener when
-  // the field has no mounted Field instance, so submit explicitly.
-  const submitFieldValue: (typeof form)["setFieldValue"] = (field, value) => {
-    form.setFieldValue(field, value);
-    void form.handleSubmit();
-  };
-
-  return { form, submitFieldValue, value: settingsValue };
-}
-
-type SettingsSection = "app" | "meetings";
-
 export function SettingsApp() {
-  return <SettingsSectionPage section="app" />;
-}
-
-export function SettingsMeetings() {
-  return <SettingsSectionPage section="meetings" />;
-}
-
-function SettingsSectionPage({ section }: { section: SettingsSection }) {
   const { data, isLoading, error } = useStoredSettingValuesQuery();
+  const trayIcons = useQuery({
+    queryKey: ["tray-icon-shown-by-desktop"],
+    queryFn: async () => {
+      const result = await trayCommands.trayIconShownByDesktop();
+      if (result.status === "error") throw new Error(result.error);
+      return result.data;
+    },
+    staleTime: Infinity,
+  });
 
   if (error) {
     throw error;
@@ -172,318 +80,180 @@ function SettingsSectionPage({ section }: { section: SettingsSection }) {
     );
   }
 
-  return <SettingsSectionContent section={section} storedSettings={data} />;
+  return (
+    <SettingsPage title={<Trans>General</Trans>}>
+      <SettingsSection title={<Trans>Opening</Trans>}>
+        <HomeScreenSetting />
+        <AppSettingsView
+          appStoreBuild={isAppStoreBuild()}
+          trayIconsHidden={trayIcons.data === false}
+        />
+      </SettingsSection>
+      <SettingsSection title={<Trans>Language &amp; Region</Trans>}>
+        <LanguageSettings storedSettings={data} />
+        <TimezoneSelector />
+        <WeekStartSelector />
+      </SettingsSection>
+      <SettingsSection title={<Trans>Updates</Trans>}>
+        <AutomaticUpdatesSetting appStoreBuild={isAppStoreBuild()} />
+        <ReleaseNotes />
+      </SettingsSection>
+      <SettingsSection title={<Trans>Data and network</Trans>}>
+        <StorageSettingsRows />
+        <NetworkProxySetting />
+      </SettingsSection>
+      <AboutSettingsView />
+    </SettingsPage>
+  );
 }
 
-function SettingsSectionContent({
-  section,
+function HomeScreenSetting() {
+  const { t } = useLingui();
+  const value = homeScreen(useConfigValue("home_screen"));
+  const setValue = useSetSettingValue("home_screen");
+  const labels = {
+    tasks: t`Tasks`,
+    notes: t`Notes`,
+    last: t`Last screen open`,
+  };
+  return (
+    <SettingRow
+      id="home-screen"
+      title={<Trans>Home screen</Trans>}
+      description={<Trans>What Librelog shows when it opens.</Trans>}
+    >
+      {(labelProps) => (
+        <Select value={value} onValueChange={setValue}>
+          <SelectTrigger {...labelProps} className={SETTING_CONTROL_CLASS}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {HOME_SCREENS.map((screen) => (
+              <SelectItem key={screen} value={screen}>
+                {labels[screen]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </SettingRow>
+  );
+}
+
+function LanguageSettings({
   storedSettings,
 }: {
-  section: SettingsSection;
   storedSettings: StoredSettingValues;
 }) {
-  const { form, submitFieldValue } = useSettingsForm(storedSettings);
+  const stored = resolveConfigValues(LANGUAGE_FORM_KEYS, storedSettings);
   const setSettingValues = useSetSettingValues();
-  const showFloatingBar = resolveConfigValue(
-    "show_floating_bar",
-    storedSettings,
-  );
-  const autoSummary =
-    resolveConfigValue("auto_summary", storedSettings) !== false;
-  const audioRetention =
-    resolveConfigValue("audio_retention", storedSettings) || "forever";
-  const rememberSpeakers =
-    resolveConfigValue("remember_speakers", storedSettings) === true;
-  const refineSpeakers =
-    resolveConfigValue("refine_speakers", storedSettings) !== false;
-  const microphoneDevice = resolveConfigValue(
-    "microphone_device",
-    storedSettings,
-  );
-  const detectsLanguage = detectsSpokenLanguage(
-    resolveConfigValue("current_stt_provider", storedSettings),
-    resolveConfigValue("current_stt_model", storedSettings),
-  );
-  const trayIcons = useQuery({
-    queryKey: ["tray-icon-shown-by-desktop"],
-    queryFn: async () => {
-      const result = await trayCommands.trayIconShownByDesktop();
-      if (result.status === "error") throw new Error(result.error);
-      return result.data;
+  const { provider, model } = sttSelection("notes", stored);
+  const detectsLanguage = detectsSpokenLanguage(provider, model);
+  const form = useForm({
+    defaultValues: {
+      ai_language: stored.ai_language,
+      summary_use_main_language: stored.summary_use_main_language,
+      spoken_languages: getAdditionalSpokenLanguages(
+        stored.ai_language,
+        stored.spoken_languages,
+      ),
+      spoken_language_auto: stored.spoken_language_auto,
     },
-    staleTime: Infinity,
-  });
-  const microphoneDevicesQuery = useQuery({
-    queryKey: ["microphone-devices"],
-    queryFn: async () => {
-      const result = await listenerCommands.listMicrophoneDevices();
-      if (result.status === "error") {
-        throw new Error(result.error);
-      }
-      return result.data;
+    listeners: {
+      onChange: ({ formApi }) => void formApi.handleSubmit(),
     },
-    enabled: section === "meetings",
-    refetchInterval: 3_000,
+    onSubmit: ({ value }) =>
+      setSettingValues({
+        ai_language: value.ai_language,
+        summary_use_main_language: value.summary_use_main_language,
+        spoken_languages: JSON.stringify(
+          getAdditionalSpokenLanguages(
+            value.ai_language,
+            value.spoken_languages,
+          ),
+        ),
+        spoken_language_auto: value.spoken_language_auto,
+      }),
   });
+
   return (
-    <div className="flex flex-col gap-8">
-      <SettingsPageTitle
-        title={
-          section === "app" ? <Trans>General</Trans> : <Trans>Meetings</Trans>
-        }
-      />
-
-      {section === "app" && (
-        <>
-          <form.Subscribe selector={(state) => state.values}>
-            {(values) => (
-              <AppSettingsView
-                appStoreBuild={isAppStoreBuild()}
-                autostart={{
-                  value: values.autostart,
-                  onChange: (value) => submitFieldValue("autostart", value),
-                }}
-                automaticUpdates={{
-                  value: values.automatic_updates,
-                  onChange: (value) =>
-                    submitFieldValue("automatic_updates", value),
-                }}
-                showAppInDock={{
-                  value: values.show_app_in_dock,
-                  onChange: (value) =>
-                    submitFieldValue("show_app_in_dock", value),
-                }}
-                showTrayIcon={{
-                  value: values.show_tray_icon,
-                  onChange: (value) =>
-                    submitFieldValue("show_tray_icon", value),
-                }}
-                startInTray={{
-                  value: values.start_in_tray,
-                  onChange: (value) => submitFieldValue("start_in_tray", value),
-                }}
-                trayIconsHidden={trayIcons.data === false}
-              />
-            )}
-          </form.Subscribe>
-
-          <div>
-            <h2 className="mb-4 font-sans text-lg font-semibold">
-              <Trans>Language &amp; Region</Trans>
-            </h2>
-            <div className="flex flex-col gap-6">
-              <div className="flex flex-col gap-4">
-                <form.Field name="ai_language">
-                  {(field) => (
-                    <MainLanguageView
-                      value={field.state.value}
-                      onChange={(val) => {
-                        field.handleChange(val);
-                        form.setFieldValue(
-                          "spoken_languages",
-                          getAdditionalSpokenLanguages(
-                            val,
-                            form.state.values.spoken_languages,
-                          ),
-                        );
-                      }}
-                      supportedLanguages={CORE_TRANSCRIPTION_LANGUAGE_CODES}
-                    />
-                  )}
-                </form.Field>
-                <div className="border-muted ml-3 flex flex-col gap-4 border-l-2 pt-2 pl-4">
-                  <form.Field name="summary_use_main_language">
-                    {(field) => (
-                      <SettingSwitchRow
-                        id="summary-language"
-                        title={<Trans>Use main language for summaries</Trans>}
-                        description={
-                          <Trans>
-                            When off, summaries follow the detected meeting
-                            language.
-                          </Trans>
-                        }
-                        checked={field.state.value}
-                        onChange={field.handleChange}
-                      />
-                    )}
-                  </form.Field>
-                  <form.Field name="spoken_languages">
-                    {(field) => (
-                      <SpokenLanguagesView
-                        mainLanguage={form.state.values.ai_language}
-                        value={field.state.value}
-                        onChange={(val) =>
-                          field.handleChange(
-                            getAdditionalSpokenLanguages(
-                              form.state.values.ai_language,
-                              val,
-                            ),
-                          )
-                        }
-                        supportedLanguages={CORE_TRANSCRIPTION_LANGUAGE_CODES}
-                      />
-                    )}
-                  </form.Field>
-                  <form.Field name="spoken_language_auto">
-                    {(field) =>
-                      (detectsLanguage || field.state.value) && (
-                        <SettingSwitchRow
-                          title={<Trans>Detect the spoken language</Trans>}
-                          description={
-                            detectsLanguage ? (
-                              <Trans>
-                                Your speech model works out which language you
-                                speak, so you can talk in any language it knows.
-                              </Trans>
-                            ) : (
-                              <Trans>
-                                Your speech model can't detect the language, so
-                                it uses the languages above.
-                              </Trans>
-                            )
-                          }
-                          checked={field.state.value}
-                          onChange={field.handleChange}
-                        />
-                      )
-                    }
-                  </form.Field>
-                </div>
-              </div>
-              <TimezoneSelector />
-              <WeekStartSelector />
-              <CommandPaletteShortcutSetting />
-            </div>
-          </div>
-
-          <div>
-            <h2 className="mb-4 font-sans text-lg font-semibold">
-              <Trans>Network</Trans>
-            </h2>
-            <NetworkProxySetting />
-          </div>
-
-          <StorageSettingsView />
-
-          <AboutSettingsView />
-        </>
-      )}
-
-      {section === "meetings" && (
-        <>
-          <form.Subscribe selector={(state) => state.values}>
-            {(values) => (
-              <MeetingSettingsView
-                autoStopMeetings={{
-                  value: values.auto_stop_meetings,
-                  onChange: (value) =>
-                    submitFieldValue("auto_stop_meetings", value),
-                }}
-                floatingBar={{
-                  value: showFloatingBar,
-                  onChange: (value) =>
-                    setSettingValues({ show_floating_bar: value }),
-                }}
-                meetingDisclosureAutoPost={{
-                  value: values.consent_auto_send_chat,
-                  onChange: (value) =>
-                    submitFieldValue("consent_auto_send_chat", value),
-                }}
-                captureMeetingChat={{
-                  value: values.capture_meeting_chat,
-                  onChange: (value) =>
-                    submitFieldValue("capture_meeting_chat", value),
-                }}
-                captureSharedScreens={{
-                  value: values.capture_shared_screens,
-                  onChange: (value) =>
-                    submitFieldValue("capture_shared_screens", value),
-                }}
-                liveChapters={{
-                  value: values.meeting_live_chapters,
-                  onChange: (value) =>
-                    submitFieldValue("meeting_live_chapters", value),
-                }}
-                autoSummary={{
-                  value: autoSummary,
-                  onChange: (value) =>
-                    setSettingValues({ auto_summary: value }),
-                }}
-              />
-            )}
-          </form.Subscribe>
-
-          <div className="flex flex-col gap-4">
-            <MeetingShortcutSetting />
-            <MeetingAutoStopSettings />
-            <MeetingAudioSettings />
-            <BrowserExtensionSettings />
-            <MeetingWordRadarSetting />
-            <MeetingAppLogSetting />
-            <ContactSuggestionsSetting />
-          </div>
-
-          <div>
-            <h2 className="mb-4 font-sans text-lg font-semibold">
-              <Trans>Audio</Trans>
-            </h2>
-            <AudioSettingsView
-              audioRetention={{
-                value: audioRetention,
-                onChange: (value) =>
-                  setSettingValues({
-                    audio_retention: value,
-                    save_recordings: value !== "none",
-                  }),
-              }}
-              microphoneDevice={{
-                value: microphoneDevice,
-                devices: microphoneDevicesQuery.data ?? [],
-                onChange: (value) =>
-                  setSettingValues({ microphone_device: value }),
-              }}
-              refineSpeakers={{
-                value: refineSpeakers,
-                onChange: (value) =>
-                  setSettingValues({ refine_speakers: value }),
-              }}
-              rememberSpeakers={{
-                value: rememberSpeakers,
-                onChange: (value) =>
-                  setSettingValues({ remember_speakers: value }),
-              }}
+    <div className="flex flex-col gap-4">
+      <form.Field name="ai_language">
+        {(field) => (
+          <MainLanguageView
+            value={field.state.value}
+            onChange={(val) => {
+              field.handleChange(val);
+              form.setFieldValue(
+                "spoken_languages",
+                getAdditionalSpokenLanguages(
+                  val,
+                  form.state.values.spoken_languages,
+                ),
+              );
+            }}
+            supportedLanguages={CORE_TRANSCRIPTION_LANGUAGE_CODES}
+          />
+        )}
+      </form.Field>
+      <div className="border-muted ml-3 flex flex-col gap-4 border-l-2 pt-2 pl-4">
+        <form.Field name="summary_use_main_language">
+          {(field) => (
+            <SettingSwitchRow
+              id="summary-language"
+              title={<Trans>Use main language for summaries</Trans>}
+              description={
+                <Trans>
+                  When off, summaries follow the detected meeting language.
+                </Trans>
+              }
+              checked={field.state.value}
+              onChange={field.handleChange}
             />
-            <div className="mt-4 flex flex-col gap-4">
-              <MicrophonePrioritySetting />
-              <SoundCheckSetting />
-            </div>
-            <KnownVoices />
-          </div>
-          <WatchedFolderSettings />
-          <ImportRecordingsSettings />
-          <ImportAppsSettings />
-          <SampleMeetingsSetting />
-        </>
-      )}
-    </div>
-  );
-}
-
-export function SettingsNotifications() {
-  return (
-    <div className="flex flex-col gap-6">
-      <SettingsPageTitle title={<Trans>Notifications</Trans>} />
-      <NotificationSettingsView />
-    </div>
-  );
-}
-
-export function SettingsPermissions() {
-  return (
-    <div className="flex flex-col gap-8">
-      <SettingsPageTitle title={<Trans>Permissions</Trans>} />
-      <Permissions />
+          )}
+        </form.Field>
+        <form.Field name="spoken_languages">
+          {(field) => (
+            <SpokenLanguagesView
+              mainLanguage={form.state.values.ai_language}
+              value={field.state.value}
+              onChange={(val) =>
+                field.handleChange(
+                  getAdditionalSpokenLanguages(
+                    form.state.values.ai_language,
+                    val,
+                  ),
+                )
+              }
+              supportedLanguages={CORE_TRANSCRIPTION_LANGUAGE_CODES}
+            />
+          )}
+        </form.Field>
+        <form.Field name="spoken_language_auto">
+          {(field) =>
+            (detectsLanguage || field.state.value) && (
+              <SettingSwitchRow
+                title={<Trans>Detect the spoken language</Trans>}
+                description={
+                  detectsLanguage ? (
+                    <Trans>
+                      Your speech model works out which language you speak, so
+                      you can talk in any language it knows.
+                    </Trans>
+                  ) : (
+                    <Trans>
+                      Your speech model can't detect the language, so it uses
+                      the languages above.
+                    </Trans>
+                  )
+                }
+                checked={field.state.value}
+                onChange={field.handleChange}
+              />
+            )
+          }
+        </form.Field>
+      </div>
     </div>
   );
 }

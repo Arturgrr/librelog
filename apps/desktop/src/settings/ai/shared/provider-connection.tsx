@@ -30,6 +30,7 @@ import {
   requiresKeyVerification,
 } from "./provider-setup";
 
+import { LLM_FEATURE_KEYS } from "~/ai/llm-features";
 import {
   isKeychainAccessError,
   repairKeychainAccess,
@@ -37,7 +38,9 @@ import {
   useClearAiProvider,
   useSetAiProvider,
 } from "~/settings/providers";
+import { getStoredSettingValues } from "~/settings/queries";
 import { setSettingValues } from "~/settings/queries";
+import { STT_FEATURE_KEYS } from "~/stt/features";
 
 type ProviderType = "stt" | "llm";
 
@@ -147,13 +150,21 @@ export function ProviderConnectionForm({
   const resetMutation = useMutation({
     mutationFn: async () => {
       await clearProvider.mutateAsync();
-      if (currentProvider === config.id) {
-        await setSettingValues(
-          providerType === "llm"
-            ? { current_llm_provider: "", current_llm_model: "" }
-            : { current_stt_provider: "", current_stt_model: "" },
-        );
-      }
+      const keys = Object.values(
+        providerType === "llm" ? LLM_FEATURE_KEYS : STT_FEATURE_KEYS,
+      );
+      const { values } = await getStoredSettingValues();
+      const cleared = keys
+        .filter(
+          ({ provider }) =>
+            values[provider as keyof typeof values] === config.id,
+        )
+        .flatMap(({ provider, model }) => [
+          [provider, ""],
+          [model, ""],
+        ]);
+      if (cleared.length > 0)
+        await setSettingValues(Object.fromEntries(cleared));
     },
     onSuccess: () => {
       form.reset(emptyValues);

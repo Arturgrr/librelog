@@ -112,3 +112,16 @@ span[data-node-view-wrapper] {
   display: inline !important;
   white-space: normal;
 }
+
+.mention-type-tag {
+  text-align: center;
+  line-height: 1rem;
+}
+
+.mention-hint {
+  margin: 2px 0 0;
+  padding: 6px 12px;
+  border-top: 0.5px solid var(--border-muted, #0000000f);
+  font-size: 0.75rem;
+  color: var(--muted-foreground, #808080);
+}

@@ -1,9 +1,10 @@
-import { useLingui } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { platform } from "@tauri-apps/plugin-os";
 import { useRef } from "react";
 
 import { type PermissionStatus } from "@anlg/plugin-permissions";
 import {
+  AppWindow,
   ArrowRight,
   Check,
   Cursor,
@@ -14,7 +15,11 @@ import {
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { cn } from "@anlg/utils";
 
-import { localizeSettingsPane } from "~/i18n/external-messages";
+import {
+  localizeExternalMessage,
+  localizeSettingsPane,
+} from "~/i18n/external-messages";
+import { useScreenRecordingAccess } from "~/settings/screen-recording";
 import {
   closePermissionAssistant,
   usePermission,
@@ -210,8 +215,8 @@ function PermissionsSectionContent({
 
         {accessibility && (
           <PermissionBlock
-            enabledLabel={t`Librelog can read meeting details`}
-            enableLabel={t`Help Librelog read meeting activity`}
+            enabledLabel={t`Librelog can read the meeting and type for you`}
+            enableLabel={t`Help Librelog read the meeting and type for you`}
             enabledBody={t`Meeting details access turned on`}
             enableBody={
               accessibilityGuidance
@@ -335,6 +340,40 @@ export function DictationPermissions() {
       ) : (
         <DictationMicrophone runtimeCapabilities />
       )}
+    </div>
+  );
+}
+
+/** What captures and Annotate need on macOS: to see the screen. */
+export function ScreenRecordingBlock() {
+  const { t } = useLingui();
+  const { access, request } = useScreenRecordingAccess();
+  const needsRestart = access.data === "needs_restart";
+  return (
+    <div className="flex flex-col gap-2">
+      <PermissionBlock
+        enabledLabel={t`Librelog can see your screen`}
+        enableLabel={t`Let Librelog see your screen`}
+        enabledBody={t`Screen Recording access turned on`}
+        enableBody={t`Only while you capture, record or annotate`}
+        Icon={AppWindow}
+        permissionName={t`Screen Recording`}
+        status={
+          access.data === "granted" || needsRestart ? "authorized" : "denied"
+        }
+        isPending={access.isPending || request.isPending}
+        onAction={() => request.mutate()}
+        opensSettingsWhenDenied={access.data !== "not_determined"}
+      />
+      {needsRestart ? (
+        <p role="status" className="text-muted-foreground text-xs">
+          <Trans>Allowed. Quit and reopen Librelog to use it.</Trans>
+        </p>
+      ) : request.isError ? (
+        <p role="alert" className="text-destructive text-xs">
+          {localizeExternalMessage(request.error.message)}
+        </p>
+      ) : null}
     </div>
   );
 }

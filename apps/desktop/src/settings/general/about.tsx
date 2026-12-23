@@ -9,9 +9,8 @@ import { Button } from "@anlg/ui/components/ui/button";
 
 import { CrashReportButton } from "./crash-report-dialog";
 import { isBetaVersion, issueFormUrl } from "./feedback";
-import { RollBackSetting } from "./roll-back";
 
-import { useTabs } from "~/store/zustand/tabs";
+import { openSettingsPage } from "~/settings/links";
 
 function unwrap<T>(
   result: { status: "ok"; data: T } | { status: "error"; error: string },
@@ -21,7 +20,6 @@ function unwrap<T>(
 }
 
 export function AboutSettingsView() {
-  const openNew = useTabs((state) => state.openNew);
   const device = useQuery({
     queryKey: ["device-info"],
     queryFn: async () => unwrap(await miscCommands.getDeviceInfo(null)),
@@ -94,28 +92,11 @@ export function AboutSettingsView() {
           </Button>
           <Button
             variant="outline"
-            disabled={!version}
-            onClick={() => {
-              if (version) {
-                openNew({
-                  type: "changelog",
-                  state: { current: version, previous: version },
-                });
-              }
-            }}
-          >
-            <Trans>Show release notes</Trans>
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() =>
-              openNew({ type: "settings", state: { tab: "diagnostics" } })
-            }
+            onClick={() => openSettingsPage("diagnostics")}
           >
             <Trans>Run diagnostics</Trans>
           </Button>
         </div>
-        <RollBackSetting />
         {(openIssueForm.isError || showLogs.isError) && (
           <p className="text-danger text-xs" role="alert">
             <Trans>Librelog could not open that. Try again.</Trans>

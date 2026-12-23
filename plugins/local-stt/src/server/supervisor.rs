@@ -1,10 +1,8 @@
-use anlg_supervisor::dynamic::{
-    DynamicSupervisor, DynamicSupervisorMsg, DynamicSupervisorOptions, SupervisorError,
-};
+use anlg_supervisor::dynamic::{DynamicSupervisor, DynamicSupervisorMsg, DynamicSupervisorOptions};
 #[cfg(feature = "gguf")]
 use anlg_supervisor::{
     RestartPolicy,
-    dynamic::{ChildBackoffFn, DynChildSpec, DynSpawnFn},
+    dynamic::{ChildBackoffFn, DynChildSpec, DynSpawnFn, SupervisorError},
 };
 #[cfg(feature = "gguf")]
 use ractor::registry;
@@ -16,12 +14,11 @@ use super::internal::{InternalSTTActor, InternalSTTArgs};
 
 pub type SupervisorRef = ActorRef<DynamicSupervisorMsg>;
 
-pub const INTERNAL_STT_ACTOR_NAME: &str = "internal_stt";
 pub const SUPERVISOR_NAME: &str = "stt_supervisor";
 
 fn make_supervisor_options() -> DynamicSupervisorOptions {
     DynamicSupervisorOptions {
-        max_children: Some(1),
+        max_children: Some(ServerType::ALL.len()),
         max_restarts: 100,
         max_window: Duration::from_secs(60 * 3),
         reset_after: Some(Duration::from_secs(30)),
@@ -46,14 +43,18 @@ pub async fn spawn_stt_supervisor(
 #[cfg(feature = "gguf")]
 pub async fn start_internal_stt(
     supervisor: &ActorRef<DynamicSupervisorMsg>,
+    server_type: ServerType,
     args: InternalSTTArgs,
 ) -> Result<(), ActorProcessingErr> {
-    let child_spec = create_internal_child_spec_with_args(args);
+    let child_spec = create_internal_child_spec_with_args(server_type, args);
     DynamicSupervisor::spawn_child(supervisor.clone(), child_spec).await
 }
 
 #[cfg(feature = "gguf")]
-fn create_internal_child_spec_with_args(args: InternalSTTArgs) -> DynChildSpec {
+fn create_internal_child_spec_with_args(
+    server_type: ServerType,
+    args: InternalSTTArgs,
+) -> DynChildSpec {
     let spawn_fn = DynSpawnFn::new(move |supervisor: ActorCell, child_id: String| {
         let args = args.clone();
         async move {
@@ -65,7 +66,7 @@ fn create_internal_child_spec_with_args(args: InternalSTTArgs) -> DynChildSpec {
     });
 
     DynChildSpec {
-        id: INTERNAL_STT_ACTOR_NAME.to_string(),
+        id: server_type.actor_name().to_string(),
         spawn_fn,
         restart: RestartPolicy::Transient,
         backoff_fn: Some(ChildBackoffFn::new(|_, _, _, _| {
@@ -79,39 +80,22 @@ pub async fn stop_stt_server(
     supervisor: &ActorRef<DynamicSupervisorMsg>,
     server_type: ServerType,
 ) -> Result<(), ActorProcessingErr> {
-    let child_ids: Vec<&str> = match server_type {
-        ServerType::Internal => {
-            #[cfg(feature = "gguf")]
-            {
-                vec![INTERNAL_STT_ACTOR_NAME]
-            }
-            #[cfg(not(feature = "gguf"))]
-            {
-                Vec::new()
-            }
-        }
-    };
-
-    for child_id in child_ids {
-        let result =
-            DynamicSupervisor::terminate_child(supervisor.clone(), child_id.to_string()).await;
-
-        if let Err(e) = result {
-            if let Some(supervisor_error) = e.downcast_ref::<SupervisorError>()
-                && matches!(supervisor_error, SupervisorError::ChildNotFound { .. })
-            {
-                continue;
-            }
+    #[cfg(feature = "gguf")]
+    {
+        let child_id = server_type.actor_name().to_string();
+        let result = DynamicSupervisor::terminate_child(supervisor.clone(), child_id).await;
+        if let Err(e) = result
+            && !matches!(
+                e.downcast_ref::<SupervisorError>(),
+                Some(SupervisorError::ChildNotFound { .. })
+            )
+        {
             return Err(e);
         }
+        wait_for_actor_shutdown(InternalSTTActor::name(server_type)).await;
     }
-
-    match server_type {
-        ServerType::Internal => {
-            #[cfg(feature = "gguf")]
-            wait_for_actor_shutdown(InternalSTTActor::name()).await;
-        }
-    }
+    #[cfg(not(feature = "gguf"))]
+    let _ = (supervisor, server_type);
 
     Ok(())
 }
@@ -119,7 +103,9 @@ pub async fn stop_stt_server(
 pub async fn stop_all_stt_servers(
     supervisor: &ActorRef<DynamicSupervisorMsg>,
 ) -> Result<(), ActorProcessingErr> {
-    let _ = stop_stt_server(supervisor, ServerType::Internal).await;
+    for server_type in ServerType::ALL {
+        let _ = stop_stt_server(supervisor, server_type).await;
+    }
     Ok(())
 }
 

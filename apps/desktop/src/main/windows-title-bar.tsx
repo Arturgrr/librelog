@@ -6,7 +6,7 @@ import { useCallback, useRef } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 
 import { commands as openerCommands } from "@anlg/plugin-opener2";
-import { ArrowLeft, Sidebar, SidebarSimple } from "@anlg/ui/components/icons";
+import { Sidebar, SidebarSimple } from "@anlg/ui/components/icons";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,38 +17,20 @@ import {
 } from "@anlg/ui/components/ui/dropdown-menu";
 import { cn } from "@anlg/utils";
 
-import {
-  LeftSurfaceChromeButton,
-  SidebarNoteActions,
-} from "./sidebar-timeline-chrome";
 import { WindowsWindowControls } from "./windows-window-controls";
 
 import { useShell } from "~/contexts/shell";
-import { usesTitleBarSidebarActions } from "~/shared/hooks/useWindowControlsGutter";
 import { DOCS_URL, ISSUES_URL } from "~/shared/links";
-import { useOpenNoteDialog } from "~/shared/open-note-dialog";
+import { IconButton } from "~/shared/ui/icon-button";
 import { useNewNote } from "~/shared/useNewNote";
-import {
-  TITLE_BAR_SIDEBAR_ACTIONS_SLOT_ID,
-  useCustomSidebarBack,
-} from "~/sidebar/custom-sidebar-header";
-import { hasCustomSidebarTab } from "~/sidebar/use-custom-sidebar";
 import { useTabs } from "~/store/zustand/tabs";
 
 const appWindow = getCurrentWindow();
 
-export function WindowsTitleBar({
-  showSidebarTimelineChrome,
-}: {
-  showSidebarTimelineChrome: boolean;
-}) {
+export function WindowsTitleBar() {
   const { leftsidebar } = useShell();
-  const currentTab = useTabs((state) => state.currentTab);
   const openNew = useTabs((state) => state.openNew);
   const createNewNote = useNewNote();
-  const openNoteDialog = useOpenNoteDialog();
-  const goBack = useCustomSidebarBack();
-  const showBackButton = hasCustomSidebarTab(currentTab);
   const editTargetRef = useRef<HTMLElement | null>(null);
   // Closing the window keeps Librelog running for its shortcuts, and stock
   // GNOME shows no tray icon to quit from: quitting lives here instead. It
@@ -95,37 +77,16 @@ export function WindowsTitleBar({
         data-tauri-drag-region
         className="flex min-w-0 flex-1 items-center pl-2"
       >
-        {showBackButton ? (
-          <>
-            <LeftSurfaceChromeButton ariaLabel={t`Go home`} onClick={goBack}>
-              <ArrowLeft size={16} />
-            </LeftSurfaceChromeButton>
-            <div
-              id={TITLE_BAR_SIDEBAR_ACTIONS_SLOT_ID}
-              data-tauri-drag-region="false"
-              className="flex items-center"
-            />
-          </>
-        ) : (
-          <LeftSurfaceChromeButton
-            ariaLabel={leftsidebar.expanded ? t`Hide sidebar` : t`Show sidebar`}
-            onClick={leftsidebar.toggleExpanded}
-          >
-            {leftsidebar.expanded ? (
-              <SidebarSimple size={16} />
-            ) : (
-              <Sidebar size={16} />
-            )}
-          </LeftSurfaceChromeButton>
-        )}
-        {usesTitleBarSidebarActions() &&
-        showSidebarTimelineChrome &&
-        leftsidebar.expanded ? (
-          <SidebarNoteActions
-            onNewNote={createNewNote}
-            onSearch={openNoteDialog.open}
-          />
-        ) : null}
+        <IconButton
+          label={leftsidebar.expanded ? t`Hide sidebar` : t`Show sidebar`}
+          onClick={leftsidebar.toggleExpanded}
+        >
+          {leftsidebar.expanded ? (
+            <SidebarSimple size={16} />
+          ) : (
+            <Sidebar size={16} />
+          )}
+        </IconButton>
         <nav
           aria-label={t`Application menu`}
           className="ml-2 flex h-full items-center"

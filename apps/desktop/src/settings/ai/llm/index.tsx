@@ -3,6 +3,8 @@ import { msg } from "@lingui/core/macro";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 
+import { Button } from "@anlg/ui/components/ui/button";
+
 import {
   browseLlmEntries,
   hasActiveLlmFilters,
@@ -24,13 +26,23 @@ import {
 import { ConnectSubscriptionDialog } from "./subscriptions/connect";
 import { useLlmSelection } from "./use-selection";
 
+import { LOCAL_CLI_PROVIDER, localCliModelLabel } from "~/ai/cli-model";
+import {
+  LLM_FEATURE_KEYS,
+  LLM_SELECTION_KEYS,
+  type LlmFeature,
+  llmSelection,
+} from "~/ai/llm-features";
+import { screenHistoryAvailable } from "~/screen-history/system";
 import {
   FilterBar,
   FilterChip,
   FilterDivider,
   FilterGroup,
 } from "~/settings/ai/shared/filter-chips";
+import { ModelFunctionCards } from "~/settings/ai/shared/function-cards";
 import { useBuiltinProviderListed } from "~/settings/ai/shared/list-builtin";
+import { displayLlmModelId } from "~/settings/ai/shared/model-display";
 import { providerDisplayName } from "~/settings/ai/shared/provider-labels";
 import {
   ProviderList,
@@ -42,12 +54,15 @@ import {
   type ModelPickerVariant,
   ModelSettingsShell,
 } from "~/settings/ai/shared/settings-shell";
+import { useSetSettingValues } from "~/settings/queries";
+import { useConfigValues } from "~/shared/config";
 
 export function LlmModelPicker({ variant }: { variant: ModelPickerVariant }) {
   const { t, i18n } = useLingui();
   const statuses = useLlmProviderStatuses();
   const lists = useLlmModelLists(statuses.providers);
-  const selection = useLlmSelection(statuses);
+  const [feature, setFeature] = useState<LlmFeature>("notes");
+  const selection = useLlmSelection(statuses, feature);
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<LlmFilters>(NO_LLM_FILTERS);
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -115,23 +130,40 @@ export function LlmModelPicker({ variant }: { variant: ModelPickerVariant }) {
         title={<Trans>Intelligence</Trans>}
         subtitle={
           <Trans>
-            The model that writes summaries, answers in chat and titles your
-            notes.
+            The models that write summaries, answer in chat and clean up
+            dictation.
           </Trans>
         }
         search={search}
         onSearchChange={setSearch}
         inUse={
-          <LlmInUseBar
-            current={current}
-            isPending={selection.isPending}
-            metadata={
-              current
-                ? lists[current.provider]?.result?.metadata[current.model]
-                : undefined
-            }
-            showMissingModelWarning={selection.showMissingModelWarning}
-          />
+          <div className="flex flex-col gap-2">
+            {variant === "page" ? (
+              <LlmFunctions
+                active={feature}
+                onChoose={(next) => {
+                  setFeature(next);
+                  setFocusedId(null);
+                  setFilters({
+                    ...NO_LLM_FILTERS,
+                    readsImages: next === "screens",
+                  });
+                }}
+              />
+            ) : null}
+            <LlmInUseBar
+              main={feature === "notes"}
+              compact={variant === "page"}
+              current={current}
+              isPending={selection.isPending}
+              metadata={
+                current
+                  ? lists[current.provider]?.result?.metadata[current.model]
+                  : undefined
+              }
+              showMissingModelWarning={selection.showMissingModelWarning}
+            />
+          </div>
         }
         filters={
           <FilterBar
@@ -199,6 +231,7 @@ export function LlmModelPicker({ variant }: { variant: ModelPickerVariant }) {
               entry={focused}
               setup={statuses.providers[focused.provider.id]!.setup}
               current={current}
+              main={feature === "notes"}
               filtering={filtering}
               promptToSelect={variant === "page"}
               onSelect={selection.select}
@@ -226,6 +259,67 @@ export function LlmModelPicker({ variant }: { variant: ModelPickerVariant }) {
         }}
       />
     </>
+  );
+}
+
+function LlmFunctions({
+  active,
+  onChoose,
+}: {
+  active: LlmFeature;
+  onChoose: (feature: LlmFeature) => void;
+}) {
+  const { t, i18n } = useLingui();
+  const values = useConfigValues(LLM_SELECTION_KEYS);
+  const setValues = useSetSettingValues();
+  const card = (id: LlmFeature, label: string) => {
+    const { provider, model, own } = llmSelection(id, values);
+    const entry = PROVIDERS.find((candidate) => candidate.id === provider);
+    return {
+      id,
+      label,
+      icon: entry?.icon,
+      model: !model
+        ? undefined
+        : provider === LOCAL_CLI_PROVIDER
+          ? localCliModelLabel(model)
+          : displayLlmModelId(model),
+      provider: entry
+        ? providerDisplayName(entry, i18n)
+        : provider === LOCAL_CLI_PROVIDER
+          ? t`Command-line tool`
+          : undefined,
+      follows: !own,
+    };
+  };
+  const chosen = llmSelection(active, values);
+  const follow = LLM_FEATURE_KEYS[active];
+  return (
+    <div className="flex flex-col gap-2">
+      <ModelFunctionCards
+        functions={[
+          card("notes", t`Summaries and titles`),
+          card("assistant", t`Assistant`),
+          card("cleanup", t`Dictation cleanup`),
+          card("screens", t`Shared screens`),
+          ...(screenHistoryAvailable() ? [card("recap", t`Day recap`)] : []),
+        ]}
+        active={active}
+        onChoose={onChoose}
+      />
+      {(active === "assistant" || active === "cleanup") && chosen.own ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="self-start"
+          onClick={() =>
+            setValues({ [follow.provider]: "", [follow.model]: "" })
+          }
+        >
+          <Trans>Use the same model as summaries</Trans>
+        </Button>
+      ) : null}
+    </div>
   );
 }
 

@@ -1,7 +1,4 @@
-import { executeTransaction, liveQueryClient } from "~/db";
-import { enqueueDatabaseWrite } from "~/db/write-queue";
-
-const RAN_WORKFLOWS_PATH = "$.speakers_named_workflow_ids";
+import { liveQueryClient } from "~/db";
 
 // stt/queries calls this after every speaker assignment, and
 // stt/session-speakers imports stt/queries, so it and the engine load lazily
@@ -47,60 +44,6 @@ async function isCaptureInProgress(sessionId: string): Promise<boolean> {
     return true;
   }
   return (await loadCaptureLifecycleMarker(sessionId)) !== null;
-}
-
-// Kept with the note rather than in the workflow's bounded processed list, so
-// an old note never runs a speakers-named workflow twice.
-export async function hasSpeakersNamedWorkflowRun(
-  sessionId: string,
-  workflowId: string,
-): Promise<boolean> {
-  return (await loadRanWorkflowIds(sessionId)).includes(workflowId);
-}
-
-export function markSpeakersNamedWorkflowRun(
-  sessionId: string,
-  workflowId: string,
-): Promise<void> {
-  return enqueueDatabaseWrite(`session:${sessionId}`, async () => {
-    const ran = await loadRanWorkflowIds(sessionId);
-    if (ran.includes(workflowId)) return;
-    await executeTransaction([
-      {
-        sql: `
-          UPDATE sessions
-          SET metadata_json = json_set(
-            CASE WHEN json_valid(metadata_json) THEN metadata_json ELSE '{}' END,
-            '${RAN_WORKFLOWS_PATH}',
-            json(?)
-          )
-          WHERE id = ? AND deleted_at IS NULL
-        `,
-        params: [JSON.stringify([...ran, workflowId]), sessionId],
-      },
-    ]);
-  });
-}
-
-async function loadRanWorkflowIds(sessionId: string): Promise<string[]> {
-  const rows = await liveQueryClient.execute<{ ran: string | null }>(
-    `
-      SELECT CASE WHEN json_valid(metadata_json)
-        THEN json_extract(metadata_json, '${RAN_WORKFLOWS_PATH}')
-      END AS ran
-      FROM sessions
-      WHERE id = ?
-    `,
-    [sessionId],
-  );
-  try {
-    const parsed: unknown = JSON.parse(rows[0]?.ran ?? "[]");
-    return Array.isArray(parsed)
-      ? parsed.filter((id): id is string => typeof id === "string")
-      : [];
-  } catch {
-    return [];
-  }
 }
 
 async function findTranscriptSessionId(

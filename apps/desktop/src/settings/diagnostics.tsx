@@ -24,11 +24,12 @@ import { Button } from "@anlg/ui/components/ui/button";
 import { cn } from "@anlg/utils";
 
 import { useConnectionHealth } from "~/settings/ai/stt/health";
+import { RollBackSetting } from "~/settings/general/roll-back";
 import { formatSize } from "~/settings/general/storage/disk-usage";
-import { revealSetting } from "~/settings/links";
-import { SettingsPageTitle } from "~/settings/page-title";
-import { useRecoveryItems } from "~/settings/recovery";
-import { type SettingsTab, useTabs } from "~/store/zustand/tabs";
+import { openSettingsPage, revealSetting } from "~/settings/links";
+import { SettingsPage, SettingsSection } from "~/settings/page";
+import { RecoveryList, useRecoveryItems } from "~/settings/recovery";
+import { type SettingsTab } from "~/store/zustand/tabs";
 import { useMicrophoneDevice } from "~/stt/microphone-priority";
 
 type Level = "ok" | "warning" | "error" | "pending" | "info";
@@ -62,8 +63,8 @@ function unwrap<T>(
   return result.data;
 }
 
-function openSettings(tab: SettingsTab, id?: string) {
-  useTabs.getState().openNew({ type: "settings", state: { tab } });
+function openSettings(tab: SettingsTab, section?: string, id?: string) {
+  openSettingsPage(tab, section);
   if (id) revealSetting(id);
 }
 
@@ -239,7 +240,9 @@ function MicrophoneCheck() {
       <Button
         size="sm"
         variant="ghost"
-        onClick={() => openSettings("meetings", "microphone-priority")}
+        onClick={() =>
+          openSettings("notes", "recording", "microphone-priority")
+        }
       >
         <Trans>Choose a microphone</Trans>
       </Button>
@@ -284,7 +287,7 @@ function MacPermissionCheck({
         <Button
           size="sm"
           variant="outline"
-          onClick={() => openSettings("permissions")}
+          onClick={() => openSettings("privacy", "permissions")}
         >
           <Trans>Open permissions</Trans>
         </Button>
@@ -494,7 +497,7 @@ function DiskSpaceCheck() {
         <Button
           size="sm"
           variant="outline"
-          onClick={() => openSettings("app", "disk-usage")}
+          onClick={() => openSettings("app", undefined, "disk-usage")}
         >
           <Trans>Open storage</Trans>
         </Button>
@@ -527,7 +530,7 @@ function RecoveryCheck() {
         <Button
           size="sm"
           variant="outline"
-          onClick={() => openSettings("recovery")}
+          onClick={() => openSettings("diagnostics", "recovery")}
         >
           <Trans>Open recovery</Trans>
         </Button>
@@ -541,25 +544,46 @@ function RecoveryCheck() {
  * on, each check pointing at the setting that fixes it.
  */
 export function SettingsDiagnostics() {
+  const { t } = useLingui();
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <SettingsPageTitle title={<Trans>Diagnostics</Trans>} />
-        <p className="text-muted-foreground text-sm">
-          <Trans>
-            Checks what recording and transcription need. Each problem links to
-            the setting that fixes it.
-          </Trans>
-        </p>
-      </div>
-      <ul className="flex flex-col divide-y">
-        <TranscriptionModelCheck />
-        <MicrophoneCheck />
-        <CapturePermissionChecks />
-        <AccelerationCheck />
-        <DiskSpaceCheck />
-        <RecoveryCheck />
-      </ul>
-    </div>
+    <SettingsPage
+      title={<Trans>Diagnostics and recovery</Trans>}
+      sections={[
+        {
+          id: "checks",
+          label: t`Checks`,
+          content: (
+            <SettingsSection
+              title={<Trans>Diagnostics</Trans>}
+              description={
+                <Trans>
+                  Checks what recording and transcription need. Each problem
+                  links to the setting that fixes it.
+                </Trans>
+              }
+            >
+              <ul className="flex flex-col divide-y">
+                <TranscriptionModelCheck />
+                <MicrophoneCheck />
+                <CapturePermissionChecks />
+                <AccelerationCheck />
+                <DiskSpaceCheck />
+                <RecoveryCheck />
+              </ul>
+            </SettingsSection>
+          ),
+        },
+        {
+          id: "recovery",
+          label: t`Recovery`,
+          content: (
+            <>
+              <RecoveryList />
+              <RollBackSetting />
+            </>
+          ),
+        },
+      ]}
+    />
   );
 }

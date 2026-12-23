@@ -6,7 +6,7 @@ import { cn } from "@anlg/utils";
 
 export { MainShellBodyFrame } from "./body-frame";
 export { MainChatPanels } from "./chat-panels";
-export { MainShellScaffold, type MainSurfaceChrome } from "./shell-scaffold";
+export { MainShellScaffold } from "./shell-scaffold";
 
 export function StandardContentWrapper({
   children,

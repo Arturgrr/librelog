@@ -2,7 +2,6 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
 import { useState } from "react";
 
-import { commands as shortcutCommands } from "@anlg/plugin-shortcut";
 import { Pencil, Plus, Trash } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import {
@@ -30,10 +29,6 @@ import {
 import { Textarea } from "@anlg/ui/components/ui/textarea";
 
 import { CleanupModel } from "./dictation-cleanup";
-import {
-  ShortcutSettingRow,
-  useShortcutsTakenFromActions,
-} from "./dictation-shortcut-extra";
 
 import { useActionShortcutsStatus } from "~/dictation/action-shortcuts";
 import {
@@ -44,10 +39,10 @@ import {
   MAX_CLEANUP_PROMPTS,
   useCleanupPrompts,
 } from "~/dictation/cleanup-prompts";
-import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue, setSettingValues } from "~/settings/queries";
 import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
+import { ShortcutEditor } from "~/shortcuts/row";
 
 const NONE = "none";
 
@@ -213,36 +208,37 @@ function CleanupPromptShortcut({
   prompt: CleanupPrompt;
   prompts: CleanupPrompt[];
 }) {
+  const failure = useActionShortcutsStatus((state) => state.error);
   const { t } = useLingui();
-  const taken = useShortcutsTakenFromActions(prompt.shortcut);
-  const status = useActionShortcutsStatus((state) => state.error);
   const name = cleanupPromptName(prompt);
+  const state = {
+    on: prompt.shortcut !== "",
+    bindings: prompt.shortcut ? [{ shortcut: prompt.shortcut }] : [],
+  };
   return (
-    <ShortcutSettingRow
-      title={<Trans>Shortcut</Trans>}
+    <ShortcutEditor
+      kind="action"
+      title={t`Shortcut`}
       description={
         <Trans>Makes {name} the active prompt, or turns it off.</Trans>
       }
-      value={prompt.shortcut}
-      emptyLabel={<Trans>Add shortcut</Trans>}
-      captureLabel={t`New shortcut for ${name}`}
-      validate={async (next) => {
-        const result = await shortcutCommands.validateAction(next, taken);
-        return result.status === "error"
-          ? localizeExternalMessage(result.error)
-          : null;
-      }}
-      save={(next) =>
+      state={state}
+      max={1}
+      defaults={[]}
+      failure={failure}
+      className="px-0 py-0"
+      onSave={(change) =>
         saveAll(
           prompts.map((entry) =>
-            entry.id === prompt.id ? { ...entry, shortcut: next } : entry,
+            entry.id === prompt.id
+              ? {
+                  ...entry,
+                  shortcut: change(state).bindings[0]?.shortcut ?? "",
+                }
+              : entry,
           ),
         )
       }
-      reset={
-        prompt.shortcut ? { label: <Trans>Remove</Trans>, value: "" } : null
-      }
-      status={prompt.shortcut ? status : null}
     />
   );
 }

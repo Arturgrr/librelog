@@ -7,12 +7,13 @@ import type { AIProviderStorage } from "@anlg/store";
 import { type ProviderId, PROVIDERS } from "~/settings/ai/stt/shared";
 import { useAiProvidersState } from "~/settings/providers";
 import { useSettingsReady } from "~/settings/queries";
-import { useConfigValues } from "~/shared/config";
+import { useConfigValue } from "~/shared/config";
 import {
   isLocalFileSttModel,
   isOnDeviceSttModel,
   isRealtimeLocalModel,
 } from "~/stt/capabilities";
+import { type SttFeature, useSttFeatureSelection } from "~/stt/features";
 import { localSttQueries } from "~/stt/useLocalSttModel";
 
 // Self-hosted servers often take no key.
@@ -48,17 +49,14 @@ export function cloudSttConnection(
   return { provider, model, baseUrl: routedBaseUrl, apiKey: apiKey ?? "" };
 }
 
-export const useSTTConnection = () => {
+/** How to reach the model `feature` transcribes with. */
+export const useSTTConnection = (feature: SttFeature = "notes") => {
   const settingsReady = useSettingsReady();
-  const { current_stt_provider, current_stt_model, local_stt_model_path } =
-    useConfigValues([
-      "current_stt_provider",
-      "current_stt_model",
-      "local_stt_model_path",
-    ] as const) as {
-      current_stt_provider: ProviderId | undefined;
-      current_stt_model: string | undefined;
-      local_stt_model_path: string | undefined;
+  const local_stt_model_path = useConfigValue("local_stt_model_path");
+  const { provider: current_stt_provider, model: current_stt_model } =
+    useSttFeatureSelection(feature) as {
+      provider: ProviderId | undefined;
+      model: string | undefined;
     };
 
   const { providers, isReady: providerConfigReady } =

@@ -52,6 +52,7 @@ import { shortcutsReleased, useDictationStatus } from "~/dictation/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { getStoredSettingValues, useSettingsReady } from "~/settings/queries";
 import { resolveConfigValue, useConfigValue } from "~/shared/config";
+import { useShortcutKeys } from "~/shortcuts/bindings";
 import { holdLocalModel } from "~/stt/local-model-hold";
 import { useMicrophoneDevice } from "~/stt/microphone-priority";
 import { useRunBatch } from "~/stt/useRunBatch";
@@ -526,17 +527,17 @@ function annotateFlow(): Flow {
 function ActiveAnnotate() {
   const shortcut = useConfigValue("annotate_shortcut");
   const paste = useConfigValue("annotate_paste_shortcut");
-  const pen = useConfigValue("annotate_pen_shortcut");
+  const pen = useShortcutKeys("annotate_pen_shortcut");
   const released = useDictationStatus(shortcutsReleased);
   const [flow, setFlow] = useState<Flow | null>(null);
-  const runBatch = useRunBatch(BATCH_ID);
+  const runBatch = useRunBatch(BATCH_ID, "annotate");
   const microphone = useMicrophoneDevice();
   // The setting dictation's microphone shares: a Bluetooth headset's
   // microphone drops what it plays to call quality while narrating too.
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
   const target = annotateTarget(useConfigValue("annotate_target"));
   live.runBatch = runBatch;
-  const { conn } = useSTTConnection();
+  const { conn } = useSTTConnection("annotate");
   live.conn = conn;
   live.microphone = microphone;
   live.avoidBluetooth = avoidBluetooth;
@@ -605,7 +606,7 @@ function ActiveAnnotate() {
   if (!flow || released) return null;
   return (
     <AnnotateShortcuts
-      key={`${shortcut}:${paste}:${pen}`}
+      key={`${shortcut}:${paste}:${pen.join()}`}
       shortcut={shortcut}
       paste={paste}
       pen={pen}
@@ -623,13 +624,15 @@ function AnnotateShortcuts({
 }: {
   shortcut: string;
   paste: string;
-  pen: string;
+  pen: string[];
 }) {
   useMountEffect(() => {
     let disposed = false;
     chainRegistration(async () => {
       if (disposed) return;
-      unwrap(await shortcuts.configureAnnotate(shortcut, paste, pen || null));
+      unwrap(
+        await shortcuts.configureAnnotate(shortcut || null, paste || null, pen),
+      );
       useAnnotateStatus.setState({ error: null });
     }).catch((error) => {
       if (disposed) return;
@@ -641,7 +644,7 @@ function AnnotateShortcuts({
       disposed = true;
       useAnnotateStatus.setState({ error: null });
       chainRegistration(async () => {
-        unwrap(await shortcuts.configureAnnotate(null, null, null));
+        unwrap(await shortcuts.configureAnnotate(null, null, []));
       }).catch((error) => console.error("[annotate] unregister", error));
     };
   });

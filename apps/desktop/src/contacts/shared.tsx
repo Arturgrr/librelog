@@ -18,10 +18,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@anlg/ui/components/ui/dropdown-menu";
-import { cn } from "@anlg/utils";
 
-import { usesWindowsStyleTitleBar } from "~/shared/hooks/useWindowControlsGutter";
-import { CustomSidebarHeader } from "~/sidebar/custom-sidebar-header";
+import { ListHeader } from "~/sidebar/list-header";
 
 export function ContactFacehash({
   name,
@@ -122,14 +120,10 @@ export function ColumnHeader({
 
   return (
     <div className="@container">
-      <CustomSidebarHeader>
+      <ListHeader title={t`Contacts`}>
         <div className="flex shrink-0 items-center">
           {sortOption && setSortOption && (
-            <div
-              className={cn([
-                usesWindowsStyleTitleBar() ? "block" : "hidden @[220px]:block",
-              ])}
-            >
+            <div>
               <SortDropdown
                 sortOption={sortOption}
                 setSortOption={setSortOption}
@@ -146,7 +140,7 @@ export function ColumnHeader({
             <Plus size={16} />
           </Button>
         </div>
-      </CustomSidebarHeader>
+      </ListHeader>
       {onSearchChange && (
         <div className="pb-2">
           <div className="bg-card shadow-button-neutral focus-within:outline-ring flex h-7 w-full items-center gap-2 rounded-md px-2 transition-[box-shadow,outline-color] duration-200 ease-out focus-within:shadow-none focus-within:outline-1">

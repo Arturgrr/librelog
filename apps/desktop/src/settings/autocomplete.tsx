@@ -1,8 +1,6 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Trans } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
-import { platform } from "@tauri-apps/plugin-os";
 
-import { commands as shortcutCommands } from "@anlg/plugin-shortcut";
 import { Button } from "@anlg/ui/components/ui/button";
 import {
   Select,
@@ -14,10 +12,6 @@ import {
 
 import { builtinQueries } from "./ai/shared/list-builtin";
 import { displayLlmModelId } from "./ai/shared/model-display";
-import {
-  ShortcutSettingRow,
-  useShortcutsTakenFromActions,
-} from "./dictation-shortcut-extra";
 
 import {
   usableBuiltinModels,
@@ -25,25 +19,23 @@ import {
   useAutocompleteStatus,
 } from "~/dictation/autocomplete";
 import { localizeExternalMessage } from "~/i18n/external-messages";
-import { setSettingValue, useSetSettingValue } from "~/settings/queries";
+import { openSettingsPage } from "~/settings/links";
+import { useSetSettingValue } from "~/settings/queries";
 import {
   SETTING_CONTROL_CLASS,
   SettingRow,
   SettingSwitchRow,
 } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
-import { useTabs } from "~/store/zustand/tabs";
+import { RowCard } from "~/shared/ui/page";
+import { ShortcutRow } from "~/shortcuts/row";
 
 /** Suggesting how the text goes on, in any app, with a model on this computer. */
 export function AutocompleteSettings() {
-  const { t } = useLingui();
   const enabled = useConfigValue("autocomplete_enabled");
   const setEnabled = useSetSettingValue("autocomplete_enabled");
   const windowText = useConfigValue("autocomplete_window_text");
   const setWindowText = useSetSettingValue("autocomplete_window_text");
-  const shortcut = useConfigValue("autocomplete_shortcut") || "Tab";
-  const taken = useShortcutsTakenFromActions("");
-  const keyError = useAutocompleteStatus((state) => state.keyError);
 
   return (
     <>
@@ -55,7 +47,8 @@ export function AutocompleteSettings() {
             While you type in any app, suggests how the sentence goes on after a
             short pause. It reads the text around the cursor and gives it only
             to a model on this computer; nothing is saved or sent. It never
-            reads password fields, nor the apps and websites excluded above.
+            reads password fields, nor the apps and websites kept out of
+            dictation.
           </Trans>
         }
         checked={enabled}
@@ -64,39 +57,9 @@ export function AutocompleteSettings() {
       {enabled && (
         <>
           <AutocompleteStatusLine />
-          <ShortcutSettingRow
-            id="autocomplete-shortcut"
-            title={<Trans>Accept a suggestion</Trans>}
-            description={
-              platform() === "linux" ? (
-                <Trans>
-                  Types the suggestion, and only while one shows; the rest of
-                  the time the key works as usual. On Wayland it needs Ctrl, Alt
-                  or Super, and is always taken.
-                </Trans>
-              ) : (
-                <Trans>
-                  Types the suggestion, and only while one shows; the rest of
-                  the time the key works as usual. Keep typing to ignore it.
-                </Trans>
-              )
-            }
-            value={shortcut}
-            emptyLabel="Tab"
-            captureLabel={t`New key to accept a suggestion`}
-            validate={async (next) => {
-              const result = await shortcutCommands.validateAutocomplete(
-                next,
-                taken,
-              );
-              return result.status === "error"
-                ? localizeExternalMessage(result.error)
-                : null;
-            }}
-            save={(next) => setSettingValue("autocomplete_shortcut", next)}
-            reset={{ label: <Trans>Use Tab</Trans>, value: "Tab" }}
-            status={keyError ? localizeExternalMessage(keyError) : null}
-          />
+          <RowCard>
+            <ShortcutRow shortcut="autocomplete_shortcut" />
+          </RowCard>
           <AutocompleteModelSetting />
           <SettingSwitchRow
             id="autocomplete-window-text"
@@ -174,7 +137,6 @@ function ModelInUse({ name }: { name: string }) {
 
 function AutocompleteStatusLine() {
   const state = useAutocompleteStatus((current) => current.state);
-  const openNew = useTabs((tabs) => tabs.openNew);
   if (state.type === "noModel")
     return (
       <div
@@ -191,9 +153,7 @@ function AutocompleteStatusLine() {
           type="button"
           variant="outline"
           size="sm"
-          onClick={() =>
-            openNew({ type: "settings", state: { tab: "intelligence" } })
-          }
+          onClick={() => openSettingsPage("intelligence")}
         >
           <Trans>Choose an AI model</Trans>
         </Button>

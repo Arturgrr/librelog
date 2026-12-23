@@ -62,6 +62,7 @@ import {
   ensureImageTrailingParagraphs,
   fileHandlerPlugin,
   getSearchState,
+  hashtagCommitPlugin,
   hashtagPlugin,
   imageTrailingParagraphPlugin,
   type LinkOpenHandler,
@@ -84,6 +85,8 @@ import {
 } from "../tasks";
 import {
   FormatToolbar,
+  type HashtagConfig,
+  HashtagSuggestion,
   type MentionConfig,
   MentionSuggestion,
   SlashCommandMenu,
@@ -194,6 +197,7 @@ export interface NoteEditorProps {
   initialContent?: JSONContent;
   resolveAttachment?: AttachmentResolver;
   mentionConfig?: MentionConfig;
+  hashtagConfig?: HashtagConfig;
   placeholderComponent?: PlaceholderFunction;
   persistentPlaceholderComponent?: PersistentPlaceholderFunction;
   fileHandlerConfig?: FileHandlerConfig;
@@ -628,6 +632,7 @@ export const NoteEditor = forwardRef<NoteEditorRef, NoteEditorProps>(
       initialContent,
       resolveAttachment,
       mentionConfig,
+      hashtagConfig,
       placeholderComponent,
       persistentPlaceholderComponent,
       fileHandlerConfig,
@@ -653,6 +658,8 @@ export const NoteEditor = forwardRef<NoteEditorRef, NoteEditorProps>(
 
     const commentAnchorsEventRef = useRef(onCommentAnchorsEvent);
     commentAnchorsEventRef.current = onCommentAnchorsEvent;
+    const hashtagConfigRef = useRef(hashtagConfig);
+    hashtagConfigRef.current = hashtagConfig;
     const onDocumentChangeRef = useRef(onDocumentChange);
     onDocumentChangeRef.current = onDocumentChange;
 
@@ -800,7 +807,10 @@ export const NoteEditor = forwardRef<NoteEditorRef, NoteEditorProps>(
         dropCursor(),
         gapCursor(),
         clipboardPlugin(),
-        hashtagPlugin(),
+        hashtagPlugin({
+          onOpen: (tag) => hashtagConfigRef.current?.onOpen?.(tag),
+        }),
+        hashtagCommitPlugin((tag) => hashtagConfigRef.current?.onCommit?.(tag)),
         ...(commentAnchorsEnabled
           ? [
               commentAnchorsPlugin({
@@ -1084,6 +1094,9 @@ export const NoteEditor = forwardRef<NoteEditorRef, NoteEditorProps>(
                   />
                 )}
                 {showSlashCommand && !readOnly && <SlashCommandMenu />}
+                {hashtagConfig && !readOnly && (
+                  <HashtagSuggestion config={hashtagConfig} />
+                )}
                 {mentionConfig && !readOnly && (
                   <MentionSuggestion config={mentionConfig} />
                 )}

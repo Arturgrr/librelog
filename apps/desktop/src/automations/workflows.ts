@@ -21,6 +21,7 @@ const WORKFLOW_TRIGGERS = [
   "note_enhanced",
   "meeting_completed",
   "speakers_named",
+  "tagged",
   "schedule",
 ] as const;
 export type WorkflowTrigger = (typeof WORKFLOW_TRIGGERS)[number];
@@ -69,6 +70,8 @@ export type AutomationWorkflow = {
   trigger: WorkflowTrigger;
   /** Read only for the schedule trigger. */
   schedule: WorkflowSchedule;
+  /** The tag, or a tag above it, the tagged trigger waits for. */
+  tag: string;
   conditions: { noteTypeId: string | null; noteSubtypeId: string | null };
   steps: WorkflowStep[];
   lastRun: AutomationRunRecord | null;
@@ -85,6 +88,7 @@ export function createEmptyWorkflow(
     enabled: overrides.enabled ?? false,
     trigger: overrides.trigger ?? "note_enhanced",
     schedule: overrides.schedule ?? DEFAULT_WORKFLOW_SCHEDULE,
+    tag: overrides.tag ?? "",
     conditions: overrides.conditions ?? EVERY_NOTE,
     steps: overrides.steps ?? [],
     lastRun: overrides.lastRun ?? null,
@@ -164,6 +168,7 @@ export function isWorkflowReady(workflow: AutomationWorkflow): boolean {
   return (
     workflow.steps.length > 0 &&
     (workflow.trigger !== "schedule" || isValidSchedule(workflow.schedule)) &&
+    (workflow.trigger !== "tagged" || workflow.tag !== "") &&
     workflow.steps.every(
       (step) =>
         isWorkflowStepReady(step) &&
@@ -369,6 +374,7 @@ function parseWorkflow(value: unknown): AutomationWorkflow | null {
     enabled: value.enabled === true,
     trigger,
     schedule: parseSchedule(value.schedule),
+    tag: typeof value.tag === "string" ? value.tag : "",
     conditions: parseConditions(value.conditions),
     steps,
     lastRun: parseLastRun(value.lastRun),
@@ -499,4 +505,20 @@ export function mutateAutomationWorkflows(
   });
   workflowWriteQueue = next.catch(() => {});
   return next;
+}
+
+/** Follows a tag that got another name, or null when it was deleted. */
+export function renameWorkflowTags(
+  change: (tag: string) => string | null,
+): Promise<void> {
+  return mutateAutomationWorkflows((workflows) =>
+    workflows.map((workflow) => {
+      const tag = workflow.tag && change(workflow.tag);
+      if (tag === workflow.tag) return workflow;
+      // Without its tag it waits for the person to choose another.
+      return tag
+        ? { ...workflow, tag }
+        : { ...workflow, tag: "", enabled: false };
+    }),
+  );
 }

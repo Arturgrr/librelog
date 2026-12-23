@@ -44,12 +44,12 @@ import { useListener } from "~/stt/contexts";
 
 export const TimelineView = memo(function TimelineView({
   folderFilter = null,
-  topChipsOverlapHeader = false,
-  topChromeInset = false,
+  tagFilter = null,
+  query = "",
 }: {
   folderFilter?: string | null;
-  topChipsOverlapHeader?: boolean;
-  topChromeInset?: boolean;
+  tagFilter?: string | null;
+  query?: string;
 } = {}) {
   const { t } = useLingui();
   const timezone = useConfigValue("timezone") || undefined;
@@ -61,6 +61,8 @@ export const TimelineView = memo(function TimelineView({
 
   const buckets = useTimelineData({
     folderFilter,
+    tagFilter,
+    query,
     groupBy,
     sortOrder,
     timelineSessionsTable,
@@ -143,7 +145,8 @@ export const TimelineView = memo(function TimelineView({
         keys.push(`${item.type}-${item.id}`);
       }
     }
-    return keys;
+    // Grouped by tag, a note is listed once under each of its tags.
+    return [...new Set(keys)];
   }, [buckets]);
   const dateRailEntries = useMemo(() => {
     if (!isDateTimeline) return [];
@@ -194,12 +197,6 @@ export const TimelineView = memo(function TimelineView({
   } = useAnchor();
   const showTopNowChip =
     isDateTimeline && !isTodayVisible && isScrolledPastToday;
-  const bucketHeaderTopClassName = topChromeInset ? "top-12" : "top-0";
-  const topChipStackTopClassName = topChromeInset
-    ? "top-4"
-    : topChipsOverlapHeader
-      ? "top-1"
-      : "top-2";
   const selectedSessionScrollFrameRef = useRef<number | null>(null);
   const scrollSelectedSessionIntoView = useCallback<
     RefCallback<HTMLDivElement>
@@ -388,7 +385,7 @@ export const TimelineView = memo(function TimelineView({
             ? t`Move 1 selected note to Trash?`
             : t`Move ${pendingDeleteCount} selected notes to Trash?`
         }
-        description={t`You can restore them from Trash in Settings for 30 days.`}
+        description={t`You can restore them from Trash for 30 days.`}
         confirmLabel={t`Move to Trash`}
         onConfirm={handleConfirmDeleteSelected}
       />
@@ -406,15 +403,7 @@ export const TimelineView = memo(function TimelineView({
             "rounded-xl",
           ])}
         >
-          {topChromeInset && (
-            <div
-              aria-hidden
-              data-sidebar-timeline-top-spacer
-              className="h-12 shrink-0"
-            />
-          )}
           <TimelineBuckets
-            bucketHeaderTopClassName={bucketHeaderTopClassName}
             buckets={buckets}
             emptyTodayLabel={<Trans>No items today</Trans>}
             getFlatItemKeys={getFlatItemKeys}
@@ -436,7 +425,6 @@ export const TimelineView = memo(function TimelineView({
             entries={dateRailEntries}
             timezone={timezone}
             scrollContainerRef={containerRef}
-            topClassName={topChromeInset ? "top-12" : "top-0"}
           />
         )}
 
@@ -448,21 +436,10 @@ export const TimelineView = memo(function TimelineView({
           />
         )}
 
-        {topChromeInset && (
-          <div
-            aria-hidden
-            data-sidebar-timeline-top-occluder
-            className="bg-background pointer-events-none absolute inset-x-0 top-0 z-10 h-12"
-          />
-        )}
-
         {showTopNowChip && (
           <div
             data-sidebar-timeline-top-chip-stack
-            className={cn([
-              "absolute left-1/2 z-20 flex -translate-x-1/2 transform flex-col items-center gap-2",
-              topChipStackTopClassName,
-            ])}
+            className="absolute top-2 left-1/2 z-20 flex -translate-x-1/2 transform flex-col items-center gap-2"
           >
             <TimelineNowChip
               ariaLabel={t`Go back to now`}

@@ -280,6 +280,7 @@ describe("CustomChatTransport", () => {
             questionScope: {
               meetings: [{ id: "in", title: "In" }],
               folders: [],
+              tags: [],
               range: null,
             },
           },

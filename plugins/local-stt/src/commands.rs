@@ -163,6 +163,20 @@ pub async fn start_server<R: tauri::Runtime>(
         .map_err(|e| e.to_string())
 }
 
+/// Serves `model` to one feature, beside the server the others use.
+#[tauri::command]
+#[specta::specta]
+pub async fn start_feature_server<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    server_type: ServerType,
+    model: LocalModel,
+) -> Result<(), String> {
+    app.local_stt()
+        .start_feature_server(server_type, model)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn start_server_for_path<R: tauri::Runtime>(

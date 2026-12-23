@@ -99,11 +99,7 @@ import {
 import { returnTarget } from "./return-to-app";
 import { runDictationScripts, useDictationScripts } from "./scripts";
 import { sendAfterInsert } from "./send";
-import {
-  isHandsFree,
-  useDictationShortcutEntries,
-  useExtraDictationShortcuts,
-} from "./shortcut-modes";
+import { isHandsFree, useDictationShortcutEntries } from "./shortcut-modes";
 import { SoundSettings } from "./sound-settings";
 import { donePlays, normalizeSoundSet, soundLevel } from "./sounds";
 import {
@@ -137,6 +133,7 @@ import { useSettingsReady } from "~/settings/queries";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import { runUserHook } from "~/shared/user-hooks";
+import { useShortcutKeys } from "~/shortcuts/bindings";
 import { useListener } from "~/stt/contexts";
 import { dictionaryKeywordBoost, heardDictionaryTerms } from "~/stt/keywords";
 import { holdLocalModelUntilReleased } from "~/stt/local-model-hold";
@@ -447,27 +444,32 @@ function isLocalServer(baseUrl: string) {
 // drops them.
 function ActiveDictation() {
   const entries = useDictationShortcutEntries();
-  const extras = useExtraDictationShortcuts();
-  const cancelShortcut = useConfigValue("dictation_cancel_shortcut");
-  // The extra shortcuts trigger as the first shortcut does.
-  const first = entries[0];
-  const extraKinds = first ? EXTRA_KINDS.filter((kind) => extras[kind]) : [];
+  const extraKeys = {
+    raw: useShortcutKeys("dictation_raw_shortcut"),
+    cleanup: useShortcutKeys("dictation_cleanup_shortcut"),
+    memo: useShortcutKeys("dictation_memo_shortcut"),
+  };
+  const cancelKeys = useShortcutKeys("dictation_cancel_shortcut");
+  const extras = EXTRA_KINDS.flatMap((kind) =>
+    extraKeys[kind].map((shortcut) => ({ kind, shortcut })),
+  );
   const configured: DictationShortcut[] = [
     ...entries,
-    ...extraKinds.map((kind) => ({
-      shortcut: extras[kind],
-      mode: first!.mode,
+    // They trigger as the first shortcut does.
+    ...extras.map(({ shortcut }) => ({
+      shortcut,
+      mode: entries[0]?.mode ?? ("tap" as const),
     })),
   ];
   const kinds: DictationKind[] = [
     ...entries.map(() => "dictation" as const),
-    ...extraKinds,
+    ...extras.map(({ kind }) => kind),
   ];
   const released = useDictationStatus(shortcutsReleased);
   const retry = useDictationStatus((state) => state.retry);
   const [session, setSession] = useState<Dictation | null>(null);
   const id = useRef(`system-dictation-${crypto.randomUUID()}`).current;
-  const runBatch = useRunBatch(id);
+  const runBatch = useRunBatch(id, "dictation");
   const stopTranscription = useListener((state) => state.stopTranscription);
   const microphone = useMicrophoneDevice();
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
@@ -551,7 +553,7 @@ function ActiveDictation() {
     (state) => state.live.status !== "inactive" || state.live.loading,
   );
   const excludeFromMeeting = useConfigValue("meeting_exclude_dictation");
-  const { conn } = useSTTConnection();
+  const { conn } = useSTTConnection("dictation");
   const current = useRef({
     runBatch,
     microphone,
@@ -2072,10 +2074,10 @@ function ActiveDictation() {
   if (!session || released) return null;
   return (
     <ShortcutRegistration
-      key={`${JSON.stringify(configured)}:${kinds.join()}:${cancelShortcut}:${retry}`}
+      key={`${JSON.stringify(configured)}:${kinds.join()}:${cancelKeys.join()}:${retry}`}
       shortcuts={configured}
       kinds={kinds}
-      cancel={cancelShortcut}
+      cancel={cancelKeys}
       dictation={session}
     />
   );
@@ -2092,7 +2094,7 @@ function ShortcutRegistration({
 }: {
   shortcuts: DictationShortcut[];
   kinds: DictationKind[];
-  cancel: string;
+  cancel: string[];
   dictation: Dictation;
 }) {
   useMountEffect(() => {
@@ -2124,7 +2126,7 @@ function ShortcutRegistration({
           unlisten();
           return;
         }
-        unwrap(await shortcuts.configure(configured, cancel || null));
+        unwrap(await shortcuts.configure(configured, cancel));
         armed = !disposed;
         if (!disposed)
           useDictationStatus.setState({ ready: true, error: null });
@@ -2141,7 +2143,7 @@ function ShortcutRegistration({
         .then(async () => {
           unlisten?.();
           await stopped;
-          unwrap(await shortcuts.configure([], null));
+          unwrap(await shortcuts.configure([], []));
         })
         .catch(() => {});
     };

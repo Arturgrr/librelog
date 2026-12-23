@@ -52,6 +52,29 @@ export function useDictationHistory(search: string, limit: number) {
   };
 }
 
+export function useDictationEntry(id: string | null): DictationEntry | null {
+  const { data = null } = useLiveQuery<DictationRow, DictationEntry | null>({
+    sql: `SELECT ${DICTATION_COLUMNS} FROM dictation_history WHERE id = ?`,
+    params: [id ?? ""],
+    enabled: id !== null,
+    mapRows: ([row]) => (row ? mapDictationRow(row) : null),
+  });
+  return id === null ? null : data;
+}
+
+export function useDictationsByIds(ids: string[]): DictationEntry[] {
+  const { data = EMPTY } = useLiveQuery<DictationRow, DictationEntry[]>({
+    sql: `
+      SELECT ${DICTATION_COLUMNS} FROM dictation_history
+      WHERE id IN (SELECT value FROM json_each(?))
+    `,
+    params: [JSON.stringify(ids)],
+    enabled: ids.length > 0,
+    mapRows: (rows) => rows.map(mapDictationRow),
+  });
+  return ids.length > 0 ? data : EMPTY;
+}
+
 /**
  * The models a kept recording can be transcribed with, in the languages
  * dictation transcribes or `language` when one is chosen for this run.

@@ -20,6 +20,7 @@ Default permissions for the plugin
 - `allow-find-cached-models`
 - `allow-use-cached-model`
 - `allow-start-server-for-path`
+- `allow-start-feature-server`
 - `allow-list-stt-devices`
 - `allow-forget-stt-gpu-failures`
 - `allow-hold-model`
@@ -527,6 +528,32 @@ Enables the set_network_proxy command without any pre-configured scope.
 <td>
 
 Denies the set_network_proxy command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:allow-start-feature-server`
+
+</td>
+<td>
+
+Enables the start_feature_server command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-stt:deny-start-feature-server`
+
+</td>
+<td>
+
+Denies the start_feature_server command without any pre-configured scope.
 
 </td>
 </tr>

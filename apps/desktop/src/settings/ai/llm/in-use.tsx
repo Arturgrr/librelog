@@ -17,18 +17,23 @@ import { providerDisplayName } from "~/settings/ai/shared/provider-labels";
 import { useConfigValue } from "~/shared/config";
 
 export function LlmInUseBar({
+  compact = false,
+  main = true,
   current,
   isPending,
   metadata,
   showMissingModelWarning,
 }: {
+  compact?: boolean;
+  /** `current` is the model the notes use, which carries the effort setting. */
+  main?: boolean;
   current: { provider: string; model: string } | null;
   isPending: boolean;
   metadata: ModelMetadata | undefined;
   showMissingModelWarning: boolean;
 }) {
   const { t, i18n } = useLingui();
-  const health = useConnectionHealth();
+  const health = useConnectionHealth(current, !main);
   const effort = normalizeReasoningEffort(
     useConfigValue("current_llm_reasoning_effort"),
   );
@@ -36,7 +41,9 @@ export function LlmInUseBar({
     ? PROVIDERS.find(({ id }) => id === current.provider)
     : undefined;
   const effortLabel =
-    current && reasoningProviderOptions(current.provider, current.model, effort)
+    main &&
+    current &&
+    reasoningProviderOptions(current.provider, current.model, effort)
       ? reasoningEffortLabel(effort, i18n)
       : null;
   const healthDisplay: HealthDisplay | null =
@@ -52,6 +59,7 @@ export function LlmInUseBar({
 
   return (
     <InUseBar
+      compact={compact}
       icon={provider?.icon}
       model={current ? displayLlmModelId(current.model) : undefined}
       provider={provider ? providerDisplayName(provider, i18n) : undefined}

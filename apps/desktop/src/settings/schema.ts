@@ -1451,6 +1451,19 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "privacy_redact_kinds"],
     default: '["cards","documents","secrets"]' as string,
   },
+  // What the app shows when it opens: "tasks" or "notes".
+  // JSON by setting key: `more`, the shortcuts beside the one the setting
+  // holds, or `off`, all of them while the shortcut is turned off.
+  shortcut_bindings: {
+    type: "string",
+    path: ["general", "shortcut_bindings"],
+    default: "{}" as string,
+  },
+  home_screen: {
+    type: "string",
+    path: ["general", "home_screen"],
+    default: "tasks" as string,
+  },
   // Opens the command palette inside Librelog; empty turns it off.
   command_palette_shortcut: {
     type: "string",
@@ -1703,6 +1716,36 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "summary_suggest_folder"],
     default: true as boolean,
   },
+  // After a summary, asks the model for the note's tags and offers them.
+  summary_suggest_tags: {
+    type: "boolean",
+    path: ["ai", "summary_suggest_tags"],
+    default: true as boolean,
+  },
+  // Lets the suggested tags include ones that no note has yet.
+  summary_suggest_new_tags: {
+    type: "boolean",
+    path: ["ai", "summary_suggest_new_tags"],
+    default: false as boolean,
+  },
+  // Adds the suggested tags without asking.
+  summary_accept_tags: {
+    type: "boolean",
+    path: ["ai", "summary_accept_tags"],
+    default: false as boolean,
+  },
+  // Shows a note's tags on its tasks, and finds the tasks by them.
+  tasks_inherit_note_tags: {
+    type: "boolean",
+    path: ["general", "tasks_inherit_note_tags"],
+    default: true as boolean,
+  },
+  // Shows the tags of dictations and captures.
+  tag_captures_and_dictations: {
+    type: "boolean",
+    path: ["general", "tag_captures_and_dictations"],
+    default: true as boolean,
+  },
   // Indexes meetings with a local sentence model, downloaded when turned
   // on, for search by meaning in the app, the chat, the CLI and MCP. The
   // plugin's indexer reads this row natively.
@@ -1789,6 +1832,39 @@ export const SETTING_DEFINITIONS = {
   current_stt_model: {
     type: "string",
     path: ["ai", "current_stt_model"],
+  },
+  // A transcription model just for dictation or for Annotate; both empty uses
+  // the notes' one.
+  dictation_stt_provider: {
+    type: "string",
+    path: ["dictation", "stt_provider"],
+    default: "" as string,
+  },
+  dictation_stt_model: {
+    type: "string",
+    path: ["dictation", "stt_model"],
+    default: "" as string,
+  },
+  annotate_stt_provider: {
+    type: "string",
+    path: ["annotate", "stt_provider"],
+    default: "" as string,
+  },
+  annotate_stt_model: {
+    type: "string",
+    path: ["annotate", "stt_model"],
+    default: "" as string,
+  },
+  // A model just for the chat; both empty uses the selected AI model.
+  assistant_llm_provider: {
+    type: "string",
+    path: ["ai", "assistant_llm_provider"],
+    default: "" as string,
+  },
+  assistant_llm_model: {
+    type: "string",
+    path: ["ai", "assistant_llm_model"],
+    default: "" as string,
   },
   local_stt_model_path: {
     type: "string",

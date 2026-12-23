@@ -1,10 +1,8 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useId } from "react";
 
 import { commands as dictationCommands } from "@anlg/plugin-dictation";
-import { commands as shortcutCommands } from "@anlg/plugin-shortcut";
 import { Plus, X } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import {
@@ -15,29 +13,12 @@ import {
   SelectValue,
 } from "@anlg/ui/components/ui/select";
 
-import { DesktopShortcutsNote } from "./desktop-shortcuts";
-import {
-  ShortcutCapture,
-  ShortcutCaptureHint,
-  ShortcutKeys,
-  shortcutKeys,
-  useKeyLabel,
-  useShortcutRecorder,
-} from "./dictation-shortcut";
-
-import { useAnnotateShortcuts } from "~/annotate/system";
-import { useCaptureShortcuts } from "~/capture/system";
 import { parseKeyboardLayoutPresets } from "~/dictation/keyboard-layout";
-import { useDictationPresetStatus } from "~/dictation/preset-switch";
 import {
   type DictationPreset,
   parseDictationPresets,
   presetLabel,
 } from "~/dictation/presets";
-import {
-  useGivingWayShortcuts,
-  useTakenDictationShortcuts,
-} from "~/dictation/shortcut-modes";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { providerDisplayName } from "~/settings/ai/shared/provider-labels";
 import { useSttCatalog } from "~/settings/ai/stt/catalog";
@@ -48,8 +29,11 @@ import {
   getBaseLanguageDisplayName,
 } from "~/settings/general/language";
 import { setSettingValue } from "~/settings/queries";
-import { SettingRow, SettingSwitchRow } from "~/settings/setting-row";
+import { SettingSwitchRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
+import { RowCard } from "~/shared/ui/page";
+import { ShortcutRow } from "~/shortcuts/row";
+import { useSttFeatureSelection } from "~/stt/features";
 
 const MAX_PRESETS = 6;
 
@@ -96,13 +80,17 @@ export function DictationPresetSettings() {
         <p className="text-muted-foreground text-xs">
           <Trans>
             Switch the dictation language and speech model with one shortcut, or
-            from the tray menu, without opening Settings. A preset's speech
-            model is also the one meetings use.
+            from the tray menu, without opening Settings. Notes keep their own
+            speech model.
           </Trans>
         </p>
       </div>
       <PresetList presets={presets} />
-      {presets.length >= 2 && <PresetShortcutSetting />}
+      {presets.length >= 2 && (
+        <RowCard>
+          <ShortcutRow shortcut="dictation_preset_shortcut" />
+        </RowCard>
+      )}
       {presets.length >= 2 && <KeyboardLayoutSetting presets={presets} />}
     </div>
   );
@@ -112,8 +100,7 @@ function PresetList({ presets }: { presets: DictationPreset[] }) {
   const { t, i18n } = useLingui();
   const options = useModelOptions();
   const mainLanguage = useConfigValue("ai_language");
-  const provider = useConfigValue("current_stt_provider");
-  const model = useConfigValue("current_stt_model");
+  const { provider, model } = useSttFeatureSelection("dictation");
   const form = useForm({
     defaultValues: { presets },
     listeners: {
@@ -257,121 +244,6 @@ function PresetList({ presets }: { presets: DictationPreset[] }) {
         );
       }}
     </form.Field>
-  );
-}
-
-function PresetShortcutSetting() {
-  const { t } = useLingui();
-  const label = useKeyLabel();
-  const hintId = useId();
-  const shortcut = useConfigValue("dictation_preset_shortcut");
-  const dictation = useTakenDictationShortcuts();
-  const pasteLastEnabled = useConfigValue("dictation_paste_last_enabled");
-  const pasteLast = useConfigValue("dictation_paste_last_shortcut");
-  const annotate = useAnnotateShortcuts();
-  const capture = useCaptureShortcuts();
-  const givingWay = useGivingWayShortcuts();
-  const registrationError = useDictationPresetStatus((state) => state.error);
-  const recorder = useShortcutRecorder<"preset">({
-    validate: async (value) => {
-      const taken = [
-        ...dictation,
-        ...(pasteLastEnabled ? [pasteLast] : []),
-        ...annotate,
-        ...capture,
-        ...givingWay,
-      ];
-      const result = await shortcutCommands.validateDictationPreset(
-        value,
-        taken,
-      );
-      return result.status === "error"
-        ? localizeExternalMessage(result.error)
-        : null;
-    },
-    persist: (value) => setSettingValue("dictation_preset_shortcut", value),
-  });
-  const clear = useMutation({
-    mutationFn: () => setSettingValue("dictation_preset_shortcut", ""),
-  });
-  const parts = shortcut ? shortcutKeys(shortcut) : [];
-  const keys = parts.map(label).join(" ");
-  const busy = recorder.saving || clear.isPending;
-  const error =
-    recorder.error?.message ?? clear.error?.message ?? registrationError;
-
-  return (
-    <div className="flex flex-col gap-3">
-      <SettingRow
-        id="switch-preset-shortcut"
-        title={<Trans>Switch preset shortcut</Trans>}
-        description={
-          <Trans>
-            Switches dictation to the next preset. During a dictation, the
-            switch waits until it finishes.
-          </Trans>
-        }
-        controlWidth="content"
-      >
-        {() =>
-          recorder.editing !== null ? (
-            <ShortcutCapture
-              label={t`New switch preset shortcut`}
-              doubleTap={false}
-              describedBy={hintId}
-              busy={recorder.saving}
-              onInput={recorder.input}
-              onConfirm={(value) => recorder.save(value, "preset")}
-              onCancel={recorder.finish}
-            />
-          ) : (
-            <div className="flex items-center gap-1">
-              <Button
-                type="button"
-                variant="outline"
-                aria-label={
-                  shortcut ? t`Change shortcut ${keys}` : t`Set a shortcut`
-                }
-                disabled={busy}
-                data-shortcut-record
-                onClick={() => {
-                  clear.reset();
-                  recorder.start("preset");
-                }}
-              >
-                {shortcut ? (
-                  <ShortcutKeys keys={parts} />
-                ) : (
-                  <span className="text-muted-foreground text-xs">
-                    <Trans>Not set</Trans>
-                  </span>
-                )}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="text-muted-foreground hover:text-foreground"
-                aria-label={t`Clear shortcut`}
-                disabled={busy || !shortcut}
-                onClick={() => clear.mutate()}
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-          )
-        }
-      </SettingRow>
-      {shortcut && <DesktopShortcutsNote shortcuts={[shortcut]} />}
-      {recorder.editing !== null && (
-        <ShortcutCaptureHint id={hintId} doubleTap={false} />
-      )}
-      {error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
-    </div>
   );
 }
 

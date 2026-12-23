@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowsDownUp,
   BookOpenText,
+  ListBullets,
   MagnifyingGlass,
   Plus,
   Sparkle,
@@ -24,11 +25,12 @@ import { cn } from "@anlg/utils";
 import { useImportTemplateFile } from "./file-actions";
 import { getTemplateCopyTitle, type UserTemplate } from "./queries";
 import { TemplateIconGlyph } from "./template-icon";
-import { AUTO_TEMPLATE_ID, useTemplateTab } from "./utils";
+import { AUTO_TEMPLATE_ID, NOTE_TYPES_ID, useTemplateTab } from "./utils";
 
 import { useConfigValue } from "~/shared/config";
 import { useNativeContextMenu } from "~/shared/hooks/useNativeContextMenu";
-import { CustomSidebarHeader } from "~/sidebar/custom-sidebar-header";
+import { NavRow } from "~/shared/ui/nav-row";
+import { ListHeader } from "~/sidebar/list-header";
 import { type Tab } from "~/store/zustand/tabs";
 
 type SortOption = "alphabetical" | "reverse-alphabetical";
@@ -271,7 +273,7 @@ export function TemplatesSidebarContent({
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
       <div>
-        <CustomSidebarHeader>
+        <ListHeader title={t`Note templates`}>
           {userTemplates.length > 1 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -331,7 +333,7 @@ export function TemplatesSidebarContent({
           >
             <Plus size={16} />
           </Button>
-        </CustomSidebarHeader>
+        </ListHeader>
 
         <div className="pb-2">
           <div
@@ -442,6 +444,14 @@ export function TemplatesSidebarContent({
             )}
           </>
         )}
+      </div>
+      <div className="border-border-muted shrink-0 border-t py-1.5">
+        <NavRow
+          icon={ListBullets}
+          label={t`Note types`}
+          active={effectiveSelectedMineId === NOTE_TYPES_ID}
+          onClick={() => setSelectedMineId(NOTE_TYPES_ID)}
+        />
       </div>
     </div>
   );

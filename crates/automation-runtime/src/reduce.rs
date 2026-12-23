@@ -42,7 +42,7 @@ struct Run {
 enum RunPhase {
     Reading,
     CheckingNote,
-    CheckingSpeakers,
+    CheckingRan,
     CheckingSensitive,
     Step(Progress),
     Marking(Progress),
@@ -239,7 +239,7 @@ impl AutomationEvent {
             Self::StarterExported { run }
             | Self::WorkflowsRead { run, .. }
             | Self::NoteChecked { run, .. }
-            | Self::SpeakersRunChecked { run, .. }
+            | Self::RanChecked { run, .. }
             | Self::SensitiveChecked { run, .. }
             | Self::StepRan { run, .. }
             | Self::MarkedProcessed { run }
@@ -257,7 +257,7 @@ impl AutomationEffect {
             Self::ExportStarter { run, .. }
             | Self::ReadWorkflows { run, .. }
             | Self::CheckNote { run, .. }
-            | Self::CheckSpeakersRun { run, .. }
+            | Self::CheckRan { run, .. }
             | Self::CheckSensitive { run, .. }
             | Self::RunStep { run, .. }
             | Self::MarkProcessed { run, .. }
@@ -290,17 +290,17 @@ impl Run {
                 self.check_processed(now, effects)
             }
             (P::CheckingNote, E::NoteChecked { .. }) => self.next_workflow(now, effects),
-            (P::CheckingSpeakers, E::SpeakersRunChecked { ran: false, .. }) => {
+            (P::CheckingRan, E::RanChecked { ran: false, .. }) => {
                 self.check_sensitive(now, effects)
             }
-            (P::CheckingSpeakers, E::SpeakersRunChecked { .. }) => self.next_workflow(now, effects),
+            (P::CheckingRan, E::RanChecked { .. }) => self.next_workflow(now, effects),
             (P::CheckingSensitive, E::SensitiveChecked { sensitive, .. }) => {
                 self.sensitive = Some(sensitive);
                 self.check_sensitive(now, effects)
             }
             // What a note is could not be read, so nothing else is done with it.
             (
-                P::Reading | P::CheckingNote | P::CheckingSpeakers | P::CheckingSensitive,
+                P::Reading | P::CheckingNote | P::CheckingRan | P::CheckingSensitive,
                 E::Failed { .. },
             ) => None,
             (P::Step(mut progress), E::StepRan { detail, .. }) => {
@@ -309,7 +309,7 @@ impl Run {
                     run: self.id,
                     session: self.session.clone(),
                     workflow: self.workflow().to_owned(),
-                    speakers: self.trigger == AutomationTrigger::SpeakersNamed,
+                    forever: self.trigger.once_per_note(),
                 });
                 self.phase = P::Marking(progress);
                 Some(self)
@@ -376,13 +376,13 @@ impl Run {
             AutomationTrigger::MeetingCompleted if self.workflows.front()?.processed => {
                 self.next_workflow(now, effects)
             }
-            AutomationTrigger::SpeakersNamed => {
-                effects.push(AutomationEffect::CheckSpeakersRun {
+            trigger if trigger.once_per_note() => {
+                effects.push(AutomationEffect::CheckRan {
                     run: self.id,
                     session: self.session.clone(),
                     workflow: self.workflow().to_owned(),
                 });
-                self.phase = RunPhase::CheckingSpeakers;
+                self.phase = RunPhase::CheckingRan;
                 Some(self)
             }
             _ => self.check_sensitive(now, effects),

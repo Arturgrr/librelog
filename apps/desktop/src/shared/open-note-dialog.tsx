@@ -17,6 +17,7 @@ import {
   FileText,
   Folder,
   Gear,
+  Hash,
   Sparkle,
   MagnifyingGlass,
   X,
@@ -35,18 +36,24 @@ import { formatTimestamp } from "~/session/chapters/rules";
 import { useSessionSummaries } from "~/session/queries";
 import { useSessionPeopleAndFolders } from "~/session/queries/people-and-folders";
 import { revealSetting } from "~/settings/links";
-import { type SettingId, searchSettings } from "~/settings/search-index";
+import {
+  type SettingId,
+  searchSettings,
+  settingPlace,
+} from "~/settings/search-index";
 import {
   type CommandAction,
   filterActions,
   useCommandActions,
 } from "~/shared/command-palette/actions";
 import { opensCommandPalette } from "~/shared/command-palette/shortcut";
-import { useConfigValue } from "~/shared/config";
 import { useMainContentCenterOffset } from "~/shared/main/content-offset";
+import { useShortcutKeys } from "~/shortcuts/bindings";
 import { useSidebarNotes } from "~/sidebar/note-filter";
 import { useSettingsNavGroups } from "~/sidebar/settings-nav-groups";
 import { type TabInput, useTabs } from "~/store/zustand/tabs";
+import { openTag } from "~/tags/open";
+import { useTagTree } from "~/tags/queries";
 
 const MAX_RECENT_DISPLAY = 5;
 const MIN_MEANING_QUERY = 3;
@@ -55,6 +62,7 @@ const SUGGESTED_ACTIONS = 5;
 const MAX_MATCHED_ACTIONS = 8;
 const MAX_SETTING_RESULTS = 8;
 const MAX_FOLDER_RESULTS = 5;
+const MAX_TAG_RESULTS = 5;
 
 /**
  * Search opens notes first; commands, the palette's own shortcut, lists the
@@ -101,7 +109,7 @@ export function OpenNoteDialogProvider({
 }) {
   const [mode, setMode] = useState<PaletteMode | null>(null);
   const mainContentCenterOffset = useMainContentCenterOffset();
-  const paletteShortcut = useConfigValue("command_palette_shortcut");
+  const paletteKeys = useShortcutKeys("command_palette_shortcut").join();
 
   const openDialog = useCallback(() => {
     setMode("search");
@@ -119,15 +127,18 @@ export function OpenNoteDialogProvider({
   // Matched by key code, as the shortcut recorder stores it. A recorder
   // listening for keys stops them before they reach the window.
   useEffect(() => {
-    if (!paletteShortcut) return;
+    if (!paletteKeys) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!opensCommandPalette(event, paletteShortcut)) return;
+      if (
+        !paletteKeys.split(",").some((keys) => opensCommandPalette(event, keys))
+      )
+        return;
       event.preventDefault();
       setMode("commands");
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [paletteShortcut]);
+  }, [paletteKeys]);
 
   const value = useMemo(
     () => ({ open: openDialog, openCommands }),
@@ -188,20 +199,16 @@ export function OpenNoteDialog({
   const pageResults = useMemo<PageResult[]>(
     () => [
       ...settingsNavGroups.flatMap((group) =>
-        group.items.map((item): PageResult => {
-          const hasDestination = "destination" in item;
-
-          return {
+        group.items.map(
+          (item): PageResult => ({
             id: item.id,
             label: item.label,
-            hint: hasDestination ? null : t`Settings`,
+            hint: t`Settings`,
             groupLabel: group.label,
             icon: item.icon,
-            destination: hasDestination
-              ? item.destination
-              : { type: "settings", state: { tab: item.id } },
-          };
-        }),
+            destination: { type: "settings", state: { tab: item.id } },
+          }),
+        ),
       ),
       {
         id: "settings",
@@ -292,6 +299,15 @@ export function OpenNoteDialog({
       .slice(0, MAX_FOLDER_RESULTS);
   }, [folders, query]);
 
+  const tagTree = useTagTree();
+  const filteredTags = useMemo(() => {
+    const wanted = query.trim().toLowerCase().replace(/^#/, "");
+    if (!wanted) return [];
+    return tagTree
+      .filter(({ path }) => path.includes(wanted))
+      .slice(0, MAX_TAG_RESULTS);
+  }, [tagTree, query]);
+
   const semanticReady = useSemanticSearchReady();
   const [meaningQuery] = useDebounceValue(query.trim(), 300);
   const meaning = useQuery({
@@ -347,6 +363,7 @@ export function OpenNoteDialog({
     filteredPages.length > 0 ||
     filteredRecentSessions.length > 0 ||
     filteredFolders.length > 0 ||
+    filteredTags.length > 0 ||
     visibleOtherNotes.length > 0 ||
     visibleMeaningResults.length > 0;
 
@@ -417,14 +434,19 @@ export function OpenNoteDialog({
     useSidebarNotes.getState().setView("mine", folder);
   };
 
+  const handleSelectTag = (tag: string) => {
+    handleOpenChange(false);
+    openTag(tag);
+  };
+
   const handleSelectAction = (action: CommandAction) => {
     handleOpenChange(false);
     action.run();
   };
 
-  const handleSelectSetting = (setting: { id: SettingId; tab: string }) => {
+  const handleSelectSetting = (setting: { id: SettingId }) => {
     handleOpenChange(false);
-    openNew({ type: "settings", state: { tab: setting.tab as never } });
+    openNew({ type: "settings", state: settingPlace(setting.id) });
     revealSetting(setting.id);
   };
 
@@ -538,6 +560,24 @@ export function OpenNoteDialog({
       )),
     };
 
+  const tagsSection = !commandsMode &&
+    filteredTags.length > 0 && {
+      key: "tags",
+      heading: <Trans>Tags</Trans>,
+      items: filteredTags.map(({ path, count }) => (
+        <CommandPrimitive.Item
+          key={`tag-${path}`}
+          value={`tag-${path}`}
+          onSelect={() => handleSelectTag(path)}
+          className={itemClassName}
+        >
+          <Hash className="text-icon-muted h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">{path}</span>
+          <span className={hintClassName}>{count}</span>
+        </CommandPrimitive.Item>
+      )),
+    };
+
   const meaningSection = visibleMeaningResults.length > 0 && {
     key: "meaning",
     heading: <Trans>By meaning</Trans>,
@@ -583,6 +623,7 @@ export function OpenNoteDialog({
             pagesSection,
             settingsSection,
             recentSection,
+            tagsSection,
             foldersSection,
             notesSection,
             meaningSection,

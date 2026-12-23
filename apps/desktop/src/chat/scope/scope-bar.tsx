@@ -6,6 +6,7 @@ import {
   CalendarBlank,
   Folder,
   FunnelSimple,
+  Hash,
   NotePencil,
   X,
 } from "@anlg/ui/components/icons";
@@ -25,6 +26,7 @@ import {
 
 import { liveQueryClient } from "~/db";
 import { useFolderPaths } from "~/session/queries/folders";
+import { useTagTree } from "~/tags/queries";
 
 const MEETINGS_SQL = `
   SELECT id, title FROM sessions
@@ -80,6 +82,7 @@ function ScopePicker({ scope }: { scope: QuestionScope }) {
   const { t } = useLingui();
   const [query, setQuery] = useState("");
   const folders = useFolderPaths();
+  const tags = useTagTree();
   const meetings = useQuery({
     queryKey: ["chat-scope-meetings", query],
     queryFn: () =>
@@ -145,33 +148,24 @@ function ScopePicker({ scope }: { scope: QuestionScope }) {
         </div>
       </section>
       {folders.length > 0 ? (
-        <section className="flex flex-col gap-1">
-          <p className="text-muted-foreground text-xs font-medium">
-            <Trans>Folders</Trans>
-          </p>
-          <div className="flex max-h-28 flex-col overflow-y-auto">
-            {folders.map((path) => (
-              <label
-                key={path}
-                className="hover:bg-hover flex items-center gap-2 rounded px-1 py-0.5"
-              >
-                <input
-                  type="checkbox"
-                  checked={scope.folders.includes(path)}
-                  onChange={(event) =>
-                    updateQuestionScope((current) => ({
-                      ...current,
-                      folders: event.target.checked
-                        ? [...current.folders, path]
-                        : current.folders.filter((folder) => folder !== path),
-                    }))
-                  }
-                />
-                <span className="truncate">{path}</span>
-              </label>
-            ))}
-          </div>
-        </section>
+        <CheckList
+          title={<Trans>Folders</Trans>}
+          options={folders}
+          chosen={scope.folders}
+          onChange={(folders) =>
+            updateQuestionScope((current) => ({ ...current, folders }))
+          }
+        />
+      ) : null}
+      {tags.length > 0 ? (
+        <CheckList
+          title={<Trans>Tags</Trans>}
+          options={tags.map(({ path }) => path)}
+          chosen={scope.tags}
+          onChange={(tags) =>
+            updateQuestionScope((current) => ({ ...current, tags }))
+          }
+        />
       ) : null}
       <section className="flex flex-col gap-1">
         <p className="text-muted-foreground text-xs font-medium">
@@ -213,8 +207,47 @@ function ScopePicker({ scope }: { scope: QuestionScope }) {
   );
 }
 
+function CheckList({
+  title,
+  options,
+  chosen,
+  onChange,
+}: {
+  title: React.ReactNode;
+  options: string[];
+  chosen: string[];
+  onChange: (chosen: string[]) => void;
+}) {
+  return (
+    <section className="flex flex-col gap-1">
+      <p className="text-muted-foreground text-xs font-medium">{title}</p>
+      <div className="flex max-h-28 flex-col overflow-y-auto">
+        {options.map((option) => (
+          <label
+            key={option}
+            className="hover:bg-hover flex items-center gap-2 rounded px-1 py-0.5"
+          >
+            <input
+              type="checkbox"
+              checked={chosen.includes(option)}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked
+                    ? [...chosen, option]
+                    : chosen.filter((item) => item !== option),
+                )
+              }
+            />
+            <span className="truncate">{option}</span>
+          </label>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /**
- * The meetings, folders and time range the next chat questions are limited
+ * The meetings, folders, tags and time range the next chat questions are limited
  * to, as removable chips, and the picker that adds them.
  */
 export function QuestionScopeBar() {
@@ -262,6 +295,19 @@ export function QuestionScopeBar() {
             updateQuestionScope((current) => ({
               ...current,
               folders: current.folders.filter((folder) => folder !== path),
+            }))
+          }
+        />
+      ))}
+      {scope.tags.map((tag) => (
+        <Chip
+          key={tag}
+          icon={<Hash size={12} />}
+          label={tag}
+          onRemove={() =>
+            updateQuestionScope((current) => ({
+              ...current,
+              tags: current.tags.filter((item) => item !== tag),
             }))
           }
         />

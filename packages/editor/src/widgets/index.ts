@@ -1,5 +1,7 @@
 export { FormatToolbar } from "./format-toolbar";
 export {
+  type HashtagConfig,
+  HashtagSuggestion,
   type MentionConfig,
   MentionSuggestion,
   findMention,

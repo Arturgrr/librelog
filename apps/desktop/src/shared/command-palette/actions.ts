@@ -15,15 +15,20 @@ import {
 
 import { openHelpChat } from "~/chat/help/open";
 import { useDictationStatus } from "~/dictation/state";
-import { revealSetting } from "~/settings/links";
+import { openSettingsPage, revealSetting } from "~/settings/links";
 import { setSettingValue } from "~/settings/queries";
 import type { SettingKey } from "~/settings/schema";
-import { SETTINGS_INDEX, shortcutSettings } from "~/settings/search-index";
+import {
+  type SettingId,
+  settingPlace,
+  SETTINGS_INDEX,
+  shortcutSettings,
+} from "~/settings/search-index";
 import { useConfigValues } from "~/shared/config";
 import { openNewNote, openNewNoteAndListen } from "~/shared/useNewNote";
 import { useSettingsNavGroups } from "~/sidebar/settings-nav-groups";
 import { listenerStore } from "~/store/zustand/listener/instance";
-import { type SettingsTab, useTabs } from "~/store/zustand/tabs";
+import { useTabs } from "~/store/zustand/tabs";
 import { useListener } from "~/stt/contexts";
 
 export type CommandAction = {
@@ -78,8 +83,9 @@ export function filterActions<T extends { label: string; keywords: string }>(
     .map(({ action }) => action);
 }
 
-function openSetting(tab: SettingsTab, id: string, record = false) {
-  useTabs.getState().openNew({ type: "settings", state: { tab } });
+function openSetting(id: SettingId, record = false) {
+  const { tab, section } = settingPlace(id);
+  openSettingsPage(tab, section);
   revealSetting(id, { record });
 }
 
@@ -94,9 +100,7 @@ export function useCommandActions(): CommandAction[] {
   const toggles = useConfigValues(TOGGLES.map(([key]) => key));
   const pageLabels = new Map(
     navGroups.flatMap((group) =>
-      group.items.flatMap((item) =>
-        "destination" in item ? [] : [[item.id, item.label] as const],
-      ),
+      group.items.map((item) => [item.id, item.label] as const),
     ),
   );
   const translate = (message: MessageDescriptor) => i18n._(message);
@@ -128,7 +132,7 @@ export function useCommandActions(): CommandAction[] {
           keywords: t`dictation voice typing enable`,
           icon: Microphone,
           hint: null,
-          run: () => openSetting("dictation", "enable-dictation"),
+          run: () => openSetting("enable-dictation"),
         }
       : {
           id: "dictation",
@@ -169,10 +173,7 @@ export function useCommandActions(): CommandAction[] {
       keywords: t`doctor check problem troubleshoot microphone model disk gpu`,
       icon: Stethoscope,
       hint: null,
-      run: () =>
-        useTabs
-          .getState()
-          .openNew({ type: "settings", state: { tab: "diagnostics" } }),
+      run: () => openSettingsPage("diagnostics"),
     },
   );
 
@@ -201,7 +202,7 @@ export function useCommandActions(): CommandAction[] {
       keywords: `${setting.keywords} ${t`keyboard shortcut hotkey keys`}`,
       icon: Key,
       hint: setting.page,
-      run: () => openSetting(setting.tab, setting.id, true),
+      run: () => openSetting(setting.id, true),
     });
   }
 

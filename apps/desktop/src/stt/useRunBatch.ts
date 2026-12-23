@@ -47,6 +47,7 @@ import {
   isSupportedLanguagesBatch,
   spokenLanguageHints,
 } from "~/stt/capabilities";
+import type { SttFeature } from "~/stt/features";
 import { dictionaryKeywordBoost, heardDictionaryTerms } from "~/stt/keywords";
 import { useMeetingSpelling } from "~/stt/meeting-spelling";
 import type { TranscriptRecord } from "~/stt/queries";
@@ -469,13 +470,16 @@ export function getSessionSpeakerCount(
   return humanIds.size > 1 ? humanIds.size : undefined;
 }
 
-export const useRunBatch = (sessionId: string) => {
+export const useRunBatch = (
+  sessionId: string,
+  feature: SttFeature = "notes",
+) => {
   const session = useSession(sessionId);
   const participants = useSessionParticipants(sessionId);
 
   const startTranscription = useListener((state) => state.startTranscription);
   const stopTranscription = useListener((state) => state.stopTranscription);
-  const { conn } = useSTTConnection();
+  const { conn } = useSTTConnection(feature);
   const aiLanguage = useConfigValue("ai_language");
   const spokenLanguages = useConfigValue("spoken_languages");
   const languageAuto = useConfigValue("spoken_language_auto") === true;

@@ -22,7 +22,7 @@ vi.mock("~/settings/queries", () => ({
 vi.mock("~/dictation/lifecycle", () => ({
   waitForDictationCleanup: () => Promise.resolve(),
 }));
-vi.mock("~/settings/desktop-shortcuts", () => ({
+vi.mock("~/shortcuts/desktop", () => ({
   DesktopShortcutsNote: () => null,
 }));
 vi.mock("./permissions", () => ({ DictationPermissions: () => null }));

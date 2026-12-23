@@ -4,13 +4,13 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 
 import { usesDeferredProviderAuthentication } from "@anlg/provider-validation";
 
-import { useConfigValues } from "~/shared/config";
 import { withNetworkProxy } from "~/shared/network-proxy";
 import {
   isLocalFileSttModel,
   isLocalSttProvider,
   isOnDeviceSttModel,
 } from "~/stt/capabilities";
+import { type SttFeature, useSttFeatureSelection } from "~/stt/features";
 import { useSTTConnection } from "~/stt/useSTTConnection";
 
 type HealthStatus = {
@@ -43,13 +43,13 @@ function useDeepgramHealth(enabled: boolean, apiKey?: string) {
   });
 }
 
-export function useConnectionHealth(): HealthStatus {
+export function useConnectionHealth(
+  feature: SttFeature = "notes",
+): HealthStatus {
   const { t } = useLingui();
-  const { conn, local } = useSTTConnection();
-  const { current_stt_provider, current_stt_model } = useConfigValues([
-    "current_stt_provider",
-    "current_stt_model",
-  ] as const);
+  const { conn, local } = useSTTConnection(feature);
+  const { provider: current_stt_provider, model: current_stt_model } =
+    useSttFeatureSelection(feature);
 
   const isLocalModel =
     isOnDeviceSttModel(current_stt_provider, current_stt_model) ||
