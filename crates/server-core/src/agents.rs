@@ -4,10 +4,14 @@
 //! A connection is an OAuth client, a personal token or a paired device. Each
 //! has a scope chosen in the app; one without a scope reads nothing.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
 use anlg_agent_access::MeetingScope;
 use anlg_server_protocol::{
-    McpActivity, McpActivityKind, McpClient, McpScope, SyncChange, TokenScope, UpdateMcpClient,
-    enum_str, parse_enum,
+    McpActivity, McpActivityKind, McpClient, McpPrivacy, McpScope, SyncChange, TokenScope,
+    UpdateMcpClient, enum_str, parse_enum,
 };
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -17,7 +21,7 @@ use sqlx::Row;
 
 use crate::auth::{Caller, TokenKind};
 use crate::replica::Written;
-use crate::util::{new_id, now_ms};
+use crate::util::{new_id, now_ms, random_bytes};
 use crate::{AppState, Error, Result};
 
 pub fn router() -> Router<AppState> {
@@ -27,6 +31,7 @@ pub fn router() -> Router<AppState> {
             "/v1/mcp/clients/{id}",
             axum::routing::patch(update_client).delete(revoke_client),
         )
+        .route("/v1/mcp/privacy", get(privacy).put(set_privacy))
         .route("/v1/mcp/activity", get(activity))
         .route("/v1/mcp/activity/{id}/undo", post(undo))
 }
@@ -77,6 +82,87 @@ pub fn connection_key(caller: &Caller) -> String {
         TokenKind::Personal => format!("token:{}", caller.token_id.clone().unwrap_or_default()),
         TokenKind::Device => format!("device:{}", caller.device_id.clone().unwrap_or_default()),
     }
+}
+
+/// How long an agent's labels are remembered after its last call.
+const KEEP_LABELS: Duration = Duration::from_secs(12 * 60 * 60);
+
+/// The labels each connection was given for private data. Only in memory, so
+/// the values are never stored twice; an agent whose labels are gone is told
+/// to read again.
+#[derive(Default)]
+pub struct Labels(Mutex<HashMap<(String, String), (Instant, SharedRedactor)>>);
+
+pub type SharedRedactor = Arc<Mutex<anlg_pii::Redactor>>;
+
+impl Labels {
+    fn of(&self, connection: &Connection) -> SharedRedactor {
+        let now = Instant::now();
+        let mut all = self.0.lock().unwrap();
+        all.retain(|_, (used, _)| now.duration_since(*used) < KEEP_LABELS);
+        let (used, redactor) = all
+            .entry((connection.user_id.clone(), connection.key.clone()))
+            .or_insert_with(|| {
+                // An agent that goes on after a restart still writes the
+                // labels it had, which must not stand for another value.
+                let first = 1000 + u32::from(u16::from_le_bytes(random_bytes())) % 9000;
+                (
+                    now,
+                    Arc::new(Mutex::new(
+                        anlg_pii::Redactor::default().numbered_from(first),
+                    )),
+                )
+            });
+        *used = now;
+        redactor.clone()
+    }
+}
+
+/// Hides from a connection the private data its person chose.
+pub async fn redactor(state: &AppState, connection: &Connection) -> Result<SharedRedactor> {
+    let kinds = hidden_kinds(state, &connection.user_id).await?;
+    let redactor = state.labels.of(connection);
+    redactor.lock().unwrap().set_kinds(kinds);
+    Ok(redactor)
+}
+
+async fn hidden_kinds(state: &AppState, user_id: &str) -> Result<Vec<anlg_pii::Kind>> {
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT hide FROM mcp_privacy WHERE user_id = $1")
+            .bind(user_id)
+            .fetch_optional(state.db.pool())
+            .await?;
+    anlg_pii::kinds_from_setting(stored.as_deref()).map_err(Error::internal)
+}
+
+async fn privacy(State(state): State<AppState>, caller: Caller) -> Result<Json<McpPrivacy>> {
+    caller.require(TokenScope::Read)?;
+    let hide = hidden_kinds(&state, &caller.user_id)
+        .await?
+        .iter()
+        .map(enum_str)
+        .collect();
+    Ok(Json(McpPrivacy { hide }))
+}
+
+async fn set_privacy(
+    State(state): State<AppState>,
+    caller: Caller,
+    Json(body): Json<McpPrivacy>,
+) -> Result<StatusCode> {
+    caller.require(TokenScope::Write)?;
+    let hide = serde_json::to_string(&body.hide)?;
+    anlg_pii::kinds_from_setting(Some(&hide)).map_err(Error::bad_request)?;
+    sqlx::query(
+        "INSERT INTO mcp_privacy (user_id, hide, updated_at) VALUES ($1, $2, $3)
+         ON CONFLICT (user_id) DO UPDATE SET hide = excluded.hide, updated_at = excluded.updated_at",
+    )
+    .bind(&caller.user_id)
+    .bind(&hide)
+    .bind(now_ms())
+    .execute(state.db.pool())
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// A scope must name a space it may read, and say which meetings.

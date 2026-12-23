@@ -27,6 +27,14 @@ CREATE TABLE mcp_grants (
   PRIMARY KEY (user_id, client_id)
 );
 
+-- Which private data agents get labels for instead; without a row, the kinds
+-- the app hides until the person chooses.
+CREATE TABLE mcp_privacy (
+  user_id TEXT PRIMARY KEY,
+  hide TEXT NOT NULL,
+  updated_at BIGINT NOT NULL
+);
+
 CREATE TABLE mcp_activity (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,

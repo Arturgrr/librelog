@@ -445,6 +445,145 @@ async fn notes_pushed_by_one_device_reach_another_and_mcp() {
 }
 
 #[tokio::test]
+async fn agents_read_labels_for_private_data_and_write_the_real_values() {
+    let h = Harness::new().await;
+    let token = h.owner().await;
+    let space = h.space(&token, "Pessoal").await;
+    let agent = h
+        .call(
+            "POST",
+            "/v1/tokens",
+            Some(&token),
+            Some(json!({ "name": "Agent", "scopes": ["read", "mcp"] })),
+        )
+        .await
+        .json();
+    let key = agent["token"].as_str().unwrap().to_string();
+    h.call(
+        "PATCH",
+        &format!("/v1/mcp/clients/token:{}", agent["info"]["id"].as_str().unwrap()),
+        Some(&token),
+        Some(json!({ "scope": { "spaceIds": [space], "allMeetings": true, "annotations": true, "writeNotes": true } })),
+    )
+    .await;
+    let call = async |name: &str, arguments: Value| {
+        let reply = h
+            .mcp(
+                Some(&key),
+                "tools/call",
+                json!({ "name": name, "arguments": arguments }),
+            )
+            .await;
+        String::from_utf8_lossy(&reply.body).into_owned()
+    };
+    let stored = async |sql: &'static str| -> String {
+        let replica = h.state.replicas.get(&space).await.unwrap();
+        sqlx::query_scalar(sql)
+            .fetch_one(replica.pool())
+            .await
+            .unwrap()
+    };
+
+    let cpf = "529.982.247-25";
+    let made = call(
+        "create_note",
+        json!({ "title": "Cadastro", "markdown": format!("CPF do Ivo: {cpf}, ivo@example.com") }),
+    )
+    .await;
+    assert!(made.contains("\"undoable\":true"), "{made}");
+    let id = stored("SELECT id FROM sessions").await;
+    let read = call("get_meeting", json!({ "meeting_id": id })).await;
+    // E-mails are hidden only when chosen.
+    assert!(
+        !read.contains(cpf) && read.contains("ivo@example.com"),
+        "{read}"
+    );
+    let at = read.find("[CPF ").expect("a label");
+    let label = read[at..=at + read[at..].find(']').unwrap()].to_string();
+
+    // The label becomes the value again in what the agent writes, and in
+    // nothing it reads.
+    let added = call(
+        "append_to_note",
+        json!({ "meeting_id": id, "markdown": format!("Confirmado: {label}") }),
+    )
+    .await;
+    assert!(added.contains("\"undoable\":true"), "{added}");
+    let body = stored("SELECT body FROM session_documents").await;
+    assert_eq!(body.matches(cpf).count(), 2, "{body}");
+    let unknown = call(
+        "rename_note",
+        json!({ "meeting_id": id, "title": "Dados de [CPF 7]" }),
+    )
+    .await;
+    assert!(unknown.contains("stands for no value"), "{unknown}");
+    let renamed = call(
+        "rename_note",
+        json!({ "meeting_id": id, "title": format!("Dados de {label}") }),
+    )
+    .await;
+    assert!(
+        renamed.contains(&label) && !renamed.contains(cpf),
+        "{renamed}"
+    );
+    assert_eq!(
+        stored("SELECT title FROM sessions").await,
+        format!("Dados de {cpf}")
+    );
+    let moved = call(
+        "move_note",
+        json!({ "meeting_id": id, "folder_path": "Clientes/Ivo" }),
+    )
+    .await;
+    assert!(moved.contains("\"undoable\":true"), "{moved}");
+    assert_eq!(
+        stored("SELECT folder_path FROM sessions").await,
+        "Clientes/Ivo"
+    );
+
+    // The person chooses what is hidden.
+    let choose = |hide: Value| {
+        h.call(
+            "PUT",
+            "/v1/mcp/privacy",
+            Some(&token),
+            Some(json!({ "hide": hide })),
+        )
+    };
+    assert_eq!(
+        choose(json!(["everything"])).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        choose(json!(["emails"])).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let read = call("get_meeting", json!({ "meeting_id": id })).await;
+    assert!(
+        read.contains(cpf) && !read.contains("ivo@example.com"),
+        "{read}"
+    );
+}
+
+#[test]
+fn hiding_private_data_keeps_download_links() {
+    let kinds = json!(["cards", "documents", "emails", "phones", "secrets"]);
+    let mut redactor =
+        anlg_pii::Redactor::new(anlg_pii::kinds_from_setting(Some(&kinds.to_string())).unwrap());
+    for _ in 0..2_000 {
+        let link = format!(
+            "https://log.example.com/v1/files/{}/signed?k={}.{}",
+            crate::util::new_id(),
+            crate::util::now_ms(),
+            crate::util::hex(&crate::util::random_bytes::<32>()),
+        );
+        let mut answer = json!({ "files": [{ "name": "recording.mp4", "url": link }] });
+        redactor.redact_json(&mut answer);
+        assert_eq!(answer["files"][0]["url"], link);
+    }
+}
+
+#[tokio::test]
 async fn agents_work_annotations_as_tasks_and_the_person_can_undo_it() {
     let h = Harness::new().await;
     let token = h.owner().await;
