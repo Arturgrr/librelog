@@ -99,18 +99,47 @@ export function DesktopShortcutsNote({
     );
   }
   const differing = mine.filter((entry) => entry.differs && entry.trigger);
-  if (state.type !== "bound" || differing.length === 0) return null;
+  const refused = mine.filter((entry) => entry.refused);
+  const tapped = mine.filter((entry) => entry.tap && !entry.refused);
+  if (
+    state.type !== "bound" ||
+    differing.length + refused.length + tapped.length === 0
+  )
+    return null;
+  const written = (shortcut: string | null) =>
+    shortcutKeys(shortcut ?? "")
+      .map(label)
+      .join(" ");
   return (
     <ul className="text-muted-foreground flex flex-col gap-1 text-xs">
       {differing.map((entry) => {
-        const keys = shortcutKeys(entry.shortcut ?? "")
-          .map(label)
-          .join(" ");
+        const keys = written(entry.shortcut);
         const trigger = entry.trigger;
         return (
           <li key={entry.id}>
             <Trans>
               Your desktop uses {trigger} instead of {keys}.
+            </Trans>
+          </li>
+        );
+      })}
+      {refused.map((entry) => {
+        const keys = written(entry.shortcut);
+        return (
+          <li key={entry.id} className="text-destructive">
+            <Trans>
+              Your desktop didn't accept {keys}. Another shortcut may use it.
+            </Trans>
+          </li>
+        );
+      })}
+      {tapped.map((entry) => {
+        const keys = written(entry.shortcut);
+        return (
+          <li key={entry.id}>
+            <Trans>
+              On this desktop, {keys} can't be held: tap it to start and again
+              to stop.
             </Trans>
           </li>
         );

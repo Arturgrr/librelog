@@ -13,6 +13,7 @@ use tauri_specta::Event;
 
 use super::Action;
 use super::bindings::{Binding, Does, RELEASE_WAIT, ReleaseGate, stale};
+use super::desktop::Triggers;
 
 use crate::{
     ActionShortcutEvent, AnnotateShortcutEvent, CaptureShortcutEvent, DictationPresetEvent,
@@ -52,9 +53,6 @@ impl Registration {
     }
 }
 
-/// The trigger the desktop reports for each id, when it says.
-pub type Triggers = HashMap<String, String>;
-
 /// Binds `bindings` in a new portal session and acts on each activation and
 /// deactivation until the registration closes or the desktop ends the
 /// session, which calls `on_end`. `on_triggers` hears the keys the user
@@ -67,6 +65,11 @@ pub async fn bind(
 ) -> Result<(Registration, Triggers), Failure> {
     let failed =
         |what: &str, error: &dyn std::fmt::Display| Failure::Failed(format!("{what}: {error}"));
+    // The portal takes only a key with modifiers.
+    let (bindings, chords): (Vec<Binding>, Vec<Binding>) = bindings
+        .into_iter()
+        .partition(|binding| binding.chord.is_none());
+    let refused = chords.into_iter().map(|binding| binding.id).collect();
     let shortcuts: Vec<NewShortcut> = bindings
         .iter()
         .map(|binding| {
@@ -75,10 +78,7 @@ pub async fn bind(
         })
         .collect();
     let ids: Vec<String> = bindings.iter().map(|binding| binding.id.clone()).collect();
-    let does: HashMap<String, Does> = bindings
-        .into_iter()
-        .map(|binding| (binding.id, binding.does))
-        .collect();
+    let handler = Handler::new(bindings);
 
     let connection = anlg_desktop_portal::connection().await.map_err(|e| {
         failed(
@@ -150,19 +150,16 @@ pub async fn bind(
             ));
         }
     };
-    let bound_triggers = triggers(bound.shortcuts());
+    let bound_triggers = Triggers {
+        refused,
+        ..triggers(bound.shortcuts())
+    };
     tauri::async_runtime::spawn(forget_stale(ids));
     let session_path: String =
         serde_json::from_value(serde_json::to_value(&session).map_err(|e| failed("session", &e))?)
             .map_err(|e| failed("session", &e))?;
     let (stop, mut stopped) = tokio::sync::oneshot::channel();
     let ended = Arc::new(AtomicBool::new(false));
-    let handler = Handler {
-        does,
-        gates: Default::default(),
-        down: Default::default(),
-    };
-
     let task = tauri::async_runtime::spawn({
         let ended = ended.clone();
         async move {
@@ -256,7 +253,7 @@ async fn forget_stale(bound: Vec<String>) {
 }
 
 fn triggers(shortcuts: &[ashpd::desktop::global_shortcuts::Shortcut]) -> Triggers {
-    shortcuts
+    let keys = shortcuts
         .iter()
         .map(|shortcut| {
             tracing::info!(
@@ -269,10 +266,15 @@ fn triggers(shortcuts: &[ashpd::desktop::global_shortcuts::Shortcut]) -> Trigger
                 shortcut.trigger_description().to_owned(),
             )
         })
-        .collect()
+        .collect();
+    Triggers {
+        keys,
+        refused: HashSet::new(),
+    }
 }
 
-struct Handler {
+/// Does what each shortcut stands for as it is pressed and released.
+pub(super) struct Handler {
     does: HashMap<String, Does>,
     gates: Arc<Mutex<HashMap<String, ReleaseGate>>>,
     /// Shortcuts activated and not yet deactivated.
@@ -280,7 +282,18 @@ struct Handler {
 }
 
 impl Handler {
-    fn on(&self, app: &tauri::AppHandle, id: &str, pressed: bool) {
+    pub fn new(bindings: Vec<Binding>) -> Self {
+        Self {
+            does: bindings
+                .into_iter()
+                .map(|binding| (binding.id, binding.does))
+                .collect(),
+            gates: Default::default(),
+            down: Default::default(),
+        }
+    }
+
+    pub fn on(&self, app: &tauri::AppHandle, id: &str, pressed: bool) {
         let Some(does) = self.does.get(id).copied() else {
             return;
         };

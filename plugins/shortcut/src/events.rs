@@ -249,6 +249,10 @@ pub struct DesktopShortcut {
     pub trigger: Option<String>,
     /// The desktop bound other keys than Librelog asked for.
     pub differs: bool,
+    /// The desktop won't bind it, so it does nothing.
+    pub refused: bool,
+    /// It can only be tapped, never held.
+    pub tap: bool,
 }
 
 common_event_derives! {

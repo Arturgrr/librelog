@@ -13555,6 +13555,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+ "wayland-input",
  "windows 0.62.2",
  "x11rb",
  "zbus",
@@ -14134,6 +14135,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "wayland-input",
  "windows 0.62.2",
  "x11rb",
 ]
@@ -16617,6 +16619,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "wayland-input"
+version = "0.1.0"
+dependencies = [
+ "bitflags 2.13.2",
+ "rustix 1.1.4",
+ "serde",
+ "tokio",
+ "tracing",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-scanner",
+ "wayland-server",
+ "zbus",
+]
+
+[[package]]
 name = "wayland-protocols"
 version = "0.32.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -16626,6 +16645,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-scanner",
+ "wayland-server",
 ]
 
 [[package]]

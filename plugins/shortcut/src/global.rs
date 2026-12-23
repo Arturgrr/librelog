@@ -103,9 +103,16 @@ impl Portal {
 #[cfg(target_os = "linux")]
 struct RealDesktop(tauri::AppHandle);
 
+/// Who holds the shortcuts on Wayland.
+#[cfg(target_os = "linux")]
+enum Session {
+    Compositor(compositor::Registration),
+    Portal(portal::Registration),
+}
+
 #[cfg(target_os = "linux")]
 impl desktop::Desktop for RealDesktop {
-    type Session = portal::Registration;
+    type Session = Session;
 
     async fn wanted(&self) -> Result<Vec<bindings::Binding>, String> {
         let state = self.0.state::<GlobalState>();
@@ -117,27 +124,45 @@ impl desktop::Desktop for RealDesktop {
         &self,
         bindings: Vec<bindings::Binding>,
         binder: std::sync::Arc<desktop::Binder>,
-    ) -> Result<(Self::Session, portal::Triggers), desktop::Failure> {
-        let app = self.0.clone();
-        portal::bind(
-            self.0.clone(),
-            bindings,
+    ) -> Result<(Self::Session, desktop::Triggers), desktop::Failure> {
+        let changed = || {
+            let app = self.0.clone();
             move |triggers| {
                 app.state::<status::DesktopStatus>()
                     .triggers_changed(&app, triggers)
-            },
-            move || binder.changed(),
-        )
-        .await
-        .map_err(Into::into)
+            }
+        };
+        if compositor::offered() {
+            let binder = binder.clone();
+            let bound = compositor::bind(self.0.clone(), bindings.clone(), changed(), move || {
+                binder.changed()
+            });
+            match bound.await {
+                Ok((bound, triggers)) => return Ok((Session::Compositor(bound), triggers)),
+                Err(error) => {
+                    tracing::warn!(%error, "the compositor did not bind Librelog's shortcuts");
+                }
+            }
+        }
+        let (bound, triggers) = portal::bind(self.0.clone(), bindings, changed(), move || {
+            binder.changed()
+        })
+        .await?;
+        Ok((Session::Portal(bound), triggers))
     }
 
     async fn close(&self, session: Self::Session) {
-        session.close().await;
+        match session {
+            Session::Compositor(session) => session.close().await,
+            Session::Portal(session) => session.close().await,
+        }
     }
 
     fn ended(&self, session: &Self::Session) -> bool {
-        session.ended()
+        match session {
+            Session::Compositor(session) => session.ended(),
+            Session::Portal(session) => session.ended(),
+        }
     }
 
     fn report(&self, status: desktop::Status) {
@@ -1090,6 +1115,12 @@ pub async fn configure(
             label(&app, *key, &shortcuts[*source]);
         }
         let held = &registration.portal.held;
+        held.set_chords(
+            plan.chords
+                .into_iter()
+                .map(|(source, chord)| (source, chord, shortcuts[source].clone()))
+                .collect(),
+        );
         let result = registration.keys.add_dictation(held, plan.accelerators);
         if result.is_err() {
             let _ = registration.keys.remove_dictation(held);
@@ -1141,6 +1172,7 @@ fn unregister(
     }
     #[cfg(target_os = "linux")]
     if uses_portal() {
+        registration.portal.held.set_chords(Vec::new());
         registration
             .keys
             .remove_dictation(&registration.portal.held)?;
@@ -1729,6 +1761,8 @@ pub fn validate_dictation_preset(
 
 #[cfg(any(target_os = "linux", test))]
 mod bindings;
+#[cfg(target_os = "linux")]
+mod compositor;
 #[cfg(any(target_os = "linux", test))]
 pub(crate) mod desktop;
 #[cfg(target_os = "linux")]
@@ -1866,6 +1900,8 @@ const DOUBLE_TAP_PREFIX: &str = "DoubleTap+";
 const CAPS_LOCK: &str = "CapsLock";
 
 const NOT_ON_WAYLAND: &str = "Wayland shortcuts need a key with modifiers. Modifiers alone, left or right modifiers and mouse buttons aren't available there.";
+#[cfg(target_os = "linux")]
+const NOT_BY_COMPOSITOR: &str = "Your desktop can't take this shortcut. A left or right modifier works alone; with other modifiers or a mouse button, choose either side.";
 const FN_ONLY_ON_MACOS: &str = "Fn shortcuts are only available on macOS.";
 const CAPS_LOCK_ONLY_ON_MACOS: &str = "Caps Lock dictation is only available on macOS.";
 const WINDOWS_BUTTONS: &str =
@@ -1880,9 +1916,18 @@ fn is_native(shortcut: &str) -> bool {
 }
 
 /// Whether this desktop can hold `chord`: each native backend reads raw
-/// keys and buttons, which Wayland's portal never gives.
+/// keys and buttons, which Wayland's portal never gives. A compositor that
+/// binds shortcuts itself takes most of them.
 fn chord_supported(chord: &Chord) -> Result<(), String> {
     if uses_portal() {
+        #[cfg(target_os = "linux")]
+        if compositor::offered() {
+            return if compositor::supports(chord) {
+                Ok(())
+            } else {
+                Err(NOT_BY_COMPOSITOR.into())
+            };
+        }
         return Err(NOT_ON_WAYLAND.into());
     }
     if chord.function && !cfg!(target_os = "macos") {
@@ -2018,6 +2063,12 @@ fn effective_mode(shortcut: &str, mode: ShortcutMode) -> ShortcutMode {
             ShortcutMode::DoubleTap => ShortcutMode::DoubleTap,
             _ => ShortcutMode::Tap,
         };
+    }
+    // The compositor reports a modifier alone once it is let go.
+    let tapped = uses_portal()
+        && matches!(chord::parse(shortcut), Some(Ok(chord)) if chord.is_modifier_only());
+    if tapped && matches!(mode, ShortcutMode::Hold | ShortcutMode::HoldOrDoubleTap) {
+        return ShortcutMode::Tap;
     }
     if !shortcut.starts_with(DOUBLE_TAP_PREFIX) {
         return mode;

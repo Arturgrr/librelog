@@ -419,7 +419,15 @@ trigger: string | null;
 /**
  * The desktop bound other keys than Librelog asked for.
  */
-differs: boolean }
+differs: boolean; 
+/**
+ * The desktop won't bind it, so it does nothing.
+ */
+refused: boolean; 
+/**
+ * It can only be tapped, never held.
+ */
+tap: boolean }
 /**
  * What the desktop did with Librelog's shortcuts on Wayland.
  */

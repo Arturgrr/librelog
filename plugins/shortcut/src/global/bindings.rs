@@ -22,13 +22,18 @@ use tauri_plugin_global_shortcut::Shortcut;
 
 use super::{Action, Backend, trigger::trigger_for};
 use crate::CaptureAction;
+use crate::chord::Chord;
 
 /// Control+Alt+Escape is KWin's Kill Window.
 const CANCEL_TRIGGER: &str = "CTRL+ALT+period";
 
 /// The shortcuts held for the portal session, as the OS would hold them.
 #[derive(Default)]
-pub(super) struct Held(RefCell<Vec<(Shortcut, Action)>>);
+pub(super) struct Held(RefCell<Vec<(Shortcut, Action)>>, RefCell<Vec<HeldChord>>);
+
+/// A modifier-only or mouse dictation shortcut: its position in the
+/// configured list, and how Settings wrote it.
+type HeldChord = (usize, Chord, String);
 
 impl Backend for Held {
     fn register(&self, key: Shortcut, action: Action) -> Result<(), String> {
@@ -54,6 +59,9 @@ pub(super) struct Binding {
     pub does: Does,
     /// The Librelog shortcut it stands for; none for the cancel one.
     pub key: Option<Shortcut>,
+    /// The modifiers alone or mouse button it stands for instead, and how
+    /// Settings wrote them. Only a compositor binds these.
+    pub chord: Option<(Chord, String)>,
 }
 
 /// `{base}-{trigger}`, with the trigger's `+` as `-`.
@@ -105,6 +113,11 @@ pub(super) enum Does {
 }
 
 impl Held {
+    /// Replaces the modifier-only and mouse shortcuts.
+    pub fn set_chords(&self, chords: Vec<HeldChord>) {
+        *self.1.borrow_mut() = chords;
+    }
+
     /// The session's shortcuts in a stable order. Escape is never bound
     /// (the portal cannot take it only while dictating or inking, and would
     /// keep it from every app): a cancel shortcut, Control+Alt+period unless
@@ -133,12 +146,7 @@ impl Held {
             let (base, description) = match action {
                 Action::Dictate(_) => {
                     dictations += 1;
-                    let description = if dictations == 1 {
-                        "Dictate with Librelog".to_string()
-                    } else {
-                        format!("Dictate with Librelog ({dictations})")
-                    };
-                    ("dictate".to_string(), description)
+                    ("dictate".to_string(), dictate(dictations))
                 }
                 Action::PasteLast => (
                     "paste-last-dictation".into(),
@@ -178,11 +186,28 @@ impl Held {
                 trigger,
                 does: Does::Act(*action),
                 key: Some(*key),
+                chord: None,
             });
         }
-        if held
-            .iter()
-            .any(|(_, action)| matches!(action, Action::Dictate(_) | Action::Annotate))
+        let at = dictations;
+        for (index, (source, chord, written)) in self.1.borrow().iter().enumerate() {
+            dictations += 1;
+            bindings.insert(
+                at + index,
+                Binding {
+                    id: shortcut_id("dictate", written),
+                    description: dictate(dictations),
+                    trigger: written.clone(),
+                    does: Does::Act(Action::Dictate(*source)),
+                    key: None,
+                    chord: Some((*chord, written.clone())),
+                },
+            );
+        }
+        if dictations > 0
+            || held
+                .iter()
+                .any(|(_, action)| matches!(action, Action::Annotate))
         {
             let at = bindings
                 .iter()
@@ -196,10 +221,19 @@ impl Held {
                     trigger: CANCEL_TRIGGER.into(),
                     does: Does::Cancel,
                     key: None,
+                    chord: None,
                 },
             );
         }
         Ok(bindings)
+    }
+}
+
+fn dictate(number: usize) -> String {
+    if number == 1 {
+        "Dictate with Librelog".to_string()
+    } else {
+        format!("Dictate with Librelog ({number})")
     }
 }
 
@@ -452,6 +486,33 @@ mod tests {
         keys.add_dictation(&held, vec![(0, key("Alt+KeyJ"))])
             .unwrap();
         assert_eq!(dictation_ids(&held), ["dictate-ALT-j"]);
+    }
+
+    /// A compositor that binds shortcuts itself takes a modifier alone.
+    #[test]
+    fn modifiers_alone_dictate_beside_the_keys() {
+        let held = Held::default();
+        let chord = crate::chord::parse("AltRight").unwrap().unwrap();
+        held.set_chords(vec![(1, chord, "AltRight".into())]);
+        assert_eq!(
+            ids(&held).into_iter().map(|(id, _)| id).collect::<Vec<_>>(),
+            ["dictate-AltRight", "cancel-dictation-CTRL-ALT-period"]
+        );
+        Keys::default()
+            .add_dictation(&held, vec![(0, key("Alt+KeyD"))])
+            .unwrap();
+        assert_eq!(
+            held.bindings_for(false)
+                .unwrap()
+                .into_iter()
+                .map(|binding| binding.does)
+                .collect::<Vec<_>>(),
+            [
+                Does::Act(Action::Dictate(0)),
+                Does::Act(Action::Dictate(1)),
+                Does::Cancel
+            ]
+        );
     }
 
     /// KDE kept every id a changed shortcut left behind, listed under
