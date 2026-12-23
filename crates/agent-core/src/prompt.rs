@@ -1,5 +1,5 @@
 //! One prompt answered by a coding agent's command-line tool, signed in with the person's own
-//! subscription: `claude -p` or `codex exec`. The instructions and the prompt go in on standard
+//! subscription: `claude -p`, `codex exec` or `agy` (Google Antigravity). The instructions and the prompt go in on standard
 //! input, never on the command line, where other programs could read them; the answer comes back
 //! as text. The tool runs in a private, empty temporary folder, with no tools allowed to write,
 //! and it and everything it started are stopped at the deadline or when the caller cancels.
@@ -16,21 +16,43 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, Command};
 use tokio::sync::oneshot;
 
-use crate::ProviderKind;
-
-/// The longest a prompt may run, whatever the caller asks.
-const MAX_TIMEOUT_MS: u32 = 60_000;
+/// The longest a prompt may run, whatever the caller asks: a long meeting's summary by a model
+/// that thinks first takes minutes.
+const MAX_TIMEOUT_MS: u32 = 10 * 60_000;
 
 const CANCELLED: &str = "The prompt was cancelled.";
 
 /// Replaces the tool's own agent instructions; the real ones arrive on standard input.
 const CLAUDE_SYSTEM_PROMPT: &str = "Follow the instructions at the start of the input, then reply to the user message after them exactly as those instructions say.";
 
+/// Turns every tool of `agy` off for one session, over whatever the person's own settings allow:
+/// it only answers with text, and never reads files, runs commands or opens addresses.
+const ANTIGRAVITY_SETTINGS: &str = r#"{"toolPermission":"strict","permissions":{"allow":[],"ask":[],"deny":["read_file(*)","write_file(*)","read_url(*)","execute_url(*)","download_url(*)","command(*)","mcp(*)"]}}"#;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum PromptTool {
+    Codex,
+    Claude,
+    Antigravity,
+}
+
+impl PromptTool {
+    fn binary(self) -> &'static str {
+        match self {
+            Self::Codex => "codex",
+            Self::Claude => "claude",
+            Self::Antigravity => "agy",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct PromptRequest {
-    pub provider: ProviderKind,
+    pub provider: PromptTool,
     /// The tool's own model name ("haiku"); `None` for the tool's default.
     pub model: Option<String>,
     pub system: String,
@@ -99,11 +121,7 @@ pub(crate) async fn run_prompt_with(
             Registration(None)
         }
     };
-    let name = match request.provider {
-        ProviderKind::Claude => "claude",
-        ProviderKind::Codex => "codex",
-        ProviderKind::Opencode => return Err("OpenCode can't answer a prompt here.".into()),
-    };
+    let name = request.provider.binary();
     let search = search_path(std::env::var_os("PATH"), dirs::home_dir().as_deref());
     let binary = binary.or_else(|| find(name, &search)).ok_or_else(|| {
         format!("`{name}` was not found. Install it and sign in, then try again.")
@@ -138,8 +156,9 @@ pub(crate) async fn run_prompt_with(
     drop(keep);
     let stdout = stdout?;
     let text = match request.provider {
-        ProviderKind::Codex => std::fs::read_to_string(&answer).unwrap_or(stdout),
-        _ => stdout,
+        PromptTool::Codex => std::fs::read_to_string(&answer).unwrap_or(stdout),
+        PromptTool::Claude => stdout,
+        PromptTool::Antigravity => crate::antigravity::answer(&stdout)?,
     };
     let text = text.trim();
     if text.is_empty() {
@@ -155,7 +174,29 @@ fn arguments(request: &PromptRequest, answer: &Path) -> (Vec<OsString>, String) 
         .as_deref()
         .map(str::trim)
         .filter(|model| !model.is_empty());
-    let codex = matches!(request.provider, ProviderKind::Codex);
+    let input = format!(
+        "{}\n\nThe user message follows. Reply to it as the instructions above say.\n<user_message>\n{}\n</user_message>",
+        request.system, request.prompt
+    );
+    if request.provider == PromptTool::Antigravity {
+        let mut args: Vec<OsString> = [
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--sandbox",
+            "--disable-slash-commands",
+            "--settings",
+            ANTIGRAVITY_SETTINGS,
+        ]
+        .map(OsString::from)
+        .into();
+        if let Some(model) = model {
+            args.extend(["--model".into(), model.into()]);
+        }
+        return (args, crate::antigravity::user_event(&input));
+    }
+    let codex = request.provider == PromptTool::Codex;
     let mut args: Vec<OsString> = if codex {
         let mut args: Vec<OsString> = [
             "exec",
@@ -189,16 +230,10 @@ fn arguments(request: &PromptRequest, answer: &Path) -> (Vec<OsString>, String) 
     if codex {
         args.push("-".into());
     }
-    (
-        args,
-        format!(
-            "{}\n\nThe user message follows. Reply to it as the instructions above say.\n<user_message>\n{}\n</user_message>",
-            request.system, request.prompt
-        ),
-    )
+    (args, input)
 }
 
-async fn run(
+pub(crate) async fn run(
     mut command: Command,
     input: String,
     timeout_ms: u32,
@@ -207,6 +242,11 @@ async fn run(
     // Its own process group, so a stop also reaches what a wrapper such as npm's started.
     #[cfg(unix)]
     command.process_group(0);
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
     let mut child = command.spawn().map_err(|error| error.to_string())?;
     let mut stdin = child.stdin.take().ok_or("No standard input")?;
     let mut stdout = child.stdout.take().ok_or("No standard output")?;
@@ -329,7 +369,7 @@ mod tests {
         (folder, path)
     }
 
-    fn request(provider: ProviderKind) -> PromptRequest {
+    fn request(provider: PromptTool) -> PromptRequest {
         PromptRequest {
             provider,
             model: Some("haiku".into()),
@@ -343,7 +383,7 @@ mod tests {
     #[tokio::test]
     async fn the_prompt_goes_in_on_standard_input_and_the_answer_comes_back_trimmed() {
         let (_folder, binary) = fake(r#"printf '%s|' "$@"; cat; echo"#);
-        let answer = run_prompt_with(request(ProviderKind::Claude), Some(binary))
+        let answer = run_prompt_with(request(PromptTool::Claude), Some(binary))
             .await
             .unwrap();
         // The instructions, which can hold copied or on-screen text, stay off the command line.
@@ -363,7 +403,7 @@ mod tests {
         let slow = PromptRequest {
             timeout_ms: 30_000,
             request_id: Some("slow".into()),
-            ..request(ProviderKind::Claude)
+            ..request(PromptTool::Claude)
         };
         let answer = tokio::spawn(run_prompt_with(slow, Some(binary)));
         let started = std::time::Instant::now();
@@ -394,21 +434,57 @@ mod tests {
     async fn a_failure_or_a_slow_tool_gives_why_and_codex_answers_from_its_last_message() {
         let (_folder, binary) = fake("echo 'Not logged in' >&2; exit 1");
         assert_eq!(
-            run_prompt_with(request(ProviderKind::Claude), Some(binary)).await,
+            run_prompt_with(request(PromptTool::Claude), Some(binary)).await,
             Err("Not logged in".into())
         );
         let (_folder, binary) = fake("sleep 5");
         let slow = PromptRequest {
             timeout_ms: 100,
-            ..request(ProviderKind::Claude)
+            ..request(PromptTool::Claude)
         };
         assert!(run_prompt_with(slow, Some(binary)).await.is_err());
         let (_folder, binary) = fake(
             r#"while [ "$1" != "--output-last-message" ]; do shift; done; cat > /dev/null; echo ' Hello there. ' > "$2"; echo progress"#,
         );
         assert_eq!(
-            run_prompt_with(request(ProviderKind::Codex), Some(binary)).await,
+            run_prompt_with(request(PromptTool::Codex), Some(binary)).await,
             Ok("Hello there.".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn antigravity_reads_the_prompt_as_an_event_and_answers_with_every_tool_off() {
+        let (folder, binary) = fake(
+            r#"d=$(dirname "$0"); printf '%s\n' "$@" > "$d/args"; cat > "$d/input"
+echo '{"event":"init","conversation_id":"c"}'
+echo '{"event":"step_update","type":"agent_response","state":"ACTIVE","text_delta":"Hel"}'
+echo '{"event":"result","status":"SUCCESS","response":" Hello there. "}'"#,
+        );
+        assert_eq!(
+            run_prompt_with(request(PromptTool::Antigravity), Some(binary)).await,
+            Ok("Hello there.".into())
+        );
+        let args = std::fs::read_to_string(folder.path().join("args")).unwrap();
+        assert!(
+            args.contains(r#""command(*)""#) && !args.contains("um hello"),
+            "{args}"
+        );
+        let input = std::fs::read_to_string(folder.path().join("input")).unwrap();
+        let event: serde_json::Value = serde_json::from_str(input.trim_end()).unwrap();
+        assert_eq!(event["event"], "user");
+        assert!(
+            event["message"]["content"]
+                .as_str()
+                .unwrap()
+                .contains("um hello there")
+        );
+
+        let (_folder, binary) = fake(
+            r#"cat > /dev/null; echo '{"event":"result","status":"ERROR","response":"","error":"quota"}'"#,
+        );
+        assert_eq!(
+            run_prompt_with(request(PromptTool::Antigravity), Some(binary)).await,
+            Err("quota".into())
         );
     }
 }

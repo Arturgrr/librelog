@@ -13,6 +13,7 @@ import { useCallback, useMemo } from "react";
 
 import type { AIProviderStorage } from "@anlg/store";
 
+import { createAntigravityModel } from "../antigravity-model";
 import { createAppleFoundationModel } from "../apple-foundation-model";
 import {
   BUILTIN_PLACEHOLDER_BASE_URL,
@@ -575,6 +576,9 @@ const createProviderModel = (conn: LLMConnectionInfo): LanguageModelV3 => {
       });
       return wrapWithThinkingMiddleware(provider.chatModel(conn.modelId));
     }
+
+    case "antigravity":
+      return createAntigravityModel(conn.modelId);
 
     case "apple_foundation":
       return createAppleFoundationModel(conn.modelId);

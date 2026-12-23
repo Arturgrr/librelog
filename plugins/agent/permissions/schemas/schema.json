@@ -295,6 +295,30 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the antigravity_models command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-antigravity-models",
+          "markdownDescription": "Enables the antigravity_models command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the antigravity_models command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-antigravity-models",
+          "markdownDescription": "Denies the antigravity_models command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the antigravity_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-antigravity-status",
+          "markdownDescription": "Enables the antigravity_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the antigravity_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-antigravity-status",
+          "markdownDescription": "Denies the antigravity_status command without any pre-configured scope."
+        },
+        {
           "description": "Enables the cancel_prompt command without any pre-configured scope.",
           "type": "string",
           "const": "allow-cancel-prompt",
@@ -403,10 +427,10 @@
           "markdownDescription": "Denies the uninstall_cli command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-health-check`\n- `allow-install-cli`\n- `allow-uninstall-cli`\n- `allow-run-prompt`\n- `allow-cancel-prompt`\n- `allow-mcp-list-tools`\n- `allow-mcp-call-tool`\n- `allow-mcp-disconnect`\n- `allow-mcp-import-servers`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-health-check`\n- `allow-install-cli`\n- `allow-uninstall-cli`\n- `allow-run-prompt`\n- `allow-cancel-prompt`\n- `allow-antigravity-status`\n- `allow-antigravity-models`\n- `allow-mcp-list-tools`\n- `allow-mcp-call-tool`\n- `allow-mcp-disconnect`\n- `allow-mcp-import-servers`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-health-check`\n- `allow-install-cli`\n- `allow-uninstall-cli`\n- `allow-run-prompt`\n- `allow-cancel-prompt`\n- `allow-mcp-list-tools`\n- `allow-mcp-call-tool`\n- `allow-mcp-disconnect`\n- `allow-mcp-import-servers`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-health-check`\n- `allow-install-cli`\n- `allow-uninstall-cli`\n- `allow-run-prompt`\n- `allow-cancel-prompt`\n- `allow-antigravity-status`\n- `allow-antigravity-models`\n- `allow-mcp-list-tools`\n- `allow-mcp-call-tool`\n- `allow-mcp-disconnect`\n- `allow-mcp-import-servers`"
         }
       ]
     }

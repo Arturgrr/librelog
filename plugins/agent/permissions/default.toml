@@ -6,6 +6,8 @@ permissions = [
   "allow-uninstall-cli",
   "allow-run-prompt",
   "allow-cancel-prompt",
+  "allow-antigravity-status",
+  "allow-antigravity-models",
   "allow-mcp-list-tools",
   "allow-mcp-call-tool",
   "allow-mcp-disconnect",

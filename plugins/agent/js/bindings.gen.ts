@@ -31,7 +31,7 @@ async uninstallCli(payload: UninstallCliRequest) : Promise<Result<UninstallCliRe
 }
 },
 /**
- * The answer of `claude -p` or `codex exec`, signed in with the person's own subscription, to one
+ * The answer of `claude -p`, `codex exec` or `agy`, signed in with the person's own subscription, to one
  * prompt, such as cleaning up a dictation.
  */
 async runPrompt(payload: PromptRequest) : Promise<Result<string, string>> {
@@ -48,6 +48,28 @@ async runPrompt(payload: PromptRequest) : Promise<Result<string, string>> {
 async cancelPrompt(requestId: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:agent|cancel_prompt", { requestId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Whether Google's Antigravity command-line tool is installed and signed in.
+ */
+async antigravityStatus() : Promise<Result<AntigravityStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|antigravity_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The models the Antigravity command-line tool offers its account.
+ */
+async antigravityModels() : Promise<Result<string[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|antigravity_models") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -106,6 +128,7 @@ async mcpImportServers() : Promise<Result<ImportedServer[], string>> {
 
 /** user-defined types **/
 
+export type AntigravityStatus = "notInstalled" | "signedOut" | "ready"
 export type HealthCheckResponse = { providers: ProviderHealth[] }
 export type ImportedServer = { 
 /**
@@ -132,7 +155,7 @@ input_schema: JsonValue;
  */
 read_only: boolean }
 export type McpTransport = { kind: "stdio"; command: string; args?: string[]; env?: Partial<{ [key in string]: string }> } | { kind: "http"; url: string; headers?: Partial<{ [key in string]: string }> }
-export type PromptRequest = { provider: ProviderKind; 
+export type PromptRequest = { provider: PromptTool; 
 /**
  * The tool's own model name ("haiku"); `None` for the tool's default.
  */
@@ -141,6 +164,7 @@ model: string | null; system: string; prompt: string; timeoutMs: number;
  * Names the prompt for `cancel_prompt`.
  */
 requestId?: string | null }
+export type PromptTool = "codex" | "claude" | "antigravity"
 export type ProviderAuthStatus = "authenticated" | "unauthenticated" | "unknown"
 export type ProviderHealth = { provider: ProviderKind; binaryPath: string; installed: boolean; integrationInstalled: boolean; version: string | null; status: ProviderHealthStatus; authStatus: ProviderAuthStatus; message: string | null }
 export type ProviderHealthStatus = "ready" | "warning" | "error"

@@ -9,6 +9,8 @@ Default permissions for the plugin
 - `allow-uninstall-cli`
 - `allow-run-prompt`
 - `allow-cancel-prompt`
+- `allow-antigravity-status`
+- `allow-antigravity-models`
 - `allow-mcp-list-tools`
 - `allow-mcp-call-tool`
 - `allow-mcp-disconnect`
@@ -22,6 +24,58 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`agent:allow-antigravity-models`
+
+</td>
+<td>
+
+Enables the antigravity_models command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-antigravity-models`
+
+</td>
+<td>
+
+Denies the antigravity_models command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:allow-antigravity-status`
+
+</td>
+<td>
+
+Enables the antigravity_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-antigravity-status`
+
+</td>
+<td>
+
+Denies the antigravity_status command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
