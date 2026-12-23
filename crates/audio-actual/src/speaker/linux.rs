@@ -21,12 +21,15 @@ use ringbuf::{HeapCons, HeapProd, HeapRb, traits::Split};
 use crate::async_ring::RingbufAsyncReader;
 use crate::rt_ring::push_f32le_bytes_first_channel_to_ringbuf;
 
-use super::{BUFFER_SIZE, CHUNK_SIZE, SpeakerSource, SpeakerSourceKind, SpeakerSourceOption};
+use super::{
+    BUFFER_SIZE, CHUNK_SIZE, SpeakerConfig, SpeakerSource, SpeakerSourceKind, SpeakerSourceOption,
+};
 
 const DEFAULT_SAMPLE_RATE: u32 = 48_000;
 
 pub struct SpeakerInput {
     sample_rate: u32,
+    source: SpeakerSource,
 }
 
 #[pin_project(PinnedDrop)]
@@ -89,10 +92,29 @@ fn update_pipewire_initialization(
 }
 
 impl SpeakerInput {
-    pub fn new() -> Result<Self> {
+    pub fn new(config: SpeakerConfig) -> Result<Self> {
         Ok(Self {
             sample_rate: DEFAULT_SAMPLE_RATE,
+            source: config.source,
         })
+    }
+
+    pub fn source_identity(source: &SpeakerSource) -> Option<String> {
+        with_pulse_context(
+            "librelog-speaker-source",
+            |mainloop, context| match source {
+                SpeakerSource::System => None,
+                SpeakerSource::Device(name) => query_sink_targets(mainloop, context)
+                    .into_iter()
+                    .find(|sink| sink.name == *name)
+                    .map(|sink| sink.name),
+                SpeakerSource::App(name) => {
+                    pick_app_stream(&query_playing_apps(mainloop, context), name)
+                        .map(|app| app.index.to_string())
+                }
+            },
+        )
+        .flatten()
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -124,11 +146,11 @@ impl SpeakerInput {
     }
 
     pub fn stream(self) -> Result<SpeakerStream> {
-        match SpeakerStream::try_pipewire(self.sample_rate) {
+        match SpeakerStream::try_pipewire(self.sample_rate, self.source.clone()) {
             Ok(stream) => Ok(stream),
             Err(pipewire_err) => {
                 tracing::warn!(error = ?pipewire_err, "pipewire_capture_unavailable");
-                SpeakerStream::try_pulseaudio(self.sample_rate).map_err(|pulse_err| {
+                SpeakerStream::try_pulseaudio(self.sample_rate, self.source).map_err(|pulse_err| {
                     anyhow::anyhow!(
                         "PipeWire speaker capture failed: {pipewire_err:#}; PulseAudio speaker capture failed: {pulse_err:#}"
                     )
@@ -139,7 +161,7 @@ impl SpeakerInput {
 }
 
 impl SpeakerStream {
-    fn try_pipewire(initial_rate: u32) -> Result<Self> {
+    fn try_pipewire(initial_rate: u32, source: SpeakerSource) -> Result<Self> {
         let rb = HeapRb::<f32>::new(BUFFER_SIZE);
         let (producer, consumer) = rb.split();
 
@@ -160,6 +182,7 @@ impl SpeakerStream {
 
             thread::spawn(move || {
                 let result = pipewire_capture_loop(
+                    &source,
                     producer,
                     Arc::clone(&waker),
                     wake_pending,
@@ -209,7 +232,7 @@ impl SpeakerStream {
         })
     }
 
-    fn try_pulseaudio(initial_rate: u32) -> Result<Self> {
+    fn try_pulseaudio(initial_rate: u32, source: SpeakerSource) -> Result<Self> {
         let rb = HeapRb::<f32>::new(BUFFER_SIZE);
         let (producer, consumer) = rb.split();
 
@@ -231,6 +254,7 @@ impl SpeakerStream {
 
             thread::spawn(move || {
                 let result = pulseaudio_capture_loop(
+                    &source,
                     producer,
                     Arc::clone(&waker),
                     wake_pending,
@@ -286,6 +310,7 @@ impl SpeakerStream {
 }
 
 fn pipewire_capture_loop(
+    source: &SpeakerSource,
     producer: HeapProd<f32>,
     waker: Arc<AtomicWaker>,
     wake_pending: Arc<AtomicBool>,
@@ -302,6 +327,7 @@ fn pipewire_capture_loop(
     let setup_err_tx = init_tx.clone();
 
     let result = pipewire_capture_setup(
+        source,
         producer,
         waker,
         wake_pending,
@@ -320,6 +346,7 @@ fn pipewire_capture_loop(
 }
 
 fn pipewire_capture_setup(
+    source: &SpeakerSource,
     producer: HeapProd<f32>,
     waker: Arc<AtomicWaker>,
     wake_pending: Arc<AtomicBool>,
@@ -344,7 +371,7 @@ fn pipewire_capture_setup(
         *pw::keys::MEDIA_CATEGORY => "Capture",
         *pw::keys::MEDIA_ROLE => "Music",
     };
-    match resolve_pipewire_target(&super::speaker_source()) {
+    match resolve_pipewire_target(source) {
         PipeWireTarget::Sink(target) => {
             tracing::info!(anarlog.audio.device = %target, "pipewire_targeting_sink");
             stream_props.insert(*pw::keys::STREAM_CAPTURE_SINK, "true");
@@ -355,6 +382,10 @@ fn pipewire_capture_setup(
         PipeWireTarget::AppStream(serial) => {
             tracing::info!(anarlog.audio.app_stream = %serial, "pipewire_targeting_app");
             stream_props.insert("target.object", serial);
+            // When the app stops, the session manager would move this stream to the default
+            // source, which is the microphone. It has to end instead, so capture reopens.
+            stream_props.insert("node.dont-reconnect", "true");
+            stream_props.insert("node.dont-fallback", "true");
         }
         PipeWireTarget::DefaultSink => {
             stream_props.insert(*pw::keys::STREAM_CAPTURE_SINK, "true");
@@ -506,6 +537,7 @@ fn ensure_pipewire_initialized() {
 }
 
 fn pulseaudio_capture_loop(
+    source: &SpeakerSource,
     mut producer: HeapProd<f32>,
     waker: Arc<AtomicWaker>,
     wake_pending: Arc<AtomicBool>,
@@ -539,7 +571,7 @@ fn pulseaudio_capture_loop(
             anyhow::bail!("Invalid PulseAudio sample spec");
         }
 
-        let monitor_device = resolve_monitor_device(&mut mainloop, &context)
+        let (monitor_device, app_stream) = resolve_monitor(&mut mainloop, &context, source)
             .context("Failed to resolve PulseAudio monitor source")?;
         tracing::info!(anarlog.audio.device = %monitor_device, "connecting_to_monitor_device");
 
@@ -547,6 +579,11 @@ fn pulseaudio_capture_loop(
         let stream_result = (|| -> Result<_> {
             let mut stream = PaStream::new(&mut context, "librelog-capture", &spec, None)
                 .context("Failed to create PulseAudio stream")?;
+            if let Some(index) = app_stream {
+                stream
+                    .set_monitor_stream(index)
+                    .map_err(|_| anyhow::anyhow!("Failed to follow the app's stream"))?;
+            }
             stream
                 .connect_record(
                     Some(&monitor_device),
@@ -702,8 +739,12 @@ struct SinkTarget {
 #[derive(Clone, Debug)]
 struct PlayingApp {
     name: String,
-    // The PipeWire node serial of the app's playback stream; PulseAudio servers have none.
+    // The app's playback stream and the sink it plays to, as PulseAudio numbers them.
+    index: u32,
+    sink: u32,
+    // The PipeWire node serial of that stream; PulseAudio servers have none.
     serial: Option<String>,
+    paused: bool,
 }
 
 enum PipeWireTarget {
@@ -718,16 +759,11 @@ fn resolve_pipewire_target(source: &SpeakerSource) -> PipeWireTarget {
         SpeakerSource::App(name) => {
             let serial = with_pulse_context("librelog-speaker-app", |mainloop, context| {
                 pick_app_stream(&query_playing_apps(mainloop, context), name)
+                    .and_then(|app| app.serial.clone())
             })
             .flatten();
-            match serial {
-                Some(serial) => PipeWireTarget::AppStream(serial),
-                // The app is not playing yet; recording everything beats recording nothing.
-                None => {
-                    tracing::warn!(anarlog.audio.app = %name, "speaker_source_app_not_playing");
-                    resolve_sink_name().map_or(PipeWireTarget::DefaultSink, PipeWireTarget::Sink)
-                }
-            }
+            // Without one the app stopped since it was found; capture notices and reopens.
+            serial.map_or(PipeWireTarget::DefaultSink, PipeWireTarget::AppStream)
         }
         SpeakerSource::System => {
             resolve_sink_name().map_or(PipeWireTarget::DefaultSink, PipeWireTarget::Sink)
@@ -735,10 +771,11 @@ fn resolve_pipewire_target(source: &SpeakerSource) -> PipeWireTarget {
     }
 }
 
-fn pick_app_stream(apps: &[PlayingApp], name: &str) -> Option<String> {
+// An app can hold several streams; the one that is playing is the call.
+fn pick_app_stream<'a>(apps: &'a [PlayingApp], name: &str) -> Option<&'a PlayingApp> {
     apps.iter()
         .filter(|app| app.name.eq_ignore_ascii_case(name))
-        .find_map(|app| app.serial.clone())
+        .min_by_key(|app| app.paused)
 }
 
 // PipeWire systems serve this API through pipewire-pulse, so one introspection path covers both
@@ -870,7 +907,10 @@ fn query_playing_apps(mainloop: &mut Mainloop, context: &PaContext) -> Vec<Playi
             if let (true, Some(name)) = (foreign, name) {
                 let _ = tx.send(Some(PlayingApp {
                     name,
+                    index: input.index,
+                    sink: input.sink,
                     serial: input.proplist.get_str("object.serial"),
+                    paused: input.corked,
                 }));
             }
         }
@@ -931,19 +971,37 @@ fn resolve_sink_name() -> Option<String> {
     .flatten()
 }
 
-// PulseAudio records one app only through a per-stream monitor this capture does not use, so a
-// chosen app records its whole sink.
-fn resolve_monitor_device(mainloop: &mut Mainloop, context: &PaContext) -> Option<String> {
-    if let SpeakerSource::Device(name) = super::speaker_source()
-        && let Some(sink) = query_sink_targets(mainloop, context)
-            .into_iter()
-            .find(|sink| sink.name == name)
-    {
-        return Some(sink.monitor);
+// The monitor to record, and the one playback stream of it to keep when an app was chosen.
+fn resolve_monitor(
+    mainloop: &mut Mainloop,
+    context: &PaContext,
+    source: &SpeakerSource,
+) -> Option<(String, Option<u32>)> {
+    match source {
+        SpeakerSource::Device(name) => {
+            if let Some(sink) = query_sink_targets(mainloop, context)
+                .into_iter()
+                .find(|sink| sink.name == *name)
+            {
+                return Some((sink.monitor, None));
+            }
+        }
+        SpeakerSource::App(name) => {
+            let apps = query_playing_apps(mainloop, context);
+            if let Some(app) = pick_app_stream(&apps, name)
+                && let Some(sink) = query_sink_targets(mainloop, context)
+                    .into_iter()
+                    .find(|sink| sink.index == app.sink)
+            {
+                return Some((sink.monitor, Some(app.index)));
+            }
+        }
+        SpeakerSource::System => {}
     }
     sink_in_use(mainloop, context)
         .map(|sink| sink.monitor)
         .or_else(|| get_default_sink_name(mainloop, context).map(|name| format!("{name}.monitor")))
+        .map(|monitor| (monitor, None))
 }
 
 fn get_default_sink_name(mainloop: &mut Mainloop, context: &PaContext) -> Option<String> {
@@ -1053,23 +1111,22 @@ mod tests {
     }
 
     #[test]
-    fn a_chosen_app_is_found_by_name_regardless_of_case() {
-        let apps = vec![
-            PlayingApp {
-                name: "Firefox".into(),
-                serial: None,
-            },
-            PlayingApp {
-                name: "Firefox".into(),
-                serial: Some("81".into()),
-            },
-            PlayingApp {
-                name: "Spotify".into(),
-                serial: Some("90".into()),
-            },
+    fn a_chosen_app_is_heard_on_the_stream_it_is_playing() {
+        let app = |name: &str, index, paused| PlayingApp {
+            name: name.into(),
+            index,
+            sink: 1,
+            serial: None,
+            paused,
+        };
+        let apps = [
+            app("Firefox", 80, true),
+            app("Firefox", 81, false),
+            app("Spotify", 90, false),
         ];
-        assert_eq!(pick_app_stream(&apps, "firefox").as_deref(), Some("81"));
-        assert_eq!(pick_app_stream(&apps, "Zoom"), None);
+        let picked = pick_app_stream(&apps, "firefox").unwrap();
+        assert_eq!(picked.index, 81);
+        assert!(pick_app_stream(&apps, "Zoom").is_none());
     }
 
     #[test]

@@ -14,14 +14,16 @@ use std::thread;
 use std::time::{Duration, Instant};
 use tracing::error;
 use wasapi::{
-    AudioCaptureClient, AudioClient, Device, DeviceEnumerator, Direction, Handle, SampleType,
-    SessionState, StreamMode, WaveFormat, initialize_mta,
+    AudioCaptureClient, AudioClient, Device, DeviceEnumerator, DeviceState, Direction, Handle,
+    SampleType, SessionState, StreamMode, WaveFormat, initialize_mta,
 };
 
 use crate::async_ring::RingbufAsyncReader;
 use crate::rt_ring::{PushStats, push_f32le_bytes_first_channel_to_ringbuf};
 
-use super::{BUFFER_SIZE, CHUNK_SIZE, SpeakerSource, SpeakerSourceKind, SpeakerSourceOption};
+use super::{
+    BUFFER_SIZE, CHUNK_SIZE, SpeakerConfig, SpeakerSource, SpeakerSourceKind, SpeakerSourceOption,
+};
 
 const DEFAULT_SAMPLE_RATE: u32 = 44_100;
 const ENDPOINT_POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -29,11 +31,27 @@ const ENDPOINT_POLL_INTERVAL: Duration = Duration::from_secs(2);
 // consecutive polls keeps a one-off system sound from bouncing the stream.
 const ENDPOINT_SWITCH_CONFIRMATIONS: u8 = 2;
 
-pub struct SpeakerInput;
+pub struct SpeakerInput {
+    source: SpeakerSource,
+}
 
 impl SpeakerInput {
-    pub fn new() -> Result<Self> {
-        Ok(Self)
+    pub fn new(config: SpeakerConfig) -> Result<Self> {
+        Ok(Self {
+            source: config.source,
+        })
+    }
+
+    pub fn source_identity(source: &SpeakerSource) -> Option<String> {
+        match source {
+            SpeakerSource::System => None,
+            SpeakerSource::Device(id) => {
+                let _ = initialize_mta();
+                let enumerator = DeviceEnumerator::new().ok()?;
+                active_device(&enumerator, id).map(|_| id.clone())
+            }
+            SpeakerSource::App(name) => find_app_root_pid(name).map(|pid| pid.to_string()),
+        }
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -110,8 +128,10 @@ impl SpeakerInput {
             let current_sample_rate = current_sample_rate.clone();
             let dropped_samples = dropped_samples.clone();
 
+            let source = self.source;
             thread::spawn(move || {
                 let result = capture_audio_loop(
+                    source,
                     producer,
                     waker.clone(),
                     wake_pending.clone(),
@@ -228,6 +248,7 @@ impl EndpointFollower {
 }
 
 fn capture_audio_loop(
+    source: SpeakerSource,
     mut producer: HeapProd<f32>,
     waker: Arc<AtomicWaker>,
     wake_pending: Arc<AtomicBool>,
@@ -246,9 +267,9 @@ fn capture_audio_loop(
             DeviceEnumerator::new().context("Failed to create WASAPI device enumerator")?;
         // One app's sound when Settings pick it and it is running; else the
         // output device, as before.
-        if let SpeakerSource::App(name) = super::speaker_source() {
-            match find_app_root_pid(&name) {
-                Some(pid) => match open_process_loopback_capture(pid, &name) {
+        if let SpeakerSource::App(name) = &source {
+            match find_app_root_pid(name) {
+                Some(pid) => match open_process_loopback_capture(pid, name) {
                     Ok(capture) => return Ok((enumerator, capture, true)),
                     Err(err) => tracing::warn!(
                         error = %err,
@@ -259,7 +280,7 @@ fn capture_audio_loop(
                 None => tracing::warn!(app = %name, "wasapi_process_loopback_app_not_running"),
             }
         }
-        let device = open_render_device(&enumerator)?;
+        let device = open_render_device(&enumerator, &source)?;
         let capture = open_loopback_capture(device)?;
 
         Ok((enumerator, capture, false))
@@ -292,7 +313,7 @@ fn capture_audio_loop(
         // One app's sound follows the app wherever it plays, not an endpoint.
         if !one_app && Instant::now() >= next_endpoint_poll {
             next_endpoint_poll = Instant::now() + ENDPOINT_POLL_INTERVAL;
-            if let Some(device) = poll_render_endpoint_switch(&enumerator, &mut follower) {
+            if let Some(device) = poll_render_endpoint_switch(&enumerator, &source, &mut follower) {
                 match open_loopback_capture(device) {
                     Ok(next) => {
                         let _ = capture.audio_client.stop_stream();
@@ -350,9 +371,10 @@ fn capture_audio_loop(
 
 fn poll_render_endpoint_switch(
     enumerator: &DeviceEnumerator,
+    source: &SpeakerSource,
     follower: &mut EndpointFollower,
 ) -> Option<Device> {
-    let device = match open_render_device(enumerator) {
+    let device = match open_render_device(enumerator, source) {
         Ok(device) => device,
         Err(_) => {
             follower.reset();
@@ -566,11 +588,19 @@ fn drain_packets(capture_client: &wasapi::AudioCaptureClient, queue: &mut VecDeq
     }
 }
 
-fn open_render_device(enumerator: &DeviceEnumerator) -> Result<Device> {
+/// The endpoint `id`, while it is connected: Windows still finds unplugged ones by id.
+fn active_device(enumerator: &DeviceEnumerator, id: &str) -> Option<Device> {
+    enumerator
+        .get_device(id)
+        .ok()
+        .filter(|device| matches!(device.get_state(), Ok(DeviceState::Active)))
+}
+
+fn open_render_device(enumerator: &DeviceEnumerator, source: &SpeakerSource) -> Result<Device> {
     // A chosen device that is unplugged falls back to following the meeting, so the call still
     // records.
-    if let SpeakerSource::Device(id) = super::speaker_source()
-        && let Ok(device) = enumerator.get_device(&id)
+    if let SpeakerSource::Device(id) = source
+        && let Some(device) = active_device(enumerator, id)
     {
         return Ok(device);
     }

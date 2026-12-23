@@ -9,6 +9,7 @@ import {
 import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
+import { answerAppControl } from "./app-control";
 import { answerDictationControl } from "./dictation-control";
 import { apiModel, runTranscriptionApiJob } from "./job";
 import { createMeetingStatusTracker } from "./meeting-status";
@@ -98,11 +99,33 @@ function TranscriptionApiServer() {
   return (
     <>
       <TranscriptionApiJobs />
+      <AppControl />
       <DictationControl />
       <MeetingStatusReport />
       <AnnotationRequests />
     </>
   );
+}
+
+/** Carries out what agents, scripts and device keys ask the app to do. */
+function AppControl() {
+  useMountEffect(() => {
+    const requests = localApiEvents.appControlRequest.listen(({ payload }) => {
+      void answerAppControl(payload)
+        .catch((error) => {
+          console.error("[local-api] control", error);
+          return {
+            type: "failed",
+            code: "failed",
+            message: "Librelog could not do that.",
+          } as const;
+        })
+        .then((outcome) => localApi.completeAppControl(payload.id, outcome))
+        .catch(console.error);
+    });
+    return () => void requests.then((unlisten) => unlisten());
+  });
+  return null;
 }
 
 /**

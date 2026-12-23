@@ -18,6 +18,7 @@ specta-typescript = { workspace = true }
 [dependencies]
 anlg-buffer = { workspace = true }
 anlg-host = { workspace = true }
+anlg-pii = { workspace = true, features = ["specta"] }
 
 tauri = { workspace = true, features = ["test"] }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }

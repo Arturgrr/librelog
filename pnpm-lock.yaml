@@ -202,6 +202,9 @@ importers:
       '@anlg/plugin-icon':
         specifier: workspace:*
         version: link:../../plugins/icon
+      '@anlg/plugin-library':
+        specifier: workspace:*
+        version: link:../../plugins/library
       '@anlg/plugin-local-api':
         specifier: workspace:*
         version: link:../../plugins/local-api
@@ -229,6 +232,9 @@ importers:
       '@anlg/plugin-relay':
         specifier: workspace:*
         version: link:../../plugins/relay
+      '@anlg/plugin-screen-history':
+        specifier: workspace:*
+        version: link:../../plugins/screen-history
       '@anlg/plugin-semantic-search':
         specifier: workspace:*
         version: link:../../plugins/semantic-search
@@ -355,6 +361,12 @@ importers:
       '@uidotdev/usehooks':
         specifier: ^2.4.1
         version: 2.4.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      '@xterm/addon-fit':
+        specifier: ^0.11.0
+        version: 0.11.0
+      '@xterm/xterm':
+        specifier: ^6.0.0
+        version: 6.0.0
       ai:
         specifier: ^6.0.158
         version: 6.0.158(zod@4.6.6)
@@ -948,6 +960,12 @@ importers:
         specifier: ^2.10.1
         version: 2.10.1
 
+  plugins/library:
+    dependencies:
+      '@tauri-apps/api':
+        specifier: ^2.10.1
+        version: 2.10.1
+
   plugins/local-api:
     dependencies:
       '@tauri-apps/api':
@@ -1003,6 +1021,12 @@ importers:
         version: 2.10.1
 
   plugins/relay: {}
+
+  plugins/screen-history:
+    dependencies:
+      '@tauri-apps/api':
+        specifier: ^2.10.1
+        version: 2.10.1
 
   plugins/semantic-search:
     dependencies:
@@ -5305,6 +5329,12 @@ packages:
 
   '@vitest/spy@5.0.0':
     resolution: {integrity: sha512-uy+luWBAPw9XfthoHi5AkfHUnuPYEESjl0p/r+meoBnU8bxg5GDQ3Ey8MjcJ6sqahkL4PFyrvfMJJBw7LbU06g==}
+
+  '@xterm/addon-fit@0.11.0':
+    resolution: {integrity: sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g==}
+
+  '@xterm/xterm@6.0.0':
+    resolution: {integrity: sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg==}
 
   acorn-jsx@5.3.2:
     resolution: {integrity: sha512-rq9s+JNhf0IChjtDXxllJ7g41oZk5SlXtp0LHwyA5cejwn7vKmKp4pPri6YEePv2PU65sAsegbXtIinmDFDXgQ==}
@@ -12727,6 +12757,10 @@ snapshots:
       vite: 8.1.6(@types/node@24.12.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.21.0)(yaml@2.9.1)
 
   '@vitest/spy@5.0.0': {}
+
+  '@xterm/addon-fit@0.11.0': {}
+
+  '@xterm/xterm@6.0.0': {}
 
   acorn-jsx@5.3.2(acorn@8.16.0):
     dependencies:

@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 
 import { Button } from "@anlg/ui/components/ui/button";
 
+import { AntigravityConnection } from "./antigravity";
 import type { LlmEntry } from "./browse";
 import { BuiltinModels } from "./builtin";
 import { ModelParametersControl } from "./model-parameters";
@@ -97,18 +98,22 @@ export function LlmProviderDetail({
         />
       ) : (
         <>
-          <DetailSection title={<Trans>Connection</Trans>}>
-            <ProviderConnectionForm
-              key={provider.id}
-              config={provider}
-              providerType="llm"
-              currentProvider={current?.provider}
-              promptToSelect={promptToSelect}
-              onConnect={
-                isSubscription ? () => onConnect(provider.id) : undefined
-              }
-            />
-          </DetailSection>
+          {provider.id === "antigravity" ? (
+            <AntigravityConnection />
+          ) : (
+            <DetailSection title={<Trans>Connection</Trans>}>
+              <ProviderConnectionForm
+                key={provider.id}
+                config={provider}
+                providerType="llm"
+                currentProvider={current?.provider}
+                promptToSelect={promptToSelect}
+                onConnect={
+                  isSubscription ? () => onConnect(provider.id) : undefined
+                }
+              />
+            </DetailSection>
+          )}
 
           {provider.id === "ollama" ? <OllamaPull /> : null}
 

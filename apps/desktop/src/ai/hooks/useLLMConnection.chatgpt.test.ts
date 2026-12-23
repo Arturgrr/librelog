@@ -19,6 +19,10 @@ const config = vi.hoisted(() => ({
   current_llm_reasoning_effort: "default",
 }));
 
+// What it hides has its own test.
+vi.mock("~/ai/private-data", () => ({
+  withPrivateDataHidden: (model: unknown) => model,
+}));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 vi.mock("~/settings/queries", () => ({ useSettingsReady: () => true }));
 vi.mock("~/settings/providers", () => ({

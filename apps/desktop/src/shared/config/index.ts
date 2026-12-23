@@ -40,7 +40,7 @@ type ConfigValueType<K extends SettingKey> = K extends JsonParsedKeys
   ? string[]
   : K extends "personalization_dictionary_replacements"
     ? Replacement[]
-    : K extends "dictation_context_exclusions"
+    : K extends "dictation_context_exclusions" | "screen_history_exclusions"
       ? ContextExclusions | null
       : K extends keyof typeof SETTING_DEFINITIONS
         ? "default" extends keyof (typeof SETTING_DEFINITIONS)[K]
@@ -148,7 +148,10 @@ export function resolveConfigValue<K extends SettingKey>(
   if (key === "personalization_dictionary_replacements") {
     return parseReplacements(value) as ConfigValueType<K>;
   }
-  if (key === "dictation_context_exclusions") {
+  if (
+    key === "dictation_context_exclusions" ||
+    key === "screen_history_exclusions"
+  ) {
     return parseContextExclusions(value) as ConfigValueType<K>;
   }
   if (key === "personalization_dictionary_terms") {

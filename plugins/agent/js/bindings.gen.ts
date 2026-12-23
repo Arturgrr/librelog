@@ -31,7 +31,7 @@ async uninstallCli(payload: UninstallCliRequest) : Promise<Result<UninstallCliRe
 }
 },
 /**
- * The answer of `claude -p` or `codex exec`, signed in with the person's own subscription, to one
+ * The answer of `claude -p`, `codex exec` or `agy`, signed in with the person's own subscription, to one
  * prompt, such as cleaning up a dictation.
  */
 async runPrompt(payload: PromptRequest) : Promise<Result<string, string>> {
@@ -48,6 +48,28 @@ async runPrompt(payload: PromptRequest) : Promise<Result<string, string>> {
 async cancelPrompt(requestId: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:agent|cancel_prompt", { requestId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Whether Google's Antigravity command-line tool is installed and signed in.
+ */
+async antigravityStatus() : Promise<Result<AntigravityStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|antigravity_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The models the Antigravity command-line tool offers its account.
+ */
+async antigravityModels() : Promise<Result<string[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|antigravity_models") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -93,6 +115,59 @@ async mcpImportServers() : Promise<Result<ImportedServer[], string>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * The coding agents installed on this computer.
+ */
+async codingAgents() : Promise<Result<InstalledAgent[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|coding_agents") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Runs a coding agent in a terminal, in the folder the person chose and asking them before it
+ * changes anything. What it prints comes through `events` until it ends.
+ */
+async openTerminal(request: OpenTerminal, events: TAURI_CHANNEL<TerminalEvent>) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|open_terminal", { request, events }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * What the person typed in the terminal.
+ */
+async writeTerminal(id: string, data: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|write_terminal", { id, data }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async resizeTerminal(id: string, cols: number, rows: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|resize_terminal", { id, cols, rows }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Ends the agent and everything it started.
+ */
+async closeTerminal(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:agent|close_terminal", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -106,6 +181,8 @@ async mcpImportServers() : Promise<Result<ImportedServer[], string>> {
 
 /** user-defined types **/
 
+export type AntigravityStatus = "notInstalled" | "signedOut" | "ready"
+export type CodingAgent = "claude_code" | "codex" | "opencode"
 export type HealthCheckResponse = { providers: ProviderHealth[] }
 export type ImportedServer = { 
 /**
@@ -114,6 +191,7 @@ export type ImportedServer = {
 source: string; server: McpServerConfig }
 export type InstallCliRequest = { provider: ProviderKind }
 export type InstallCliResponse = { provider: ProviderKind; targetPath: string; message: string }
+export type InstalledAgent = { agent: CodingAgent; path: string }
 export type JsonValue = null | boolean | number | string | JsonValue[] | Partial<{ [key in string]: JsonValue }>
 export type McpCallResult = { 
 /**
@@ -132,7 +210,20 @@ input_schema: JsonValue;
  */
 read_only: boolean }
 export type McpTransport = { kind: "stdio"; command: string; args?: string[]; env?: Partial<{ [key in string]: string }> } | { kind: "http"; url: string; headers?: Partial<{ [key in string]: string }> }
-export type PromptRequest = { provider: ProviderKind; 
+export type OpenTerminal = { 
+/**
+ * Names the terminal in the other commands.
+ */
+id: string; agent: CodingAgent; folder: string; 
+/**
+ * What the agent starts working on; without it, it waits for the person.
+ */
+task: string | null; 
+/**
+ * The meeting the agent is given, in Markdown.
+ */
+meeting: string | null; cols: number; rows: number }
+export type PromptRequest = { provider: PromptTool; 
 /**
  * The tool's own model name ("haiku"); `None` for the tool's default.
  */
@@ -141,10 +232,17 @@ model: string | null; system: string; prompt: string; timeoutMs: number;
  * Names the prompt for `cancel_prompt`.
  */
 requestId?: string | null }
+export type PromptTool = "codex" | "claude" | "antigravity"
 export type ProviderAuthStatus = "authenticated" | "unauthenticated" | "unknown"
 export type ProviderHealth = { provider: ProviderKind; binaryPath: string; installed: boolean; integrationInstalled: boolean; version: string | null; status: ProviderHealthStatus; authStatus: ProviderAuthStatus; message: string | null }
 export type ProviderHealthStatus = "ready" | "warning" | "error"
 export type ProviderKind = "codex" | "claude" | "opencode"
+export type TAURI_CHANNEL<TSend> = null
+export type TerminalEvent = 
+/**
+ * What the agent printed, in Base64: a read may end in the middle of a character.
+ */
+{ type: "output"; data: string } | { type: "exited"; code: number }
 export type UninstallCliRequest = { provider: ProviderKind }
 export type UninstallCliResponse = { provider: ProviderKind; targetPath: string; message: string }
 

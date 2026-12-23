@@ -16,6 +16,7 @@ pub mod field;
 #[cfg(target_os = "linux")]
 mod linux;
 mod output;
+mod screen;
 #[cfg(target_os = "linux")]
 pub use linux::{
     copy_file, finish_live_typing, focused_field, set_data_dir, type_live, x11_activate,
@@ -319,7 +320,7 @@ async fn native_edit_key(_key: EditKey, _count: usize) -> Result<(), String> {
 /// The focused field as a dictation starts, read only as far as `request` and the privacy
 /// decision allow.
 pub async fn read_field(request: field::FieldRequest) -> field::DictationField {
-    field::read(&source().await, &request).await
+    field::read(&source().await, &screen::Front, &request).await
 }
 
 #[cfg(target_os = "macos")]
@@ -340,6 +341,54 @@ async fn source() -> impl field::FieldSource {
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 async fn source() -> impl field::FieldSource {
     field::Unreadable
+}
+
+/// The focused field for autocomplete, which reads it over and over.
+#[cfg(target_os = "macos")]
+pub(crate) async fn typed_source(
+    _exclusions: &anlg_dictation_core::context::ContextExclusions,
+) -> impl field::FieldSource {
+    MacField
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) async fn typed_source(
+    _exclusions: &anlg_dictation_core::context::ContextExclusions,
+) -> impl field::FieldSource {
+    linux::followed_field().await
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) async fn typed_source(
+    exclusions: &anlg_dictation_core::context::ContextExclusions,
+) -> impl field::FieldSource {
+    windows::FocusedField::new(Some(exclusions.clone()))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+pub(crate) async fn typed_source(
+    _exclusions: &anlg_dictation_core::context::ContextExclusions,
+) -> impl field::FieldSource {
+    field::Unreadable
+}
+
+/// Where the caret is on screen, in physical pixels from the top left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CaretBox {
+    pub x: i32,
+    pub y: i32,
+    pub height: i32,
+}
+
+/// `None` where the field doesn't say. macOS finds it where it draws the suggestion.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub(crate) async fn caret_box() -> Option<CaretBox> {
+    #[cfg(target_os = "linux")]
+    return linux::caret_box().await;
+    #[cfg(target_os = "windows")]
+    return windows::caret_box().await;
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    None
 }
 
 /// What a dictation is fitted to. Windows reads only the text around the caret, for fitting, and

@@ -17,13 +17,17 @@ specta-typescript = { workspace = true }
 [dependencies]
 anlg-agent-access = { workspace = true }
 anlg-audio-utils = { workspace = true }
+anlg-automation-runtime = { workspace = true }
 anlg-db-app = { workspace = true }
+anlg-portable = { workspace = true }
 tauri-plugin-db = { workspace = true }
 tauri-plugin-store2 = { workspace = true }
 
 axum = { workspace = true, features = ["multipart"] }
 bytes = { workspace = true }
+chrome-native-host = { path = "../../crates/chrome-native-host" }
 chrono = { workspace = true }
+dirs = { workspace = true }
 futures-util = { workspace = true }
 hmac = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }
@@ -37,6 +41,9 @@ sqlx = { workspace = true, features = ["runtime-tokio", "sqlite"] }
 tauri = { workspace = true, features = ["test"] }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "sync", "rt", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "sync", "rt", "time"] }
 tracing = { workspace = true }
 uuid = { workspace = true, features = ["v4"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"

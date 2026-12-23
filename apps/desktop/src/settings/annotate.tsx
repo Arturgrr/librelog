@@ -26,6 +26,7 @@ import {
   useKeyLabel,
   useShortcutRecorder,
 } from "./dictation-shortcut";
+import { ReplaySettings } from "./replay";
 
 import { annotateVideo } from "~/annotate/lifecycle";
 import { useAnnotateStatus } from "~/annotate/state";
@@ -33,6 +34,7 @@ import {
   annotateAvailable,
   annotateInkColor,
   annotateOnLinux,
+  annotateOnMac,
   annotateTarget,
   annotateVideoExtensions,
   INK_COLORS,
@@ -89,6 +91,7 @@ export function SettingsAnnotate() {
   const registrationError = useAnnotateStatus((state) => state.error);
   const available = annotateAvailable();
   const linux = annotateOnLinux();
+  const mac = annotateOnMac();
   const reveal = useMutation({
     mutationFn: async () => {
       const dir = unwrap(await annotate.annotationsDir());
@@ -112,8 +115,7 @@ export function SettingsAnnotate() {
         <SettingsPageTitle title={<Trans>Annotate</Trans>} />
         <p className="text-muted-foreground text-sm">
           <Trans>
-            Annotate is available in the macOS and Linux apps downloaded from
-            the website.
+            Annotate is available in the apps downloaded from the website.
           </Trans>
         </p>
       </div>
@@ -180,9 +182,9 @@ export function SettingsAnnotate() {
             </p>
             <ForgetScreenChoice />
           </>
-        ) : (
+        ) : mac ? (
           <ScreenRecordingPermission />
-        )}
+        ) : null}
         <SettingRow
           title={<Trans>Record</Trans>}
           description={
@@ -231,6 +233,10 @@ export function SettingsAnnotate() {
                 Wayland your desktop doesn't tell Librelog where you click, so
                 they aren't marked there.
               </Trans>
+            ) : !mac ? (
+              <Trans>
+                Each click gets a numbered blue ring and its own key frame.
+              </Trans>
             ) : (
               <Trans>
                 Each click gets a numbered blue ring, its own key frame and the
@@ -263,6 +269,7 @@ export function SettingsAnnotate() {
           checked={pointing}
           onChange={setPointing}
         />
+        <ReplaySettings />
         <SettingRow
           title={<Trans>Keep annotations for</Trans>}
           description={
@@ -341,6 +348,17 @@ export function SettingsAnnotate() {
               Each one is a folder on this computer, in Librelog's data folder
               under annotations, with the video, the audio, the key frames, a
               contact sheet and a summary. Your narration is transcribed by your
+              transcription provider. Nothing else leaves this computer until
+              you paste it somewhere: then it goes to that app and its provider.
+            </Trans>
+          ) : !mac ? (
+            <Trans>
+              A recording holds everything shown on the display under the
+              pointer, what your microphone hears, your marks, where you click
+              and point, and the name and title of the app in front. Each one is
+              a folder on this computer, in Librelog's data folder under
+              annotations, with the video, the audio, the key frames, a contact
+              sheet and a summary. Your narration is transcribed by your
               transcription provider. Nothing else leaves this computer until
               you paste it somewhere: then it goes to that app and its provider.
             </Trans>

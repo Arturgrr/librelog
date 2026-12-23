@@ -133,8 +133,9 @@ vi.mock("./learning", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./learning")>()),
   recordUsedTerms: mocks.recordUsedTerms,
 }));
-vi.mock("@anlg/plugin-dictation", () => ({
+vi.mock("@anlg/plugin-dictation", async () => ({
   commands: {
+    ...(await import("./controller-test-core")).TestDictationCore.commands(),
     hud: mocks.hud,
     checkInsertion: mocks.checkInsertion,
     frontmostApp: mocks.frontmostApp,
@@ -185,6 +186,7 @@ vi.mock("@anlg/plugin-transcription", () => ({
   commands: {
     getCaptureState: mocks.getCaptureState,
     setMicExcludedForDictation: async () => ({ status: "ok", data: null }),
+    setVirtualMicrophoneDictating: async () => null,
   },
 }));
 vi.mock("@anlg/plugin-sfx", () => ({ commands: { playCue: mocks.play } }));
@@ -192,6 +194,7 @@ vi.mock("@anlg/ui/components/ui/toast", () => ({
   toast: { error: vi.fn(), warning: vi.fn() },
 }));
 
+import { commands as dictation } from "@anlg/plugin-dictation";
 import { toast } from "@anlg/ui/components/ui/toast";
 
 import {
@@ -2267,5 +2270,58 @@ describe("dictation access and lifecycle", () => {
     } finally {
       delete mocks.settings.dictation_history_keep_cancelled;
     }
+  });
+
+  // Its recording went on without anyone to stop it, and every dictation
+  // after it failed as already recording.
+  it("lets go of a recording a reloaded window left and keeps what was said, unless its app is unknown", async () => {
+    vi.spyOn(dictation, "attachDictation").mockResolvedValueOnce({
+      status: "ok",
+      data: {
+        executor: 0,
+        orphans: [
+          {
+            id: "unknown-app",
+            createdAt: "2026-12-23T10:00:00.000Z",
+            recording: {
+              filePath: "/tmp/one.wav",
+              durationMs: 5_000,
+              transcript: null,
+              silent: false,
+            },
+            targeted: false,
+            app: null,
+          },
+          {
+            id: "recording",
+            createdAt: "2026-12-23T10:01:00.000Z",
+            recording: null,
+            targeted: true,
+            app: { name: "Notes", id: null },
+          },
+        ],
+        recordingOwner: "earlier-window",
+      },
+    });
+    mocks.cancelRecordingKeepingAudio.mockResolvedValue({
+      status: "ok",
+      data: { filePath: "/tmp/two.wav", durationMs: 4_000 },
+    });
+    mocks.recordDictation.mockResolvedValue({ audioKept: true });
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(mocks.recordDictation).toHaveBeenCalled());
+    expect(mocks.cancelRecordingKeepingAudio).toHaveBeenCalledWith(
+      "earlier-window",
+    );
+    expect(mocks.discardRecording.mock.calls).toEqual([["/tmp/one.wav"]]);
+    expect(mocks.recordDictation.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          id: "recording",
+          audioPath: "/tmp/two.wav",
+          targetApp: { name: "Notes", id: null },
+        }),
+      ],
+    ]);
   });
 });

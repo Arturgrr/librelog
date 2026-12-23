@@ -16,6 +16,9 @@ export const LLM_PROVIDER_CONTEXT: Partial<
   grok: msg`Uses your **SuperGrok or X Premium+** plan through xAI's subscription login.`,
   github_copilot: msg`Uses your **GitHub Copilot** plan. Approve the device code in the browser to connect.`,
   kimi_code: msg`Uses your **Kimi Code** membership. Paste the coding API key from the Kimi Code console.`,
+  antigravity: msg`- Uses your **Google AI Pro or Ultra** plan through Google's own Antigravity command-line tool. Summaries and chat, including notes and transcripts, go to Google through it.
+- Sign in with that tool. Librelog runs it and reads its answers, and never reads or keeps your Google sign-in.
+- Google decides whether personal plans may be used this way and can limit it or change its terms. Text only, and answers arrive all at once.`,
   builtin: msg`- Runs a model on this Mac with llama.cpp. No Ollama or LM Studio needed, and nothing leaves your computer.
 - Download a model below. It loads with the first summary or chat, which can take a minute, and unloads after 5 idle minutes.
 - It reads a whole meeting at once, so very long meetings need more memory.`,

@@ -5,8 +5,7 @@ import { commands as dictation } from "@anlg/plugin-dictation";
 
 /**
  * Names the app holding macOS's Secure Keyboard Entry while it is on: until
- * it lets go, shortcuts made of Fn, a side modifier or a double tap never see
- * their keys, and dictation can't type into it.
+ * it lets go, dictation can't type into it.
  */
 export function SecureInputNotice() {
   const holder = useQuery({
@@ -19,10 +18,10 @@ export function SecureInputNotice() {
   return (
     <p role="status" className="rounded-md border px-3 py-2 text-xs">
       <Trans>
-        {app} has Secure Keyboard Entry on. Until you close it or turn it off
-        there, shortcuts that use Fn, a side modifier or a double tap don't
-        respond, and dictation can't type into it. Terminals turn it off from
-        their app menu; password fields turn it off once you leave them.
+        {app} has Secure Keyboard Entry on. Your shortcuts still work, but
+        dictation can't type into it until you close it or turn it off there.
+        Terminals turn it off from their app menu; password fields turn it off
+        once you leave them.
       </Trans>
     </p>
   );

@@ -1,5 +1,8 @@
+mod automations;
+mod browser_meeting;
 mod commands;
 mod dispatch;
+mod mcp_server;
 mod mirror;
 mod transcription_api;
 mod types;
@@ -7,11 +10,18 @@ mod types;
 use tauri::Manager;
 use tauri_specta::Event;
 
+pub use automations::AutomationsWaiting;
+pub use browser_meeting::{
+    BrowserMeetingCue, BrowserMeetingEvent, BrowserMeetingMessage, BrowserMeetingPerson,
+    BrowserMeetingReceived, BrowserMeetingStatus,
+};
 pub use dispatch::{EVENT_MEETING_COMPLETED, EVENT_NOTE_ENHANCED, KNOWN_EVENTS};
+pub use mcp_server::{LibrelogCli, McpServerStatus};
 pub use transcription_api::{
     API_VERSION as TRANSCRIPTION_API_VERSION, AnnotationRequest, AnnotationRequestState,
-    DictationControlAbandoned, DictationControlAction, DictationControlOutcome,
-    DictationControlRequest, DictationControlState, TranscriptionApiConfig, TranscriptionApiJob,
+    AppControlAction, AppControlOutcome, AppControlRequest, DictationControlAbandoned,
+    DictationControlAction, DictationControlOutcome, DictationControlRequest,
+    DictationControlState, TranscriptionApiConfig, TranscriptionApiJob,
     TranscriptionApiJobCancelled, TranscriptionApiJobOutcome, TranscriptionApiModel,
     TranscriptionApiProcessing, TranscriptionApiSettingsChanged, TranscriptionApiStatus,
     TranscriptionApiWord,
@@ -28,8 +38,11 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             TranscriptionApiJobCancelled,
             DictationControlRequest,
             DictationControlAbandoned,
+            AppControlRequest,
             TranscriptionApiSettingsChanged,
             AnnotationRequest,
+            BrowserMeetingReceived,
+            AutomationsWaiting,
         ])
         .commands(tauri_specta::collect_commands![
             commands::list_webhooks::<tauri::Wry>,
@@ -40,6 +53,12 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::dispatch_event::<tauri::Wry>,
             commands::export_meeting_markdown::<tauri::Wry>,
             commands::meeting_markdown_frontmatter::<tauri::Wry>,
+            mcp_server::start_mcp_server::<tauri::Wry>,
+            mcp_server::stop_mcp_server,
+            mcp_server::mcp_server_status,
+            mcp_server::mcp_server_token::<tauri::Wry>,
+            mcp_server::regenerate_mcp_server_token::<tauri::Wry>,
+            mcp_server::write_mcp_bundle::<tauri::Wry>,
             transcription_api::commands::start_transcription_api::<tauri::Wry>,
             transcription_api::commands::stop_transcription_api,
             transcription_api::commands::transcription_api_status,
@@ -48,8 +67,16 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             transcription_api::commands::set_transcription_api_model,
             transcription_api::commands::complete_transcription_api_job,
             transcription_api::commands::complete_dictation_control,
+            transcription_api::commands::complete_app_control,
             transcription_api::commands::set_meeting_status,
             transcription_api::commands::set_annotation_request,
+            browser_meeting::commands::start_browser_meeting_bridge::<tauri::Wry>,
+            browser_meeting::commands::stop_browser_meeting_bridge,
+            browser_meeting::commands::browser_meeting_status,
+            browser_meeting::commands::send_browser_meeting_event,
+            automations::trigger_automations::<tauri::Wry>,
+            automations::attach_automations::<tauri::Wry>,
+            automations::dispatch_automations,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
@@ -61,7 +88,15 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app, _api| {
             specta_builder.mount_events(app);
+            app.manage(automations::Automations::default());
+            app.manage(mcp_server::McpServer::default());
             mirror::spawn(app.app_handle().clone());
+            let handle = app.app_handle().clone();
+            app.manage(browser_meeting::BrowserMeeting::new(move |received| {
+                if let Err(error) = received.emit(&handle) {
+                    tracing::warn!(%error, "browser_meeting_event_failed");
+                }
+            }));
             let handle = app.app_handle().clone();
             app.manage(transcription_api::TranscriptionApi::new(
                 transcription_api::bridge::Bridge::new(move |event| {
@@ -75,6 +110,9 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                         }
                         transcription_api::bridge::BridgeEvent::ControlAbandoned(abandoned) => {
                             abandoned.emit(&handle)
+                        }
+                        transcription_api::bridge::BridgeEvent::App(request) => {
+                            request.emit(&handle)
                         }
                         transcription_api::bridge::BridgeEvent::SettingsChanged(changed) => {
                             changed.emit(&handle)
@@ -97,10 +135,18 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             Ok(())
         })
         .on_event(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Some(api) = app.try_state::<transcription_api::TranscriptionApi>() {
+                    api.stop_blocking();
+                }
+                if let Some(bridge) = app.try_state::<browser_meeting::BrowserMeeting>() {
+                    bridge.stop_listening();
+                }
+            }
             if let tauri::RunEvent::Exit = event
-                && let Some(api) = app.try_state::<transcription_api::TranscriptionApi>()
+                && let Some(server) = app.try_state::<mcp_server::McpServer>()
             {
-                api.stop_blocking();
+                server.stop_blocking();
             }
         })
         .build()

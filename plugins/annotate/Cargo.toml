@@ -47,6 +47,11 @@ raw-window-handle = "0.6"
 # XTest hands a scroll the overlay caught to the app underneath.
 x11rb = { version = "0.13", features = ["shape", "xtest"] }
 
+[target.'cfg(target_os = "windows")'.dependencies]
+anlg-screen-movie = { workspace = true }
+image = { workspace = true, features = ["png"] }
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 anlg-tcc = { workspace = true, optional = true }
 libc = "0.2"

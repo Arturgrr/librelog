@@ -6,6 +6,7 @@ import {
   mergeDictionary,
   mergeReplacements,
   parseDictionaryCsv,
+  parseDictionaryFile,
   parseReplacementsCsv,
   readImportFile,
   renderDictionaryCsv,
@@ -81,13 +82,39 @@ describe("Dictionary CSV", () => {
     expect(parseDictionaryCsv(csv)).toEqual(list);
   });
 
-  it("refuses a file that is too large or not UTF-8", async () => {
+  it("refuses a file that is too large or not text", async () => {
     await expect(
-      readImportFile(file(new Uint8Array(1024 * 1024 + 1))),
+      readImportFile(file(new Uint8Array(4 * 1024 * 1024 + 1))),
     ).rejects.toMatchObject({ reason: "tooLarge" });
     await expect(
       readImportFile(file(new Uint8Array([0xff, 0xfe, 0x41]))),
     ).rejects.toMatchObject({ reason: "notText" });
+  });
+
+  it("reads Dragon's word lists: UTF-16 XML and TXT, with spoken forms as spellings", async () => {
+    const xml =
+      '<?xml version="1.0" encoding="utf-16"?>\r\n<!DOCTYPE WordExport SYSTEM "x">' +
+      '<WordExport><Word name="R&amp;D\\\\are and dee"><Prop a=">"/></Word><Word name="Ottobit"/></WordExport>';
+    const utf16 = new Uint8Array(
+      new Uint16Array([...`\uFEFF${xml}`].map((c) => c.charCodeAt(0))).buffer,
+    );
+    expect(parseDictionaryFile(await readImportFile(file(utf16)))).toEqual([
+      entry("R&D", "are and dee"),
+      entry("Ottobit"),
+    ]);
+    expect(
+      parseDictionaryFile(
+        "@Version=Plato-UTF8\r\nSão Paulo, SP\r\nC:\\temp\\\\see temp\r\nold\\way\r\n",
+      ),
+    ).toEqual([
+      entry("São Paulo, SP"),
+      entry("C:\\temp", "see temp"),
+      entry("old", "way"),
+    ]);
+    // A CSV file stays one, whatever backslashes its cells hold.
+    expect(parseDictionaryFile('Rune,"a\\\\b"')).toEqual([
+      entry("Rune", "a\\\\b"),
+    ]);
   });
 });
 

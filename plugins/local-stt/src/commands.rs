@@ -1,9 +1,6 @@
 use std::collections::HashMap;
 
-use crate::{
-    LocalModel, LocalSttPluginExt, SUPPORTED_MODELS, ServerInfo, SttModelInfo, server::ServerType,
-    stt_model_info,
-};
+use crate::{LocalModel, LocalSttPluginExt, ServerInfo, SttModelInfo, server::ServerType};
 
 #[tauri::command]
 #[specta::specta]
@@ -28,12 +25,10 @@ pub async fn soniqo_model_dir<R: tauri::Runtime>(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn list_supported_models() -> Result<Vec<SttModelInfo>, String> {
-    Ok(SUPPORTED_MODELS
-        .iter()
-        .filter(|m| crate::is_model_available(m))
-        .map(stt_model_info)
-        .collect())
+pub async fn list_supported_models<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<Vec<SttModelInfo>, String> {
+    Ok(app.local_stt().supported_models().await)
 }
 
 /// The devices on-device transcription can run on, GPUs first.

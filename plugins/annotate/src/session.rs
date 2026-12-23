@@ -368,7 +368,11 @@ impl Session {
             ),
         };
         Status {
-            available: cfg!(any(target_os = "macos", target_os = "linux")),
+            available: cfg!(any(
+                target_os = "macos",
+                target_os = "linux",
+                target_os = "windows"
+            )),
             phase,
             stopped,
         }
@@ -521,7 +525,7 @@ impl Session {
             clicks: options.clicks,
             pointing: options.pointing,
         };
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
         let request = anlg_annotate_macos::StartRequest {
             dir: dir.to_string_lossy().into_owned(),
             labels: labels.map(|labels| anlg_annotate_macos::Labels {
@@ -534,7 +538,7 @@ impl Session {
             ink_color: options.ink_color.clone(),
         }
         .to_json();
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         let request = serde_json::json!({
             "dir": dir,
             "target": target.as_str(),

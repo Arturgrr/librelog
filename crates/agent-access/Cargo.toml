@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 anlg-db-app = { workspace = true }
 anlg-file = { workspace = true }
+anlg-pii = { workspace = true }
 anlg-tiptap = { workspace = true }
 anlg-transcript = { workspace = true }
 

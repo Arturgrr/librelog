@@ -40,7 +40,7 @@ You can also keep audio on your network by pointing **Custom**, or Deepgram's **
   Compatibility code still recognizes some older local model IDs, but they are not offered as new choices. The table above is the current user-facing model list.
 </Note>
 
-For local summaries and chat, download one of the [Built-in models](#built-in-models) on an Apple Silicon Mac or a Linux x86_64 computer, or connect **LM Studio**, **Ollama**, or **Unsloth** and choose any compatible model they serve. Librelog does not silently substitute another model. **Apple Intelligence** is also available as an experimental, text-only Intelligence provider on eligible Macs running macOS 26 or later.
+For local summaries and chat, download one of the [Built-in models](#built-in-models) on an Apple Silicon Mac or a Windows or Linux x86_64 computer, or connect **LM Studio**, **Ollama**, or **Unsloth** and choose any compatible model they serve. Librelog does not silently substitute another model. **Apple Intelligence** is also available as an experimental, text-only Intelligence provider on eligible Macs running macOS 26 or later.
 
 If a selected local model or server is unavailable, Librelog reports a connection error instead of sending the request to another provider.
 
@@ -54,7 +54,11 @@ If a selected local model or server is unavailable, Librelog reports a connectio
 | Parakeet TDT 0.6B v3 | about 705 MB | 25 European languages | Word | CC BY 4.0 |
 | Parakeet Ultra | about 706 MB | 25 European languages | Word | CC BY 4.0, with attribution |
 | Qwen3-ASR 0.6B | about 811 MB | 30, with language detection | None | Apache 2.0 |
+| Cohere Transcribe 2 | about 2.4 GB | 14, with language detection | Word | Apache 2.0 |
+| Cohere Transcribe 2 Nano | about 528 MB | 14, with language detection | Word | Apache 2.0 |
 | Cohere Transcribe | about 2.2 GB | 14 | None | Apache 2.0 |
+| Fluid Speech Pro | about 742 MB | 25 European languages | Word | CC BY 4.0, with attribution |
+| GigaAM Multilingual v2 | about 828 MB | 21, strongest in Russian and the languages of Central Asia and the Caucasus | Word | MIT |
 | GigaAM v3 | about 261 MB | Russian | Word | MIT |
 | NB-Whisper Medium | about 514 MB | Norwegian | Segment | Apache 2.0 |
 | ivrit.ai Whisper large-v3-turbo | about 845 MB | Hebrew | Segment | Apache 2.0 |
@@ -82,6 +86,7 @@ SenseVoice Small, Parakeet Unified English and MedASR, which transcribe.cpp also
 - **Best for your languages** marks the model Librelog recommends for your main and spoken languages, and the list puts the next choices after it. For English and Portuguese, Parakeet TDT 0.6B v3 comes first and Whisper large-v3-turbo second; when two models are about as accurate, the one with word timing comes first. A model that cannot transcribe one of your languages is never recommended.
 - **Compare** puts up to three models side by side for your main spoken language: the one in use first, then the ones that transcribe all your languages, with the recommended one highlighted. It shows each model's measured error rate in that language (the share of words, or of characters for Chinese and Japanese, it gets wrong on a public test set such as FLEURS or LibriSpeech, with the test and its source), whether it transcribes live or after you stop, its languages and its size. Only figures from the same test are compared, and the lowest is in bold; a model with no figure for the language reads **Not measured**. The figures come from Hex's runs of the transcribe.cpp WER harness, transcribe.cpp's published benchmarks and its v0.4.1 catalog.
 - **Found on this computer** lists speech model files already in the Hugging Face cache (`HF_HUB_CACHE`, else `HF_HOME/hub`, else `~/.cache/huggingface/hub`), so you need not download them again. Librelog reads only file names, sizes and headers when it looks, and never changes the cache. Under **Local models**, a file with the repository, name and size of a model Librelog offers can be used with **Use without downloading**: Librelog checks its SHA-256 against the pinned one, then adds it to its models as a hard link, which takes no extra space, or as a copy when the cache is on another drive. Under **BYO-model**, other `.gguf` and whisper.cpp `.bin` files show **Not verified**: **Use this file** loads it where it is, as if you had chosen it yourself, without a check.
+- **Lighter version for this computer** marks a model that downloads a smaller Q4 file here, because it transcribes faster on a CPU with nearly the same accuracy. Librelog chooses it by itself on an x86_64 computer where no GPU works, or with **Speech engine** set to **CPU**, for Whisper large-v3-turbo, Qwen3-ASR, Cohere Transcribe 2 and 2 Nano, GigaAM Multilingual, Canary and Voxtral. The Parakeet models, Nemotron and the others are not faster that way, so they keep their usual file. A model you already downloaded stays as it is; delete it and download it again to get the lighter one.
 - **Downloaded only** narrows the list to the on-device models already on this computer, and **Sort models by** orders each provider's models by **Name** or by **Size**, smallest first, instead of the **Recommended** order.
 - **Delete** removes a model's files. It is unavailable for the model in use while a recording, its transcription or a dictation is running, and Librelog refuses to delete a model that a recording or dictation is keeping loaded, so the transcription in progress doesn't break.
 - **Timing** affects speaker labels. Word timing places each word where it was spoken. With segment timing or none, word positions are estimated, so speaker separation after a meeting is less precise.
@@ -111,7 +116,7 @@ Local models use Metal on Apple Silicon and Vulkan on Windows and Linux. The pro
 
 ### Built-in models
 
-**Built-in models** run language models for summaries, titles, and chat with [llama.cpp](https://github.com/ggml-org/llama.cpp), which ships inside the Librelog releases for Apple Silicon Macs and for Linux x86_64. Each model is one Q4_K_M GGUF file downloaded on request from its publisher's own Hugging Face repository, pinned to one revision and checked against its size and SHA-256. Settings shows each model's download size, license, source, and whether it fits your computer.
+**Built-in models** run language models for summaries, titles, and chat with [llama.cpp](https://github.com/ggml-org/llama.cpp), which ships inside the Librelog releases for Apple Silicon Macs and for Linux x86_64, and which a Windows x86_64 [source build](/desktop-installation#build-from-source) can include. Each model is one GGUF file downloaded on request from its publisher's own Hugging Face repository, pinned to one revision and checked against its size and SHA-256. Settings shows each model's download size, license, source, and whether it fits your computer.
 
 | Model | Download | Most context in Librelog | License |
 | --- | --- | --- | --- |
@@ -121,9 +126,17 @@ Local models use Metal on Apple Silicon and Vulkan on Windows and Linux. The pro
 | Ministral 3 8B | about 4.8 GB | 65,536 tokens | Apache 2.0 |
 | Ministral 3 3B | about 2.0 GB | 65,536 tokens | Apache 2.0 |
 
+Under **Dictation cleanup only**, OpenWhispr's **Text Edit** models clean up dictation and do nothing else: they fix punctuation, fillers and self-corrections, but don't write summaries or chat and don't read your cleanup instructions. Choosing one changes only the **Cleanup model** in **Settings → Dictation**. They come under the AGPL-3.0 license.
+
+| Model | Download |
+| --- | --- |
+| OpenWhispr Text Edit 0.8B | about 812 MB |
+| OpenWhispr Text Edit 2B | about 1.3 GB |
+| OpenWhispr Text Edit 4B | about 2.7 GB |
+
 - **Memory.** Librelog estimates each model's memory from its file and the context it needs, and loads it with the longest of 8,192, 16,384, 32,768, and 65,536 tokens, or the model's own limit if lower, that stays within half of your Mac's memory. It never reserves more than 65,536 tokens, however much memory is free. **Tight** means only the shortest context, 8,192 tokens, fits, using up to 65% of memory. **Too large for this Mac** models cannot be selected. On a Mac with 8 GB of memory or less, a model does not start while a meeting is being recorded or its recording transcribed; it starts once that is done. A model that is already running keeps serving.
 - **Long meetings.** Librelog sends the whole transcript in one request. Each model shows about how many minutes of meeting it can read at once on your Mac. A meeting that leaves too little room for the summary fails with **This meeting is too long for this model**, before the model spends time on it; choose a model that reads more, or a hosted provider, for it. A summary that runs out of room while it is being written fails the same way and is not saved.
-- **Linux.** The model runs on a GPU that Vulkan reaches, through your graphics driver's Vulkan support, and otherwise on the CPU, which works but is slow: expect a summary to take minutes. If the server stops while it starts on the GPU, Librelog starts it again on the CPU until you quit. The processor needs AVX2, FMA, F16C, and BMI2; without them Built-in models are not offered. Memory is judged from the computer's RAM, not the GPU's. The project has not yet exercised the Vulkan path on real GPUs.
+- **Windows and Linux.** The model runs on a GPU that Vulkan reaches, through your graphics driver's Vulkan support, and otherwise on the CPU, which works but is slow: expect a summary to take minutes. If the server stops while it starts on the GPU, Librelog starts it again on the CPU until you quit. The processor needs AVX2, FMA, F16C, and BMI2; without them Built-in models are not offered. Memory is judged from the computer's RAM, not the GPU's. The project has not yet exercised the Vulkan path on real GPUs.
 - **Thinking.** Built-in models answer without a separate reasoning step, so there is no reasoning-effort setting for them.
 - **Lifecycle.** The model loads with the first request and unloads after five idle minutes. It listens only on `127.0.0.1` with a key that changes every time it starts, and Librelog stops it when you quit.
 
@@ -179,7 +192,7 @@ Most providers need only the API key. The base URL under **Advanced** is the pro
 
 Librelog supports dedicated provider integrations and OpenAI-compatible endpoints. Intelligence model lists are loaded from the provider when its API supports discovery, so **Settings → Intelligence** is the current source of truth for available model IDs.
 
-You can also connect a subscription for Intelligence instead of an API key: **Claude**, **ChatGPT**, **Grok**, **GitHub Copilot**, or **Kimi Code**. Open **Settings → Intelligence → Configure Providers** and use **Connect**. Librelog signs in with that provider directly.
+You can also connect a subscription for Intelligence instead of an API key: **Claude**, **ChatGPT**, **Grok**, **GitHub Copilot**, or **Kimi Code**. Open **Settings → Intelligence → Configure Providers** and use **Connect**. Librelog signs in with that provider directly. A Google AI subscription works through Google's own Antigravity command-line tool instead; see [Google AI subscription](/ai-setup#google-ai-subscription).
 
 Recent bring-your-own Intelligence providers include **Venice**, configured with a Venice API key, and **Meta Muse** (`muse-spark-1.3` and the other `muse-spark` models), configured with a Meta Model API key.
 
@@ -193,6 +206,8 @@ Recent bring-your-own Transcription models in Settings include:
 - **Meta Muse Voice Transcribe** (`muse-voice-transcribe-1.0`) for live and after-recording transcription with speaker labels
 - **Nari Labs** for live transcription with a Nari API key. Saved beta model IDs that ended in `:free` move to the current models.
 - **Wispr Flow** for transcription and dictation with your own API key. Its after-recording adapter accepts at most six minutes per request; choose another provider for longer files.
+- **Zoom Scribe** for live and after-recording transcription with a Zoom AI Services API key.
+- **Corti**, made for medical conversations, for live and after-recording transcription in one language at a time. Enter your client ID and client secret as the API key, as `client-id:client-secret`. The default Base URL is the EU region; use `https://api.us.corti.app` for the US, and add your tenant to the end when it isn't `base`. Librelog asks Corti to delete each recording and its transcript once it has the text.
 - **Inworld**, **Gradium**, **Modulate**, and **Alebex** for live transcription with your own provider credentials.
 - **NVIDIA Speech NIM** for live transcription through your own deployed NIM server. NVIDIA's hosted gRPC endpoint is not supported.
 - **Amazon Bedrock** for after-recording transcription through an OpenAI-compatible gateway exposing `/audio/transcriptions`. Native Bedrock endpoints are not supported.

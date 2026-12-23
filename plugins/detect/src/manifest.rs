@@ -13,6 +13,7 @@ pub(crate) const COMMANDS: &[&str] = &[
     "inspect_meeting_accessibility",
     "send_meeting_chat_message",
     "capture_meeting_chat_messages",
+    "read_call_speakers",
     "capture_meeting_screen_share",
     "get_preferred_languages",
     "get_current_locale_identifier",

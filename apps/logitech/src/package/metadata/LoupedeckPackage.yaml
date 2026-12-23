@@ -1,0 +1,22 @@
+type: plugin4
+name: Librelog
+displayName: Librelog
+description: Start and stop dictation and meeting recordings in Librelog, and take notes and annotations.
+pluginFileName: LibrelogPlugin.dll
+version: 0.22.0
+author: Librelog
+copyright: Copyright © 2026 Librelog contributors
+
+# One library for both systems.
+pluginFolderWin: bin
+pluginFolderMac: bin
+
+supportedDevices:
+  - LoupedeckCtFamily
+
+minimumLoupedeckVersion: 6.4
+
+license: AGPL-3.0-or-later
+licenseUrl: https://github.com/Arturgrr/librelog/blob/main/LICENSE
+supportPageUrl: https://github.com/Arturgrr/librelog/issues
+homePageUrl: https://github.com/Arturgrr/librelog

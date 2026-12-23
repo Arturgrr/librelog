@@ -1,7 +1,10 @@
-//! Zoom Scribe (Zoom AI Services) "Fast" transcription for recorded audio.
-//! Ported from Anarlog (MIT); the live WebSocket mode is not wired up here.
+//! Zoom Scribe (Zoom AI Services): "Fast" transcription for recorded audio
+//! and the live WebSocket mode. Ported from Anarlog (MIT).
 
 mod batch;
+mod live;
+
+use std::sync::{Arc, Mutex};
 
 use anlg_language::Language;
 use owhisper_interface::ListenParams;
@@ -25,8 +28,20 @@ const LOCALES: &[(&str, &str)] = &[
     ("es", "es-ES"),
 ];
 
+#[derive(Default)]
+struct Session {
+    model: String,
+    closing: bool,
+    samples: u64,
+    item_starts: std::collections::HashMap<String, f64>,
+    start: f64,
+    end: f64,
+}
+
 #[derive(Clone, Default)]
-pub struct ZoomScribeAdapter;
+pub struct ZoomScribeAdapter {
+    session: Arc<Mutex<Session>>,
+}
 
 impl ZoomScribeAdapter {
     const MAX_REQUEST_BYTES: usize = 2_000_000;
@@ -52,7 +67,7 @@ impl ZoomScribeAdapter {
         Ok(())
     }
 
-    pub fn language_support_batch(languages: &[Language], model: Option<&str>) -> LanguageSupport {
+    pub fn language_support(languages: &[Language], model: Option<&str>) -> LanguageSupport {
         let model = resolve_model(model);
         let supported = if model == DEFAULT_MODEL {
             languages.iter().all(|language| locale(language).is_some())
@@ -109,10 +124,10 @@ fn locale(language: &Language) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn config(params: &ListenParams) -> Result<Value, Error> {
+fn config(params: &ListenParams, live: bool) -> Result<Value, Error> {
     let model = resolve_model(params.model.as_deref());
     if model != DEFAULT_MODEL
-        && !ZoomScribeAdapter::language_support_batch(&params.languages, Some(model)).is_supported()
+        && !ZoomScribeAdapter::language_support(&params.languages, Some(model)).is_supported()
     {
         return Err(Error::provider_configuration(
             "zoom_scribe",
@@ -122,9 +137,13 @@ fn config(params: &ListenParams) -> Result<Value, Error> {
     let mut config = json!({
         "model": model,
         "diarization": params.num_speakers != Some(1),
-        "word_time_offsets": true,
-        "channel_separation": params.channels == 2,
     });
+    if live {
+        config["interim_results"] = json!(true);
+    } else {
+        config["word_time_offsets"] = json!(true);
+        config["channel_separation"] = json!(params.channels == 2);
+    }
     if model == DEFAULT_MODEL {
         config["language_detection"] = json!({"mode": "continuous"});
     } else {
@@ -233,17 +252,17 @@ mod tests {
             model: Some(model.into()),
             ..Default::default()
         };
-        let en = config(&params(&["en"], "zoom-scribe-en-pro")).unwrap();
+        let en = config(&params(&["en"], "zoom-scribe-en-pro"), false).unwrap();
         assert_eq!(en["language"], "en-US");
         assert!(en.get("language_detection").is_none());
         assert_eq!(
-            config(&params(&["en-GB"], "zoom-scribe-en")).unwrap()["language"],
+            config(&params(&["en-GB"], "zoom-scribe-en"), false).unwrap()["language"],
             "en-US"
         );
-        let multi = config(&params(&["de-DE", "ko"], "zoom-scribe-multilingual")).unwrap();
+        let multi = config(&params(&["de-DE", "ko"], "zoom-scribe-multilingual"), false).unwrap();
         assert_eq!(multi["language_detection"], json!({"mode": "continuous"}));
-        assert!(config(&params(&["zh"], "zoom-scribe-en")).is_err());
-        assert!(config(&params(&["ko"], "zoom-scribe-ko")).is_err());
+        assert!(config(&params(&["zh"], "zoom-scribe-en"), false).is_err());
+        assert!(config(&params(&["ko"], "zoom-scribe-ko"), false).is_err());
     }
 
     #[test]
@@ -260,6 +279,58 @@ mod tests {
         assert_eq!(url.path(), "/v2/aiservices/scribe/transcribe");
         assert!(url.query().is_none());
         assert!(endpoint("https://user@api.zoom.us/v2/aiservices/scribe", "x").is_err());
+    }
+
+    #[test]
+    fn live_captions_replace_each_other_and_finals_keep_their_time_and_speaker() {
+        use crate::adapter::RealtimeSttAdapter;
+        use owhisper_interface::stream::StreamResponse;
+
+        let adapter = ZoomScribeAdapter::default();
+        let read = |event: Value| {
+            let responses = adapter.parse_response(&event.to_string());
+            let [
+                StreamResponse::TranscriptResponse {
+                    channel,
+                    is_final,
+                    from_finalize,
+                    start,
+                    ..
+                },
+            ] = &responses[..]
+            else {
+                panic!("expected one transcript, got {responses:?}");
+            };
+            let alternative = &channel.alternatives[0];
+            (
+                alternative.transcript.clone(),
+                *is_final,
+                *from_finalize,
+                *start,
+                alternative.words.first().and_then(|word| word.speaker),
+            )
+        };
+        adapter.parse_response(
+            r#"{"type":"input_audio_buffer.speech_started","item_id":"a","audio_start_ms":1200}"#,
+        );
+        assert_eq!(
+            read(json!({"type": "transcription.delta", "item_id": "a", "delta": "Hello wor"})),
+            ("Hello wor".into(), false, false, 1.2, None)
+        );
+        assert_eq!(
+            read(json!({
+                "type": "transcription.completed", "item_id": "a", "transcript": "Hello world.",
+                "audio_start_ms": 1200, "audio_end_ms": 2800, "speaker": "Speaker 2",
+            })),
+            ("Hello world.".into(), true, false, 1.2, Some(2))
+        );
+        // Zoom closing the session early is an error; after a stop it is the end.
+        assert!(matches!(
+            adapter.parse_response(r#"{"type":"session.closed"}"#)[..],
+            [StreamResponse::ErrorResponse { .. }]
+        ));
+        adapter.finalize_message();
+        assert!(read(json!({"type": "session.closed"})).2);
     }
 
     #[test]

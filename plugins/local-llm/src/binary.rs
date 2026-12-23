@@ -38,9 +38,6 @@ pub fn resolve() -> Result<PathBuf, UnavailableReason> {
     if !cpu_supported() {
         return Err(UnavailableReason::UnsupportedCpu);
     }
-    if !vulkan_loader_present() {
-        return Err(UnavailableReason::MissingVulkan);
-    }
 
     let exe = std::env::current_exe().ok();
     let prepared = cfg!(debug_assertions).then(|| {
@@ -88,9 +85,9 @@ fn cpu_supported() -> bool {
     }
 }
 
-/// The Windows server links `vulkan-1.dll`, which GPU drivers install, and
-/// does not start without it, not even on the CPU.
-fn vulkan_loader_present() -> bool {
+/// The Windows server loads `vulkan-1.dll`, which GPU drivers install, on
+/// first use, and would crash without it; such a PC runs models on the CPU.
+pub fn vulkan_loader_present() -> bool {
     #[cfg(windows)]
     {
         unsafe extern "system" {

@@ -6,6 +6,8 @@ import { useRef, useState } from "react";
 import {
   commands as dictation,
   type ContextExclusions,
+  type DictationAttached,
+  type DictationKind,
   type HudEvent,
   type RecordingUpdate,
   type ReturnTarget,
@@ -95,6 +97,7 @@ import {
   restartMacAudioAction,
 } from "./restart-audio";
 import { returnTarget } from "./return-to-app";
+import { runDictationScripts, useDictationScripts } from "./scripts";
 import { sendAfterInsert } from "./send";
 import {
   isHandsFree,
@@ -121,6 +124,7 @@ import {
   reviseDraft,
   reviseVoiceEditDraft,
 } from "./voice-edit-preview";
+import { useWakeWordState, WakeWord } from "./wake-word";
 
 import {
   useDictationCleanupModel,
@@ -165,12 +169,14 @@ const SPOKEN_SEND_DELAY_MS = 2_000;
 // A cancelled dictation shorter than this is not worth keeping.
 const MIN_KEPT_CANCELLED_MS = 1_000;
 
-/**
- * What a dictation shortcut is for: the dictation shortcuts themselves, or
- * one of the extra ones, which dictate as heard, always with AI cleanup, or
- * into a new note.
- */
-type DictationKind = "dictation" | "raw" | "cleanup" | "memo";
+/** What a press asks for beside what the core keeps of it. */
+type DictationRequest = {
+  /** The mode of the shortcut pressed; Tap for the CLI. */
+  mode: ShortcutMode;
+  /** The microphone this one dictation records from, from the CLI. */
+  microphone: string | null;
+  print?: DictationPrint;
+};
 
 const EXTRA_KINDS = ["raw", "cleanup", "memo"] as const;
 
@@ -203,6 +209,7 @@ export function DictationLifecycle() {
       <MicrophoneOptions />
       <InputChannels />
       <WarmMicrophone />
+      <WakeWord />
       <DictationMute />
       <SoundSettings />
       <ClamshellMicrophone />
@@ -244,10 +251,13 @@ function setWarmMicrophone(
 
 /**
  * Keeps the microphone open while dictation is on and "Keep microphone
- * ready" is, so each dictation starts a moment before its shortcut.
+ * ready" is, so each dictation starts a moment before its shortcut, or while
+ * the wake word is listened for.
  */
 function WarmMicrophone() {
-  const enabled = useConfigValue("dictation_warm_microphone");
+  const ready = useConfigValue("dictation_warm_microphone");
+  const listens = useWakeWordState((state) => state.listens);
+  const enabled = ready || listens;
   const microphone = useMicrophoneDevice();
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
   if (!enabled) return null;
@@ -367,21 +377,30 @@ function TranscriptRetention({ children }: { children: React.ReactNode }) {
   return children;
 }
 
-// Live typing (Labs, Linux): the live preview's settled words typed into the
-// focused field as they come, one edit at a time and in order. Once a type
-// fails it stops; the finished dictation then goes in as usual.
+// Live typing (Labs, Linux): the live preview's words in the focused field as
+// they come, one edit at a time and in order. The newest words wait for the
+// edit before them, and replace any that wait already. Once a type fails it
+// stops; the finished dictation then goes in as usual.
 function liveTyper() {
   const token = crypto.randomUUID();
   let queue = Promise.resolve(true);
   let finished: Promise<boolean> | null = null;
+  let waiting: { text: string; tentative: string } | null = null;
   return {
-    type(text: string) {
+    type(text: string, tentative: string) {
       if (finished) return;
-      queue = queue.then((typing) =>
-        typing
-          ? dictation.typeDictationLive(token, text).catch(() => false)
-          : false,
-      );
+      const queued = waiting !== null;
+      waiting = { text, tentative };
+      if (queued) return;
+      queue = queue.then((typing) => {
+        const words = waiting;
+        waiting = null;
+        return typing && words && !finished
+          ? dictation
+              .typeDictationLive(token, words.text, words.tentative)
+              .catch(() => false)
+          : typing;
+      });
     },
     finish(text: string | null) {
       finished ??= queue.then(() =>
@@ -469,6 +488,7 @@ function ActiveDictation() {
   const codeCommands = useConfigValue("dictation_code_commands");
   const cleanupPrompts = useCleanupPrompts();
   const cleanupPrompt = useConfigValue("dictation_cleanup_prompt");
+  const scripts = useDictationScripts();
   // Privacy Mode keeps what is on screen and what was said out of learning.
   const privacy = useConfigValue("privacy_mode");
   const learning = useConfigValue("dictation_learning") && !privacy;
@@ -489,6 +509,7 @@ function ActiveDictation() {
   const preferences = useCleanupPreferences();
   const weights = useConfigValue("dictation_term_weights");
   const spokenLanguages = useConfigValue("spoken_languages");
+  const contextOcr = useConfigValue("dictation_context_ocr");
   // A preset's language, then the one dictation was switched to, replaces
   // the spoken languages for dictation only.
   const preset = useActiveDictationPreset();
@@ -550,6 +571,7 @@ function ActiveDictation() {
     codeCommands,
     cleanupPrompts,
     cleanupPrompt,
+    scripts,
     learning,
     learnPunctuation,
     cleanup,
@@ -558,6 +580,8 @@ function ActiveDictation() {
     context,
     exclusions,
     screenVocabulary,
+    contextOcr,
+    spokenLanguages,
     modes,
     modeRestore,
     model,
@@ -612,6 +636,7 @@ function ActiveDictation() {
     codeCommands,
     cleanupPrompts,
     cleanupPrompt,
+    scripts,
     learning,
     learnPunctuation,
     cleanup,
@@ -620,6 +645,8 @@ function ActiveDictation() {
     context,
     exclusions,
     screenVocabulary,
+    contextOcr,
+    spokenLanguages,
     modes,
     modeRestore,
     model,
@@ -702,6 +729,7 @@ function ActiveDictation() {
     let status = { phase: "idle", capturing: false, pending: 0 };
     // The capture whose live words the HUD shows, and what makes them.
     let live: {
+      id: string;
       stopped: boolean;
       returning: Returning | null;
       cancelled: boolean;
@@ -711,29 +739,25 @@ function ActiveDictation() {
         language: string | null;
       } | null;
       screenTerms: Promise<string[]>;
-      /** Records until the next press, so its stop phrase may end it. */
-      handsFree: boolean;
       /** What a cancelled dictation is kept in the history with. */
       createdAt: string;
       app: Promise<{ name: string; id: string | null } | null>;
       copied: CopiedText | null;
       typer: ReturnType<typeof liveTyper> | null;
+      /** The stop phrase that ended it, left off its text. */
+      ending: { phrase: StopPhrase | null };
     } | null = null;
-    // The mode of the shortcut whose press starts the next capture, and
-    // whether a shortcut started it at all: the CLI starts one too.
-    let pressedMode: ShortcutMode = "tap";
-    let pressedKind: DictationKind = "dictation";
-    let byShortcut = true;
     // A dictation that ended with the send phrase waits to press Return:
     // the cancel shortcut, or a dictation shortcut, keeps it from going.
     let sendWaiting = false;
-    // A double tap locked the shortcut's dictation, which may still be
-    // starting: it records hands-free once it does.
-    let lockedHandsFree = false;
     let hudShown = false;
-    // A window reloaded mid-dictation never cleared the native flag, and a
-    // meeting would keep hearing silence from the microphone.
+    // A window reloaded mid-dictation never cleared the native flags: a
+    // meeting would keep hearing silence from the microphone, and a call the
+    // voice filter instead of the voice.
     void transcription.setMicExcludedForDictation(false).catch(console.error);
+    void transcription
+      .setVirtualMicrophoneDictating(false)
+      .catch(console.error);
     // When the last stop sound played; null while one is still to play.
     let stoppedAt: number | null = null;
     // Keeps the local model loaded while a dictation records; its job lets
@@ -918,17 +942,62 @@ function ActiveDictation() {
           .then(unwrap)
           .catch(console.error);
     };
-    // The microphone the next start records from instead of the chosen one.
-    let oneTimeMicrophone: string | null = null;
+    // The window that ran these reloaded or closed: the recording is let go,
+    // and what was said goes to the history, to transcribe later, unless its
+    // app is unknown and might be one kept out of it.
+    const keepOrphans = async ({
+      orphans,
+      recordingOwner,
+    }: DictationAttached) => {
+      const recorded = recordingOwner
+        ? await dictation.cancelRecordingKeepingAudio(recordingOwner)
+        : null;
+      const stillRecording = recorded?.status === "ok" ? recorded.data : null;
+      for (const [index, orphan] of orphans.entries()) {
+        const { id, createdAt, recording, targeted, app } = orphan;
+        // Only the last can be the capture that still recorded.
+        const audio =
+          recording ?? (index === orphans.length - 1 ? stillRecording : null);
+        if (!audio) continue;
+        const { audioKept } =
+          targeted && audio.durationMs >= MIN_KEPT_CANCELLED_MS
+            ? await recordDictation({
+                id,
+                createdAt,
+                durationMs: audio.durationMs,
+                targetApp: app,
+                provider: null,
+                model: null,
+                language: null,
+                rawText: "",
+                finalText: "",
+                inserted: false,
+                audioPath: audio.filePath,
+              }).catch(() => ({ audioKept: false }))
+            : { audioKept: false };
+        if (!audioKept) await dictation.discardRecording(audio.filePath);
+      }
+    };
     // A chosen microphone that recorded only silence: later dictations use
     // the system default instead, until another microphone is chosen.
     let silentMicrophone: string | null = null;
+    // An earlier mount in this window lets go of its dictations first.
+    const earlier = lifecycle;
     const controller = new DictationController({
-      start: async (signal, print: DictationPrint | undefined) => {
+      attach: () =>
+        earlier.then(async () => unwrap(await dictation.attachDictation(id))),
+      onOrphans: async (attached) => {
+        if (attached.orphans.length === 0) return;
+        void dictation.hud({ type: "cancelled" }).catch(console.error);
+        await keepOrphans(attached).catch(console.error);
+      },
+      start: async (signal, press, request: DictationRequest | undefined) => {
         // The press, which the open microphone's pre-roll counts back from.
-        const pressedAtMs = Date.now();
+        const pressedAtMs = Date.parse(press.createdAt);
+        const print = request?.print;
         // First, while the app being dictated into is still in front.
         const app = frontmostApp().catch(() => null);
+        void app.then((front) => controller.target(press.id, front));
         void app.then((front) =>
           runUserHook("before_dictation", { app: front?.name ?? null }),
         );
@@ -943,7 +1012,7 @@ function ActiveDictation() {
           : Promise.resolve(null);
         // A printed dictation goes back to the CLI, never into an app, and a
         // voice memo goes into a new note.
-        const kind = print ? "dictation" : pressedKind;
+        const kind = print ? "dictation" : press.kind;
         const memo = kind === "memo";
         // "file" writes each dictation to a file instead of an app, as
         // "copy" sends it to the clipboard.
@@ -957,9 +1026,8 @@ function ActiveDictation() {
         // Only a hands-free dictation ends by voice: Tap and Double tap from
         // the start, Hold or double-tap once its double tap locks it. One that
         // its stop phrase ended has the phrase left off its text.
-        const startMode = pressedMode;
         const stopPhrase =
-          startMode === "hold" ? null : current.current.stopPhrase;
+          request?.mode === "hold" ? null : current.current.stopPhrase;
         const ending: { phrase: StopPhrase | null } = { phrase: null };
         const output = current.current.outputRules;
         // The app in front now and as the recording ends.
@@ -1032,6 +1100,8 @@ function ActiveDictation() {
                   selection: voiceEdit,
                   exclusions,
                   selectedText: moreContext.selection,
+                  ocr: current.current.contextOcr,
+                  languages: current.current.spokenLanguages,
                 })
                 .catch(() => null)
             : Promise.resolve(null);
@@ -1197,6 +1267,7 @@ function ActiveDictation() {
             ? { watch: watchCopiedDuring(), items: [] }
             : null;
         const capture = {
+          id: press.id,
           stopped: false,
           typer:
             liveTyping &&
@@ -1216,19 +1287,18 @@ function ActiveDictation() {
               language: (languages || []).join(",") || null,
             },
           screenTerms,
-          handsFree: isHandsFree(startMode) || lockedHandsFree,
           createdAt: new Date(pressedAtMs).toISOString(),
           app,
           copied,
+          ending,
         };
         live = capture;
         // A start from the CLI may name a microphone for this one dictation.
         if (silentMicrophone !== null && silentMicrophone !== chosenMicrophone)
           silentMicrophone = null;
         const microphone =
-          oneTimeMicrophone ??
+          request?.microphone ??
           (silentMicrophone !== null ? null : chosenMicrophone);
-        oneTimeMicrophone = null;
         try {
           unwrap(
             await dictation.startSystemRecording(
@@ -1268,16 +1338,11 @@ function ActiveDictation() {
                   return;
                 }
                 if (update.type === "stopPhrase" || update.type === "silence") {
-                  if (
-                    !disposed &&
-                    !signal.aborted &&
-                    live === capture &&
-                    capture.handsFree
-                  ) {
-                    if (update.type === "stopPhrase")
-                      ending.phrase = stopPhrase;
-                    controller.release();
-                  }
+                  if (!disposed && !signal.aborted && live === capture)
+                    controller.endHeard(
+                      capture.id,
+                      update.type === "stopPhrase" ? stopPhrase : null,
+                    );
                   return;
                 }
                 if (update.type === "endingSoon") {
@@ -1312,17 +1377,13 @@ function ActiveDictation() {
                   live !== capture
                 )
                   return;
-                hud({
-                  type: "preview",
-                  stable: update.text,
-                  tentative:
-                    update.text && update.partial
-                      ? ` ${update.partial}`
-                      : update.partial,
-                });
-                // Only settled words are typed: tentative ones change too
-                // often to be rewritten in someone's field.
-                if (update.text) capture.typer?.type(update.text);
+                const tentative =
+                  update.text && update.partial
+                    ? ` ${update.partial}`
+                    : update.partial;
+                hud({ type: "preview", stable: update.text, tentative });
+                if (update.text || tentative)
+                  capture.typer?.type(update.text, tentative);
               }),
               environment,
               {
@@ -1372,8 +1433,9 @@ function ActiveDictation() {
           releaseModel: heldModel,
         };
       },
-      stop: async () => {
+      stop: async (phrase) => {
         const capture = live;
+        if (capture) capture.ending.phrase = phrase;
         if (capture?.returning) capture.returning.end = frontForReturn();
         // Its job holds the model now, until transcribed.
         releaseModel = () => {};
@@ -1612,13 +1674,22 @@ function ActiveDictation() {
           if (refined.edit) editInstructions.set(context, text);
           if (refined.edit || context.memo) return refined;
           const translated = await translatedText(refined.text, signal);
-          void showDictationChanges(text, translated).catch(console.error);
-          const finished = await finishDictationOutput(
+          const scripted = await runDictationScripts(
             translated,
+            current.current.scripts,
+            {
+              app: (await context.app)?.name ?? null,
+              language: current.current.chosen ?? null,
+            },
+          );
+          signal.throwIfAborted();
+          void showDictationChanges(text, scripted).catch(console.error);
+          const finished = await finishDictationOutput(
+            scripted,
             context.output,
           ).catch((error: unknown) => {
             console.error("[dictation] signature and clipboard", error);
-            return translated;
+            return scripted;
           });
           return {
             ...refined,
@@ -1842,8 +1913,8 @@ function ActiveDictation() {
           throw new Error(t`Could not save this dictation to your history.`);
         }
       },
-      onCaptureDropped: (print) =>
-        print?.settle({
+      onCaptureDropped: (request) =>
+        request?.print?.settle({
           type: "failed",
           code: "cancelled",
           message: "The dictation ended before anything was recorded.",
@@ -1851,25 +1922,8 @@ function ActiveDictation() {
       onTranscript: (lastTranscript) => {
         if (!disposed) useDictationStatus.setState({ lastTranscript });
       },
-      // A shortcut being recorded in Settings would take the paste's keys,
-      // and the text would land in Settings.
-      insertionPaused: (signal) => {
-        if (!useDictationStatus.getState().capturingShortcut) return null;
-        return new Promise<void>((resolve) => {
-          const done = () => {
-            unsubscribe();
-            signal.removeEventListener("abort", done);
-            resolve();
-          };
-          const unsubscribe = useDictationStatus.subscribe((state) => {
-            if (!state.capturingShortcut) done();
-          });
-          signal.addEventListener("abort", done);
-          if (signal.aborted) done();
-        });
-      },
       onError,
-      onStatus: (next, outcome, failure) => {
+      onStatus: (next, outcome, failure, byShortcut) => {
         const previous = status;
         status = next;
         if (!disposed) useDictationStatus.setState(next);
@@ -1905,14 +1959,17 @@ function ActiveDictation() {
             next.capturing && current.current.excludeFromMeeting,
           )
           .catch(console.error);
-        const shortcut = byShortcut;
+        // A call that uses Librelog Microphone hears the voice filter instead.
+        void transcription
+          .setVirtualMicrophoneDictating(next.capturing)
+          .catch(console.error);
         presentation = presentation
           .then(async () => {
             try {
               unwrap(
                 await shortcuts.setActive(
                   next.capturing && !disposed,
-                  shortcut,
+                  byShortcut,
                 ),
               );
             } catch (error) {
@@ -1930,39 +1987,28 @@ function ActiveDictation() {
       command: DictationCommand,
       print?: DictationPrint,
       microphone?: string | null,
-    ) => {
-      const { capturing } = status;
-      switch (command) {
-        case "start":
-          if (capturing) return false;
-          oneTimeMicrophone = microphone ?? null;
-          // Started from the CLI, it records until a stop, as Tap does.
-          pressedMode = "tap";
-          pressedKind = "dictation";
-          byShortcut = false;
-          lockedHandsFree = false;
-          controller.press({ request: print });
-          return true;
-        case "stop":
-          if (!capturing) return false;
-          controller.release();
-          return true;
-        case "toggle":
-          return run(capturing ? "stop" : "start");
-        case "cancel":
-          if (!capturing) return false;
-          void controller.cancelCapture();
-          return true;
-      }
-    };
+    ) =>
+      // Started from the CLI, it records until a stop, as Tap does.
+      controller.control(command, {
+        handsFree: true,
+        request: { mode: "tap", microphone: microphone ?? null, print },
+      });
+    // A shortcut being recorded in Settings would take the paste's keys, and
+    // the text would land in Settings.
+    controller.pauseInsertions(useDictationStatus.getState().capturingShortcut);
+    const unsubscribePause = useDictationStatus.subscribe((state, previous) => {
+      if (state.capturingShortcut !== previous.capturingShortcut)
+        controller.pauseInsertions(state.capturingShortcut);
+    });
     useDictationStatus.setState({
       cancel,
       control: {
         run,
-        abandon: (print) => {
-          if (controller.captureRequest === print)
-            void controller.cancelCapture();
+        stopHeard: (phrase) => {
+          if (!disposed && live) controller.endHeard(live.id, phrase);
         },
+        abandon: (print) =>
+          controller.abandon((request) => request?.print === print),
       },
     });
     setSession({
@@ -1978,16 +2024,15 @@ function ActiveDictation() {
           }
         }
         if (type === "pressed") {
-          pressedMode = mode;
-          pressedKind = kind;
-          byShortcut = true;
-          lockedHandsFree = false;
-          controller.press({ raw: kind === "raw" });
+          controller.press({
+            kind,
+            handsFree: isHandsFree(mode),
+            byShortcut: true,
+            request: { mode, microphone: null },
+          });
         } else if (type === "released") controller.release();
-        else if (type === "handsFree") {
-          lockedHandsFree = true;
-          if (live) live.handsFree = true;
-        } else if (type === "cancelAsked")
+        else if (type === "handsFree") controller.lockHandsFree();
+        else if (type === "cancelAsked")
           hud({
             type: "notice",
             text: t`Press again to discard this dictation`,
@@ -2003,6 +2048,7 @@ function ActiveDictation() {
 
     return () => {
       disposed = true;
+      unsubscribePause();
       correction.abort();
       cancel();
       releaseModel();

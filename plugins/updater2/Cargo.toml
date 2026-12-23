@@ -17,6 +17,7 @@ tempfile = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt-multi-thread", "time"] }
 
 [dependencies]
+anlg-portable = { workspace = true }
 tauri-plugin-store2 = { workspace = true }
 tauri-plugin-updater = { workspace = true }
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-reply-annotation"
+description = "Enables the reply_annotation command without any pre-configured scope."
+commands.allow = ["reply_annotation"]
+
+[[permission]]
+identifier = "deny-reply-annotation"
+description = "Denies the reply_annotation command without any pre-configured scope."
+commands.deny = ["reply_annotation"]

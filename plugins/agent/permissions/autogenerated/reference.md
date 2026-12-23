@@ -9,10 +9,17 @@ Default permissions for the plugin
 - `allow-uninstall-cli`
 - `allow-run-prompt`
 - `allow-cancel-prompt`
+- `allow-antigravity-status`
+- `allow-antigravity-models`
 - `allow-mcp-list-tools`
 - `allow-mcp-call-tool`
 - `allow-mcp-disconnect`
 - `allow-mcp-import-servers`
+- `allow-coding-agents`
+- `allow-open-terminal`
+- `allow-write-terminal`
+- `allow-resize-terminal`
+- `allow-close-terminal`
 
 ## Permission Table
 
@@ -22,6 +29,58 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`agent:allow-antigravity-models`
+
+</td>
+<td>
+
+Enables the antigravity_models command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-antigravity-models`
+
+</td>
+<td>
+
+Denies the antigravity_models command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:allow-antigravity-status`
+
+</td>
+<td>
+
+Enables the antigravity_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-antigravity-status`
+
+</td>
+<td>
+
+Denies the antigravity_status command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -45,6 +104,58 @@ Enables the cancel_prompt command without any pre-configured scope.
 <td>
 
 Denies the cancel_prompt command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:allow-close-terminal`
+
+</td>
+<td>
+
+Enables the close_terminal command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-close-terminal`
+
+</td>
+<td>
+
+Denies the close_terminal command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:allow-coding-agents`
+
+</td>
+<td>
+
+Enables the coding_agents command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-coding-agents`
+
+</td>
+<td>
+
+Denies the coding_agents command without any pre-configured scope.
 
 </td>
 </tr>
@@ -208,6 +319,58 @@ Denies the mcp_list_tools command without any pre-configured scope.
 <tr>
 <td>
 
+`agent:allow-open-terminal`
+
+</td>
+<td>
+
+Enables the open_terminal command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-open-terminal`
+
+</td>
+<td>
+
+Denies the open_terminal command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:allow-resize-terminal`
+
+</td>
+<td>
+
+Enables the resize_terminal command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-resize-terminal`
+
+</td>
+<td>
+
+Denies the resize_terminal command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `agent:allow-run-prompt`
 
 </td>
@@ -253,6 +416,32 @@ Enables the uninstall_cli command without any pre-configured scope.
 <td>
 
 Denies the uninstall_cli command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:allow-write-terminal`
+
+</td>
+<td>
+
+Enables the write_terminal command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`agent:deny-write-terminal`
+
+</td>
+<td>
+
+Denies the write_terminal command without any pre-configured scope.
 
 </td>
 </tr>

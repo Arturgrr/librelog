@@ -3,7 +3,7 @@ source: apps/cli/src/mcp.rs
 expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": info.protocol_version, \"instructions\":\n    info.instructions, \"tools\": tools, \"resource_templates\": templates,\n}))"
 ---
 {
-  "instructions": "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes and add_live_note writes a timestamped line in its note when the user asks you to take notes. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one. When the user would explain something better by showing it, request_annotation asks them to record one. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+  "instructions": "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes, get_live_meeting returns the whole of it with its note, add_live_note writes a timestamped line in its note when the user asks you to take notes, and propose_live_item suggests a note, decision, question or action item for the user to accept. control_recording starts, pauses and stops the recording, only when the user asks. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. When the user would explain something better by showing it, request_annotation asks them to record one. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, rename_note, move_note, complete_next_step) or control the recording; respect a refusal and tell them where to change it instead of looking for another way in. Labels such as [CPF 1] or [EMAIL 2] stand for private values the user hides from you: keep them exactly as written, also when you write to a note, where they become the real values again. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
   "protocol_version": "2026-07-28",
   "resource_templates": [
     {
@@ -84,6 +84,223 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "Add live note"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Add Markdown to the end of a note or meeting note this connection reads. Needs the person's permission to edit notes on this connection. The person can undo it in the app.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "markdown": {
+            "description": "Markdown added to the end of the note",
+            "type": "string"
+          },
+          "meeting_id": {
+            "description": "Meeting or note id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "markdown"
+        ],
+        "type": "object"
+      },
+      "name": "append_to_note",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "result": true,
+          "undoable": {
+            "description": "The person can undo this from the agent's history in the Librelog app.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "result",
+          "undoable"
+        ],
+        "title": "WriteResult",
+        "type": "object"
+      },
+      "title": "Add to note"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Mark a next step done, or open again with done=false. Needs the person's permission to edit notes on this connection. The person can undo it in the app.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "done": {
+            "description": "true (default) marks it done; false opens it again",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "next_step_id": {
+            "description": "Next step id from list_next_steps",
+            "type": "string"
+          }
+        },
+        "required": [
+          "next_step_id"
+        ],
+        "type": "object"
+      },
+      "name": "complete_next_step",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "result": true,
+          "undoable": {
+            "description": "The person can undo this from the agent's history in the Librelog app.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "result",
+          "undoable"
+        ],
+        "title": "WriteResult",
+        "type": "object"
+      },
+      "title": "Complete next step"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Start, pause, resume or stop recording a meeting in the Librelog app, only when the person asked for it. start records the microphone and the computer's sound into a new note (title and folder_path are optional; a connection limited to folders must name one). The app shows that this connection did it. Needs the person's permission to control the recording on this connection, and the app running with its local API turned on.",
+      "inputSchema": {
+        "$defs": {
+          "RecordingAction": {
+            "enum": [
+              "start",
+              "pause",
+              "resume",
+              "stop"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "action": {
+            "$ref": "#/$defs/RecordingAction",
+            "description": "start, pause, resume or stop"
+          },
+          "folder_path": {
+            "description": "Folder of the note a start creates, inside this connection's folders",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "Title of the note a start creates",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "name": "control_recording",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "What a request to the recorder did.",
+        "properties": {
+          "changed": {
+            "description": "False when there was nothing to do, such as pausing what is paused.",
+            "type": "boolean"
+          },
+          "meeting_id": {
+            "description": "The note being recorded, or the one just stopped.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "title": "Recording",
+        "type": "object"
+      },
+      "title": "Control recording"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Create a note from Markdown in one of this connection's folders. Needs the person's permission to create notes on this connection. The person can undo it in the app.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "folder_path": {
+            "description": "Folder path for the note, inside this connection's folders",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "markdown": {
+            "description": "The note's text in Markdown",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "The note's title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "name": "create_note",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "result": true,
+          "undoable": {
+            "description": "The person can undo this from the agent's history in the Librelog app.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "result",
+          "undoable"
+        ],
+        "title": "WriteResult",
+        "type": "object"
+      },
+      "title": "Create note"
     },
     {
       "annotations": {
@@ -685,6 +902,41 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
               "description"
             ],
             "type": "object"
+          },
+          "AnnotationReviewReply": {
+            "properties": {
+              "agent": {
+                "description": "Written by an agent rather than the person.",
+                "type": "boolean"
+              },
+              "author_name": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "link": {
+                "description": "A link that goes with it, such as a pull request.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "author_name",
+              "agent",
+              "body",
+              "created_at"
+            ],
+            "type": "object"
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -753,6 +1005,17 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
             },
             "type": "array"
           },
+          "replies": {
+            "description": "The replies on it, oldest first.",
+            "items": {
+              "$ref": "#/$defs/AnnotationReviewReply"
+            },
+            "type": "array"
+          },
+          "resolved": {
+            "description": "Resolved by the person or an agent (resolve_annotation).",
+            "type": "boolean"
+          },
           "summary": {
             "description": "The summary.md text: what was said and marked, frame by frame.",
             "type": "string"
@@ -780,6 +1043,8 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
           "created_at_ms",
           "duration_ms",
           "folder",
+          "resolved",
+          "replies",
           "summary",
           "transcript",
           "contact_sheet",
@@ -947,6 +1212,377 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "Get annotation frame"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Everything about a person or a project at once: their meetings newest first with participants and the start of each summary, and the next steps still open. Name a person, a folder_path (the project) or a tag; several narrow it.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "folder_path": {
+            "description": "A project's folder path: meetings in it and its subfolders",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "Meetings to include, newest first; defaults to 10 and is capped at 30",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "person": {
+            "description": "A person's name or email: meetings they took part in",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tag": {
+            "description": "A tag name: meetings with that tag",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "get_context",
+      "outputSchema": {
+        "$defs": {
+          "ContextMeeting": {
+            "properties": {
+              "created_at": {
+                "type": "string"
+              },
+              "ended_at": {
+                "type": "string"
+              },
+              "folder_path": {
+                "default": null,
+                "description": "Folder path such as `Projects/Launch`; null when the meeting is not in a folder.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "participants": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "series_id": {
+                "type": "string"
+              },
+              "started_at": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "summary": {
+                "description": "The start of the meeting's first summary, when it has one.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "kind",
+              "status",
+              "created_at",
+              "updated_at",
+              "started_at",
+              "ended_at",
+              "series_id",
+              "participants"
+            ],
+            "type": "object"
+          },
+          "NextStep": {
+            "properties": {
+              "assignee": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "completed_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "due_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "meeting_date": {
+                "type": "string"
+              },
+              "meeting_id": {
+                "type": "string"
+              },
+              "meeting_title": {
+                "type": "string"
+              },
+              "status": {
+                "description": "`todo`, `in_progress` or `done`.",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "meeting_id",
+              "meeting_title",
+              "text",
+              "status",
+              "meeting_date"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "meetings": {
+            "items": {
+              "$ref": "#/$defs/ContextMeeting"
+            },
+            "type": "array"
+          },
+          "open_next_steps": {
+            "description": "Next steps still open from those meetings.",
+            "items": {
+              "$ref": "#/$defs/NextStep"
+            },
+            "type": "array"
+          },
+          "subject": {
+            "description": "What the context is about, as asked.",
+            "type": "string"
+          },
+          "total_meetings": {
+            "description": "Total meetings found, before the limit.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "subject",
+          "meetings",
+          "open_next_steps",
+          "total_meetings"
+        ],
+        "title": "Context",
+        "type": "object"
+      },
+      "title": "Get context"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Get the meeting Librelog is recording right now as one document: its title, participants, the note as the person has it, the items agents proposed and what the person did with each, and what was said as speaker turns with Unix millisecond times. Pass the last answer's last_word_end_ms as after_ms to follow it. Errors when no meeting is being recorded; sensitive meetings are never returned.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "after_ms": {
+            "description": "Only what was said after this time, in Unix milliseconds: pass the last answer's last_word_end_ms to follow the meeting. The whole meeting so far when omitted",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "get_live_meeting",
+      "outputSchema": {
+        "$defs": {
+          "LiveItem": {
+            "properties": {
+              "author": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "elapsed_ms": {
+                "description": "How far into the recording it was proposed.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/$defs/LiveItemKind"
+              },
+              "meeting_id": {
+                "type": "string"
+              },
+              "status": {
+                "description": "`proposed`, or `added` or `dismissed` once the person decided.",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "meeting_id",
+              "kind",
+              "text",
+              "author",
+              "elapsed_ms",
+              "status",
+              "created_at"
+            ],
+            "type": "object"
+          },
+          "LiveItemKind": {
+            "enum": [
+              "note",
+              "decision",
+              "question",
+              "action"
+            ],
+            "type": "string"
+          },
+          "LiveTurn": {
+            "properties": {
+              "end_ms": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "speaker": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start_ms": {
+                "description": "Unix milliseconds.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "start_ms",
+              "end_ms"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "The meeting being recorded, as one document.",
+        "properties": {
+          "folder_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "description": "What agents proposed so far, and what the person did with it.",
+            "items": {
+              "$ref": "#/$defs/LiveItem"
+            },
+            "type": "array"
+          },
+          "last_word_end_ms": {
+            "description": "The end of the last word heard; `None` before anyone has spoken.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "meeting_id": {
+            "type": "string"
+          },
+          "note": {
+            "description": "The note as it is now, in Markdown.",
+            "type": "string"
+          },
+          "participants": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "recording_started_at_ms": {
+            "description": "When the recording started, in Unix milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/$defs/LiveTurn"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "title",
+          "participants",
+          "recording_started_at_ms",
+          "note",
+          "items",
+          "turns"
+        ],
+        "title": "LiveMeeting",
+        "type": "object"
+      },
+      "title": "Get live meeting"
     },
     {
       "annotations": {
@@ -1406,6 +2042,150 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "openWorldHint": false,
         "readOnlyHint": true
       },
+      "description": "Get what was on the shared screen of a Librelog meeting, oldest first: when each new slide or screen appeared and, when the user turned descriptions on, a vision model's description of it. Without meeting_id it reads the meeting being recorded now. Continue from pagination.next_offset.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "limit": {
+            "description": "Maximum screens; defaults to 50 and is capped at 200",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "meeting_id": {
+            "description": "Librelog meeting id; the meeting being recorded now when omitted",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "offset": {
+            "description": "Number of screens to skip; defaults to 0",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "get_meeting_screens",
+      "outputSchema": {
+        "$defs": {
+          "MeetingScreen": {
+            "description": "One picture of what was shared, as its model described it.",
+            "properties": {
+              "captured_at": {
+                "description": "When it was on screen (RFC 3339).",
+                "type": "string"
+              },
+              "description": {
+                "description": "Null while it has no description yet, or when describing screens was off.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "model": {
+                "description": "The model that described it, as `provider/model`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "platform": {
+                "description": "The call app it was shared in.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "captured_at"
+            ],
+            "type": "object"
+          },
+          "Pagination": {
+            "properties": {
+              "limit": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "next_offset": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "offset": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "returned": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "format": "uint",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "offset",
+              "limit",
+              "returned"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "meeting_id": {
+            "type": "string"
+          },
+          "pagination": {
+            "$ref": "#/$defs/Pagination"
+          },
+          "screens": {
+            "items": {
+              "$ref": "#/$defs/MeetingScreen"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "screens",
+          "pagination"
+        ],
+        "title": "MeetingScreens",
+        "type": "object"
+      },
+      "title": "Get meeting screens"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
       "description": "Get a bounded page of transcript words and readable text for an Librelog meeting. Pass pagination.next_offset as offset to continue.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1645,6 +2425,52 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "Get recording import"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Whether the Librelog app is recording a meeting now: the phase (inactive, starting, recording or finalizing), whether it is paused, the seconds recorded, and the meeting when this connection reads it. Needs the app running with its local API turned on.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_recording_status",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "meeting_id": {
+            "description": "The meeting being recorded, when this connection reads it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "phase": {
+            "description": "inactive, starting, recording or finalizing.",
+            "type": "string"
+          },
+          "seconds": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "phase",
+          "paused",
+          "seconds"
+        ],
+        "title": "RecordingStatus",
+        "type": "object"
+      },
+      "title": "Get recording status"
     },
     {
       "annotations": {
@@ -1895,6 +2721,13 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
               "integer",
               "null"
             ]
+          },
+          "status": {
+            "description": "open, resolved or all (the default).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -1929,6 +2762,17 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
               "id": {
                 "type": "string"
               },
+              "replies": {
+                "description": "The replies on it, oldest first.",
+                "items": {
+                  "$ref": "#/$defs/AnnotationReviewReply"
+                },
+                "type": "array"
+              },
+              "resolved": {
+                "description": "Resolved by the person or an agent (resolve_annotation).",
+                "type": "boolean"
+              },
               "window_title": {
                 "type": [
                   "string",
@@ -1940,7 +2784,44 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
               "id",
               "created_at_ms",
               "duration_ms",
-              "folder"
+              "folder",
+              "resolved",
+              "replies"
+            ],
+            "type": "object"
+          },
+          "AnnotationReviewReply": {
+            "properties": {
+              "agent": {
+                "description": "Written by an agent rather than the person.",
+                "type": "boolean"
+              },
+              "author_name": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "link": {
+                "description": "A link that goes with it, such as a pull request.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "author_name",
+              "agent",
+              "body",
+              "created_at"
             ],
             "type": "object"
           }
@@ -2386,6 +3267,121 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "openWorldHint": false,
         "readOnlyHint": true
       },
+      "description": "List next steps (action items) from the meetings this connection reads, newest meeting first: open ones by default, or done or all. Narrow to one meeting or by words.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "limit": {
+            "description": "Maximum results; defaults to 50 and is capped at 200",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "meeting_id": {
+            "description": "Only the next steps of this meeting",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "query": {
+            "description": "Only next steps whose text contains this, without case",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "open (default), done or all",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "list_next_steps",
+      "outputSchema": {
+        "$defs": {
+          "NextStep": {
+            "properties": {
+              "assignee": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "completed_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "due_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "meeting_date": {
+                "type": "string"
+              },
+              "meeting_id": {
+                "type": "string"
+              },
+              "meeting_title": {
+                "type": "string"
+              },
+              "status": {
+                "description": "`todo`, `in_progress` or `done`.",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "meeting_id",
+              "meeting_title",
+              "text",
+              "status",
+              "meeting_date"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "next_steps": {
+            "items": {
+              "$ref": "#/$defs/NextStep"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "next_steps"
+        ],
+        "title": "NextStepList",
+        "type": "object"
+      },
+      "title": "List next steps"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
       "description": "List staged Librelog meeting proposals. Defaults to pending proposals. Pass status all to include applied and declined rows, and next_offset as offset to continue.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2546,6 +3542,159 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "List proposals"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Move a note or meeting this connection reads to another folder, which is created when missing. Needs the person's permission to edit notes on this connection; a connection limited to folders moves notes only within them. The person can undo it in the app.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "folder_path": {
+            "description": "The folder's path, such as Clients/Acme; empty takes the note out of its folder",
+            "type": "string"
+          },
+          "meeting_id": {
+            "description": "Meeting or note id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "folder_path"
+        ],
+        "type": "object"
+      },
+      "name": "move_note",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "result": true,
+          "undoable": {
+            "description": "The person can undo this from the agent's history in the Librelog app.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "result",
+          "undoable"
+        ],
+        "title": "WriteResult",
+        "type": "object"
+      },
+      "title": "Move note"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Propose a note, decision, question or action item for the meeting being recorded, stamped with the time into the recording. It shows beside the note, where the person adds it to the note or dismisses it. Prefer it to add_live_note for anything the person did not ask you to write down. Needs the person's permission to edit notes on this connection.",
+      "inputSchema": {
+        "$defs": {
+          "LiveItemKind": {
+            "enum": [
+              "note",
+              "decision",
+              "question",
+              "action"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "author": {
+            "description": "Who proposes it, such as the agent's name. Optional",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/LiveItemKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "note (default), decision, question or action"
+          },
+          "text": {
+            "description": "The item, as Markdown on one line; at most 2000 characters",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "propose_live_item",
+      "outputSchema": {
+        "$defs": {
+          "LiveItemKind": {
+            "enum": [
+              "note",
+              "decision",
+              "question",
+              "action"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "elapsed_ms": {
+            "description": "How far into the recording it was proposed.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/$defs/LiveItemKind"
+          },
+          "meeting_id": {
+            "type": "string"
+          },
+          "status": {
+            "description": "`proposed`, or `added` or `dismissed` once the person decided.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "meeting_id",
+          "kind",
+          "text",
+          "author",
+          "elapsed_ms",
+          "status",
+          "created_at"
+        ],
+        "title": "LiveItem",
+        "type": "object"
+      },
+      "title": "Propose live item"
     },
     {
       "annotations": {
@@ -2858,6 +4007,124 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
     {
       "annotations": {
         "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Rename a note or meeting this connection reads. Needs the person's permission to edit notes on this connection. The person can undo it in the app.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "meeting_id": {
+            "description": "Meeting or note id",
+            "type": "string"
+          },
+          "title": {
+            "description": "The new title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "name": "rename_note",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "result": true,
+          "undoable": {
+            "description": "The person can undo this from the agent's history in the Librelog app.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "result",
+          "undoable"
+        ],
+        "title": "WriteResult",
+        "type": "object"
+      },
+      "title": "Rename note"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Reply on an annotation with what you found or did, optionally with a link (a pull request, an issue). The person sees it in the app.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "annotation_id": {
+            "description": "Annotation id from list_annotations",
+            "type": "string"
+          },
+          "body": {
+            "description": "The reply, in Markdown: what you found or did",
+            "type": "string"
+          },
+          "link": {
+            "description": "Optional link, such as a pull request or issue",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "annotation_id",
+          "body"
+        ],
+        "type": "object"
+      },
+      "name": "reply_to_annotation",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "agent": {
+            "description": "Written by an agent rather than the person.",
+            "type": "boolean"
+          },
+          "author_name": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "link": {
+            "description": "A link that goes with it, such as a pull request.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "author_name",
+          "agent",
+          "body",
+          "created_at"
+        ],
+        "title": "AnnotationReviewReply",
+        "type": "object"
+      },
+      "title": "Reply to annotation"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false,
         "readOnlyHint": false
@@ -2968,6 +4235,17 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
                 },
                 "type": "array"
               },
+              "replies": {
+                "description": "The replies on it, oldest first.",
+                "items": {
+                  "$ref": "#/$defs/AnnotationReviewReply"
+                },
+                "type": "array"
+              },
+              "resolved": {
+                "description": "Resolved by the person or an agent (resolve_annotation).",
+                "type": "boolean"
+              },
               "summary": {
                 "description": "The summary.md text: what was said and marked, frame by frame.",
                 "type": "string"
@@ -2995,6 +4273,8 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
               "created_at_ms",
               "duration_ms",
               "folder",
+              "resolved",
+              "replies",
               "summary",
               "transcript",
               "contact_sheet",
@@ -3072,6 +4352,41 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
               "description"
             ],
             "type": "object"
+          },
+          "AnnotationReviewReply": {
+            "properties": {
+              "agent": {
+                "description": "Written by an agent rather than the person.",
+                "type": "boolean"
+              },
+              "author_name": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "link": {
+                "description": "A link that goes with it, such as a pull request.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "author_name",
+              "agent",
+              "body",
+              "created_at"
+            ],
+            "type": "object"
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -3117,6 +4432,119 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "Request annotation"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Mark an annotation resolved once its task is done, with an optional reply saying what was done (and a link, such as the pull request); resolved=false opens it again. The person sees it in the app and can undo it.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "annotation_id": {
+            "description": "Annotation id from list_annotations",
+            "type": "string"
+          },
+          "comment": {
+            "description": "Optional reply saying what was done",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "link": {
+            "description": "Optional link for the reply, such as the pull request",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved": {
+            "description": "true (default) marks it resolved; false opens it again",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "annotation_id"
+        ],
+        "type": "object"
+      },
+      "name": "resolve_annotation",
+      "outputSchema": {
+        "$defs": {
+          "AnnotationReviewReply": {
+            "properties": {
+              "agent": {
+                "description": "Written by an agent rather than the person.",
+                "type": "boolean"
+              },
+              "author_name": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "link": {
+                "description": "A link that goes with it, such as a pull request.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "author_name",
+              "agent",
+              "body",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "Where the person and their agents keep track of one annotation: whether it\nis resolved, and the replies. Kept as `review.json` in its folder.",
+        "properties": {
+          "replies": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/AnnotationReviewReply"
+            },
+            "type": "array"
+          },
+          "resolved": {
+            "default": false,
+            "type": "boolean"
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "title": "AnnotationReview",
+        "type": "object"
+      },
+      "title": "Resolve annotation"
     },
     {
       "annotations": {
@@ -3621,6 +5049,151 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "Search meetings by meaning"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "What changed since this connection last asked (or since a time): new or edited meetings and, when allowed, new or answered annotations. Call it at the start of a session to catch up without reading everything.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "since": {
+            "description": "ISO 8601 time; defaults to this connection's last whats_new call, or seven days ago",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "whats_new",
+      "outputSchema": {
+        "$defs": {
+          "AnnotationListItem": {
+            "properties": {
+              "app": {
+                "description": "The app in front when it started.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at_ms": {
+                "description": "When the recording started, in ms since the Unix epoch.",
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "duration_ms": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "folder": {
+                "description": "The annotation's folder on this computer.",
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "replies": {
+                "description": "The replies on it, oldest first.",
+                "items": {
+                  "$ref": "#/$defs/AnnotationReviewReply"
+                },
+                "type": "array"
+              },
+              "resolved": {
+                "description": "Resolved by the person or an agent (resolve_annotation).",
+                "type": "boolean"
+              },
+              "window_title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "created_at_ms",
+              "duration_ms",
+              "folder",
+              "resolved",
+              "replies"
+            ],
+            "type": "object"
+          },
+          "AnnotationReviewReply": {
+            "properties": {
+              "agent": {
+                "description": "Written by an agent rather than the person.",
+                "type": "boolean"
+              },
+              "author_name": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "link": {
+                "description": "A link that goes with it, such as a pull request.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "author_name",
+              "agent",
+              "body",
+              "created_at"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "annotations": {
+            "items": {
+              "$ref": "#/$defs/AnnotationListItem"
+            },
+            "type": "array"
+          },
+          "checked_at": {
+            "type": "string"
+          },
+          "meetings": {
+            "items": true,
+            "type": "array"
+          },
+          "since": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "since",
+          "checked_at",
+          "meetings",
+          "annotations"
+        ],
+        "title": "WhatsNew",
+        "type": "object"
+      },
+      "title": "What's new"
     }
   ]
 }

@@ -174,6 +174,18 @@ async validateCapture(shortcut: string, taken: string[]) : Promise<Result<null, 
 }
 },
 /**
+ * Registers the replay and screen memory shortcuts, as [`configure_capture`]
+ * does Capture's; they come as [`CaptureShortcutEvent`]s too.
+ */
+async configureHistory(shortcuts: HistoryShortcuts) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|configure_history", { shortcuts }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Registers the shortcut that switches dictation to its next preset,
  * replacing the previous one; `None` unregisters it. It needs a key with
  * modifiers, and gives way to every other Librelog shortcut. Fires on key
@@ -307,6 +319,33 @@ async validateMute(shortcut: string, taken: string[]) : Promise<Result<null, str
 }
 },
 /**
+ * Sets the key that takes the autocomplete suggestion, or turns it off
+ * (`None`); pressed and let go it emits [`AutocompleteShortcutEvent`]. It is
+ * taken from other apps only while a suggestion is `showing`. Wayland's
+ * portal binds its shortcuts for good, so there it is held all along and
+ * needs a modifier.
+ */
+async configureAutocomplete(shortcut: string | null, showing: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|configure_autocomplete", { shortcut, showing }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Checks the key that takes the autocomplete suggestion: any key that none
+ * of `taken` (the other Librelog shortcuts) uses.
+ */
+async validateAutocomplete(shortcut: string, taken: string[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|validate_autocomplete", { shortcut, taken }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * What the desktop did with the shortcuts on Wayland. `unused` elsewhere,
  * and while no shortcut is set.
  */
@@ -334,6 +373,7 @@ async setShortcutsPaused(paused: boolean) : Promise<void> {
 export const events = __makeEvents__<{
 actionShortcutEvent: ActionShortcutEvent,
 annotateShortcutEvent: AnnotateShortcutEvent,
+autocompleteShortcutEvent: AutocompleteShortcutEvent,
 captureShortcutEvent: CaptureShortcutEvent,
 desktopShortcutsEvent: DesktopShortcutsEvent,
 dictationPresetEvent: DictationPresetEvent,
@@ -347,6 +387,7 @@ typedTextEvent: TypedTextEvent
 }>({
 actionShortcutEvent: "plugin:shortcut:action-shortcut-event",
 annotateShortcutEvent: "plugin:shortcut:annotate-shortcut-event",
+autocompleteShortcutEvent: "plugin:shortcut:autocomplete-shortcut-event",
 captureShortcutEvent: "plugin:shortcut:capture-shortcut-event",
 desktopShortcutsEvent: "plugin:shortcut:desktop-shortcuts-event",
 dictationPresetEvent: "plugin:shortcut:dictation-preset-event",
@@ -393,9 +434,21 @@ export type AnnotateShortcutEvent = { type: "start" } | { type: "stop" } |
  */
 { type: "pen" }
 /**
+ * The key that takes the autocomplete suggestion was pressed and released.
+ */
+export type AutocompleteShortcutEvent = Record<string, never>
+/**
  * What a Capture shortcut, or its menu bar item, asks for.
  */
-export type CaptureAction = "area" | "fullscreen" | "window" | "record" | "gif"
+export type CaptureAction = "area" | "fullscreen" | "window" | "record" | "gif" | 
+/**
+ * Keeps the last seconds of the screen.
+ */
+"replay" | 
+/**
+ * Pauses or resumes the screen memory.
+ */
+"memory"
 /**
  * A Capture shortcut was pressed, or its menu bar item chosen.
  */
@@ -419,7 +472,15 @@ trigger: string | null;
 /**
  * The desktop bound other keys than Librelog asked for.
  */
-differs: boolean }
+differs: boolean; 
+/**
+ * The desktop won't bind it, so it does nothing.
+ */
+refused: boolean; 
+/**
+ * It can only be tapped, never held.
+ */
+tap: boolean }
 /**
  * What the desktop did with Librelog's shortcuts on Wayland.
  */
@@ -450,6 +511,10 @@ export type DictationPresetEvent = { preset: number | null }
  * One dictation shortcut as Settings stores it, and how it triggers.
  */
 export type DictationShortcut = { shortcut: string; mode: ShortcutMode }
+/**
+ * The screen history's shortcuts; null or empty leaves one unbound.
+ */
+export type HistoryShortcuts = { replay: string | null; memory: string | null }
 export type HotKey = { key: number | null; modifiers: Modifier[] }
 /**
  * Start a meeting recording, or stop the one recording: its shortcut was

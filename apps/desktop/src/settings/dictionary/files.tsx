@@ -1,7 +1,7 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useMutation } from "@tanstack/react-query";
 import { save } from "@tauri-apps/plugin-dialog";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 
 import { commands as fs2Commands } from "@anlg/plugin-fs2";
 import { DownloadSimple, UploadSimple } from "@anlg/ui/components/icons";
@@ -19,12 +19,14 @@ export function CsvFileActions({
   render,
   preview,
   noun,
+  hint,
 }: {
   fileName: string;
   count: number;
   render: () => string;
   preview: (text: string) => { summary: ImportSummary; apply: () => void };
   noun: "term" | "replacement";
+  hint?: ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const importFile = useMutation({
@@ -88,7 +90,7 @@ export function CsvFileActions({
         <input
           ref={input}
           type="file"
-          accept=".csv,.txt,text/csv,text/plain"
+          accept=".csv,.txt,.xml,text/csv,text/plain,text/xml"
           className="hidden"
           data-testid={`${noun}-csv-input`}
           onChange={(event) => {
@@ -98,6 +100,7 @@ export function CsvFileActions({
           }}
         />
       </div>
+      {hint && <p className="text-muted-foreground text-xs">{hint}</p>}
       {importFile.isError && (
         <p role="alert" className="text-destructive text-xs">
           <ImportErrorMessage error={importFile.error} />
@@ -216,10 +219,10 @@ function ImportPreview({
 function ImportErrorMessage({ error }: { error: Error }) {
   const reason = error instanceof CsvImportError ? error.reason : null;
   if (reason === "tooLarge") {
-    return <Trans>That file is larger than 1 MB.</Trans>;
+    return <Trans>That file is larger than 4 MB.</Trans>;
   }
   if (reason === "notText") {
-    return <Trans>That file isn't UTF-8 text.</Trans>;
+    return <Trans>That file isn't text.</Trans>;
   }
   if (reason === "unclosedQuote") {
     return <Trans>That file ends inside a quoted field.</Trans>;

@@ -15,8 +15,22 @@ const COMMANDS: &[&str] = &[
     "set_transcription_api_model",
     "complete_transcription_api_job",
     "complete_dictation_control",
+    "complete_app_control",
+    "start_mcp_server",
+    "stop_mcp_server",
+    "mcp_server_status",
+    "mcp_server_token",
+    "regenerate_mcp_server_token",
+    "write_mcp_bundle",
     "set_meeting_status",
     "set_annotation_request",
+    "start_browser_meeting_bridge",
+    "stop_browser_meeting_bridge",
+    "browser_meeting_status",
+    "send_browser_meeting_event",
+    "trigger_automations",
+    "attach_automations",
+    "dispatch_automations",
 ];
 
 fn main() {

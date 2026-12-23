@@ -35,7 +35,8 @@ pub(crate) fn is_unusable_input_device(name: &str) -> bool {
 /// description check below is a defensive fallback for callers that only have a name, such as a
 /// device_name string loaded from settings.
 pub(crate) fn is_unusable_input_device_with_id(id: Option<&str>, name: &str) -> bool {
-    if is_tap_device(name) {
+    // The filtered microphone for call apps is fed from the real one.
+    if is_tap_device(name) || name.starts_with(anlg_audio::voice_filter::VIRTUAL_MICROPHONE_NAME) {
         return true;
     }
 

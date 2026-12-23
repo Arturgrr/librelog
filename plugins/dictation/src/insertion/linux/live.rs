@@ -1,12 +1,17 @@
-//! Live typing: a dictation's words typed into the focused field while they
-//! are spoken, from its live preview, then replaced by the finished text.
+//! Live typing: a dictation's words in the focused field while they are
+//! spoken, from its live preview, then replaced by the finished text.
 //!
-//! It goes through AT-SPI's `EditableText`, so it needs no permission and no
-//! keystrokes, and works the same on any Wayland desktop. Only GTK fields
-//! take it: Qt counts `InsertText`'s length in UTF-16 units (see `route`),
-//! and browsers and Electron expose no `EditableText`. Anywhere else, and
-//! when someone edits the field meanwhile, nothing is typed live and the
-//! dictation is inserted as usual when it finishes.
+//! On Wayland they show underlined, as an input method's do, so the field
+//! doesn't hold them until the end and keeps nothing of a cancelled one:
+//! through the compositor where it lets apps be the input method, else
+//! through IBus where it runs (GNOME). See [`anlg_wayland_input`].
+//!
+//! Otherwise AT-SPI's `EditableText` types them, which needs no permission
+//! and no keystrokes. Only GTK fields take it: Qt counts `InsertText`'s
+//! length in UTF-16 units (see `route`), and browsers and Electron expose no
+//! `EditableText`. Anywhere else, and when someone edits the field meanwhile,
+//! nothing is typed live and the dictation is inserted as usual when it
+//! finishes.
 
 use std::time::Duration;
 
@@ -14,10 +19,16 @@ use atspi::ObjectRef;
 use atspi::proxy::{editable_text::EditableTextProxy, text::TextProxy};
 use tokio::sync::Mutex;
 
+use anlg_wayland_input::{ibus, typing};
+
 use super::accessible::{self, Focus};
 
 /// The dictation typing live now, and where.
 enum State {
+    Shown {
+        token: String,
+        preedit: Preedit,
+    },
     Typing {
         token: String,
         // Kept so the field's proxies stay connected.
@@ -27,15 +38,83 @@ enum State {
         typed: Typed,
     },
     /// This dictation can't type live: it is inserted when it finishes.
-    Off { token: String },
+    Off {
+        token: String,
+    },
 }
 
 impl State {
     fn token(&self) -> &str {
         match self {
-            Self::Typing { token, .. } | Self::Off { token } => token,
+            Self::Shown { token, .. } | Self::Typing { token, .. } | Self::Off { token } => token,
         }
     }
+}
+
+/// The words shown underlined in the field.
+enum Preedit {
+    /// Blocks on the compositor, so it moves to a thread for each call.
+    Compositor(Box<typing::Typing>),
+    IBus(Box<ibus::Typing>),
+}
+
+impl Preedit {
+    async fn begin() -> Result<Self, String> {
+        if std::env::var_os("WAYLAND_DISPLAY").is_none_or(|display| display.is_empty()) {
+            return Err("this is not a Wayland session".into());
+        }
+        let compositor = blocking(typing::Typing::begin).await?;
+        let error = match compositor {
+            Ok(typing) => return Ok(Self::Compositor(Box::new(typing))),
+            Err(error) => error,
+        };
+        match ibus::Typing::begin().await {
+            Ok(typing) => Ok(Self::IBus(Box::new(typing))),
+            Err(ibus) => Err(format!("{error}; {ibus}")),
+        }
+    }
+
+    /// Itself again, or why nothing can show any more; nothing is, then.
+    async fn show(self, text: &str) -> Result<Self, String> {
+        match self {
+            Self::Compositor(mut typing) => {
+                let text = text.to_owned();
+                blocking(move || typing.show(&text).map(|()| Self::Compositor(typing))).await?
+            }
+            Self::IBus(mut typing) => match typing.show(text).await {
+                Ok(()) => Ok(Self::IBus(typing)),
+                Err(error) => {
+                    typing.cancel().await;
+                    Err(error)
+                }
+            },
+        }
+    }
+
+    /// Whether the field took `text` in place of what was shown.
+    async fn finish(self, text: Option<&str>) -> bool {
+        match (self, text) {
+            (Self::Compositor(typing), text) => {
+                let text = text.map(str::to_owned);
+                blocking(move || text.is_some_and(|text| typing.commit(&text)))
+                    .await
+                    .unwrap_or(false)
+            }
+            (Self::IBus(typing), Some(text)) => typing.commit(text).await,
+            (Self::IBus(typing), None) => {
+                typing.cancel().await;
+                false
+            }
+        }
+    }
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 static STATE: Mutex<Option<State>> = Mutex::const_new(None);
@@ -53,9 +132,10 @@ const STEP_TIMEOUT: Duration = Duration::from_secs(1);
 const LANDING_WAIT: Duration = Duration::from_millis(300);
 
 /// Types `text`, the words the dictation `token` has said so far, in place of
-/// what it typed before. The first call picks the focused field. `false`
-/// once it can't type live.
-pub async fn update(token: &str, text: &str) -> bool {
+/// what it typed before. `tentative` follows them, may still change, and only
+/// shows where the words are underlined. The first call picks the focused
+/// field. `false` once it can't type live.
+pub async fn update(token: &str, text: &str, tentative: &str) -> bool {
     let mut state = STATE.lock().await;
     // Another dictation's text stays as it typed it: only its own finish
     // could tell what to put there.
@@ -63,15 +143,37 @@ pub async fn update(token: &str, text: &str) -> bool {
         return false;
     }
     if state.is_none() {
-        *state = Some(match begin(token).await {
-            Ok(typing) => typing,
-            Err(error) => {
-                tracing::info!(%error, "live typing is unavailable for this dictation");
-                State::Off {
-                    token: token.to_string(),
+        *state = Some(match Preedit::begin().await {
+            Ok(preedit) => State::Shown {
+                token: token.to_string(),
+                preedit,
+            },
+            Err(shown) => match begin(token).await {
+                Ok(typing) => typing,
+                Err(error) => {
+                    tracing::info!(%shown, %error, "live typing is unavailable for this dictation");
+                    State::Off {
+                        token: token.to_string(),
+                    }
                 }
+            },
+        });
+    }
+    if matches!(*state, Some(State::Shown { .. })) {
+        let Some(State::Shown { token, preedit }) = state.take() else {
+            return false;
+        };
+        let words = format!("{text}{tentative}");
+        let shown = preedit.show(&words).await;
+        let typing = shown.is_ok();
+        *state = Some(match shown {
+            Ok(preedit) => State::Shown { token, preedit },
+            Err(error) => {
+                tracing::info!(%error, "live typing stopped");
+                State::Off { token }
             }
         });
+        return typing;
     }
     let Some(State::Typing {
         text: field,
@@ -107,7 +209,10 @@ pub async fn finish(token: &str, text: Option<&str>) -> bool {
         editable,
         mut typed,
         ..
-    }) = state.take()
+    }) = (match state.take() {
+        Some(State::Shown { preedit, .. }) => return preedit.finish(text).await,
+        state => state,
+    })
     else {
         return false;
     };

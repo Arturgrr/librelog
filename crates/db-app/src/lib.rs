@@ -8,6 +8,7 @@ mod legacy_cloudsync;
 mod legacy_import;
 mod managed_settings;
 mod pilot_usage_ops;
+mod saved_paths;
 mod session_audio_ops;
 mod session_content_ops;
 mod session_extra_folder_ops;
@@ -41,6 +42,7 @@ pub use legacy_cloudsync::*;
 pub use legacy_import::*;
 pub use managed_settings::*;
 pub use pilot_usage_ops::*;
+pub use saved_paths::replace_saved_path_prefixes;
 pub use session_audio_ops::*;
 pub use session_content_ops::*;
 pub use session_extra_folder_ops::*;
@@ -508,8 +510,20 @@ pub const APP_MIGRATION_STEPS: &[anlg_db_migrate::MigrationStep] = &[
         sql: include_str!("../migrations/20261221153000_session_app_log.sql"),
     },
     anlg_db_migrate::MigrationStep {
-        id: "20261221210000_note_spaces",
-        sql: include_str!("../migrations/20261221210000_note_spaces.sql"),
+        id: "20261221220000_agent_connections",
+        sql: include_str!("../migrations/20261221220000_agent_connections.sql"),
+    },
+    anlg_db_migrate::MigrationStep {
+        id: "20261223090000_earlier_agents",
+        sql: include_str!("../migrations/20261223090000_earlier_agents.sql"),
+    },
+    anlg_db_migrate::MigrationStep {
+        id: "20261223100000_live_agent_items",
+        sql: include_str!("../migrations/20261223100000_live_agent_items.sql"),
+    },
+    anlg_db_migrate::MigrationStep {
+        id: "20261223110000_note_spaces",
+        sql: include_str!("../migrations/20261223110000_note_spaces.sql"),
     },
 ];
 

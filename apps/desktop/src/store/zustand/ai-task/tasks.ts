@@ -115,7 +115,8 @@ export function getTaskStreamStartTimeoutMs(model: LanguageModel) {
       : "";
   const providerId = provider.split(".", 1)[0];
 
-  return isLocalModelProviderId(providerId)
+  // Antigravity's tool sends nothing until the whole reply is ready.
+  return isLocalModelProviderId(providerId) || providerId === "antigravity"
     ? TASK_STREAM_LOCAL_START_TIMEOUT_MS
     : TASK_STREAM_START_TIMEOUT_MS;
 }

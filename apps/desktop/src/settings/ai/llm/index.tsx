@@ -273,6 +273,8 @@ function describeLlmSubtitle(
     case "stopped":
       return provider.id === "apple_foundation" ? (
         <Trans>Not available on this Mac</Trans>
+      ) : provider.id === "antigravity" ? (
+        <Trans>Not signed in</Trans>
       ) : provider.id === "builtin" ? (
         <Trans>Not available in this version</Trans>
       ) : (

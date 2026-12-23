@@ -1,0 +1,42 @@
+---
+title: "Run a coding agent in Librelog"
+description: "Open Claude Code, Codex or OpenCode in a terminal inside the app, with a meeting as context or a task you speak."
+---
+
+Librelog runs the coding agent installed on your computer, signed in with your own account, in a terminal inside the app. Install [Claude Code](https://code.claude.com/docs), [Codex](https://developers.openai.com/codex/cli) or [OpenCode](https://opencode.ai/docs) first.
+
+## Open an agent with a meeting
+
+<Steps>
+  <Step title="Open the page">
+    In a note, choose **More → Open in Coding Agent…**. Without a meeting, use **Settings → Developers → Coding agent → Open**.
+  </Step>
+  <Step title="Check what it starts with">
+    Write the task, or leave it empty to talk to the agent in its terminal. Choose the agent and the folder it works in. Remove the meeting if it doesn't need it.
+  </Step>
+  <Step title="Run it">
+    Answer its questions in the terminal. When it needs you while you are elsewhere, Librelog tells you.
+  </Step>
+</Steps>
+
+The agent gets the meeting's notes, summary and transcript so far in a file, which Librelog deletes when the agent ends. It sends what it reads to its own provider. [Sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) meetings can't be opened in an agent.
+
+Several agents can run at once, and they keep working while you use the rest of the app. Closing one, or quitting Librelog, stops it and everything it started.
+
+## Speak a task
+
+Set a shortcut in **Settings → Developers → Coding agent → Speak a task**. Press it, say the task and press it again. The words wait in the coding agent page: correct them, then choose **Run**. Nothing runs from speech alone. It needs dictation turned on.
+
+## What asks for your approval
+
+Librelog starts each agent in the mode where it asks, never in one that approves by itself:
+
+| Agent | How it starts |
+| --- | --- |
+| Claude Code | `--permission-mode default`: it asks before it edits files or runs commands that change something. |
+| Codex | A read-only sandbox with approvals on request, answered by you: reading runs without asking, and leaving the sandbox to change something asks. |
+| OpenCode | Editing files, running commands, opening web pages and leaving the folder ask, also when the folder's own configuration allows them. |
+
+Rules you saved in an agent's own settings, such as commands Claude Code may always run, still apply, and you can change the mode in its terminal.
+
+<Warning>Choose a folder you trust. A project can carry its own instructions and settings for an agent.</Warning>

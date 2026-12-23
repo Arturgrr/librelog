@@ -6,6 +6,7 @@ Default permissions for the plugin
 
 - `allow-save`
 - `allow-delete-secret`
+- `allow-forget-portable-secrets`
 - `allow-get-bool`
 - `allow-get-number`
 - `allow-get-secret`
@@ -47,6 +48,32 @@ Enables the delete_secret command without any pre-configured scope.
 <td>
 
 Denies the delete_secret command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`store2:allow-forget-portable-secrets`
+
+</td>
+<td>
+
+Enables the forget_portable_secrets command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`store2:deny-forget-portable-secrets`
+
+</td>
+<td>
+
+Denies the forget_portable_secrets command without any pre-configured scope.
 
 </td>
 </tr>

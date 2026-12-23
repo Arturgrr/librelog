@@ -219,6 +219,24 @@ impl Index {
         self.cap()
     }
 
+    /// Puts `entry` in its place by age, for a restored capture. False, and
+    /// nothing changes, when its id is taken or the list is full: a restore
+    /// never pushes out a capture that is there.
+    pub fn insert_missing(&mut self, entry: Entry) -> bool {
+        if self.position(&entry.id).is_some() || self.entries().count() >= MAX_ENTRIES {
+            return false;
+        }
+        let at = self
+            .items
+            .iter()
+            .position(
+                |item| matches!(item, Item::Parsed(other) if other.created_ms < entry.created_ms),
+            )
+            .unwrap_or(self.items.len());
+        self.items.insert(at, Item::Parsed(entry));
+        true
+    }
+
     /// Replaces the entry with `entry`'s id, keeping its place. False when
     /// there is none.
     pub fn update(&mut self, entry: Entry) -> bool {

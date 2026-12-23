@@ -25,7 +25,7 @@ base64 = { workspace = true }
 bytes = { workspace = true }
 futures-util = { workspace = true }
 hound = { workspace = true, optional = true }
-reqwest = { workspace = true, features = ["json", "multipart", "stream"] }
+reqwest = { workspace = true, features = ["form", "json", "multipart", "stream"] }
 reqwest-middleware = { workspace = true, features = ["json", "multipart"] }
 reqwest-tracing = { workspace = true }
 serde = { workspace = true }

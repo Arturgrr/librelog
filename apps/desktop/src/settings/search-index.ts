@@ -37,6 +37,11 @@ export const SETTINGS_INDEX = {
     title: msg`Open in the menu bar only`,
     keywords: msg`tray background hidden window launch quietly`,
   },
+  backup: {
+    tab: "app",
+    title: msg`Backup`,
+    keywords: msg`backup restore save everything one file move new computer`,
+  },
   "csv-export": {
     tab: "app",
     title: msg`Export as a spreadsheet`,
@@ -193,6 +198,11 @@ export const SETTINGS_INDEX = {
     title: msg`Voice filter for calls (experimental)`,
     keywords: msg`voice filter virtual microphone call muffle mute robot dictating`,
   },
+  "virtual-microphone": {
+    tab: "dictation",
+    title: msg`Librelog Microphone`,
+    keywords: msg`virtual microphone driver install remove call app`,
+  },
   "voice-filter-mode": {
     tab: "dictation",
     title: msg`Filter`,
@@ -280,6 +290,16 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Scratchpad`,
     keywords: msg`floating notes window quick note always on top shortcut tabs`,
+  },
+  "coding-task-shortcut": {
+    tab: "developers",
+    title: msg`Speak a task`,
+    keywords: msg`coding agent claude code codex opencode voice terminal shortcut`,
+  },
+  "mcp-http": {
+    tab: "developers",
+    title: msg`Serve MCP on this computer`,
+    keywords: msg`mcp http agent url token server port`,
   },
   "undo-dictation-shortcut": {
     tab: "dictation",
@@ -437,6 +457,11 @@ export const SETTINGS_INDEX = {
     title: msg`Cleanup prompts`,
     keywords: msg`prompt email summarize summary agent rewrite custom`,
   },
+  "dictation-scripts": {
+    tab: "dictation",
+    title: msg`Scripts`,
+    keywords: msg`script typescript javascript code custom transformation`,
+  },
   "neutral-voice": {
     tab: "dictation",
     title: msg`Neutral voice`,
@@ -471,6 +496,11 @@ export const SETTINGS_INDEX = {
     tab: "dictation",
     title: msg`Use what's on screen`,
     keywords: msg`screen context window names`,
+  },
+  "read-screen-pictures": {
+    tab: "dictation",
+    title: msg`Read apps that hide their text`,
+    keywords: msg`screen ocr picture text recognition context remote desktop`,
   },
   "learn-from-corrections": {
     tab: "dictation",
@@ -511,6 +541,27 @@ export const SETTINGS_INDEX = {
     tab: "dictation-history",
     title: msg`Most audio kept`,
     keywords: msg`audio size limit gb disk storage zip export`,
+  },
+  autocomplete: {
+    tab: "dictation",
+    title: msg`Autocomplete`,
+    keywords: msg`suggest continue sentence text prediction predictive typing any app tab ghost`,
+  },
+  "autocomplete-shortcut": {
+    tab: "dictation",
+    title: msg`Accept a suggestion`,
+    keywords: msg`autocomplete tab key shortcut insert`,
+    shortcut: true,
+  },
+  "autocomplete-window-text": {
+    tab: "dictation",
+    title: msg`Use the window's text`,
+    keywords: msg`autocomplete context screen window suggestions`,
+  },
+  "wake-word": {
+    tab: "dictation",
+    title: msg`Wake word`,
+    keywords: msg`hey voice activation always listening hands-free phrase start stop`,
   },
   "stop-on-silence": {
     tab: "dictation",
@@ -567,6 +618,11 @@ export const SETTINGS_INDEX = {
     title: msg`Import recordings`,
     keywords: msg`import audio video files batch queue url link download transcribe`,
   },
+  "import-apps": {
+    tab: "meetings",
+    title: msg`Import from other apps`,
+    keywords: msg`import granola otter fireflies word pdf docx txt markdown subtitles migrate transcripts`,
+  },
   "stop-when-meeting-ends": {
     tab: "meetings",
     title: msg`Stop when meeting ends`,
@@ -576,6 +632,11 @@ export const SETTINGS_INDEX = {
     tab: "meetings",
     title: msg`Capture shared screens in Memos`,
     keywords: msg`screen share screenshot slides`,
+  },
+  "describe-shared-screens": {
+    tab: "meetings",
+    title: msg`Describe shared screens`,
+    keywords: msg`screen share vision model description image slides`,
   },
   "meeting-screen-video": {
     tab: "meetings",
@@ -648,6 +709,26 @@ export const SETTINGS_INDEX = {
     title: msg`Meeting audio`,
     keywords: msg`system audio app output device source speaker record only one app`,
   },
+  "macos-system-audio": {
+    tab: "meetings",
+    title: msg`System audio capture`,
+    keywords: msg`ScreenCaptureKit Core Audio mute silent system sound mac`,
+  },
+  "meeting-speaker-names": {
+    tab: "meetings",
+    title: msg`Name speakers from the call app`,
+    keywords: msg`speaker names who is speaking slack huddle google meet zoom participants`,
+  },
+  "browser-extension": {
+    tab: "meetings",
+    title: msg`Browser extension`,
+    keywords: msg`chrome firefox edge brave google meet extension record tab`,
+  },
+  "browser-extension-camera": {
+    tab: "meetings",
+    title: msg`Camera in Google Meet`,
+    keywords: msg`webcam camera meet browser extension`,
+  },
   "meeting-live-diarization": {
     tab: "meetings",
     title: msg`Separate voices live (experimental)`,
@@ -698,6 +779,11 @@ export const SETTINGS_INDEX = {
     title: msg`Saved prompts`,
     keywords: msg`slash commands chat templates shortcuts`,
   },
+  "voice-chat-shortcut": {
+    tab: "assistant",
+    title: msg`Voice chat`,
+    keywords: msg`talk speak voice conversation hands-free read aloud answers shortcut`,
+  },
   "mcp-servers": {
     tab: "assistant",
     title: msg`MCP servers`,
@@ -718,6 +804,48 @@ export const SETTINGS_INDEX = {
     title: msg`Enable Annotate`,
     keywords: msg`annotate screen ink draw`,
   },
+  "enable-replay": {
+    tab: "annotate",
+    title: msg`Keep the last 15 seconds of the screen`,
+    keywords: msg`replay instant clip buffer save what just happened`,
+  },
+  "replay-shortcut": {
+    tab: "annotate",
+    title: msg`Save replay shortcut`,
+    keywords: msg`replay last seconds clip shortcut`,
+    shortcut: true,
+  },
+  "enable-screen-memory": {
+    tab: "screen-memory",
+    title: msg`Remember what was on screen`,
+    keywords: msg`screen memory history recall search ocr rewind`,
+  },
+  "screen-memory-shortcut": {
+    tab: "screen-memory",
+    title: msg`Pause screen memory shortcut`,
+    keywords: msg`screen memory pause resume shortcut`,
+    shortcut: true,
+  },
+  "screen-memory-any-browser": {
+    tab: "screen-memory",
+    title: msg`Browsers that hide which windows are private`,
+    keywords: msg`safari chrome private incognito window screen memory`,
+  },
+  "screen-memory-keep-days": {
+    tab: "screen-memory",
+    title: msg`Keep screen memory for`,
+    keywords: msg`screen memory delete days retention`,
+  },
+  "screen-memory-max-size": {
+    tab: "screen-memory",
+    title: msg`Use at most`,
+    keywords: msg`screen memory disk space size gigabytes`,
+  },
+  "screen-memory-daily-recap": {
+    tab: "screen-memory",
+    title: msg`Write a recap every day`,
+    keywords: msg`screen memory daily recap summary yesterday`,
+  },
   "enable-screenshots": {
     tab: "capture",
     title: msg`Enable screenshots and recordings`,
@@ -737,6 +865,31 @@ export const SETTINGS_INDEX = {
     tab: "privacy",
     title: msg`Hide windows from screen sharing`,
     keywords: msg`screen share recording zoom meet hide invisible privacy`,
+  },
+  "hide-private-cards": {
+    tab: "privacy",
+    title: msg`Cards and bank accounts`,
+    keywords: msg`credit card iban redact hide private data provider`,
+  },
+  "hide-private-documents": {
+    tab: "privacy",
+    title: msg`Personal documents`,
+    keywords: msg`cpf cnpj rg passport ssn redact hide private data provider`,
+  },
+  "hide-private-secrets": {
+    tab: "privacy",
+    title: msg`Passwords and keys`,
+    keywords: msg`password api key token pin redact hide private data provider`,
+  },
+  "hide-private-emails": {
+    tab: "privacy",
+    title: msg`Email addresses`,
+    keywords: msg`email redact hide private data provider`,
+  },
+  "hide-private-phones": {
+    tab: "privacy",
+    title: msg`Phone numbers`,
+    keywords: msg`phone redact hide private data provider`,
   },
   "command-palette-shortcut": {
     tab: "app",

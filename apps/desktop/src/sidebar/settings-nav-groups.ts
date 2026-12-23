@@ -17,6 +17,7 @@ import {
   ListChecks,
   type Icon,
   Lock,
+  MagnifyingGlass,
   Megaphone,
   Microphone,
   ShieldCheck,
@@ -32,6 +33,7 @@ import {
 
 import { annotateAvailable } from "~/annotate/system";
 import { captureAvailable } from "~/capture/system";
+import { screenHistoryAvailable } from "~/screen-history/system";
 import { privacyMessages } from "~/settings/general/app-settings";
 import { type SettingsTab, type TabInput } from "~/store/zustand/tabs";
 
@@ -79,6 +81,15 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
           : []),
         ...(captureAvailable()
           ? [{ id: "capture" as const, label: t`Screenshots`, icon: Camera }]
+          : []),
+        ...(screenHistoryAvailable()
+          ? [
+              {
+                id: "screen-memory" as const,
+                label: t`Screen memory`,
+                icon: MagnifyingGlass,
+              },
+            ]
           : []),
         { id: "intelligence", label: t`Intelligence`, icon: Sparkle },
         { id: "assistant", label: t`Assistant`, icon: ChatCircle },

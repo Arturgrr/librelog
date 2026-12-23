@@ -1,0 +1,11 @@
+{
+  "background": {
+    "scripts": ["config.js", "meeting-background.js", "toolbar.js"]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "browser-meeting@librelog",
+      "strict_min_version": "121.0"
+    }
+  }
+}

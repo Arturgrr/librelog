@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-delete-moment"
+description = "Enables the delete_moment command without any pre-configured scope."
+commands.allow = ["delete_moment"]
+
+[[permission]]
+identifier = "deny-delete-moment"
+description = "Denies the delete_moment command without any pre-configured scope."
+commands.deny = ["delete_moment"]

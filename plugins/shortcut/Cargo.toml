@@ -30,6 +30,7 @@ anlg-shortcut-macos = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 anlg-desktop-portal = { workspace = true }
+anlg-wayland-input = { workspace = true }
 ashpd = { workspace = true, features = ["tokio", "global_shortcuts"] }
 futures-util = { workspace = true }
 x11rb = { version = "0.13", features = ["xinput"] }

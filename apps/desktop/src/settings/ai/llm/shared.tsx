@@ -35,6 +35,7 @@ import { Cpu, Shuffle } from "@anlg/ui/components/icons";
 
 import { ProviderBrandImage, ProviderLobeIcon } from "~/settings/ai/shared";
 import { type ProviderRequirement } from "~/settings/ai/shared/eligibility";
+import { checkAntigravityAvailability } from "~/settings/ai/shared/list-antigravity";
 import { checkAppleFoundationModelAvailability } from "~/settings/ai/shared/list-apple-foundation";
 import { checkBuiltinAvailability } from "~/settings/ai/shared/list-builtin";
 import {
@@ -143,6 +144,17 @@ const _PROVIDERS = [
         url: "https://www.kimi.com/en/help/kimi-code/membership-guide",
       },
     },
+  },
+  {
+    id: "antigravity",
+    displayName: "Google AI (Antigravity)",
+    badge: SUBSCRIPTION_BADGE,
+    icon: <ProviderLobeIcon icon={Gemini} />,
+    baseUrl: undefined,
+    authKind: "subscription",
+    requirements: [],
+    checkAvailability: checkAntigravityAvailability,
+    hideAdvanced: true,
   },
   {
     id: "builtin",

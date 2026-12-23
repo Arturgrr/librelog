@@ -7,6 +7,7 @@
 //! asks (Settings) or Librelog restarts; a session the desktop closes is
 //! bound again.
 
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,10 +16,15 @@ use std::time::Duration;
 use tokio::sync::Notify;
 
 use super::bindings::Binding;
-#[cfg(target_os = "linux")]
-use super::portal::Triggers;
-#[cfg(not(target_os = "linux"))]
-type Triggers = std::collections::HashMap<String, String>;
+
+/// What the desktop says of the shortcuts, by id.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct Triggers {
+    /// The keys it bound, in its own words, when it says.
+    pub keys: HashMap<String, String>,
+    /// The ones it won't bind.
+    pub refused: HashSet<String>,
+}
 
 pub(super) const DEBOUNCE: Duration = Duration::from_secs(1);
 /// A session the desktop closes sooner than this is not bound again on its
@@ -169,6 +175,7 @@ mod tests {
             trigger: id.into(),
             does: Does::Act(Action::PasteLast),
             key: Some(parse_shortcut("Alt+KeyV").unwrap()),
+            chord: None,
         }
     }
 

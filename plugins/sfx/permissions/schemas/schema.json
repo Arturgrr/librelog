@@ -295,6 +295,18 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the can_speak command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-can-speak",
+          "markdownDescription": "Enables the can_speak command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the can_speak command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-can-speak",
+          "markdownDescription": "Denies the can_speak command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_outputs command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-outputs",
@@ -379,6 +391,18 @@
           "markdownDescription": "Denies the set_volume command without any pre-configured scope."
         },
         {
+          "description": "Enables the speak command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-speak",
+          "markdownDescription": "Enables the speak command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the speak command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-speak",
+          "markdownDescription": "Denies the speak command without any pre-configured scope."
+        },
+        {
           "description": "Enables the stop command without any pre-configured scope.",
           "type": "string",
           "const": "allow-stop",
@@ -391,10 +415,22 @@
           "markdownDescription": "Denies the stop command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-play`\n- `allow-stop`\n- `allow-set-volume`\n- `allow-play-cue`\n- `allow-preview-set`\n- `allow-set-cue-output`\n- `allow-list-outputs`\n- `allow-set-custom-cue-sound`",
+          "description": "Enables the stop_speaking command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-stop-speaking",
+          "markdownDescription": "Enables the stop_speaking command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the stop_speaking command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-stop-speaking",
+          "markdownDescription": "Denies the stop_speaking command without any pre-configured scope."
+        },
+        {
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-play`\n- `allow-stop`\n- `allow-set-volume`\n- `allow-play-cue`\n- `allow-preview-set`\n- `allow-set-cue-output`\n- `allow-list-outputs`\n- `allow-set-custom-cue-sound`\n- `allow-can-speak`\n- `allow-speak`\n- `allow-stop-speaking`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-play`\n- `allow-stop`\n- `allow-set-volume`\n- `allow-play-cue`\n- `allow-preview-set`\n- `allow-set-cue-output`\n- `allow-list-outputs`\n- `allow-set-custom-cue-sound`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-play`\n- `allow-stop`\n- `allow-set-volume`\n- `allow-play-cue`\n- `allow-preview-set`\n- `allow-set-cue-output`\n- `allow-list-outputs`\n- `allow-set-custom-cue-sound`\n- `allow-can-speak`\n- `allow-speak`\n- `allow-stop-speaking`"
         }
       ]
     }

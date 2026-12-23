@@ -14,6 +14,7 @@ import {
 import { DetailSection } from "~/settings/ai/shared/provider-detail";
 import { restartLocalSttEngine, setSettingValue } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
+import { localSttQueries } from "~/stt/useLocalSttModel";
 
 const STT_DEVICES_QUERY_KEY = ["local-stt", "devices"] as const;
 
@@ -54,6 +55,10 @@ export function SpeechEngineSection() {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: STT_DEVICES_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: ["stt-connection"] }),
+      // A model's download is its lighter file when it runs on the CPU.
+      queryClient.invalidateQueries({
+        queryKey: localSttQueries.supportedModels().queryKey,
+      }),
     ]);
   const choose = useMutation({
     mutationFn: async (device: DevicePreference) => {

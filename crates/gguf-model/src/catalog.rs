@@ -78,6 +78,11 @@ const CANARY_1B_V2_LANGUAGES: &[&str] = &[
 const VOXTRAL_LANGUAGES: &[&str] = &["en", "fr", "de", "es", "it", "pt", "nl", "hi"];
 const GRANITE_SPEECH_5_LANGUAGES: &[&str] = &["en", "fr", "de", "es", "pt", "it", "ja"];
 
+const GIGAAM_MULTILINGUAL_LANGUAGES: &[&str] = &[
+    "ru", "en", "kk", "ky", "uz", "be", "fr", "es", "ba", "ka", "hy", "ro", "tk", "az", "tg", "de",
+    "it", "nl", "pl", "pt", "tt",
+];
+
 const MIT_URL: &str = "https://opensource.org/license/mit";
 const APACHE_URL: &str = "https://www.apache.org/licenses/LICENSE-2.0";
 const CC_BY_4_URL: &str = "https://creativecommons.org/licenses/by/4.0/legalcode";
@@ -907,6 +912,257 @@ static SENSEVOICE_SMALL: GgufModelInfo = GgufModelInfo {
     recommended_memory_bytes: 4 * GIB,
 };
 
+static COHERE_TRANSCRIBE_2: GgufModelInfo = GgufModelInfo {
+    display_name: "Cohere Transcribe 2",
+    description: "Cohere Labs' most accurate model for 14 languages, with language detection and word timestamps. Large download, best with a GPU.",
+    artifact: GgufArtifact {
+        repository: "handy-computer/cohere-transcribe-2.0-gguf",
+        revision: "c5ee570b152bafdede71a08da15a10526d889209",
+        filename: "cohere-transcribe-2.0-Q8_0.gguf",
+        stored_as: None,
+        bytes: 2_352_361_856,
+        sha256: "5541edf296d1c2eac72aa299d653ad750dc1161c8986e1a3df560c3f1507d9ca",
+        architecture: "cohere_v2",
+        variant: "cohere-transcribe-2.0",
+    },
+    languages: COHERE_LANGUAGES,
+    detects_language: true,
+    accepts_language_hint: true,
+    forced_language: None,
+    timestamps: TimestampGranularity::Word,
+    license: License {
+        spdx: Some("Apache-2.0"),
+        name: "Apache License 2.0",
+        url: APACHE_URL,
+        attribution: "Cohere Transcribe 2 by Cohere Labs, licensed under the Apache License 2.0. Converted to GGUF and quantized by handy-computer; the weights were not retrained.",
+    },
+    recommended_memory_bytes: 16 * GIB,
+};
+
+static COHERE_TRANSCRIBE_2_NANO: GgufModelInfo = GgufModelInfo {
+    display_name: "Cohere Transcribe 2 Nano",
+    description: "Cohere Labs' small, fast model for 14 languages, with language detection and word timestamps.",
+    artifact: GgufArtifact {
+        repository: "handy-computer/cohere-transcribe-2.0-nano-gguf",
+        revision: "e964315c3683c5c767418452ccce0819f455ac11",
+        filename: "cohere-transcribe-2.0-nano-Q8_0.gguf",
+        stored_as: None,
+        bytes: 527_797_280,
+        sha256: "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89",
+        architecture: "cohere_v2",
+        variant: "cohere-transcribe-2.0-nano",
+    },
+    languages: COHERE_LANGUAGES,
+    detects_language: true,
+    accepts_language_hint: true,
+    forced_language: None,
+    timestamps: TimestampGranularity::Word,
+    license: License {
+        spdx: Some("Apache-2.0"),
+        name: "Apache License 2.0",
+        url: APACHE_URL,
+        attribution: "Cohere Transcribe 2 Nano by Cohere Labs, licensed under the Apache License 2.0. Converted to GGUF and quantized by handy-computer; the weights were not retrained.",
+    },
+    recommended_memory_bytes: 8 * GIB,
+};
+
+static GIGAAM_MULTILINGUAL: GgufModelInfo = GgufModelInfo {
+    display_name: "GigaAM Multilingual v2",
+    description: "A model for 21 languages, strongest in Russian and in the languages of Central Asia and the Caucasus, with punctuation and word timestamps.",
+    artifact: GgufArtifact {
+        repository: "handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf",
+        revision: "900498822f139362454a97a487a9e9778ca57b01",
+        filename: "gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf",
+        stored_as: None,
+        bytes: 827_548_800,
+        sha256: "7918692c4479aef98a73df426df7d0487919676880f5ce667d8c484413cfaf03",
+        architecture: "gigaam",
+        variant: "gigaam-multilingual-v2-e2e-rnnt",
+    },
+    languages: GIGAAM_MULTILINGUAL_LANGUAGES,
+    detects_language: true,
+    accepts_language_hint: true,
+    forced_language: None,
+    timestamps: TimestampGranularity::Word,
+    license: License {
+        spdx: Some("MIT"),
+        name: "MIT License",
+        url: MIT_URL,
+        attribution: "GigaAM Multilingual v2 (e2e RNN-T) by the GigaChat Team, MIT License. Converted to GGUF and quantized by handy-computer; the weights were not retrained.",
+    },
+    recommended_memory_bytes: 8 * GIB,
+};
+
+// One block between Parakeet's subsampling and its first Conformer layer sets
+// it apart; transcribe.cpp releases load the file without that block and
+// transcribe worse, which is why the workspace patches transcribe-cpp.
+static FLUID_SPEECH_PRO: GgufModelInfo = GgufModelInfo {
+    display_name: "Fluid Speech Pro",
+    description: "FluidVoice's retrained Parakeet v3 for 25 European languages, with word timestamps.",
+    artifact: GgufArtifact {
+        repository: "TalkMate/fluid-speech-pro-gguf",
+        revision: "d59dc79f7e04715c5b0ba07f01106f71ebea97dc",
+        filename: "fluid-speech-pro-Q8_0.gguf",
+        stored_as: None,
+        bytes: 741_819_456,
+        sha256: "c3848e98e1c54add4ff425e183b1f8cdb2a54ba6d576d08b07a07855634d693c",
+        architecture: "parakeet",
+        variant: "tdt-0.6b-fluid-speech-pro",
+    },
+    languages: PARAKEET_V3_LANGUAGES,
+    detects_language: true,
+    accepts_language_hint: false,
+    forced_language: None,
+    timestamps: TimestampGranularity::Word,
+    license: License {
+        spdx: Some("CC-BY-4.0"),
+        name: "Creative Commons Attribution 4.0 International",
+        url: "https://creativecommons.org/licenses/by/4.0/legalcode.en#s3a",
+        attribution: "Fluid Speech Pro by FluidVoice. Built on NVIDIA Parakeet TDT 0.6B v3 and Moondream Parakeet Ultra, both CC BY 4.0. Converted to GGUF and quantized to Q8_0 by TalkMate. Creative Commons Attribution 4.0 International (CC BY 4.0).",
+    },
+    recommended_memory_bytes: 8 * GIB,
+};
+
+// OpenWhispr publishes Ribbon 1 for sherpa-onnx and Core ML only. It is a
+// Parakeet TDT 0.6B v3, which transcribe.cpp runs once `convert-parakeet.py`
+// makes a GGUF of it. Fill the empty fields with the published file's, then add
+// the model to `GgufModel::ALL` and local-stt-core's `SUPPORTED_MODELS`.
+static RIBBON_1: GgufModelInfo = GgufModelInfo {
+    display_name: "OpenWhispr Ribbon 1",
+    description: "OpenWhispr's fast model for 25 European languages, trained for dictation, technical terms and spoken code.",
+    artifact: GgufArtifact {
+        repository: "",
+        revision: "",
+        filename: "ribbon-1-Q8_0.gguf",
+        stored_as: None,
+        bytes: 0,
+        sha256: "",
+        architecture: "parakeet",
+        variant: "tdt-0.6b-v3",
+    },
+    languages: PARAKEET_V3_LANGUAGES,
+    detects_language: true,
+    accepts_language_hint: false,
+    forced_language: None,
+    timestamps: TimestampGranularity::Word,
+    license: License {
+        spdx: Some("AGPL-3.0"),
+        name: "GNU Affero General Public License v3.0",
+        url: "https://www.gnu.org/licenses/agpl-3.0.html",
+        attribution: "Ribbon 1 by OpenWhispr, licensed under the GNU Affero General Public License v3.0.",
+    },
+    recommended_memory_bytes: 8 * GIB,
+};
+
+// Q4_K_M files of the models that read faster on a CPU that way, by
+// transcribe.cpp's published timings (its `catalog/*.json`, a Ryzen 7 PRO 4750U
+// on 35 s of speech): 18% less time for Cohere Transcribe 2, 17% for GigaAM
+// Multilingual, 12% for Voxtral, 11% for Qwen3-ASR, 8% for Cohere 2 Nano, 7%
+// and 4% for the Canaries and 3% for Whisper large-v3-turbo, with word errors
+// within 0.2 points on LibriSpeech. The Parakeet family, Nemotron, SenseVoice
+// and Granite are slower in Q4 than in Q8_0, so they have no lighter file.
+static WHISPER_LARGE_V3_TURBO_LIGHT: GgufArtifact = GgufArtifact {
+    repository: "handy-computer/whisper-large-v3-turbo-gguf",
+    revision: "18ada752005f5fddef499256f9a458d0b37a203a",
+    filename: "whisper-large-v3-turbo-Q4_K_M.gguf",
+    stored_as: None,
+    bytes: 536_069_696,
+    sha256: "c6e172d0074f0fa9440b88247854b50643cd4bb58b8515c797bbed16d858c7df",
+    architecture: "whisper",
+    variant: "whisper-large-v3-turbo",
+};
+
+static QWEN3_ASR_0_6B_LIGHT: GgufArtifact = GgufArtifact {
+    repository: "handy-computer/Qwen3-ASR-0.6B-gguf",
+    revision: "e4e16599b900eb0cb36e524514756bb92eb092b7",
+    filename: "Qwen3-ASR-0.6B-Q4_K_M.gguf",
+    stored_as: None,
+    bytes: 589_560_480,
+    sha256: "5b58f32a58ffa2c8783e0b0963485623e286e6272d953dfc9e28bc3447dee0c0",
+    architecture: "qwen3_asr",
+    variant: "qwen3-asr-0.6b",
+};
+
+static COHERE_TRANSCRIBE_2_LIGHT: GgufArtifact = GgufArtifact {
+    repository: "handy-computer/cohere-transcribe-2.0-gguf",
+    revision: "c5ee570b152bafdede71a08da15a10526d889209",
+    filename: "cohere-transcribe-2.0-Q4_K_M.gguf",
+    stored_as: None,
+    bytes: 1_404_711_296,
+    sha256: "27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890",
+    architecture: "cohere_v2",
+    variant: "cohere-transcribe-2.0",
+};
+
+static COHERE_TRANSCRIBE_2_NANO_LIGHT: GgufArtifact = GgufArtifact {
+    repository: "handy-computer/cohere-transcribe-2.0-nano-gguf",
+    revision: "e964315c3683c5c767418452ccce0819f455ac11",
+    filename: "cohere-transcribe-2.0-nano-Q4_K_M.gguf",
+    stored_as: None,
+    bytes: 334_728_224,
+    sha256: "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81",
+    architecture: "cohere_v2",
+    variant: "cohere-transcribe-2.0-nano",
+};
+
+static GIGAAM_MULTILINGUAL_LIGHT: GgufArtifact = GgufArtifact {
+    repository: "handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf",
+    revision: "900498822f139362454a97a487a9e9778ca57b01",
+    filename: "gigaam-multilingual-v2-e2e-rnnt-Q4_K_M.gguf",
+    stored_as: None,
+    bytes: 465_101_952,
+    sha256: "787de12c943d14c947376447260da75272e92a1ff3eb981203b3985fb82379b6",
+    architecture: "gigaam",
+    variant: "gigaam-multilingual-v2-e2e-rnnt",
+};
+
+static CANARY_1B_V2_LIGHT: GgufArtifact = GgufArtifact {
+    repository: "handy-computer/canary-1b-v2-gguf",
+    revision: "58d13c2c0102229aad45f7e19a77ddc42b41dd9a",
+    filename: "canary-1b-v2-Q4_K_M.gguf",
+    stored_as: None,
+    bytes: 735_476_448,
+    sha256: "49e0a67e219bec95a254c2348460b6350e75a7ac6f93a131e48244b4c7cb53b9",
+    architecture: "canary",
+    variant: "canary-1b-v2",
+};
+
+static CANARY_180M_FLASH_LIGHT: GgufArtifact = GgufArtifact {
+    repository: "handy-computer/canary-180m-flash-gguf",
+    revision: "46b86384d1db59108d6e060a0fc00924cb58499f",
+    filename: "canary-180m-flash-Q4_K_M.gguf",
+    stored_as: None,
+    bytes: 139_223_840,
+    sha256: "0bcbac1d05674625393ac6be663a04d34341e39ea14cd172d4cd35d958343da8",
+    architecture: "canary",
+    variant: "canary-180m-flash",
+};
+
+static VOXTRAL_MINI_3B_LIGHT: GgufArtifact = GgufArtifact {
+    repository: "handy-computer/Voxtral-Mini-3B-2507-gguf",
+    revision: "5690205813042c07cbaa86d2a9dcc585fcd31304",
+    filename: "Voxtral-Mini-3B-2507-Q4_K_M.gguf",
+    stored_as: None,
+    bytes: 2_984_721_056,
+    sha256: "3a6717aa8f8989108d260cbd237584289eec43cc987e10133c33643515936205",
+    architecture: "voxtral",
+    variant: "voxtral-mini-3b-2507",
+};
+
+pub(crate) fn light(model: GgufModel) -> Option<&'static GgufArtifact> {
+    match model {
+        GgufModel::WhisperLargeV3Turbo => Some(&WHISPER_LARGE_V3_TURBO_LIGHT),
+        GgufModel::Qwen3Asr06B => Some(&QWEN3_ASR_0_6B_LIGHT),
+        GgufModel::CohereTranscribe2 => Some(&COHERE_TRANSCRIBE_2_LIGHT),
+        GgufModel::CohereTranscribe2Nano => Some(&COHERE_TRANSCRIBE_2_NANO_LIGHT),
+        GgufModel::GigaAmMultilingual => Some(&GIGAAM_MULTILINGUAL_LIGHT),
+        GgufModel::Canary1bV2 => Some(&CANARY_1B_V2_LIGHT),
+        GgufModel::Canary180mFlash => Some(&CANARY_180M_FLASH_LIGHT),
+        GgufModel::VoxtralMini3B => Some(&VOXTRAL_MINI_3B_LIGHT),
+        _ => None,
+    }
+}
+
 pub(crate) fn info(model: GgufModel) -> &'static GgufModelInfo {
     match model {
         GgufModel::WhisperLargeV3Turbo => &WHISPER_LARGE_V3_TURBO,
@@ -938,5 +1194,10 @@ pub(crate) fn info(model: GgufModel) -> &'static GgufModelInfo {
         GgufModel::UnderdogBark3Clean => &UNDERDOG_BARK_3_CLEAN,
         GgufModel::QwenCleoAsr => &QWENCLEO_ASR,
         GgufModel::SenseVoiceSmall => &SENSEVOICE_SMALL,
+        GgufModel::CohereTranscribe2 => &COHERE_TRANSCRIBE_2,
+        GgufModel::CohereTranscribe2Nano => &COHERE_TRANSCRIBE_2_NANO,
+        GgufModel::GigaAmMultilingual => &GIGAAM_MULTILINGUAL,
+        GgufModel::FluidSpeechPro => &FLUID_SPEECH_PRO,
+        GgufModel::Ribbon1 => &RIBBON_1,
     }
 }

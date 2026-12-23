@@ -51,6 +51,9 @@ vi.mock("./meeting-settings", () => ({
   },
 }));
 vi.mock("./meeting-auto-stop", () => ({ MeetingAutoStopSettings: () => null }));
+vi.mock("./browser-extension", () => ({
+  BrowserExtensionSettings: () => null,
+}));
 vi.mock("./meeting-audio", () => ({ MeetingAudioSettings: () => null }));
 vi.mock("./meeting-word-radar", () => ({
   MeetingWordRadarSetting: () => null,

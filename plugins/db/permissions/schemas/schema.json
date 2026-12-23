@@ -295,6 +295,18 @@
       "type": "string",
       "oneOf": [
         {
+          "description": "Enables the annotation_review command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-annotation-review",
+          "markdownDescription": "Enables the annotation_review command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the annotation_review command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-annotation-review",
+          "markdownDescription": "Denies the annotation_review command without any pre-configured scope."
+        },
+        {
           "description": "Enables the append_dropped_recording command without any pre-configured scope.",
           "type": "string",
           "const": "allow-append-dropped-recording",
@@ -341,6 +353,30 @@
           "type": "string",
           "const": "deny-cleanup-recording-imports",
           "markdownDescription": "Denies the cleanup_recording_imports command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the decide_live_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-decide-live-item",
+          "markdownDescription": "Enables the decide_live_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the decide_live_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-decide-live-item",
+          "markdownDescription": "Denies the decide_live_item command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the delete_agent_connection command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-agent-connection",
+          "markdownDescription": "Enables the delete_agent_connection command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_agent_connection command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-agent-connection",
+          "markdownDescription": "Denies the delete_agent_connection command without any pre-configured scope."
         },
         {
           "description": "Enables the execute command without any pre-configured scope.",
@@ -487,6 +523,30 @@
           "markdownDescription": "Denies the import_recordings command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_agent_activity command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-agent-activity",
+          "markdownDescription": "Enables the list_agent_activity command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_agent_activity command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-agent-activity",
+          "markdownDescription": "Denies the list_agent_activity command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_agent_connections command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-agent-connections",
+          "markdownDescription": "Enables the list_agent_connections command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_agent_connections command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-agent-connections",
+          "markdownDescription": "Denies the list_agent_connections command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_meetings command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-meetings",
@@ -497,6 +557,42 @@
           "type": "string",
           "const": "deny-list-meetings",
           "markdownDescription": "Denies the list_meetings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the meeting_markdown command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-meeting-markdown",
+          "markdownDescription": "Enables the meeting_markdown command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the meeting_markdown command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-meeting-markdown",
+          "markdownDescription": "Denies the meeting_markdown command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the reply_annotation command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reply-annotation",
+          "markdownDescription": "Enables the reply_annotation command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the reply_annotation command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reply-annotation",
+          "markdownDescription": "Denies the reply_annotation command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the resolve_annotation command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-resolve-annotation",
+          "markdownDescription": "Enables the resolve_annotation command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the resolve_annotation command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-resolve-annotation",
+          "markdownDescription": "Denies the resolve_annotation command without any pre-configured scope."
         },
         {
           "description": "Enables the run_legacy_import command without any pre-configured scope.",
@@ -535,6 +631,18 @@
           "markdownDescription": "Denies the subscribe command without any pre-configured scope."
         },
         {
+          "description": "Enables the undo_agent_activity command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-undo-agent-activity",
+          "markdownDescription": "Enables the undo_agent_activity command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the undo_agent_activity command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-undo-agent-activity",
+          "markdownDescription": "Denies the undo_agent_activity command without any pre-configured scope."
+        },
+        {
           "description": "Enables the unsubscribe command without any pre-configured scope.",
           "type": "string",
           "const": "allow-unsubscribe",
@@ -545,6 +653,18 @@
           "type": "string",
           "const": "deny-unsubscribe",
           "markdownDescription": "Denies the unsubscribe command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_agent_connection command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-agent-connection",
+          "markdownDescription": "Enables the update_agent_connection command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_agent_connection command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-agent-connection",
+          "markdownDescription": "Denies the update_agent_connection command without any pre-configured scope."
         },
         {
           "description": "Enables the wait_until_ready command without any pre-configured scope.",
@@ -559,10 +679,10 @@
           "markdownDescription": "Denies the wait_until_ready command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-import-recordings`\n- `allow-append-dropped-recording`\n- `allow-import-dropped-recording`\n- `allow-import-recording-link`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-import-recordings`\n- `allow-append-dropped-recording`\n- `allow-import-dropped-recording`\n- `allow-import-recording-link`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`\n- `allow-list-agent-connections`\n- `allow-update-agent-connection`\n- `allow-delete-agent-connection`\n- `allow-list-agent-activity`\n- `allow-undo-agent-activity`\n- `allow-decide-live-item`\n- `allow-meeting-markdown`\n- `allow-annotation-review`\n- `allow-reply-annotation`\n- `allow-resolve-annotation`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-import-recordings`\n- `allow-append-dropped-recording`\n- `allow-import-dropped-recording`\n- `allow-import-recording-link`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-import-recordings`\n- `allow-append-dropped-recording`\n- `allow-import-dropped-recording`\n- `allow-import-recording-link`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`\n- `allow-list-agent-connections`\n- `allow-update-agent-connection`\n- `allow-delete-agent-connection`\n- `allow-list-agent-activity`\n- `allow-undo-agent-activity`\n- `allow-decide-live-item`\n- `allow-meeting-markdown`\n- `allow-annotation-review`\n- `allow-reply-annotation`\n- `allow-resolve-annotation`"
         }
       ]
     }

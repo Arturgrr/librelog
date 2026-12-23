@@ -225,13 +225,13 @@ pub(crate) async fn list<R: tauri::Runtime>(
         .map_err(|error| error.to_string())
 }
 
-#[cfg(target_os = "linux")]
-fn linux<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Arc<crate::linux::Linux>> {
-    app.try_state::<Arc<crate::linux::Linux>>()
-        .map(|linux| linux.inner().clone())
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn overlay<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Arc<crate::overlay::Overlay>> {
+    app.try_state::<Arc<crate::overlay::Overlay>>()
+        .map(|overlay| overlay.inner().clone())
 }
 
-/// Only the Linux overlay's and capsule's own windows may speak for them.
+/// Only the overlay's and capsule's own windows may speak for them.
 fn from<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, labels: &[&str]) -> Result<()> {
     if labels.contains(&window.label()) {
         Ok(())
@@ -243,8 +243,8 @@ fn from<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, labels: &[&str]) ->
 const INK: &str = "annotate-ink";
 const CAPSULE: &str = "annotate-capsule";
 
-/// What the Linux ink overlay and capsule show; null while nothing records
-/// there, and always elsewhere.
+/// What the ink overlay and capsule show on Linux and Windows; null while
+/// nothing records there, and always on macOS.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn surface<R: tauri::Runtime>(
@@ -252,15 +252,15 @@ pub(crate) async fn surface<R: tauri::Runtime>(
     window: tauri::WebviewWindow<R>,
 ) -> Result<Option<crate::events::AnnotateSurface>> {
     from(&window, &[INK, CAPSULE])?;
-    #[cfg(target_os = "linux")]
-    if let Some(linux) = linux(&app) {
-        return Ok(linux.surface());
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    if let Some(overlay) = overlay(&app) {
+        return Ok(overlay.surface());
     }
     let _ = app;
     Ok(None)
 }
 
-/// The Linux overlay's or capsule's page mounted: it may be shown.
+/// The overlay's or capsule's page mounted: it may be shown.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn surface_ready<R: tauri::Runtime>(
@@ -268,15 +268,15 @@ pub(crate) async fn surface_ready<R: tauri::Runtime>(
     window: tauri::WebviewWindow<R>,
 ) -> Result<()> {
     from(&window, &[INK, CAPSULE])?;
-    #[cfg(target_os = "linux")]
-    if let Some(linux) = linux(&app) {
-        linux.loaded(window.label());
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    if let Some(overlay) = overlay(&app) {
+        overlay.loaded(window.label());
     }
     let _ = app;
     Ok(())
 }
 
-/// The Linux ink overlay's pointer, in its own points: `move`, `down`, `up`
+/// The ink overlay's pointer, in its own points: `move`, `down`, `up`
 /// or `leave`.
 #[tauri::command]
 #[specta::specta]
@@ -288,15 +288,15 @@ pub(crate) async fn ink_pointer<R: tauri::Runtime>(
     y: f64,
 ) -> Result<()> {
     from(&window, &[INK])?;
-    #[cfg(target_os = "linux")]
-    if let Some(linux) = linux(&app) {
-        linux.pointer(&kind, x, y);
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    if let Some(overlay) = overlay(&app) {
+        overlay.pointer(&kind, x, y);
     }
     let _ = (app, kind, x, y);
     Ok(())
 }
 
-/// A scroll on the Linux ink overlay, as whole wheel clicks along each axis
+/// A scroll on the ink overlay, as whole wheel clicks along each axis
 /// (0 while the overlay gathers a smooth scroll): it goes through to the
 /// app underneath.
 #[tauri::command]
@@ -308,9 +308,9 @@ pub(crate) async fn ink_scroll<R: tauri::Runtime>(
     dy: f64,
 ) -> Result<()> {
     from(&window, &[INK])?;
-    #[cfg(target_os = "linux")]
-    if let Some(linux) = linux(&app) {
-        tauri::async_runtime::spawn_blocking(move || linux.scroll(dx, dy))
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    if let Some(overlay) = overlay(&app) {
+        tauri::async_runtime::spawn_blocking(move || overlay.scroll(dx, dy))
             .await
             .map_err(|error| error.to_string())?;
     }
@@ -318,7 +318,7 @@ pub(crate) async fn ink_scroll<R: tauri::Runtime>(
     Ok(())
 }
 
-/// A right click on the Linux ink overlay: drawing stops.
+/// A right click on the ink overlay: drawing stops.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn ink_escape<R: tauri::Runtime>(
@@ -326,15 +326,15 @@ pub(crate) async fn ink_escape<R: tauri::Runtime>(
     window: tauri::WebviewWindow<R>,
 ) -> Result<()> {
     from(&window, &[INK])?;
-    #[cfg(target_os = "linux")]
-    if let Some(linux) = linux(&app) {
-        linux.escape();
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    if let Some(overlay) = overlay(&app) {
+        overlay.escape();
     }
     let _ = app;
     Ok(())
 }
 
-/// A button of the Linux capsule: `pen`, `stop`, `discard`,
+/// A button of the capsule: `pen`, `stop`, `discard`,
 /// `confirm_discard` or `keep`.
 #[tauri::command]
 #[specta::specta]
@@ -344,9 +344,9 @@ pub(crate) async fn capsule_pressed<R: tauri::Runtime>(
     target: String,
 ) -> Result<()> {
     from(&window, &[CAPSULE])?;
-    #[cfg(target_os = "linux")]
-    if let Some(linux) = linux(&app) {
-        linux.press(&target);
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    if let Some(overlay) = overlay(&app) {
+        overlay.press(&target);
     }
     let _ = (app, target);
     Ok(())
@@ -358,9 +358,9 @@ pub(crate) async fn capsule_pressed<R: tauri::Runtime>(
 pub(crate) async fn forget_screen_choice<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
 ) -> Result<()> {
-    #[cfg(target_os = "linux")]
-    if let Some(linux) = linux(&app) {
-        return linux.forget_screen().map_err(|error| text(error.into()));
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    if let Some(overlay) = overlay(&app) {
+        return overlay.forget_screen().map_err(|error| text(error.into()));
     }
     let _ = app;
     Ok(())

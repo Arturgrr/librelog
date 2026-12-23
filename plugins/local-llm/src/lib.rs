@@ -88,6 +88,7 @@ pub fn init<R: tauri::Runtime>(options: InitOptions<R>) -> tauri::plugin::TauriP
                 // Linux and Windows GPUs run through Vulkan, whose drivers
                 // vary; Metal is part of macOS.
                 config.cpu_fallback = cfg!(any(target_os = "linux", target_os = "windows"));
+                config.cpu_only = !binary::vulkan_loader_present();
                 ServerManager::new(config, move |state| {
                     let _ = LlmServerStateChanged {
                         state: state.clone(),

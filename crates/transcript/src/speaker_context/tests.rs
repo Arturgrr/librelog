@@ -6,6 +6,7 @@ use crate::{
 
 fn context() -> SpeakerContext {
     SpeakerContext {
+        call_speakers: vec![],
         intervals: vec![SpeakerContextInterval {
             start_ms: 1000,
             end_ms: 10000,
@@ -550,4 +551,44 @@ fn assigned_speakers_stay_merged_across_context_intervals() {
         serde_json::to_value(saved).unwrap(),
         serde_json::to_value(preview).unwrap()
     );
+}
+
+#[test]
+fn people_seen_on_the_call_name_the_far_side_but_never_over_a_hand_set_name() {
+    let mut seen = context();
+    seen.intervals[0].participants = vec![RenderTranscriptHuman {
+        human_id: "ana".into(),
+        name: "ana silva".into(),
+    }];
+    seen.call_speakers = vec![
+        crate::CallSpeaker {
+            name: "Ana Silva".into(),
+            spans: vec![(1_000, 1_900)],
+        },
+        crate::CallSpeaker {
+            name: "Bruno".into(),
+            spans: vec![(3_000, 3_600)],
+        },
+    ];
+    let mut call = request(seen, &[(1, 0), (0, 0), (1, 1), (1, 2)]);
+    call.humans.push(RenderTranscriptHuman {
+        human_id: "carla".into(),
+        name: "Carla".into(),
+    });
+    call.transcripts[0].assignments = vec![crate::IdentityAssignment {
+        human_id: "carla".into(),
+        scope: crate::IdentityScope::ChannelSpeaker {
+            channel: ChannelProfile::RemoteParty,
+            speaker_index: 2,
+        },
+    }];
+    let segments = render_transcript_segments(call);
+    let labels = segments
+        .iter()
+        .map(|segment| segment.speaker_label.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(labels, ["Ana Silva", "You", "Bruno", "Carla"]);
+    let ana = segments[0].provisional_speaker.as_ref().unwrap();
+    assert_eq!(ana.human_id.as_deref(), Some("ana"));
+    assert_eq!(ana.reason, SpeakerResolutionReason::CallApp);
 }

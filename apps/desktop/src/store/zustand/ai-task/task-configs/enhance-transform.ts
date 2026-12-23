@@ -37,6 +37,10 @@ import {
   formatMeetingChatContext,
   loadMeetingChatRecords,
 } from "~/stt/meeting-chat-records";
+import {
+  formatMeetingScreensContext,
+  loadMeetingScreenRecords,
+} from "~/stt/meeting-screen-records";
 import { meetingSpelling } from "~/stt/meeting-spelling";
 import { getTemplateById } from "~/templates/queries";
 
@@ -81,7 +85,13 @@ async function transformArgs(
   const meetingChatContext = formatMeetingChatContext(
     await loadMeetingChatRecords(sessionId),
   );
-  const sessionContext = getSessionContext(snapshot, meetingChatContext);
+  const screensContext = settingsValues.meeting_screen_descriptions_in_summary
+    ? formatMeetingScreensContext(await loadMeetingScreenRecords(sessionId))
+    : "";
+  const sessionContext = getSessionContext(
+    snapshot,
+    [meetingChatContext, screensContext].filter(Boolean).join("\n\n"),
+  );
   const templateRecord = await loadTemplate(templateId);
   const preferTemplate = isTemplateNewerThanMemo(
     templateRecord?.updatedAt,

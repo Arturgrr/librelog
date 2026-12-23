@@ -3,7 +3,7 @@ title: "Import audio or a transcript"
 description: "Turn an existing recording or subtitle file into an Librelog meeting note."
 ---
 
-You can use Librelog with a conversation that was recorded elsewhere. Import audio to create a new transcript, or import an existing transcript to create a summary.
+You can use Librelog with a conversation that was recorded elsewhere. Import audio to create a new transcript, import an existing transcript to create a summary, or [bring your notes from another app](#import-from-other-apps).
 
 ## Import audio
 
@@ -38,6 +38,41 @@ Files the app cannot transcribe are listed under **Settings → Recovery**.
 3. Select a WebVTT (`.vtt`) or SubRip (`.srt`) file.
 
 Librelog adds the timed text to the note and generates a summary when an Intelligence model is available. Importing a transcript does not create an audio recording.
+
+## Import from other apps
+
+Bring many notes and transcripts at once from files, Otter, Granola or Fireflies.
+
+1. Open **Settings → Meetings** and find **Import from other apps**.
+2. Choose **Files…** or **Folder…**, or paste an API key for Granola or Fireflies and choose **Import…**.
+3. Pick the ones you want from the list, and optionally a folder under **Put them in**.
+4. Choose **Import**.
+
+Each becomes a note of its own. **Stop** keeps what was already added, and what could not be read is listed with the reason. Importing the same meeting again adds nothing: the list marks it **Already imported**, or **In the Trash** if you deleted it.
+
+No recordings are imported, only text. A meeting without a summary can be summarized in Librelog like any other.
+
+### Import files
+
+| File | What becomes of it |
+| --- | --- |
+| `.txt`, `.docx`, `.pdf` | A transcript with its speakers and times when it is laid out as one: a line with a name and a time (`Ana Lima  1:02`) before what was said, as Otter writes it, or `[00:01:02] Ana Lima: text`. Otherwise, a note. |
+| `.md` | A note. A header (frontmatter) with `title`, `date`, `folder` and `participants` is used, such as the one in Librelog's own exports. |
+| `.srt`, `.vtt` | A transcript, with the speakers named in it. |
+| `.zip` | The files above inside it. Its folders become folders. |
+
+The date is the one in the document, or else the file's own. Times in a transcript count from the start of the meeting. A scanned PDF has no text to import. Text in any language is accepted, including files saved by older Windows programs.
+
+### Import from Otter
+
+Export your conversations as **TXT** with speaker names and timestamps. Otter emails a ZIP file when you export many at once: choose that file as it is. A summary in it joins its transcript in one note. Otter's text files don't say when a conversation took place, so check the dates the list shows.
+
+### Import from Granola or Fireflies
+
+- **Granola**: create a key in Granola's desktop app under **Connect → Personal API keys**. It needs a paid plan; on Enterprise, an administrator has to allow it. Granola gives only notes that have a summary. Their folders, participants, your own notes, the summary and the transcript come along.
+- **Fireflies**: copy the API key from Fireflies under **Settings → Developer settings**. The channels become folders, and participants, the summary with its action items, and the transcript come along. Fireflies limits how many requests a plan makes in a day; if the import stops there, import again the next day to add the rest.
+
+The key is kept in your operating system's secure credential store until you choose **Remove key**, and is only sent to that service.
 
 ## If an import does not start
 

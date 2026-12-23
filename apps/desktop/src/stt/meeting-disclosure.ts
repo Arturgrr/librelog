@@ -308,10 +308,43 @@ export async function sendMeetingRecordingDisclosure({
   return meetingDisclosureFailure(lastFailureReason);
 }
 
+const browserDisclosureSessionIds = new Set<string>();
+
+/** The browser extension posts this meeting's notice, so the app doesn't. */
+export function leaveDisclosureToBrowser(sessionId: string) {
+  browserDisclosureSessionIds.add(sessionId);
+}
+
+/** Keeps what became of the notice the extension was given. */
+export async function finishBrowserDisclosure(
+  sessionId: string,
+  outcome: string,
+) {
+  const delivery =
+    outcome === "sent"
+      ? "sent"
+      : outcome === "cancelled"
+        ? "cancelled"
+        : "not_sent";
+  await recordDisclosureAttempt({
+    sessionId,
+    delivery,
+    failureReason: delivery === "not_sent" ? outcome : undefined,
+    platform: "google_meet",
+    surface: "browser",
+  });
+  if (delivery === "sent") rememberSentMeetingDisclosure(sessionId);
+  if (delivery === "not_sent") meetingDisclosureFailure(outcome);
+}
+
 export function startMeetingRecordingDisclosure(
   sessionId: string,
   isListening: () => boolean,
 ) {
+  if (browserDisclosureSessionIds.has(sessionId)) {
+    return;
+  }
+
   if (hasSentMeetingDisclosure(sessionId)) {
     return;
   }

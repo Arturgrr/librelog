@@ -2,31 +2,48 @@
 
 The local MCP server (`librelog mcp`) reads the local database. Proposal tools insert or decline staged edits; they never apply those edits to the meeting.
 
-| Tool                            | Use                                                                                                                        |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `list_meetings`                 | Find recent meetings by title, ID fragment, or recurring series. An empty list means none matched; do not invent meetings. |
-| `search_meetings`               | Find meetings by words in their notes, summaries or transcript (`query`), by `person`, or by date (`from`, `to`).          |
-| `semantic_search`               | Find meetings by meaning (`query` in any words or language), with their closest note, summary or transcript passages.      |
-| `list_folders`                  | List local meeting folder paths. Pass a returned `path` as `list_meetings` `folder_path` to include its subfolders.        |
-| `get_meeting`                   | Read metadata, canonical note, summaries, participants, and action items.                                                  |
-| `get_meeting_transcript`        | Read a transcript page. Start with `limit: 200`; continue from `pagination.next_offset` only as needed.                    |
-| `get_recurring_meeting_history` | Find meetings from the same recurring series as a known meeting.                                                           |
-| `get_live_transcript`           | Read the last `minutes` (default 5) of the meeting being recorded now. Errors when none is being recorded.                 |
-| `add_live_note`                 | Add a timestamped line (`text`, optional `author`) to the note of the meeting being recorded, when asked.                  |
-| `export_meeting`                | Read the complete meeting record including transcripts. Use only when smaller reads are insufficient.                      |
-| `list_meeting_speakers`         | List who spoke in a meeting, most words first, with `status` `confirmed`, `proposed`, `suggested` or `unnamed`.            |
-| `propose_speaker_name`          | Propose who a speaker is (`name` or `human_id`). A person confirms or discards it; never claim the name is confirmed.      |
-| `propose_summary_edit`          | Stage a complete summary replacement. Pass `target_id` when multiple summaries exist.                                      |
-| `propose_memo_edit`             | Stage a complete memo replacement.                                                                                         |
-| `list_proposals`                | List staged proposals. Defaults to `status: pending`.                                                                      |
-| `get_proposal`                  | Read one proposal and its unified `diff`.                                                                                  |
-| `decline_proposal`              | Discard a pending proposal without changing the meeting. Applied proposals cannot be declined.                             |
-| `list_annotations`              | List the user's screen annotations (screen recording, red ink, narration), newest first.                                   |
-| `get_annotation`                | Read one annotation, the newest without `id`: its summary, transcript, contact sheet image and file paths.                 |
-| `get_annotation_frame`          | Read one key `frame` at full size, or a `region` of it, as an image, to look closer than the contact sheet.                |
-| `request_annotation`            | Ask the user to record their screen for you (`message`), and wait for it. They may decline.                                |
-| `get_agent_profile`             | Read the user's profile: priorities, people, projects, glossary and preferences, written from their meetings.              |
-| `search_knowledge_base`         | Search topic pages of facts kept from the user's meetings, each fact with its meeting.                                     |
+| Tool                            | Use                                                                                                                         |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `list_meetings`                 | Find recent meetings by title, ID fragment, or recurring series. An empty list means none matched; do not invent meetings.  |
+| `search_meetings`               | Find meetings by words in their notes, summaries or transcript (`query`), by `person`, or by date (`from`, `to`).           |
+| `semantic_search`               | Find meetings by meaning (`query` in any words or language), with their closest note, summary or transcript passages.       |
+| `list_folders`                  | List local meeting folder paths. Pass a returned `path` as `list_meetings` `folder_path` to include its subfolders.         |
+| `get_meeting`                   | Read metadata, canonical note, summaries, participants, and action items.                                                   |
+| `get_meeting_transcript`        | Read a transcript page. Start with `limit: 200`; continue from `pagination.next_offset` only as needed.                     |
+| `get_recurring_meeting_history` | Find meetings from the same recurring series as a known meeting.                                                            |
+| `get_live_transcript`           | Read the last `minutes` (default 5) of the meeting being recorded now. Errors when none is being recorded.                  |
+| `get_meeting_screens`           | Read what was on the shared screen, with a vision model's descriptions. Without `meeting_id`, the meeting recorded now.     |
+| `add_live_note`                 | Add a timestamped line (`text`, optional `author`) to the note of the meeting being recorded, when asked.                   |
+| `export_meeting`                | Read the complete meeting record including transcripts. Use only when smaller reads are insufficient.                       |
+| `list_meeting_speakers`         | List who spoke in a meeting, most words first, with `status` `confirmed`, `proposed`, `suggested` or `unnamed`.             |
+| `propose_speaker_name`          | Propose who a speaker is (`name` or `human_id`). A person confirms or discards it; never claim the name is confirmed.       |
+| `propose_summary_edit`          | Stage a complete summary replacement. Pass `target_id` when multiple summaries exist.                                       |
+| `propose_memo_edit`             | Stage a complete memo replacement.                                                                                          |
+| `list_proposals`                | List staged proposals. Defaults to `status: pending`.                                                                       |
+| `get_proposal`                  | Read one proposal and its unified `diff`.                                                                                   |
+| `decline_proposal`              | Discard a pending proposal without changing the meeting. Applied proposals cannot be declined.                              |
+| `list_annotations`              | List the user's screen annotations (screen recording, red ink, narration), newest first.                                    |
+| `get_annotation`                | Read one annotation, the newest without `id`: its summary, transcript, contact sheet image and file paths.                  |
+| `get_annotation_frame`          | Read one key `frame` at full size, or a `region` of it, as an image, to look closer than the contact sheet.                 |
+| `request_annotation`            | Ask the user to record their screen for you (`message`), and wait for it. They may decline.                                 |
+| `get_agent_profile`             | Read the user's profile: priorities, people, projects, glossary and preferences, written from their meetings.               |
+| `search_knowledge_base`         | Search topic pages of facts kept from the user's meetings, each fact with its meeting.                                      |
+| `list_next_steps`               | List open (or `done`, `all`) action items, newest meeting first.                                                            |
+| `complete_next_step`            | Mark a next step done, or open again with `done: false`. Needs permission to edit notes.                                    |
+| `create_note`                   | Create a note from Markdown, in one of the connection's folders. Needs permission to edit notes.                            |
+| `append_to_note`                | Add Markdown to the end of a note. Needs permission to edit notes.                                                          |
+| `rename_note`                   | Change a note's `title`. Needs permission to edit notes.                                                                    |
+| `move_note`                     | Move a note to `folder_path`, or out of its folder when empty. Needs permission to edit notes.                              |
+| `get_live_meeting`              | Read the meeting being recorded as one document; follow it with `after_ms`.                                                 |
+| `propose_live_item`             | Propose a note, decision, question or action for the live meeting; the user adds or dismisses it. Needs permission to edit. |
+| `get_recording_status`          | Say whether the app is recording. Needs the app's local transcription API.                                                  |
+| `control_recording`             | `start`, `pause`, `resume` or `stop` the recording, only when the user asks. Needs its own permission.                      |
+| `get_context`                   | Read everything about a `person`, a project's `folder_path` or a `tag` at once.                                             |
+| `whats_new`                     | Read what changed since this connection last asked, or `since` a time.                                                      |
+| `resolve_annotation`            | Mark an annotation resolved when its task is done, with a `comment` and a `link`.                                           |
+| `reply_to_annotation`           | Reply on an annotation without resolving it.                                                                                |
+
+The user chooses in the app which folders, tags or meetings each connection reads. When a tool answers that the connection has no access, is turned off or may not write, tell the user to change it in Settings > Developers and stop: do not read the same data through the CLI or the database instead.
 
 Meeting objects include `folder_path`; it is `null` for meetings outside a folder.
 

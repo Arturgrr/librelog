@@ -93,13 +93,23 @@ function MeetingScreenTile({
         {src ? (
           <img
             src={src}
-            alt={t`Shared screen at ${time}`}
+            alt={record.description?.text ?? t`Shared screen at ${time}`}
             className="h-full w-full object-contain"
             draggable={false}
           />
         ) : null}
       </div>
-      <figcaption className="text-muted-foreground text-xs">{label}</figcaption>
+      <figcaption className="text-muted-foreground text-xs">
+        {label}
+        {record.description && (
+          <p
+            className="text-foreground mt-1 whitespace-pre-line select-text"
+            title={t`Described by ${record.description.model}`}
+          >
+            {record.description.text}
+          </p>
+        )}
+      </figcaption>
     </figure>
   );
 }

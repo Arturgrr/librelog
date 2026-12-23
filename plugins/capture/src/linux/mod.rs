@@ -22,9 +22,14 @@ mod windows;
 pub mod recorder {
     pub use super::Events;
     pub use super::area::Stream;
-    pub use super::gst::{Gst, LAUNCH, Process, Tools, finish, first_frame_args, pipe, wait};
+    pub use super::gst::{
+        Encoder, Gst, INSTALL_BASE, LAUNCH, Process, Tools, encoders, finish, first_frame_args,
+        pipe, run, wait,
+    };
     pub use super::portal::Desktop;
-    pub use super::record::{AreaPicker, Cancel, Parts, Picked, Recorder};
+    pub use super::record::{
+        AreaPicker, Cancel, Cast, CastRequest, CastSession, Parts, Picked, Recorder, Source,
+    };
     pub use super::screenshot::{Leftovers, Shots};
 
     /// Capture's frozen-screen area selector, for Annotate's recorder;
