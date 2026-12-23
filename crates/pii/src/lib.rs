@@ -119,6 +119,7 @@ pub struct Redactor {
     by_label: HashMap<String, String>,
     order: Vec<String>,
     next: HashMap<Label, u32>,
+    before_first: u32,
     taken: HashSet<String>,
 }
 
@@ -128,6 +129,14 @@ impl Redactor {
             kinds: kinds.into_iter().collect(),
             ..Self::default()
         }
+    }
+
+    /// Numbers the labels of each kind from `first`. A redactor whose labels outlive it, as in the
+    /// conversation of an agent that starts again, takes a first number of its own, so an old
+    /// label is unknown to the next one instead of standing for another value.
+    pub fn numbered_from(mut self, first: u32) -> Self {
+        self.before_first = first.saturating_sub(1);
+        self
     }
 
     /// Changes what is hidden from now on; labels already given keep their values.
@@ -167,7 +176,7 @@ impl Redactor {
         if let Some(label) = self.by_value.get(&key) {
             return label.clone();
         }
-        let next = self.next.entry(found.label).or_insert(0);
+        let next = self.next.entry(found.label).or_insert(self.before_first);
         let label = loop {
             *next += 1;
             let label = format!("[{} {next}]", found.label.name());
@@ -182,9 +191,77 @@ impl Redactor {
     }
 
     /// Every string inside a JSON value, not its keys. A string that itself holds a JSON object
-    /// or array is read as one, so its quotes stay valid.
+    /// or array is read as one, so its quotes stay valid. The words of a transcript are read
+    /// together, since a number is often said over several.
     pub fn redact_json(&mut self, value: &mut serde_json::Value) {
-        each_string(value, &mut |text| self.redact(text));
+        self.redact_json_after(value, &[]);
+    }
+
+    /// As [`Self::redact_json`], for an answer to a request in which the labels of `put_back`
+    /// were replaced by their values: a value that comes back is hidden also where nothing
+    /// around it says what it is.
+    pub fn redact_json_after(&mut self, value: &mut serde_json::Value, put_back: &[Replacement]) {
+        each_text(value, &mut |mut texts| {
+            for text in &mut texts {
+                hide(text, put_back);
+            }
+            match texts.as_mut_slice() {
+                [text] => **text = self.redact(text),
+                words => self.redact_words(words),
+            }
+        });
+    }
+
+    /// Labels what is found in the words read one after another. The first word of a value gets
+    /// its label and the others are left empty.
+    fn redact_words(&mut self, words: &mut [&mut String]) {
+        if self.kinds.is_empty() {
+            return;
+        }
+        let mut text = String::new();
+        let mut places = Vec::with_capacity(words.len());
+        for word in words.iter() {
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            let start = text.len();
+            text.push_str(word.trim());
+            places.push(start..text.len());
+        }
+        self.reserve(&text);
+        let found: Vec<_> = detect::find(&text, &self.kinds)
+            .into_iter()
+            .map(|found| (found.start..found.end, self.label(found)))
+            .collect();
+        let mut first = 0;
+        for (word, place) in words.iter_mut().zip(places) {
+            while found
+                .get(first)
+                .is_some_and(|(at, _)| at.end <= place.start)
+            {
+                first += 1;
+            }
+            let mut out = String::new();
+            let mut at = place.start;
+            let mut changed = false;
+            for (hidden, label) in found[first..]
+                .iter()
+                .take_while(|(hidden, _)| hidden.start < place.end)
+            {
+                changed = true;
+                if hidden.start >= place.start {
+                    out.push_str(&text[at..hidden.start]);
+                    out.push_str(label);
+                }
+                at = hidden.end.min(place.end);
+            }
+            if changed {
+                out.push_str(&text[at..place.end]);
+                let before = word.len() - word.trim_start().len();
+                word.truncate(before);
+                word.push_str(&out);
+            }
+        }
     }
 
     /// Puts back the values of the labels this gave; any other label stays as written.
@@ -203,7 +280,40 @@ impl Redactor {
     }
 
     pub fn restore_json(&self, value: &mut serde_json::Value) {
-        each_string(value, &mut |text| self.restore(text));
+        each_text(value, &mut |texts| {
+            for text in texts {
+                *text = self.restore(text);
+            }
+        });
+    }
+
+    /// The labels this gave that `text` has, with their values.
+    pub fn labels_in(&self, text: &str) -> Vec<Replacement> {
+        let mut found: Vec<Replacement> = Vec::new();
+        for label in LABEL.captures_iter(text) {
+            let label = normal_label(&label[1], &label[2]);
+            if let Some(value) = self.by_label.get(&label)
+                && found.iter().all(|known| known.label != label)
+            {
+                found.push(Replacement {
+                    label,
+                    value: value.clone(),
+                });
+            }
+        }
+        found
+    }
+
+    /// A label in `text` that neither this gave nor any text it read has, such as one given
+    /// before it was made. `None` while nothing is hidden.
+    pub fn unknown_label(&self, text: &str) -> Option<String> {
+        if self.kinds.is_empty() {
+            return None;
+        }
+        LABEL
+            .captures_iter(text)
+            .map(|found| normal_label(&found[1], &found[2]))
+            .find(|label| !self.by_label.contains_key(label) && !self.taken.contains(label))
     }
 
     /// The labels given so far, in order.
@@ -218,7 +328,32 @@ impl Redactor {
     }
 }
 
-fn each_string(value: &mut serde_json::Value, change: &mut impl FnMut(&str) -> String) {
+/// Replaces the values of `put_back` by their labels where they stand on their own, and not
+/// inside an id or a longer word.
+fn hide(text: &mut String, put_back: &[Replacement]) {
+    let joins = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_');
+    for Replacement { label, value } in put_back {
+        if value.is_empty() || !text.contains(value.as_str()) {
+            continue;
+        }
+        let mut out = String::with_capacity(text.len());
+        let mut at = 0;
+        for (start, _) in text.match_indices(value.as_str()) {
+            let end = start + value.len();
+            let whole = !text[..start].ends_with(joins) && !text[end..].starts_with(joins);
+            if whole && start >= at {
+                out.push_str(&text[at..start]);
+                out.push_str(label);
+                at = end;
+            }
+        }
+        out.push_str(&text[at..]);
+        *text = out;
+    }
+}
+
+/// Hands each string inside `value` to `change`, and the texts of a transcript's words together.
+fn each_text(value: &mut serde_json::Value, change: &mut impl FnMut(Vec<&mut String>)) {
     use serde_json::Value;
     match value {
         Value::String(text) => {
@@ -228,20 +363,47 @@ fn each_string(value: &mut serde_json::Value, change: &mut impl FnMut(&str) -> S
                     serde_json::from_str::<Value>(text)
             {
                 let before = inner.clone();
-                each_string(&mut inner, change);
+                each_text(&mut inner, change);
                 if inner != before {
                     *text = inner.to_string();
                 }
             } else {
-                *text = change(text);
+                change(vec![text]);
             }
         }
-        Value::Array(items) => items.iter_mut().for_each(|item| each_string(item, change)),
-        Value::Object(entries) => entries
-            .values_mut()
-            .for_each(|entry| each_string(entry, change)),
+        Value::Array(items) => items.iter_mut().for_each(|item| each_text(item, change)),
+        Value::Object(entries) => {
+            for (key, entry) in entries {
+                match entry {
+                    Value::Array(words) if key == "words" && words.iter().all(is_word) => {
+                        for word in words.iter_mut().filter_map(Value::as_object_mut) {
+                            for (key, entry) in word {
+                                if key != "text" {
+                                    each_text(entry, change);
+                                }
+                            }
+                        }
+                        let texts: Vec<&mut String> = words
+                            .iter_mut()
+                            .filter_map(|word| match word.get_mut("text") {
+                                Some(Value::String(text)) => Some(text),
+                                _ => None,
+                            })
+                            .collect();
+                        if !texts.is_empty() {
+                            change(texts);
+                        }
+                    }
+                    entry => each_text(entry, change),
+                }
+            }
+        }
         _ => {}
     }
+}
+
+fn is_word(value: &serde_json::Value) -> bool {
+    value.get("text").is_some_and(serde_json::Value::is_string)
 }
 
 /// The texts of one request with the values replaced, each value under one label in all of them.

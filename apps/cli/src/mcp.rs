@@ -231,20 +231,40 @@ impl LibrelogMcpServer {
         change(&mut self.redactor.lock().unwrap())
     }
 
+    /// `error` as the agent may see it: what it asked for was put back in the arguments, and
+    /// errors quote them.
+    fn redact_error(&self, mut error: McpError, put_back: &[anlg_pii::Replacement]) -> McpError {
+        self.redact(|redactor| {
+            let mut message = serde_json::Value::String(std::mem::take(&mut error.message).into());
+            redactor.redact_json_after(&mut message, put_back);
+            if let serde_json::Value::String(message) = message {
+                error.message = message.into();
+            }
+            if let Some(data) = &mut error.data {
+                redactor.redact_json_after(data, put_back);
+            }
+        });
+        error
+    }
+
     /// `result` as the agent may see it. Images are returned as they are.
-    fn redact_result(&self, mut result: CallToolResult) -> CallToolResult {
+    fn redact_result(
+        &self,
+        mut result: CallToolResult,
+        put_back: &[anlg_pii::Replacement],
+    ) -> CallToolResult {
         self.redact(|redactor| {
             for block in &mut result.content {
                 if let ContentBlock::Text(content) = block {
                     let mut text = serde_json::Value::String(std::mem::take(&mut content.text));
-                    redactor.redact_json(&mut text);
+                    redactor.redact_json_after(&mut text, put_back);
                     if let serde_json::Value::String(text) = text {
                         content.text = text;
                     }
                 }
             }
             if let Some(value) = &mut result.structured_content {
-                redactor.redact_json(value);
+                redactor.redact_json_after(value, put_back);
             }
         });
         result
@@ -1113,18 +1133,10 @@ impl LibrelogMcpServer {
         let note = access::append_to_note(self.db.pool(), &input.meeting_id, &input.markdown)
             .await
             .map_err(command_error)?;
-        let undo = match before {
-            Some(before) => Some(before),
-            None => access::note_snapshot(self.db.pool(), &input.meeting_id)
-                .await
-                .map_err(command_error)?
-                .and_then(|after| match after {
-                    access::AgentUndo::RestoreNote { document_id, .. } => {
-                        Some(access::AgentUndo::DeleteNoteDocument { document_id })
-                    }
-                    _ => None,
-                }),
-        };
+        let after = access::note_snapshot(self.db.pool(), &input.meeting_id)
+            .await
+            .map_err(command_error)?;
+        let undo = access::undo_of_addition(before, after);
         self.tell_app_data_changed(&access::NOTE_TABLES).await;
         self.wrote(
             "append_to_note",
@@ -1850,23 +1862,21 @@ impl LibrelogMcpServer {
     }
 }
 
-#[tool_handler(router = (Self::tool_router() + Self::screens_router()))]
-#[prompt_handler]
-impl ServerHandler for LibrelogMcpServer {
-    async fn call_tool(
+/// Whether a tool writes the text it is given.
+fn writes(tool: &str) -> bool {
+    NOTE_WRITE_TOOLS.contains(&tool)
+        || tool.starts_with("propose_")
+        || matches!(tool, "resolve_annotation" | "reply_to_annotation")
+}
+
+impl LibrelogMcpServer {
+    /// Runs a tool this connection may use, with the real values in its arguments.
+    async fn call_restored(
         &self,
-        mut request: CallToolRequestParams,
+        connection: access::AgentConnection,
+        request: CallToolRequestParams,
         context: RequestContext<RoleServer>,
     ) -> std::result::Result<CallToolResponse, McpError> {
-        let connection = self.authorize(&context).await?;
-        self.refresh_redactor().await?;
-        if let Some(arguments) = request.arguments.take() {
-            let mut arguments = serde_json::Value::Object(arguments);
-            self.redact(|redactor| redactor.restore_json(&mut arguments));
-            if let serde_json::Value::Object(arguments) = arguments {
-                request.arguments = Some(arguments);
-            }
-        }
         let tool = request.name.to_string();
         let scope = connection.scope.clone().unwrap_or_default();
         if ANNOTATION_TOOLS.contains(&tool.as_str()) && !scope.annotations {
@@ -1933,10 +1943,49 @@ impl ServerHandler for LibrelogMcpServer {
             )
             .await;
         }
-        result.map(|response| match response {
-            CallToolResponse::Complete(result) => self.redact_result(result).into(),
-            other => other,
-        })
+        result
+    }
+}
+
+#[tool_handler(router = (Self::tool_router() + Self::screens_router()))]
+#[prompt_handler]
+impl ServerHandler for LibrelogMcpServer {
+    async fn call_tool(
+        &self,
+        mut request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> std::result::Result<CallToolResponse, McpError> {
+        let connection = self.authorize(&context).await?;
+        self.refresh_redactor().await?;
+        let mut put_back = Vec::new();
+        if let Some(arguments) = request.arguments.take() {
+            let mut arguments = serde_json::Value::Object(arguments);
+            let written = arguments.to_string();
+            if writes(&request.name)
+                && let Some(label) = self.redact(|redactor| redactor.unknown_label(&written))
+            {
+                return Err(McpError::invalid_params(
+                    format!(
+                        "{label} stands for no value in this session, so it would be written as it is. Labels last as long as the connection: read the text again to get the current one, or write it without the brackets if it is not a label"
+                    ),
+                    None,
+                ));
+            }
+            self.redact(|redactor| {
+                put_back = redactor.labels_in(&written);
+                redactor.restore_json(&mut arguments);
+            });
+            if let serde_json::Value::Object(arguments) = arguments {
+                request.arguments = Some(arguments);
+            }
+        }
+        match self.call_restored(connection, request, context).await {
+            Ok(CallToolResponse::Complete(result)) => {
+                Ok(self.redact_result(result, &put_back).into())
+            }
+            Ok(other) => Ok(other),
+            Err(error) => Err(self.redact_error(error, &put_back)),
+        }
     }
 
     fn get_info(&self) -> ServerInfo {
@@ -2125,10 +2174,17 @@ pub async fn serve(
     http: Option<Http>,
 ) -> crate::Result<()> {
     let _ = access::prune_activity(db.pool(), KEEP_ACTIVITY_DAYS).await;
-    let server = LibrelogMcpServer::with_annotations(db, annotations)
-        .with_semantic(crate::semantic::QueryEmbedder::new(models_base))
-        .with_local_api(local_api)
-        .with_connection_key(connection);
+    // An agent that goes on with an earlier conversation still has the labels of that session.
+    let first_label = 1000 + (uuid::Uuid::new_v4().as_u128() % 9000) as u32;
+    let server = LibrelogMcpServer {
+        redactor: Arc::new(std::sync::Mutex::new(
+            anlg_pii::Redactor::default().numbered_from(first_label),
+        )),
+        ..LibrelogMcpServer::with_annotations(db, annotations)
+    }
+    .with_semantic(crate::semantic::QueryEmbedder::new(models_base))
+    .with_local_api(local_api)
+    .with_connection_key(connection);
     if let Some(http) = http {
         return crate::mcp_http::serve(http.port, http.token, http.until_stdin_closes, move || {
             server.for_client()
@@ -2792,6 +2848,25 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(title, "Client 529.982.247-25");
+
+        // An error quotes the arguments, where the value was put back.
+        let error = call(
+            "get_meeting",
+            serde_json::json!({ "meeting_id": "[CPF 1]" }),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("'[CPF 1]' not found"), "{error}");
+        // A label of an earlier session is not written into a note.
+        let error = call(
+            "rename_note",
+            serde_json::json!({ "meeting_id": "m", "title": "Client [CPF 8]" }),
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("[CPF 8] stands for no value"), "{error}");
 
         // A choice that can't be read stops everything.
         sqlx::query(

@@ -233,6 +233,54 @@ fn json_stays_valid_both_ways() {
 }
 
 #[test]
+fn a_number_said_over_several_words_is_hidden_in_the_words_too() {
+    let mut redactor = Redactor::new(ALL);
+    let mut value = serde_json::json!({
+        "text": "card 4111 1111 1111 1111, thanks",
+        "words": [
+            {"id": "a", "text": " card"},
+            {"id": "b", "text": " 4111"},
+            {"id": "c", "text": " 1111"},
+            {"id": "d", "text": " 1111"},
+            {"id": "e", "text": " 1111,"},
+            {"id": "f", "text": " thanks"},
+        ],
+    });
+    redactor.redact_json(&mut value);
+    assert_eq!(value["text"], "card [CARD 1], thanks");
+    let words: Vec<&str> = value["words"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|word| word["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(words, [" card", " [CARD 1]", " ", " ", " ,", " thanks"]);
+}
+
+#[test]
+fn a_value_put_back_is_hidden_again_without_the_words_that_named_it() {
+    let mut redactor = Redactor::new(ALL).numbered_from(41);
+    assert_eq!(
+        redactor.redact("my password is hunter2"),
+        "my password is [SECRET 41]"
+    );
+    let request = "call it [SECRET 41]";
+    let put_back = redactor.labels_in(request);
+    let mut answer = serde_json::json!([redactor.restore(request), "id-hunter2-1"]);
+    assert_eq!(answer[0], "call it hunter2");
+    redactor.redact_json_after(&mut answer, &put_back);
+    assert_eq!(answer, serde_json::json!([request, "id-hunter2-1"]));
+
+    assert_eq!(redactor.unknown_label(request), None);
+    assert_eq!(
+        redactor.unknown_label("[cpf 7]").as_deref(),
+        Some("[CPF 7]")
+    );
+    redactor.redact("a note that says [CPF 7]");
+    assert_eq!(redactor.unknown_label("[CPF 7]"), None);
+}
+
+#[test]
 fn an_unreadable_setting_is_an_error() {
     assert_eq!(kinds_from_setting(None).unwrap(), DEFAULT_KINDS);
     assert_eq!(

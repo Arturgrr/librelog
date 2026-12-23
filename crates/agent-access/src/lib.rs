@@ -54,7 +54,8 @@ pub use connections::{
     UpdateAgentConnection, add_annotation_reply, annotation_folder, connection_id,
     delete_connection, get_connection, inherit_earlier_access, list_activity, list_connections,
     log_activity, next_step_done, note_snapshot, open_connection, prune_activity, read_review,
-    set_annotation_resolved, set_last_checked, undo_activity, update_connection, write_review,
+    set_annotation_resolved, set_last_checked, undo_activity, undo_of_addition, update_connection,
+    write_review,
 };
 mod screens;
 pub use screens::{MeetingScreen, MeetingScreens, MeetingScreensInput, meeting_screens};
