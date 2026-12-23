@@ -8,361 +8,361 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from "./routes/__root";
-import { Route as AppAnswerPanelRouteImport } from "./routes/app/answer-panel";
-import { Route as AppCaptureAreaRouteImport } from "./routes/app/capture-area";
-import { Route as AppCaptureCardsRouteImport } from "./routes/app/capture-cards";
-import { Route as AppCaptureEditorIdRouteImport } from "./routes/app/capture-editor.$id";
-import { Route as AppComposerRouteImport } from "./routes/app/composer";
-import { Route as AppDictationPickerRouteImport } from "./routes/app/dictation-picker";
-import { Route as AppFloatingBarRouteImport } from "./routes/app/floating-bar";
-import { Route as AppIndexRouteImport } from "./routes/app/index";
-import { Route as AppLiveCaptionRouteImport } from "./routes/app/live-caption";
-import { Route as AppMainLayoutRouteImport } from "./routes/app/main/_layout";
-import { Route as AppMainLayoutIndexRouteImport } from "./routes/app/main/_layout.index";
-import { Route as AppNoteSessionIdRouteImport } from "./routes/app/note.$sessionId";
-import { Route as AppOnboardingRouteImport } from "./routes/app/onboarding";
-import { Route as AppRouteRouteImport } from "./routes/app/route";
-import { Route as AppScratchpadRouteImport } from "./routes/app/scratchpad";
-import { Route as AppVoiceEditPreviewRouteImport } from "./routes/app/voice-edit-preview";
+import { Route as rootRouteImport } from './routes/__root'
+import { Route as AppRouteRouteImport } from './routes/app/route'
+import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AppVoiceEditPreviewRouteImport } from './routes/app/voice-edit-preview'
+import { Route as AppScratchpadRouteImport } from './routes/app/scratchpad'
+import { Route as AppOnboardingRouteImport } from './routes/app/onboarding'
+import { Route as AppLiveCaptionRouteImport } from './routes/app/live-caption'
+import { Route as AppFloatingBarRouteImport } from './routes/app/floating-bar'
+import { Route as AppDictationPickerRouteImport } from './routes/app/dictation-picker'
+import { Route as AppComposerRouteImport } from './routes/app/composer'
+import { Route as AppCaptureCardsRouteImport } from './routes/app/capture-cards'
+import { Route as AppCaptureAreaRouteImport } from './routes/app/capture-area'
+import { Route as AppAnswerPanelRouteImport } from './routes/app/answer-panel'
+import { Route as AppNoteSessionIdRouteImport } from './routes/app/note.$sessionId'
+import { Route as AppMainLayoutRouteImport } from './routes/app/main/_layout'
+import { Route as AppCaptureEditorIdRouteImport } from './routes/app/capture-editor.$id'
+import { Route as AppMainLayoutIndexRouteImport } from './routes/app/main/_layout.index'
 
 const AppRouteRoute = AppRouteRouteImport.update({
-  id: "/app",
-  path: "/app",
+  id: '/app',
+  path: '/app',
   getParentRoute: () => rootRouteImport,
-} as any);
+} as any)
 const AppIndexRoute = AppIndexRouteImport.update({
-  id: "/",
-  path: "/",
+  id: '/',
+  path: '/',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppVoiceEditPreviewRoute = AppVoiceEditPreviewRouteImport.update({
-  id: "/voice-edit-preview",
-  path: "/voice-edit-preview",
+  id: '/voice-edit-preview',
+  path: '/voice-edit-preview',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppScratchpadRoute = AppScratchpadRouteImport.update({
-  id: "/scratchpad",
-  path: "/scratchpad",
+  id: '/scratchpad',
+  path: '/scratchpad',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppOnboardingRoute = AppOnboardingRouteImport.update({
-  id: "/onboarding",
-  path: "/onboarding",
+  id: '/onboarding',
+  path: '/onboarding',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppLiveCaptionRoute = AppLiveCaptionRouteImport.update({
-  id: "/live-caption",
-  path: "/live-caption",
+  id: '/live-caption',
+  path: '/live-caption',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppFloatingBarRoute = AppFloatingBarRouteImport.update({
-  id: "/floating-bar",
-  path: "/floating-bar",
+  id: '/floating-bar',
+  path: '/floating-bar',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppDictationPickerRoute = AppDictationPickerRouteImport.update({
-  id: "/dictation-picker",
-  path: "/dictation-picker",
+  id: '/dictation-picker',
+  path: '/dictation-picker',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppComposerRoute = AppComposerRouteImport.update({
-  id: "/composer",
-  path: "/composer",
+  id: '/composer',
+  path: '/composer',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppCaptureCardsRoute = AppCaptureCardsRouteImport.update({
-  id: "/capture-cards",
-  path: "/capture-cards",
+  id: '/capture-cards',
+  path: '/capture-cards',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppCaptureAreaRoute = AppCaptureAreaRouteImport.update({
-  id: "/capture-area",
-  path: "/capture-area",
+  id: '/capture-area',
+  path: '/capture-area',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppAnswerPanelRoute = AppAnswerPanelRouteImport.update({
-  id: "/answer-panel",
-  path: "/answer-panel",
+  id: '/answer-panel',
+  path: '/answer-panel',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppNoteSessionIdRoute = AppNoteSessionIdRouteImport.update({
-  id: "/note/$sessionId",
-  path: "/note/$sessionId",
+  id: '/note/$sessionId',
+  path: '/note/$sessionId',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppMainLayoutRoute = AppMainLayoutRouteImport.update({
-  id: "/main/_layout",
-  path: "/main",
+  id: '/main/_layout',
+  path: '/main',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppCaptureEditorIdRoute = AppCaptureEditorIdRouteImport.update({
-  id: "/capture-editor/$id",
-  path: "/capture-editor/$id",
+  id: '/capture-editor/$id',
+  path: '/capture-editor/$id',
   getParentRoute: () => AppRouteRoute,
-} as any);
+} as any)
 const AppMainLayoutIndexRoute = AppMainLayoutIndexRouteImport.update({
-  id: "/",
-  path: "/",
+  id: '/',
+  path: '/',
   getParentRoute: () => AppMainLayoutRoute,
-} as any);
+} as any)
 
 export interface FileRoutesByFullPath {
-  "/app": typeof AppRouteRouteWithChildren;
-  "/app/answer-panel": typeof AppAnswerPanelRoute;
-  "/app/capture-area": typeof AppCaptureAreaRoute;
-  "/app/capture-cards": typeof AppCaptureCardsRoute;
-  "/app/composer": typeof AppComposerRoute;
-  "/app/dictation-picker": typeof AppDictationPickerRoute;
-  "/app/floating-bar": typeof AppFloatingBarRoute;
-  "/app/live-caption": typeof AppLiveCaptionRoute;
-  "/app/onboarding": typeof AppOnboardingRoute;
-  "/app/scratchpad": typeof AppScratchpadRoute;
-  "/app/voice-edit-preview": typeof AppVoiceEditPreviewRoute;
-  "/app/": typeof AppIndexRoute;
-  "/app/capture-editor/$id": typeof AppCaptureEditorIdRoute;
-  "/app/main": typeof AppMainLayoutRouteWithChildren;
-  "/app/note/$sessionId": typeof AppNoteSessionIdRoute;
-  "/app/main/": typeof AppMainLayoutIndexRoute;
+  '/app': typeof AppRouteRouteWithChildren
+  '/app/answer-panel': typeof AppAnswerPanelRoute
+  '/app/capture-area': typeof AppCaptureAreaRoute
+  '/app/capture-cards': typeof AppCaptureCardsRoute
+  '/app/composer': typeof AppComposerRoute
+  '/app/dictation-picker': typeof AppDictationPickerRoute
+  '/app/floating-bar': typeof AppFloatingBarRoute
+  '/app/live-caption': typeof AppLiveCaptionRoute
+  '/app/onboarding': typeof AppOnboardingRoute
+  '/app/scratchpad': typeof AppScratchpadRoute
+  '/app/voice-edit-preview': typeof AppVoiceEditPreviewRoute
+  '/app/': typeof AppIndexRoute
+  '/app/capture-editor/$id': typeof AppCaptureEditorIdRoute
+  '/app/main': typeof AppMainLayoutRouteWithChildren
+  '/app/note/$sessionId': typeof AppNoteSessionIdRoute
+  '/app/main/': typeof AppMainLayoutIndexRoute
 }
 export interface FileRoutesByTo {
-  "/app/answer-panel": typeof AppAnswerPanelRoute;
-  "/app/capture-area": typeof AppCaptureAreaRoute;
-  "/app/capture-cards": typeof AppCaptureCardsRoute;
-  "/app/composer": typeof AppComposerRoute;
-  "/app/dictation-picker": typeof AppDictationPickerRoute;
-  "/app/floating-bar": typeof AppFloatingBarRoute;
-  "/app/live-caption": typeof AppLiveCaptionRoute;
-  "/app/onboarding": typeof AppOnboardingRoute;
-  "/app/scratchpad": typeof AppScratchpadRoute;
-  "/app/voice-edit-preview": typeof AppVoiceEditPreviewRoute;
-  "/app": typeof AppIndexRoute;
-  "/app/capture-editor/$id": typeof AppCaptureEditorIdRoute;
-  "/app/note/$sessionId": typeof AppNoteSessionIdRoute;
-  "/app/main": typeof AppMainLayoutIndexRoute;
+  '/app/answer-panel': typeof AppAnswerPanelRoute
+  '/app/capture-area': typeof AppCaptureAreaRoute
+  '/app/capture-cards': typeof AppCaptureCardsRoute
+  '/app/composer': typeof AppComposerRoute
+  '/app/dictation-picker': typeof AppDictationPickerRoute
+  '/app/floating-bar': typeof AppFloatingBarRoute
+  '/app/live-caption': typeof AppLiveCaptionRoute
+  '/app/onboarding': typeof AppOnboardingRoute
+  '/app/scratchpad': typeof AppScratchpadRoute
+  '/app/voice-edit-preview': typeof AppVoiceEditPreviewRoute
+  '/app': typeof AppIndexRoute
+  '/app/capture-editor/$id': typeof AppCaptureEditorIdRoute
+  '/app/note/$sessionId': typeof AppNoteSessionIdRoute
+  '/app/main': typeof AppMainLayoutIndexRoute
 }
 export interface FileRoutesById {
-  __root__: typeof rootRouteImport;
-  "/app": typeof AppRouteRouteWithChildren;
-  "/app/answer-panel": typeof AppAnswerPanelRoute;
-  "/app/capture-area": typeof AppCaptureAreaRoute;
-  "/app/capture-cards": typeof AppCaptureCardsRoute;
-  "/app/composer": typeof AppComposerRoute;
-  "/app/dictation-picker": typeof AppDictationPickerRoute;
-  "/app/floating-bar": typeof AppFloatingBarRoute;
-  "/app/live-caption": typeof AppLiveCaptionRoute;
-  "/app/onboarding": typeof AppOnboardingRoute;
-  "/app/scratchpad": typeof AppScratchpadRoute;
-  "/app/voice-edit-preview": typeof AppVoiceEditPreviewRoute;
-  "/app/": typeof AppIndexRoute;
-  "/app/capture-editor/$id": typeof AppCaptureEditorIdRoute;
-  "/app/main/_layout": typeof AppMainLayoutRouteWithChildren;
-  "/app/note/$sessionId": typeof AppNoteSessionIdRoute;
-  "/app/main/_layout/": typeof AppMainLayoutIndexRoute;
+  __root__: typeof rootRouteImport
+  '/app': typeof AppRouteRouteWithChildren
+  '/app/answer-panel': typeof AppAnswerPanelRoute
+  '/app/capture-area': typeof AppCaptureAreaRoute
+  '/app/capture-cards': typeof AppCaptureCardsRoute
+  '/app/composer': typeof AppComposerRoute
+  '/app/dictation-picker': typeof AppDictationPickerRoute
+  '/app/floating-bar': typeof AppFloatingBarRoute
+  '/app/live-caption': typeof AppLiveCaptionRoute
+  '/app/onboarding': typeof AppOnboardingRoute
+  '/app/scratchpad': typeof AppScratchpadRoute
+  '/app/voice-edit-preview': typeof AppVoiceEditPreviewRoute
+  '/app/': typeof AppIndexRoute
+  '/app/capture-editor/$id': typeof AppCaptureEditorIdRoute
+  '/app/main/_layout': typeof AppMainLayoutRouteWithChildren
+  '/app/note/$sessionId': typeof AppNoteSessionIdRoute
+  '/app/main/_layout/': typeof AppMainLayoutIndexRoute
 }
 export interface FileRouteTypes {
-  fileRoutesByFullPath: FileRoutesByFullPath;
+  fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | "/app"
-    | "/app/answer-panel"
-    | "/app/capture-area"
-    | "/app/capture-cards"
-    | "/app/composer"
-    | "/app/dictation-picker"
-    | "/app/floating-bar"
-    | "/app/live-caption"
-    | "/app/onboarding"
-    | "/app/scratchpad"
-    | "/app/voice-edit-preview"
-    | "/app/"
-    | "/app/capture-editor/$id"
-    | "/app/main"
-    | "/app/note/$sessionId"
-    | "/app/main/";
-  fileRoutesByTo: FileRoutesByTo;
+    | '/app'
+    | '/app/answer-panel'
+    | '/app/capture-area'
+    | '/app/capture-cards'
+    | '/app/composer'
+    | '/app/dictation-picker'
+    | '/app/floating-bar'
+    | '/app/live-caption'
+    | '/app/onboarding'
+    | '/app/scratchpad'
+    | '/app/voice-edit-preview'
+    | '/app/'
+    | '/app/capture-editor/$id'
+    | '/app/main'
+    | '/app/note/$sessionId'
+    | '/app/main/'
+  fileRoutesByTo: FileRoutesByTo
   to:
-    | "/app/answer-panel"
-    | "/app/capture-area"
-    | "/app/capture-cards"
-    | "/app/composer"
-    | "/app/dictation-picker"
-    | "/app/floating-bar"
-    | "/app/live-caption"
-    | "/app/onboarding"
-    | "/app/scratchpad"
-    | "/app/voice-edit-preview"
-    | "/app"
-    | "/app/capture-editor/$id"
-    | "/app/note/$sessionId"
-    | "/app/main";
+    | '/app/answer-panel'
+    | '/app/capture-area'
+    | '/app/capture-cards'
+    | '/app/composer'
+    | '/app/dictation-picker'
+    | '/app/floating-bar'
+    | '/app/live-caption'
+    | '/app/onboarding'
+    | '/app/scratchpad'
+    | '/app/voice-edit-preview'
+    | '/app'
+    | '/app/capture-editor/$id'
+    | '/app/note/$sessionId'
+    | '/app/main'
   id:
-    | "__root__"
-    | "/app"
-    | "/app/answer-panel"
-    | "/app/capture-area"
-    | "/app/capture-cards"
-    | "/app/composer"
-    | "/app/dictation-picker"
-    | "/app/floating-bar"
-    | "/app/live-caption"
-    | "/app/onboarding"
-    | "/app/scratchpad"
-    | "/app/voice-edit-preview"
-    | "/app/"
-    | "/app/capture-editor/$id"
-    | "/app/main/_layout"
-    | "/app/note/$sessionId"
-    | "/app/main/_layout/";
-  fileRoutesById: FileRoutesById;
+    | '__root__'
+    | '/app'
+    | '/app/answer-panel'
+    | '/app/capture-area'
+    | '/app/capture-cards'
+    | '/app/composer'
+    | '/app/dictation-picker'
+    | '/app/floating-bar'
+    | '/app/live-caption'
+    | '/app/onboarding'
+    | '/app/scratchpad'
+    | '/app/voice-edit-preview'
+    | '/app/'
+    | '/app/capture-editor/$id'
+    | '/app/main/_layout'
+    | '/app/note/$sessionId'
+    | '/app/main/_layout/'
+  fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  AppRouteRoute: typeof AppRouteRouteWithChildren;
+  AppRouteRoute: typeof AppRouteRouteWithChildren
 }
 
-declare module "@tanstack/react-router" {
+declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    "/app": {
-      id: "/app";
-      path: "/app";
-      fullPath: "/app";
-      preLoaderRoute: typeof AppRouteRouteImport;
-      parentRoute: typeof rootRouteImport;
-    };
-    "/app/": {
-      id: "/app/";
-      path: "/";
-      fullPath: "/app/";
-      preLoaderRoute: typeof AppIndexRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/voice-edit-preview": {
-      id: "/app/voice-edit-preview";
-      path: "/voice-edit-preview";
-      fullPath: "/app/voice-edit-preview";
-      preLoaderRoute: typeof AppVoiceEditPreviewRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/scratchpad": {
-      id: "/app/scratchpad";
-      path: "/scratchpad";
-      fullPath: "/app/scratchpad";
-      preLoaderRoute: typeof AppScratchpadRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/onboarding": {
-      id: "/app/onboarding";
-      path: "/onboarding";
-      fullPath: "/app/onboarding";
-      preLoaderRoute: typeof AppOnboardingRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/live-caption": {
-      id: "/app/live-caption";
-      path: "/live-caption";
-      fullPath: "/app/live-caption";
-      preLoaderRoute: typeof AppLiveCaptionRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/floating-bar": {
-      id: "/app/floating-bar";
-      path: "/floating-bar";
-      fullPath: "/app/floating-bar";
-      preLoaderRoute: typeof AppFloatingBarRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/dictation-picker": {
-      id: "/app/dictation-picker";
-      path: "/dictation-picker";
-      fullPath: "/app/dictation-picker";
-      preLoaderRoute: typeof AppDictationPickerRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/composer": {
-      id: "/app/composer";
-      path: "/composer";
-      fullPath: "/app/composer";
-      preLoaderRoute: typeof AppComposerRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/capture-cards": {
-      id: "/app/capture-cards";
-      path: "/capture-cards";
-      fullPath: "/app/capture-cards";
-      preLoaderRoute: typeof AppCaptureCardsRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/capture-area": {
-      id: "/app/capture-area";
-      path: "/capture-area";
-      fullPath: "/app/capture-area";
-      preLoaderRoute: typeof AppCaptureAreaRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/answer-panel": {
-      id: "/app/answer-panel";
-      path: "/answer-panel";
-      fullPath: "/app/answer-panel";
-      preLoaderRoute: typeof AppAnswerPanelRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/note/$sessionId": {
-      id: "/app/note/$sessionId";
-      path: "/note/$sessionId";
-      fullPath: "/app/note/$sessionId";
-      preLoaderRoute: typeof AppNoteSessionIdRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/main/_layout": {
-      id: "/app/main/_layout";
-      path: "/main";
-      fullPath: "/app/main";
-      preLoaderRoute: typeof AppMainLayoutRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/capture-editor/$id": {
-      id: "/app/capture-editor/$id";
-      path: "/capture-editor/$id";
-      fullPath: "/app/capture-editor/$id";
-      preLoaderRoute: typeof AppCaptureEditorIdRouteImport;
-      parentRoute: typeof AppRouteRoute;
-    };
-    "/app/main/_layout/": {
-      id: "/app/main/_layout/";
-      path: "/";
-      fullPath: "/app/main/";
-      preLoaderRoute: typeof AppMainLayoutIndexRouteImport;
-      parentRoute: typeof AppMainLayoutRoute;
-    };
+    '/app': {
+      id: '/app'
+      path: '/app'
+      fullPath: '/app'
+      preLoaderRoute: typeof AppRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/': {
+      id: '/app/'
+      path: '/'
+      fullPath: '/app/'
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/voice-edit-preview': {
+      id: '/app/voice-edit-preview'
+      path: '/voice-edit-preview'
+      fullPath: '/app/voice-edit-preview'
+      preLoaderRoute: typeof AppVoiceEditPreviewRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/scratchpad': {
+      id: '/app/scratchpad'
+      path: '/scratchpad'
+      fullPath: '/app/scratchpad'
+      preLoaderRoute: typeof AppScratchpadRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/onboarding': {
+      id: '/app/onboarding'
+      path: '/onboarding'
+      fullPath: '/app/onboarding'
+      preLoaderRoute: typeof AppOnboardingRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/live-caption': {
+      id: '/app/live-caption'
+      path: '/live-caption'
+      fullPath: '/app/live-caption'
+      preLoaderRoute: typeof AppLiveCaptionRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/floating-bar': {
+      id: '/app/floating-bar'
+      path: '/floating-bar'
+      fullPath: '/app/floating-bar'
+      preLoaderRoute: typeof AppFloatingBarRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/dictation-picker': {
+      id: '/app/dictation-picker'
+      path: '/dictation-picker'
+      fullPath: '/app/dictation-picker'
+      preLoaderRoute: typeof AppDictationPickerRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/composer': {
+      id: '/app/composer'
+      path: '/composer'
+      fullPath: '/app/composer'
+      preLoaderRoute: typeof AppComposerRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/capture-cards': {
+      id: '/app/capture-cards'
+      path: '/capture-cards'
+      fullPath: '/app/capture-cards'
+      preLoaderRoute: typeof AppCaptureCardsRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/capture-area': {
+      id: '/app/capture-area'
+      path: '/capture-area'
+      fullPath: '/app/capture-area'
+      preLoaderRoute: typeof AppCaptureAreaRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/answer-panel': {
+      id: '/app/answer-panel'
+      path: '/answer-panel'
+      fullPath: '/app/answer-panel'
+      preLoaderRoute: typeof AppAnswerPanelRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/note/$sessionId': {
+      id: '/app/note/$sessionId'
+      path: '/note/$sessionId'
+      fullPath: '/app/note/$sessionId'
+      preLoaderRoute: typeof AppNoteSessionIdRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/main/_layout': {
+      id: '/app/main/_layout'
+      path: '/main'
+      fullPath: '/app/main'
+      preLoaderRoute: typeof AppMainLayoutRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/capture-editor/$id': {
+      id: '/app/capture-editor/$id'
+      path: '/capture-editor/$id'
+      fullPath: '/app/capture-editor/$id'
+      preLoaderRoute: typeof AppCaptureEditorIdRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/app/main/_layout/': {
+      id: '/app/main/_layout/'
+      path: '/'
+      fullPath: '/app/main/'
+      preLoaderRoute: typeof AppMainLayoutIndexRouteImport
+      parentRoute: typeof AppMainLayoutRoute
+    }
   }
 }
 
 interface AppMainLayoutRouteChildren {
-  AppMainLayoutIndexRoute: typeof AppMainLayoutIndexRoute;
+  AppMainLayoutIndexRoute: typeof AppMainLayoutIndexRoute
 }
 
 const AppMainLayoutRouteChildren: AppMainLayoutRouteChildren = {
   AppMainLayoutIndexRoute: AppMainLayoutIndexRoute,
-};
+}
 
 const AppMainLayoutRouteWithChildren = AppMainLayoutRoute._addFileChildren(
   AppMainLayoutRouteChildren,
-);
+)
 
 interface AppRouteRouteChildren {
-  AppAnswerPanelRoute: typeof AppAnswerPanelRoute;
-  AppCaptureAreaRoute: typeof AppCaptureAreaRoute;
-  AppCaptureCardsRoute: typeof AppCaptureCardsRoute;
-  AppComposerRoute: typeof AppComposerRoute;
-  AppDictationPickerRoute: typeof AppDictationPickerRoute;
-  AppFloatingBarRoute: typeof AppFloatingBarRoute;
-  AppLiveCaptionRoute: typeof AppLiveCaptionRoute;
-  AppOnboardingRoute: typeof AppOnboardingRoute;
-  AppScratchpadRoute: typeof AppScratchpadRoute;
-  AppVoiceEditPreviewRoute: typeof AppVoiceEditPreviewRoute;
-  AppIndexRoute: typeof AppIndexRoute;
-  AppCaptureEditorIdRoute: typeof AppCaptureEditorIdRoute;
-  AppMainLayoutRoute: typeof AppMainLayoutRouteWithChildren;
-  AppNoteSessionIdRoute: typeof AppNoteSessionIdRoute;
+  AppAnswerPanelRoute: typeof AppAnswerPanelRoute
+  AppCaptureAreaRoute: typeof AppCaptureAreaRoute
+  AppCaptureCardsRoute: typeof AppCaptureCardsRoute
+  AppComposerRoute: typeof AppComposerRoute
+  AppDictationPickerRoute: typeof AppDictationPickerRoute
+  AppFloatingBarRoute: typeof AppFloatingBarRoute
+  AppLiveCaptionRoute: typeof AppLiveCaptionRoute
+  AppOnboardingRoute: typeof AppOnboardingRoute
+  AppScratchpadRoute: typeof AppScratchpadRoute
+  AppVoiceEditPreviewRoute: typeof AppVoiceEditPreviewRoute
+  AppIndexRoute: typeof AppIndexRoute
+  AppCaptureEditorIdRoute: typeof AppCaptureEditorIdRoute
+  AppMainLayoutRoute: typeof AppMainLayoutRouteWithChildren
+  AppNoteSessionIdRoute: typeof AppNoteSessionIdRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
@@ -380,15 +380,15 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppCaptureEditorIdRoute: AppCaptureEditorIdRoute,
   AppMainLayoutRoute: AppMainLayoutRouteWithChildren,
   AppNoteSessionIdRoute: AppNoteSessionIdRoute,
-};
+}
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(
   AppRouteRouteChildren,
-);
+)
 
 const rootRouteChildren: RootRouteChildren = {
   AppRouteRoute: AppRouteRouteWithChildren,
-};
+}
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
-  ._addFileTypes<FileRouteTypes>();
+  ._addFileTypes<FileRouteTypes>()

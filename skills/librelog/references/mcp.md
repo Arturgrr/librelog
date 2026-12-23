@@ -43,7 +43,7 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `resolve_annotation`            | Mark an annotation resolved when its task is done, with a `comment` and a `link`.                                           |
 | `reply_to_annotation`           | Reply on an annotation without resolving it.                                                                                |
 
-The user chooses in the app which folders, tags or meetings each connection reads. When a tool answers that the connection has no access, is turned off or may not write, tell the user to change it in Settings > Developers and stop: do not read the same data through the CLI or the database instead.
+The user chooses in the app which folders, tags or meetings each connection reads. When a tool answers that the connection has no access, is turned off or may not write, tell the user to change it in Settings > Agents and integrations and stop: do not read the same data through the CLI or the database instead.
 
 Meeting objects include `folder_path`; it is `null` for meetings outside a folder.
 

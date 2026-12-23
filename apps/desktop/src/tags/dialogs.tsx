@@ -423,7 +423,9 @@ function OrganizeTagsDialog({ onClose }: { onClose: () => void }) {
               flat={Boolean(wanted)}
               onDropTag={(from) => {
                 const to = `${node.path}/${splitTagName(from).name}`;
-                if (!isUnderTag(node.path, from)) move.mutate({ from, to });
+                if (to !== from && !isUnderTag(node.path, from)) {
+                  move.mutate({ from, to });
+                }
               }}
             />
           ))}

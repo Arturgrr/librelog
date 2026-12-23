@@ -6,7 +6,7 @@ Librelog runs entirely on the user's computer. Agents use the local CLI or the l
 
 Use the CLI with `--json`. Run `librelog --json doctor` to check readiness, then `librelog --json meetings list`.
 
-Open **Librelog → Settings → Developers** and select **Install**. Direct-download builds install:
+Open **Librelog → Settings → Agents and integrations** and select **Install**. Direct-download builds install:
 
 - macOS and Linux (DEB / AppImage): `~/.local/bin/librelog`
 - Windows: `%LOCALAPPDATA%\Librelog\bin\librelog.exe`

@@ -1,6 +1,6 @@
 # Librelog for Logitech devices
 
-A Logi Options+ plugin that puts Librelog on the keys of devices such as the MX Creative Keypad and on the Actions Ring. It asks the running app through its [local API](../../docs/reference/transcription-api.mdx), so turn on **Settings → Developers → Local transcription API** in Librelog.
+A Logi Options+ plugin that puts Librelog on the keys of devices such as the MX Creative Keypad and on the Actions Ring. It asks the running app through its [local API](../../docs/reference/transcription-api.mdx), so turn on **Settings → Agents and integrations → Local transcription API** in Librelog.
 
 Keys: start or stop dictation, discard it, start or stop recording a meeting, pause it, mute your microphone in it, start or stop an annotation, new note, show Librelog. A key shows what pressing it does now.
 

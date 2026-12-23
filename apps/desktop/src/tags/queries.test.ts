@@ -96,3 +96,21 @@ it("deletes a tag with its subtags and leaves the others", async () => {
   await deleteTag("projeto");
   expect(await tagCounts()).toEqual({ projetos: 1 });
 });
+
+it("moves a tag inside itself without losing what its subtags had", async () => {
+  await addSessionTags("a", ["loja", "loja/pix"]);
+  await moveTag("loja", "loja/pix");
+  expect(await tagCounts()).toEqual({
+    loja: 1,
+    "loja/pix": 1,
+    "loja/pix/pix": 1,
+  });
+});
+
+it("renames the tag of a note in the trash too", async () => {
+  await addSessionTags("a", ["loja"]);
+  database.exec("UPDATE sessions SET deleted_at = 'x' WHERE id = 'a'");
+  await moveTag("loja", "vendas");
+  database.exec("UPDATE sessions SET deleted_at = NULL");
+  expect(await tagCounts()).toEqual({ vendas: 1 });
+});

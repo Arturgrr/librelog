@@ -25,12 +25,12 @@ type TagUseRow = {
 const NO_USES: TagUse[] = [];
 const NO_TAGS: string[] = [];
 
-const TAG_USES_SQL = `
+const tagUsesSql = (sessions: string) => `
   SELECT tag.name, link.session_id, NULL AS item_type, NULL AS item_id
   FROM session_tags AS link
   JOIN tags AS tag ON tag.id = link.tag_id AND tag.deleted_at IS NULL
   JOIN sessions AS session
-    ON session.id = link.session_id AND session.deleted_at IS NULL
+    ON session.id = link.session_id ${sessions}
   WHERE link.deleted_at IS NULL AND tag.name <> ''
   UNION
   SELECT tag.name, NULL, item.item_type, item.item_id
@@ -38,6 +38,9 @@ const TAG_USES_SQL = `
   JOIN tags AS tag ON tag.id = item.tag_id AND tag.deleted_at IS NULL
   WHERE tag.name <> ''
 `;
+const TAG_USES_SQL = tagUsesSql("AND session.deleted_at IS NULL");
+// A note in the trash keeps its tags up to date, for when it is restored.
+const ALL_TAG_USES_SQL = tagUsesSql("");
 
 function mapTagUse(row: TagUseRow): TagUse {
   return {
@@ -56,8 +59,8 @@ export function useTagUses(): TagUse[] {
   return data;
 }
 
-async function loadTagUses(): Promise<TagUse[]> {
-  const rows = await liveQueryClient.execute<TagUseRow>(TAG_USES_SQL);
+async function loadTagUses(sql = TAG_USES_SQL): Promise<TagUse[]> {
+  const rows = await liveQueryClient.execute<TagUseRow>(sql);
   return rows.map(mapTagUse);
 }
 
@@ -261,32 +264,33 @@ async function changeTags(
   change: (tag: string) => string | null,
 ): Promise<void> {
   const [uses, folders] = await Promise.all([
-    loadTagUses(),
+    loadTagUses(ALL_TAG_USES_SQL),
     liveQueryClient.execute<{ id: string; default_tags_json: string }>(
       `SELECT id, default_tags_json FROM folders WHERE default_tags_json <> '[]'`,
     ),
   ]);
   const now = new Date().toISOString();
   const affected = uses.filter((use) => isUnderTag(use.tag, root));
+  const moved = affected.filter((use) => change(use.tag) !== use.tag);
   const names = [...new Set(affected.map((use) => use.tag))];
   const kept = names.map(change).filter((tag): tag is string => tag !== null);
   await writeTags([
     ...[...new Set(kept)].map((tag) => upsertTag(tag, now)),
-    ...affected.flatMap(({ tag, noteId, itemType, itemId }) => {
+    // Every old link goes before any new one: a tag moved inside itself ends
+    // up with the name one of its subtags had.
+    ...moved.map(({ tag, noteId, itemType, itemId }) =>
+      noteId
+        ? unlinkSession(noteId, tag, now)
+        : unlinkItem(itemType!, itemId!, tag),
+    ),
+    ...moved.flatMap(({ tag, noteId, itemType, itemId }) => {
       const next = change(tag);
-      if (next === tag) return [];
-      if (noteId) {
-        return [
-          unlinkSession(noteId, tag, now),
-          ...(next ? [linkSession(noteId, next, now)] : []),
-        ];
-      }
-      return itemType && itemId
-        ? [
-            unlinkItem(itemType, itemId, tag),
-            ...(next ? [linkItem(itemType, itemId, next)] : []),
-          ]
-        : [];
+      if (!next) return [];
+      return [
+        noteId
+          ? linkSession(noteId, next, now)
+          : linkItem(itemType!, itemId!, next),
+      ];
     }),
     ...rewriteFolderTags(
       folders,

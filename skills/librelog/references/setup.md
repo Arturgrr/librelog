@@ -6,7 +6,7 @@ Librelog runs entirely on the user's computer. Agents use the local CLI or the l
 
 Use the CLI with `--json`. Run `librelog --json doctor` to check readiness, then `librelog --json meetings list`.
 
-Open **Librelog → Settings → Developers** and select **Install**. Direct-download builds install:
+Open **Librelog → Settings → Agents and integrations** and select **Install**. Direct-download builds install:
 
 - macOS and Linux (DEB / AppImage): `~/.local/bin/librelog`
 - Windows: `%LOCALAPPDATA%\Librelog\bin\librelog.exe`
@@ -51,6 +51,6 @@ A generic client configuration is:
 
 The Librelog agent plugin configures this server for you. Restart the client after changing its MCP configuration.
 
-For a client that takes a URL, the user turns on Settings > Developers > MCP over HTTP and copies its configuration, or runs `librelog mcp --http`.
+For a client that takes a URL, the user turns on Settings > Agents and integrations > MCP over HTTP and copies its configuration, or runs `librelog mcp --http`.
 
-With `--choose-access`, `--connection` or HTTP, the first call answers that the connection has no access yet. Ask the user to open Settings > Developers in the desktop app and choose, under Agents, which folders, tags or meetings it reads, and whether it may edit notes or control the recording. `librelog mcp --connection NAME` gives the connection its own name there, to keep separate permissions per project.
+With `--choose-access`, `--connection` or HTTP, the first call answers that the connection has no access yet. Ask the user to open Settings > Agents and integrations in the desktop app and choose, under Agents, which folders, tags or meetings it reads, and whether it may edit notes or control the recording. `librelog mcp --connection NAME` gives the connection its own name there, to keep separate permissions per project.
