@@ -172,6 +172,8 @@ export async function runCodingAgent({
     return true;
   });
 
+  // An agent can end before it is listed.
+  let exited: number | null = null;
   const events = new Channel<TerminalEvent>();
   events.onmessage = (event) => {
     if (!screens.has(id)) return;
@@ -179,7 +181,8 @@ export async function runCodingAgent({
       terminal.write(decodeOutput(event.data));
       return;
     }
-    update(id, { exited: event.code, waiting: false });
+    exited = event.code;
+    update(id, { exited, waiting: false });
     terminal.options.disableStdin = true;
     terminal.options.cursorBlink = false;
   };
@@ -205,10 +208,7 @@ export async function runCodingAgent({
     throw error;
   }
   useCodingAgents.setState(({ running }) => ({
-    running: [
-      ...running,
-      { id, agent: kind, folder, exited: null, waiting: false },
-    ],
+    running: [...running, { id, agent: kind, folder, exited, waiting: false }],
     selected: id,
     draft: EMPTY,
   }));

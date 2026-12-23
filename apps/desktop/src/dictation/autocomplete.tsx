@@ -15,6 +15,7 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { shortcutsReleased, useDictationStatus } from "./state";
 
 import { ensureBuiltinServer } from "~/ai/builtin-fetch";
+import { isCleanupOnlyModel } from "~/ai/cleanup-only-model";
 import {
   type LLMConnectionInfo,
   useLLMConnection,
@@ -50,7 +51,7 @@ export function autocompleteChoice(
   builtin: string[],
   chosen: string,
 ): AutocompleteChoice | null {
-  if (conn && runsHere) {
+  if (conn && runsHere && !isCleanupOnlyModel(conn.modelId)) {
     if (conn.providerId === "builtin")
       return { type: "builtin", model: conn.modelId };
     if (COMPLETING_SERVERS.includes(conn.providerId))
@@ -70,7 +71,8 @@ export function autocompleteChoice(
 
 export function usableBuiltinModels(models: LlmModelEntry[] | undefined) {
   return (models ?? []).filter(
-    ({ downloaded, admission }) => downloaded && admission.fit !== "tooLarge",
+    ({ id, downloaded, admission }) =>
+      downloaded && admission.fit !== "tooLarge" && !isCleanupOnlyModel(id),
   );
 }
 
