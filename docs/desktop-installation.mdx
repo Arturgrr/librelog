@@ -67,6 +67,7 @@ On-device transcription ([Local models and BYO-model](/models-and-providers#loca
 
 - **Linux**: CMake, the Vulkan headers and loader, `glslc`, and the SPIR-V headers. On Debian or Ubuntu these are `cmake`, `libvulkan-dev`, `glslc`, and `spirv-headers`, which `scripts/setup-linux.sh` installs. A Linux build links the Vulkan loader, so the computer that runs it needs `libvulkan1` (or your distribution's Vulkan loader package) even without a GPU.
 - **Windows x86_64**: CMake, the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#windows), and the SPIR-V headers, for example `vcpkg install spirv-headers:x64-windows` with that vcpkg prefix (`installed/x64-windows`) in `CMAKE_PREFIX_PATH`. The app starts on a computer without a Vulkan driver and then transcribes on the CPU.
+- **Built-in models** need the bundled llama.cpp server, which `cargo xtask prepare-llama-server` compiles before you build the app. On Windows x86_64 it needs CMake, Ninja, Git, the Visual Studio C++ tools and the Vulkan SDK.
 - **x86_64 processors**: the build targets AVX2, FMA, and F16C. On a processor without them, local models fail to load with an error; the rest of the app works.
 
 ```bash
