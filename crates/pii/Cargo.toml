@@ -1,0 +1,15 @@
+[package]
+name = "pii"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[features]
+default = []
+specta = ["dep:specta"]
+
+[dependencies]
+regex = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+specta = { workspace = true, features = ["derive"], optional = true }

@@ -50,6 +50,12 @@ pub enum RecordingUpdate {
     },
     /// The recording reached its time limit: stop it to keep what it captured.
     TimeLimit,
+    /// Someone started talking to a voice conversation, which records from
+    /// here on. Sent once.
+    SpeechStarted,
+    /// A dictation took the microphone from a voice conversation, whose
+    /// recording is gone.
+    Yielded,
 }
 
 pub struct Preview {

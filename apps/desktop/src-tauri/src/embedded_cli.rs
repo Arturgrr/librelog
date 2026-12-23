@@ -45,6 +45,14 @@ pub fn check<R: tauri::Runtime, T: tauri::Manager<R>>(manager: &T) -> EmbeddedCl
         );
     }
 
+    // Installing puts the CLI on this computer and changes its PATH.
+    if anlg_portable::is_portable() {
+        return unavailable_status(
+            command_name,
+            "A portable copy doesn't install the command-line tool. Run librelog-cli.exe in the app's folder.",
+        );
+    }
+
     let Some(install_path) = install_path_for_command(command_name) else {
         // Windows resolves the install path from local app data, not the home
         // directory, so the two platforms cannot share one message.

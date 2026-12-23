@@ -82,11 +82,13 @@ export function useActionShortcutKeys() {
   const pasteRaw = useConfigValue("dictation_paste_raw_shortcut");
   const repeat = useConfigValue("dictation_repeat_shortcut");
   const codingTask = useConfigValue("coding_task_shortcut");
+  const voiceChat = useConfigValue("voice_chat_shortcut");
   const prompts = useCleanupPrompts();
   return [
     pasteRaw,
     repeat,
     codingTask,
+    voiceChat,
     ...prompts.map((prompt) => prompt.shortcut),
   ].filter(Boolean);
 }

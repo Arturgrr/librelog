@@ -22,7 +22,11 @@ tokio = { workspace = true, features = ["rt", "macros"] }
 objc2-security = { workspace = true, features = ["SecBase", "SecKeychain"] }
 security-framework = { workspace = true }
 
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Security_Credentials"] }
+
 [dependencies]
+anlg-portable = { workspace = true }
 tauri = { workspace = true, features = ["test"] }
 tauri-plugin-settings = { workspace = true }
 tauri-plugin-store = { workspace = true }

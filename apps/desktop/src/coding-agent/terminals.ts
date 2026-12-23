@@ -17,6 +17,7 @@ import { toast } from "@anlg/ui/components/ui/toast";
 
 import { CODING_AGENT_NAMES } from "./agents";
 
+import { hidePrivateData } from "~/ai/private-data";
 import { useTabs } from "~/store/zustand/tabs";
 
 export type RunningAgent = {
@@ -128,9 +129,14 @@ export async function runCodingAgent({
   draft: AgentDraft;
 }) {
   // Sensitive meetings are refused there, as for every agent.
-  const meeting = draft.sessionId
+  const original = draft.sessionId
     ? unwrap(await database.meetingMarkdown(draft.sessionId))
     : null;
+  // The agent sends what it reads to its own service. The task is what the
+  // person wrote to it, as in the terminal, so it goes as it is.
+  const meeting = original
+    ? (await hidePrivateData([original])).texts[0]
+    : original;
   const id = crypto.randomUUID();
   const terminal = new Terminal({
     cols: 100,

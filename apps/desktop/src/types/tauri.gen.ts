@@ -47,6 +47,12 @@ async showDevtool() : Promise<boolean> {
 async isAppStoreBuild() : Promise<boolean> {
     return await TAURI_INVOKE("is_app_store_build");
 },
+/**
+ * The folder a portable copy keeps everything in; null in an installed one.
+ */
+async portableCopy() : Promise<PortableCopy | null> {
+    return await TAURI_INVOKE("portable_copy");
+},
 async completeAppExit() : Promise<void> {
     await TAURI_INVOKE("complete_app_exit");
 },
@@ -149,6 +155,7 @@ async answerShortcutsAction(id: number, text: string, error: string | null) : Pr
 
 export type EmbeddedCliState = "installed" | "missing" | "conflict" | "unsupported" | "resource_missing"
 export type EmbeddedCliStatus = { supported: boolean; commandName: string; installPath: string; state: EmbeddedCliState; details: string | null }
+export type PortableCopy = { dataFolder: string }
 export type ShortcutsAction = { id: number; kind: ShortcutsActionKind }
 export type ShortcutsActionKind = "start_dictation" | "stop_dictation" | "start_meeting" | "stop_meeting" | "last_dictation"
 export type SkillAgent = "claude_code" | "codex" | "cursor" | "opencode"

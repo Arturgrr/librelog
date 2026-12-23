@@ -163,6 +163,13 @@ const BROWSERS: [(&str, &str, Family); 4] = [
 
 #[cfg(windows)]
 pub(super) fn register(dir: &Path) -> io::Result<Vec<String>> {
+    // It would leave an entry in this computer's registry that points to a drive about to go.
+    if anlg_portable::is_portable() {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "a portable copy of Librelog doesn't register itself with browsers",
+        ));
+    }
     let host = host_binary(dir)?;
     let user = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
     let mut told = vec![];
@@ -184,6 +191,10 @@ pub(super) fn register(dir: &Path) -> io::Result<Vec<String>> {
 
 #[cfg(windows)]
 pub(super) fn unregister() {
+    // The entry there would be an installed copy's.
+    if anlg_portable::is_portable() {
+        return;
+    }
     let user = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
     for (_, key, _) in BROWSERS {
         let _ = user.delete_subkey(format!(r"{key}\NativeMessagingHosts\{HOST_NAME}"));

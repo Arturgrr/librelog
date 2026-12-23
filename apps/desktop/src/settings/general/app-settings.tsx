@@ -2,7 +2,10 @@ import { msg } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { platform } from "@tauri-apps/plugin-os";
 
+import { PortableCopySettings } from "./portable-copy";
+
 import { SettingSwitchRow } from "~/settings/setting-row";
+import { portableDataFolder } from "~/shared/portable";
 
 export const privacyMessages = {
   title: msg`Privacy`,
@@ -41,7 +44,8 @@ export function AppSettingsView({
     <div className="flex flex-col gap-8">
       <section>
         <div className="flex flex-col gap-4">
-          {!appStoreBuild && (
+          <PortableCopySettings />
+          {!appStoreBuild && !portableDataFolder() && (
             <>
               <SettingSwitchRow
                 id="start-at-login"

@@ -487,10 +487,10 @@
           "markdownDescription": "Denies the write_terminal command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-health-check`\n- `allow-install-cli`\n- `allow-uninstall-cli`\n- `allow-run-prompt`\n- `allow-cancel-prompt`\n- `allow-mcp-list-tools`\n- `allow-mcp-call-tool`\n- `allow-mcp-disconnect`\n- `allow-mcp-import-servers`\n- `allow-coding-agents`\n- `allow-open-terminal`\n- `allow-write-terminal`\n- `allow-resize-terminal`\n- `allow-close-terminal`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-health-check`\n- `allow-install-cli`\n- `allow-uninstall-cli`\n- `allow-run-prompt`\n- `allow-cancel-prompt`\n- `allow-antigravity-status`\n- `allow-antigravity-models`\n- `allow-mcp-list-tools`\n- `allow-mcp-call-tool`\n- `allow-mcp-disconnect`\n- `allow-mcp-import-servers`\n- `allow-coding-agents`\n- `allow-open-terminal`\n- `allow-write-terminal`\n- `allow-resize-terminal`\n- `allow-close-terminal`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-health-check`\n- `allow-install-cli`\n- `allow-uninstall-cli`\n- `allow-run-prompt`\n- `allow-cancel-prompt`\n- `allow-mcp-list-tools`\n- `allow-mcp-call-tool`\n- `allow-mcp-disconnect`\n- `allow-mcp-import-servers`\n- `allow-coding-agents`\n- `allow-open-terminal`\n- `allow-write-terminal`\n- `allow-resize-terminal`\n- `allow-close-terminal`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-health-check`\n- `allow-install-cli`\n- `allow-uninstall-cli`\n- `allow-run-prompt`\n- `allow-cancel-prompt`\n- `allow-antigravity-status`\n- `allow-antigravity-models`\n- `allow-mcp-list-tools`\n- `allow-mcp-call-tool`\n- `allow-mcp-disconnect`\n- `allow-mcp-import-servers`\n- `allow-coding-agents`\n- `allow-open-terminal`\n- `allow-write-terminal`\n- `allow-resize-terminal`\n- `allow-close-terminal`"
         }
       ]
     }

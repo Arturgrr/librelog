@@ -92,6 +92,8 @@ anlg-onnx = { path = "crates/onnx", package = "onnx" }
 anlg-opencode = { path = "crates/opencode", package = "opencode" }
 anlg-openrouter = { path = "crates/openrouter", package = "openrouter" }
 anlg-overlay-kit = { path = "crates/overlay-kit", package = "overlay-kit" }
+anlg-pii = { path = "crates/pii", package = "pii" }
+anlg-portable = { path = "crates/portable", package = "portable" }
 anlg-pyannote-local = { path = "crates/pyannote-local", package = "pyannote-local" }
 anlg-recording-environment = { path = "crates/recording-environment", package = "recording-environment" }
 anlg-resampler = { path = "crates/resampler", package = "resampler" }
@@ -336,6 +338,8 @@ sysinfo = "0.38"
 # needs its pre-Conformer block: without it the released crate loads the file
 # and silently transcribes worse. Return to crates.io once a release has it.
 [patch.crates-io]
+# Puts the app's folders beside the program in portable mode, for Tauri and its plugins too.
+dirs = { path = "crates/dirs" }
 transcribe-cpp = { git = "https://github.com/anomalyco/transcribe.cpp", rev = "e5570b1e4584eacfb075d245366dc22a940e0f6e" }
 transcribe-cpp-sys = { git = "https://github.com/anomalyco/transcribe.cpp", rev = "e5570b1e4584eacfb075d245366dc22a940e0f6e" }
 transcribe-cpp-types = { git = "https://github.com/anomalyco/transcribe.cpp", rev = "e5570b1e4584eacfb075d245366dc22a940e0f6e" }

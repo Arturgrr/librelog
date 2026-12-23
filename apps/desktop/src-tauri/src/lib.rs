@@ -7,6 +7,7 @@ mod commands;
 mod db;
 mod embedded_cli;
 mod ext;
+mod portable_copy;
 mod search_index;
 mod shortcuts_app;
 mod startup;
@@ -79,6 +80,7 @@ fn create_audio_provider(_bundle_id: &str) -> std::sync::Arc<dyn anlg_audio_actu
 }
 
 pub fn main() {
+    portable_copy::prepare();
     startup::apply_linux_webkit_workarounds();
     startup::apply_linux_display_backend();
 
@@ -157,6 +159,7 @@ pub fn main() {
                 exit_after_startup_failure(&identifier, &error)
             }
         };
+        portable_copy::follow_the_drive(db.pool()).await;
         startup_indicator.dismiss();
         (root_supervisor_ctx, root_supervisor_handle, db)
     });
@@ -340,7 +343,7 @@ pub fn main() {
     }
 
     #[cfg(all(not(feature = "app-store"), not(target_os = "linux")))]
-    {
+    if !anlg_portable::is_portable() {
         builder = builder.plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--background"]),
@@ -402,8 +405,9 @@ pub fn main() {
                 });
             }
 
+            // A portable copy leaves nothing in the registry of the computers it visits.
             #[cfg(any(windows, target_os = "linux"))]
-            {
+            if !anlg_portable::is_portable() {
                 // https://v2.tauri.app/ko/plugin/deep-linking/#desktop-1
                 // Registration shells out to update-desktop-database/xdg-mime on Linux,
                 // which are missing on NixOS; failing setup here panics the app.
@@ -738,6 +742,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::get_env::<tauri::Wry>,
             commands::show_devtool::<tauri::Wry>,
             commands::is_app_store_build,
+            portable_copy::portable_copy,
             commands::complete_app_exit::<tauri::Wry>,
             commands::get_tinybase_values::<tauri::Wry>,
             commands::get_pinned_tabs::<tauri::Wry>,

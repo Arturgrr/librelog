@@ -15,6 +15,7 @@ anlg-db-core = { workspace = true }
 specta-typescript = { workspace = true }
 
 [dependencies]
+anlg-portable = { workspace = true }
 anlg-agent-access = { workspace = true }
 anlg-audio-utils = { workspace = true }
 anlg-automation-runtime = { workspace = true }

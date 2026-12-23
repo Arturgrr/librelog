@@ -374,7 +374,8 @@ export function DictationActionShortcut({
     | "dictation_repeat_shortcut"
     | "dictation_scratchpad_shortcut"
     | "dictation_undo_shortcut"
-    | "coding_task_shortcut";
+    | "coding_task_shortcut"
+    | "voice_chat_shortcut";
   id: SettingId;
   title: React.ReactNode;
   description: React.ReactNode;

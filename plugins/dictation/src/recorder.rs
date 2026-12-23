@@ -18,12 +18,13 @@ use crate::speech::{Levels, Speech};
 use crate::tail::{
     MAX_RELEASE_TAIL, RELEASE_TAIL, ReleaseTail, SilenceStop, TAIL_DELIVERY_GRACE, Voice,
 };
+use crate::voice_turn::{SpeechWait, VoiceTurn};
 use crate::warm::{Reading, Samples, Warm, WarmRequest, Window};
 use tauri::ipc::Channel;
 
 pub(crate) const SAMPLE_RATE: u32 = 16_000;
 /// 20 ms buffers, so the HUD meters the voice as often as Hex does.
-const CHUNK_SIZE: usize = 320;
+pub(crate) const CHUNK_SIZE: usize = 320;
 /// The live preview streams 100 ms packets, as it always has.
 const PREVIEW_CHUNK_SIZE: usize = 1_600;
 /// Faster live text: 50 ms packets, the shortest every live provider takes.
@@ -82,6 +83,9 @@ pub struct Feedback {
     pub start_cue: Option<(std::time::SystemTime, std::time::SystemTime)>,
     /// After speech, quiet this long sends [`RecordingUpdate::Silence`].
     pub silence_stop: Option<std::time::Duration>,
+    /// A voice conversation's turn: it records from when someone talks, and
+    /// gives the microphone up to a dictation.
+    pub voice_turn: Option<VoiceTurn>,
 }
 
 struct ActiveRecording {
@@ -93,6 +97,26 @@ struct ActiveRecording {
     finalize: Arc<AtomicBool>,
     /// Its hold on the open microphone, when it reads it.
     reading: Option<Reading>,
+    /// Told that a dictation took the microphone; none where it can't.
+    yields: Option<Option<Channel<RecordingUpdate>>>,
+}
+
+impl ActiveRecording {
+    /// Ends it for a dictation, throwing its audio away.
+    fn give_way(self) {
+        if let Some(reading) = &self.reading {
+            reading.discard();
+        }
+        self.cancellation.cancel();
+        tauri::async_runtime::spawn(async move {
+            if let Ok(Ok(recorded)) = self.task.await {
+                let _ = std::fs::remove_file(recorded.file_path);
+            }
+        });
+        if let Some(Some(updates)) = &self.yields {
+            let _ = updates.send(RecordingUpdate::Yielded);
+        }
+    }
 }
 
 /// How dictation holds the microphone between dictations.
@@ -358,12 +382,17 @@ impl Recorder {
             pressed_at,
             start_cue,
             silence_stop,
+            voice_turn,
         }: Feedback,
     ) -> Result<(), Error> {
         let mut active = self
             .active
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        if let Some(turn) = active.take_if(|active| active.yields.is_some() && voice_turn.is_none())
+        {
+            turn.give_way();
+        }
         if active.is_some() {
             return Err(Error::AlreadyRecording);
         }
@@ -396,17 +425,21 @@ impl Recorder {
                 .then(crate::denoise::Denoiser::new),
         };
         self.hold_open(&audio, &microphone_device);
-        let opened = self
-            .open_source(audio.as_ref(), microphone_device, &window)
-            .and_then(|source| {
-                let (_, path) = tempfile::Builder::new()
-                    .prefix("librelog-dictation-")
-                    .suffix(".wav")
-                    .tempfile()
-                    .and_then(|file| file.keep().map_err(|error| error.error))
-                    .map_err(|error| Error::Recording(error.to_string()))?;
-                Ok((source, path))
-            });
+        let source = if voice_turn.is_some_and(|turn| turn.without_echo) {
+            crate::voice_turn::open_without_echo(audio.as_ref(), microphone_device)
+                .map(|stream| (stream, None))
+        } else {
+            self.open_source(audio.as_ref(), microphone_device, &window)
+        };
+        let opened = source.and_then(|source| {
+            let (_, path) = tempfile::Builder::new()
+                .prefix("librelog-dictation-")
+                .suffix(".wav")
+                .tempfile()
+                .and_then(|file| file.keep().map_err(|error| error.error))
+                .map_err(|error| Error::Recording(error.to_string()))?;
+            Ok((source, path))
+        });
         let ((stream, reading), path) = match opened {
             Ok(opened) => opened,
             Err(error) => {
@@ -423,6 +456,7 @@ impl Recorder {
         let finalize = Arc::new(AtomicBool::new(false));
         let task_finalize = finalize.clone();
         let task_reading = reading.clone();
+        let yields = voice_turn.map(|_| updates.clone());
         let task = tauri::async_runtime::spawn(async move {
             let stop_updates = updates.clone();
             let piece_updates = updates.clone();
@@ -444,6 +478,7 @@ impl Recorder {
                     reading: task_reading,
                     updates: stop_updates,
                     silence: silence_stop.map(SilenceStop::new),
+                    turn: voice_turn.map(SpeechWait::new),
                 },
                 &task_path,
                 Live {
@@ -470,6 +505,7 @@ impl Recorder {
             task,
             finalize,
             reading,
+            yields,
         });
         Ok(())
     }
@@ -634,6 +670,8 @@ struct Stop {
     reading: Option<Reading>,
     updates: Option<Channel<RecordingUpdate>>,
     silence: Option<SilenceStop>,
+    /// Nothing is recorded until it hears someone talk.
+    turn: Option<SpeechWait>,
 }
 
 impl Stop {
@@ -848,6 +886,16 @@ async fn record_to_file(
                         };
                         samples = shaped;
                         voice.extend(&samples);
+                        if let Some(turn) = &mut stop.turn {
+                            let Some(heard) = turn.feed(&samples, &voice) else {
+                                continue;
+                            };
+                            samples = heard.into();
+                            stop.turn = None;
+                            if let Some(updates) = &stop.updates {
+                                let _ = updates.send(RecordingUpdate::SpeechStarted);
+                            }
+                        }
                         if let (Some(silence), Some(updates)) = (&mut stop.silence, &stop.updates)
                             && silence.feed(samples.len(), &voice)
                         {
@@ -1203,6 +1251,39 @@ mod tests {
             .start(Arc::new(TestAudio::default()), None, "system".into())
             .unwrap();
         recorder.cancel("system").await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_dictation_takes_the_microphone_from_a_voice_conversation() {
+        let yielded = Arc::new(AtomicBool::new(false));
+        let received = yielded.clone();
+        let updates = Channel::new(move |body| {
+            if let tauri::ipc::InvokeResponseBody::Json(json) = body
+                && json.contains("yielded")
+            {
+                received.store(true, Ordering::SeqCst);
+            }
+            Ok(())
+        });
+        let turn = |updates| Feedback {
+            updates,
+            voice_turn: Some(VoiceTurn {
+                without_echo: false,
+            }),
+            ..Feedback::default()
+        };
+        let audio = Arc::new(TestAudio::default());
+        let recorder = Recorder::new();
+        recorder
+            .start_with_feedback(audio.clone(), None, "voice".into(), turn(Some(updates)))
+            .unwrap();
+        recorder.start(audio.clone(), None, "test".into()).unwrap();
+        assert!(yielded.load(Ordering::SeqCst));
+        assert!(matches!(
+            recorder.start_with_feedback(audio, None, "voice".into(), turn(None)),
+            Err(Error::AlreadyRecording)
+        ));
+        recorder.cancel("test").await.unwrap();
     }
 
     #[tokio::test]

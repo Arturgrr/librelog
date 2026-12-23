@@ -25,6 +25,7 @@ import {
   LOCAL_CLI_MODELS,
   LOCAL_CLI_PROVIDER,
 } from "../cli-model";
+import { withPrivateDataHidden } from "../private-data";
 import { providerFetch } from "../provider-fetch";
 import {
   normalizeReasoningEffort,
@@ -98,7 +99,7 @@ export const useDictationCleanupModel = (): LanguageModelV3 | null => {
   const conn = useDictationCleanupConnection();
   const cli = useDictationCleanupCli();
   return useMemo(() => {
-    if (cli) return createLocalCliModel(cli);
+    if (cli) return withPrivateDataHidden(createLocalCliModel(cli));
     return conn ? createLanguageModel(conn) : null;
   }, [conn, cli]);
 };
@@ -458,6 +459,12 @@ const wrapWithThinkingMiddleware = (
 };
 
 const createLanguageModel = (conn: LLMConnectionInfo): LanguageModelV3 => {
+  // Outside the other layers, so nothing they add to an answer is missed.
+  const model = createConfiguredModel(conn);
+  return llmRunsOnThisComputer(conn) ? model : withPrivateDataHidden(model);
+};
+
+const createConfiguredModel = (conn: LLMConnectionInfo): LanguageModelV3 => {
   const model = createProviderModel(conn);
   const providerOptions = reasoningProviderOptions(
     conn.providerId,

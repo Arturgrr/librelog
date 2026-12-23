@@ -32,6 +32,7 @@ mod suggestion;
 mod tail;
 mod target_app;
 mod voice_command;
+mod voice_turn;
 mod wake;
 mod warm;
 
@@ -57,6 +58,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::hud::<tauri::Wry>,
             commands::start_recording::<tauri::Wry>,
             commands::start_system_recording::<tauri::Wry>,
+            commands::start_voice_turn::<tauri::Wry>,
             commands::stop_recording::<tauri::Wry>,
             commands::cancel_recording::<tauri::Wry>,
             commands::cancel_recording_keeping_audio::<tauri::Wry>,

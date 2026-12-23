@@ -34,6 +34,10 @@ Turn on **Settings → Developers → MCP over HTTP** to serve the same tools at
 
 A client that can't name itself may add a `Librelog-Connection: NAME` header, the name it appears under in Settings. `librelog mcp --http` serves the same without the app: see the [CLI reference](/reference/cli).
 
+## Private data
+
+Agents read labels such as `[CPF 1]` instead of the [private data you hide](/data-and-privacy#hide-private-data-from-online-services): at first card numbers, documents and passwords. While the server runs, a value keeps its label, and a label an agent writes back to a note becomes the real value again. Pictures are returned as they are.
+
 ## Tools
 
 ### `list_meetings`

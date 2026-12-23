@@ -502,6 +502,45 @@ fn epoch_ms(ms: f64) -> Option<std::time::SystemTime> {
         .then(|| std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(ms / 1_000.0))
 }
 
+/// Listens for one turn of a voice conversation: `updates` hears
+/// `speechStarted` when someone talks, from when it records, and `silence`
+/// once they have been quiet for `silence_ms`. With `without_echo` what the
+/// computer plays is taken out, so an answer read aloud can be talked over.
+/// A dictation takes the microphone from it (`yielded`).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn start_voice_turn<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    microphone_device: Option<String>,
+    owner: String,
+    avoid_bluetooth_microphone: Option<bool>,
+    without_echo: bool,
+    silence_ms: u32,
+    updates: tauri::ipc::Channel<crate::preview::RecordingUpdate>,
+) -> Result<(), String> {
+    let audio = app
+        .state::<Arc<dyn anlg_audio::AudioProvider>>()
+        .inner()
+        .clone();
+    let microphone_device =
+        choose_microphone(&audio, microphone_device, avoid_bluetooth_microphone)
+            .await?
+            .device;
+    app.state::<Recorder>()
+        .start_with_feedback(
+            audio,
+            microphone_device,
+            owner,
+            Feedback {
+                updates: Some(updates),
+                silence_stop: Some(std::time::Duration::from_millis(silence_ms.into())),
+                voice_turn: Some(crate::voice_turn::VoiceTurn { without_echo }),
+                ..Feedback::default()
+            },
+        )
+        .map_err(|error| error.to_string())
+}
+
 /// Records for system-wide dictation: the HUD follows the microphone, the
 /// live preview's words arrive over `updates`, and `environment` quiets other
 /// audio and keeps the computer awake until the recording ends. `timing.pressed_at_ms`
@@ -555,6 +594,7 @@ pub(crate) async fn start_system_recording<R: tauri::Runtime>(
                 silence_stop: silence_stop_ms
                     .filter(|ms| *ms > 0)
                     .map(|ms| std::time::Duration::from_millis(ms.into())),
+                voice_turn: None,
             },
         )
         .map_err(|error| error.to_string())

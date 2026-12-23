@@ -14,6 +14,7 @@ import {
   readSessionContextDragData,
 } from "~/chat/context/session-drag";
 import type { ChatMessageSender, AnlgUIMessage } from "~/chat/types";
+import { useVoiceConversation } from "~/chat/voice/use-voice-chat";
 import { id } from "~/shared/utils";
 
 type QueuedChatMessage = {
@@ -131,6 +132,13 @@ export function ChatContent({
       setQueuedMessages,
     ],
   );
+  const voice = useVoiceConversation({
+    messages,
+    status,
+    error,
+    send: (text) => submitOrQueueMessage(text, [{ type: "text", text }]),
+    stopAnswer: stop,
+  });
   const removeQueuedMessage = useCallback(
     (queuedMessageId: string) => {
       setQueuedMessages((messages) =>
@@ -236,6 +244,7 @@ export function ChatContent({
             onContextRefsChange={onDraftContextRefsChange}
             isStreaming={status === "streaming" || status === "submitted"}
             onStop={stop}
+            voice={voice}
           />
         </>
       )}

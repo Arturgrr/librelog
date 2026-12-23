@@ -9,7 +9,7 @@ Librelog stores its app data on your computer and captures meetings without addi
 
 Your notes, local transcripts, settings, recordings you choose to keep, and downloaded local models are stored locally. You can write notes, record audio, and use configured local models without sending meeting content anywhere.
 
-**Settings → General → Storage** shows where: **Data location** is the folder that holds them, and **Open folder** opens it. To save everything in one file, [make a backup](/backup). The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share/librelog` on Linux and `%APPDATA%\librelog` on Windows. Nightly keeps its own settings in a separate folder but opens the same notes as the stable app, so it also lists that folder as **Notes database**.
+**Settings → General → Storage** shows where: **Data location** is the folder that holds them, and **Open folder** opens it. To save everything in one file, [make a backup](/backup). The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share/librelog` on Linux and `%APPDATA%\librelog` on Windows. A [portable copy](/desktop-installation#portable-version-for-windows) on Windows uses the `data` folder beside the app instead. Nightly keeps its own settings in a separate folder but opens the same notes as the stable app, so it also lists that folder as **Notes database**.
 
 **Space used** under **Storage** shows how much room recordings, speech models, AI models and the notes database take. **Manage** opens the models' settings, where you can delete models you don't use. To free space taken by recordings, choose an age under **Delete recordings older than** and confirm: Librelog deletes the recordings of older notes whose transcript is saved and keeps the notes and transcripts. You can no longer play, re-transcribe or export those recordings. Deleted notes keep their recordings in [Trash](/notes#delete-a-note-and-restore-it-from-trash) for 30 days; choose **Empty Trash** there to free that space sooner.
 
@@ -35,13 +35,38 @@ These features also send data, but only after you configure them:
 - [Dictionary suggestions from your meetings](/dictation#suggested-from-your-meetings) send the transcripts of your last five meetings to your selected Intelligence provider, only when you ask for them.
 - [Describing shared screens](/meetings#describe-shared-screens) sends pictures of the meeting's window to the model you choose for it, and the [screen memory's recap](/screen-memory#daily-recap) sends the text read on your screen that day, when that model runs in the cloud.
 - [Importing from Granola or Fireflies](/import-recordings#import-from-granola-or-fireflies) asks that service for your meetings with the API key you paste. Nothing of yours is sent to it.
+- [Voice chat](/chat#talk-with-the-chat) sends what you say to your Transcription provider, when it is a hosted one.
 - [Webhooks](/reference/webhooks) post meeting content, including transcripts, to the endpoints you add.
+
+Card numbers, documents and passwords are [replaced by labels](#hide-private-data-from-online-services) before text is sent.
 
 Built-in models run in a server Librelog starts on your Mac, reachable only from this computer with a key that changes on every start. Apple Reminders uses the accounts already on your Mac. Local providers, local Markdown exports, the CLI (except `summarize` with a remote AI provider), and the local MCP server keep content on your computer. An agent that reads them, or a [coding agent](/agents/coding-agent) you run in Librelog, sends what it reads to its own provider.
 
 [Names read from a call app](/meetings#name-speakers-from-the-call-app) and by the [browser extension](/browser-extension) stay in the meeting's note on your computer, and become part of its transcript. A summary by a hosted provider includes them, like the rest of the transcript.
 
 Review a hosted provider's own retention and training policies before sending sensitive content. See [Models and providers](/models-and-providers) for how direct provider requests work.
+
+## Hide private data from online services
+
+Before text goes to an online AI provider, Librelog looks for private values on this computer and sends a label such as `[CARD 1]` or `[EMAIL 2]` in their place. When the answer arrives, it puts the real values back, so your summaries, notes and dictations show them as usual. The same value keeps the same label within a request, so the AI can still tell two people or two cards apart.
+
+Choose what to hide under **Private data sent to online services** in **Settings → Privacy**:
+
+| Kind | On at first | Examples |
+| --- | --- | --- |
+| Cards and bank accounts | Yes | Card numbers, security codes, IBANs |
+| Personal documents | Yes | CPF, CNPJ, RG, CNH, passport, US Social Security number |
+| Passwords and keys | Yes | API keys, tokens, PINs, "my password is …" |
+| Email addresses | No | `ana@example.com`, "ana arroba example ponto com" |
+| Phone numbers | No | Brazilian, US and international numbers |
+
+Numbers are found written or spoken, in Portuguese and English, with their check digits where they have them. Email addresses and phone numbers start off because the AI often needs them, for example to match a contact or write a follow-up.
+
+It covers summaries, titles, chat with its tools, dictation cleanup, automations, the MCP servers you add to chat, webhooks to other computers, meetings given to a coding agent, what agents read through Librelog's MCP server, and `librelog summarize`. A tool or webhook outside this computer receives the label, not the value: turn a kind off if one needs the value. Models and addresses on this computer get the text as it is. If the check fails, nothing is sent and you see an error.
+
+<Warning>
+  No detector finds everything. Librelog does not hide names, postal addresses, dates of birth or anything it doesn't recognise. It does not cover audio sent to an online transcription service, the names and Dictionary words sent with it to spell them right, images and PDFs, what you type in a coding agent's terminal, or files an agent opens by itself, such as the output of the command-line tool. For a meeting that must stay private, keep it fully local.
+</Warning>
 
 ## Keep a meeting fully local
 

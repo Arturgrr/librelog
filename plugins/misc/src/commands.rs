@@ -39,3 +39,28 @@ pub async fn opinionated_md_to_html<R: tauri::Runtime>(
 ) -> Result<String, String> {
     app.misc().opinionated_md_to_html(&text)
 }
+
+#[derive(serde::Serialize, specta::Type)]
+pub struct RedactedTexts {
+    pub texts: Vec<String>,
+    /// The labels in `texts` and the values they stand for, to put back in the answer.
+    pub replacements: Vec<anlg_pii::Replacement>,
+}
+
+/// Replaces private values by labels in the texts of one request, before it leaves this computer.
+#[tauri::command]
+#[specta::specta]
+pub async fn redact_private_data(
+    texts: Vec<String>,
+    kinds: Vec<anlg_pii::Kind>,
+) -> Result<RedactedTexts, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (texts, replacements) = anlg_pii::redact_all(&texts, &kinds);
+        RedactedTexts {
+            texts,
+            replacements,
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())
+}

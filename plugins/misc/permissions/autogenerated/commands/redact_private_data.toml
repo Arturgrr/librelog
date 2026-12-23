@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-redact-private-data"
+description = "Enables the redact_private_data command without any pre-configured scope."
+commands.allow = ["redact_private_data"]
+
+[[permission]]
+identifier = "deny-redact-private-data"
+description = "Denies the redact_private_data command without any pre-configured scope."
+commands.deny = ["redact_private_data"]

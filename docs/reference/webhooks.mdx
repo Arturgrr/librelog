@@ -9,6 +9,8 @@ Webhooks let Librelog push meeting events to your own endpoint. They are built i
   Meeting events include the note, summaries, participants, action items, and full transcript text. Only add an endpoint you trust.
 </Warning>
 
+An endpoint outside this computer receives labels such as `[CARD 1]` instead of the [private data you hide](/data-and-privacy#hide-private-data-from-online-services): at first card numbers, documents and passwords. A value has the same label throughout one delivery. An endpoint at `localhost` or a loopback address receives the text as it is.
+
 To read meeting data instead of receiving it, use the [CLI](/reference/cli) or the [local MCP server](/reference/mcp).
 
 ## Add an endpoint

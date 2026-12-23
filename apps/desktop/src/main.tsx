@@ -42,6 +42,7 @@ import { useConfigValue } from "./shared/config";
 import { ErrorComponent, NotFoundComponent } from "./shared/control";
 import { LongLoadGate } from "./shared/long-load-gate";
 import { startInteractionProfiler } from "./shared/perf/interaction-profiler";
+import { initializePortableCopy } from "./shared/portable";
 import { initializeSelfUpdate } from "./shared/self-update";
 import { bootstrapThemeFromSettings } from "./shared/theme/apply";
 import { AppThemeProvider } from "./shared/theme/provider";
@@ -155,6 +156,7 @@ async function renderApp() {
   await Promise.all([
     bootstrapThemeFromSettings(),
     initializeAppStoreBuild(),
+    initializePortableCopy(),
     initializeSelfUpdate(),
   ]);
   const root = ReactDOM.createRoot(rootElement);

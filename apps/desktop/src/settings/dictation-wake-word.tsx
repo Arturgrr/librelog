@@ -141,6 +141,8 @@ function WakeWordStatus({ model }: { model: WakeWordModel }) {
       ) : state.type === "paused" ? (
         state.reason === "meeting" ? (
           <Trans>Paused while a meeting records.</Trans>
+        ) : state.reason === "voiceChat" ? (
+          <Trans>Paused while you talk with the chat.</Trans>
         ) : state.reason === "locked" ? (
           <Trans>Paused while the screen is locked.</Trans>
         ) : (
