@@ -270,6 +270,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "app-intents-macos"
+version = "0.1.0"
+dependencies = [
+ "swift-rs 1.0.9",
+]
+
+[[package]]
 name = "apple-native-keyring-store"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2978,6 +2985,7 @@ dependencies = [
 name = "desktop"
 version = "0.0.0"
 dependencies = [
+ "app-intents-macos",
  "audio-actual",
  "audio-mock",
  "chrono",

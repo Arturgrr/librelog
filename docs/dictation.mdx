@@ -587,3 +587,13 @@ Tick a dictation's checkbox to select it; Shift-click another checkbox to select
 ## Dictation for other apps
 
 The [local transcription API](/reference/transcription-api) lets other apps on your computer transcribe audio files with your on-device model, and optionally apply your dictation rules or AI cleanup to the text with `librelog_processing`. Its requests are not saved to Dictation history, and they wait while you dictate. Turn it on in **Settings → Developers → Local transcription API**.
+
+## Shortcuts app (macOS)
+
+Librelog adds its own actions to the macOS Shortcuts app. Create a shortcut, search the actions for Librelog, and add:
+
+- **Start Dictation** and **Stop Dictation**, for a hands-free dictation into the app in front. Dictation has to be on in Settings.
+- **Get Last Dictation**, which returns the text of your last dictation for the next action to use. It waits up to 25 seconds for a dictation still being transcribed.
+- **Start Meeting** and **Stop Meeting**, which record into a new note as the tray menu does.
+
+You can then run the shortcut from the menu bar, Spotlight, a keyboard shortcut, Siri or a Focus automation. If Librelog isn't open, macOS opens it first. If the actions don't show up after an update, open Librelog once from your Applications folder.

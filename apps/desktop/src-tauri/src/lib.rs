@@ -8,6 +8,7 @@ mod db;
 mod embedded_cli;
 mod ext;
 mod search_index;
+mod shortcuts_app;
 mod startup;
 mod store;
 mod supervisor;
@@ -360,6 +361,7 @@ pub fn main() {
         .setup(move |app| {
             let app_handle = app.handle().clone();
             tauri_plugin_shortcut::initialize_global_shortcuts(&app_handle);
+            shortcuts_app::install();
 
             specta_builder.mount_events(&app_handle);
 
@@ -723,6 +725,8 @@ mod test {
         assert!(!should_allow_immediate_exit());
         EXIT_FLUSH_REQUESTED.store(true, Ordering::SeqCst);
         assert!(should_allow_immediate_exit());
+            shortcuts_app::listen_for_shortcuts_actions,
+            shortcuts_app::answer_shortcuts_action,
     }
 
     #[test]

@@ -27,6 +27,7 @@ anlg-agent-access = { path = "crates/agent-access", package = "agent-access" }
 anlg-agent-core = { path = "crates/agent-core", package = "agent-core" }
 anlg-annotate-core = { path = "crates/annotate-core", package = "annotate-core" }
 anlg-annotate-macos = { path = "crates/annotate-macos", package = "annotate-macos" }
+anlg-app-intents-macos = { path = "crates/app-intents-macos", package = "app-intents-macos" }
 anlg-apple-todo = { path = "crates/apple-todo", package = "apple-todo" }
 anlg-askama-utils = { path = "crates/askama-utils", package = "askama-utils" }
 anlg-audacity = { path = "crates/audacity", package = "audacity" }

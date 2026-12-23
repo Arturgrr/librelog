@@ -29,6 +29,7 @@ import { useConfigValue } from "~/shared/config";
 import { useDesktopTabLifecycle } from "~/shared/desktop-tab-lifecycle";
 import { PrivacyModeLifecycle } from "~/shared/privacy-mode";
 import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
+import { ShortcutsAppLifecycle } from "~/shared/shortcuts-app";
 import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
@@ -77,6 +78,7 @@ export function ClassicMainServices() {
       <ShortcutPauseSync />
       <PrivacyModeLifecycle />
       <MicrophoneDevicesWatch />
+      <ShortcutsAppLifecycle />
       <DictationLifecycle />
       <PasteLastLifecycle />
       <TypedTextLifecycle />

@@ -166,6 +166,8 @@ jobs:
           app="apps/desktop/src-tauri/target/$TARGET/release/bundle/macos/Librelog.app"
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign --display --requirements - "$app"
+          crates/app-intents-macos/check-metadata.sh \
+            "$app/Contents/Resources/Metadata.appintents" "$app/Contents/MacOS/librelog"
 
       - if: always()
         run: scripts/macos-signing-keychain.sh cleanup
