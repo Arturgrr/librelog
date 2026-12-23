@@ -15,6 +15,7 @@ import { Switch } from "@anlg/ui/components/ui/switch";
 import { toast } from "@anlg/ui/components/ui/toast";
 
 import { useLiveQuery } from "~/db";
+import { localizeExternalMessage } from "~/i18n/external-messages";
 import { AgentHistory } from "~/settings/servers/agent-history";
 import {
   type AgentAccess,
@@ -143,13 +144,22 @@ export function LocalAgentsSection() {
           </Trans>
         }
       >
+        {agents.isError && (
+          <p role="alert" className="text-destructive text-sm">
+            {localizeExternalMessage(agents.error.message)}
+          </p>
+        )}
         <DataTable
           head={[t`Agent`, t`Last used`, t`On`, ""]}
           empty={
-            <Trans>
-              No agent yet. Copy the MCP config above into one, and it appears
-              here the first time it connects.
-            </Trans>
+            agents.isSuccess ? (
+              <Trans>
+                No agent yet. Copy the MCP config above into one, and it appears
+                here the first time it connects.
+              </Trans>
+            ) : (
+              <></>
+            )
           }
           rows={(agents.data ?? []).map((agent) => ({
             key: agent.id,

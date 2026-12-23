@@ -283,6 +283,12 @@ function MomentPicture({ id, alt }: { id: number; alt: string }) {
     queryFn: async () => unwrap(await screenHistory.memoryPicture(id)),
     gcTime: 0,
   });
+  if (picture.isError)
+    return (
+      <p role="alert" className="text-destructive text-sm">
+        {localizeExternalMessage(picture.error.message)}
+      </p>
+    );
   if (!picture.data) return null;
   return (
     <img
@@ -363,7 +369,12 @@ function DailyRecap() {
         </div>
       </div>
       {recap && <MarkdownPreview>{recap.text}</MarkdownPreview>}
-      {!recap && (
+      {kept.isError && (
+        <p role="alert" className="text-destructive text-sm">
+          {localizeExternalMessage(kept.error.message)}
+        </p>
+      )}
+      {kept.isSuccess && !recap && (
         <p className="text-muted-foreground text-sm">
           {empty ? (
             <Trans>Nothing was kept on this day.</Trans>
