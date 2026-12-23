@@ -31,7 +31,7 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "live_preview"],
     default: false as boolean,
   },
-  // Labs, Linux: the live preview's words typed into GTK fields as spoken.
+  // Labs, Linux: the live preview's words shown in the field as spoken.
   dictation_live_typing: {
     type: "boolean",
     path: ["dictation", "live_typing"],
@@ -119,6 +119,24 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "stop_phrase_text"],
     default: "" as string,
+  },
+  // Listens all the time for a phrase that starts a dictation and, during one,
+  // for the stop phrase, with a small local model.
+  dictation_wake_word: {
+    type: "boolean",
+    path: ["dictation", "wake_word"],
+    default: false as boolean,
+  },
+  // Empty uses the phrases of the languages dictated in.
+  dictation_wake_phrase: {
+    type: "string",
+    path: ["dictation", "wake_phrase"],
+    default: "" as string,
+  },
+  dictation_wake_model: {
+    type: "string",
+    path: ["dictation", "wake_model"],
+    default: "gguf-whisper-base" as string,
   },
   // JSON `ShortcutMode[]`, one per `dictation_shortcuts` entry by position.
   dictation_shortcut_modes: {
@@ -563,6 +581,14 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "audio_model"],
     default: "" as string,
   },
+  // JSON DictationScript[] (`~/dictation/scripts`): the person's own TypeScript
+  // over each dictation's text, in order. `approved` holds the hash of the
+  // source allowed to use the network.
+  dictation_scripts: {
+    type: "string",
+    path: ["dictation", "scripts"],
+    default: "[]" as string,
+  },
   // Seconds cleanup waits for the model before typing the words as said.
   dictation_cleanup_deadline_seconds: {
     type: "number",
@@ -779,6 +805,31 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "context_exclusions"],
     default: "" as string,
+  },
+  // Suggests how the text goes on in the field in front, in any app, with a
+  // model on this computer.
+  autocomplete_enabled: {
+    type: "boolean",
+    path: ["dictation", "autocomplete_enabled"],
+    default: false as boolean,
+  },
+  // Takes the suggestion, and is taken from other apps only while one shows.
+  autocomplete_shortcut: {
+    type: "string",
+    path: ["dictation", "autocomplete_shortcut"],
+    default: "Tab" as string,
+  },
+  // The built-in model used while the selected AI model isn't on this
+  // computer; empty uses the first downloaded.
+  autocomplete_model: {
+    type: "string",
+    path: ["dictation", "autocomplete_model"],
+    default: "" as string,
+  },
+  autocomplete_window_text: {
+    type: "boolean",
+    path: ["dictation", "autocomplete_window_text"],
+    default: false as boolean,
   },
   // "off" | "all" | "apps": presses Return after a dictation is inserted, in
   // every app or only in `dictation_send_after_paste_apps`.

@@ -235,7 +235,7 @@ fn spaced(chars: &[char], run: &[(usize, usize)]) -> bool {
 }
 
 /// Lowercase letters and digits, accents dropped.
-fn flat(text: &str) -> Vec<char> {
+pub(crate) fn flat(text: &str) -> Vec<char> {
     text.chars()
         .filter(|c| is_word_char(*c))
         .flat_map(char::to_lowercase)
@@ -306,7 +306,7 @@ fn sound(flat: &[char]) -> String {
 }
 
 /// Letters inserted, removed, changed, or two side by side swapped, between `a` and `b`.
-fn distance(a: &[char], b: &[char]) -> usize {
+pub(crate) fn distance(a: &[char], b: &[char]) -> usize {
     let width = b.len() + 1;
     let mut rows = vec![0usize; (a.len() + 1) * width];
     for (i, row) in rows.chunks_mut(width).enumerate() {

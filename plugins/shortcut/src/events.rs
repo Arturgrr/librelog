@@ -162,6 +162,11 @@ common_event_derives! {
 }
 
 common_event_derives! {
+    /// The key that takes the autocomplete suggestion was pressed and released.
+    pub struct AutocompleteShortcutEvent {}
+}
+
+common_event_derives! {
     /// The mute key went down (`muted`) or up while a dictation records.
     pub struct MuteShortcutEvent {
         pub muted: bool,
@@ -249,6 +254,10 @@ pub struct DesktopShortcut {
     pub trigger: Option<String>,
     /// The desktop bound other keys than Librelog asked for.
     pub differs: bool,
+    /// The desktop won't bind it, so it does nothing.
+    pub refused: bool,
+    /// It can only be tapped, never held.
+    pub tap: bool,
 }
 
 common_event_derives! {

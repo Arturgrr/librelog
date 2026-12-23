@@ -2,7 +2,7 @@ use std::{
     ffi::c_void,
     ptr,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, AtomicPtr, Ordering},
     },
     thread::{self, JoinHandle},
@@ -11,6 +11,7 @@ use std::{
 use crate::{
     hotkey::{Modifier, Modifiers},
     key_event::{KVK_FUNCTION, KeyEvent, ModifierChange},
+    secure::{MODIFIER_KEYS, ModifierWatch},
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -107,6 +108,34 @@ struct TapContext {
     callback: UserCallback,
     tap_port: AtomicPtr<c_void>,
     fn_pressed: AtomicBool,
+    /// Only this tap's thread uses it: its run loop calls the tap back too.
+    modifiers: Mutex<ModifierWatch>,
+}
+
+impl TapContext {
+    /// Reports the modifier changes secure input kept from the tap.
+    fn read_modifiers(&self) {
+        let flags = unsafe { CGEventSourceFlagsState(HID_SYSTEM_STATE) };
+        let down = MODIFIER_KEYS.map(|(code, _)| {
+            let key = unsafe { CGEventSourceKeyState(HID_SYSTEM_STATE, code) };
+            key || match device_flag(code) {
+                Some(mask) => flags & mask != 0,
+                None => flags & FLAG_SECONDARY_FN != 0,
+            }
+        });
+        let presses =
+            unsafe { CGEventSourceCounterForEventType(HID_SYSTEM_STATE, KCG_EVENT_KEY_DOWN) };
+        let events = self
+            .modifiers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .read(down, presses);
+        for event in events {
+            self.fn_pressed
+                .store(event.modifiers.contains(Modifier::Fn), Ordering::SeqCst);
+            (self.callback)(TapEvent::Key(event));
+        }
+    }
 }
 
 fn run_tap_thread(
@@ -118,6 +147,7 @@ fn run_tap_thread(
         callback,
         tap_port: AtomicPtr::new(ptr::null_mut()),
         fn_pressed: AtomicBool::new(false),
+        modifiers: Mutex::default(),
     });
     let ctx_ptr = Box::into_raw(ctx);
 
@@ -154,7 +184,18 @@ fn run_tap_thread(
         let _ = ready_tx.send(Ok(()));
 
         while !stop_flag.load(Ordering::SeqCst) {
-            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.2, false);
+            let secure = IsSecureEventInputEnabled() != 0;
+            if secure {
+                (*ctx_ptr).read_modifiers();
+            } else {
+                (*ctx_ptr)
+                    .modifiers
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .rest();
+            }
+            let wait = if secure { SECURE_READ_SECONDS } else { 0.2 };
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, wait, false);
         }
 
         CGEventTapEnable(tap, false);
@@ -245,6 +286,15 @@ extern "C" fn tap_callback(
                 None => CGEventSourceKeyState(1, keycode),
             };
             modifier_release = !down;
+            let news = ctx
+                .modifiers
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .heard(keycode, down);
+            // Read a moment ago, while secure input is on.
+            if !news && IsSecureEventInputEnabled() != 0 {
+                return event;
+            }
             key_event = key_event.with_modifier_change(if down {
                 ModifierChange::Down(keycode)
             } else {
@@ -316,6 +366,13 @@ const KCG_EVENT_TAP_OPTION_DEFAULT: u32 = 0;
 
 const KVK_CAPS_LOCK: u16 = 0x39;
 
+/// `kCGEventSourceStateHIDSystemState`: the keyboard itself, without what
+/// apps type.
+const HID_SYSTEM_STATE: i32 = 1;
+/// How often the modifiers are read while secure input is on; the shortest
+/// tap lasts several of these.
+const SECURE_READ_SECONDS: f64 = 0.015;
+
 const FLAG_ALPHA_SHIFT: u64 = 1 << 16;
 const FLAG_SHIFT: u64 = 1 << 17;
 const FLAG_CONTROL: u64 = 1 << 18;
@@ -333,6 +390,8 @@ type CGEventTapCallBack = extern "C" fn(
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGEventSourceKeyState(state_id: i32, key: u16) -> bool;
+    fn CGEventSourceFlagsState(state_id: i32) -> u64;
+    fn CGEventSourceCounterForEventType(state_id: i32, event_type: u32) -> u32;
     fn CGEventTapCreate(
         tap: u32,
         place: u32,
@@ -346,6 +405,11 @@ unsafe extern "C" {
 
     fn CGEventGetFlags(event: *mut c_void) -> u64;
     fn CGEventGetIntegerValueField(event: *mut c_void, field: u32) -> i64;
+}
+
+#[link(name = "Carbon", kind = "framework")]
+unsafe extern "C" {
+    fn IsSecureEventInputEnabled() -> u8;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -384,6 +448,7 @@ mod tests {
             callback: Arc::new(|_| true),
             tap_port: AtomicPtr::new(ptr::null_mut()),
             fn_pressed: AtomicBool::new(false),
+            modifiers: Mutex::default(),
         };
         let event = unsafe { CGEventCreateKeyboardEvent(ptr::null(), 0, false) };
         assert!(!event.is_null());

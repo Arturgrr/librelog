@@ -126,6 +126,47 @@ async setMicrophoneOptions(keepOpenSeconds: number, voiceIsolation: boolean, noi
 }
 },
 /**
+ * Listens to the open microphone ([`set_warm_microphone`]) for the wake word's phrases with the
+ * downloaded `model`, until stopped or started again.
+ */
+async startWakeWord(model: string, phrases: WakePhrases, updates: TAURI_CHANNEL<WakeUpdate>) : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|start_wake_word", { model, phrases, updates });
+},
+async stopWakeWord() : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|stop_wake_word");
+},
+/**
+ * Whether the screen is locked; false where the system doesn't say.
+ */
+async screenLocked() : Promise<boolean> {
+    return await TAURI_INVOKE("plugin:dictation|screen_locked");
+},
+/**
+ * Suggests how the text being typed goes on, in any app, until stopped or started again.
+ */
+async startAutocomplete(options: AutocompleteOptions, updates: TAURI_CHANNEL<AutocompleteUpdate>) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|start_autocomplete", { options, updates }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async stopAutocomplete() : Promise<void> {
+    await TAURI_INVOKE("plugin:dictation|stop_autocomplete");
+},
+/**
+ * Types the suggestion shown; false when none is, or the field changed since.
+ */
+async acceptAutocomplete(exclusions: ContextExclusions) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|accept_autocomplete", { exclusions }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Mutes the dictation that records, or unmutes it: muted, what the
  * microphone hears is left out of the recording, which goes on.
  */
@@ -179,9 +220,8 @@ async restartCoreAudio() : Promise<Result<AudioReset, string>> {
 }
 },
 /**
- * The app holding macOS's Secure Keyboard Entry, which keeps shortcuts
- * watched through the event tap (Fn, a side modifier, a double tap) from
- * seeing keys; none while it is off, its owner is unknown, or elsewhere.
+ * The app holding macOS's Secure Keyboard Entry, which keeps dictation
+ * from typing into it; none while it is off, its owner is unknown, or elsewhere.
  */
 async secureInputHolder() : Promise<string | null> {
     return await TAURI_INVOKE("plugin:dictation|secure_input_holder");
@@ -272,11 +312,12 @@ async insertDictation(text: string, mode: InsertMode, exclusions: ContextExclusi
 },
 /**
  * Types the words a dictation has said so far into the focused field, in
- * place of what it typed live before (Linux, GTK fields: see
- * `insertion::linux::live`). `false` once it can't type live.
+ * place of what it typed live before (Linux: see `insertion::linux::live`).
+ * `tentative` follows `text` and may still change. `false` once it can't
+ * type live.
  */
-async typeDictationLive(token: string, text: string) : Promise<boolean> {
-    return await TAURI_INVOKE("plugin:dictation|type_dictation_live", { token, text });
+async typeDictationLive(token: string, text: string, tentative: string) : Promise<boolean> {
+    return await TAURI_INVOKE("plugin:dictation|type_dictation_live", { token, text, tentative });
 },
 /**
  * Ends a dictation's live typing: its finished text replaces what it typed,
@@ -541,6 +582,30 @@ async finishDictationOutput(text: string, rules: OutputRules, clipboard: string 
     return await TAURI_INVOKE("plugin:dictation|finish_dictation_output", { text, rules, clipboard });
 },
 /**
+ * What a dictation script can reach, and why it doesn't load if it doesn't. Runs its top level
+ * without the network.
+ */
+async checkDictationScript(source: string) : Promise<Result<ScriptCheck, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|check_dictation_script", { source }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * `text` through the person's `scripts` in order, each in its own engine with a time and memory
+ * limit. A script that fails leaves the text as it was.
+ */
+async runDictationScripts(text: string, scripts: DictationScript[], context: ScriptContext) : Promise<Result<ScriptsOutcome, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|run_dictation_scripts", { text, scripts, context }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Whether a dictation may read this window's title and text for context. `exclusions` is
  * `None` while the person's exclusions can't be read, which denies.
  */
@@ -652,6 +717,36 @@ export type AudioReset = "restarted" |
  * The person dismissed the password prompt.
  */
 "cancelled"
+/**
+ * A model server on this computer.
+ */
+export type AutocompleteModel = { 
+/**
+ * An OpenAI-compatible API's base, such as `http://127.0.0.1:11434/v1`.
+ */
+baseUrl: string; model: string; apiKey: string | null; 
+/**
+ * Ollama puts a prompt into the model's chat template unless its own API is asked not to.
+ */
+ollama: boolean }
+export type AutocompleteOptions = { model: AutocompleteModel; exclusions: ContextExclusions; 
+/**
+ * Also give the model the text of the window the field is in.
+ */
+windowText: boolean; 
+/**
+ * What the suggestion says takes it, such as "Tab".
+ */
+keyLabel: string }
+export type AutocompleteUpdate = 
+/**
+ * Whether a suggestion shows, for its key to be taken only then.
+ */
+{ type: "showing"; showing: boolean } | 
+/**
+ * The model didn't answer; nothing is suggested until this starts again.
+ */
+{ type: "failed"; message: string }
 /**
  * How a dictation lands at the caret.
  */
@@ -791,6 +886,15 @@ context: ContextSnapshot | null;
  * The selected text, for cleanup's context, where the window may be read for it.
  */
 selectedText?: string | null }
+/**
+ * One script, as Settings keeps it.
+ */
+export type DictationScript = { id: string; source: string; 
+/**
+ * The [`ScriptAccess::hash`] of the source the person let use the
+ * network; any other source runs without it.
+ */
+approved: string | null }
 export type DictationStyle = 
 /**
  * The words exactly as heard and corrected.
@@ -1383,6 +1487,53 @@ export type ReturnTarget = { pid: number;
  */
 window: string | null }
 /**
+ * What the person is asked to allow.
+ */
+export type ScriptAccess = { 
+/**
+ * SHA-256 of the source. Approving a script stores this.
+ */
+hash: string; 
+/**
+ * It mentions `fetch`.
+ */
+network: boolean; 
+/**
+ * The hosts of the addresses written in its `fetch` calls.
+ */
+hosts: string[]; 
+/**
+ * Some address is put together as it runs, so `hosts` may miss it.
+ */
+partial: boolean }
+export type ScriptCheck = { access: ScriptAccess; 
+/**
+ * Why it doesn't load, with where in the script.
+ */
+error: string | null }
+/**
+ * What a script is told about the dictation.
+ */
+export type ScriptContext = { 
+/**
+ * The name of the app the text goes to.
+ */
+app: string | null; 
+/**
+ * The language code it was spoken in, when known.
+ */
+language: string | null }
+export type ScriptFailure = { id: string; message: string }
+export type ScriptsOutcome = { text: string; 
+/**
+ * The scripts that failed: the text passed them by unchanged.
+ */
+failures: ScriptFailure[]; 
+/**
+ * What the scripts wrote to the console.
+ */
+logs: string[] }
+/**
  * Pressing Return once a dictation is in, so a chat or a coding agent sends it.
  */
 export type SendAfterInsert = { 
@@ -1488,7 +1639,12 @@ export type StopPhrase = { phrase: string | null;
 /**
  * The dictation's languages as BCP 47 tags.
  */
-languages: string[] }
+languages: string[]; 
+/**
+ * The wake word's listener heard the phrase, so the dictation's own model may have spelled
+ * it a little differently: a near miss at the end is left out too.
+ */
+heard?: boolean }
 /**
  * The style to write a dictation in, and the languages it is dictated in.
  */
@@ -1589,6 +1745,35 @@ export type VoicePrompt = { phrase: string | null;
  * and any other language uses the English one.
  */
 languages: string[] }
+/**
+ * The phrases listened for.
+ */
+export type WakePhrases = { 
+/**
+ * The person's own start phrase, or `None` for those of the languages they dictate in.
+ */
+start: string | null; 
+/**
+ * The person's own stop phrase, or `None` likewise.
+ */
+stop: string | null; 
+/**
+ * The dictation's languages as BCP 47 tags.
+ */
+languages: string[] }
+export type WakeUpdate = 
+/**
+ * The model is loaded and the microphone is heard.
+ */
+{ type: "listening" } | 
+/**
+ * The start phrase was said while nothing recorded.
+ */
+{ type: "start" } | 
+/**
+ * The stop phrase was said while a dictation recorded.
+ */
+{ type: "stop" } | { type: "failed"; message: string }
 /**
  * What the native side knows about the window and field a dictation is typed into. Every
  * privacy fact is `None` when it couldn't be told, and an unknown fact denies the read.

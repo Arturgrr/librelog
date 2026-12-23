@@ -25,6 +25,8 @@ Default permissions for the plugin
 - `allow-validate-action`
 - `allow-configure-mute`
 - `allow-validate-mute`
+- `allow-configure-autocomplete`
+- `allow-validate-autocomplete`
 - `allow-desktop-shortcuts`
 - `allow-ask-desktop-again`
 - `allow-shortcuts-paused`
@@ -141,6 +143,32 @@ Enables the configure_annotate command without any pre-configured scope.
 <td>
 
 Denies the configure_annotate command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-configure-autocomplete`
+
+</td>
+<td>
+
+Enables the configure_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-configure-autocomplete`
+
+</td>
+<td>
+
+Denies the configure_autocomplete command without any pre-configured scope.
 
 </td>
 </tr>
@@ -557,6 +585,32 @@ Enables the validate_annotate command without any pre-configured scope.
 <td>
 
 Denies the validate_annotate command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-validate-autocomplete`
+
+</td>
+<td>
+
+Enables the validate_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-validate-autocomplete`
+
+</td>
+<td>
+
+Denies the validate_autocomplete command without any pre-configured scope.
 
 </td>
 </tr>

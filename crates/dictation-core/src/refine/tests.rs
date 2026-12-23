@@ -815,6 +815,7 @@ fn a_dictation_its_stop_phrase_ended_types_and_asks_without_the_phrase() {
         stop_phrase: Some(StopPhrase {
             phrase: None,
             languages: vec!["en".into()],
+            heard: false,
         }),
         ..request(text)
     };

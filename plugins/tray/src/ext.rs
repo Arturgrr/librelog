@@ -29,7 +29,7 @@ use crate::menu_items::{
 use crate::menu_items::{
     MenuItemHandler, TrayAddToDictionary, TrayCaptureArea, TrayCheckUpdate, TrayHide, TrayOpen,
     TrayPauseMeeting, TrayPauseShortcuts, TrayPrivacyMode, TrayQuitCompletely, TrayRecordScreen,
-    TraySettings, TrayStart, TrayVersion,
+    TraySettings, TrayStart, TrayVersion, TrayWakeWord,
 };
 
 const TRAY_ID: &str = "anlg-tray";
@@ -447,12 +447,17 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
                     None => recording,
                 }
             }
-            None if crate::menu_items::tray_privacy_mode::on() => format!(
-                "{} · {}",
-                app.package_info().name,
-                crate::labels::labels().privacy_mode
-            ),
-            None => app.package_info().name.clone(),
+            None => {
+                let labels = crate::labels::labels();
+                let mut parts = vec![app.package_info().name.clone()];
+                if crate::menu_items::tray_privacy_mode::on() {
+                    parts.push(labels.privacy_mode.clone());
+                }
+                if crate::menu_items::tray_wake_word::on() {
+                    parts.push(labels.listening_for_wake_word.clone());
+                }
+                parts.join(" · ")
+            }
         };
         let mut current_tooltip = MENU_BAR_TOOLTIP.lock().unwrap();
         if current_tooltip.as_deref() != Some(tooltip.as_str()) {
@@ -497,6 +502,9 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         menu.append(&TrayAddToDictionary::build(app)?)?;
         menu.append(&TrayPauseShortcuts::build(app)?)?;
         menu.append(&TrayPrivacyMode::build(app)?)?;
+        if crate::menu_items::tray_wake_word::on() {
+            menu.append(&TrayWakeWord::build(app)?)?;
+        }
         menu.append(&TraySettings::build(app)?)?;
         menu.append(&PredefinedMenuItem::separator(app)?)?;
         menu.append(&TrayVersion::build(app)?)?;
@@ -732,6 +740,14 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
 
     pub fn set_privacy_mode(&self, on: bool) -> Result<()> {
         if !crate::menu_items::tray_privacy_mode::set(on) {
+            return Ok(());
+        }
+        Self::refresh_menu_bar_title(self.manager.app_handle())?;
+        Self::rebuild_menu(self.manager.app_handle())
+    }
+
+    pub fn set_wake_word(&self, on: bool) -> Result<()> {
+        if !crate::menu_items::tray_wake_word::set(on) {
             return Ok(());
         }
         Self::refresh_menu_bar_title(self.manager.app_handle())?;

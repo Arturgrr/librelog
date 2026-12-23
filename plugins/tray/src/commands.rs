@@ -74,6 +74,16 @@ pub async fn set_tray_privacy_mode(
         .map_err(|error| error.to_string())
 }
 
+/// Shows "Listening for Wake Word" in the tray menu while the microphone is
+/// listened to for it, and says so on hover.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_tray_wake_word(app: tauri::AppHandle<tauri::Wry>, on: bool) -> Result<(), String> {
+    app.tray()
+        .set_wake_word(on)
+        .map_err(|error| error.to_string())
+}
+
 /// Shows the newest dictations in a submenu of the tray menu, to copy one;
 /// with none it says so, disabled, and `null` hides it.
 #[tauri::command]

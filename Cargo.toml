@@ -27,6 +27,7 @@ anlg-agent-access = { path = "crates/agent-access", package = "agent-access" }
 anlg-agent-core = { path = "crates/agent-core", package = "agent-core" }
 anlg-annotate-core = { path = "crates/annotate-core", package = "annotate-core" }
 anlg-annotate-macos = { path = "crates/annotate-macos", package = "annotate-macos" }
+anlg-app-intents-macos = { path = "crates/app-intents-macos", package = "app-intents-macos" }
 anlg-apple-todo = { path = "crates/apple-todo", package = "apple-todo" }
 anlg-askama-utils = { path = "crates/askama-utils", package = "askama-utils" }
 anlg-audacity = { path = "crates/audacity", package = "audacity" }
@@ -91,6 +92,7 @@ anlg-pyannote-local = { path = "crates/pyannote-local", package = "pyannote-loca
 anlg-recording-environment = { path = "crates/recording-environment", package = "recording-environment" }
 anlg-resampler = { path = "crates/resampler", package = "resampler" }
 anlg-session-ingest = { path = "crates/session-ingest", package = "session-ingest" }
+anlg-script-transform = { path = "crates/script-transform", package = "script-transform" }
 anlg-shortcut-macos = { path = "crates/shortcut-macos", package = "shortcut-macos" }
 anlg-storage = { path = "crates/storage", package = "storage" }
 anlg-summary = { path = "crates/summary", package = "summary" }
@@ -114,6 +116,7 @@ anlg-virtual-mic = { path = "crates/virtual-mic", package = "virtual-mic" }
 anlg-voiceprint = { path = "crates/voiceprint", package = "voiceprint" }
 anlg-whisper = { path = "crates/whisper", package = "whisper" }
 anlg-whisper-local-model = { path = "crates/whisper-local-model", package = "whisper-local-model" }
+anlg-wayland-input = { path = "crates/wayland-input", package = "wayland-input" }
 anlg-ws-client = { path = "crates/ws-client", package = "ws-client" }
 anlg-ws-utils = { path = "crates/ws-utils", package = "ws-utils" }
 keyring = "4.1.4"

@@ -87,18 +87,19 @@ pub(crate) async fn insert_dictation(
 }
 
 /// Types the words a dictation has said so far into the focused field, in
-/// place of what it typed live before (Linux, GTK fields: see
-/// `insertion::linux::live`). `false` once it can't type live.
+/// place of what it typed live before (Linux: see `insertion::linux::live`).
+/// `tentative` follows `text` and may still change. `false` once it can't
+/// type live.
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn type_dictation_live(token: String, text: String) -> bool {
+pub(crate) async fn type_dictation_live(token: String, text: String, tentative: String) -> bool {
     #[cfg(target_os = "linux")]
     {
-        crate::insertion::type_live(&token, &text).await
+        crate::insertion::type_live(&token, &text, &tentative).await
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (token, text);
+        let _ = (token, text, tentative);
         false
     }
 }
@@ -379,9 +380,8 @@ pub(crate) async fn restart_core_audio<R: tauri::Runtime>(
     Ok(reset)
 }
 
-/// The app holding macOS's Secure Keyboard Entry, which keeps shortcuts
-/// watched through the event tap (Fn, a side modifier, a double tap) from
-/// seeing keys; none while it is off, its owner is unknown, or elsewhere.
+/// The app holding macOS's Secure Keyboard Entry, which keeps dictation
+/// from typing into it; none while it is off, its owner is unknown, or elsewhere.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn secure_input_holder() -> Option<String> {
@@ -578,6 +578,67 @@ pub(crate) async fn start_input_level<R: tauri::Runtime>(
 #[specta::specta]
 pub(crate) async fn stop_input_level<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
     app.state::<Recorder>().stop_level();
+}
+
+/// Listens to the open microphone ([`set_warm_microphone`]) for the wake word's phrases with the
+/// downloaded `model`, until stopped or started again.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn start_wake_word<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    model: String,
+    phrases: anlg_dictation_core::WakePhrases,
+    updates: tauri::ipc::Channel<crate::wake::WakeUpdate>,
+) {
+    app.state::<crate::wake::Wake>()
+        .start(app.clone(), model, phrases, move |update| {
+            updates.send(update).is_ok()
+        });
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn stop_wake_word<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
+    app.state::<crate::wake::Wake>().stop();
+}
+
+/// Suggests how the text being typed goes on, in any app, until stopped or started again.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn start_autocomplete<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    options: crate::autocomplete::AutocompleteOptions,
+    updates: tauri::ipc::Channel<crate::autocomplete::AutocompleteUpdate>,
+) -> Result<(), String> {
+    app.state::<crate::autocomplete::Completer>()
+        .start(app.clone(), options, move |update| {
+            updates.send(update).is_ok()
+        })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn stop_autocomplete<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
+    app.state::<crate::autocomplete::Completer>().stop(&app);
+}
+
+/// Types the suggestion shown; false when none is, or the field changed since.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn accept_autocomplete<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    exclusions: anlg_dictation_core::context::ContextExclusions,
+) -> Result<bool, String> {
+    app.state::<crate::autocomplete::Completer>()
+        .accept(&app, &exclusions)
+        .await
+}
+
+/// Whether the screen is locked; false where the system doesn't say.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn screen_locked() -> bool {
+    crate::screen_lock::locked().await
 }
 
 /// Asks macOS to let "Pause media" control each known media player that is
@@ -802,6 +863,32 @@ pub(crate) async fn finish_dictation_output(
     clipboard: Option<String>,
 ) -> String {
     rules.finish(&text, clipboard.as_deref())
+}
+
+/// What a dictation script can reach, and why it doesn't load if it doesn't. Runs its top level
+/// without the network.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn check_dictation_script(
+    source: String,
+) -> Result<crate::scripts::ScriptCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::scripts::check(&source))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// `text` through the person's `scripts` in order, each in its own engine with a time and memory
+/// limit. A script that fails leaves the text as it was.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn run_dictation_scripts(
+    text: String,
+    scripts: Vec<crate::scripts::DictationScript>,
+    context: anlg_script_transform::ScriptContext,
+) -> Result<crate::scripts::ScriptsOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::scripts::run(text, &scripts, &context))
+        .await
+        .map_err(|error| error.to_string())
 }
 
 /// What to type once the model call from `prepare_dictation_refinement` settled.

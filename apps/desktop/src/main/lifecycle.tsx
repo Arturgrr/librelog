@@ -11,6 +11,7 @@ import { searchContacts } from "~/contacts/queries";
 import { useRegisterTools } from "~/contexts/tool";
 import { ActionShortcutsLifecycle } from "~/dictation/action-shortcuts";
 import { AddToDictionaryLifecycle } from "~/dictation/add-to-dictionary";
+import { AutocompleteLifecycle } from "~/dictation/autocomplete";
 import { DictationHistoryRetention } from "~/dictation/history/retention";
 import { DictationLifecycle } from "~/dictation/lifecycle";
 import { PasteLastLifecycle } from "~/dictation/paste-last";
@@ -30,6 +31,7 @@ import { AgentNotices } from "~/settings/servers/agent-notices";
 import { useConfigValue } from "~/shared/config";
 import { useDesktopTabLifecycle } from "~/shared/desktop-tab-lifecycle";
 import { PrivacyModeLifecycle } from "~/shared/privacy-mode";
+import { ShortcutsAppLifecycle } from "~/shared/shortcuts-app";
 import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
 import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
@@ -80,10 +82,12 @@ export function ClassicMainServices() {
       <MainListenerControlBridge />
       <ShortcutPauseSync />
       <PrivacyModeLifecycle />
+      <ShortcutsAppLifecycle />
       <MicrophoneDevicesWatch />
       <DictationLifecycle />
       <PasteLastLifecycle />
       <TypedTextLifecycle />
+      <AutocompleteLifecycle />
       <MeetingShortcutLifecycle />
       <MeetingModelPrewarm />
       <MeetingAudioSourceSync />

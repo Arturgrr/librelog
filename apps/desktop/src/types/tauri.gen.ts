@@ -121,6 +121,19 @@ async installAgentSkill(agent: SkillAgent) : Promise<Result<SkillAgentStatus, st
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Sends each action run in the Shortcuts app to `actions`, to be ended with
+ * [`answer_shortcuts_action`].
+ */
+async listenForShortcutsActions(actions: TAURI_CHANNEL<ShortcutsAction>) : Promise<void> {
+    await TAURI_INVOKE("listen_for_shortcuts_actions", { actions });
+},
+/**
+ * Ends an action with the text it returns, or with `error`, which the Shortcuts app shows.
+ */
+async answerShortcutsAction(id: number, text: string, error: string | null) : Promise<void> {
+    await TAURI_INVOKE("answer_shortcuts_action", { id, text, error });
 }
 }
 
@@ -136,8 +149,11 @@ async installAgentSkill(agent: SkillAgent) : Promise<Result<SkillAgentStatus, st
 
 export type EmbeddedCliState = "installed" | "missing" | "conflict" | "unsupported" | "resource_missing"
 export type EmbeddedCliStatus = { supported: boolean; commandName: string; installPath: string; state: EmbeddedCliState; details: string | null }
+export type ShortcutsAction = { id: number; kind: ShortcutsActionKind }
+export type ShortcutsActionKind = "start_dictation" | "stop_dictation" | "start_meeting" | "stop_meeting" | "last_dictation"
 export type SkillAgent = "claude_code" | "codex" | "cursor" | "opencode"
 export type SkillAgentStatus = { agent: SkillAgent; displayName: string; detected: boolean; installed: boolean; skillPath: string }
+export type TAURI_CHANNEL<TSend> = null
 
 /** tauri-specta globals **/
 

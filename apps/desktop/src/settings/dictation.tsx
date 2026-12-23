@@ -7,6 +7,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Button } from "@anlg/ui/components/ui/button";
 import { Textarea } from "@anlg/ui/components/ui/textarea";
 
+import { AutocompleteSettings } from "./autocomplete";
 import { DesktopShortcutsNote } from "./desktop-shortcuts";
 import { DictationAiSettings } from "./dictation-ai";
 import { DictationAudioSettings } from "./dictation-audio";
@@ -29,6 +30,7 @@ import {
   DictationTypedTextSettings,
 } from "./dictation-phrases";
 import { DictationPresetSettings } from "./dictation-presets";
+import { DictationScriptSettings } from "./dictation-scripts";
 import { DictationSendSettings } from "./dictation-send";
 import { DictationShortcuts } from "./dictation-shortcut";
 import {
@@ -43,6 +45,7 @@ import { ShortcutModeExplainer } from "./dictation-shortcut-modes";
 import { DictationSoundSettings } from "./dictation-sounds";
 import { DictationSpokenSettings } from "./dictation-spoken";
 import { DictationVoiceFilterSettings } from "./dictation-voice-filter";
+import { DictationWakeWordSettings } from "./dictation-wake-word";
 import { DictationWritingSettings } from "./dictation-writing";
 
 import { useDictationShortcutEntries } from "~/dictation/shortcut-modes";
@@ -154,9 +157,11 @@ export function SettingsDictation() {
             title={<Trans>Type live into the field (experimental)</Trans>}
             description={
               <Trans>
-                Type the preview's words into the field as you speak, then
-                replace them with the finished text. Works in GTK apps' text
-                fields; elsewhere, the text is inserted when you finish.
+                Show the preview's words underlined in the field as you speak,
+                then replace them with the finished text. On Wayland it needs a
+                compositor such as Hyprland or Sway, or IBus, as GNOME has.
+                Elsewhere it works in GTK apps, and other apps get the text when
+                you finish.
               </Trans>
             }
             checked={liveTyping}
@@ -182,6 +187,7 @@ export function SettingsDictation() {
             <DictationSilenceStopSetting />
           </>
         )}
+        <DictationWakeWordSettings />
         <DictationVadSettings />
         <DictationSoundSettings />
         <DictationIndicatorSetting />
@@ -249,7 +255,9 @@ export function SettingsDictation() {
         <DictationSpokenSettings />
         <DictationWritingSettings />
         <DictationAiSettings />
+        <AutocompleteSettings />
         <DictationCleanupPromptSettings />
+        <DictationScriptSettings />
         <DictationModeSettings />
         {status.lastTranscript && (
           <div className="flex flex-col gap-3">

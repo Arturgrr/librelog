@@ -221,6 +221,15 @@ impl Recorder {
         self.muted.store(muted, Ordering::SeqCst);
     }
 
+    /// The open microphone's audio for the wake word; `None` while none is open.
+    pub(crate) fn wake_audio(&self) -> Option<crate::warm::Samples> {
+        self.warm.wake()
+    }
+
+    pub(crate) fn is_recording(&self) -> bool {
+        lock(&self.active).is_some()
+    }
+
     fn generation(&self) -> u64 {
         lock(&self.policy).generation
     }

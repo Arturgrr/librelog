@@ -20,7 +20,7 @@ import { cn } from "@anlg/utils";
 
 import {
   mergeDictionary,
-  parseDictionaryCsv,
+  parseDictionaryFile,
   renderDictionaryCsv,
 } from "./csv";
 import { takeDictionaryDraft, useDictionaryDraft } from "./draft";
@@ -101,11 +101,16 @@ export function SettingsDictionary() {
         />
         <CsvFileActions
           noun="term"
+          hint={
+            <Trans>
+              Import a CSV file, or the word list Dragon exports (TXT or XML).
+            </Trans>
+          }
           fileName="librelog-dictionary.csv"
           count={entries.length}
           render={() => renderDictionaryCsv(entries)}
           preview={(text) => {
-            const merged = mergeDictionary(entries, parseDictionaryCsv(text));
+            const merged = mergeDictionary(entries, parseDictionaryFile(text));
             return {
               summary: merged.summary,
               apply: () => save(merged.entries),

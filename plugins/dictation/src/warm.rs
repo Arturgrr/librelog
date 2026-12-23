@@ -220,6 +220,8 @@ struct Ring {
     recorded_until: u64,
     /// The Settings level meter, which reads beside a recording.
     meter: Option<Sender>,
+    /// The wake word, which listens beside both.
+    wake: Option<Sender>,
     open: bool,
 }
 
@@ -261,6 +263,11 @@ impl Ring {
         {
             self.meter = None;
         }
+        if let Some(wake) = &self.wake
+            && wake.send(Ok(samples.clone())).is_err()
+        {
+            self.wake = None;
+        }
         if let Some(listener) = self
             .listener
             .take_if(|listener| !listener.send(at, &samples))
@@ -277,6 +284,16 @@ impl Ring {
         }
         let (sender, receiver) = mpsc::unbounded_channel();
         self.meter = Some(sender);
+        Some(receive(receiver, None))
+    }
+
+    /// The live audio for the wake word, likewise.
+    fn wake(&mut self) -> Option<Samples> {
+        if !self.open {
+            return None;
+        }
+        let (sender, receiver) = mpsc::unbounded_channel();
+        self.wake = Some(sender);
         Some(receive(receiver, None))
     }
 
@@ -341,6 +358,7 @@ impl Ring {
     fn end(&mut self, error: Option<Error>) {
         self.open = false;
         self.meter = None;
+        self.wake = None;
         // What it holds around the start cue was heard, so the recording
         // keeps it.
         if let Some(mut listener) = self.listener.take() {
@@ -595,6 +613,12 @@ impl Warm {
         let state = lock(&self.0);
         let microphone = state.microphone.as_ref().filter(|m| &m.device == device)?;
         lock(&microphone.ring).meter()
+    }
+
+    /// The open microphone's audio for the wake word, whichever it is.
+    pub(crate) fn wake(&self) -> Option<Samples> {
+        let state = lock(&self.0);
+        lock(&state.microphone.as_ref()?.ring).wake()
     }
 }
 

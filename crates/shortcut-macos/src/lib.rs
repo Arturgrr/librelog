@@ -5,6 +5,7 @@ pub mod hotkey;
 pub mod key_event;
 pub mod listener;
 pub mod processor;
+pub mod secure;
 pub mod tap;
 pub mod trigger;
 

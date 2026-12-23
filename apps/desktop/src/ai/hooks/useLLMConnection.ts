@@ -57,7 +57,7 @@ const OPENROUTER_APP_CATEGORIES = "writing-assistant,personal-agent";
 
 type LanguageModelV3 = Parameters<typeof wrapLanguageModel>[0]["model"];
 
-type LLMConnectionInfo = {
+export type LLMConnectionInfo = {
   providerId: ProviderId;
   modelId: string;
   baseUrl: string;

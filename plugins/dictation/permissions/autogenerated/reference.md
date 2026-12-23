@@ -60,6 +60,8 @@ Default permissions for the plugin
 - `allow-resolve-dictation-refinement`
 - `allow-dictation-output-wants-clipboard`
 - `allow-finish-dictation-output`
+- `allow-check-dictation-script`
+- `allow-run-dictation-scripts`
 - `allow-decide-dictation-context`
 - `allow-may-read-dictation-for-fitting`
 - `allow-extract-dictation-terms`
@@ -69,6 +71,12 @@ Default permissions for the plugin
 - `allow-kept-dictation-text`
 - `allow-keyboard-layouts`
 - `allow-watch-keyboard-layout`
+- `allow-start-wake-word`
+- `allow-stop-wake-word`
+- `allow-screen-locked`
+- `allow-start-autocomplete`
+- `allow-stop-autocomplete`
+- `allow-accept-autocomplete`
 
 ## Permission Table
 
@@ -78,6 +86,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`dictation:allow-accept-autocomplete`
+
+</td>
+<td>
+
+Enables the accept_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-accept-autocomplete`
+
+</td>
+<td>
+
+Denies the accept_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -179,6 +213,32 @@ Enables the cancel_recording_keeping_audio command without any pre-configured sc
 <td>
 
 Denies the cancel_recording_keeping_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-check-dictation-script`
+
+</td>
+<td>
+
+Enables the check_dictation_script command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-check-dictation-script`
+
+</td>
+<td>
+
+Denies the check_dictation_script command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1200,6 +1260,32 @@ Denies the restart_core_audio command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-run-dictation-scripts`
+
+</td>
+<td>
+
+Enables the run_dictation_scripts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-run-dictation-scripts`
+
+</td>
+<td>
+
+Denies the run_dictation_scripts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-run-voice-command`
 
 </td>
@@ -1245,6 +1331,32 @@ Enables the running_apps command without any pre-configured scope.
 <td>
 
 Denies the running_apps command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-screen-locked`
+
+</td>
+<td>
+
+Enables the screen_locked command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-screen-locked`
+
+</td>
+<td>
+
+Denies the screen_locked command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1486,6 +1598,32 @@ Denies the skip_long_pauses command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-start-autocomplete`
+
+</td>
+<td>
+
+Enables the start_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-start-autocomplete`
+
+</td>
+<td>
+
+Denies the start_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-start-input-level`
 
 </td>
@@ -1564,6 +1702,58 @@ Denies the start_system_recording command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-start-wake-word`
+
+</td>
+<td>
+
+Enables the start_wake_word command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-start-wake-word`
+
+</td>
+<td>
+
+Denies the start_wake_word command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-stop-autocomplete`
+
+</td>
+<td>
+
+Enables the stop_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-stop-autocomplete`
+
+</td>
+<td>
+
+Denies the stop_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-stop-input-level`
 
 </td>
@@ -1609,6 +1799,32 @@ Enables the stop_recording command without any pre-configured scope.
 <td>
 
 Denies the stop_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-stop-wake-word`
+
+</td>
+<td>
+
+Enables the stop_wake_word command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-stop-wake-word`
+
+</td>
+<td>
+
+Denies the stop_wake_word command without any pre-configured scope.
 
 </td>
 </tr>

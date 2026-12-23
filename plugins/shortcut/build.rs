@@ -22,6 +22,8 @@ const COMMANDS: &[&str] = &[
     "validate_action",
     "configure_mute",
     "validate_mute",
+    "configure_autocomplete",
+    "validate_autocomplete",
     "desktop_shortcuts",
     "ask_desktop_again",
     "shortcuts_paused",

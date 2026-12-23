@@ -8,8 +8,8 @@ use tauri_plugin_global_shortcut::{Code, Shortcut, ShortcutState};
 use tauri_specta::Event;
 
 use crate::{
-    ActionShortcut, ActionShortcutEvent, AnnotateShortcutEvent, CaptureAction,
-    CaptureShortcutEvent, CaptureShortcuts, DictationPresetEvent, DictationShortcut,
+    ActionShortcut, ActionShortcutEvent, AnnotateShortcutEvent, AutocompleteShortcutEvent,
+    CaptureAction, CaptureShortcutEvent, CaptureShortcuts, DictationPresetEvent, DictationShortcut,
     MeetingShortcutEvent, MuteShortcutEvent, PasteLastAnnotationEvent, ShortcutMode,
     ShortcutPluginExt, TypedTextEvent, annotate,
     chord::{self, Chord},
@@ -30,6 +30,7 @@ const TAKEN_BY_ANNOTATE: &str = "This shortcut is already used by Annotate. Choo
 const TAKEN_BY_CAPTURE: &str = "This shortcut is already used by Screenshots. Choose another one.";
 const TAKEN_BY_PRESET: &str =
     "This shortcut already switches the dictation preset. Choose another one.";
+const AUTOCOMPLETE_NEEDS_MODIFIER: &str = "On Wayland, this shortcut needs Ctrl, Alt or Super.";
 const TAKEN: &str =
     "This shortcut is already used by another Librelog shortcut. Choose another one.";
 
@@ -103,9 +104,16 @@ impl Portal {
 #[cfg(target_os = "linux")]
 struct RealDesktop(tauri::AppHandle);
 
+/// Who holds the shortcuts on Wayland.
+#[cfg(target_os = "linux")]
+enum Session {
+    Compositor(compositor::Registration),
+    Portal(portal::Registration),
+}
+
 #[cfg(target_os = "linux")]
 impl desktop::Desktop for RealDesktop {
-    type Session = portal::Registration;
+    type Session = Session;
 
     async fn wanted(&self) -> Result<Vec<bindings::Binding>, String> {
         let state = self.0.state::<GlobalState>();
@@ -117,27 +125,45 @@ impl desktop::Desktop for RealDesktop {
         &self,
         bindings: Vec<bindings::Binding>,
         binder: std::sync::Arc<desktop::Binder>,
-    ) -> Result<(Self::Session, portal::Triggers), desktop::Failure> {
-        let app = self.0.clone();
-        portal::bind(
-            self.0.clone(),
-            bindings,
+    ) -> Result<(Self::Session, desktop::Triggers), desktop::Failure> {
+        let changed = || {
+            let app = self.0.clone();
             move |triggers| {
                 app.state::<status::DesktopStatus>()
                     .triggers_changed(&app, triggers)
-            },
-            move || binder.changed(),
-        )
-        .await
-        .map_err(Into::into)
+            }
+        };
+        if compositor::offered() {
+            let binder = binder.clone();
+            let bound = compositor::bind(self.0.clone(), bindings.clone(), changed(), move || {
+                binder.changed()
+            });
+            match bound.await {
+                Ok((bound, triggers)) => return Ok((Session::Compositor(bound), triggers)),
+                Err(error) => {
+                    tracing::warn!(%error, "the compositor did not bind Librelog's shortcuts");
+                }
+            }
+        }
+        let (bound, triggers) = portal::bind(self.0.clone(), bindings, changed(), move || {
+            binder.changed()
+        })
+        .await?;
+        Ok((Session::Portal(bound), triggers))
     }
 
     async fn close(&self, session: Self::Session) {
-        session.close().await;
+        match session {
+            Session::Compositor(session) => session.close().await,
+            Session::Portal(session) => session.close().await,
+        }
     }
 
     fn ended(&self, session: &Self::Session) -> bool {
-        session.ended()
+        match session {
+            Session::Compositor(session) => session.ended(),
+            Session::Portal(session) => session.ended(),
+        }
     }
 
     fn report(&self, status: desktop::Status) {
@@ -195,6 +221,10 @@ struct Keys {
     /// the cancel shortcut is, only while a dictation records.
     mute: Option<Shortcut>,
     mute_held: Vec<Shortcut>,
+    /// Takes the autocomplete suggestion. Held only while one shows, so its
+    /// key, Tab unless changed, types as usual the rest of the time; on
+    /// Wayland, whose portal binds its shortcuts for good, all along.
+    autocomplete: Option<Shortcut>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,6 +250,8 @@ enum Action {
     Run(usize),
     /// Mutes the dictation while held.
     Mute,
+    /// Takes the autocomplete suggestion.
+    AcceptAutocomplete,
 }
 
 trait Backend {
@@ -462,6 +494,30 @@ impl Keys {
                 Err(error) => tracing::warn!(%error, "the mute key could not be taken"),
             }
         }
+    }
+
+    /// Holds `key` for the autocomplete suggestion, or lets go of it. A key
+    /// another Librelog shortcut uses stays theirs.
+    fn set_autocomplete(
+        &mut self,
+        backend: &impl Backend,
+        key: Option<Shortcut>,
+    ) -> Result<(), String> {
+        if self.autocomplete == key {
+            return Ok(());
+        }
+        if let Some(current) = self.autocomplete.take() {
+            backend.unregister(current)?;
+        }
+        let Some(key) = key else {
+            return Ok(());
+        };
+        if self.holds(key) || self.escape.contains(&key) || self.mute_held.contains(&key) {
+            return Err(TAKEN.into());
+        }
+        backend.register(key, Action::AcceptAutocomplete)?;
+        self.autocomplete = Some(key);
+        Ok(())
     }
 
     /// Replaces the paste-last shortcut with `key`, or only removes it.
@@ -988,6 +1044,12 @@ impl Backend for Global<'_> {
                     let _ = MeetingShortcutEvent {}.emit(app);
                 }
             }),
+            // On release: what goes in must not meet the key still down.
+            Action::AcceptAutocomplete => self.shortcuts.on_shortcut(key, |app, _, event| {
+                if event.state == ShortcutState::Released {
+                    let _ = AutocompleteShortcutEvent {}.emit(app);
+                }
+            }),
             // Muted from the press to the release; the key's repeats in
             // between change nothing.
             Action::Mute => {
@@ -1090,6 +1152,12 @@ pub async fn configure(
             label(&app, *key, &shortcuts[*source]);
         }
         let held = &registration.portal.held;
+        held.set_chords(
+            plan.chords
+                .into_iter()
+                .map(|(source, chord)| (source, chord, shortcuts[source].clone()))
+                .collect(),
+        );
         let result = registration.keys.add_dictation(held, plan.accelerators);
         if result.is_err() {
             let _ = registration.keys.remove_dictation(held);
@@ -1141,6 +1209,7 @@ fn unregister(
     }
     #[cfg(target_os = "linux")]
     if uses_portal() {
+        registration.portal.held.set_chords(Vec::new());
         registration
             .keys
             .remove_dictation(&registration.portal.held)?;
@@ -1711,6 +1780,73 @@ pub fn validate_mute(shortcut: String, taken: Vec<String>) -> Result<(), String>
     Ok(())
 }
 
+/// Sets the key that takes the autocomplete suggestion, or turns it off
+/// (`None`); pressed and let go it emits [`AutocompleteShortcutEvent`]. It is
+/// taken from other apps only while a suggestion is `showing`. Wayland's
+/// portal binds its shortcuts for good, so there it is held all along and
+/// needs a modifier.
+#[tauri::command]
+#[specta::specta]
+pub async fn configure_autocomplete(
+    app: tauri::AppHandle,
+    shortcut: Option<String>,
+    showing: bool,
+) -> Result<(), String> {
+    let shortcut = shortcut.filter(|shortcut| !shortcut.trim().is_empty());
+    let key = shortcut.as_deref().map(autocomplete_key).transpose()?;
+    let state = app.state::<GlobalState>();
+    let mut guard = state.registration.lock().await;
+    let registration = &mut *guard;
+    #[cfg(target_os = "linux")]
+    if uses_portal() {
+        if let (Some(key), Some(shortcut)) = (key, shortcut.as_deref()) {
+            label(&app, key, shortcut);
+        }
+        let before = registration.keys.autocomplete;
+        let result = registration
+            .keys
+            .set_autocomplete(&registration.portal.held, key);
+        if registration.keys.autocomplete != before {
+            wanted_changed(&app);
+        }
+        return result;
+    }
+    match global(&app, &state) {
+        Some(global) => registration
+            .keys
+            .set_autocomplete(&global, key.filter(|_| showing)),
+        None if key.is_some() => Err(UNAVAILABLE.into()),
+        None => Ok(()),
+    }
+}
+
+/// The key that takes the autocomplete suggestion: any key, alone or with
+/// modifiers, but with one on Wayland.
+fn autocomplete_key(shortcut: &str) -> Result<Shortcut, String> {
+    let key: Shortcut = shortcut
+        .parse()
+        .map_err(|e| format!("Invalid autocomplete shortcut: {e}"))?;
+    if uses_portal() && key.mods.is_empty() {
+        return Err(AUTOCOMPLETE_NEEDS_MODIFIER.into());
+    }
+    Ok(key)
+}
+
+/// Checks the key that takes the autocomplete suggestion: any key that none
+/// of `taken` (the other Librelog shortcuts) uses.
+#[tauri::command]
+#[specta::specta]
+pub fn validate_autocomplete(shortcut: String, taken: Vec<String>) -> Result<(), String> {
+    let key = autocomplete_key(&shortcut)?;
+    if taken
+        .iter()
+        .any(|other| other.parse::<Shortcut>().is_ok_and(|other| other == key))
+    {
+        return Err(TAKEN.into());
+    }
+    Ok(())
+}
+
 /// Checks a dictation preset shortcut: a key with modifiers that none of
 /// `taken` (the other Librelog shortcuts) uses.
 #[tauri::command]
@@ -1729,6 +1865,8 @@ pub fn validate_dictation_preset(
 
 #[cfg(any(target_os = "linux", test))]
 mod bindings;
+#[cfg(target_os = "linux")]
+mod compositor;
 #[cfg(any(target_os = "linux", test))]
 pub(crate) mod desktop;
 #[cfg(target_os = "linux")]
@@ -1866,6 +2004,8 @@ const DOUBLE_TAP_PREFIX: &str = "DoubleTap+";
 const CAPS_LOCK: &str = "CapsLock";
 
 const NOT_ON_WAYLAND: &str = "Wayland shortcuts need a key with modifiers. Modifiers alone, left or right modifiers and mouse buttons aren't available there.";
+#[cfg(target_os = "linux")]
+const NOT_BY_COMPOSITOR: &str = "Your desktop can't take this shortcut. A left or right modifier works alone; with other modifiers or a mouse button, choose either side.";
 const FN_ONLY_ON_MACOS: &str = "Fn shortcuts are only available on macOS.";
 const CAPS_LOCK_ONLY_ON_MACOS: &str = "Caps Lock dictation is only available on macOS.";
 const WINDOWS_BUTTONS: &str =
@@ -1880,9 +2020,18 @@ fn is_native(shortcut: &str) -> bool {
 }
 
 /// Whether this desktop can hold `chord`: each native backend reads raw
-/// keys and buttons, which Wayland's portal never gives.
+/// keys and buttons, which Wayland's portal never gives. A compositor that
+/// binds shortcuts itself takes most of them.
 fn chord_supported(chord: &Chord) -> Result<(), String> {
     if uses_portal() {
+        #[cfg(target_os = "linux")]
+        if compositor::offered() {
+            return if compositor::supports(chord) {
+                Ok(())
+            } else {
+                Err(NOT_BY_COMPOSITOR.into())
+            };
+        }
         return Err(NOT_ON_WAYLAND.into());
     }
     if chord.function && !cfg!(target_os = "macos") {
@@ -2018,6 +2167,12 @@ fn effective_mode(shortcut: &str, mode: ShortcutMode) -> ShortcutMode {
             ShortcutMode::DoubleTap => ShortcutMode::DoubleTap,
             _ => ShortcutMode::Tap,
         };
+    }
+    // The compositor reports a modifier alone once it is let go.
+    let tapped = uses_portal()
+        && matches!(chord::parse(shortcut), Some(Ok(chord)) if chord.is_modifier_only());
+    if tapped && matches!(mode, ShortcutMode::Hold | ShortcutMode::HoldOrDoubleTap) {
+        return ShortcutMode::Tap;
     }
     if !shortcut.starts_with(DOUBLE_TAP_PREFIX) {
         return mode;
@@ -2533,6 +2688,27 @@ mod registration_tests {
             os.0.borrow().clone(),
             HashSet::from([key("Control+Space"), key("Alt+KeyD")])
         );
+    }
+
+    /// Tab must type a tab whenever there is nothing to take.
+    #[test]
+    fn the_autocomplete_key_is_held_only_while_asked_and_never_takes_another_shortcut() {
+        let key = |shortcut: &str| parse_shortcut(shortcut).unwrap();
+        let tab = autocomplete_key("Tab").unwrap();
+        let os = Os::default();
+        let mut keys = Keys::default();
+        keys.add_dictation(&os, vec![(0, key("Control+Space"))])
+            .unwrap();
+        keys.set_autocomplete(&os, Some(tab)).unwrap();
+        assert!(os.0.borrow().contains(&tab));
+        keys.set_autocomplete(&os, None).unwrap();
+        assert!(!os.0.borrow().contains(&tab));
+
+        assert_eq!(
+            keys.set_autocomplete(&os, Some(key("Control+Space"))),
+            Err(TAKEN.into())
+        );
+        assert!(os.0.borrow().contains(&key("Control+Space")));
     }
 
     #[test]

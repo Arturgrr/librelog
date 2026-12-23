@@ -22,6 +22,8 @@ permissions = [
   "allow-validate-action",
   "allow-configure-mute",
   "allow-validate-mute",
+  "allow-configure-autocomplete",
+  "allow-validate-autocomplete",
   "allow-desktop-shortcuts",
   "allow-ask-desktop-again",
   "allow-shortcuts-paused",

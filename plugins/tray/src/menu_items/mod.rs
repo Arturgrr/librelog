@@ -18,6 +18,7 @@ pub(crate) mod tray_recent_dictations;
 mod tray_settings;
 mod tray_start;
 mod tray_version;
+pub(crate) mod tray_wake_word;
 mod view_zoom;
 
 pub use app_info::AppInfo;
@@ -44,6 +45,7 @@ pub use tray_recent_dictations::{
 pub use tray_settings::TraySettings;
 pub use tray_start::TrayStart;
 pub use tray_version::TrayVersion;
+pub use tray_wake_word::{TrayWakeWord, WakeWordOffEvent};
 pub use view_zoom::{ViewActualSize, ViewZoomIn, ViewZoomOut};
 
 use tauri::{AppHandle, Result, menu::MenuItemKind};
@@ -101,6 +103,7 @@ menu_items! {
     TrayPastePicker => TrayPastePicker,
     TrayPauseShortcuts => TrayPauseShortcuts,
     TrayPrivacyMode => TrayPrivacyMode,
+    TrayWakeWord => TrayWakeWord,
     TrayCaptureArea => TrayCaptureArea,
     TrayRecordScreen => TrayRecordScreen,
     TraySettings => TraySettings,

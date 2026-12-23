@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import type { StopPhrase } from "@anlg/plugin-dictation";
+
 import type { DictationPhase } from "./controller";
 
 /** How a dictation started to print its text ended. */
@@ -44,6 +46,8 @@ export const useDictationStatus = create<{
       /** The microphone this one dictation records from, by name. */
       microphone?: string | null,
     ) => boolean;
+    /** The wake word's listener heard `phrase` end the dictation recording. */
+    stopHeard: (phrase: StopPhrase) => void;
     /** Cancels `print`'s capture if it is still recording. */
     abandon: (print: DictationPrint) => void;
   } | null;

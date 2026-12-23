@@ -251,7 +251,7 @@ export function DictationOutputExtrasSettings() {
   );
 }
 
-function TextSetting({
+export function TextSetting({
   setting,
   label,
   hint,
@@ -261,6 +261,7 @@ function TextSetting({
 }: {
   setting:
     | "dictation_stop_phrase_text"
+    | "dictation_wake_phrase"
     | "dictation_send_phrase_text"
     | "dictation_assistant_name"
     | "dictation_signature_text"
