@@ -330,6 +330,7 @@ pub fn search_path(path: Option<OsString>, home: Option<&Path>) -> Vec<PathBuf> 
             ".bun/bin",
             ".volta/bin",
             ".cargo/bin",
+            ".opencode/bin",
             "AppData/Roaming/npm",
         ] {
             extra.push(home.join(folder));

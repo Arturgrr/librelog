@@ -331,6 +331,30 @@
           "markdownDescription": "Denies the cancel_prompt command without any pre-configured scope."
         },
         {
+          "description": "Enables the close_terminal command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-close-terminal",
+          "markdownDescription": "Enables the close_terminal command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the close_terminal command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-close-terminal",
+          "markdownDescription": "Denies the close_terminal command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the coding_agents command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-coding-agents",
+          "markdownDescription": "Enables the coding_agents command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the coding_agents command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-coding-agents",
+          "markdownDescription": "Denies the coding_agents command without any pre-configured scope."
+        },
+        {
           "description": "Enables the health_check command without any pre-configured scope.",
           "type": "string",
           "const": "allow-health-check",
@@ -403,6 +427,30 @@
           "markdownDescription": "Denies the mcp_list_tools command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_terminal command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-terminal",
+          "markdownDescription": "Enables the open_terminal command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_terminal command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-terminal",
+          "markdownDescription": "Denies the open_terminal command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the resize_terminal command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-resize-terminal",
+          "markdownDescription": "Enables the resize_terminal command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the resize_terminal command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-resize-terminal",
+          "markdownDescription": "Denies the resize_terminal command without any pre-configured scope."
+        },
+        {
           "description": "Enables the run_prompt command without any pre-configured scope.",
           "type": "string",
           "const": "allow-run-prompt",
@@ -427,10 +475,22 @@
           "markdownDescription": "Denies the uninstall_cli command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-health-check`\n- `allow-install-cli`\n- `allow-uninstall-cli`\n- `allow-run-prompt`\n- `allow-cancel-prompt`\n- `allow-antigravity-status`\n- `allow-antigravity-models`\n- `allow-mcp-list-tools`\n- `allow-mcp-call-tool`\n- `allow-mcp-disconnect`\n- `allow-mcp-import-servers`",
+          "description": "Enables the write_terminal command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-write-terminal",
+          "markdownDescription": "Enables the write_terminal command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the write_terminal command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-write-terminal",
+          "markdownDescription": "Denies the write_terminal command without any pre-configured scope."
+        },
+        {
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-health-check`\n- `allow-install-cli`\n- `allow-uninstall-cli`\n- `allow-run-prompt`\n- `allow-cancel-prompt`\n- `allow-mcp-list-tools`\n- `allow-mcp-call-tool`\n- `allow-mcp-disconnect`\n- `allow-mcp-import-servers`\n- `allow-coding-agents`\n- `allow-open-terminal`\n- `allow-write-terminal`\n- `allow-resize-terminal`\n- `allow-close-terminal`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-health-check`\n- `allow-install-cli`\n- `allow-uninstall-cli`\n- `allow-run-prompt`\n- `allow-cancel-prompt`\n- `allow-antigravity-status`\n- `allow-antigravity-models`\n- `allow-mcp-list-tools`\n- `allow-mcp-call-tool`\n- `allow-mcp-disconnect`\n- `allow-mcp-import-servers`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-health-check`\n- `allow-install-cli`\n- `allow-uninstall-cli`\n- `allow-run-prompt`\n- `allow-cancel-prompt`\n- `allow-mcp-list-tools`\n- `allow-mcp-call-tool`\n- `allow-mcp-disconnect`\n- `allow-mcp-import-servers`\n- `allow-coding-agents`\n- `allow-open-terminal`\n- `allow-write-terminal`\n- `allow-resize-terminal`\n- `allow-close-terminal`"
         }
       ]
     }

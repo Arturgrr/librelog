@@ -15,6 +15,13 @@ const COMMANDS: &[&str] = &[
     "set_transcription_api_model",
     "complete_transcription_api_job",
     "complete_dictation_control",
+    "complete_app_control",
+    "start_mcp_server",
+    "stop_mcp_server",
+    "mcp_server_status",
+    "mcp_server_token",
+    "regenerate_mcp_server_token",
+    "write_mcp_bundle",
     "set_meeting_status",
     "set_annotation_request",
 ];

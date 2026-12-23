@@ -507,6 +507,18 @@ pub const APP_MIGRATION_STEPS: &[anlg_db_migrate::MigrationStep] = &[
         id: "20261221153000_session_app_log",
         sql: include_str!("../migrations/20261221153000_session_app_log.sql"),
     },
+    anlg_db_migrate::MigrationStep {
+        id: "20261221220000_agent_connections",
+        sql: include_str!("../migrations/20261221220000_agent_connections.sql"),
+    },
+    anlg_db_migrate::MigrationStep {
+        id: "20261223090000_earlier_agents",
+        sql: include_str!("../migrations/20261223090000_earlier_agents.sql"),
+    },
+    anlg_db_migrate::MigrationStep {
+        id: "20261223100000_live_agent_items",
+        sql: include_str!("../migrations/20261223100000_live_agent_items.sql"),
+    },
 ];
 
 pub fn schema() -> anlg_db_migrate::DbSchema {

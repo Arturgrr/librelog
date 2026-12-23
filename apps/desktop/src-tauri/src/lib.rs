@@ -450,6 +450,14 @@ pub fn main() {
 
             search_index::spawn(app_handle.clone(), db.clone());
 
+            #[cfg(all(
+                any(target_os = "macos", target_os = "windows", target_os = "linux"),
+                not(feature = "app-store")
+            ))]
+            if let Some(cli) = embedded_cli::binary(&app_handle) {
+                app_handle.manage(tauri_plugin_local_api::LibrelogCli(cli));
+            }
+
             #[cfg(not(feature = "app-store"))]
             embedded_cli::spawn_auto_install(app_handle);
 

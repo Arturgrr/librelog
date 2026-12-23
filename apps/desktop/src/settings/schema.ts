@@ -1869,6 +1869,34 @@ export const SETTING_DEFINITIONS = {
     path: ["local_api", "transcription_allowed_origins"],
     default: "" as string,
   },
+  // The coding agent chosen last, and the folder it works in.
+  coding_agent: {
+    type: "string",
+    path: ["coding_agent", "agent"],
+    default: "" as string,
+  },
+  coding_agent_folder: {
+    type: "string",
+    path: ["coding_agent", "folder"],
+    default: "" as string,
+  },
+  // Speaks a task for the coding agent; empty leaves it off.
+  coding_task_shortcut: {
+    type: "string",
+    path: ["coding_agent", "task_shortcut"],
+    default: "" as string,
+  },
+  // Off by default: stdio needs no open port.
+  mcp_http_enabled: {
+    type: "boolean",
+    path: ["local_api", "mcp_http_enabled"],
+    default: false as boolean,
+  },
+  mcp_http_port: {
+    type: "number",
+    path: ["local_api", "mcp_http_port"],
+    default: 47_811 as number,
+  },
 } as const;
 
 export type SettingKey = keyof typeof SETTING_DEFINITIONS;

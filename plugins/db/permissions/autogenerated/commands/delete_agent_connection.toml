@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-delete-agent-connection"
+description = "Enables the delete_agent_connection command without any pre-configured scope."
+commands.allow = ["delete_agent_connection"]
+
+[[permission]]
+identifier = "deny-delete-agent-connection"
+description = "Denies the delete_agent_connection command without any pre-configured scope."
+commands.deny = ["delete_agent_connection"]

@@ -2,6 +2,9 @@ use sha2::{Digest, Sha256};
 
 const SECRET_SCOPE: &str = "local-api";
 const SECRET_KEY: &str = "transcription-api-token";
+/// The MCP server over HTTP has its own, so giving an agent access to notes
+/// does not let it dictate or record.
+pub(crate) const MCP_SECRET_KEY: &str = "mcp-http-token";
 const TOKEN_PREFIX: &str = "llt_";
 
 /// A new bearer token: two random UUIDs, 244 random bits, as hex.
@@ -30,26 +33,37 @@ pub(crate) fn matches(expected: &str, given: &str) -> bool {
 pub(crate) async fn load_or_create<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> Result<String, String> {
-    let saved = tauri_plugin_store2::read_secret(
-        app.clone(),
-        SECRET_SCOPE.to_string(),
-        SECRET_KEY.to_string(),
-    )
-    .await?;
+    load_or_create_for(app, SECRET_KEY).await
+}
+
+pub(crate) async fn load_or_create_for<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    key: &str,
+) -> Result<String, String> {
+    let saved =
+        tauri_plugin_store2::read_secret(app.clone(), SECRET_SCOPE.to_string(), key.to_string())
+            .await?;
     match saved {
         Some(token) if token.starts_with(TOKEN_PREFIX) => Ok(token),
-        _ => regenerate(app).await,
+        _ => regenerate_for(app, key).await,
     }
 }
 
 pub(crate) async fn regenerate<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> Result<String, String> {
+    regenerate_for(app, SECRET_KEY).await
+}
+
+pub(crate) async fn regenerate_for<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    key: &str,
+) -> Result<String, String> {
     let token = generate();
     tauri_plugin_store2::write_secret(
         app.clone(),
         SECRET_SCOPE.to_string(),
-        SECRET_KEY.to_string(),
+        key.to_string(),
         token.clone(),
     )
     .await?;

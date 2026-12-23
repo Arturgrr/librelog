@@ -20,6 +20,13 @@ Default permissions for the plugin
 - `allow-set-transcription-api-model`
 - `allow-complete-transcription-api-job`
 - `allow-complete-dictation-control`
+- `allow-complete-app-control`
+- `allow-start-mcp-server`
+- `allow-stop-mcp-server`
+- `allow-mcp-server-status`
+- `allow-mcp-server-token`
+- `allow-regenerate-mcp-server-token`
+- `allow-write-mcp-bundle`
 - `allow-set-meeting-status`
 - `allow-set-annotation-request`
 
@@ -31,6 +38,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`local-api:allow-complete-app-control`
+
+</td>
+<td>
+
+Enables the complete_app_control command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-complete-app-control`
+
+</td>
+<td>
+
+Denies the complete_app_control command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -217,6 +250,58 @@ Denies the list_webhooks command without any pre-configured scope.
 <tr>
 <td>
 
+`local-api:allow-mcp-server-status`
+
+</td>
+<td>
+
+Enables the mcp_server_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-mcp-server-status`
+
+</td>
+<td>
+
+Denies the mcp_server_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-mcp-server-token`
+
+</td>
+<td>
+
+Enables the mcp_server_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-mcp-server-token`
+
+</td>
+<td>
+
+Denies the mcp_server_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `local-api:allow-meeting-markdown-frontmatter`
 
 </td>
@@ -236,6 +321,32 @@ Enables the meeting_markdown_frontmatter command without any pre-configured scop
 <td>
 
 Denies the meeting_markdown_frontmatter command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-regenerate-mcp-server-token`
+
+</td>
+<td>
+
+Enables the regenerate_mcp_server_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-regenerate-mcp-server-token`
+
+</td>
+<td>
+
+Denies the regenerate_mcp_server_token command without any pre-configured scope.
 
 </td>
 </tr>
@@ -373,6 +484,32 @@ Denies the set_webhook_active command without any pre-configured scope.
 <tr>
 <td>
 
+`local-api:allow-start-mcp-server`
+
+</td>
+<td>
+
+Enables the start_mcp_server command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-start-mcp-server`
+
+</td>
+<td>
+
+Denies the start_mcp_server command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `local-api:allow-start-transcription-api`
 
 </td>
@@ -392,6 +529,32 @@ Enables the start_transcription_api command without any pre-configured scope.
 <td>
 
 Denies the start_transcription_api command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-stop-mcp-server`
+
+</td>
+<td>
+
+Enables the stop_mcp_server command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-stop-mcp-server`
+
+</td>
+<td>
+
+Denies the stop_mcp_server command without any pre-configured scope.
 
 </td>
 </tr>
@@ -496,6 +659,32 @@ Enables the transcription_api_token command without any pre-configured scope.
 <td>
 
 Denies the transcription_api_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-write-mcp-bundle`
+
+</td>
+<td>
+
+Enables the write_mcp_bundle command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-write-mcp-bundle`
+
+</td>
+<td>
+
+Denies the write_mcp_bundle command without any pre-configured scope.
 
 </td>
 </tr>

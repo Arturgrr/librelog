@@ -1,4 +1,7 @@
+use std::path::PathBuf;
+
 use crate::AgentPluginExt;
+use crate::terminal::{CodingAgent, InstalledAgent, OpenTerminal, TerminalEvent, Terminals};
 
 #[tauri::command]
 #[specta::specta]
@@ -101,4 +104,66 @@ pub fn mcp_import_servers() -> Result<Vec<anlg_mcp_client::ImportedServer>, Stri
     Ok(dirs::home_dir()
         .map(|home| anlg_mcp_client::import_servers(&home))
         .unwrap_or_default())
+}
+
+pub(crate) fn context_folder<R: tauri::Runtime>(
+    app: &impl tauri::Manager<R>,
+) -> tauri::Result<PathBuf> {
+    Ok(app.path().app_cache_dir()?.join("agent-sessions"))
+}
+
+/// The coding agents installed on this computer.
+#[tauri::command]
+#[specta::specta]
+pub async fn coding_agents() -> Result<Vec<InstalledAgent>, String> {
+    Ok(CodingAgent::installed())
+}
+
+/// Runs a coding agent in a terminal, in the folder the person chose and asking them before it
+/// changes anything. What it prints comes through `events` until it ends.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_terminal<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    terminals: tauri::State<'_, Terminals>,
+    request: OpenTerminal,
+    events: tauri::ipc::Channel<TerminalEvent>,
+) -> Result<(), String> {
+    let folder = context_folder(&app).map_err(|error| error.to_string())?;
+    terminals.open(request, &folder, move |event| {
+        let _ = events.send(event);
+    })
+}
+
+/// What the person typed in the terminal.
+#[tauri::command]
+#[specta::specta]
+pub async fn write_terminal(
+    terminals: tauri::State<'_, Terminals>,
+    id: String,
+    data: String,
+) -> Result<(), String> {
+    terminals.write(&id, data.as_bytes())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn resize_terminal(
+    terminals: tauri::State<'_, Terminals>,
+    id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
+    terminals.resize(&id, cols, rows)
+}
+
+/// Ends the agent and everything it started.
+#[tauri::command]
+#[specta::specta]
+pub async fn close_terminal(
+    terminals: tauri::State<'_, Terminals>,
+    id: String,
+) -> Result<(), String> {
+    terminals.close(&id);
+    Ok(())
 }

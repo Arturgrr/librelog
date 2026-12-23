@@ -6,6 +6,7 @@ pub mod meetings;
 pub mod notes;
 pub mod process;
 pub mod proposals;
+pub mod record;
 pub mod recording_import;
 pub mod speakers;
 pub mod summarize;

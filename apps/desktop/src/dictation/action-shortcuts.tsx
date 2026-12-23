@@ -48,6 +48,7 @@ import { waitForTypedTextCleanup } from "./typed-text";
 import { undoLastDictation } from "./undo";
 
 import { useDictationCleanupModel } from "~/ai/hooks/useLLMConnection";
+import { toggleSpokenTask } from "~/coding-agent/voice-task";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { toggleScratchpad } from "~/scratchpad/open";
 import {
@@ -69,6 +70,7 @@ const PASTE_RAW = "paste-raw";
 const REPEAT = "repeat";
 const SCRATCHPAD = "scratchpad";
 const UNDO = "undo";
+const CODING_TASK = "coding-task";
 const PROMPT = "prompt:";
 
 let registration: Promise<void> = Promise.resolve();
@@ -96,12 +98,14 @@ export function actionShortcuts({
   repeat,
   scratchpad = "",
   undo = "",
+  codingTask = "",
   prompts,
 }: {
   pasteRaw: string;
   repeat: string;
   scratchpad?: string;
   undo?: string;
+  codingTask?: string;
   prompts: readonly CleanupPrompt[];
 }): ActionShortcut[] {
   return [
@@ -109,6 +113,7 @@ export function actionShortcuts({
     { id: REPEAT, shortcut: repeat },
     { id: SCRATCHPAD, shortcut: scratchpad },
     { id: UNDO, shortcut: undo },
+    { id: CODING_TASK, shortcut: codingTask },
     ...prompts.map((prompt) => ({
       id: `${PROMPT}${prompt.id}`,
       shortcut: prompt.shortcut,
@@ -122,6 +127,7 @@ export function useActionShortcuts() {
     repeat: useConfigValue("dictation_repeat_shortcut"),
     scratchpad: useConfigValue("dictation_scratchpad_shortcut"),
     undo: useConfigValue("dictation_undo_shortcut"),
+    codingTask: useConfigValue("coding_task_shortcut"),
     prompts: useCleanupPrompts(),
   });
 }
@@ -367,6 +373,7 @@ function ActionRequests() {
         if (payload.id === PASTE_RAW) void pasteRaw();
         else if (payload.id === REPEAT) void repeat();
         else if (payload.id === UNDO) void undo();
+        else if (payload.id === CODING_TASK) toggleSpokenTask();
         else if (payload.id === SCRATCHPAD)
           void toggleScratchpad().catch((error) =>
             toast.error(describe(error)),

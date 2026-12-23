@@ -87,7 +87,7 @@ describe("buildMcpConfiguration", () => {
       mcpServers: {
         librelog: {
           command: "/Users/test/.local/bin/librelog",
-          args: ["mcp"],
+          args: ["mcp", "--choose-access"],
         },
       },
     });
@@ -186,7 +186,7 @@ describe("SettingsDevelopers", () => {
       mcpServers: {
         librelog: {
           command: "/Users/test/.local/bin/librelog",
-          args: ["mcp"],
+          args: ["mcp", "--choose-access"],
         },
       },
     });

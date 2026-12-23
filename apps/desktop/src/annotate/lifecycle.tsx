@@ -129,6 +129,14 @@ const live: {
   privacy: false,
 };
 let shared: Flow | null = null;
+let listening = false;
+
+/** What the Annotate shortcut does, asked by an agent or a device key. */
+export function annotateFromElsewhere(): boolean {
+  if (!shared || !listening) return false;
+  void shared.onShortcut(shared.phase === "recording" ? "stop" : "start");
+  return true;
+}
 
 const REQUEST_NOTIFICATION_SECONDS = 60;
 
@@ -439,7 +447,8 @@ function ActiveAnnotate() {
     let disposed = false;
     const unlisteners: (() => void)[] = [];
     const flow = annotateFlow();
-    const listening = Promise.allSettled([
+    listening = true;
+    const subscribed = Promise.allSettled([
       annotateEvents.annotateEvent.listen(
         ({ payload }) => void flow.onEvent(payload),
       ),
@@ -470,12 +479,13 @@ function ActiveAnnotate() {
     });
     // A recording that outlived a reload, or stopped while nobody listened:
     // once listening, so a stop in between is not missed.
-    void listening.then(() => {
+    void subscribed.then(() => {
       if (!disposed) void flow.recover();
     });
     setFlow(flow);
     return () => {
       disposed = true;
+      listening = false;
       for (const stop of unlisteners) stop();
     };
   });

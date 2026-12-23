@@ -10,6 +10,11 @@ const COMMANDS: &[&str] = &[
     "mcp_call_tool",
     "mcp_disconnect",
     "mcp_import_servers",
+    "coding_agents",
+    "open_terminal",
+    "write_terminal",
+    "resize_terminal",
+    "close_terminal",
 ];
 
 fn main() {

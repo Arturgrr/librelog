@@ -1,0 +1,239 @@
+import { Trans, useLingui } from "@lingui/react/macro";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+
+import { commands as annotate } from "@anlg/plugin-annotate";
+import {
+  type AgentConnection,
+  type AgentScope,
+  agentCommands,
+  type UpdateAgentConnection,
+} from "@anlg/plugin-db";
+import { Cpu } from "@anlg/ui/components/icons";
+import { Button } from "@anlg/ui/components/ui/button";
+import { Switch } from "@anlg/ui/components/ui/switch";
+import { toast } from "@anlg/ui/components/ui/toast";
+
+import { useLiveQuery } from "~/db";
+import { AgentHistory } from "~/settings/servers/agent-history";
+import {
+  type AgentAccess,
+  AgentAccessDialog,
+  NO_ACCESS,
+  useAccessSummary,
+} from "~/settings/servers/agent-scope";
+import { timeAgo, unwrap } from "~/settings/servers/api";
+import { DataTable, ServerSection } from "~/settings/servers/ui";
+
+function accessOf(scope: AgentScope | null): AgentAccess | null {
+  if (!scope) return null;
+  return {
+    allMeetings: scope.all_meetings ?? false,
+    folders: scope.folders ?? [],
+    tags: scope.tags ?? [],
+    annotations: scope.annotations ?? false,
+    writeNotes: scope.write_notes ?? false,
+    controlRecording: scope.control_recording ?? false,
+  };
+}
+
+function scopeOf(access: AgentAccess): AgentScope {
+  return {
+    all_meetings: access.allMeetings,
+    folders: access.folders,
+    tags: access.tags,
+    annotations: access.annotations,
+    write_notes: access.writeNotes,
+    control_recording: access.controlRecording ?? false,
+  };
+}
+
+const time = (iso: string | null) => (iso ? Date.parse(iso) : null);
+
+/** The agents that use Librelog's MCP on this computer. */
+export function LocalAgentsSection() {
+  const { t } = useLingui();
+  const queryClient = useQueryClient();
+  const summary = useAccessSummary();
+  const [editing, setEditing] = useState<AgentConnection | null>(null);
+  // Agents write from their own process; the counts say when to read again.
+  const { data: version = "" } = useLiveQuery<
+    { agents: string | null; activity: string | null },
+    string
+  >({
+    sql: `
+      SELECT
+        (SELECT COALESCE(MAX(updated_at), '') || COUNT(*) || COALESCE(MAX(last_used_at), '') FROM agent_connections) AS agents,
+        (SELECT COALESCE(MAX(created_at), '') || COUNT(undone_at) FROM agent_activity) AS activity
+    `,
+    params: [],
+    mapRows: (rows) => `${rows[0]?.agents}:${rows[0]?.activity}`,
+  });
+  const agents = useQuery({
+    queryKey: ["local-agents", "connections", version],
+    queryFn: async () => unwrap(await agentCommands.listAgentConnections()),
+    placeholderData: (previous) => previous,
+  });
+  const activity = useQuery({
+    queryKey: ["local-agents", "activity", version],
+    queryFn: async () =>
+      unwrap(
+        await agentCommands.listAgentActivity({
+          connection_id: null,
+          before: null,
+          limit: 100,
+        }),
+      ),
+    placeholderData: (previous) => previous,
+  });
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: ["local-agents"] });
+  const onError = (error: Error) => {
+    toast.error(error.message);
+  };
+  const update = useMutation({
+    mutationFn: async ({
+      id,
+      ...change
+    }: { id: string } & Partial<UpdateAgentConnection>) =>
+      unwrap(
+        await agentCommands.updateAgentConnection(id, {
+          name: null,
+          enabled: null,
+          scope: null,
+          ...change,
+        }),
+      ),
+    onSuccess: refresh,
+    onError,
+  });
+  const remove = useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await agentCommands.deleteAgentConnection(id)),
+    onSuccess: refresh,
+    onError,
+  });
+  const undo = useMutation({
+    mutationFn: async (id: string) => {
+      const dir = await annotate.annotationsDir();
+      unwrap(
+        await agentCommands.undoAgentActivity(
+          id,
+          dir.status === "ok" ? dir.data : "",
+        ),
+      );
+    },
+    onSuccess: () => {
+      toast.success(t`Undone`);
+      void queryClient.invalidateQueries({ queryKey: ["annotate"] });
+      return refresh();
+    },
+    onError,
+  });
+
+  return (
+    <>
+      <ServerSection
+        title={<Trans>Agents</Trans>}
+        description={
+          <Trans>
+            Agents on this computer that use the MCP server. Each one reads
+            nothing until you choose what it can access. Those set up before
+            this version keep reading, but not writing.
+          </Trans>
+        }
+      >
+        <DataTable
+          head={[t`Agent`, t`Last used`, t`On`, ""]}
+          empty={
+            <Trans>
+              No agent yet. Copy the MCP config above into one, and it appears
+              here the first time it connects.
+            </Trans>
+          }
+          rows={(agents.data ?? []).map((agent) => ({
+            key: agent.id,
+            cells: [
+              <div className="flex items-start gap-2">
+                <Cpu className="mt-0.5 size-4 shrink-0" />
+                <div className="flex flex-col">
+                  <span className="font-medium">
+                    {agent.id === "earlier-agents"
+                      ? t`Agents set up before 0.22`
+                      : agent.name}
+                  </span>
+                  <span className="text-muted-foreground text-xs">
+                    {summary(accessOf(agent.scope))}
+                  </span>
+                </div>
+              </div>,
+              <span className="text-xs whitespace-nowrap">
+                {timeAgo(time(agent.last_used_at))}
+              </span>,
+              <Switch
+                aria-label={t`Allow ${agent.name}`}
+                checked={agent.enabled}
+                onCheckedChange={(enabled) =>
+                  update.mutate({ id: agent.id, enabled })
+                }
+              />,
+              <div className="flex justify-end gap-1">
+                <Button
+                  variant={agent.scope ? "outline" : "default"}
+                  size="sm"
+                  onClick={() => setEditing(agent)}
+                >
+                  {agent.scope ? (
+                    <Trans>Access</Trans>
+                  ) : (
+                    <Trans>Choose access</Trans>
+                  )}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-danger"
+                  onClick={() => remove.mutate(agent.id)}
+                >
+                  <Trans>Remove</Trans>
+                </Button>
+              </div>,
+            ],
+          }))}
+        />
+      </ServerSection>
+      {(activity.data ?? []).length > 0 && (
+        <AgentHistory
+          entries={(activity.data ?? []).map((entry) => ({
+            id: entry.id,
+            agent: entry.connection_name,
+            summary: entry.summary,
+            write: entry.kind === "write",
+            canUndo: entry.can_undo,
+            undone: entry.undone_at !== null,
+            at: time(entry.created_at) ?? 0,
+          }))}
+          undoing={undo.isPending}
+          onUndo={(id) => undo.mutate(id)}
+        />
+      )}
+      {editing && (
+        <AgentAccessDialog
+          key={editing.id}
+          name={editing.name}
+          access={
+            accessOf(editing.scope) ?? { ...NO_ACCESS, controlRecording: false }
+          }
+          saving={update.isPending}
+          onClose={() => setEditing(null)}
+          onSave={(access) =>
+            update.mutate(
+              { id: editing.id, scope: scopeOf(access) },
+              { onSuccess: () => setEditing(null) },
+            )
+          }
+        />
+      )}
+    </>
+  );
+}

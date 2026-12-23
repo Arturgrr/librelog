@@ -127,6 +127,17 @@ librelog --json annotations request "Show me how the menu jumps" --from "Claude 
 
 `annotations frame` saves a key frame, or a region of it as fractions of the frame, to read small text the contact sheet shrinks. `annotations bundle` packs the whole annotation into one zip. `--out` refuses an existing file without `--force`.
 
+### Recording
+
+```bash
+librelog --json record start --title "Weekly sync" --folder "Clients/ACME"
+librelog --json record pause
+librelog --json record resume
+librelog --json record stop
+```
+
+Control the recording only when the user asks. It needs the app open with its local transcription API on.
+
 ### Settings
 
 ```bash
@@ -150,9 +161,13 @@ librelog --json notes rename NOTE_ID "Call prep with ACME"
 librelog --json notes move NOTE_ID "Clients/ACME"
 librelog --json notes move NOTE_ID
 librelog --json notes live "Decision: ship on Friday" --author "Claude"
+librelog --json notes propose "Ship on Friday" --kind decision --author "Claude"
+librelog --json notes live-document --after 1766480000000
 ```
 
 `notes live` writes a line stamped with the time into the recording at the end of the note of the meeting being recorded now; follow the meeting with `meetings live --follow` and note decisions, questions or action items as they come up, only when the user asked you to. It fails with `not_found` when nothing is recording.
+
+`notes propose` offers an item above the live note for the user to add or dismiss: prefer it to `notes live` for anything the user did not ask you to write down. `notes live-document` returns the live meeting's note, proposed items and what was said.
 
 `notes create` and `notes move` need an existing folder; create it first with `notes create-folder`. `notes move` without a path takes the note out of every folder. `--body-file -` reads standard input. To replace a memo or summary that already has content, stage a proposal instead. `applied_in_running_app: false` means the app shows the change after it next loads the list.
 

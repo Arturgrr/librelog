@@ -176,6 +176,12 @@ export function startMeetingInBackground() {
   return trayMeetingStart;
 }
 
+/** Records into a note that exists, as the menu bar records into a new one. */
+export function startSessionInBackground(sessionId: string) {
+  openSessionAndListen(sessionId);
+  watchTrayRecording(sessionId);
+}
+
 async function recordNewMeetingInBackground() {
   const { tabs, openNew, select } = useTabs.getState();
   const { status, sessionId: liveSessionId } = listenerStore.getState().live;
