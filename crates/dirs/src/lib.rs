@@ -32,13 +32,15 @@ use wasm as sys;
 
 #[cfg(not(any(
     target_os = "windows",
-    target_os = "macos", target_os = "ios",
+    target_os = "macos",
+    target_os = "ios",
     target_arch = "wasm32"
 )))]
 mod lin;
 #[cfg(not(any(
     target_os = "windows",
-    target_os = "macos", target_os = "ios",
+    target_os = "macos",
+    target_os = "ios",
     target_arch = "wasm32"
 )))]
 use lin as sys;

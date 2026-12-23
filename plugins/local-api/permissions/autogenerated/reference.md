@@ -33,6 +33,9 @@ Default permissions for the plugin
 - `allow-stop-browser-meeting-bridge`
 - `allow-browser-meeting-status`
 - `allow-send-browser-meeting-event`
+- `allow-trigger-automations`
+- `allow-attach-automations`
+- `allow-dispatch-automations`
 
 ## Permission Table
 
@@ -42,6 +45,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`local-api:allow-attach-automations`
+
+</td>
+<td>
+
+Enables the attach_automations command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-attach-automations`
+
+</td>
+<td>
+
+Denies the attach_automations command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -195,6 +224,32 @@ Enables the delete_webhook command without any pre-configured scope.
 <td>
 
 Denies the delete_webhook command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-dispatch-automations`
+
+</td>
+<td>
+
+Enables the dispatch_automations command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-dispatch-automations`
+
+</td>
+<td>
+
+Denies the dispatch_automations command without any pre-configured scope.
 
 </td>
 </tr>
@@ -767,6 +822,32 @@ Enables the transcription_api_token command without any pre-configured scope.
 <td>
 
 Denies the transcription_api_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-trigger-automations`
+
+</td>
+<td>
+
+Enables the trigger_automations command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-trigger-automations`
+
+</td>
+<td>
+
+Denies the trigger_automations command without any pre-configured scope.
 
 </td>
 </tr>
