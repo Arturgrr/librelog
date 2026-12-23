@@ -306,7 +306,16 @@ pub async fn move_note(pool: &SqlitePool, id: &str, folder_path: &str) -> Result
             .bind(id)
             .execute(&mut *conn)
             .await
-            .map_err(database("move the note"))?;
+            .map_err(|error| {
+                // Personal notes and a company's never trade places by folder.
+                if error.to_string().contains("note_belongs_to_another_space") {
+                    Error::Invalid(
+                        "this folder belongs to another space: moving a note between personal and a company is done by the person, in the app".into(),
+                    )
+                } else {
+                    database("move the note")(error)
+                }
+            })?;
         meeting_item(conn, id).await
     })
     .await

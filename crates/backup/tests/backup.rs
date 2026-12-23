@@ -578,31 +578,47 @@ async fn a_database_from_a_file_can_hold_only_plain_tables() {
     }
 }
 
-/// The next version keeps the team a note belongs to in a table of its own.
-/// Copied from its migration, which this version doesn't have.
-const NOTE_SPACES: &str = "CREATE TABLE session_spaces (
-  session_id TEXT PRIMARY KEY NOT NULL, space_id TEXT NOT NULL, held INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL DEFAULT '') STRICT, WITHOUT ROWID;";
-
 #[tokio::test]
-async fn a_note_keeps_its_space_between_versions_that_have_them() {
-    let old = full_library().await;
-    old.run(NOTE_SPACES).await;
-    old.run(&format!(
-        "INSERT INTO session_spaces (session_id, space_id, held) VALUES ('{NOTE}', 'team', 0)"
-    ))
-    .await;
-    let file = old.back_up().await;
-    let without = Library::new().await;
-    assert_eq!(without.restore(&file).await.unwrap().added.notes, 1);
-    let with = Library::new().await;
-    with.run(NOTE_SPACES).await;
-    assert_eq!(with.restore(&file).await.unwrap().added.notes, 1);
-    assert_eq!(
-        with.text("SELECT session_id || space_id || held FROM session_spaces")
-            .await,
-        format!("{NOTE}team0")
-    );
+async fn a_restored_note_is_never_taken_for_another_space() {
+    let folder = "SELECT folder_path FROM sessions";
+    let space = "SELECT space_id FROM session_spaces";
+    let team = |name: &str| {
+        format!(
+            "INSERT INTO team_spaces (space_id, connection_id, root_folder)
+             VALUES ('{name}', 'c', '{name}')"
+        )
+    };
+    // What the note is in the backup, and which teams the other computer is in.
+    for (path, home, teams, folder_after, space_after) in [
+        ("Work", None, &["Work"][..], "", ""),
+        ("Work/Plans", None, &["Work"], "", ""),
+        ("Workshop", None, &["Work"], "Workshop", ""),
+        ("Work/Plans", Some("Work"), &["Work"], "Work/Plans", "Work"),
+        ("Elsewhere", Some("Work"), &["Work"], "Work", "Work"),
+        ("Work/Plans", Some("Work"), &[], "Work/Plans", "Work"),
+        ("Other", Some("Work"), &["Other"], "", "Work"),
+    ] {
+        let old = full_library().await;
+        old.run(&format!(
+            "UPDATE sessions SET folder_path = '{path}' WHERE id = '{NOTE}'"
+        ))
+        .await;
+        if let Some(home) = home {
+            old.run(&format!(
+                "INSERT INTO session_spaces (session_id, space_id, held)
+                 VALUES ('{NOTE}', '{home}', 0)"
+            ))
+            .await;
+        }
+        let file = old.back_up().await;
+        let new = Library::new().await;
+        for name in teams {
+            new.run(&team(name)).await;
+        }
+        assert_eq!(new.restore(&file).await.unwrap().added.notes, 1);
+        assert_eq!(new.text(folder).await, folder_after, "{path} {home:?}");
+        assert_eq!(new.text(space).await, space_after, "{path} {home:?}");
+    }
 }
 
 /// A new table must be put in one of the lists of `tables.rs`: in the backup,

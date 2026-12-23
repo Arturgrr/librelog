@@ -1,0 +1,46 @@
+---
+title: "Server API"
+description: "Transcribe, search and publish with a Librelog server from your own code."
+---
+
+Every Librelog server describes its API at `/v1/openapi.json`. Requests carry `Authorization: Bearer <token>`. Create a personal token in the app under Settings → Integrations and choose what it may do: read, read and write, or read and MCP. An `admin` token comes from `POST /v1/tokens`, called by a paired device of an admin.
+
+## OpenAI-compatible endpoints
+
+Tools that speak to OpenAI can use the server instead, at `https://your-server/openai/v1` with a personal token as the API key:
+
+- `POST /openai/v1/audio/transcriptions` transcribes a file, with `response_format` `json`, `text`, `verbose_json` or `vtt`.
+- `POST /openai/v1/chat/completions` uses the server's language model, streaming or not.
+- `POST /openai/v1/embeddings` returns embeddings for search.
+- `GET /openai/v1/models` lists the models.
+
+The app can also use a server this way, as a custom provider for transcription and summaries.
+
+## Files and jobs
+
+Upload a file in 8 MB parts, then queue a job for it:
+
+```bash
+curl -X POST https://your-server/v1/files -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"kind":"audio","name":"call.m4a","mime":"audio/mp4","sizeBytes":1234567,"encrypted":false}'
+curl -X PUT https://your-server/v1/files/$FILE/parts/0 -H "Authorization: Bearer $TOKEN" --data-binary @part0
+curl -X POST https://your-server/v1/files/$FILE/complete -H "Authorization: Bearer $TOKEN"
+curl -X POST https://your-server/v1/jobs -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"kind":"transcribe","fileId":"'$FILE'"}'
+curl "https://your-server/v1/jobs/$JOB?wait=60" -H "Authorization: Bearer $TOKEN"
+```
+
+## Webhooks
+
+Webhooks send `transcription_completed`, `summary_completed`, `job_failed`, `publication_ready`, `note_changed` and `meeting_ended` as JSON `POST` requests. Each request has:
+
+- `x-librelog-event`: the event name.
+- `x-librelog-delivery`: an id to recognize retries.
+- `x-librelog-signature`: `t=<unix seconds>,v1=<hex HMAC-SHA256 of "t.body" with the webhook's secret>`.
+
+Check the signature and refuse requests older than five minutes. Failed deliveries are retried with backoff up to eight times. `GET /v1/webhooks/{id}/deliveries` lists recent ones.
+
+## Errors
+
+Errors answer with an HTTP status and `{"error":{"code":"…","message":"…"}}`. A `402` means a quota or plan limit was reached.

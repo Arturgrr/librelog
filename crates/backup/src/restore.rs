@@ -1031,9 +1031,12 @@ impl Restore {
                 .bind(id)
                 .fetch_optional(&mut *self.conn)
                 .await?;
+        let path = path.filter(|path| is_folder_path(path)).unwrap_or_default();
+        let has_spaces = self.has("session_spaces");
         let mut transcripts = 0;
         let mut tasks = 0;
         let mut tx = self.conn.begin_with("BEGIN IMMEDIATE").await?;
+        let path = folder_in_its_space(&mut tx, has_spaces, id, path).await?;
         for table in tables {
             let mut overrides: Vec<(&str, String)> = Vec::new();
             let mut filter = match table.owner {
@@ -1045,13 +1048,7 @@ impl Restore {
                 ),
             };
             match table.name {
-                "sessions"
-                    if !path
-                        .as_deref()
-                        .is_none_or(|p| p.is_empty() || is_folder_path(p)) =>
-                {
-                    overrides.push(("folder_path", "''".into()));
-                }
+                "sessions" => overrides.push(("folder_path", text(&path))),
                 "session_attachments" => {
                     overrides.push(("storage_kind", "'local_file'".into()));
                     overrides.push(("cloud_object_key", "''".into()));
@@ -1253,6 +1250,43 @@ impl Insert {
 /// `text` as an SQL literal.
 fn text(text: &str) -> String {
     format!("'{}'", text.replace('\0', "").replace('\'', "''"))
+}
+
+/// The folder for a note, given the one it had. A folder of a team here would
+/// make the note the team's and send it to them, so only that team's notes go
+/// there, and they go nowhere else.
+async fn folder_in_its_space(
+    conn: &mut SqliteConnection,
+    has_spaces: bool,
+    id: &str,
+    path: String,
+) -> Result<String> {
+    let teams: Vec<(String, String)> =
+        sqlx::query_as("SELECT space_id, root_folder FROM main.team_spaces")
+            .fetch_all(&mut *conn)
+            .await?;
+    let mut space: Option<String> =
+        sqlx::query_scalar("SELECT space_id FROM main.session_spaces WHERE session_id = ?")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if space.is_none() && has_spaces {
+        space =
+            sqlx::query_scalar("SELECT space_id FROM backup.session_spaces WHERE session_id = ?")
+                .bind(id)
+                .fetch_optional(&mut *conn)
+                .await?;
+    }
+    let holds = |root: &str| {
+        path.strip_prefix(root)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    let own = teams.iter().find(|(team, _)| Some(team) == space.as_ref());
+    Ok(match own {
+        Some((_, root)) if !holds(root) => root.clone(),
+        None if teams.iter().any(|(_, root)| holds(root)) => String::new(),
+        _ => path,
+    })
 }
 
 /// The id in `column`, or the one it has here.

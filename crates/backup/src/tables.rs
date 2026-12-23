@@ -90,6 +90,10 @@ pub(crate) const LEFT_OUT: &[(&str, &[&str])] = &[
         &["webhook_endpoints", "agent_connections", "agent_activity"],
     ),
     (
+        "Which teams this computer is in, and what their servers have.",
+        &["team_spaces", "space_rows", "space_retractions"],
+    ),
+    (
         "Useless without the key in this computer's credential store.",
         &["voiceprint_exemplars", "voiceprint_candidates"],
     ),

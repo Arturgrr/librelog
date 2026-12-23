@@ -521,6 +521,10 @@ pub const APP_MIGRATION_STEPS: &[anlg_db_migrate::MigrationStep] = &[
         id: "20261223100000_live_agent_items",
         sql: include_str!("../migrations/20261223100000_live_agent_items.sql"),
     },
+    anlg_db_migrate::MigrationStep {
+        id: "20261223110000_note_spaces",
+        sql: include_str!("../migrations/20261223110000_note_spaces.sql"),
+    },
 ];
 
 pub fn schema() -> anlg_db_migrate::DbSchema {

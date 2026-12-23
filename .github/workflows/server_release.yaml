@@ -1,0 +1,38 @@
+name: server-release
+
+# Publishes the self-hosted and the Cloud server images when a `server-v<version>` tag is pushed.
+on:
+  push:
+    tags:
+      - "server-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build and push
+        env:
+          TAG: ${{ github.ref_name }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          version="${TAG#server-v}"
+          echo "$REGISTRY_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          for bin in librelog-server librelog-cloud; do
+            image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/$bin"
+            docker build -f apps/server/Dockerfile --build-arg "BIN=$bin" -t "$image:$version" -t "$image:latest" .
+            docker push "$image:$version"
+            case "$version" in
+              *-*) ;;
+              *) docker push "$image:latest" ;;
+            esac
+          done
