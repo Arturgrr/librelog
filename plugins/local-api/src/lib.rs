@@ -1,3 +1,4 @@
+mod automations;
 mod browser_meeting;
 mod commands;
 mod dispatch;
@@ -9,6 +10,7 @@ mod types;
 use tauri::Manager;
 use tauri_specta::Event;
 
+pub use automations::AutomationsWaiting;
 pub use browser_meeting::{
     BrowserMeetingCue, BrowserMeetingEvent, BrowserMeetingMessage, BrowserMeetingPerson,
     BrowserMeetingReceived, BrowserMeetingStatus,
@@ -40,6 +42,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             TranscriptionApiSettingsChanged,
             AnnotationRequest,
             BrowserMeetingReceived,
+            AutomationsWaiting,
         ])
         .commands(tauri_specta::collect_commands![
             commands::list_webhooks::<tauri::Wry>,
@@ -71,6 +74,9 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             browser_meeting::commands::stop_browser_meeting_bridge,
             browser_meeting::commands::browser_meeting_status,
             browser_meeting::commands::send_browser_meeting_event,
+            automations::trigger_automations::<tauri::Wry>,
+            automations::attach_automations::<tauri::Wry>,
+            automations::dispatch_automations,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
@@ -82,6 +88,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app, _api| {
             specta_builder.mount_events(app);
+            app.manage(automations::Automations::default());
             app.manage(mcp_server::McpServer::default());
             mirror::spawn(app.app_handle().clone());
             let handle = app.app_handle().clone();

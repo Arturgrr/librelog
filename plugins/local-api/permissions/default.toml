@@ -30,4 +30,7 @@ permissions = [
   "allow-stop-browser-meeting-bridge",
   "allow-browser-meeting-status",
   "allow-send-browser-meeting-event",
+  "allow-trigger-automations",
+  "allow-attach-automations",
+  "allow-dispatch-automations",
 ]

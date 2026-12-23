@@ -9,8 +9,6 @@ import { setSettingValues } from "~/settings/queries";
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** How far back the first update reads. */
 const FIRST_WINDOW_MS = 30 * DAY_MS;
-/** How often the automatic update runs. */
-export const KNOWLEDGE_REFRESH_MS = DAY_MS;
 /** Meetings per model call, so each call stays within the digest's budget. */
 const MEETINGS_PER_CALL = 5;
 /** What the base keeps, newest facts first, so the setting stays small. */
@@ -107,16 +105,6 @@ export function mergeKnowledge(
   return [...byTitle.values()]
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, MAX_TOPICS);
-}
-
-/** Whether an automatic update is due: never run, or a day ago. */
-export function isKnowledgeBaseStale(updatedAt: string, now: Date): boolean {
-  const last = new Date(updatedAt);
-  return (
-    !updatedAt ||
-    Number.isNaN(last.getTime()) ||
-    now.getTime() - last.getTime() >= KNOWLEDGE_REFRESH_MS
-  );
 }
 
 /**

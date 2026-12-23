@@ -33,6 +33,9 @@ Default permissions for the plugin
 - `allow-stop-browser-meeting-bridge`
 - `allow-browser-meeting-status`
 - `allow-send-browser-meeting-event`
+- `allow-trigger-automations`
+- `allow-attach-automations`
+- `allow-dispatch-automations`
 
 ## Permission Table
 
@@ -46,13 +49,37 @@ Default permissions for the plugin
 <tr>
 <td>
 
-`local-api:allow-complete-app-control`
+`local-api:allow-attach-automations`
+
+</td>
+<td>
+
+Enables the attach_automations command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-attach-automations`
+
+</td>
+<td>
+
+Denies the attach_automations command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `local-api:allow-browser-meeting-status`
 
 </td>
 <td>
 
-Enables the complete_app_control command without any pre-configured scope.
 Enables the browser_meeting_status command without any pre-configured scope.
 
 </td>
@@ -61,14 +88,38 @@ Enables the browser_meeting_status command without any pre-configured scope.
 <tr>
 <td>
 
-`local-api:deny-complete-app-control`
 `local-api:deny-browser-meeting-status`
 
 </td>
 <td>
 
-Denies the complete_app_control command without any pre-configured scope.
 Denies the browser_meeting_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-complete-app-control`
+
+</td>
+<td>
+
+Enables the complete_app_control command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-complete-app-control`
+
+</td>
+<td>
+
+Denies the complete_app_control command without any pre-configured scope.
 
 </td>
 </tr>
@@ -173,6 +224,32 @@ Enables the delete_webhook command without any pre-configured scope.
 <td>
 
 Denies the delete_webhook command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-dispatch-automations`
+
+</td>
+<td>
+
+Enables the dispatch_automations command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-dispatch-automations`
+
+</td>
+<td>
+
+Denies the dispatch_automations command without any pre-configured scope.
 
 </td>
 </tr>
@@ -518,13 +595,11 @@ Denies the set_webhook_active command without any pre-configured scope.
 <tr>
 <td>
 
-`local-api:allow-start-mcp-server`
 `local-api:allow-start-browser-meeting-bridge`
 
 </td>
 <td>
 
-Enables the start_mcp_server command without any pre-configured scope.
 Enables the start_browser_meeting_bridge command without any pre-configured scope.
 
 </td>
@@ -533,14 +608,38 @@ Enables the start_browser_meeting_bridge command without any pre-configured scop
 <tr>
 <td>
 
-`local-api:deny-start-mcp-server`
 `local-api:deny-start-browser-meeting-bridge`
 
 </td>
 <td>
 
-Denies the start_mcp_server command without any pre-configured scope.
 Denies the start_browser_meeting_bridge command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-start-mcp-server`
+
+</td>
+<td>
+
+Enables the start_mcp_server command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-start-mcp-server`
+
+</td>
+<td>
+
+Denies the start_mcp_server command without any pre-configured scope.
 
 </td>
 </tr>
@@ -574,13 +673,11 @@ Denies the start_transcription_api command without any pre-configured scope.
 <tr>
 <td>
 
-`local-api:allow-stop-mcp-server`
 `local-api:allow-stop-browser-meeting-bridge`
 
 </td>
 <td>
 
-Enables the stop_mcp_server command without any pre-configured scope.
 Enables the stop_browser_meeting_bridge command without any pre-configured scope.
 
 </td>
@@ -589,14 +686,38 @@ Enables the stop_browser_meeting_bridge command without any pre-configured scope
 <tr>
 <td>
 
-`local-api:deny-stop-mcp-server`
 `local-api:deny-stop-browser-meeting-bridge`
 
 </td>
 <td>
 
-Denies the stop_mcp_server command without any pre-configured scope.
 Denies the stop_browser_meeting_bridge command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-stop-mcp-server`
+
+</td>
+<td>
+
+Enables the stop_mcp_server command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-stop-mcp-server`
+
+</td>
+<td>
+
+Denies the stop_mcp_server command without any pre-configured scope.
 
 </td>
 </tr>
@@ -701,6 +822,32 @@ Enables the transcription_api_token command without any pre-configured scope.
 <td>
 
 Denies the transcription_api_token command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:allow-trigger-automations`
+
+</td>
+<td>
+
+Enables the trigger_automations command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-trigger-automations`
+
+</td>
+<td>
+
+Denies the trigger_automations command without any pre-configured scope.
 
 </td>
 </tr>

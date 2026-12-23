@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { useLanguageModel, useLanguageModelFactory } from "~/ai/hooks";
 import { AnnotateLifecycle, AnnotateRetention } from "~/annotate/lifecycle";
-import { ScheduledAutomations } from "~/automations/scheduled";
+import { AutomationsLifecycle } from "~/automations/lifecycle";
 import { CaptureLifecycle } from "~/capture/lifecycle";
 import { useSessionTab } from "~/chat/components/use-session-tab";
 import { buildChatTools } from "~/chat/tools";
@@ -114,7 +114,7 @@ export function ClassicMainServices() {
       <AgentNotices />
       <BrowserMeetingLifecycle />
       <VirtualMicrophoneLifecycle />
-      <ScheduledAutomations />
+      <AutomationsLifecycle />
     </>
   );
 }

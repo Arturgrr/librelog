@@ -73,6 +73,7 @@ vi.mock("@anlg/plugin-icon", () => ({
 vi.mock("@anlg/plugin-local-api", () => ({
   commands: {
     dispatchEvent: dispatchEventMock,
+    triggerAutomations: async () => ({ status: "ok", data: null }),
   },
 }));
 

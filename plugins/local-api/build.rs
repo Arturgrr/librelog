@@ -28,6 +28,9 @@ const COMMANDS: &[&str] = &[
     "stop_browser_meeting_bridge",
     "browser_meeting_status",
     "send_browser_meeting_event",
+    "trigger_automations",
+    "attach_automations",
+    "dispatch_automations",
 ];
 
 fn main() {
