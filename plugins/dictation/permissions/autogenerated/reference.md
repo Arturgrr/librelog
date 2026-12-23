@@ -80,6 +80,9 @@ Default permissions for the plugin
 - `allow-start-autocomplete`
 - `allow-stop-autocomplete`
 - `allow-accept-autocomplete`
+- `allow-attach-dictation`
+- `allow-dispatch-dictation`
+- `allow-dictation-snapshot`
 
 ## Permission Table
 
@@ -138,6 +141,32 @@ Enables the apply_dictation_replacements command without any pre-configured scop
 <td>
 
 Denies the apply_dictation_replacements command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-attach-dictation`
+
+</td>
+<td>
+
+Enables the attach_dictation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-attach-dictation`
+
+</td>
+<td>
+
+Denies the attach_dictation command without any pre-configured scope.
 
 </td>
 </tr>
@@ -457,6 +486,32 @@ Denies the dictation_return_target command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-dictation-snapshot`
+
+</td>
+<td>
+
+Enables the dictation_snapshot command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-dictation-snapshot`
+
+</td>
+<td>
+
+Denies the dictation_snapshot command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-discard-recording`
 
 </td>
@@ -476,6 +531,32 @@ Enables the discard_recording command without any pre-configured scope.
 <td>
 
 Denies the discard_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-dispatch-dictation`
+
+</td>
+<td>
+
+Enables the dispatch_dictation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-dispatch-dictation`
+
+</td>
+<td>
+
+Denies the dispatch_dictation command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1394,13 +1475,11 @@ Denies the running_apps command without any pre-configured scope.
 <td>
 
 `dictation:allow-screen-locked`
-`dictation:allow-screen-text-support`
 
 </td>
 <td>
 
 Enables the screen_locked command without any pre-configured scope.
-Enables the screen_text_support command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1409,12 +1488,36 @@ Enables the screen_text_support command without any pre-configured scope.
 <td>
 
 `dictation:deny-screen-locked`
-`dictation:deny-screen-text-support`
 
 </td>
 <td>
 
 Denies the screen_locked command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-screen-text-support`
+
+</td>
+<td>
+
+Enables the screen_text_support command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-screen-text-support`
+
+</td>
+<td>
+
 Denies the screen_text_support command without any pre-configured scope.
 
 </td>

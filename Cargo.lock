@@ -3151,6 +3151,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dictation-runtime"
+version = "0.1.0"
+dependencies = [
+ "dictation-core",
+ "serde",
+ "serde_json",
+ "specta",
+]
+
+[[package]]
 name = "dictation-ui-macos"
 version = "0.1.0"
 dependencies = [
@@ -13685,6 +13695,7 @@ dependencies = [
  "detect",
  "device-monitor",
  "dictation-core",
+ "dictation-runtime",
  "dictation-ui-macos",
  "futures-util",
  "hound",

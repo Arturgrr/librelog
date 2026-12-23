@@ -77,4 +77,7 @@ permissions = [
   "allow-start-autocomplete",
   "allow-stop-autocomplete",
   "allow-accept-autocomplete",
+  "allow-attach-dictation",
+  "allow-dispatch-dictation",
+  "allow-dictation-snapshot",
 ]

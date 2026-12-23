@@ -23,7 +23,7 @@ function stateOf(status: Status, enabled: boolean): DictationControlState {
  * Carries out a dictation command from the local API the way the shortcut
  * would, answering at once, or for a printing start once its dictation ends.
  */
-export function answerDictationControl(
+export async function answerDictationControl(
   request: DictationControlRequest,
   {
     enabled,
@@ -38,35 +38,26 @@ export function answerDictationControl(
 ): Promise<DictationControlOutcome> {
   const current = status();
   if (request.action === "status")
-    return Promise.resolve({
+    return {
       type: "done",
       state: stateOf(current, enabled),
       changed: false,
-    });
+    };
   if (!enabled || !current.control)
-    return Promise.resolve({
+    return {
       type: "failed",
       code: "dictation_off",
       message: "Dictation is off. Turn it on in Librelog's Settings.",
-    });
+    };
   if (!request.print) {
-    const changed = current.control.run(
+    const changed = await current.control.run(
       request.action,
       undefined,
       request.microphone,
     );
-    return Promise.resolve({
-      type: "done",
-      state: stateOf(status(), enabled),
-      changed,
-    });
+    return { type: "done", state: stateOf(status(), enabled), changed };
   }
-  if (current.capturing)
-    return Promise.resolve({
-      type: "failed",
-      code: "busy",
-      message: "A dictation is already recording.",
-    });
+  const { control } = current;
   return new Promise((resolve) => {
     const print: DictationPrint = {
       settle: (result) => {
@@ -79,6 +70,14 @@ export function answerDictationControl(
       },
     };
     prints.set(request.id, print);
-    current.control?.run("start", print, request.microphone);
+    void control.run("start", print, request.microphone).then((started) => {
+      if (started) return;
+      prints.delete(request.id);
+      resolve({
+        type: "failed",
+        code: "busy",
+        message: "A dictation is already recording.",
+      });
+    });
   });
 }

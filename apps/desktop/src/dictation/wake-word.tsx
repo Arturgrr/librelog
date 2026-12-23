@@ -145,7 +145,7 @@ function WakeWordListener({
           set({ type: "listening" });
           break;
         case "start":
-          control?.run("start");
+          void control?.run("start");
           break;
         case "stop":
           control?.stopHeard({

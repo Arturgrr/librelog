@@ -24,6 +24,7 @@ anlg-audio = { workspace = true }
 anlg-audio-chunking = { workspace = true }
 anlg-audio-device = { workspace = true }
 anlg-dictation-core = { workspace = true }
+anlg-dictation-runtime = { workspace = true }
 anlg-language = { workspace = true, features = ["dominant"] }
 anlg-recording-environment = { workspace = true }
 anlg-script-transform = { workspace = true }

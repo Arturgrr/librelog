@@ -51,7 +51,7 @@ describe("dictation commands from the local API", () => {
     let started: DictationPrint | undefined;
     const current = status({
       control: {
-        run: (command, print) => {
+        run: async (command, print) => {
           expect(command).toBe("start");
           started = print;
           return true;

@@ -14,7 +14,7 @@ afterEach(() => useDictationStatus.setState({ control: null }));
 
 it("the second press stops, and the words wait for the person instead of running", () => {
   let print: DictationPrint | undefined;
-  const run = vi.fn((_command: string, started?: DictationPrint) => {
+  const run = vi.fn(async (_command: string, started?: DictationPrint) => {
     print = started ?? print;
     return true;
   });

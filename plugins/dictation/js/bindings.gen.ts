@@ -693,6 +693,41 @@ async watchKeyboardLayout(on: boolean) : Promise<Result<null, string>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Makes the calling window the one that carries out dictation's effects, with its recordings
+ * under `owner`, and hands back what the window before it left under way.
+ */
+async attachDictation(owner: string) : Promise<Result<DictationAttached, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|attach_dictation", { owner }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Applies `events` in order and returns their effects, to carry out in order; `None` once
+ * another window has attached. Send one call at a time: calls may be handled out of order.
+ */
+async dispatchDictation(executor: number, events: DictationEvent[]) : Promise<Result<DictationEffect[] | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|dispatch_dictation", { executor, events }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * What dictation is doing now, for a window that has only just begun to listen.
+ */
+async dictationSnapshot() : Promise<Result<DictationSnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|dictation_snapshot") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -700,8 +735,10 @@ async watchKeyboardLayout(on: boolean) : Promise<Result<null, string>> {
 
 
 export const events = __makeEvents__<{
+dictationStatusEvent: DictationStatusEvent,
 keyboardLayoutEvent: KeyboardLayoutEvent
 }>({
+dictationStatusEvent: "plugin:dictation:dictation-status-event",
 keyboardLayoutEvent: "plugin:dictation:keyboard-layout-event"
 })
 
@@ -885,6 +922,147 @@ export type DenyReason =
  */
 "unverifiedBrowserHost"
 /**
+ * What a new executor starts from.
+ */
+export type DictationAttached = { 
+/**
+ * Names this executor in everything it sends.
+ */
+executor: number; 
+/**
+ * What the last executor left under way, the capture in progress last.
+ */
+orphans: OrphanedDictation[]; 
+/**
+ * The recorder's name for the last executor, when its capture may still record.
+ */
+recordingOwner: string | null }
+export type DictationControlCommand = "start" | "stop" | "toggle" | "cancel"
+/**
+ * What the executor carries out, in order. Each effect that names a step answers with that
+ * step's event; the others are done once carried out.
+ */
+export type DictationEffect = 
+/**
+ * Something changed; the same status may come twice in a row.
+ */
+{ type: "status"; status: DictationStatus } | 
+/**
+ * Open the microphone: `started` or `startFailed`.
+ */
+{ type: "start"; press: Press } | 
+/**
+ * The start under way is no longer wanted, and should fail as soon as it can.
+ */
+{ type: "abortStart"; capture: string } | 
+/**
+ * Throw the recording away: `captureCancelled`.
+ */
+{ type: "cancelRecording"; capture: string } | 
+/**
+ * The capture is a dictation now. End its recording: `recorded` or `stepFailed`.
+ */
+{ type: "stop"; job: string; phrase: StopPhrase | null } | 
+/**
+ * The capture ended without becoming a dictation.
+ */
+{ type: "captureDropped"; capture: string } | 
+/**
+ * Too many dictations wait, so the capture never started.
+ */
+{ type: "tooManyPending" } | 
+/**
+ * Show what `id` failed with.
+ */
+{ type: "reportError"; id: string; message: string } | 
+/**
+ * Stop the step under way, which still answers.
+ */
+{ type: "abortJob"; job: string } | 
+/**
+ * `transcribed` or `stepFailed`.
+ */
+{ type: "transcribe"; job: string; recording: DictationRecording } | 
+/**
+ * Spoken commands, cleanup or a voice edit, or with `raw` only the phrase that ended it
+ * left out: `refined` or `stepFailed`.
+ */
+{ type: "refine"; job: string; text: string; raw: boolean } | 
+/**
+ * `inserted` or `stepFailed`.
+ */
+{ type: "insert"; job: string; text: string; edit: boolean } | 
+/**
+ * Keep it in the history: `finished`.
+ */
+{ type: "finish"; dictation: FinishedDictation } | 
+/**
+ * Remove its recording: `discarded`.
+ */
+{ type: "discard"; job: string; filePath: string } | 
+/**
+ * Whether the command changed anything; `press` is the one it came with.
+ */
+{ type: "answer"; press: string; changed: boolean }
+/**
+ * What the person asked for, and how the effects went.
+ */
+export type DictationEvent = 
+/**
+ * The shortcut's mode has already decided this press starts a capture.
+ */
+{ type: "press"; press: Press } | 
+/**
+ * What the CLI, the tray and the wake word ask for; answered with [`Effect::Answer`].
+ */
+{ type: "control"; command: DictationControlCommand; press: Press } | { type: "release" } | 
+/**
+ * A double tap locked the capture: it records hands-free from now on.
+ */
+{ type: "handsFree" } | 
+/**
+ * The stop phrase was heard, or a long silence without one. Only a hands-free capture
+ * ends by it.
+ */
+{ type: "endHeard"; capture: string; phrase: StopPhrase | null } | { type: "cancelCapture" } | 
+/**
+ * Cancels `capture` if it is still in progress, never the dictation it became.
+ */
+{ type: "abandon"; capture: string } | 
+/**
+ * Cancels the capture in progress and every accepted dictation.
+ */
+{ type: "cancelAll" } | 
+/**
+ * Nothing may be inserted, such as while Settings records a shortcut.
+ */
+{ type: "insertionsPaused"; paused: boolean } | 
+/**
+ * The microphone is open.
+ */
+{ type: "started"; capture: string } | { type: "startFailed"; capture: string; message: string } | 
+/**
+ * The app in front as `capture` was asked for, none when it can't be told.
+ */
+{ type: "targeted"; capture: string; app: DictationTarget | null } | 
+/**
+ * The recorder let go of a cancelled capture.
+ */
+{ type: "captureCancelled"; capture: string } | { type: "recorded"; job: string; recording: DictationRecording } | { type: "transcribed"; job: string; transcript: DictationTranscript; ms: number | null } | { type: "refined"; job: string; text: string; edit: boolean; ms: number | null } | { type: "inserted"; job: string; text: string | null } | 
+/**
+ * The step under way for `job` failed: stopping, transcribing, refining or inserting.
+ */
+{ type: "stepFailed"; job: string; failure: StepFailure } | 
+/**
+ * The dictation is in the history, which may have taken its recording.
+ */
+{ type: "finished"; job: string; claimedAudio: boolean } | { type: "discarded"; job: string }
+export type DictationFailure = { step: DictationStep; 
+/**
+ * The capture or dictation that failed.
+ */
+id: string; message: string }
+/**
  * The focused field as a dictation starts. Empty where it may not be read.
  */
 export type DictationField = { 
@@ -909,6 +1087,26 @@ context: ContextSnapshot | null;
  */
 selectedText?: string | null }
 /**
+ * Why a finished dictation has no text in an app.
+ */
+export type DictationJobError = { type: "cancelled" } | { type: "failed"; message: string }
+/**
+ * What a dictation shortcut is for: the dictation shortcuts themselves, or one of the extra
+ * ones, which dictate as heard, always with AI cleanup, or into a new note.
+ */
+export type DictationKind = "dictation" | "raw" | "cleanup" | "memo"
+export type DictationOutcome = "completed" | "failed" | "cancelled"
+export type DictationPhase = "idle" | "starting" | "recording" | "transcribing"
+export type DictationRecording = { filePath: string; durationMs: number; 
+/**
+ * The live preview's final transcript, when it has one.
+ */
+transcript: DictationTranscript | null; 
+/**
+ * It holds nothing worth transcribing.
+ */
+silent: boolean }
+/**
  * One script, as Settings keeps it.
  */
 export type DictationScript = { id: string; source: string; 
@@ -917,6 +1115,47 @@ export type DictationScript = { id: string; source: string;
  * network; any other source runs without it.
  */
 approved: string | null }
+/**
+ * What dictation is doing, for any window. A higher `revision` is newer, so a window that asks
+ * for the snapshot while an event is on its way keeps the newer of the two.
+ */
+export type DictationSnapshot = { revision: number; status: DictationStatus }
+/**
+ * All a front end needs to show what dictation is doing.
+ */
+export type DictationStatus = { 
+/**
+ * The capture's phase while one is in progress, else `transcribing` while dictations wait.
+ */
+phase: DictationPhase; 
+/**
+ * The capture that is starting or recording.
+ */
+capture: string | null; 
+/**
+ * A shortcut, not the CLI, asked for the last capture.
+ */
+byShortcut: boolean; 
+/**
+ * Accepted dictations not yet finished, in order.
+ */
+jobs: string[]; 
+/**
+ * How the last capture or dictation to end went.
+ */
+outcome: DictationOutcome; 
+/**
+ * Why the outcome is `failed`, when a step failed.
+ */
+failure: DictationFailure | null }
+/**
+ * What dictation is doing changed.
+ */
+export type DictationStatusEvent = { snapshot: DictationSnapshot }
+/**
+ * The step a failed dictation stopped at.
+ */
+export type DictationStep = "start" | "transcribe" | "refine" | "insert"
 export type DictationStyle = 
 /**
  * The words exactly as heard and corrected.
@@ -934,6 +1173,14 @@ export type DictationStyle =
  * Concise lines, and a list when several items are said.
  */
 "notes"
+/**
+ * An app dictated into.
+ */
+export type DictationTarget = { name: string; id: string | null }
+/**
+ * A transcript and what made it.
+ */
+export type DictationTranscript = { text: string; provider: string | null; model: string | null; language: string | null }
 /**
  * What else the person chose to give cleanup, read on this computer as the dictation started.
  */
@@ -980,6 +1227,10 @@ languages?: string[] }
  * A field as read around the caret.
  */
 export type FieldText = { before: string; selected: string; after: string }
+/**
+ * A dictation that ended, as the history keeps it.
+ */
+export type FinishedDictation = { id: string; createdAt: string; durationMs: number; provider: string | null; model: string | null; language: string | null; rawText: string; finalText: string; inserted: boolean; cancelled: boolean; audioPath: string | null; error: DictationJobError | null; raw: boolean; transcribeMs: number | null; refineMs: number | null }
 /**
  * What is in front: the place, and the window to come back to.
  */
@@ -1244,6 +1495,18 @@ export type ModelReply = { type: "text"; text: string } |
  */
 { type: "failed" }
 /**
+ * A capture or dictation whose executor went away, such as with a window that reloaded.
+ */
+export type OrphanedDictation = { id: string; createdAt: string; 
+/**
+ * Its recording; none while it still records.
+ */
+recording: DictationRecording | null; 
+/**
+ * `app` was read; until then it may be one the person keeps out of the history.
+ */
+targeted: boolean; app: DictationTarget | null }
+/**
  * What a finished dictation gets before it is typed, as the person turned each on.
  */
 export type OutputRules = { 
@@ -1279,6 +1542,26 @@ export type PiecesConfig = { baseUrl: string; params: ListenParams;
  */
 liveText?: boolean }
 export type PlayerControl = { player: string; control: MediaControl }
+/**
+ * One request to dictate.
+ */
+export type Press = { 
+/**
+ * Names the capture and then the dictation it becomes; the executor makes it unique.
+ */
+id: string; 
+/**
+ * When it was asked for, as the history stores it.
+ */
+createdAt: string; kind: DictationKind; 
+/**
+ * It records until the next press, so its stop phrase or a silence may end it.
+ */
+handsFree: boolean; 
+/**
+ * A shortcut asked for it, not the CLI or the wake word.
+ */
+byShortcut: boolean }
 export type PreviewConfig = { provider: string; baseUrl: string; apiKey: string; params: ListenParams; 
 /**
  * The stop phrase that ends this hands-free dictation; `None` while it is off.
@@ -1526,6 +1809,18 @@ export type ReturnTarget = { pid: number;
  */
 window: string | null }
 /**
+ * Whether the text of a window's picture can be read here.
+ */
+export type ScreenTextSupport = { type: "ready" } | 
+/**
+ * macOS' Screen Recording permission is missing.
+ */
+{ type: "needsPermission" } | 
+/**
+ * Nothing here reads text from pictures; the message says what to install.
+ */
+{ type: "unavailable"; message: string }
+/**
  * What the person is asked to allow.
  */
 export type ScriptAccess = { 
@@ -1572,18 +1867,6 @@ failures: ScriptFailure[];
  * What the scripts wrote to the console.
  */
 logs: string[] }
-/**
- * Whether the text of a window's picture can be read here.
- */
-export type ScreenTextSupport = { type: "ready" } | 
-/**
- * macOS' Screen Recording permission is missing.
- */
-{ type: "needsPermission" } | 
-/**
- * Nothing here reads text from pictures; the message says what to install.
- */
-{ type: "unavailable"; message: string }
 /**
  * Pressing Return once a dictation is in, so a chat or a coding agent sends it.
  */
@@ -1682,6 +1965,14 @@ disfluencies?: boolean }
  * What is said after the trigger word, and what is typed for it.
  */
 export type SpokenSymbol = { say: string; write: string }
+/**
+ * How a step that did not give its result ended.
+ */
+export type StepFailure = 
+/**
+ * Nothing worth typing was heard, so the dictation ends quietly.
+ */
+{ type: "nothingHeard" } | { type: "error"; message: string }
 /**
  * Stop phrase, turned on: the person's own phrase, or `None` for the phrases of the languages
  * they dictate in.
