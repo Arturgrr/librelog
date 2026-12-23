@@ -13,7 +13,6 @@ vi.mock("~/session/content-queries", () => ({
 }));
 
 import {
-  isKnowledgeBaseStale,
   type KnowledgeTopic,
   mergeKnowledge,
   searchKnowledge,
@@ -77,12 +76,6 @@ describe("the knowledge base", () => {
     expect(searchKnowledge(topics, "acme", 5)[0].facts).toHaveLength(1);
     expect(searchKnowledge(topics, "", 1)).toHaveLength(1);
     expect(searchKnowledge(topics, "nothing here", 5)).toEqual([]);
-  });
-
-  test("runs daily", () => {
-    expect(isKnowledgeBaseStale("", now)).toBe(true);
-    expect(isKnowledgeBaseStale("2026-12-20T09:00:00Z", now)).toBe(true);
-    expect(isKnowledgeBaseStale("2026-12-21T09:00:00Z", now)).toBe(false);
   });
 
   test("reads the meetings since the last update and keeps each fact's meeting", async () => {

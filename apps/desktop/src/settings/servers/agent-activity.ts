@@ -18,6 +18,18 @@ export function describeActivity(summary: string): string {
       return t`Added to a note`;
     case "Added a live note":
       return t`Added a live note`;
+    case "Proposed an item in a live meeting":
+      return t`Proposed an item in a live meeting`;
+    case "Moved a note out of its folder":
+      return t`Moved a note out of its folder`;
+    case "Started recording":
+      return t`Started recording`;
+    case "Paused the recording":
+      return t`Paused the recording`;
+    case "Resumed the recording":
+      return t`Resumed the recording`;
+    case "Stopped the recording":
+      return t`Stopped the recording`;
     case "Read an annotation":
       return t`Read an annotation`;
     case "Replied to an annotation":
@@ -45,14 +57,19 @@ export function describeActivity(summary: string): string {
         return t`Searched meetings: ${found} found`;
     }
   }
-  const named = /^(Created the note|Read the context of|Read) (.+)$/s.exec(
-    summary,
-  );
+  const named =
+    /^(Created the note|Renamed a note to|Moved a note to|Read the context of|Read) (.+)$/s.exec(
+      summary,
+    );
   if (named) {
     const name = named[2]!;
     switch (named[1]) {
       case "Created the note":
         return t`Created the note ${name}`;
+      case "Renamed a note to":
+        return t`Renamed a note to ${name}`;
+      case "Moved a note to":
+        return t`Moved a note to ${name}`;
       case "Read the context of":
         return t`Read the context of ${name}`;
       case "Read":

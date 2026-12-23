@@ -120,6 +120,15 @@ export function CaptureEditorWindow({ id }: { id: string }) {
           if (!dest) return false;
           unwrap(await capture.exportPng(dest, await asDataUrl(png)));
         }}
+        onOpen={async (png) => {
+          // A copy: the capture keeps its own picture, and an app that
+          // saves over what it opened changes only the merged one.
+          const merged = unwrap(
+            await capture.saveEdited(id, await asDataUrl(png), false, false),
+          );
+          await emit(CAPTURE_EDITED_EVENT, merged.id);
+          unwrap(await opener.openPath(merged.path, null));
+        }}
         onClose={close}
       />
     </div>

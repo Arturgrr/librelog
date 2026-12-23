@@ -5,6 +5,7 @@ import {
   AutoRecordAppsSetting,
   ForgotToRecordSetting,
 } from "./auto-record-apps";
+import { ScreenDescriptionsSetting } from "./screen-descriptions";
 
 import { useSetSettingValue } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
@@ -35,8 +36,9 @@ export function MeetingSettingsView({
   const currentPlatform = platform();
   const supportsMeetingAx =
     currentPlatform === "macos" || currentPlatform === "linux";
-  const supportsScreenCapture =
-    currentPlatform === "macos" || currentPlatform === "windows";
+  // On Windows only the browser extension reaches the call's chat.
+  const viaExtension =
+    useConfigValue("browser_extension_enabled") && !supportsMeetingAx;
   // Where Capture records the screen.
   const supportsScreenRecording =
     currentPlatform === "macos" || currentPlatform === "linux";
@@ -57,15 +59,22 @@ export function MeetingSettingsView({
         checked={autoStopMeetings.value}
         onChange={autoStopMeetings.onChange}
       />
-      {supportsMeetingAx && (
+      {(supportsMeetingAx || viaExtension) && (
         <>
           <SettingSwitchRow
             title={<Trans>Post recording disclosure in meeting chat</Trans>}
             description={
-              <Trans>
-                Tell participants when listening starts; this does not confirm
-                consent.
-              </Trans>
+              viaExtension ? (
+                <Trans>
+                  The browser extension tells participants in Google Meet; this
+                  does not confirm consent.
+                </Trans>
+              ) : (
+                <Trans>
+                  Tell participants when listening starts; this does not confirm
+                  consent.
+                </Trans>
+              )
             }
             checked={meetingDisclosureAutoPost.value}
             onChange={meetingDisclosureAutoPost.onChange}
@@ -73,29 +82,42 @@ export function MeetingSettingsView({
           <SettingSwitchRow
             title={<Trans>Capture meeting chat in Memos</Trans>}
             description={
-              <Trans>
-                Save visible chat from supported meetings using Accessibility.
-              </Trans>
+              viaExtension ? (
+                <Trans>
+                  Save the Google Meet chat that the browser extension sees
+                  while its panel is open.
+                </Trans>
+              ) : (
+                <Trans>
+                  Save visible chat from supported meetings using Accessibility.
+                </Trans>
+              )
             }
             checked={captureMeetingChat.value}
             onChange={captureMeetingChat.onChange}
           />
         </>
       )}
-      {supportsScreenCapture && (
-        <SettingSwitchRow
-          id="capture-shared-screens"
-          title={<Trans>Capture shared screens in Memos</Trans>}
-          description={
+      <SettingSwitchRow
+        id="capture-shared-screens"
+        title={<Trans>Capture shared screens in Memos</Trans>}
+        description={
+          currentPlatform === "linux" ? (
+            <Trans>
+              Save slides and screens others share in meetings. Works only for
+              call apps that run through X11, not native Wayland ones.
+            </Trans>
+          ) : (
             <Trans>
               Save slides and screens others share in meetings. Requires Screen
               Recording.
             </Trans>
-          }
-          checked={captureSharedScreens.value}
-          onChange={captureSharedScreens.onChange}
-        />
-      )}
+          )
+        }
+        checked={captureSharedScreens.value}
+        onChange={captureSharedScreens.onChange}
+      />
+      {captureSharedScreens.value && <ScreenDescriptionsSetting />}
       {supportsScreenRecording && <ScreenVideoSetting />}
       <SettingSwitchRow
         id="auto-summary"

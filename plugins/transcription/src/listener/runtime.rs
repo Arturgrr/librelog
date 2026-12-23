@@ -10,6 +10,7 @@ use crate::{
     StoppedCaptureRegistry,
 };
 use anlg_transcription_core::listener::State as RootState;
+use anlg_transcription_core::listener::TranscriptionHealthEvent;
 use anlg_transcription_core::listener::actors::{RootActor, RootMsg};
 
 const LIVE_SEGMENT_SNAPSHOT_LIMIT: usize = 200;
@@ -38,6 +39,29 @@ impl anlg_storage::StorageRuntime for TauriRuntime {
             .vault_base()
             .map(|p| p.into_std_path_buf())
             .map_err(|_| anlg_storage::Error::DataDirUnavailable)
+    }
+}
+
+impl TauriRuntime {
+    /// Applies `event` to a recording that has begun, and tells the windows when its live
+    /// transcription stalled or recovered.
+    fn observe_health(&self, session_id: &str, event: TranscriptionHealthEvent) {
+        let changed = self.session_state_cache.lock().ok().and_then(|mut cache| {
+            let state = cache.get_mut(session_id)?;
+            let (health, changed) =
+                std::mem::take(&mut state.health).reduce(event, std::time::Instant::now());
+            state.health = health;
+            changed
+        });
+        if let Some(value) = changed {
+            let event = CaptureDataEvent::TranscriptionStalled {
+                session_id: session_id.to_owned(),
+                value,
+            };
+            if let Err(error) = event.emit(&self.app) {
+                tracing::error!(?error, "failed_to_emit_transcription_stalled");
+            }
+        }
     }
 }
 
@@ -98,6 +122,14 @@ impl ListenerRuntime for TauriRuntime {
                 } else {
                     false
                 };
+                self.observe_health(
+                    &session_id,
+                    TranscriptionHealthEvent::Active {
+                        requested: requested_live_transcription,
+                        live: live_transcription_active,
+                        degraded: error.is_some(),
+                    },
+                );
                 self.capture_gap_registry.start(
                     &session_id,
                     now_ms,
@@ -113,6 +145,7 @@ impl ListenerRuntime for TauriRuntime {
                 }
             }
             anlg_transcription_core::listener::SessionLifecycleEvent::Finalizing { session_id } => {
+                self.observe_health(&session_id, TranscriptionHealthEvent::Finalizing);
                 CaptureLifecycleEvent::Finalizing { session_id }
             }
             anlg_transcription_core::listener::SessionLifecycleEvent::Inactive {
@@ -156,6 +189,9 @@ impl ListenerRuntime for TauriRuntime {
                         )
                     })
                     .unwrap_or((false, false));
+                let needs_batch_repair = snapshot
+                    .as_ref()
+                    .is_some_and(|state| state.health.needs_repair());
                 let mic_isolated = snapshot.and_then(|state| state.mic_isolated);
                 if let Ok(mut isolation) = self.mic_isolation_cache.lock() {
                     match mic_isolated {
@@ -186,6 +222,7 @@ impl ListenerRuntime for TauriRuntime {
                     audio_path,
                     requested_live_transcription,
                     live_transcription_active,
+                    needs_batch_repair,
                     error,
                 }
             }
@@ -239,6 +276,13 @@ impl ListenerRuntime for TauriRuntime {
                 session_id,
                 delta,
             } => {
+                self.observe_health(
+                    session_id,
+                    TranscriptionHealthEvent::Transcript {
+                        final_words: !delta.new_words.is_empty(),
+                        partial_words: !delta.partials.is_empty(),
+                    },
+                );
                 if (!delta.new_words.is_empty() || !delta.replaced_ids.is_empty())
                     && let Some(registry) = self
                         .app
@@ -271,6 +315,7 @@ impl ListenerRuntime for TauriRuntime {
                         .pause
                         .set(*value, now_ms);
                 }
+                self.observe_health(session_id, TranscriptionHealthEvent::Paused(*value));
                 self.capture_gap_registry
                     .set_paused(session_id, *value, now_ms);
                 let _ = self.app.tray().set_recording_paused(*value);
@@ -286,6 +331,17 @@ impl ListenerRuntime for TauriRuntime {
                     state.mic_isolated = Some(merge_mic_isolation(state.mic_isolated, *value));
                 }
             }
+            anlg_transcription_core::listener::SessionDataEvent::AudioAmplitude {
+                session_id,
+                mic,
+                speaker,
+            } => self.observe_health(
+                session_id,
+                TranscriptionHealthEvent::Level {
+                    mic: *mic,
+                    speaker: *speaker,
+                },
+            ),
             _ => {}
         }
 

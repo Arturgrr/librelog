@@ -237,6 +237,29 @@ async undoAgentActivity(id: string, annotationsDir: string) : Promise<Result<nul
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Adds what an agent proposed during a meeting to its note, or dismisses it.
+ */
+async decideLiveItem(id: string, add: boolean) : Promise<Result<LiveItem, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|decide_live_item", { id, add }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * A meeting with its transcript, in Markdown, for the agent the person opens it with. A
+ * sensitive meeting is not found, as for every agent.
+ */
+async meetingMarkdown(meetingId: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|meeting_markdown", { meetingId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async annotationReview(dir: string) : Promise<Result<AnnotationReview, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:db|annotation_review", { dir }) };
@@ -300,7 +323,11 @@ annotations?: boolean;
 /**
  * Creates notes, adds to them, marks next steps and writes live notes.
  */
-write_notes?: boolean }
+write_notes?: boolean; 
+/**
+ * Starts, pauses and stops recordings through the running app.
+ */
+control_recording?: boolean }
 /**
  * Where the person and their agents keep track of one annotation: whether it
  * is resolved, and the replies. Kept as `review.json` in its folder.
@@ -339,6 +366,16 @@ writes?: boolean;
  */
 before: string | null; limit: number | null }
 export type ListMeetingsInput = { query: string | null; series_id: string | null; folder_path?: string | null; limit: number | null; offset: number | null }
+export type LiveItem = { id: string; meeting_id: string; kind: LiveItemKind; text: string; author: string; 
+/**
+ * How far into the recording it was proposed.
+ */
+elapsed_ms: number; 
+/**
+ * `proposed`, or `added` or `dismissed` once the person decided.
+ */
+status: string; created_at: string }
+export type LiveItemKind = "note" | "decision" | "question" | "action"
 export type Meeting = { id: string; title: string; kind: string; status: string; created_at: string; updated_at: string; started_at: string; ended_at: string; timezone: string; language: string; series_id: string; 
 /**
  * Folder path such as `Projects/Launch`; null when the meeting is not in a folder.

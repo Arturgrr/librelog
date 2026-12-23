@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { commands as transcription } from "@anlg/plugin-transcription";
 import { Button } from "@anlg/ui/components/ui/button";
@@ -18,13 +18,14 @@ import {
   SettingSwitchRow,
 } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
+import { useListener } from "~/stt/contexts";
 
 const MODES = ["muffled", "quiet", "muted", "robot"] as const;
 
 /**
- * The voice filter for calls while you dictate. Experimental and off by
- * default: the filtered "Librelog Microphone" for call apps does not exist
- * yet, so for now it only lets you hear each mode.
+ * The voice filter for calls while you dictate: "Librelog Microphone" passes
+ * your microphone to call apps and filters it during a dictation. Off by
+ * default. macOS needs a driver for it, installed only from here.
  */
 export function DictationVoiceFilterSettings() {
   const { t } = useLingui();
@@ -58,14 +59,15 @@ export function DictationVoiceFilterSettings() {
         title={<Trans>Voice filter for calls (experimental)</Trans>}
         description={
           <Trans>
-            Changes what people in a call hear of you while you dictate. Only
-            the preview works for now: call apps cannot use the filtered
-            microphone yet.
+            Changes what people in a call hear of you while you dictate. Choose
+            Librelog Microphone as the microphone in your call app: it sounds
+            like your own until you dictate.
           </Trans>
         }
         checked={enabled}
         onChange={setEnabled}
       />
+      {enabled && <VirtualMicrophoneSetting />}
       {enabled && (
         <SettingRow
           id="voice-filter-mode"
@@ -112,5 +114,107 @@ export function DictationVoiceFilterSettings() {
         </SettingRow>
       )}
     </>
+  );
+}
+
+const STATUS_QUERY_KEY = ["virtual-microphone-status"] as const;
+
+function VirtualMicrophoneSetting() {
+  const queryClient = useQueryClient();
+  const recording = useListener(
+    (state) => state.live.status !== "inactive" || state.live.loading,
+  );
+  const { data: status } = useQuery({
+    queryKey: STATUS_QUERY_KEY,
+    queryFn: async () => {
+      const result = await transcription.virtualMicrophoneStatus();
+      if (result.status === "error") throw new Error(result.error);
+      return result.data;
+    },
+    refetchInterval: 2_000,
+  });
+  const change = useMutation({
+    mutationFn: async (install: boolean) => {
+      const result = install
+        ? await transcription.installVirtualMicrophone()
+        : await transcription.uninstallVirtualMicrophone();
+      if (result.status === "error") throw new Error(result.error);
+    },
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: STATUS_QUERY_KEY }),
+  });
+  if (!status) return null;
+
+  const { driver } = status;
+  const installed = driver === "installed" || driver === "outdated";
+  return (
+    <SettingRow
+      id="virtual-microphone"
+      title={<Trans>Librelog Microphone</Trans>}
+      description={
+        !status.supported ? (
+          <Trans>
+            Not available on Windows, which only takes virtual microphones from
+            signed drivers. You can still preview the filters.
+          </Trans>
+        ) : change.isError ? (
+          change.error.message
+        ) : status.problem ? (
+          status.problem
+        ) : driver === "unavailable" ? (
+          <Trans>This build of Librelog doesn't include the driver.</Trans>
+        ) : driver === "notInstalled" ? (
+          <Trans>
+            Your Mac needs a driver for it. macOS asks for an administrator, and
+            sound stops for a moment.
+          </Trans>
+        ) : driver === "outdated" ? (
+          <Trans>
+            A new version of the driver is ready. macOS asks for an
+            administrator, and sound stops for a moment.
+          </Trans>
+        ) : status.inUse ? (
+          <Trans>An app is using it now.</Trans>
+        ) : (
+          <Trans>
+            Ready to choose in your call app. Your real microphone only opens
+            while an app uses it.
+          </Trans>
+        )
+      }
+      controlWidth="content"
+    >
+      {(labelProps) => (
+        <div {...labelProps} role="group" className="flex gap-2">
+          {(driver === "notInstalled" || driver === "outdated") && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              // Core Audio restarts, which would cut a recording.
+              disabled={change.isPending || recording}
+              onClick={() => change.mutate(true)}
+            >
+              {driver === "outdated" ? (
+                <Trans>Update driver</Trans>
+              ) : (
+                <Trans>Install driver</Trans>
+              )}
+            </Button>
+          )}
+          {installed && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={change.isPending || recording}
+              onClick={() => change.mutate(false)}
+            >
+              <Trans>Remove driver</Trans>
+            </Button>
+          )}
+        </div>
+      )}
+    </SettingRow>
   );
 }

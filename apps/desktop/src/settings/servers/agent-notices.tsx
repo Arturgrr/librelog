@@ -33,7 +33,13 @@ export async function agentChangesSince(since: number): Promise<AgentChange[]> {
     limit: 20,
   });
   if (local.status === "ok") {
-    for (const entry of local.data)
+    for (const entry of local.data) {
+      // The app shows a recording and a proposal as they happen.
+      if (
+        entry.tool === "control_recording" ||
+        entry.tool === "propose_live_item"
+      )
+        continue;
       changes.push({
         id: entry.id,
         agent: entry.connection_name,
@@ -41,6 +47,7 @@ export async function agentChangesSince(since: number): Promise<AgentChange[]> {
         at: Date.parse(entry.created_at),
         tab: "developers",
       });
+    }
   }
   const connections = (await unwrap(commands.connections())) ?? [];
   await Promise.all(

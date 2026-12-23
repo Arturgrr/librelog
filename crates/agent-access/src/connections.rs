@@ -32,6 +32,9 @@ pub struct AgentScope {
     /// Creates notes, adds to them, marks next steps and writes live notes.
     #[serde(default)]
     pub write_notes: bool,
+    /// Starts, pauses and stops recordings through the running app.
+    #[serde(default)]
+    pub control_recording: bool,
 }
 
 impl AgentScope {
@@ -40,6 +43,7 @@ impl AgentScope {
             meetings: MeetingScope::everything(),
             annotations: true,
             write_notes: true,
+            control_recording: true,
         }
     }
 }
@@ -72,6 +76,12 @@ impl AgentConnection {
 
     pub fn writes_notes(&self) -> bool {
         self.scope.as_ref().is_some_and(|scope| scope.write_notes)
+    }
+
+    pub fn controls_recording(&self) -> bool {
+        self.scope
+            .as_ref()
+            .is_some_and(|scope| scope.control_recording)
     }
 }
 
@@ -147,6 +157,41 @@ pub async fn open_connection(pool: &SqlitePool, key: &str, name: &str) -> Result
     get_connection(pool, &id).await
 }
 
+/// The access of agents set up before connections had a scope, which a
+/// library that already had notes keeps for them. The person sees it among
+/// the agents, and can narrow it, turn it off or remove it.
+pub const EARLIER_AGENTS: &str = "earlier-agents";
+
+/// Gives a connection without a scope the one agents had before 0.22, while
+/// the person leaves that on. It reads, but never writes or records.
+pub async fn inherit_earlier_access(
+    pool: &SqlitePool,
+    connection: AgentConnection,
+) -> Result<AgentConnection> {
+    if connection.scope.is_some() || connection.id == EARLIER_AGENTS {
+        return Ok(connection);
+    }
+    let Ok(earlier) = get_connection(pool, EARLIER_AGENTS).await else {
+        return Ok(connection);
+    };
+    let Some(scope) = earlier.scope.filter(|_| earlier.enabled) else {
+        return Ok(connection);
+    };
+    update_connection(
+        pool,
+        &connection.id,
+        UpdateAgentConnection {
+            scope: Some(AgentScope {
+                write_notes: false,
+                control_recording: false,
+                ..scope
+            }),
+            ..Default::default()
+        },
+    )
+    .await
+}
+
 pub async fn list_connections(pool: &SqlitePool) -> Result<Vec<AgentConnection>> {
     let rows = sqlx::query(
         "SELECT id, name, enabled, scope_json, last_checked_at, last_used_at, created_at
@@ -208,8 +253,18 @@ pub async fn update_connection(
     get_connection(pool, id).await
 }
 
-/// Forgets a connection and its history; the agent starts over with no access.
+/// Forgets a connection and its history; the agent starts over with no
+/// access. The access earlier agents share is turned off with it, or the one
+/// removed would get it back by calling again.
 pub async fn delete_connection(pool: &SqlitePool, id: &str) -> Result<()> {
+    if id != EARLIER_AGENTS {
+        sqlx::query("UPDATE agent_connections SET enabled = 0, updated_at = ? WHERE id = ?")
+            .bind(now())
+            .bind(EARLIER_AGENTS)
+            .execute(pool)
+            .await
+            .map_err(database("forget the agent"))?;
+    }
     sqlx::query("DELETE FROM agent_activity WHERE connection_id = ?")
         .bind(id)
         .execute(pool)
@@ -244,9 +299,23 @@ pub enum AgentUndo {
         document_id: String,
         body: String,
         body_format: String,
+        /// Its text once the agent had added to it, which tells later changes apart.
+        #[serde(default)]
+        after: Option<String>,
     },
-    /// A note document the agent's addition created.
-    DeleteNoteDocument { document_id: String },
+    /// A note document the agent's addition created, and its text then.
+    DeleteNoteDocument {
+        document_id: String,
+        #[serde(default)]
+        after: Option<String>,
+    },
+    /// A note the agent renamed: its title before.
+    RenameNote { meeting_id: String, title: String },
+    /// A note the agent moved: its folder before, empty for none.
+    MoveNote {
+        meeting_id: String,
+        folder_path: String,
+    },
     /// A next step the agent marked: whether it was done before.
     NextStep { id: String, done: bool },
     /// An annotation the agent resolved or answered: its review before.
@@ -402,8 +471,8 @@ pub async fn undo_activity(pool: &SqlitePool, annotations: &Path, id: &str) -> R
     let now = now();
     match undo {
         AgentUndo::DeleteNote { meeting_id } => {
-            sqlx::query("UPDATE sessions SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL")
-                .bind(&now)
+            // To the Trash, since the person may have written in it.
+            sqlx::query("UPDATE sessions SET deleted_at = ?1, trashed_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL")
                 .bind(&now)
                 .bind(&meeting_id)
                 .execute(pool)
@@ -414,24 +483,25 @@ pub async fn undo_activity(pool: &SqlitePool, annotations: &Path, id: &str) -> R
             document_id,
             body,
             body_format,
+            after,
         } => {
-            sqlx::query("UPDATE session_documents SET body = ?, body_format = ?, updated_at = ? WHERE id = ?")
-                .bind(&body)
-                .bind(&body_format)
-                .bind(&now)
-                .bind(&document_id)
-                .execute(pool)
-                .await
-                .map_err(database("restore the note"))?;
+            take_back_addition(pool, &document_id, Some((&body, &body_format)), after, &now)
+                .await?;
         }
-        AgentUndo::DeleteNoteDocument { document_id } => {
-            sqlx::query("UPDATE session_documents SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL")
-                .bind(&now)
-                .bind(&now)
-                .bind(&document_id)
-                .execute(pool)
-                .await
-                .map_err(database("restore the note"))?;
+        AgentUndo::DeleteNoteDocument { document_id, after } => {
+            take_back_addition(pool, &document_id, None, after, &now).await?;
+        }
+        AgentUndo::RenameNote { meeting_id, title } => {
+            crate::rename_note(pool, &meeting_id, &title).await?;
+        }
+        AgentUndo::MoveNote {
+            meeting_id,
+            folder_path,
+        } => {
+            if !folder_path.is_empty() {
+                crate::create_folder(pool, &folder_path).await?;
+            }
+            crate::move_note(pool, &meeting_id, &folder_path).await?;
         }
         AgentUndo::NextStep { id, done } => {
             crate::set_next_step_done(pool, &MeetingScope::everything(), &id, done).await?;
@@ -469,8 +539,126 @@ pub async fn note_snapshot(pool: &SqlitePool, meeting_id: &str) -> Result<Option
             document_id,
             body,
             body_format,
+            after: None,
         }),
     )
+}
+
+/// The undo of an addition, from the note's snapshots before and after it.
+pub fn undo_of_addition(before: Option<AgentUndo>, after: Option<AgentUndo>) -> Option<AgentUndo> {
+    let Some(AgentUndo::RestoreNote {
+        document_id, body, ..
+    }) = after
+    else {
+        return before;
+    };
+    let after = Some(body);
+    Some(match before {
+        Some(AgentUndo::RestoreNote {
+            document_id,
+            body,
+            body_format,
+            ..
+        }) => AgentUndo::RestoreNote {
+            document_id,
+            body,
+            body_format,
+            after,
+        },
+        _ => AgentUndo::DeleteNoteDocument { document_id, after },
+    })
+}
+
+/// Takes what an agent added out of a note. When nothing else changed, the note is as it was
+/// `before`, or gone when there was none; what was written since stays, and only the added
+/// blocks leave.
+async fn take_back_addition(
+    pool: &SqlitePool,
+    document_id: &str,
+    before: Option<(&str, &str)>,
+    after: Option<String>,
+    now: &str,
+) -> Result<()> {
+    crate::notes::in_transaction(pool, async |conn| {
+        let current: Option<String> = sqlx::query_scalar(
+            "SELECT body FROM session_documents WHERE id = ? AND deleted_at IS NULL",
+        )
+        .bind(document_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(database("read the note"))?;
+        let Some(current) = current else {
+            return Err(Error::NotFound("the note".into()));
+        };
+        let document = |text: &str| serde_json::from_str::<serde_json::Value>(text).ok();
+        let unchanged = after
+            .as_ref()
+            .is_none_or(|after| *after == current || document(after) == document(&current));
+        let (body, format, deleted) = if unchanged {
+            match before {
+                Some((body, format)) => (body.to_owned(), format.to_owned(), None),
+                None => (current, "prosemirror_json".to_owned(), Some(now)),
+            }
+        } else {
+            let body = after
+                .and_then(|after| {
+                    let before = match before {
+                        Some((body, _)) if !body.trim().is_empty() => document(body)?,
+                        _ => serde_json::Value::Null,
+                    };
+                    without_addition(&document(&current)?, &before, &document(&after)?)
+                })
+                .ok_or_else(|| {
+                    Error::Conflict(
+                        "the note changed since; take out what the agent added in the note".into(),
+                    )
+                })?;
+            (body.to_string(), "prosemirror_json".to_owned(), None)
+        };
+        sqlx::query(
+            "UPDATE session_documents SET body = ?, body_format = ?, deleted_at = ?, updated_at = ?
+             WHERE id = ?",
+        )
+        .bind(body)
+        .bind(format)
+        .bind(deleted)
+        .bind(now)
+        .bind(document_id)
+        .execute(&mut *conn)
+        .await
+        .map_err(database("restore the note"))?;
+        Ok(())
+    })
+    .await
+}
+
+/// `current` without the blocks that `after` has and `before` lacks, when they are still there
+/// as they were added.
+fn without_addition(
+    current: &serde_json::Value,
+    before: &serde_json::Value,
+    after: &serde_json::Value,
+) -> Option<serde_json::Value> {
+    let blocks = |document: &serde_json::Value| document["content"].as_array().cloned();
+    let (before, after) = (blocks(before).unwrap_or_default(), blocks(after)?);
+    let kept = before
+        .iter()
+        .zip(&after)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let added = &after[kept..];
+    let mut now = blocks(current)?;
+    if added.is_empty() {
+        return None;
+    }
+    let at = now.windows(added.len()).rposition(|part| part == added)?;
+    now.drain(at..at + added.len());
+    if now.is_empty() {
+        now.push(serde_json::json!({ "type": "paragraph" }));
+    }
+    let mut document = current.clone();
+    document["content"] = now.into();
+    Some(document)
 }
 
 /// Whether a next step is done now.
@@ -610,6 +798,67 @@ mod tests {
         assert_eq!(connection_id("Claude Code"), "claude-code");
         assert_eq!(connection_id("  claude-ai / desktop "), "claude-ai-desktop");
         assert_eq!(connection_id("!!!"), "agent");
+    }
+
+    #[tokio::test]
+    async fn undoing_an_addition_keeps_what_was_written_since() {
+        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        anlg_db_app::prepare_schema(&db).await.unwrap();
+        let pool = db.pool();
+        let connection = open_connection(pool, "claude", "Claude").await.unwrap();
+        for (mine_first, mine_after) in [("Mine", ""), ("Mine", "Later"), ("", "Later")] {
+            let note = crate::create_note(
+                pool,
+                crate::CreateNoteInput {
+                    title: "Plan".into(),
+                    markdown: Some(mine_first.into()),
+                    folder_path: None,
+                },
+            )
+            .await
+            .unwrap();
+            let before = note_snapshot(pool, &note.id).await.unwrap();
+            crate::append_to_note(pool, &note.id, "From the agent\n\n- one")
+                .await
+                .unwrap();
+            let after = note_snapshot(pool, &note.id).await.unwrap();
+            let undo = undo_of_addition(before, after).unwrap();
+            let id = log_activity(
+                pool,
+                &connection,
+                "append_to_note",
+                AgentActivityKind::Write,
+                Some(&note.id),
+                "",
+                Some(&undo),
+            )
+            .await
+            .unwrap();
+            if !mine_after.is_empty() {
+                crate::append_to_note(pool, &note.id, mine_after)
+                    .await
+                    .unwrap();
+            }
+            undo_activity(pool, Path::new(""), &id).await.unwrap();
+            let left = crate::get_meeting(
+                pool,
+                crate::GetMeetingInput {
+                    meeting_id: note.id,
+                },
+            )
+            .await
+            .unwrap()
+            .note
+            .map(|note| note.markdown)
+            .unwrap_or_default();
+            assert_eq!(
+                left.split_whitespace().collect::<Vec<_>>(),
+                [mine_first, mine_after]
+                    .into_iter()
+                    .filter(|text| !text.is_empty())
+                    .collect::<Vec<_>>()
+            );
+        }
     }
 
     #[test]

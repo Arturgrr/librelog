@@ -34,7 +34,7 @@ pub struct WindowFacts {
 }
 
 /// What the person keeps out of dictation context.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextExclusions {
     /// App names or bundle ids, matched case-insensitively.
@@ -101,12 +101,7 @@ pub fn decide_context(
         let Some(host) = facts.browser_host.as_deref().and_then(normalize_host) else {
             return denied(DenyReason::UnverifiedBrowserHost);
         };
-        if exclusions
-            .websites
-            .iter()
-            .filter_map(|domain| normalize_host(domain))
-            .any(|domain| host == domain || host.ends_with(&format!(".{domain}")))
-        {
+        if host_excluded(&host, exclusions) {
             return denied(DenyReason::ExcludedSite);
         }
         return ContextAccess::Allowed;
@@ -119,6 +114,39 @@ pub fn decide_context(
         return denied(DenyReason::ExcludedSite);
     }
     ContextAccess::Allowed
+}
+
+/// What is known to keep a window off the screen history's pictures: like [`decide_context`], but
+/// a fact that can't be told doesn't deny. A site is matched by its host where the browser gives
+/// it and by the window's title otherwise; an app nothing is known about is still denied.
+pub fn known_exclusion(facts: &WindowFacts, exclusions: &ContextExclusions) -> Option<DenyReason> {
+    let facts = WindowFacts {
+        secure_field: facts.secure_field.or(Some(false)),
+        private_window: facts.private_window.or(Some(false)),
+        ..facts.clone()
+    };
+    if let Some(reason) = local_read_denial(&facts, Some(exclusions)) {
+        return Some(reason);
+    }
+    let excluded = match facts.browser_host.as_deref().and_then(normalize_host) {
+        Some(host) => host_excluded(&host, exclusions),
+        None => {
+            let title = facts.title.as_deref().unwrap_or_default();
+            exclusions
+                .websites
+                .iter()
+                .any(|domain| title_names_site(title, domain))
+        }
+    };
+    excluded.then_some(DenyReason::ExcludedSite)
+}
+
+fn host_excluded(host: &str, exclusions: &ContextExclusions) -> bool {
+    exclusions
+        .websites
+        .iter()
+        .filter_map(|domain| normalize_host(domain))
+        .any(|domain| host == domain || host.ends_with(&format!(".{domain}")))
 }
 
 /// Whether the text around the caret may be read to fit a dictation into it on this device: no
@@ -396,7 +424,8 @@ const PRIVATE_TITLES: &[&str] = &[
     "無痕",
 ];
 
-const PASSWORD_MANAGERS: &[&str] = &[
+/// Password managers, by the id each platform reports in lower case.
+pub const PASSWORD_MANAGERS: &[&str] = &[
     "com.1password.1password",
     "com.agilebits.onepassword7",
     "com.agilebits.onepassword-osx",
@@ -534,6 +563,42 @@ mod tests {
 
     fn denied(reason: DenyReason) -> ContextAccess {
         ContextAccess::Denied { reason }
+    }
+
+    #[test]
+    fn a_picture_leaves_out_what_is_known_to_be_excluded_and_not_what_is_only_unknown() {
+        let excluded = excluding(&["Notes"], &["bank.example"]);
+        let safari = WindowFacts {
+            app_name: Some("Safari".into()),
+            secure_field: None,
+            private_window: None,
+            ..app("com.apple.safari", "Issue 12")
+        };
+        assert_eq!(known_exclusion(&safari, &excluded), None);
+        for (facts, reason) in [
+            (app("com.apple.notes", "Plan"), DenyReason::ExcludedApp),
+            (
+                app("com.apple.safari", "Plan - Bank"),
+                DenyReason::ExcludedApp,
+            ),
+            (
+                WindowFacts {
+                    title: Some("Accounts - bank.example".into()),
+                    ..safari.clone()
+                },
+                DenyReason::ExcludedSite,
+            ),
+            (
+                WindowFacts {
+                    browser_host: Some("my.bank.example".into()),
+                    ..safari.clone()
+                },
+                DenyReason::ExcludedSite,
+            ),
+            (WindowFacts::default(), DenyReason::UnknownApp),
+        ] {
+            assert_eq!(known_exclusion(&facts, &excluded), Some(reason));
+        }
     }
 
     #[test]

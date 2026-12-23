@@ -29,7 +29,7 @@ const SPEECH_FLOOR: f32 = 0.001;
 const SPEECH_OVER_NOISE: f32 = 4.0;
 const HISTORY_FRAMES: usize = 32;
 
-fn samples_in(duration: Duration) -> usize {
+pub(crate) fn samples_in(duration: Duration) -> usize {
     (u128::from(SAMPLE_RATE) * duration.as_millis() / 1_000) as usize
 }
 

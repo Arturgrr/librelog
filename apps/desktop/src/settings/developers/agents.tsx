@@ -15,10 +15,12 @@ import { Switch } from "@anlg/ui/components/ui/switch";
 import { toast } from "@anlg/ui/components/ui/toast";
 
 import { useLiveQuery } from "~/db";
+import { localizeExternalMessage } from "~/i18n/external-messages";
 import { AgentHistory } from "~/settings/servers/agent-history";
 import {
   type AgentAccess,
   AgentAccessDialog,
+  NO_ACCESS,
   useAccessSummary,
 } from "~/settings/servers/agent-scope";
 import { timeAgo, unwrap } from "~/settings/servers/api";
@@ -32,6 +34,7 @@ function accessOf(scope: AgentScope | null): AgentAccess | null {
     tags: scope.tags ?? [],
     annotations: scope.annotations ?? false,
     writeNotes: scope.write_notes ?? false,
+    controlRecording: scope.control_recording ?? false,
   };
 }
 
@@ -42,6 +45,7 @@ function scopeOf(access: AgentAccess): AgentScope {
     tags: access.tags,
     annotations: access.annotations,
     write_notes: access.writeNotes,
+    control_recording: access.controlRecording ?? false,
   };
 }
 
@@ -135,17 +139,27 @@ export function LocalAgentsSection() {
         description={
           <Trans>
             Agents on this computer that use the MCP server. Each one reads
-            nothing until you choose what it can access.
+            nothing until you choose what it can access. Those set up before
+            this version keep reading, but not writing.
           </Trans>
         }
       >
+        {agents.isError && (
+          <p role="alert" className="text-destructive text-sm">
+            {localizeExternalMessage(agents.error.message)}
+          </p>
+        )}
         <DataTable
           head={[t`Agent`, t`Last used`, t`On`, ""]}
           empty={
-            <Trans>
-              No agent yet. Copy the MCP config above into one, and it appears
-              here the first time it connects.
-            </Trans>
+            agents.isSuccess ? (
+              <Trans>
+                No agent yet. Copy the MCP config above into one, and it appears
+                here the first time it connects.
+              </Trans>
+            ) : (
+              <></>
+            )
           }
           rows={(agents.data ?? []).map((agent) => ({
             key: agent.id,
@@ -153,7 +167,11 @@ export function LocalAgentsSection() {
               <div className="flex items-start gap-2">
                 <Cpu className="mt-0.5 size-4 shrink-0" />
                 <div className="flex flex-col">
-                  <span className="font-medium">{agent.name}</span>
+                  <span className="font-medium">
+                    {agent.id === "earlier-agents"
+                      ? t`Agents set up before 0.22`
+                      : agent.name}
+                  </span>
                   <span className="text-muted-foreground text-xs">
                     {summary(accessOf(agent.scope))}
                   </span>
@@ -213,7 +231,9 @@ export function LocalAgentsSection() {
         <AgentAccessDialog
           key={editing.id}
           name={editing.name}
-          access={accessOf(editing.scope)}
+          access={
+            accessOf(editing.scope) ?? { ...NO_ACCESS, controlRecording: false }
+          }
           saving={update.isPending}
           onClose={() => setEditing(null)}
           onSave={(access) =>

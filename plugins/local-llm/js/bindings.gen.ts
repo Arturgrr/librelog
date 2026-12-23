@@ -197,7 +197,7 @@ export type LlmErrorKind =
   | "other";
 /**
  * The chat models Librelog offers to download and run with its built-in
- * llama.cpp server. Each is one Q4_K_M GGUF file from its publisher's own
+ * llama.cpp server. Each is one GGUF file from its publisher's own
  * Hugging Face repository, pinned by revision, byte size and SHA-256, and
  * used unmodified.
  */
@@ -206,7 +206,10 @@ export type LlmModel =
   | "qwen3-8b"
   | "granite-4.0-micro"
   | "ministral-3-8b"
-  | "ministral-3-3b";
+  | "ministral-3-3b"
+  | "openwhispr-text-edit-0.8b"
+  | "openwhispr-text-edit-2b"
+  | "openwhispr-text-edit-4b";
 export type LlmModelEntry = {
   id: LlmModel;
   displayName: string;
@@ -267,12 +270,7 @@ export type UnavailableReason =
   /**
    * The build has no llama-server next to the app.
    */
-  | "missing_binary"
-  /**
-   * Windows has no `vulkan-1.dll`, which a GPU driver installs and the
-   * server needs to start.
-   */
-  | "missing_vulkan";
+  | "missing_binary";
 
 /** tauri-specta globals **/
 

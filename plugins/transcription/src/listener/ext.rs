@@ -32,6 +32,7 @@ struct CachedSessionState {
     started_at_ms: Option<i64>,
     degraded: Option<anlg_transcription_core::listener::DegradedError>,
     pause: crate::PauseClock,
+    stalled: bool,
 }
 
 fn hydrate_session_state(
@@ -46,6 +47,7 @@ fn hydrate_session_state(
         snapshot.live_segments = Some(cached.live_segments);
         snapshot.started_at_ms = cached.started_at_ms;
         snapshot.degraded = cached.degraded;
+        snapshot.transcription_stalled = Some(cached.stalled);
         snapshot.paused = Some(cached.pause.paused());
         snapshot.paused_ms = Some(cached.pause.paused_ms(crate::capture_gaps::unix_now_ms()));
     } else {
@@ -119,6 +121,7 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener<'a, R, M> {
                         started_at_ms: state.started_at_ms,
                         degraded: state.degraded.clone(),
                         pause: state.pause,
+                        stalled: state.health.stalled(),
                     })
                 });
             hydrate_session_state(&mut snapshot, session_id, cached);
@@ -405,6 +408,7 @@ mod tests {
             mic_muted: None,
             paused: None,
             paused_ms: None,
+            transcription_stalled: None,
             degraded: None,
             capture_health: None,
         };

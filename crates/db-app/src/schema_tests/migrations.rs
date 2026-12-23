@@ -122,6 +122,7 @@ async fn migrations_apply_cleanly() {
             "folder_attachments",
             "folders",
             "humans",
+            "live_agent_items",
             "local_library_attachment_state",
             "local_library_connections",
             "local_meeting_purges",

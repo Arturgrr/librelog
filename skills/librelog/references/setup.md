@@ -43,7 +43,7 @@ A generic client configuration is:
   "mcpServers": {
     "librelog": {
       "command": "librelog",
-      "args": ["mcp"]
+      "args": ["mcp", "--choose-access"]
     }
   }
 }
@@ -51,4 +51,6 @@ A generic client configuration is:
 
 The Librelog agent plugin configures this server for you. Restart the client after changing its MCP configuration.
 
-The first call answers that the connection has no access yet. Ask the user to open Settings > Developers in the desktop app and choose, under Agents, which folders, tags or meetings it reads. `librelog mcp --connection NAME` gives the connection its own name there, to keep separate permissions per project.
+For a client that takes a URL, the user turns on Settings > Developers > MCP over HTTP and copies its configuration, or runs `librelog mcp --http`.
+
+With `--choose-access`, `--connection` or HTTP, the first call answers that the connection has no access yet. Ask the user to open Settings > Developers in the desktop app and choose, under Agents, which folders, tags or meetings it reads, and whether it may edit notes or control the recording. `librelog mcp --connection NAME` gives the connection its own name there, to keep separate permissions per project.

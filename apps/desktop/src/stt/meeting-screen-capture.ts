@@ -7,6 +7,7 @@ import { toast } from "@anlg/ui/components/ui/toast";
 
 import { getStoredSettingValues } from "~/settings/queries";
 import { resolveConfigValue } from "~/shared/config";
+import { describeMeetingScreen } from "~/stt/meeting-screen-descriptions";
 import { persistMeetingScreenCapture } from "~/stt/meeting-screen-records";
 
 const MEETING_SCREEN_CAPTURE_INTERVAL_MS = 3_000;
@@ -78,9 +79,12 @@ export function startMeetingScreenCapture({
         return;
       }
 
+      const { jpeg } = result.data;
       const persistence = persistMeetingScreenCapture({
         sessionId,
         capture: result.data,
+      }).then((record) => {
+        if (record) describeMeetingScreen({ sessionId, record, jpeg });
       });
       const settledPersistence = persistence.then(
         () => undefined,

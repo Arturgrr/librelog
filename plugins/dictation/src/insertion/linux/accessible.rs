@@ -233,6 +233,83 @@ pub async fn focused_field() -> FocusedField {
     }
 }
 
+/// How long one focused field is believed before focus is looked for afresh.
+const FOLLOW_FOR: Duration = Duration::from_secs(5);
+
+/// The focused field for reads that repeat: the last one while it says it still has focus,
+/// since finding it goes through the whole window.
+pub async fn followed_field() -> FocusedField {
+    static LAST: std::sync::Mutex<Option<(ObjectRef, App, std::time::Instant)>> =
+        std::sync::Mutex::new(None);
+    let last = LAST
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    if let Some((object, app, found)) = last
+        && found.elapsed() < FOLLOW_FOR
+        && with_timeout(has_focus(&object)).await == Some(true)
+    {
+        return FocusedField {
+            focus: Focus::Editable { object, app },
+        };
+    }
+    let field = focused_field().await;
+    *LAST.lock().unwrap_or_else(|error| error.into_inner()) = match &field.focus {
+        Focus::Editable { object, app } => {
+            Some((object.clone(), app.clone(), std::time::Instant::now()))
+        }
+        _ => None,
+    };
+    field
+}
+
+/// Whether `object` still has focus, in a window that is still active: an app left for another
+/// one may keep its field focused.
+async fn has_focus(object: &ObjectRef) -> bool {
+    let read = async {
+        let connection = AccessibilityConnection::new().await.ok()?;
+        let bus = connection.connection();
+        let proxy = object.as_accessible_proxy(bus).await.ok()?;
+        // A field that shows or hides a password changes its role.
+        if !proxy.get_state().await.ok()?.contains(State::Focused)
+            || proxy.get_role().await.ok()? == Role::PasswordText
+        {
+            return None;
+        }
+        let window = window_of(bus, object).await?;
+        let window = window.as_accessible_proxy(bus).await.ok()?;
+        Some(window.get_state().await.ok()?.contains(State::Active))
+    };
+    read.await == Some(true)
+}
+
+/// Where the caret is on screen, from the letter before it. `None` where the app doesn't know,
+/// as every app that Wayland shows.
+pub async fn caret_box() -> Option<crate::insertion::CaretBox> {
+    let focus = followed_field().await.focus;
+    let Focus::Editable { object, .. } = &focus else {
+        return None;
+    };
+    with_timeout(async {
+        let connection = AccessibilityConnection::new().await.ok()?;
+        let (text, _) = field(connection.connection(), object).await.ok()?;
+        let letter = text.caret_offset().await.ok()?.checked_sub(1)?;
+        let (x, y, width, height) = text
+            .get_character_extents(letter, atspi::CoordType::Screen)
+            .await
+            .ok()?;
+        // Under Wayland, places are counted from the app's own window, or left at zero.
+        let known = height > 0 && (x, y) != (0, 0) && super::system::x11_session();
+        known.then_some(crate::insertion::CaretBox {
+            x: x + width,
+            y,
+            height,
+        })
+    })
+    .await
+    .flatten()
+}
+
 impl crate::insertion::field::FieldSource for FocusedField {
     async fn facts(&self) -> Option<WindowFacts> {
         let (object, app) = match &self.focus {

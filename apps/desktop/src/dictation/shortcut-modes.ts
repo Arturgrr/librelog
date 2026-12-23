@@ -2,6 +2,7 @@ import type { DictationShortcut, ShortcutMode } from "@anlg/plugin-shortcut";
 
 import { useCleanupPrompts } from "./cleanup-prompts";
 
+import { useScreenHistoryShortcuts } from "~/screen-history/system";
 import { setSettingValues } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
 
@@ -80,10 +81,16 @@ export function useTakenDictationShortcuts() {
 export function useActionShortcutKeys() {
   const pasteRaw = useConfigValue("dictation_paste_raw_shortcut");
   const repeat = useConfigValue("dictation_repeat_shortcut");
+  const codingTask = useConfigValue("coding_task_shortcut");
+  const voiceChat = useConfigValue("voice_chat_shortcut");
   const prompts = useCleanupPrompts();
-  return [pasteRaw, repeat, ...prompts.map((prompt) => prompt.shortcut)].filter(
-    Boolean,
-  );
+  return [
+    pasteRaw,
+    repeat,
+    codingTask,
+    voiceChat,
+    ...prompts.map((prompt) => prompt.shortcut),
+  ].filter(Boolean);
 }
 
 /**
@@ -97,7 +104,8 @@ export function useGivingWayShortcuts() {
   const meeting = useConfigValue("meeting_shortcut");
   const cancel = useConfigValue("dictation_cancel_shortcut");
   const actions = useActionShortcutKeys();
-  return [typedText, meeting, cancel, ...actions].filter(Boolean);
+  const history = useScreenHistoryShortcuts();
+  return [typedText, meeting, cancel, ...actions, ...history].filter(Boolean);
 }
 
 /**

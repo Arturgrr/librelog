@@ -3,6 +3,8 @@ import { platform } from "@tauri-apps/plugin-os";
 
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
+import { PrivateDataSettings } from "./private-data";
+
 import { DEVICE_AUTH_REASON } from "~/lock/auth";
 import { useAppLock } from "~/lock/store";
 import { privacyMessages } from "~/settings/general/app-settings";
@@ -95,6 +97,10 @@ export function SettingsPrivacy() {
           }
         />
       </section>
+
+      <PrivateDataSettings
+        value={resolveConfigValue("privacy_redact_kinds", settingsQuery.data)}
+      />
     </div>
   );
 }

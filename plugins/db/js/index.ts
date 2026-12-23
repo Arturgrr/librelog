@@ -42,6 +42,8 @@ export const agentCommands = {
   deleteAgentConnection: commands.deleteAgentConnection,
   listAgentActivity: commands.listAgentActivity,
   undoAgentActivity: commands.undoAgentActivity,
+  decideLiveItem: commands.decideLiveItem,
+  meetingMarkdown: commands.meetingMarkdown,
   annotationReview: commands.annotationReview,
   replyAnnotation: commands.replyAnnotation,
   resolveAnnotation: commands.resolveAnnotation,

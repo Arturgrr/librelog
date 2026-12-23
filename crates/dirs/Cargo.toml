@@ -1,0 +1,23 @@
+# dirs 6.0.0 (https://github.com/dirs-dev/dirs-rs), which every crate of the app gets through
+# `[patch.crates-io]`, Tauri included, so portable mode moves all of the app's folders at once.
+# Only `src/win.rs` is changed. For a new release, copy its sources and that change.
+[package]
+name = "dirs"
+version = "6.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+repository = "https://github.com/dirs-dev/dirs-rs"
+
+[lib]
+doctest = false
+test = false
+
+[dependencies]
+dirs-sys = "0.5.0"
+
+[target.'cfg(windows)'.dependencies]
+portable = { path = "../portable" }
+
+[lints.rust]
+unused_extern_crates = "allow"

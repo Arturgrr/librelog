@@ -51,6 +51,32 @@ pub async fn mode_for(source: &impl FocusSource, rules: &[ModeRule]) -> Option<S
     .map(str::to_owned)
 }
 
+/// The app and window in front whatever has the focus, with what a browser itself says of its
+/// page: whether the window is private and the page's host. What can't be told stays `None`.
+pub(crate) async fn front_facts() -> Option<WindowFacts> {
+    front_facts_of(&native().await).await
+}
+
+pub(crate) async fn front_facts_of(source: &impl FocusSource) -> Option<WindowFacts> {
+    let mut facts = source.facts().await?;
+    let browser = facts
+        .bundle_id
+        .as_deref()
+        .is_some_and(anlg_dictation_core::context::is_browser);
+    if !browser {
+        // Only browsers have private windows.
+        facts.private_window = facts.private_window.or(Some(false));
+    } else if may_read_page(&facts) {
+        facts.private_window = Some(false);
+        facts.browser_host = tokio::time::timeout(PAGE_TIMEOUT, source.page_url())
+            .await
+            .ok()
+            .flatten()
+            .and_then(|url| normalize_host(&url));
+    }
+    Some(facts)
+}
+
 /// The mode the focus selects now.
 pub async fn read_mode(rules: Vec<ModeRule>) -> Option<String> {
     mode_for(&native().await, &rules).await

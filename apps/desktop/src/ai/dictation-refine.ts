@@ -8,6 +8,8 @@ import {
   type RefineRequest,
 } from "@anlg/plugin-dictation";
 
+import { cleanupOnlyRequests, isCleanupOnlyModel } from "./cleanup-only-model";
+
 /**
  * Cleans up a finished dictation, or edits the selection by voice, through the one model given:
  * the person's dictation cleanup model or selected AI model, with its own credentials and auth
@@ -19,11 +21,17 @@ import {
  */
 export async function refineDictation({
   model,
+  instructionModel = null,
   request,
   signal,
   onModelError,
 }: {
   model: LanguageModel | null;
+  /**
+   * Takes over from a `model` trained only for cleanup when the dictation asks for something
+   * else, such as a rewrite; without one, the words are typed as said.
+   */
+  instructionModel?: LanguageModel | null;
   request: RefineRequest;
   signal?: AbortSignal;
   /** Hears why the model call failed, which the outcome only names as failed. */
@@ -31,13 +39,15 @@ export async function refineDictation({
 }): Promise<RefineOutcome> {
   if (signal?.aborted) return { type: "cancelled" };
   // `refine` never rejects, so only the cancellation lands in `catch`.
-  return until(refine(model, request, signal, onModelError), signal).catch(
-    (): RefineOutcome => ({ type: "cancelled" }),
-  );
+  return until(
+    refine(model, instructionModel, request, signal, onModelError),
+    signal,
+  ).catch((): RefineOutcome => ({ type: "cancelled" }));
 }
 
 async function refine(
   model: LanguageModel | null,
+  instructionModel: LanguageModel | null,
   request: RefineRequest,
   signal: AbortSignal | undefined,
   onModelError: ((error: unknown) => void) | undefined,
@@ -56,13 +66,51 @@ async function refine(
   if (plan.type === "done") return plan.outcome;
   if (!model) return unreachable;
 
+  const { deadlineMs } = plan.call;
+  if (typeof model !== "string" && isCleanupOnlyModel(model.modelId)) {
+    if (plan.pending.kind !== "cleanup") {
+      const reply: ModelReply = instructionModel
+        ? await ask(instructionModel, plan.call, signal, onModelError)
+        : { type: "failed" };
+      return resolve(plan.pending, reply, unreachable);
+    }
+    const { system, prompts } = cleanupOnlyRequests({
+      text: plan.pending.raw,
+      terms: request.terms,
+      languages: request.style?.languages ?? [],
+    });
+    const parts: string[] = [];
+    const startedAt = Date.now();
+    for (const prompt of prompts) {
+      const left = Math.max(0, deadlineMs - (Date.now() - startedAt));
+      const reply = await ask(
+        model,
+        { system, prompt, deadlineMs: left, temperature: 0 },
+        signal,
+        onModelError,
+      );
+      if (reply.type !== "text") {
+        return resolve(plan.pending, reply, unreachable);
+      }
+      // A part that was all fillers comes back empty.
+      if (reply.text.trim()) parts.push(reply.text.trim());
+    }
+    const text = parts.join(" ");
+    return resolve(plan.pending, { type: "text", text }, unreachable);
+  }
+
   const reply = await ask(model, plan.call, signal, onModelError);
   return resolve(plan.pending, reply, unreachable);
 }
 
 async function ask(
   model: LanguageModel,
-  call: { system: string; prompt: string; deadlineMs: number },
+  call: {
+    system: string;
+    prompt: string;
+    deadlineMs: number;
+    temperature?: number;
+  },
   signal: AbortSignal | undefined,
   onModelError: ((error: unknown) => void) | undefined,
 ): Promise<ModelReply> {
@@ -81,6 +129,7 @@ async function ask(
         model,
         system: call.system,
         prompt: call.prompt,
+        temperature: call.temperature,
         // A retry would run past the deadline that decides between this and the raw words.
         maxRetries: 0,
         abortSignal: stop,

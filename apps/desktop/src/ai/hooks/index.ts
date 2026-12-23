@@ -2,6 +2,7 @@ export { useAITaskTask } from "./useAITaskTask";
 export {
   type LLMConnectionStatus,
   loadNoteLanguageModel,
+  useChosenLanguageModel,
   useLanguageModel,
   useLanguageModelFactory,
   useLLMConnection,

@@ -334,8 +334,7 @@ export function getSttModelTranscriptionMode(
     provider === "scaleway" ||
     provider === "tinfoil" ||
     provider === "fishaudio" ||
-    provider === "sarvam" ||
-    provider === "zoom_scribe"
+    provider === "sarvam"
   ) {
     return "batch";
   }
@@ -602,6 +601,10 @@ const LANGUAGE_DETECTING_MODELS = new Set([
   "gguf-voxtral-mini-3b",
   "gguf-orukeet",
   "gguf-sensevoice-small",
+  "gguf-cohere-transcribe-2",
+  "gguf-cohere-transcribe-2-nano",
+  "gguf-gigaam-multilingual-v2",
+  "gguf-fluid-speech-pro",
   "soniqo-parakeet-batch",
   "soniqo-qwen3-small",
   "soniqo-qwen3-large",

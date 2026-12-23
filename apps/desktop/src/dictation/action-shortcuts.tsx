@@ -43,11 +43,14 @@ import {
   useCleanupPreferences,
   useSpokenRules,
 } from "./refine";
+import { runDictationScripts, useDictationScripts } from "./scripts";
 import { shortcutsReleased, useDictationStatus } from "./state";
 import { waitForTypedTextCleanup } from "./typed-text";
 import { undoLastDictation } from "./undo";
 
 import { useDictationCleanupModel } from "~/ai/hooks/useLLMConnection";
+import { toggleVoiceChat } from "~/chat/voice/state";
+import { toggleSpokenTask } from "~/coding-agent/voice-task";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { toggleScratchpad } from "~/scratchpad/open";
 import {
@@ -69,6 +72,8 @@ const PASTE_RAW = "paste-raw";
 const REPEAT = "repeat";
 const SCRATCHPAD = "scratchpad";
 const UNDO = "undo";
+const CODING_TASK = "coding-task";
+const VOICE_CHAT = "voice-chat";
 const PROMPT = "prompt:";
 
 let registration: Promise<void> = Promise.resolve();
@@ -96,12 +101,16 @@ export function actionShortcuts({
   repeat,
   scratchpad = "",
   undo = "",
+  codingTask = "",
+  voiceChat = "",
   prompts,
 }: {
   pasteRaw: string;
   repeat: string;
   scratchpad?: string;
   undo?: string;
+  codingTask?: string;
+  voiceChat?: string;
   prompts: readonly CleanupPrompt[];
 }): ActionShortcut[] {
   return [
@@ -109,6 +118,8 @@ export function actionShortcuts({
     { id: REPEAT, shortcut: repeat },
     { id: SCRATCHPAD, shortcut: scratchpad },
     { id: UNDO, shortcut: undo },
+    { id: CODING_TASK, shortcut: codingTask },
+    { id: VOICE_CHAT, shortcut: voiceChat },
     ...prompts.map((prompt) => ({
       id: `${PROMPT}${prompt.id}`,
       shortcut: prompt.shortcut,
@@ -122,6 +133,8 @@ export function useActionShortcuts() {
     repeat: useConfigValue("dictation_repeat_shortcut"),
     scratchpad: useConfigValue("dictation_scratchpad_shortcut"),
     undo: useConfigValue("dictation_undo_shortcut"),
+    codingTask: useConfigValue("coding_task_shortcut"),
+    voiceChat: useConfigValue("voice_chat_shortcut"),
     prompts: useCleanupPrompts(),
   });
 }
@@ -241,10 +254,13 @@ async function readFrontmostApp() {
 export function ActionShortcutsLifecycle() {
   const settingsReady = useSettingsReady();
   const dictationEnabled = useConfigValue("dictation_enabled");
-  const list = useActionShortcuts();
+  // Voice chat is the only one that works without dictation.
+  const list = useActionShortcuts().filter(
+    ({ id }) => dictationEnabled || id === VOICE_CHAT,
+  );
   const released = useDictationStatus(shortcutsReleased);
 
-  if (!settingsReady || !dictationEnabled || list.length === 0) return null;
+  if (!settingsReady || list.length === 0) return null;
   return (
     <>
       <ActionRequests />
@@ -278,6 +294,8 @@ function ActionRequests() {
     model: useDictationCleanupModel(),
     preferences: useCleanupPreferences(),
     spoken: useSpokenRules(preset?.language),
+    scripts: useDictationScripts(),
+    language: preset?.language ?? null,
   };
   const current = useRef(latest);
   current.current = latest;
@@ -353,7 +371,12 @@ function ActionRequests() {
           signal: new AbortController().signal,
         });
         if (refined.notice) toast.warning(refined.notice);
-        unwrap(await dictation.insertText(refined.text));
+        const scripted = await runDictationScripts(
+          refined.text,
+          choices.scripts,
+          { app: app?.name ?? null, language: choices.language },
+        );
+        unwrap(await dictation.insertText(scripted));
         finished = { type: "completed" };
       } catch (error) {
         toast.error(describe(error));
@@ -367,6 +390,8 @@ function ActionRequests() {
         if (payload.id === PASTE_RAW) void pasteRaw();
         else if (payload.id === REPEAT) void repeat();
         else if (payload.id === UNDO) void undo();
+        else if (payload.id === CODING_TASK) toggleSpokenTask();
+        else if (payload.id === VOICE_CHAT) toggleVoiceChat();
         else if (payload.id === SCRATCHPAD)
           void toggleScratchpad().catch((error) =>
             toast.error(describe(error)),

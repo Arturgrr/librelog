@@ -37,7 +37,7 @@ A dictation shortcut doesn't need a key with modifiers:
 - **Modifiers alone**: hold one or more modifier keys, such as ⌥ or Control and Alt, and let go with no other key pressed. A single modifier keeps its side, such as **R⌥** (right Option) or **Left Ctrl**; choose **Left**, **Either side** or **Right** beside it to change that. When you hold both keys of one modifier, the shortcut is both of them together, such as **L⌥ R⌥**: press them within about 80 milliseconds of each other. Any other modifier you hold with others works from either side.
 - **Mouse buttons**: click the middle or a side mouse button while recording, with or without modifiers held. Left and right clicks can't be shortcuts. Settings records the middle, back and forward buttons. Librelog keeps the clicks of a bound button from other apps; the keys of a modifier-only shortcut still reach them.
 
-A modifier-only shortcut that starts dictating gives way when you press another key or click within about a third of a second, so shortcuts like ⌥⌘V in other apps keep working; later, the dictation goes on. On Windows, releasing Alt or the Windows key after a shortcut of them alone opens no menu. On Linux these shortcuts need X11: on Wayland, the desktop's shortcut portal only takes a key with modifiers, and Settings says so when you record one.
+A modifier-only shortcut that starts dictating gives way when you press another key or click within about a third of a second, so shortcuts like ⌥⌘V in other apps keep working; later, the dictation goes on. On Windows, releasing Alt or the Windows key after a shortcut of them alone opens no menu. On Linux these shortcuts need X11 or a compositor that binds shortcuts itself, such as Hyprland 0.57 or newer: elsewhere on Wayland, the desktop's shortcut portal only takes a key with modifiers, and Settings says so when you record one.
 
 ### Caps Lock (macOS)
 
@@ -152,6 +152,17 @@ With a shortcut in a mode other than **Hold**, turn on **Stop by voice** to fini
 - The phrases follow the languages you dictate in. Under the switch you can set your own phrase of at least two words and six letters, which replaces them.
 - It works only for hands-free dictations: in **Tap** or **Double tap**, or in **Hold or double-tap** once a double tap locked it. Holding the shortcut ends when you release it.
 
+### Wake word
+
+**Wake word** starts and ends a dictation without touching the keyboard. It is off by default. Turn it on in **Settings → Dictation** and download its listening model there; then say "start dictation" ("começar ditado", "iniciar ditado" or "comece o ditado" in Portuguese), wait for the start sound, dictate, and finish with "stop dictation" ("parar ditado" or "pare o ditado"). Both phrases are yours to change: at least two words and six letters each.
+
+- While it is on, the microphone stays open and your system's microphone indicator stays on. The tray menu shows **Listening for Wake Word**, and clicking it turns it off.
+- Everything happens on your computer, whichever transcription model you dictate with. What the listener hears is never saved or sent anywhere.
+- Say the start phrase on its own, with a short pause before and after it. Longer talk isn't transcribed at all, which keeps it light on the processor and keeps conversations from starting a dictation. A room where speech never pauses, such as one with a TV on, can keep it from hearing you.
+- It ends any hands-free dictation, including one you started with a shortcut, but not one you hold a shortcut for.
+- It pauses while a meeting records, while your screen is locked, and while your shortcuts are paused. On Linux, it sees the lock screen when the desktop tells logind, as GNOME and KDE do.
+- It isn't available on Macs with an Intel processor.
+
 ### Stop when you stop talking
 
 Set **Stop when you stop talking** to 2, 3, 5 or 10 seconds to end a hands-free dictation on its own once you have spoken and then stayed quiet that long, as if you pressed the shortcut again. Silence before you start speaking never ends it. It works with any transcription model, since Librelog listens to the microphone itself, and only for hands-free dictations, as **Stop by voice** does. It is off by default.
@@ -197,6 +208,7 @@ Turn on **Neutral voice** in **Settings → Dictation** to have each dictation r
 Under **Clean up with AI** in **Settings → Dictation**:
 
 - **Cleanup model** can also be a command-line tool you have installed and signed in to: **Claude Code** (`claude -p`, with its default model or Haiku) or **Codex** (`codex exec`). Librelog runs the tool on this computer with your dictation and its cleanup instructions, in an empty folder and with no tools, and types its answer. These tools send your words to their own services, so **Neutral voice** doesn't use them. They start more slowly than a model called directly, so a longer **Wait for cleanup** may help. Builds from the Mac App Store don't offer them.
+- **Cleanup model** can also be one of OpenWhispr's **Text Edit** models, small models trained only for this that run on this computer. Download one under **Settings → Intelligence → Built-in models → Dictation cleanup only**. They follow their own training, not your cleanup prompt.
 - **Skip AI for short dictations** types a dictation of fewer than 3, 5 or 8 words at once, with your spoken commands, replacements and **Writing style** but without cleanup, a cleanup prompt or Neutral voice. **Rewrite by voice** still goes to the model. It is off by default.
 - **More context for cleanup** gives your cleanup model, at the start of each dictation, the text on your clipboard, the text selected in the field you dictate into, and what you dictated in the last few minutes, each with its own switch. The model uses it only to spell names and terms, never types it, and the text is shortened when it is long. Selected text is read only where Librelog may read the window for context. Neutral voice and edits of selected text by voice don't use it. All three are off by default.
 - **Show what changed** shows a notification after each dictation with the words cleanup and spoken commands changed.
@@ -253,7 +265,7 @@ On Windows, the text is typed into the focused field. Terminals receive it as a 
 
 The paste works with any keyboard layout, including Dvorak, Dvorak – QWERTY ⌘, AZERTY and Cyrillic layouts. Librelog waits up to two seconds for you to release the shortcut keys before it inserts text.
 
-Dictation does not insert into password fields. On macOS it is also unavailable while the focused app has Secure Keyboard Entry on, which Terminal and iTerm2 offer in their app menus.
+Dictation does not insert into password fields. On macOS it is also unavailable while the focused app has Secure Keyboard Entry on, which Terminal and iTerm2 offer in their app menus. Your shortcuts keep working meanwhile, including Fn, a side modifier and double taps, so you can still dictate into another app, copy the text or stop a recording. Librelog reads only which modifier keys are down for this, never what you type.
 
 To also hand each dictation's text to a script of yours, on its standard input, set a command for **When a dictation ends** under [hooks](/agents/hooks).
 
@@ -299,12 +311,45 @@ Turn on **Send by voice** to end a dictation with "send it" or "send message" ("
 
 Set **Output** to **Copy only** in **Settings → Dictation** to put each dictation on the clipboard instead of inserting it, then paste it where you want it with ⌘V or Control + V. The indicator says **Copied** when it is there. Dictation then works without a focused text field, and it replaces what was on the clipboard.
 
+### Scripts
+
+**Settings > Dictation > Scripts** changes the text of every dictation with functions you write in TypeScript or JavaScript:
+
+```ts
+export default (text: string, context: { app: string | null; language: string | null }) => {
+  return text.replaceAll("->", "→");
+};
+```
+
+- Scripts run in the order listed, after cleanup and translation and before the signature and clipboard phrase. Voice memos and rewrites by voice skip them.
+- `context` has the name of the app you dictate into and the preset's language, or `null`.
+- A function can be `async`. `console.log` shows up under **Try it** in the editor.
+- A script is one file: it can't import others, and can't use enums, namespaces or other TypeScript that needs compiling.
+- When a script fails, takes more than two seconds or returns something that isn't text, Librelog says so and types the text as it was.
+
+Each script runs in its own JavaScript engine, inside Librelog. It can't reach your files, other apps or Librelog itself, and gets at most 64 MB of memory.
+
+A script that uses `fetch` can send what you dictate to other computers, so it can't until you select **Allow network** and confirm. Librelog lists the addresses it finds in the script. The permission is for that exact script: change one character and Librelog asks again. With the network, a script has ten seconds, 16 requests and 2 MB per answer, and can't be redirected to another host.
+
+Scripts only run on this computer's app: agents and the CLI can't add or change them.
+
 ### Signature and clipboard phrase
 
 - Turn on **Add a signature** to add one line at the end of each dictation, such as "— sent by voice". It goes on its own line after any cleanup, rewrite and style, is kept in your history and pasted again by **Paste last dictation**, and also goes with **Copy only**. Edits of selected text by voice don't get it, and a dictation that already ends with it on its own line isn't signed twice. Up to 200 characters on one line.
 - Turn on **Paste the clipboard by voice** and say "paste clipboard" ("colar área de transferência" in Portuguese) in a dictation to put the text you copied there: "Fix the error paste clipboard, please" types "Fix the error index out of range, please". It is replaced after cleanup and rewrites, so your AI model never changes the copied text. The clipboard is read only when you say the phrase, before the dictation itself goes through it; with nothing on the clipboard, the phrase is typed as you said it. You can set your own phrase, which replaces the default ones. Edits of selected text by voice don't use it.
 
 Both are off by default.
+
+## Autocomplete
+
+**Autocomplete** suggests how your sentence goes on, in any app, while you type. It is experimental and off by default: turn it on in **Settings → Dictation**. After a short pause the suggestion shows beside the cursor. Press Tab to type it, type along with it, or keep typing something else to ignore it. Tab is taken only while a suggestion shows, and you can choose another key in **Accept a suggestion**.
+
+- It only uses a model on your computer: your selected AI model when it is a built-in one or runs in Ollama, LM Studio or Unsloth here, or else a built-in model you have downloaded. It never uses a cloud model; without a local one it stays off and Settings says so.
+- It reads the text around the cursor. **Use the window's text** also gives the model the window's title and visible text, except in web browsers. Nothing read is saved.
+- It never reads password fields, password managers, or the apps and websites in **Apps and websites dictation never reads**.
+- It pauses during meetings and dictations, and while your shortcuts are paused.
+- On macOS it works in apps that show their text to Accessibility. On Windows it works in fields that support UI Automation. On Linux it works where apps support accessibility editing, such as GTK apps; on X11 the suggestion shows beside the cursor, and on Wayland at the foot of the screen.
+- On Wayland the desktop can't lend Librelog a key only now and then, so choose a shortcut with Ctrl, Alt or Super.
 
 ## Clean up typed text
 
@@ -379,11 +424,21 @@ A mode with a language and speech model switches to that preset when you start d
 
 The switch happens only between dictations: while an earlier dictation is still being transcribed, or a meeting records, the new one uses the model in use. Because the model is chosen when you start, nothing watches which app is in front between dictations. Like any preset, the model is also the one meetings use.
 
+## Read apps that hide their text
+
+Some apps give Librelog no text to read: remote desktops, canvas editors and, on Windows, any app. With **Use what's on screen** or **Hear the names on screen** on, turn on **Read apps that hide their text** in **Settings → Dictation** to have Librelog take a picture of the window you dictate into and read the text from it, on this computer. It is off by default.
+
+It is used only when the app itself gives no text, and the same rules apply: never a password field, a password manager, a private window or an app or website you excluded. In a browser it works only where Librelog can tell that the window isn't private and which site it shows: Firefox, and on Windows and Linux also Chrome, Chromium and Edge. The picture and the text are dropped as soon as the dictation is written.
+
+- **On a Mac**, it uses Apple's Vision and needs the Screen Recording permission.
+- **On Windows**, it uses Windows' own text recognition, which reads the languages installed in Windows.
+- **On Linux**, it needs Tesseract with the languages you use (on Fedora `sudo dnf install tesseract tesseract-langpack-por`, on Debian or Ubuntu `sudo apt install tesseract-ocr tesseract-ocr-por`), and reads X11 apps, also those running through XWayland. Wayland doesn't let an app see another's window, so native Wayland apps aren't read.
+
 ## Hear the names on screen
 
 Turn on **Hear the names on screen** in **Settings → Dictation** to have speech-to-text hear the names and technical terms in the window you dictate into, such as `PostHog`, `Qwen3` or a colleague's name. It is off by default. As each dictation starts, Librelog reads the window once, with the same limits and rules as **Use what's on screen**: never a password field, a password manager, a private window, an app or website you excluded, or a browser whose window can't be told to be private. It keeps up to 24 terms, the ones that look like names: inner capitals, letters with digits, handles, and capitalized words that aren't ordinary words, but not ids, hashes, times or measurements. They join your Dictionary as vocabulary for that one dictation, after your own terms, and are never kept.
 
-Local Whisper and Qwen3-ASR models read them as a prompt, and cloud providers that take keywords receive them with your audio. Because a live connection only hears the terms it opened with, a dictation with names on screen is transcribed from the whole recording when you finish, which can take a moment longer. Reading the window works on macOS and Linux; on Windows nothing is read, so the setting has no effect there. AI cleanup sees the window's text only with **Use what's on screen**.
+Local Whisper and Qwen3-ASR models read them as a prompt, and cloud providers that take keywords receive them with your audio. Because a live connection only hears the terms it opened with, a dictation with names on screen is transcribed from the whole recording when you finish, which can take a moment longer. Reading the window works on macOS and Linux; on Windows it needs **Read apps that hide their text**, below. AI cleanup sees the window's text only with **Use what's on screen**.
 
 ## While dictating
 
@@ -427,6 +482,18 @@ or in Hyprland:
 bind = , Super_R, exec, librelog dictation start
 bindr = , Super_R, exec, librelog dictation stop
 ```
+
+### Keep a dictation out of a call
+
+If you dictate during a call, the others hear it too. **Settings → Dictation → Voice filter for calls** gives your call app another microphone, **Librelog Microphone**. It sounds like your own microphone until you dictate; then the call hears you muffled, quiet, as a robot or not at all, as you choose under **Filter**. It's experimental and off by default.
+
+1. Turn it on and choose a filter. **Preview** plays it back to you.
+2. On macOS, click **Install driver**. macOS asks for an administrator, and sound stops for a moment while Core Audio restarts. **Remove driver** takes it out again. Remove it before you delete Librelog.
+3. In your call app, choose **Librelog Microphone** as the microphone.
+
+Keep Librelog open during the call: the microphone is silent without it. Your real microphone only opens while an app uses Librelog Microphone. Librelog itself never records it.
+
+On Linux nothing is installed, but it needs PipeWire and its `pw-cat` program. It isn't available on Windows, which only accepts virtual microphones from signed drivers.
 
 ## Dictionary
 
@@ -494,9 +561,11 @@ Write the same wildcard in the text to type what was said there, such as `ticket
 
 **Import…** and **Export…** under the Dictionary and under **Replacements** read and write CSV files. The Dictionary uses the columns of Microsoft Teams' custom dictionary: `Term (required)`, `Sounds like` (the misheard spellings, separated by commas), and two more columns Librelog leaves empty and ignores. Replacements use two columns, `When I say` and `Write`. A header row is optional, and blank rows are skipped.
 
+The Dictionary's **Import…** also reads the word list Dragon saves with **Export custom word and phrase list**, as TXT or XML. Each word's spoken form becomes a misheard spelling of its term. Dragon's other word properties are ignored, and a term over 64 characters or past the Dictionary's 500 terms is skipped.
+
 Replacements also import from a plain list, one per line, with the phrase and its text separated by ` = `, `->`, `=>`, `→` or a tab, such as `brb = be right back`. Commas in a list line's text are kept. A file that starts with the `When I say,Write` header, as exported, is read as CSV only.
 
-After you pick a file, Librelog shows what it would add before saving anything: the new entries, how many listed terms gain spellings (or replacements change their text) and how many rows don't fit the limits. A term already in your Dictionary keeps its spelling and gains the file's new misheard spellings. Choose **Import** to save, or **Cancel**. Files can be up to 1 MB of UTF-8 text; a file that ends inside a quoted field is refused.
+After you pick a file, Librelog shows what it would add before saving anything: the new entries, how many listed terms gain spellings (or replacements change their text) and how many rows don't fit the limits. A term already in your Dictionary keeps its spelling and gains the file's new misheard spellings. Choose **Import** to save, or **Cancel**. Files can be up to 4 MB of text; a file that ends inside a quoted field is refused.
 
 ### Add a term from the menu
 
@@ -513,7 +582,9 @@ With **Clean up with AI** on, **Try it** in **Settings → Dictation** shows wha
 
 ### Shortcuts on Wayland
 
-Librelog asks your desktop for all its shortcuts at once, through the Global Shortcuts portal, a moment after you change one. The desktop asks you to approve each new shortcut and may let you choose other keys; when it uses other keys than the ones in Settings, Settings says which. If you dismiss the desktop's prompt, Librelog does not ask again until you choose **Ask my desktop again** in Settings or restart Librelog. Control + Alt + period cancels the dictation you are recording. **Paste last dictation** pastes once you release its keys, or 1.5 seconds after you press them if your desktop does not report the release. Every shortcut mode works there, the ones with a hold or a double tap on a desktop that reports releases, as GNOME and KDE Plasma do. On KDE Plasma, Librelog asks for a shortcut with Shift and a digit or punctuation key by the symbol it types on a US layout (Alt + Shift + 4 as Alt + $), as KDE matches it; with another layout, change it in System Settings → Shortcuts, and Settings shows what KDE uses. When you change a shortcut in Settings, Librelog also removes the one it replaces from KDE's list. In an X11 session Librelog takes the keys itself, and the cancel shortcut cancels.
+On a compositor that offers the experimental `xx-hotkey-v1` protocol, as Hyprland 0.57 and newer do, Librelog binds its shortcuts with the compositor itself. No prompt appears, the keys are the ones in Settings, and a modifier key alone or a side mouse button works too. The compositor reports a modifier alone only once you let go of it, so it can't be held: tap it to start and again to stop, or use the double tap mode. A left or right modifier works alone, not with others. When the compositor refuses a shortcut, Settings says which; when it refuses them all, Librelog uses the portal.
+
+On other desktops, Librelog asks your desktop for all its shortcuts at once, through the Global Shortcuts portal, a moment after you change one. The desktop asks you to approve each new shortcut and may let you choose other keys; when it uses other keys than the ones in Settings, Settings says which. If you dismiss the desktop's prompt, Librelog does not ask again until you choose **Ask my desktop again** in Settings or restart Librelog. Control + Alt + period cancels the dictation you are recording. **Paste last dictation** pastes once you release its keys, or 1.5 seconds after you press them if your desktop does not report the release. Every shortcut mode works there, the ones with a hold or a double tap on a desktop that reports releases, as GNOME and KDE Plasma do. On KDE Plasma, Librelog asks for a shortcut with Shift and a digit or punctuation key by the symbol it types on a US layout (Alt + Shift + 4 as Alt + $), as KDE matches it; with another layout, change it in System Settings → Shortcuts, and Settings shows what KDE uses. When you change a shortcut in Settings, Librelog also removes the one it replaces from KDE's list. In an X11 session Librelog takes the keys itself, and the cancel shortcut cancels.
 
 ### How the text gets in
 
@@ -528,6 +599,15 @@ To press the paste keys for you, Librelog uses:
 - In an X11 session, the X server's XTest extension, after you release the shortcut's modifier keys (up to two seconds).
 
 If none of these is available, or you decline the remote control prompt, the dictation stays on your clipboard and Librelog tells you to press Control + V (Control + Shift + V in a terminal). After you decline, Librelog does not ask again until you restart it.
+
+### Type while you speak
+
+With the live preview on, **Settings > Dictation > Type live into the field** shows the words in the field itself while you speak. It is off by default.
+
+- On Wayland compositors that let an app be the input method, such as Hyprland, Sway and niri, and on desktops that run IBus, such as GNOME, the words show underlined. The finished text replaces them when you let go of the shortcut, and cancelling leaves nothing behind.
+- If you use another input method, such as Fcitx, it stays in charge and Librelog doesn't show the words there. With IBus, Librelog takes its place while you dictate and gives it back when you finish, so a Chinese or Japanese input method pauses meanwhile.
+- Where neither works, as usually on KDE Plasma or in an X11 session, Librelog types the words into GTK apps' fields through accessibility.
+- Password fields never show them. In any other field that can't, and for a text with more than one line, the dictation goes in at the end as usual.
 
 ### XWayland
 
@@ -552,3 +632,13 @@ Tick a dictation's checkbox to select it; Shift-click another checkbox to select
 ## Dictation for other apps
 
 The [local transcription API](/reference/transcription-api) lets other apps on your computer transcribe audio files with your on-device model, and optionally apply your dictation rules or AI cleanup to the text with `librelog_processing`. Its requests are not saved to Dictation history, and they wait while you dictate. Turn it on in **Settings → Developers → Local transcription API**.
+
+## Shortcuts app (macOS)
+
+Librelog adds its own actions to the macOS Shortcuts app. Create a shortcut, search the actions for Librelog, and add:
+
+- **Start Dictation** and **Stop Dictation**, for a hands-free dictation into the app in front. Dictation has to be on in Settings.
+- **Get Last Dictation**, which returns the text of your last dictation for the next action to use. It waits up to 25 seconds for a dictation still being transcribed.
+- **Start Meeting** and **Stop Meeting**, which record into a new note as the tray menu does.
+
+You can then run the shortcut from the menu bar, Spotlight, a keyboard shortcut, Siri or a Focus automation. If Librelog isn't open, macOS opens it first. If the actions don't show up after an update, open Librelog once from your Applications folder.

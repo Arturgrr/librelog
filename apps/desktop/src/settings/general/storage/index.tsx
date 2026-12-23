@@ -1,5 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 
+import { BackupRow } from "./backup-row";
 import { DataLocationRow } from "./data-location";
 import { DiskUsageRow } from "./disk-usage";
 import { ExportLocationRow } from "./export-location";
@@ -19,6 +20,7 @@ export function StorageSettingsView() {
       </h2>
       <div className="flex flex-col gap-3">
         <DataLocationRow />
+        <BackupRow />
         <ExportLocationRow />
         <SpreadsheetExportRow />
         <DiskUsageRow />

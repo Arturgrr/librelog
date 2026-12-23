@@ -69,6 +69,7 @@ pub async fn complete_app_exit<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
     tokio::join!(
         tauri_plugin_annotate::shutdown(&app),
         tauri_plugin_capture::shutdown(&app),
+        tauri_plugin_screen_history::shutdown(&app),
     );
     // A downloaded update is installed as the app quits, so the next start is
     // already the new version. A confirmed quit stays prompt and skips it.

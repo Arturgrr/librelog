@@ -3,7 +3,7 @@ source: apps/cli/src/mcp.rs
 expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": info.protocol_version, \"instructions\":\n    info.instructions, \"tools\": tools, \"resource_templates\": templates,\n}))"
 ---
 {
-  "instructions": "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes and add_live_note writes a timestamped line in its note when the user asks you to take notes. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. When the user would explain something better by showing it, request_annotation asks them to record one. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, complete_next_step); respect a refusal and tell them where to change it instead of looking for another way in. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+  "instructions": "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes, get_live_meeting returns the whole of it with its note, add_live_note writes a timestamped line in its note when the user asks you to take notes, and propose_live_item suggests a note, decision, question or action item for the user to accept. control_recording starts, pauses and stops the recording, only when the user asks. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. When the user would explain something better by showing it, request_annotation asks them to record one. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, rename_note, move_note, complete_next_step) or control the recording; respect a refusal and tell them where to change it instead of looking for another way in. Labels such as [CPF 1] or [EMAIL 2] stand for private values the user hides from you: keep them exactly as written, also when you write to a note, where they become the real values again. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
   "protocol_version": "2026-07-28",
   "resource_templates": [
     {
@@ -176,6 +176,77 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "Complete next step"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Start, pause, resume or stop recording a meeting in the Librelog app, only when the person asked for it. start records the microphone and the computer's sound into a new note (title and folder_path are optional; a connection limited to folders must name one). The app shows that this connection did it. Needs the person's permission to control the recording on this connection, and the app running with its local API turned on.",
+      "inputSchema": {
+        "$defs": {
+          "RecordingAction": {
+            "enum": [
+              "start",
+              "pause",
+              "resume",
+              "stop"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "action": {
+            "$ref": "#/$defs/RecordingAction",
+            "description": "start, pause, resume or stop"
+          },
+          "folder_path": {
+            "description": "Folder of the note a start creates, inside this connection's folders",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "Title of the note a start creates",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "name": "control_recording",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "What a request to the recorder did.",
+        "properties": {
+          "changed": {
+            "description": "False when there was nothing to do, such as pausing what is paused.",
+            "type": "boolean"
+          },
+          "meeting_id": {
+            "description": "The note being recorded, or the one just stopped.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "title": "Recording",
+        "type": "object"
+      },
+      "title": "Control recording"
     },
     {
       "annotations": {
@@ -1349,6 +1420,177 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "openWorldHint": false,
         "readOnlyHint": true
       },
+      "description": "Get the meeting Librelog is recording right now as one document: its title, participants, the note as the person has it, the items agents proposed and what the person did with each, and what was said as speaker turns with Unix millisecond times. Pass the last answer's last_word_end_ms as after_ms to follow it. Errors when no meeting is being recorded; sensitive meetings are never returned.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "after_ms": {
+            "description": "Only what was said after this time, in Unix milliseconds: pass the last answer's last_word_end_ms to follow the meeting. The whole meeting so far when omitted",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "get_live_meeting",
+      "outputSchema": {
+        "$defs": {
+          "LiveItem": {
+            "properties": {
+              "author": {
+                "type": "string"
+              },
+              "created_at": {
+                "type": "string"
+              },
+              "elapsed_ms": {
+                "description": "How far into the recording it was proposed.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/$defs/LiveItemKind"
+              },
+              "meeting_id": {
+                "type": "string"
+              },
+              "status": {
+                "description": "`proposed`, or `added` or `dismissed` once the person decided.",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "meeting_id",
+              "kind",
+              "text",
+              "author",
+              "elapsed_ms",
+              "status",
+              "created_at"
+            ],
+            "type": "object"
+          },
+          "LiveItemKind": {
+            "enum": [
+              "note",
+              "decision",
+              "question",
+              "action"
+            ],
+            "type": "string"
+          },
+          "LiveTurn": {
+            "properties": {
+              "end_ms": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "speaker": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start_ms": {
+                "description": "Unix milliseconds.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "start_ms",
+              "end_ms"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "The meeting being recorded, as one document.",
+        "properties": {
+          "folder_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "description": "What agents proposed so far, and what the person did with it.",
+            "items": {
+              "$ref": "#/$defs/LiveItem"
+            },
+            "type": "array"
+          },
+          "last_word_end_ms": {
+            "description": "The end of the last word heard; `None` before anyone has spoken.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "meeting_id": {
+            "type": "string"
+          },
+          "note": {
+            "description": "The note as it is now, in Markdown.",
+            "type": "string"
+          },
+          "participants": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "recording_started_at_ms": {
+            "description": "When the recording started, in Unix milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/$defs/LiveTurn"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "title",
+          "participants",
+          "recording_started_at_ms",
+          "note",
+          "items",
+          "turns"
+        ],
+        "title": "LiveMeeting",
+        "type": "object"
+      },
+      "title": "Get live meeting"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
       "description": "Get the last minutes (default 5) of the meeting Librelog is recording right now, as speaker turns with Unix millisecond times, read from what the app has saved so far. Errors when no meeting is being recorded; sensitive meetings are never returned. Call again to see newer words; last_word_end_ms says how fresh it is.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1800,6 +2042,150 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "openWorldHint": false,
         "readOnlyHint": true
       },
+      "description": "Get what was on the shared screen of a Librelog meeting, oldest first: when each new slide or screen appeared and, when the user turned descriptions on, a vision model's description of it. Without meeting_id it reads the meeting being recorded now. Continue from pagination.next_offset.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "limit": {
+            "description": "Maximum screens; defaults to 50 and is capped at 200",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "meeting_id": {
+            "description": "Librelog meeting id; the meeting being recorded now when omitted",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "offset": {
+            "description": "Number of screens to skip; defaults to 0",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "get_meeting_screens",
+      "outputSchema": {
+        "$defs": {
+          "MeetingScreen": {
+            "description": "One picture of what was shared, as its model described it.",
+            "properties": {
+              "captured_at": {
+                "description": "When it was on screen (RFC 3339).",
+                "type": "string"
+              },
+              "description": {
+                "description": "Null while it has no description yet, or when describing screens was off.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "model": {
+                "description": "The model that described it, as `provider/model`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "platform": {
+                "description": "The call app it was shared in.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "captured_at"
+            ],
+            "type": "object"
+          },
+          "Pagination": {
+            "properties": {
+              "limit": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "next_offset": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "offset": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "returned": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "format": "uint",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "offset",
+              "limit",
+              "returned"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "meeting_id": {
+            "type": "string"
+          },
+          "pagination": {
+            "$ref": "#/$defs/Pagination"
+          },
+          "screens": {
+            "items": {
+              "$ref": "#/$defs/MeetingScreen"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "screens",
+          "pagination"
+        ],
+        "title": "MeetingScreens",
+        "type": "object"
+      },
+      "title": "Get meeting screens"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
       "description": "Get a bounded page of transcript words and readable text for an Librelog meeting. Pass pagination.next_offset as offset to continue.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2039,6 +2425,52 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "Get recording import"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Whether the Librelog app is recording a meeting now: the phase (inactive, starting, recording or finalizing), whether it is paused, the seconds recorded, and the meeting when this connection reads it. Needs the app running with its local API turned on.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      },
+      "name": "get_recording_status",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "meeting_id": {
+            "description": "The meeting being recorded, when this connection reads it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "phase": {
+            "description": "inactive, starting, recording or finalizing.",
+            "type": "string"
+          },
+          "seconds": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "phase",
+          "paused",
+          "seconds"
+        ],
+        "title": "RecordingStatus",
+        "type": "object"
+      },
+      "title": "Get recording status"
     },
     {
       "annotations": {
@@ -3114,6 +3546,159 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
     {
       "annotations": {
         "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Move a note or meeting this connection reads to another folder, which is created when missing. Needs the person's permission to edit notes on this connection; a connection limited to folders moves notes only within them. The person can undo it in the app.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "folder_path": {
+            "description": "The folder's path, such as Clients/Acme; empty takes the note out of its folder",
+            "type": "string"
+          },
+          "meeting_id": {
+            "description": "Meeting or note id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "folder_path"
+        ],
+        "type": "object"
+      },
+      "name": "move_note",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "result": true,
+          "undoable": {
+            "description": "The person can undo this from the agent's history in the Librelog app.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "result",
+          "undoable"
+        ],
+        "title": "WriteResult",
+        "type": "object"
+      },
+      "title": "Move note"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Propose a note, decision, question or action item for the meeting being recorded, stamped with the time into the recording. It shows beside the note, where the person adds it to the note or dismisses it. Prefer it to add_live_note for anything the person did not ask you to write down. Needs the person's permission to edit notes on this connection.",
+      "inputSchema": {
+        "$defs": {
+          "LiveItemKind": {
+            "enum": [
+              "note",
+              "decision",
+              "question",
+              "action"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "author": {
+            "description": "Who proposes it, such as the agent's name. Optional",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/LiveItemKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "note (default), decision, question or action"
+          },
+          "text": {
+            "description": "The item, as Markdown on one line; at most 2000 characters",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "name": "propose_live_item",
+      "outputSchema": {
+        "$defs": {
+          "LiveItemKind": {
+            "enum": [
+              "note",
+              "decision",
+              "question",
+              "action"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "elapsed_ms": {
+            "description": "How far into the recording it was proposed.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/$defs/LiveItemKind"
+          },
+          "meeting_id": {
+            "type": "string"
+          },
+          "status": {
+            "description": "`proposed`, or `added` or `dismissed` once the person decided.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "meeting_id",
+          "kind",
+          "text",
+          "author",
+          "elapsed_ms",
+          "status",
+          "created_at"
+        ],
+        "title": "LiveItem",
+        "type": "object"
+      },
+      "title": "Propose live item"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false,
         "readOnlyHint": false
@@ -3418,6 +4003,51 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "type": "object"
       },
       "title": "Propose summary edit"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Rename a note or meeting this connection reads. Needs the person's permission to edit notes on this connection. The person can undo it in the app.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "meeting_id": {
+            "description": "Meeting or note id",
+            "type": "string"
+          },
+          "title": {
+            "description": "The new title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "title"
+        ],
+        "type": "object"
+      },
+      "name": "rename_note",
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "result": true,
+          "undoable": {
+            "description": "The person can undo this from the agent's history in the Librelog app.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "result",
+          "undoable"
+        ],
+        "title": "WriteResult",
+        "type": "object"
+      },
+      "title": "Rename note"
     },
     {
       "annotations": {

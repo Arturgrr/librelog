@@ -189,6 +189,53 @@ pub enum DictationControlOutcome {
     Failed { code: String, message: String },
 }
 
+/// What agents, scripts and device keys ask the running app to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AppControlAction {
+    MeetingStart,
+    MeetingStop,
+    MeetingToggle,
+    MeetingPause,
+    MeetingResume,
+    MeetingTogglePause,
+    MeetingToggleMute,
+    /// Brings the main window forward.
+    Show,
+    /// Opens a new note.
+    NewNote,
+    /// Starts or ends an annotation, as its shortcut does.
+    Annotate,
+}
+
+/// Something the desktop app is asked to do, as its own button would.
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct AppControlRequest {
+    pub id: String,
+    pub action: AppControlAction,
+    /// The note a started recording goes to; a new one when `None`.
+    #[serde(default)]
+    pub session_id: Option<String>,
+    /// Who asks, such as an agent's name, for the app to tell the person.
+    #[serde(default)]
+    pub from: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum AppControlOutcome {
+    /// `changed` is false when there was nothing to do, such as a stop while
+    /// nothing records.
+    #[serde(rename_all = "camelCase")]
+    Done {
+        changed: bool,
+        session_id: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Failed { code: String, message: String },
+}
+
 /// Settings another process (the CLI) changed in the database: the app reads
 /// them again.
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, tauri_specta::Event)]

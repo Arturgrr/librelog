@@ -59,6 +59,37 @@ Because the builds are not notarized, macOS may ask again for microphone, screen
 4. Run `tccutil reset All com.arturgrr.librelog` to clear permission grants, and delete the `com.arturgrr.librelog` items in **Keychain Access** to remove saved API keys.
 5. Delete `~/.local/bin/librelog` and `~/.local/bin/.librelog-cli`, where Librelog installs its [CLI](/installation).
 
+## Portable version for Windows
+
+A portable copy of Librelog keeps everything beside `librelog.exe`, so you can run it from a USB drive and take your notes with you. There is no ready-made download yet: [build it](#build-the-portable-version).
+
+1. Extract the zip to a folder on the drive.
+2. Quit any installed Librelog that is running, then open `librelog.exe` in that folder.
+
+A file named `portable` beside `librelog.exe` is what makes a copy portable. Notes, settings, recordings, models, logs and temporary files go to the `data` folder next to it. The drive can have another letter on each computer: Librelog corrects the folders it saved when the letter changes. `librelog-cli.exe` in the same folder uses the same data.
+
+**What stays on each computer.** API keys and sign-ins are not on the drive. They are in the Credential Manager of the Windows account you use, so you add them on each computer, and someone who finds the drive doesn't get them. Your notes and recordings are on the drive, unencrypted: use BitLocker or another encrypted drive if you could lose it. Before you leave a computer that isn't yours, choose **Settings → General → Portable copy → Remove keys**. Windows itself may keep traces of any program it ran, such as recent files.
+
+**What a portable copy leaves out**, because each would change the computer: starting at login, `librelog://` links, the browser extension's connection, installing the command-line tool, and installing updates. To update, download or build the new version and replace the program files, keeping `portable` and `data`.
+
+**Requirements.** Windows 10 or 11 with the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 includes. The drive must allow writing: on a read-only drive, Librelog says so and closes.
+
+<Warning>
+  Quit Librelog completely and eject the drive before you unplug it. Unplugging it while Librelog runs can damage the notes database.
+</Warning>
+
+### Build the portable version
+
+On Windows, set up the tools to [build Librelog](#build-from-source), then run in the repository:
+
+```bash
+cargo xtask prepare-binaries
+pnpm -F @anlg/desktop tauri build --no-bundle --config src-tauri/tauri.conf.stable.json
+node scripts/windows-portable.mjs --release-dir target/release --config apps/desktop/src-tauri/tauri.conf.stable.json --out Librelog-portable-x64.zip
+```
+
+Portable mode has not been tried on a real Windows computer yet, so report what doesn't work.
+
 ## Build from source
 
 Install Node.js 22, the pnpm version pinned in the repository's `package.json`, and the Rust toolchain pinned in `rust-toolchain.toml`. On Debian or Ubuntu, `bash scripts/setup-linux.sh` installs the toolchains and the system packages, including the system libraries Tauri needs.
@@ -67,6 +98,7 @@ On-device transcription ([Local models and BYO-model](/models-and-providers#loca
 
 - **Linux**: CMake, the Vulkan headers and loader, `glslc`, and the SPIR-V headers. On Debian or Ubuntu these are `cmake`, `libvulkan-dev`, `glslc`, and `spirv-headers`, which `scripts/setup-linux.sh` installs. A Linux build links the Vulkan loader, so the computer that runs it needs `libvulkan1` (or your distribution's Vulkan loader package) even without a GPU.
 - **Windows x86_64**: CMake, the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home#windows), and the SPIR-V headers, for example `vcpkg install spirv-headers:x64-windows` with that vcpkg prefix (`installed/x64-windows`) in `CMAKE_PREFIX_PATH`. The app starts on a computer without a Vulkan driver and then transcribes on the CPU.
+- **Built-in models** need the bundled llama.cpp server, which `cargo xtask prepare-llama-server` compiles before you build the app. On Windows x86_64 it needs CMake, Ninja, Git, the Visual Studio C++ tools and the Vulkan SDK.
 - **x86_64 processors**: the build targets AVX2, FMA, and F16C. On a processor without them, local models fail to load with an error; the rest of the app works.
 
 ```bash

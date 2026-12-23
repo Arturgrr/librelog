@@ -45,6 +45,17 @@ async opinionatedMdToHtml(text: string) : Promise<Result<string, string>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Replaces private values by labels in the texts of one request, before it leaves this computer.
+ */
+async redactPrivateData(texts: string[], kinds: Kind[]) : Promise<Result<RedactedTexts, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:misc|redact_private_data", { texts, kinds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -59,6 +70,31 @@ async opinionatedMdToHtml(text: string) : Promise<Result<string, string>> {
 /** user-defined types **/
 
 export type DeviceInfo = { platform: string; arch: string; totalMemoryBytes: number; osVersion: string; appVersion: string; buildHash?: string | null; locale?: string | null }
+/**
+ * What a person chooses to hide.
+ */
+export type Kind = 
+/**
+ * Card numbers, security codes and IBANs.
+ */
+"cards" | 
+/**
+ * CPF, CNPJ, RG, passports, SSN and other numbered documents.
+ */
+"documents" | "emails" | "phones" | 
+/**
+ * Passwords, PINs, API keys and tokens.
+ */
+"secrets"
+export type RedactedTexts = { texts: string[]; 
+/**
+ * The labels in `texts` and the values they stand for, to put back in the answer.
+ */
+replacements: Replacement[] }
+/**
+ * A label and the value it stands for.
+ */
+export type Replacement = { label: string; value: string }
 
 /** tauri-specta globals **/
 

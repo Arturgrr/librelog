@@ -65,11 +65,18 @@ const INHERITED: &[&str] = &[
     "WINDIR",
     "LOCALAPPDATA",
     "APPDATA",
+    // Windows GPU drivers keep files under these.
+    "SYSTEMDRIVE",
+    "PROGRAMDATA",
+    "PROGRAMFILES",
 ];
 
 /// Hides every Vulkan driver and GPU from the server, which then runs on the
 /// CPU. Set after a start failed with them visible.
 pub const CPU_ONLY_ENVIRONMENT: &[(&str, &str)] = &[
+    // The Vulkan backend never starts, so a server that delay-loads the
+    // loader runs where it is missing.
+    ("GGML_DISABLE_VULKAN", "1"),
     ("GGML_VK_VISIBLE_DEVICES", ""),
     ("VK_DRIVER_FILES", "/nonexistent"),
     ("VK_ICD_FILENAMES", "/nonexistent"),

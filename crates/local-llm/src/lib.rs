@@ -7,6 +7,8 @@
 pub mod admission;
 pub mod args;
 mod catalog;
+#[cfg(windows)]
+mod job;
 mod process;
 mod server;
 

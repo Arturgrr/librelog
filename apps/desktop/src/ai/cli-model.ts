@@ -1,7 +1,10 @@
 import { t } from "@lingui/core/macro";
 import type { wrapLanguageModel } from "ai";
 
-import { commands as agentCommands } from "@anlg/plugin-agent";
+import {
+  commands as agentCommands,
+  type PromptRequest,
+} from "@anlg/plugin-agent";
 
 type LanguageModelV3 = Parameters<typeof wrapLanguageModel>[0]["model"];
 type CallOptions = Parameters<LanguageModelV3["doGenerate"]>[0];
@@ -48,6 +51,42 @@ export function cliPrompt(options: CallOptions) {
   return { system: system.join("\n\n"), prompt: prompt.join("\n\n") };
 }
 
+/** The tools report no token counts Librelog can use. */
+export const UNKNOWN_USAGE = {
+  inputTokens: {
+    total: undefined,
+    noCache: undefined,
+    cacheRead: undefined,
+    cacheWrite: undefined,
+  },
+  outputTokens: { total: undefined, text: undefined, reasoning: undefined },
+};
+
+/** The tool's answer; aborting `signal` stops the tool at once. */
+export async function runCliPrompt(
+  request: Omit<PromptRequest, "requestId">,
+  signal: AbortSignal | undefined,
+) {
+  signal?.throwIfAborted();
+  const requestId = crypto.randomUUID();
+  const answer = agentCommands.runPrompt({ ...request, requestId });
+  let onAbort = () => {};
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      void agentCommands.cancelPrompt(requestId);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    const result = await Promise.race([answer, aborted]);
+    if (result.status === "error") throw new Error(result.error);
+    return result.data;
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
+}
+
 /**
  * A language model answered by `claude -p` or `codex exec` on this computer,
  * signed in with the person's own subscription. Text only, for dictation
@@ -58,44 +97,16 @@ export function createLocalCliModel(
   timeoutMs = TIMEOUT_MS,
 ): LanguageModelV3 {
   const [tool, model] = modelId.split("/");
-  const generate = async (options: CallOptions) => {
-    const signal = options.abortSignal;
-    signal?.throwIfAborted();
-    const { system, prompt } = cliPrompt(options);
-    const requestId = crypto.randomUUID();
-    const answer = agentCommands.runPrompt({
-      provider: tool === "codex" ? "codex" : "claude",
-      model: model ?? null,
-      system,
-      prompt,
-      timeoutMs,
-      requestId,
-    });
-    let onAbort = () => {};
-    const aborted = new Promise<never>((_, reject) => {
-      onAbort = () => {
-        void agentCommands.cancelPrompt(requestId);
-        reject(signal?.reason);
-      };
-      signal?.addEventListener("abort", onAbort, { once: true });
-    });
-    try {
-      const result = await Promise.race([answer, aborted]);
-      if (result.status === "error") throw new Error(result.error);
-      return result.data;
-    } finally {
-      signal?.removeEventListener("abort", onAbort);
-    }
-  };
-  const usage = {
-    inputTokens: {
-      total: undefined,
-      noCache: undefined,
-      cacheRead: undefined,
-      cacheWrite: undefined,
-    },
-    outputTokens: { total: undefined, text: undefined, reasoning: undefined },
-  };
+  const generate = (options: CallOptions) =>
+    runCliPrompt(
+      {
+        provider: tool === "codex" ? "codex" : "claude",
+        model: model ?? null,
+        ...cliPrompt(options),
+        timeoutMs,
+      },
+      options.abortSignal,
+    );
 
   return {
     specificationVersion: "v3",
@@ -107,7 +118,7 @@ export function createLocalCliModel(
       return {
         content: [{ type: "text", text }],
         finishReason: { unified: "stop", raw: "stop" },
-        usage,
+        usage: UNKNOWN_USAGE,
         warnings: [],
         response: { timestamp: new Date(), modelId },
       };

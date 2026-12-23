@@ -27,6 +27,7 @@ import {
   type SettingValues,
 } from "~/settings/schema";
 import { isAppStoreBuild } from "~/shared/app-store";
+import { portableDataFolder } from "~/shared/portable";
 import { usePendingSttSelection } from "~/store/zustand/pending-stt-selection";
 import {
   getUnsupportedDesktopLocalSttRepair,
@@ -510,7 +511,11 @@ function parseJsonValue(value: string | undefined): unknown {
 }
 
 function applySettingSideEffects(values: SettingValues): void {
-  if (values.autostart !== undefined && !isAppStoreBuild()) {
+  if (
+    values.autostart !== undefined &&
+    !isAppStoreBuild() &&
+    !portableDataFolder()
+  ) {
     void (values.autostart ? enable() : disable()).catch(console.error);
   }
   if (values.respect_dnd !== undefined) {

@@ -1,9 +1,11 @@
+mod antigravity;
 mod health;
 mod install;
 mod prompt;
 mod provider;
 mod types;
 
+pub use antigravity::{AntigravityStatus, antigravity_models, antigravity_status};
 pub use health::{
     HealthCheckOptions, HealthCheckResponse, health_check, health_check_with_options,
 };
@@ -11,5 +13,5 @@ pub use install::{
     InstallCliRequest, InstallCliResponse, UninstallCliRequest, UninstallCliResponse, install_cli,
     uninstall_cli, upgrade_hooks,
 };
-pub use prompt::{PromptRequest, cancel_prompt, find, run_prompt, search_path};
+pub use prompt::{PromptRequest, PromptTool, cancel_prompt, find, run_prompt, search_path};
 pub use types::{ProviderAuthStatus, ProviderHealth, ProviderHealthStatus, ProviderKind};

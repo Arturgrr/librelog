@@ -1,6 +1,7 @@
 mod commands;
 mod cues;
 mod ext;
+mod speak;
 mod synth;
 
 pub use cues::{DictationCue, SoundSet, play_cue, preview, set_custom_sound, set_output};
@@ -20,6 +21,9 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::set_cue_output,
             commands::list_outputs,
             commands::set_custom_cue_sound,
+            commands::can_speak,
+            commands::speak,
+            commands::stop_speaking,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

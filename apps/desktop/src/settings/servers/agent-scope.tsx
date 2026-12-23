@@ -25,6 +25,8 @@ export type AgentAccess = {
   tags: string[];
   annotations: boolean;
   writeNotes: boolean;
+  /** Only on this computer: a server records nothing. */
+  controlRecording?: boolean;
 };
 
 export const NO_ACCESS: AgentAccess = {
@@ -59,6 +61,7 @@ export function useAccessSummary() {
     }
     if (access.annotations) parts.push(t`Annotations`);
     if (access.writeNotes) parts.push(t`Writes notes`);
+    if (access.controlRecording) parts.push(t`Controls the recording`);
     return parts.join(" · ");
   };
 }
@@ -149,14 +152,31 @@ export function AgentAccessEditor({
         title={<Trans>Create and edit notes</Trans>}
         description={
           <Trans>
-            Only in the folders and tags above. Every change is in the history
-            and can be undone.
+            Also rename them, move them between folders and propose items in a
+            live meeting. Only in the folders and tags above. Every change is in
+            the history, and changes to notes can be undone.
           </Trans>
         }
         checked={value.writeNotes}
         disabled={mode === "none"}
         onChange={(writeNotes) => onChange({ ...value, writeNotes })}
       />
+      {value.controlRecording !== undefined && (
+        <SettingSwitchRow
+          title={<Trans>Control the recording</Trans>}
+          description={
+            <Trans>
+              Start, pause, resume and stop a meeting recording, which captures
+              your microphone and the computer's sound. Librelog says when it
+              does. Needs the local API below turned on.
+            </Trans>
+          }
+          checked={value.controlRecording}
+          onChange={(controlRecording) =>
+            onChange({ ...value, controlRecording })
+          }
+        />
+      )}
     </div>
   );
 }

@@ -1,0 +1,4 @@
+bin/
+obj/
+*.lplug4
+*.csproj.user

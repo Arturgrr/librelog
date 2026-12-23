@@ -355,6 +355,18 @@
           "markdownDescription": "Denies the cleanup_recording_imports command without any pre-configured scope."
         },
         {
+          "description": "Enables the decide_live_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-decide-live-item",
+          "markdownDescription": "Enables the decide_live_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the decide_live_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-decide-live-item",
+          "markdownDescription": "Denies the decide_live_item command without any pre-configured scope."
+        },
+        {
           "description": "Enables the delete_agent_connection command without any pre-configured scope.",
           "type": "string",
           "const": "allow-delete-agent-connection",
@@ -547,6 +559,18 @@
           "markdownDescription": "Denies the list_meetings command without any pre-configured scope."
         },
         {
+          "description": "Enables the meeting_markdown command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-meeting-markdown",
+          "markdownDescription": "Enables the meeting_markdown command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the meeting_markdown command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-meeting-markdown",
+          "markdownDescription": "Denies the meeting_markdown command without any pre-configured scope."
+        },
+        {
           "description": "Enables the reply_annotation command without any pre-configured scope.",
           "type": "string",
           "const": "allow-reply-annotation",
@@ -655,10 +679,10 @@
           "markdownDescription": "Denies the wait_until_ready command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-import-recordings`\n- `allow-append-dropped-recording`\n- `allow-import-dropped-recording`\n- `allow-import-recording-link`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`\n- `allow-list-agent-connections`\n- `allow-update-agent-connection`\n- `allow-delete-agent-connection`\n- `allow-list-agent-activity`\n- `allow-undo-agent-activity`\n- `allow-annotation-review`\n- `allow-reply-annotation`\n- `allow-resolve-annotation`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-import-recordings`\n- `allow-append-dropped-recording`\n- `allow-import-dropped-recording`\n- `allow-import-recording-link`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`\n- `allow-list-agent-connections`\n- `allow-update-agent-connection`\n- `allow-delete-agent-connection`\n- `allow-list-agent-activity`\n- `allow-undo-agent-activity`\n- `allow-decide-live-item`\n- `allow-meeting-markdown`\n- `allow-annotation-review`\n- `allow-reply-annotation`\n- `allow-resolve-annotation`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-import-recordings`\n- `allow-append-dropped-recording`\n- `allow-import-dropped-recording`\n- `allow-import-recording-link`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`\n- `allow-list-agent-connections`\n- `allow-update-agent-connection`\n- `allow-delete-agent-connection`\n- `allow-list-agent-activity`\n- `allow-undo-agent-activity`\n- `allow-annotation-review`\n- `allow-reply-annotation`\n- `allow-resolve-annotation`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-cleanup-recording-imports`\n- `allow-scan-watched-folder`\n- `allow-import-recordings`\n- `allow-append-dropped-recording`\n- `allow-import-dropped-recording`\n- `allow-import-recording-link`\n- `allow-apply-session-ingest`\n- `allow-execute`\n- `allow-execute-proxy`\n- `allow-execute-transaction`\n- `allow-list-meetings`\n- `allow-get-meeting`\n- `allow-get-meeting-transcript`\n- `allow-get-recurring-meeting-history`\n- `allow-get-legacy-cleanup-status`\n- `allow-get-legacy-import-report`\n- `allow-cleanup-legacy-files`\n- `allow-run-legacy-import`\n- `allow-subscribe`\n- `allow-unsubscribe`\n- `allow-get-startup-status`\n- `allow-wait-until-ready`\n- `allow-list-agent-connections`\n- `allow-update-agent-connection`\n- `allow-delete-agent-connection`\n- `allow-list-agent-activity`\n- `allow-undo-agent-activity`\n- `allow-decide-live-item`\n- `allow-meeting-markdown`\n- `allow-annotation-review`\n- `allow-reply-annotation`\n- `allow-resolve-annotation`"
         }
       ]
     }

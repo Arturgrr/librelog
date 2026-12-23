@@ -3,7 +3,7 @@ import { t } from "@lingui/core/macro";
 import type { MeetingScreenShareCapture } from "@anlg/plugin-detect";
 import { commands as fsSyncCommands } from "@anlg/plugin-fs-sync";
 
-import { executeTransaction, useLiveQuery } from "~/db";
+import { executeTransaction, liveQueryClient, useLiveQuery } from "~/db";
 import { enqueueDatabaseWrite } from "~/db/write-queue";
 import { catalogLocalNoteAttachment, sha256Hex } from "~/session/attachments";
 import { formatMeetingPlatform } from "~/stt/meeting-chat-records";
@@ -15,6 +15,15 @@ export type MeetingScreenRecord = {
   width: number;
   height: number;
   capturedAt: string;
+  /** What a vision model saw in it, once described. */
+  description?: MeetingScreenDescription;
+};
+
+export type MeetingScreenDescription = {
+  text: string;
+  /** `provider/model`. */
+  model: string;
+  describedAt: string;
 };
 
 type MeetingScreenDocumentRow = { id: string; body: string };
@@ -51,9 +60,9 @@ export async function persistMeetingScreenCapture({
 }: {
   sessionId: string;
   capture: MeetingScreenShareCapture;
-}): Promise<void> {
+}): Promise<MeetingScreenRecord | null> {
   if (!capture.jpeg) {
-    return;
+    return null;
   }
 
   const capturedAt = new Date().toISOString();
@@ -130,6 +139,50 @@ export async function persistMeetingScreenCapture({
       },
     ]),
   );
+  return record;
+}
+
+export async function loadMeetingScreenRecords(
+  sessionId: string,
+): Promise<MeetingScreenRecord[]> {
+  const rows = await liveQueryClient.execute<MeetingScreenDocumentRow>(
+    MEETING_SCREEN_RECORDS_SQL,
+    [sessionId],
+  );
+  return rows.flatMap(parseMeetingScreenRow);
+}
+
+/** Adds what a model saw to the picture's own record, unless it was deleted. */
+export async function saveMeetingScreenDescription(
+  sessionId: string,
+  id: string,
+  description: MeetingScreenDescription,
+): Promise<void> {
+  await enqueueDatabaseWrite(`session:${sessionId}`, () =>
+    executeTransaction([
+      {
+        sql: `
+          UPDATE session_documents
+          SET body = json_set(body, '$.description', json(?)), updated_at = ?
+          WHERE id = ? AND kind = 'meeting_screen' AND deleted_at IS NULL
+        `,
+        params: [JSON.stringify(description), description.describedAt, id],
+      },
+    ]),
+  );
+}
+
+export function formatMeetingScreensContext(records: MeetingScreenRecord[]) {
+  const lines = records.flatMap((record) =>
+    record.description
+      ? [
+          `- ${new Date(record.capturedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: ${record.description.text.replace(/\s+/gu, " ")}`,
+        ]
+      : [],
+  );
+  return lines.length > 0
+    ? `## Shared screens, as described by a model\n${lines.join("\n")}`
+    : "";
 }
 
 function parseMeetingScreenRow(
@@ -151,6 +204,10 @@ function parseMeetingScreenRow(
         width: Number(value.width) || 0,
         height: Number(value.height) || 0,
         capturedAt: value.capturedAt,
+        ...(typeof value.description?.text === "string" &&
+        value.description.text.trim()
+          ? { description: value.description }
+          : {}),
       },
     ];
   } catch {

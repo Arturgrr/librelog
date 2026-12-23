@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-check-dictation-script"
+description = "Enables the check_dictation_script command without any pre-configured scope."
+commands.allow = ["check_dictation_script"]
+
+[[permission]]
+identifier = "deny-check-dictation-script"
+description = "Denies the check_dictation_script command without any pre-configured scope."
+commands.deny = ["check_dictation_script"]

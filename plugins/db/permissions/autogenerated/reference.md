@@ -31,6 +31,8 @@ Default permissions for the plugin
 - `allow-delete-agent-connection`
 - `allow-list-agent-activity`
 - `allow-undo-agent-activity`
+- `allow-decide-live-item`
+- `allow-meeting-markdown`
 - `allow-annotation-review`
 - `allow-reply-annotation`
 - `allow-resolve-annotation`
@@ -170,6 +172,32 @@ Enables the cleanup_recording_imports command without any pre-configured scope.
 <td>
 
 Denies the cleanup_recording_imports command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:allow-decide-live-item`
+
+</td>
+<td>
+
+Enables the decide_live_item command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-decide-live-item`
+
+</td>
+<td>
+
+Denies the decide_live_item command without any pre-configured scope.
 
 </td>
 </tr>
@@ -586,6 +614,32 @@ Enables the list_meetings command without any pre-configured scope.
 <td>
 
 Denies the list_meetings command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:allow-meeting-markdown`
+
+</td>
+<td>
+
+Enables the meeting_markdown command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-meeting-markdown`
+
+</td>
+<td>
+
+Denies the meeting_markdown command without any pre-configured scope.
 
 </td>
 </tr>

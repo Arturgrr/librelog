@@ -21,7 +21,8 @@
 # checks keep going after a failure, so that one run reports all of them.
 # Last, it builds the llama-server the release bundles, with the release's own
 # `cargo xtask prepare-binaries`, which nothing else here runs, and runs the
-# built-in model end-to-end tests against that build. That build is long, so
+# built-in model end-to-end tests against that build; windows_ci does the same
+# for the Windows llama-server. That build is long, so
 # it runs on schedule and manual runs, and on pull requests and pushes only
 # when crates/xtask changes (`changes` decides that too).
 # When no hosted runner comes, the repository variable MACOS_RUNS_ON, a JSON
@@ -108,7 +109,7 @@ env:
   # dependency whose macOS behaviour the tests reach (local transcription,
   # capture, the app's macOS plugins). macos_ci tests them; linux_ci skips them.
   MACOS_TESTS: >-
-    afconvert annotate-macos apple-todo audio-norm dictation-ui-macos
+    afconvert annotate-macos app-intents-macos apple-todo audio-norm dictation-ui-macos
     listener-core listener2-core local-model notification overlay-kit
     owhisper-client shortcut-macos tauri-plugin-dock tauri-plugin-todo
     tauri-plugin-transcription transcribe-soniqo transcribe-speechanalyzer
@@ -254,6 +255,12 @@ jobs:
         run: swift test --package-path crates/dictation-ui-macos/swift-lib
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: swift test --package-path crates/annotate-macos/swift-lib
+      # The actions of the Shortcuts app, extracted as the release bundles them.
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: crates/app-intents-macos/metadata.sh "$RUNNER_TEMP/app-intents" com.arturgrr.librelog
+      # The driver of "Librelog Microphone", which release.yaml bundles.
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: scripts/build-microphone-driver.sh "$RUNNER_TEMP/microphone-driver"
       # The test build goes first so the long Soniqo Swift build in its build
       # script overlaps with compiling, not with waiting. Schedule and manual
       # runs test the macOS crates with the rest of the workspace below.
@@ -378,6 +385,29 @@ jobs:
           done
           [[ "$delay_loaded" == true ]] || { echo "::error::no desktop test executable links vulkan-1.dll"; exit 1; }
       - run: cargo test --locked -p tauri-plugin-notification --lib
+      # The built-in model server for Windows, as a source build gets it from
+      # `cargo xtask prepare-binaries`: the xtask fails if the server needs a
+      # DLL that Windows does not have to start. It then runs end to end
+      # (crates/local-llm/tests/llama_server.rs). The runner has no GPU, so
+      # this covers the CPU only. As on macOS, only when crates/xtask changes,
+      # or on schedule and manual runs.
+      - if: ${{ needs.changes.outputs.xtask == 'true' }}
+        env:
+          MODEL_URL: https://huggingface.co/ggml-org/test-model-stories260K/resolve/479896ec924af6d40fd419ab8f4d1eb2101de00d/stories260K-f32.gguf
+          MODEL_SHA256: 270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d
+        run: |
+          cargo xtask prepare-llama-server
+          server="$PWD/apps/desktop/src-tauri/binaries/librelog-llama-server-x86_64-pc-windows-msvc.exe"
+          GGML_DISABLE_VULKAN=1 "$server" --version
+          model="$(cygpath -u "$RUNNER_TEMP")/stories260K-f32.gguf"
+          if ! curl -fsSL --retry 3 -o "$model" "$MODEL_URL"; then
+            echo "::warning::Could not download the test model; the built server's end-to-end tests skip."
+            exit 0
+          fi
+          echo "$MODEL_SHA256  $model" | sha256sum --check --strict
+          export LIBRELOG_LLAMA_SERVER="$(cygpath -m "$server")"
+          export LIBRELOG_LLAMA_TEST_MODEL="$(cygpath -m "$model")"
+          cargo test --locked -p local-llm --test llama_server
 
   linux_ci:
     needs: changes

@@ -1,12 +1,65 @@
 //! The agents of the local MCP, for the app to scope, switch off and undo.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anlg_agent_access::{
     AgentActivity, AgentConnection, AnnotationReview, ListAgentActivityInput, UpdateAgentConnection,
 };
 
 use crate::ManagedState;
+
+const AGENT_POLL: Duration = Duration::from_secs(2);
+
+/// Shows what agents write from their own process. The local API tells the
+/// app at once when it is on; this notices it either way.
+pub(crate) async fn follow_agent_writes(state: ManagedState) {
+    let mut last: Option<(i64, String, String)> = None;
+    loop {
+        tokio::time::sleep(AGENT_POLL).await;
+        let now: Result<(i64, String, String), _> = sqlx::query_as(
+            "SELECT
+               (SELECT COALESCE(MAX(rowid), 0) FROM agent_activity WHERE kind = 'write'),
+               (SELECT COUNT(*) || COALESCE(MAX(last_used_at), '') FROM agent_connections),
+               (SELECT COUNT(*) || COALESCE(MAX(updated_at), '') FROM live_agent_items)",
+        )
+        .fetch_one(state.pool())
+        .await;
+        // The tables are missing until the first migration ends.
+        let Ok(now) = now else { continue };
+        let Some(before) = last.replace(now.clone()) else {
+            continue;
+        };
+        let mut tables: Vec<&str> = Vec::new();
+        if before.0 != now.0 {
+            tables.extend(anlg_agent_access::NOTE_TABLES);
+            tables.extend(["agent_activity", "action_items"]);
+        }
+        if before.1 != now.1 {
+            tables.push("agent_connections");
+        }
+        if before.2 != now.2 {
+            tables.extend(anlg_agent_access::LIVE_ITEM_TABLES);
+        }
+        if !tables.is_empty() {
+            let tables: Vec<String> = tables.into_iter().map(str::to_owned).collect();
+            state.notify_external_change(&tables);
+        }
+    }
+}
+
+/// Adds what an agent proposed during a meeting to its note, or dismisses it.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn decide_live_item(
+    state: tauri::State<'_, ManagedState>,
+    id: String,
+    add: bool,
+) -> Result<anlg_agent_access::LiveItem, String> {
+    anlg_agent_access::decide_live_item(state.pool(), &id, add)
+        .await
+        .map_err(text)
+}
 
 fn text(error: anlg_agent_access::Error) -> String {
     error.to_string()
@@ -53,6 +106,20 @@ pub(crate) async fn list_agent_activity(
 ) -> Result<Vec<AgentActivity>, String> {
     anlg_agent_access::list_activity(state.pool(), input)
         .await
+        .map_err(text)
+}
+
+/// A meeting with its transcript, in Markdown, for the agent the person opens it with. A
+/// sensitive meeting is not found, as for every agent.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn meeting_markdown(
+    state: tauri::State<'_, ManagedState>,
+    meeting_id: String,
+) -> Result<String, String> {
+    anlg_agent_access::get_meeting_export(state.pool(), meeting_id)
+        .await
+        .map(|export| export.to_markdown())
         .map_err(text)
 }
 

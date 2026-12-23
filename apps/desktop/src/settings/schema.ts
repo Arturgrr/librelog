@@ -31,7 +31,7 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "live_preview"],
     default: false as boolean,
   },
-  // Labs, Linux: the live preview's words typed into GTK fields as spoken.
+  // Labs, Linux: the live preview's words shown in the field as spoken.
   dictation_live_typing: {
     type: "boolean",
     path: ["dictation", "live_typing"],
@@ -119,6 +119,24 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "stop_phrase_text"],
     default: "" as string,
+  },
+  // Listens all the time for a phrase that starts a dictation and, during one,
+  // for the stop phrase, with a small local model.
+  dictation_wake_word: {
+    type: "boolean",
+    path: ["dictation", "wake_word"],
+    default: false as boolean,
+  },
+  // Empty uses the phrases of the languages dictated in.
+  dictation_wake_phrase: {
+    type: "string",
+    path: ["dictation", "wake_phrase"],
+    default: "" as string,
+  },
+  dictation_wake_model: {
+    type: "string",
+    path: ["dictation", "wake_model"],
+    default: "gguf-whisper-base" as string,
   },
   // JSON `ShortcutMode[]`, one per `dictation_shortcuts` entry by position.
   dictation_shortcut_modes: {
@@ -563,6 +581,14 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "audio_model"],
     default: "" as string,
   },
+  // JSON DictationScript[] (`~/dictation/scripts`): the person's own TypeScript
+  // over each dictation's text, in order. `approved` holds the hash of the
+  // source allowed to use the network.
+  dictation_scripts: {
+    type: "string",
+    path: ["dictation", "scripts"],
+    default: "[]" as string,
+  },
   // Seconds cleanup waits for the model before typing the words as said.
   dictation_cleanup_deadline_seconds: {
     type: "number",
@@ -758,6 +784,13 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "screen_vocabulary"],
     default: false as boolean,
   },
+  // Reads the window's text from its picture, on this device, when
+  // accessibility gives none; under the rules of the two above.
+  dictation_context_ocr: {
+    type: "boolean",
+    path: ["dictation", "context_ocr"],
+    default: false as boolean,
+  },
   // JSON `DictationMode[]` (see `~/dictation/modes`): processing chosen by
   // the app or website in focus. Empty keeps every dictation on the settings
   // above.
@@ -779,6 +812,31 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "context_exclusions"],
     default: "" as string,
+  },
+  // Suggests how the text goes on in the field in front, in any app, with a
+  // model on this computer.
+  autocomplete_enabled: {
+    type: "boolean",
+    path: ["dictation", "autocomplete_enabled"],
+    default: false as boolean,
+  },
+  // Takes the suggestion, and is taken from other apps only while one shows.
+  autocomplete_shortcut: {
+    type: "string",
+    path: ["dictation", "autocomplete_shortcut"],
+    default: "Tab" as string,
+  },
+  // The built-in model used while the selected AI model isn't on this
+  // computer; empty uses the first downloaded.
+  autocomplete_model: {
+    type: "string",
+    path: ["dictation", "autocomplete_model"],
+    default: "" as string,
+  },
+  autocomplete_window_text: {
+    type: "boolean",
+    path: ["dictation", "autocomplete_window_text"],
+    default: false as boolean,
   },
   // "off" | "all" | "apps": presses Return after a dictation is inserted, in
   // every app or only in `dictation_send_after_paste_apps`.
@@ -910,6 +968,70 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["annotate", "send_to_server"],
     default: false as boolean,
+  },
+  // Holds the last 15 seconds of the screen in memory, to save with
+  // `replay_shortcut`. Off by default: it watches the screen all the time.
+  replay_enabled: {
+    type: "boolean",
+    path: ["annotate", "replay_enabled"],
+    default: false as boolean,
+  },
+  replay_shortcut: {
+    type: "string",
+    path: ["annotate", "replay_shortcut"],
+    default: "Alt+Shift+KeyR" as string,
+  },
+  // Keeps pictures of the window in front and their text on this computer.
+  // Off by default, for the same reason.
+  screen_memory_enabled: {
+    type: "boolean",
+    path: ["screen_memory", "enabled"],
+    default: false as boolean,
+  },
+  screen_memory_shortcut: {
+    type: "string",
+    path: ["screen_memory", "shortcut"],
+    default: "" as string,
+  },
+  // JSON `{ apps: string[], websites: string[] }` the replay and the screen
+  // memory leave out, besides `dictation_context_exclusions`.
+  screen_history_exclusions: {
+    type: "string",
+    path: ["screen_memory", "exclusions"],
+    default: "" as string,
+  },
+  // Also browsers that don't tell which of their windows are private.
+  screen_memory_any_browser: {
+    type: "boolean",
+    path: ["screen_memory", "any_browser"],
+    default: false as boolean,
+  },
+  screen_memory_keep_days: {
+    type: "number",
+    path: ["screen_memory", "keep_days"],
+    default: 14 as number,
+  },
+  screen_memory_max_mb: {
+    type: "number",
+    path: ["screen_memory", "max_mb"],
+    default: 2048 as number,
+  },
+  // Writes a recap of yesterday by itself, with the model below; without one,
+  // recaps are off.
+  screen_memory_daily_recap: {
+    type: "boolean",
+    path: ["screen_memory", "daily_recap"],
+    default: false as boolean,
+  },
+  screen_memory_recap_provider: {
+    type: "string",
+    path: ["screen_memory", "recap_provider"],
+    default: "" as string,
+  },
+  screen_memory_recap_model: {
+    type: "string",
+    path: ["screen_memory", "recap_model"],
+    default: "" as string,
   },
   capture_enabled: {
     type: "boolean",
@@ -1334,6 +1456,13 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "hide_windows_from_screen_share"],
     default: false as boolean,
   },
+  // The kinds of private data hidden from online AI services, as a JSON array;
+  // Rust reads it too (`crates/pii`, which has the same default).
+  privacy_redact_kinds: {
+    type: "string",
+    path: ["general", "privacy_redact_kinds"],
+    default: '["cards","documents","secrets"]' as string,
+  },
   // Opens the command palette inside Librelog; empty turns it off.
   command_palette_shortcut: {
     type: "string",
@@ -1383,6 +1512,28 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "capture_shared_screens"],
     default: false as boolean,
   },
+  // Off by default: each new screen is a picture sent to the model chosen
+  // here, which may be a cloud one. Empty until one is chosen.
+  meeting_screen_descriptions: {
+    type: "boolean",
+    path: ["general", "screen_descriptions"],
+    default: false as boolean,
+  },
+  meeting_screen_descriptions_provider: {
+    type: "string",
+    path: ["general", "screen_descriptions_provider"],
+    default: "" as string,
+  },
+  meeting_screen_descriptions_model: {
+    type: "string",
+    path: ["general", "screen_descriptions_model"],
+    default: "" as string,
+  },
+  meeting_screen_descriptions_in_summary: {
+    type: "boolean",
+    path: ["general", "screen_descriptions_in_summary"],
+    default: false as boolean,
+  },
   // Off by default: each pass is another call to the selected model about
   // every three minutes of meeting, billed to BYOK keys.
   meeting_live_chapters: {
@@ -1413,6 +1564,24 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "meeting_live_diarization"],
     default: false as boolean,
   },
+  // Reads in the call app's window who is speaking, to name the lines.
+  meeting_speaker_names: {
+    type: "boolean",
+    path: ["general", "meeting_speaker_names"],
+    default: false as boolean,
+  },
+  // Lets Librelog's browser extension start and name a Google Meet recording.
+  browser_extension_enabled: {
+    type: "boolean",
+    path: ["general", "browser_extension_enabled"],
+    default: false as boolean,
+  },
+  // The camera the extension chooses in Meet, by its name there; "" keeps it.
+  browser_extension_camera: {
+    type: "string",
+    path: ["general", "browser_extension_camera"],
+    default: "" as string,
+  },
   // Where a meeting takes the computer's audio from: "" for all of it, or a
   // `device:<id>` / `app:<name>` value from listMeetingAudioSources.
   meeting_audio_source: {
@@ -1420,8 +1589,15 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "meeting_audio_source"],
     default: "" as string,
   },
-  // Experimental voice filter for calls while dictating. Off by default: only
-  // its preview works until Librelog ships a virtual microphone.
+  // How macOS captures the computer's audio: "core-audio" or
+  // "screen-capture-kit".
+  macos_system_audio: {
+    type: "string",
+    path: ["general", "macos_system_audio"],
+    default: "core-audio" as string,
+  },
+  // Experimental voice filter for calls while dictating, heard by the apps that
+  // use Librelog Microphone (crates/virtual-mic).
   voice_filter_enabled: {
     type: "boolean",
     path: ["dictation", "voice_filter_enabled"],
@@ -1565,6 +1741,12 @@ export const SETTING_DEFINITIONS = {
     default: "[]" as string,
   },
   // The person's own MCP servers, whose tools the chat can call (JSON list).
+  // Starts and ends talking with the chat; empty leaves it off.
+  voice_chat_shortcut: {
+    type: "string",
+    path: ["chat", "voice_shortcut"],
+    default: "" as string,
+  },
   chat_mcp_servers: {
     type: "string",
     path: ["chat", "mcp_servers"],
@@ -1880,6 +2062,34 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["local_api", "transcription_allowed_origins"],
     default: "" as string,
+  },
+  // The coding agent chosen last, and the folder it works in.
+  coding_agent: {
+    type: "string",
+    path: ["coding_agent", "agent"],
+    default: "" as string,
+  },
+  coding_agent_folder: {
+    type: "string",
+    path: ["coding_agent", "folder"],
+    default: "" as string,
+  },
+  // Speaks a task for the coding agent; empty leaves it off.
+  coding_task_shortcut: {
+    type: "string",
+    path: ["coding_agent", "task_shortcut"],
+    default: "" as string,
+  },
+  // Off by default: stdio needs no open port.
+  mcp_http_enabled: {
+    type: "boolean",
+    path: ["local_api", "mcp_http_enabled"],
+    default: false as boolean,
+  },
+  mcp_http_port: {
+    type: "number",
+    path: ["local_api", "mcp_http_port"],
+    default: 47_811 as number,
   },
 } as const;
 

@@ -11,6 +11,9 @@ const TabContentFolders = lazy(async () => ({
 const TabContentTasks = lazy(async () => ({
   default: (await import("~/tasks")).TabContentTasks,
 }));
+const TabContentCodingAgent = lazy(async () => ({
+  default: (await import("~/coding-agent")).TabContentCodingAgent,
+}));
 const TabContentChangelog = lazy(async () => ({
   default: (await import("~/changelog")).TabContentChangelog,
 }));
@@ -53,6 +56,9 @@ function LazyTabContent({ tab }: { tab: Tab }) {
   }
   if (tab.type === "tasks") {
     return <TabContentTasks />;
+  }
+  if (tab.type === "coding_agent") {
+    return <TabContentCodingAgent />;
   }
   if (tab.type === "sessions") {
     return <TabContentNote tab={tab} />;

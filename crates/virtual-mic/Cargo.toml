@@ -1,0 +1,15 @@
+[package]
+name = "virtual-mic"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+anlg-audio = { workspace = true }
+tracing = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { workspace = true, features = ["std", "CFString"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

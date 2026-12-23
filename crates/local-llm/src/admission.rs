@@ -58,7 +58,12 @@ pub fn estimate_bytes(model: LlmModel, context: u32) -> u64 {
 /// The contexts tried for a model, smallest first: 8k, 16k, 32k and 64k,
 /// each bounded by the model's own maximum.
 pub fn context_steps(model: LlmModel) -> Vec<u32> {
-    let max = model.info().context_length;
+    let info = model.info();
+    if info.cleanup_only {
+        // A dictation is short, whatever the model could hold.
+        return vec![MIN_CONTEXT];
+    }
+    let max = info.context_length;
     let mut steps: Vec<u32> = CONTEXT_STEPS
         .into_iter()
         .map(|step| step.min(max))

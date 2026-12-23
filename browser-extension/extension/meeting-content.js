@@ -1,0 +1,70 @@
+// Part of Librelog's browser extension, ported from Anarlog's browser meeting
+// extension (MIT, Copyright (c) Fastrepl, Inc., revision
+// 4fa90060c3a145092b7c0438e374c66e873c5415). See THIRD_PARTY_NOTICES.md.
+(function () {
+  // Another recording in a tab already watching: watch again from here.
+  if (typeof globalThis.librelogMeetingMonitor?.restart === "function") {
+    globalThis.librelogMeetingMonitor.restart();
+    return;
+  }
+  const ended = () => {
+    void chrome.runtime
+      .sendMessage({ type: "librelog_meeting_ended" })
+      .catch(() => {});
+  };
+  // Positive end cues only. Missing controls (loading, PiP, or hidden tabs) do not
+  // imply the call ended. Unknown languages retain navigation/close/manual Stop.
+  const leaveClicked = (event) => {
+    const label = event.target.closest?.("button")?.getAttribute("aria-label");
+    if (
+      [
+        "Leave call",
+        "Leave the call",
+        "Sair da chamada",
+        "통화 종료",
+        "통화에서 나가기",
+      ].includes(label)
+    )
+      ended();
+  };
+  let timer;
+  const check = () => {
+    const titles = [...document.querySelectorAll('h1,h2,[role="heading"]')];
+    if (
+      titles.some((node) =>
+        /^(you('ve| have)? left the (meeting|call)|you left the (meeting|call)|the meeting has ended|você saiu da (reunião|chamada)|a reunião (foi encerrada|terminou)|회의에서 나왔습니다|통화가 종료되었습니다)[.!]?$/i.test(
+          node.textContent.trim(),
+        ),
+      )
+    )
+      ended();
+  };
+  // At most one check per 150 ms. A live Meet page mutates many times a second, so waiting for
+  // the DOM to go quiet would never check at all.
+  const observer = new MutationObserver(() => {
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = undefined;
+      check();
+    }, 150);
+  });
+  /** Stops watching, as when the tab lets go of the recording; safe to call again. */
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    timer = undefined;
+    document.removeEventListener("click", leaveClicked, true);
+  };
+  const restart = () => {
+    stop();
+    document.addEventListener("click", leaveClicked, true);
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    check();
+  };
+  globalThis.librelogMeetingMonitor = { stop, restart };
+  restart();
+})();

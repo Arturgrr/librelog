@@ -226,7 +226,17 @@ pub async fn dispatch_event(
         return Ok(0);
     }
 
-    let body = Bytes::from(envelope(event, meeting_payload(pool, meeting_id).await?));
+    let mut payload = meeting_payload(pool, meeting_id).await?;
+    let on_this_computer = envelope(event, payload.clone());
+    // A failure here ends the event: private data chosen to be hidden is never sent as it is.
+    anlg_agent_access::private_data_redactor(pool)
+        .await
+        .map_err(|error| error.to_string())?
+        .redact_json(&mut payload);
+    let bodies = (
+        Bytes::from(on_this_computer),
+        Bytes::from(envelope(event, payload)),
+    );
     let targeted = endpoints.len();
     let pool = pool.clone();
     let event = std::sync::Arc::<str>::from(event);
@@ -236,7 +246,12 @@ pub async fn dispatch_event(
         run_bounded(endpoints, MAX_CONCURRENT_DELIVERIES, move |endpoint| {
             let pool = pool.clone();
             let event = event.clone();
-            let body = body.clone();
+            let (on_this_computer, elsewhere) = bodies.clone();
+            let body = if anlg_agent_access::stays_on_this_computer(&endpoint.url) {
+                on_this_computer
+            } else {
+                elsewhere
+            };
             let delivery_slots = delivery_slots.clone();
             async move {
                 let Ok(_permit) = delivery_slots.acquire_owned().await else {

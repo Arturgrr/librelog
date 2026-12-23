@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::pin::Pin;
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
 use std::task::{Context, Poll};
@@ -20,7 +20,10 @@ use super::recovery::{ChannelItem, OpenedChannel, run_channel};
 use anlg_audio::{CaptureChannel, CaptureConfig, CaptureEvent, CaptureFrame, CaptureStream, Error};
 
 use crate::mic::MicInput;
-use crate::speaker::SpeakerInput;
+use crate::speaker::{
+    SourceFollower, SpeakerInput, SpeakerSource, speaker_config, speaker_source_identity,
+    subscribe_speaker_config,
+};
 
 use super::joiner::Joiner;
 
@@ -131,12 +134,73 @@ pub(crate) fn setup_speaker_stream(
 ) -> Result<ChunkStream, Error> {
     let speaker = SpeakerInput::new()
         .map_err(|error| Error::SpeakerStreamInitializationFailed(error.to_string()))?;
+    speaker_chunks(speaker, sample_rate, chunk_size)
+}
+
+fn speaker_chunks(
+    speaker: SpeakerInput,
+    sample_rate: u32,
+    chunk_size: usize,
+) -> Result<ChunkStream, Error> {
     speaker
         .stream()
         .map_err(|error| Error::SpeakerStreamInitializationFailed(error.to_string()))?
         .resampled_chunks(sample_rate, chunk_size)
         .map(|stream| Box::pin(stream) as ChunkStream)
         .map_err(|_| Error::SpeakerStreamSetupFailed)
+}
+
+/// What the open speaker stream records, for the task that follows the chosen
+/// source and for the event that says it is missing.
+#[derive(Default)]
+struct OpenSpeakerSource {
+    identity: Option<String>,
+    missing: Option<String>,
+}
+
+const SOURCE_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Reopens the speaker channel when another source is chosen, and when the
+/// chosen app or device goes away or comes back.
+async fn follow_speaker_source(
+    open: Arc<Mutex<OpenSpeakerSource>>,
+    retry: tokio::sync::mpsc::UnboundedSender<(Option<String>, bool)>,
+    cancel: CancellationToken,
+) {
+    let mut config = subscribe_speaker_config();
+    let mut follower = SourceFollower::default();
+    loop {
+        tokio::select! {
+            _ = cancel.cancelled() => return,
+            changed = config.changed() => {
+                if changed.is_err() || retry.send((None, true)).is_err() {
+                    return;
+                }
+                follower = SourceFollower::default();
+            }
+            _ = tokio::time::sleep(SOURCE_POLL_INTERVAL) => {
+                let source = speaker_config().source;
+                if source == SpeakerSource::System {
+                    continue;
+                }
+                let lookup =
+                    tokio::task::spawn_blocking(move || speaker_source_identity(&source));
+                let Ok(now) = lookup.await else {
+                    continue;
+                };
+                let reopen = follower.observe(lock(&open).identity.as_deref(), now.as_deref());
+                if reopen && retry.send((None, true)).is_err() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 pub(crate) fn open_recovering(config: CaptureConfig) -> CaptureStream {
@@ -148,6 +212,7 @@ pub(crate) fn open_recovering(config: CaptureConfig) -> CaptureStream {
     let aec_enabled = Arc::new(AtomicBool::new(config.enable_aec));
     let aec_config = aec_enabled.clone();
     let speaker_output_retry = speaker_retry.clone();
+    let speaker_source_retry = speaker_retry.clone();
     let task = tokio::spawn(async move {
         let (chunks_tx, chunks_rx) = tokio::sync::mpsc::channel(32);
         let rate = config.sample_rate;
@@ -201,11 +266,19 @@ pub(crate) fn open_recovering(config: CaptureConfig) -> CaptureStream {
             chunks_tx.clone(),
             cancel.clone(),
         );
+        let open_source = Arc::new(Mutex::new(OpenSpeakerSource::default()));
+        let opened_source = open_source.clone();
         let speaker = run_channel(
             CaptureChannel::Speaker,
             Arc::new(move |_, _, _| {
+                let speaker = SpeakerInput::new()
+                    .map_err(|error| Error::SpeakerStreamInitializationFailed(error.to_string()))?;
+                *lock(&opened_source) = OpenSpeakerSource {
+                    identity: speaker.source_identity().map(str::to_string),
+                    missing: speaker.missing_source().map(SpeakerSource::value),
+                };
                 Ok(OpenedChannel {
-                    stream: setup_speaker_stream(rate, size)?,
+                    stream: speaker_chunks(speaker, rate, size)?,
                     device: None,
                 })
             }),
@@ -215,8 +288,18 @@ pub(crate) fn open_recovering(config: CaptureConfig) -> CaptureStream {
             chunks_tx,
             cancel.clone(),
         );
-        let output = run_dual_loop(tx, cancel.clone(), rate, size, aec_config, chunks_rx);
-        tokio::join!(mic, speaker, output);
+        let follow =
+            follow_speaker_source(open_source.clone(), speaker_source_retry, cancel.clone());
+        let output = run_dual_loop(
+            tx,
+            cancel.clone(),
+            rate,
+            size,
+            aec_config,
+            chunks_rx,
+            open_source,
+        );
+        tokio::join!(mic, speaker, output, follow);
     });
     CaptureStream::with_events(CaptureStreamInner {
         inner: ReceiverStream::new(rx),
@@ -263,7 +346,9 @@ async fn run_dual_loop(
     chunk_size: usize,
     aec_enabled: Arc<AtomicBool>,
     mut chunks: tokio::sync::mpsc::Receiver<ChannelItem>,
+    speaker_source: Arc<Mutex<OpenSpeakerSource>>,
 ) {
+    let mut missing_source = None;
     let mut joiner = Joiner::new();
     let mut enable_aec = aec_enabled.load(Ordering::Acquire);
     let mut aec = if enable_aec { build_aec() } else { None };
@@ -320,6 +405,19 @@ async fn run_dual_loop(
                     .is_err()
                 {
                     return;
+                }
+                if channel == CaptureChannel::Speaker {
+                    let missing = lock(&speaker_source).missing.clone();
+                    if missing != missing_source {
+                        missing_source = missing.clone();
+                        if tx
+                            .send(Ok(CaptureEvent::SpeakerSourceChanged { missing }))
+                            .await
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
                 }
             }
             ChannelItem::Failed(channel, error) => {
@@ -867,6 +965,7 @@ mod tests {
             32,
             Arc::new(AtomicBool::new(false)),
             chunks_rx,
+            Arc::default(),
         ));
         let speaker = vec![0.25; 32];
         let mic = vec![0.5; 32];
@@ -911,6 +1010,7 @@ mod tests {
             10,
             Arc::new(AtomicBool::new(false)),
             chunks_rx,
+            Arc::default(),
         ));
         chunks_tx
             .send(ChannelItem::Ready(CaptureChannel::Mic, Some("mic".into())))

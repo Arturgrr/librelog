@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { MeetingCapturedChatMessage } from "@anlg/plugin-detect";
 
-import { startMeetingChatCapture } from "./meeting-chat-capture";
+import {
+  receiveBrowserMeetingChat,
+  startMeetingChatCapture,
+} from "./meeting-chat-capture";
 
 const {
   captureMeetingChatMessagesMock,
@@ -108,6 +111,71 @@ describe("startMeetingChatCapture", () => {
         },
       ],
     });
+  });
+
+  test("keeps a Meet message once when the browser extension also sees it", async () => {
+    let paused = false;
+    const meet = (texts: string[], time = "10:42 AM") =>
+      texts.map((text, index) => ({
+        ...capturedMessage,
+        id: `ax-${index}`,
+        platform: "googleMeet" as const,
+        surface: "web" as const,
+        timestamp: time,
+        text,
+      }));
+    const fromBrowser = (texts: string[]) =>
+      receiveBrowserMeetingChat(
+        "session-1",
+        "https://meet.google.com/abc-defg-hij",
+        texts.map((text) => ({
+          sender: "You",
+          timestamp: "10:42\u202fam",
+          text,
+          links: [],
+        })),
+      );
+    const saved = () =>
+      persistMeetingChatRecordsMock.mock.calls.flatMap(([{ entries }]) =>
+        entries.map(
+          (entry: { message: { text: string } }) => entry.message.text,
+        ),
+      );
+    captureMeetingChatMessagesMock.mockResolvedValue(
+      captureResult(meet(["old"])),
+    );
+    const stop = startMeetingChatCapture({
+      sessionId: "session-1",
+      isEnabled: () => true,
+      isPaused: () => paused,
+    });
+    fromBrowser(["old"]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    fromBrowser(["old", "ok", "see example.com/plan"]);
+    await vi.advanceTimersByTimeAsync(0);
+    captureMeetingChatMessagesMock.mockResolvedValue(
+      captureResult(
+        meet(["old", "ok", "see https://example.com/plan", "ok", "bye"]),
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+    fromBrowser(["old", "ok", "see example.com/plan", "ok", "bye"]);
+    await vi.advanceTimersByTimeAsync(0);
+    const all = ["ok", "see example.com/plan", "ok", "bye"];
+    expect(saved()).toEqual(all);
+
+    paused = true;
+    fromBrowser(["private"]);
+    await vi.advanceTimersByTimeAsync(0);
+    paused = false;
+    fromBrowser(["private"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved()).toEqual(all);
+    await stop();
+    fromBrowser(["private", "late"]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved()).toEqual(all);
   });
 
   test("reads the current capture setting after the initiating view unmounts", async () => {

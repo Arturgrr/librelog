@@ -13,6 +13,7 @@ import { useCallback, useMemo } from "react";
 
 import type { AIProviderStorage } from "@anlg/store";
 
+import { createAntigravityModel } from "../antigravity-model";
 import { createAppleFoundationModel } from "../apple-foundation-model";
 import {
   BUILTIN_PLACEHOLDER_BASE_URL,
@@ -24,6 +25,7 @@ import {
   LOCAL_CLI_MODELS,
   LOCAL_CLI_PROVIDER,
 } from "../cli-model";
+import { withPrivateDataHidden } from "../private-data";
 import { providerFetch } from "../provider-fetch";
 import {
   normalizeReasoningEffort,
@@ -66,7 +68,7 @@ const OPENROUTER_APP_CATEGORIES = "writing-assistant,personal-agent";
 
 type LanguageModelV3 = Parameters<typeof wrapLanguageModel>[0]["model"];
 
-type LLMConnectionInfo = {
+export type LLMConnectionInfo = {
   providerId: ProviderId;
   modelId: string;
   baseUrl: string;
@@ -117,7 +119,7 @@ export const useDictationCleanupModel = (): LanguageModelV3 | null => {
   const conn = useDictationCleanupConnection();
   const cli = useDictationCleanupCli();
   return useMemo(() => {
-    if (cli) return createLocalCliModel(cli);
+    if (cli) return withPrivateDataHidden(createLocalCliModel(cli));
     return conn ? createLanguageModel(conn) : null;
   }, [conn, cli]);
 };
@@ -262,6 +264,38 @@ const useDictationCleanupConnection = (): LLMConnectionInfo | null => {
   ]);
 
   return conn;
+};
+
+/**
+ * A model a feature lets the person pick for itself, and whether it runs on
+ * this computer; null while AI is off or its provider isn't set up.
+ */
+export const useChosenLanguageModel = (choice: {
+  provider: string;
+  model: string;
+}): { model: LanguageModelV3; name: string; local: boolean } | null => {
+  const create = useLanguageModelFactory();
+  const provider = useAiProvider("llm", choice.provider) as
+    | AIProviderStorage
+    | undefined;
+  return useMemo(() => {
+    if (!choice.provider || !choice.model) return null;
+    const model = create(choice);
+    if (!model) return null;
+    const baseUrl =
+      provider?.base_url?.trim() ||
+      PROVIDERS.find(({ id }) => id === choice.provider)?.baseUrl?.trim() ||
+      "";
+    return {
+      model,
+      name: `${choice.provider}/${choice.model}`,
+      local: llmRunsOnThisComputer({
+        providerId: choice.provider,
+        modelId: choice.model,
+        baseUrl,
+      }),
+    };
+  }, [create, choice.provider, choice.model, provider]);
 };
 
 /**
@@ -583,6 +617,12 @@ const wrapWithThinkingMiddleware = (
 };
 
 const createLanguageModel = (conn: LLMConnectionInfo): LanguageModelV3 => {
+  // Outside the other layers, so nothing they add to an answer is missed.
+  const model = createConfiguredModel(conn);
+  return llmRunsOnThisComputer(conn) ? model : withPrivateDataHidden(model);
+};
+
+const createConfiguredModel = (conn: LLMConnectionInfo): LanguageModelV3 => {
   const model = createProviderModel(conn);
   const providerOptions = reasoningProviderOptions(
     conn.providerId,
@@ -733,6 +773,9 @@ const createProviderModel = (conn: LLMConnectionInfo): LanguageModelV3 => {
       });
       return wrapWithThinkingMiddleware(provider.chatModel(conn.modelId));
     }
+
+    case "antigravity":
+      return createAntigravityModel(conn.modelId);
 
     case "apple_foundation":
       return createAppleFoundationModel(conn.modelId);

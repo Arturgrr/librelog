@@ -27,6 +27,7 @@ tokio = { workspace = true, features = ["test-util"] }
 [dependencies]
 anlg-detect = { workspace = true, features = ["mic", "list", "language", "sleep", "screen"] }
 anlg-notification-interface = { workspace = true }
+anlg-screen-ocr = { workspace = true, features = ["window"] }
 
 tauri = { workspace = true, features = ["specta", "test"] }
 tauri-plugin-settings = { workspace = true }
@@ -43,3 +44,6 @@ uuid = { workspace = true, features = ["v4"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "sync", "time"] }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
+
+[target."cfg(target_os = \"linux\")".dependencies]
+image = { workspace = true }

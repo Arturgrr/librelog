@@ -5,7 +5,7 @@ description: "Record your screen while you draw on it and talk, then paste the r
 
 Annotate records the display under the pointer, or just an area or a window of it, while you draw on it, click, point and talk. When you finish, Librelog turns the recording into numbered key frames with your marks and clicks, a contact sheet that shows them side by side, and a summary of what you said at each frame. Paste that into a coding agent such as Claude Code to show it what you mean instead of describing it.
 
-Annotate is experimental. It is available in the macOS and Linux apps downloaded from the website, not in the App Store version or on Windows. Linux works differently in places: see [On Linux](#on-linux).
+Annotate is experimental. It is available in the macOS, Windows and Linux apps downloaded from the website, not in the App Store version. Windows and Linux work differently in places: see [On Windows](#on-windows) and [On Linux](#on-linux).
 
 ## Set up Annotate
 
@@ -82,6 +82,8 @@ When you finish, Librelog transcribes your narration, picks key frames where you
 
 To hand it to an agent, focus the agent's input and press the paste last annotation shortcut. Librelog pastes the contact sheet's file path, with spaces and special characters escaped as when you drag a file into Terminal, then the summary. In Claude Code and similar terminal agents, the path attaches the image. Paste last annotation uses the same text insertion as [dictation](/dictation#where-the-text-goes).
 
+Librelog remembers for a day which window you pasted the last annotation of an app or website into. When the next annotation of the same app or website is ready, **Annotation ready** offers **Paste there** first: it brings that window back and pastes, as the shortcut would. It is only a suggestion, and nothing is sent until you click it. On a Mac it brings back the app with the window it last used. On Linux, bringing a window back works in KDE Plasma and in X11 sessions, not on GNOME with Wayland. Apps and websites excluded from [dictation context](/dictation), private windows and password managers are never remembered.
+
 The summary lists each numbered key frame with what you marked, clicked or pointed at and what you said then. At the end it lists what is missing, such as a microphone that was off, so an agent doesn't guess. If no speech was heard, the annotation is written without a transcript. If transcription failed, it is written without one too, and Librelog tells you.
 
 Agents can also read annotations themselves through the [MCP server](/reference/mcp#list_annotations): `get_annotation` returns the newest one, with its summary, transcript and contact sheet.
@@ -107,6 +109,18 @@ You can annotate while Librelog records a meeting, and start recording a meeting
 - **Windows.** The meeting's floating bar is not in the annotation's video. While you draw, the drawing layer covers the recorded display, the floating bar included; stop drawing to click it.
 - **Transcription.** The narration is transcribed after you finish, separately from the meeting's live transcript. If a local transcription model on this Mac is busy with another recording, such as a meeting that just ended, Librelog shows **Waiting to transcribe the narration** and keeps trying for a few minutes. If it is still busy, the annotation is written without a transcript.
 
+## Save what just happened
+
+Turn on **Keep the last 15 seconds of the screen** in **Settings → Annotate** to catch something you weren't recording. Librelog then holds the last 15 seconds in memory all the time, and **Save replay shortcut** (Option + Shift + R on a Mac, Alt + Shift + R elsewhere) saves them as a video, without sound. It is off by default.
+
+- The menu bar or notification area icon's menu and the top of the sidebar show that it is on.
+- Nothing is written to disk until you save. The seconds take at most 64 MB of memory, and turning the option off drops them.
+- Saved replays stay in Librelog's data folder, under `replays`, until you delete them. **Show replays folder** opens it. Annotate also opens the replay, to [annotate it as a video](#annotate-from-a-video), when Annotate is on.
+- Nothing is kept while the screen is locked, while [Privacy Mode](/data-and-privacy#privacy-mode) is on, or while an app or website you left out in **Settings → Screen memory** or **Settings → Dictation** is in front. Librelog looks at what is in front a few times a second and drops the moments around a change, so a replay can have gaps.
+- On a Mac and on Windows the windows of apps you left out are also hidden when they are behind another window. Linux can't tell which windows are behind.
+- On Linux, your desktop asks which screen to share the first time and shows that it is shared. On Wayland, Librelog can only tell the app in front when it runs through XWayland or tells accessibility tools; nothing is kept while it can't tell.
+- On a Mac, Safari and Chrome don't tell other apps which site is open, so a website you left out is recognized there only by the window's title. To be sure, leave out the browser.
+
 ## Where annotations are kept
 
 Each annotation is a folder in Librelog's data folder, under `annotations`. **Show annotations folder** in **Settings → Annotate** opens it. A folder holds:
@@ -124,6 +138,20 @@ Choose how long they are kept under **Keep annotations for**:
 - **Forever** deletes nothing automatically.
 
 Librelog applies this when it starts, when you change it, and every hour, but never while you record.
+
+## On Windows
+
+Annotate on Windows is new and has not been tried on many computers yet, so expect rough edges. It needs Windows 10 version 2004 or later, or Windows 11.
+
+It works as on a Mac: the shortcuts, your narration, drawing, the capsule, recording an area or a window, clicks and pointing, annotating from a video, the contact sheet and summary, **Paste last annotation**, the MCP tools and retention. There is no permission to allow, and your marks, the capsule and the meeting's floating bar are left out of the video.
+
+What is different:
+
+- **Clicks have no names.** They get their numbered ring and key frame, not the name of the button or link.
+- **A window is recorded where it is when you start.** If you move it, or cover it with another window, the recording shows what is on that part of the screen.
+- **Stopping drawing.** A right click on the drawing layer, the capsule's pen or letting go of the held shortcut turn drawing off. Escape doesn't, since the drawing layer never takes the keyboard.
+- **Finishing takes longer**, since Librelog reads the recording back to pick the key frames.
+- **Protected content** such as some streaming video is black in the recording.
 
 ## On Linux
 

@@ -4,6 +4,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { generateText, type LanguageModel } from "ai";
 import { useMemo } from "react";
 
+import { withPrivateDataHidden } from "~/ai/private-data";
 import { providerFetch } from "~/ai/provider-fetch";
 import { PROVIDERS } from "~/settings/ai/llm/shared";
 import { useAiProvider } from "~/settings/providers";
@@ -135,7 +136,8 @@ export function useAudioDictationModel(): AudioDictationModel | null {
             modelId,
           )
         : createOpenAI({ fetch: providerFetch, baseURL, apiKey }).chat(modelId);
-    return { provider, modelId, model };
+    // The recording itself is sent as it is; this covers the text beside it.
+    return { provider, modelId, model: withPrivateDataHidden(model) };
   }, [intelligence_disabled, provider, modelId, config, server]);
 }
 

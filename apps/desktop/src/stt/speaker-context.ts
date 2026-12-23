@@ -1,4 +1,5 @@
 import type {
+  CallSpeaker,
   SpeakerContext,
   SpeakerContextInterval,
 } from "@anlg/plugin-transcription";
@@ -12,7 +13,9 @@ export function parseSpeakerContext(
     const parsed = JSON.parse(value ?? "null");
     if (!parsed || !Array.isArray(parsed.intervals))
       return EMPTY_SPEAKER_CONTEXT;
+    const callSpeakers = parseCallSpeakers(parsed.call_speakers);
     return {
+      ...(callSpeakers.length ? { call_speakers: callSpeakers } : {}),
       intervals: parsed.intervals.filter(
         (item: SpeakerContextInterval) =>
           item &&
@@ -41,6 +44,26 @@ export function parseSpeakerContext(
   }
 }
 
+function parseCallSpeakers(value: unknown): CallSpeaker[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((person) =>
+    person && typeof person.name === "string" && Array.isArray(person.spans)
+      ? [
+          {
+            name: person.name,
+            spans: person.spans.filter(
+              (span: unknown): span is [number, number] =>
+                Array.isArray(span) &&
+                span.length === 2 &&
+                span.every(Number.isSafeInteger) &&
+                span[0] < span[1],
+            ),
+          },
+        ]
+      : [],
+  );
+}
+
 export function appendSpeakerObservation(
   context: SpeakerContext,
   observation: SpeakerContextInterval,
@@ -59,12 +82,13 @@ export function appendSpeakerObservation(
       JSON.stringify(facts(last)) === JSON.stringify(facts(observation))
     ) {
       last.end_ms = observation.end_ms;
-      return { intervals };
+      return { ...context, intervals };
     }
     last.end_ms = Math.min(last.end_ms, observation.start_ms);
   }
   intervals.push(observation);
   return {
+    ...context,
     intervals: intervals.filter(
       (interval) => interval.end_ms > interval.start_ms,
     ),
@@ -76,6 +100,7 @@ export function closeSpeakerContext(
   at: number,
 ): SpeakerContext {
   return {
+    ...context,
     intervals: context.intervals
       .map((interval) => ({
         ...interval,

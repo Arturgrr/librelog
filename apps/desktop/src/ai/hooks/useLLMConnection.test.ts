@@ -11,6 +11,10 @@ const mocks = vi.hoisted(() => ({
   cleanupModel: "",
 }));
 const managed = vi.hoisted(() => ({ ready: true, disabled: false }));
+// What it hides has its own test.
+vi.mock("~/ai/private-data", () => ({
+  withPrivateDataHidden: (model: unknown) => model,
+}));
 vi.mock("@tauri-apps/plugin-http", () => ({ fetch: vi.fn() }));
 vi.mock("~/settings/servers/api", () => ({
   useConnections: () => ({ data: [], isPending: false }),

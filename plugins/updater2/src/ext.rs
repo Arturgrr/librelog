@@ -22,8 +22,12 @@ static MEETING_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 // the package manager (the updater would run `pkexec rpm -U` or `dpkg -i`),
 // and the release feed lists no packages for them: the app tells them about
 // a new version and links to its release page instead. An unbundled build
-// (`bundle_type()` is None) has nothing to replace either.
+// (`bundle_type()` is None) has nothing to replace either. A portable copy is a
+// folder, and the installer would put Librelog on the computer instead.
 pub fn self_update_supported() -> bool {
+    if anlg_portable::is_portable() {
+        return false;
+    }
     !cfg!(target_os = "linux")
         || matches!(
             tauri::utils::platform::bundle_type(),

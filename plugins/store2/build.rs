@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "get_secret",
     "set_secret",
     "delete_secret",
+    "forget_portable_secrets",
 ];
 
 fn main() {

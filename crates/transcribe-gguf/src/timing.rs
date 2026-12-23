@@ -1,6 +1,6 @@
 //! Word times for every model family. Parakeet, Nemotron and GigaAM give each
 //! word's time; Whisper gives segments, whose words are spread across them;
-//! Qwen3-ASR and Cohere give text only, whose words are spread across the
+//! Qwen3-ASR and Cohere's first model give text only, whose words are spread across the
 //! audio they came from. Times are seconds from the start of the run's audio,
 //! stay inside it, and never run backwards, so speaker assignment can rely on
 //! them.

@@ -3,7 +3,7 @@ title: "MCP reference"
 description: "Tools, resources, limits, and transport details exposed by the local Librelog MCP server."
 ---
 
-Run the server with `librelog mcp`. It supports the current MCP `2026-07-28` protocol over stdio while remaining compatible with earlier MCP clients. Meeting reads are local and idempotent. Proposal tools can insert or decline staged edits; they never apply those edits. The desktop app only needs to have created the database once. Open it to review and apply pending proposals.
+Run the server with `librelog mcp`. It supports the current MCP `2026-07-28` protocol over stdio, or [over HTTP](#over-http) on this computer, while remaining compatible with earlier MCP clients. Meeting reads are local and idempotent. Proposal tools can insert or decline staged edits; they never apply those edits. The desktop app only needs to have created the database once. Open it to review and apply pending proposals.
 
 Configure your MCP client to start the server:
 
@@ -12,7 +12,7 @@ Configure your MCP client to start the server:
   "mcpServers": {
     "librelog": {
       "command": "librelog",
-      "args": ["mcp"]
+      "args": ["mcp", "--choose-access"]
     }
   }
 }
@@ -23,6 +23,20 @@ See [MCP for agents](/agents/mcp) for setup details.
 Every connection reads only what you chose for it in **Settings → Developers → Agents**. See [Choose what each agent reads](/agents/mcp#choose-what-each-agent-reads).
 
 Meetings [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) in the desktop app are left out of every tool and resource: they are never listed, and asking for one by ID returns not found, as do proposals on it.
+
+## Over HTTP
+
+Turn on **Settings → Developers → MCP over HTTP** to serve the same tools at `http://127.0.0.1:47811/mcp` while the app is open. Send `Authorization: Bearer TOKEN` with the token shown there. It is off by default and:
+
+- listens only on this computer, never on your network;
+- answers `401` without the token, and `403` to any request that carries an `Origin` header, so a web page can't use it;
+- answers `403` when the `Host` header isn't this computer, which stops DNS rebinding.
+
+A client that can't name itself may add a `Librelog-Connection: NAME` header, the name it appears under in Settings. `librelog mcp --http` serves the same without the app: see the [CLI reference](/reference/cli).
+
+## Private data
+
+Agents read labels such as `[CPF 1]` instead of the [private data you hide](/data-and-privacy#hide-private-data-from-online-services): at first card numbers, documents and passwords. While the server runs, a value keeps its label, and a label an agent writes back to a note becomes the real value again. Pictures are returned as they are.
 
 ## Tools
 
@@ -100,6 +114,16 @@ The result includes `meeting_id`, `text`, `words`, and a `pagination` object. Pa
 
 Reads the meeting Librelog is recording right now, from what the desktop app has saved so far (it saves the words as they are heard), without its local API. The result includes `meeting_id`, `title`, `recording_started_at_ms`, `minutes`, `last_word_end_ms`, `text` (`Speaker: text` paragraphs) and `turns` (`speaker`, `text`, `start_ms`, `end_ms`, all times in Unix milliseconds). Call it again to see newer words. When no meeting is being recorded, it returns an invalid-parameters error saying the meeting being recorded was not found. A [sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) meeting is never returned.
 
+### `get_meeting_screens`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `meeting_id` | string | the meeting being recorded | The meeting to read. |
+| `limit` | integer | `50` | Clamped to `1..200`. |
+| `offset` | integer | `0` | Screens to skip. |
+
+What others shared on screen in the meeting, oldest first. Each of `screens` has `captured_at` (RFC 3339), `platform`, and `description` with the `model` that wrote it; both are null when [describing shared screens](/meetings#describe-shared-screens) was off. Without `meeting_id` it errors like `get_live_transcript` when no meeting is being recorded. A sensitive meeting is not found.
+
 ### `add_live_note`
 
 | Parameter | Type | Default | Notes |
@@ -107,7 +131,25 @@ Reads the meeting Librelog is recording right now, from what the desktop app has
 | `text` | string | required | What to note, as one line of Markdown; line breaks become spaces. At most 2,000 characters. |
 | `author` | string | none | Who writes it, such as the agent's name; shown after the note, at most 40 characters. |
 
-Adds a line such as `**[12:34]** Decision: ship on Friday _(Claude)_` to the end of the note of the meeting Librelog is recording now, stamped with the time into the recording, and tells the running app to show it. The result includes `meeting_id`, `title`, `elapsed_ms` and the `markdown` added. Errors like `get_live_transcript` when no meeting is being recorded. Write notes only when the user asks you to take them.
+Adds a line such as `**[12:34]** Decision: ship on Friday _(Claude)_` to the end of the note of the meeting Librelog is recording now, stamped with the time into the recording, and tells the running app to show it. The result includes `meeting_id`, `title`, `elapsed_ms` and the `markdown` added. Errors like `get_live_transcript` when no meeting is being recorded. Write notes only when the user asks you to take them. Needs permission to edit notes.
+
+### `get_live_meeting`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `after_ms` | integer | — | Only what was said after this Unix time in milliseconds. Pass the last answer's `last_word_end_ms` to follow the meeting. |
+
+Returns the meeting being recorded as one document: `meeting_id`, `title`, `folder_path`, `participants`, `recording_started_at_ms`, `last_word_end_ms`, the `note` as you have it now, the `items` agents proposed with what you did with each (`proposed`, `added` or `dismissed`), and the `turns` said. A sensitive meeting is never returned.
+
+### `propose_live_item`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `text` | string | required | One line of Markdown. |
+| `kind` | string | `note` | `note`, `decision`, `question` or `action`. |
+| `author` | string | the connection's name | Who proposes it. |
+
+Proposes an item for the meeting being recorded, stamped with the time into the recording. It shows above the note, where you add it to the note or dismiss it. Needs permission to edit notes.
 
 ### `get_recurring_meeting_history`
 
@@ -166,15 +208,37 @@ Lists action items from the meetings the connection reads, newest meeting first.
 
 ### `complete_next_step`
 
-Accepts required string `next_step_id` and optional `done` (default `true`; `false` opens it again). Needs permission to write notes. You can undo it in the app.
+Accepts required string `next_step_id` and optional `done` (default `true`; `false` opens it again). Needs permission to edit notes. You can undo it in the app.
 
 ### `create_note`
 
-Accepts required string `title`, and optional `markdown` and `folder_path`. A connection limited to folders must name one of them. Needs permission to write notes. You can undo it in the app.
+Accepts required string `title`, and optional `markdown` and `folder_path`. A connection limited to folders must name one of them. Needs permission to edit notes. You can undo it in the app.
 
 ### `append_to_note`
 
-Accepts required strings `meeting_id` and `markdown`, and adds the text to the end of that note. Needs permission to write notes. You can undo it in the app.
+Accepts required strings `meeting_id` and `markdown`, and adds the text to the end of that note. Needs permission to edit notes. You can undo it in the app.
+
+### `rename_note`
+
+Accepts required strings `meeting_id` and `title`. Needs permission to edit notes. You can undo it in the app.
+
+### `move_note`
+
+Accepts required strings `meeting_id` and `folder_path`, which is created when missing; an empty path takes the note out of its folder. A connection limited to folders moves notes only within them. Needs permission to edit notes. You can undo it in the app.
+
+### `get_recording_status`
+
+No parameters. Returns `phase` (`inactive`, `starting`, `recording` or `finalizing`), `paused`, `seconds`, and `meeting_id` when the connection reads that meeting. Needs the app open with its [local transcription API](/reference/transcription-api) on.
+
+### `control_recording`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `action` | string | required | `start`, `pause`, `resume` or `stop`. |
+| `title` | string | — | Title of the note a `start` creates. |
+| `folder_path` | string | — | Folder of that note. A connection limited to folders must name one of them. |
+
+Returns `changed` and `meeting_id`. Needs permission to control the recording, which is separate from editing notes and off by default, and the app open with its local transcription API on. The app says which agent did it.
 
 ### `get_context`
 
@@ -262,7 +326,7 @@ Returns the key frame at full size, or the region of it, as PNG image content, w
 
 Asks the person at this computer to record an annotation. Librelog shows them the message with a **Record** button; nothing records until they start it, and they can decline. Returns `request_id`, `state` (`asked`, `recording`, `preparing`, `done`, `declined`, `expired`, `replaced` or `failed`), what to do `next`, and once it is `done` the `annotation` as `get_annotation` returns it, with the contact sheet image. When it returns while still `asked`, `recording` or `preparing`, call it again with `request_id`.
 
-The connection must be allowed to read annotations. It needs the Librelog app open with **Settings → Annotate → Enable Annotate** and **Settings → Developers → Local transcription API** turned on. A new request replaces one nobody answered yet; requests expire after 30 minutes. `librelog annotations request` does the same from a terminal.
+It needs the Librelog app open with **Settings → Annotate → Enable Annotate** and **Settings → Developers → Local transcription API** turned on. A new request replaces one nobody answered yet; requests expire after 30 minutes. `librelog annotations request` does the same from a terminal.
 
 ### `get_agent_profile`
 

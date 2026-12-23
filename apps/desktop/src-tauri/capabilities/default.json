@@ -80,6 +80,7 @@
     "settings:default",
     "sfx:default",
     "export:default",
+    "library:default",
     "autostart:default",
     "local-api:default",
     "local-auth:default",
@@ -88,6 +89,7 @@
     "dictation:default",
     "annotate:default",
     "capture:default",
+    "screen-history:default",
     {
       "identifier": "http:default",
       "deny": [],

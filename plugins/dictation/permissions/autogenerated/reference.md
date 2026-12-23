@@ -7,6 +7,7 @@ Default permissions for the plugin
 - `allow-hud`
 - `allow-start-recording`
 - `allow-start-system-recording`
+- `allow-start-voice-turn`
 - `allow-stop-recording`
 - `allow-cancel-recording`
 - `allow-cancel-recording-keeping-audio`
@@ -32,6 +33,9 @@ Default permissions for the plugin
 - `allow-finish-live-typing`
 - `allow-dictation-return-target`
 - `allow-read-dictation-field`
+- `allow-screen-text-support`
+- `allow-place-in-front`
+- `allow-paste-into-place`
 - `allow-frontmost-app`
 - `allow-read-dictation-mode`
 - `allow-running-apps`
@@ -60,6 +64,8 @@ Default permissions for the plugin
 - `allow-resolve-dictation-refinement`
 - `allow-dictation-output-wants-clipboard`
 - `allow-finish-dictation-output`
+- `allow-check-dictation-script`
+- `allow-run-dictation-scripts`
 - `allow-decide-dictation-context`
 - `allow-may-read-dictation-for-fitting`
 - `allow-extract-dictation-terms`
@@ -69,6 +75,15 @@ Default permissions for the plugin
 - `allow-kept-dictation-text`
 - `allow-keyboard-layouts`
 - `allow-watch-keyboard-layout`
+- `allow-start-wake-word`
+- `allow-stop-wake-word`
+- `allow-screen-locked`
+- `allow-start-autocomplete`
+- `allow-stop-autocomplete`
+- `allow-accept-autocomplete`
+- `allow-attach-dictation`
+- `allow-dispatch-dictation`
+- `allow-dictation-snapshot`
 
 ## Permission Table
 
@@ -78,6 +93,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`dictation:allow-accept-autocomplete`
+
+</td>
+<td>
+
+Enables the accept_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-accept-autocomplete`
+
+</td>
+<td>
+
+Denies the accept_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -101,6 +142,32 @@ Enables the apply_dictation_replacements command without any pre-configured scop
 <td>
 
 Denies the apply_dictation_replacements command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-attach-dictation`
+
+</td>
+<td>
+
+Enables the attach_dictation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-attach-dictation`
+
+</td>
+<td>
+
+Denies the attach_dictation command without any pre-configured scope.
 
 </td>
 </tr>
@@ -179,6 +246,32 @@ Enables the cancel_recording_keeping_audio command without any pre-configured sc
 <td>
 
 Denies the cancel_recording_keeping_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-check-dictation-script`
+
+</td>
+<td>
+
+Enables the check_dictation_script command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-check-dictation-script`
+
+</td>
+<td>
+
+Denies the check_dictation_script command without any pre-configured scope.
 
 </td>
 </tr>
@@ -394,6 +487,32 @@ Denies the dictation_return_target command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-dictation-snapshot`
+
+</td>
+<td>
+
+Enables the dictation_snapshot command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-dictation-snapshot`
+
+</td>
+<td>
+
+Denies the dictation_snapshot command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-discard-recording`
 
 </td>
@@ -413,6 +532,32 @@ Enables the discard_recording command without any pre-configured scope.
 <td>
 
 Denies the discard_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-dispatch-dictation`
+
+</td>
+<td>
+
+Enables the dispatch_dictation command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-dispatch-dictation`
+
+</td>
+<td>
+
+Denies the dispatch_dictation command without any pre-configured scope.
 
 </td>
 </tr>
@@ -966,6 +1111,58 @@ Denies the parse_voice_command command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-paste-into-place`
+
+</td>
+<td>
+
+Enables the paste_into_place command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-paste-into-place`
+
+</td>
+<td>
+
+Denies the paste_into_place command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-place-in-front`
+
+</td>
+<td>
+
+Enables the place_in_front command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-place-in-front`
+
+</td>
+<td>
+
+Denies the place_in_front command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-prepare-dictation-refinement`
 
 </td>
@@ -1200,6 +1397,32 @@ Denies the restart_core_audio command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-run-dictation-scripts`
+
+</td>
+<td>
+
+Enables the run_dictation_scripts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-run-dictation-scripts`
+
+</td>
+<td>
+
+Denies the run_dictation_scripts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-run-voice-command`
 
 </td>
@@ -1245,6 +1468,58 @@ Enables the running_apps command without any pre-configured scope.
 <td>
 
 Denies the running_apps command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-screen-locked`
+
+</td>
+<td>
+
+Enables the screen_locked command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-screen-locked`
+
+</td>
+<td>
+
+Denies the screen_locked command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-screen-text-support`
+
+</td>
+<td>
+
+Enables the screen_text_support command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-screen-text-support`
+
+</td>
+<td>
+
+Denies the screen_text_support command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1486,6 +1761,32 @@ Denies the skip_long_pauses command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-start-autocomplete`
+
+</td>
+<td>
+
+Enables the start_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-start-autocomplete`
+
+</td>
+<td>
+
+Denies the start_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-start-input-level`
 
 </td>
@@ -1564,6 +1865,84 @@ Denies the start_system_recording command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-start-voice-turn`
+
+</td>
+<td>
+
+Enables the start_voice_turn command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-start-voice-turn`
+
+</td>
+<td>
+
+Denies the start_voice_turn command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-start-wake-word`
+
+</td>
+<td>
+
+Enables the start_wake_word command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-start-wake-word`
+
+</td>
+<td>
+
+Denies the start_wake_word command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-stop-autocomplete`
+
+</td>
+<td>
+
+Enables the stop_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-stop-autocomplete`
+
+</td>
+<td>
+
+Denies the stop_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-stop-input-level`
 
 </td>
@@ -1609,6 +1988,32 @@ Enables the stop_recording command without any pre-configured scope.
 <td>
 
 Denies the stop_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-stop-wake-word`
+
+</td>
+<td>
+
+Enables the stop_wake_word command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-stop-wake-word`
+
+</td>
+<td>
+
+Denies the stop_wake_word command without any pre-configured scope.
 
 </td>
 </tr>

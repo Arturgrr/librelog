@@ -1,6 +1,27 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import {
+  commands,
+  type DictationEffect,
+  type DictationEvent,
+} from "@anlg/plugin-dictation";
+
 import { DictationController } from "./controller";
+import { TestDictationCore } from "./controller-test-core";
+
+vi.mock("@anlg/plugin-dictation", async () => ({
+  commands: (
+    await import("./controller-test-core")
+  ).TestDictationCore.commands(),
+}));
+
+const attach = async () => {
+  const attached = await commands.attachDictation("test");
+  if (attached.status === "error") throw new Error(attached.error);
+  return attached.data;
+};
 
 const said = (text: string) => ({
   text,
@@ -12,6 +33,7 @@ const said = (text: string) => ({
 function setup() {
   let recordings = 0;
   const dependencies = {
+    attach,
     start: vi.fn().mockResolvedValue("capture"),
     stop: vi.fn(async () => ({
       filePath: `/tmp/dictation-${++recordings}.wav`,
@@ -88,7 +110,7 @@ describe("system dictation", () => {
     const state = setup();
     const refine = vi.fn();
     const controller = new DictationController({ ...state, refine });
-    controller.press({ raw: true });
+    controller.press({ kind: "raw" });
     await settle(state, "recording");
     controller.release();
     await settle(state);
@@ -161,7 +183,7 @@ describe("system dictation", () => {
     expect(state.onTranscript).toHaveBeenCalledWith("안녕하세요, world.");
     expect(state.onError).toHaveBeenCalledOnce();
     expect(state.discard).toHaveBeenCalledOnce();
-    expect(state.onStatus.mock.lastCall?.slice(1)).toEqual([
+    expect(state.onStatus.mock.lastCall?.slice(1, 3)).toEqual([
       "failed",
       { step: "insert", error: new Error("Focus changed") },
     ]);
@@ -374,13 +396,14 @@ describe("system dictation", () => {
       await backlog.promise;
       return said("Queued.");
     });
-    for (let count = 0; count < 5; count++) {
+    for (let count = 1; count <= 5; count++) {
       controller.press();
       await settle(state, "recording");
       controller.release();
+      await vi.waitFor(() => expect(status(state)?.pending).toBe(count));
     }
-    expect(status(state)?.pending).toBe(5);
     controller.press({ request: "print" });
+    await vi.waitFor(() => expect(state.onError).toHaveBeenCalled());
     expect(state.start).toHaveBeenCalledTimes(5);
     expect(state.onError).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -402,8 +425,8 @@ describe("system dictation", () => {
     });
     controller.press({ request: "print-1" });
     await vi.waitFor(() => expect(status(state)?.phase).toBe("recording"));
-    expect(state.start.mock.lastCall?.[1]).toBe("print-1");
-    expect(controller.captureRequest).toBe("print-1");
+    expect(state.start.mock.lastCall?.[2]).toBe("print-1");
+    controller.abandon((request) => request === "print-0");
     await controller.cancelCapture();
     expect(onCaptureDropped).toHaveBeenCalledWith("print-1");
 
@@ -412,5 +435,68 @@ describe("system dictation", () => {
     controller.release();
     await settle(state);
     expect(onCaptureDropped).not.toHaveBeenCalledWith("print-2");
+  });
+
+  // Without an answer the CLI waited for good, and dictation never started
+  // again until the app did.
+  it("ends everything when the core can't be reached, and attaches again on the next press", async () => {
+    const state = setup();
+    const onCaptureDropped = vi.fn();
+    const controller = new DictationController<string, string>({
+      ...state,
+      onCaptureDropped,
+    });
+    controller.press({ request: "print" });
+    await settle(state, "recording");
+    const [signal] = state.start.mock.lastCall!;
+    vi.spyOn(commands, "dispatchDictation").mockRejectedValueOnce(
+      new Error("gone"),
+    );
+    controller.release();
+    await settle(state);
+    expect(onCaptureDropped).toHaveBeenCalledWith("print");
+    expect(signal.aborted).toBe(true);
+    expect(state.onError).toHaveBeenCalledOnce();
+
+    controller.press();
+    await settle(state, "recording");
+    controller.release();
+    await settle(state);
+    expect(state.insert).toHaveBeenCalledOnce();
+  });
+
+  it("stops for good once another window took dictation over", async () => {
+    const state = setup();
+    state.controller.press();
+    await settle(state, "recording");
+    await attach();
+    const cancelled = state.controller.cancel();
+    await settle(state);
+    await cancelled;
+    expect(await state.controller.control("start")).toBe(false);
+    expect(state.start).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the core these tests run with", () => {
+  // These tests prove nothing about the app unless it does what the Rust
+  // core does.
+  it("answers every recorded event as crates/dictation-runtime does", () => {
+    const vectors = readFileSync(
+      process.env.DICTATION_VECTORS ??
+        resolve(
+          import.meta.dirname,
+          "../../../../crates/dictation-runtime/tests/vectors.jsonl",
+        ),
+      "utf8",
+    );
+    for (const [walk, line] of vectors.trim().split(/\r?\n/u).entries()) {
+      const core = new TestDictationCore();
+      const steps = JSON.parse(line) as [DictationEvent, DictationEffect[]][];
+      for (const [step, [event, effects]] of steps.entries())
+        expect(core.reduce(event), `walk ${walk + 1}, step ${step}`).toEqual(
+          effects,
+        );
+    }
   });
 });

@@ -1,4 +1,5 @@
 mod audio_reset;
+mod autocomplete;
 mod commands;
 mod denoise;
 mod environment;
@@ -7,6 +8,7 @@ mod events;
 mod ext;
 #[cfg(target_os = "linux")]
 mod focused_output;
+pub mod front_place;
 mod handler;
 mod history;
 mod insertion;
@@ -18,14 +20,20 @@ mod level;
 mod lid;
 mod microphone;
 mod modes;
+mod orchestration;
 mod pieces;
 mod preview;
 mod recorder;
 mod return_to_app;
+mod screen_lock;
+mod scripts;
 mod speech;
+mod suggestion;
 mod tail;
 mod target_app;
 mod voice_command;
+mod voice_turn;
+mod wake;
 mod warm;
 
 pub use error::*;
@@ -34,6 +42,8 @@ pub use ext::*;
 pub use keyboard_layout::{
     KeyboardLayout, KeyboardLayoutEvent, KeyboardLayoutSupport, KeyboardLayouts,
 };
+pub use orchestration::DictationStatusEvent;
+pub use wake::{Recognize, WakeRecognizer};
 
 use handler::Handler;
 use recorder::Recorder;
@@ -48,6 +58,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::hud::<tauri::Wry>,
             commands::start_recording::<tauri::Wry>,
             commands::start_system_recording::<tauri::Wry>,
+            commands::start_voice_turn::<tauri::Wry>,
             commands::stop_recording::<tauri::Wry>,
             commands::cancel_recording::<tauri::Wry>,
             commands::cancel_recording_keeping_audio::<tauri::Wry>,
@@ -55,6 +66,12 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::skip_long_pauses::<tauri::Wry>,
             commands::set_warm_microphone::<tauri::Wry>,
             commands::set_microphone_options::<tauri::Wry>,
+            commands::start_wake_word::<tauri::Wry>,
+            commands::stop_wake_word::<tauri::Wry>,
+            commands::screen_locked,
+            commands::start_autocomplete::<tauri::Wry>,
+            commands::stop_autocomplete::<tauri::Wry>,
+            commands::accept_autocomplete::<tauri::Wry>,
             commands::set_dictation_muted::<tauri::Wry>,
             commands::set_vad_tuning,
             commands::set_input_channels::<tauri::Wry>,
@@ -73,6 +90,9 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::finish_live_typing,
             commands::dictation_return_target,
             commands::read_dictation_field,
+            commands::screen_text_support,
+            commands::place_in_front,
+            commands::paste_into_place,
             commands::frontmost_app,
             commands::read_dictation_mode,
             commands::running_apps,
@@ -101,6 +121,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::resolve_dictation_refinement,
             commands::dictation_output_wants_clipboard,
             commands::finish_dictation_output,
+            commands::check_dictation_script,
+            commands::run_dictation_scripts,
             commands::decide_dictation_context,
             commands::may_read_dictation_for_fitting,
             commands::extract_dictation_terms,
@@ -110,8 +132,14 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::kept_dictation_text,
             keyboard_layout::keyboard_layouts::<tauri::Wry>,
             keyboard_layout::watch_keyboard_layout::<tauri::Wry>,
+            orchestration::attach_dictation::<tauri::Wry>,
+            orchestration::dispatch_dictation::<tauri::Wry>,
+            orchestration::dictation_snapshot::<tauri::Wry>,
         ])
-        .events(tauri_specta::collect_events![KeyboardLayoutEvent])
+        .events(tauri_specta::collect_events![
+            KeyboardLayoutEvent,
+            DictationStatusEvent
+        ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
 
@@ -125,6 +153,9 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             app.manage(Handler::new(app.clone()));
             app.manage(keyboard_layout::Watching::default());
             app.manage(Recorder::new());
+            app.manage(orchestration::Orchestration::default());
+            app.manage(wake::Wake::default());
+            app.manage(autocomplete::Completer::default());
             match app.path().app_data_dir() {
                 Ok(directory) => {
                     #[cfg(target_os = "linux")]

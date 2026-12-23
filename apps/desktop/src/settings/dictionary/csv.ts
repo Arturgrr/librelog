@@ -5,6 +5,8 @@
 
 import type { Replacement, VocabularyEntry } from "@anlg/plugin-dictation";
 
+import { parseDragonWords } from "./dragon";
+
 import {
   MAX_DICTIONARY_TERM_LENGTH,
   MAX_DICTIONARY_TERMS,
@@ -13,7 +15,7 @@ import {
 } from "~/stt/keywords";
 
 /** The most a file may hold to be imported. */
-export const MAX_IMPORT_BYTES = 1024 * 1024;
+export const MAX_IMPORT_BYTES = 4 * 1024 * 1024;
 
 export const DICTIONARY_HEADER =
   "Term (required),Sounds like,Long form of the term (for acronyms),Definition and context";
@@ -41,17 +43,39 @@ export class CsvImportError extends Error {
   }
 }
 
-/** UTF-8 text of a picked file, without its BOM, within the size limit. */
+// Text in an 8-bit encoding has no NUL bytes, so a file with them is UTF-16;
+// ASCII characters put the NUL second in little-endian. TextDecoder drops the
+// byte order mark of the encoding it is told.
+function utf16(bytes: Uint8Array) {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return "utf-16le";
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return "utf-16be";
+  const nuls = [0, 0];
+  for (let index = 0; index < Math.min(bytes.length, 4096); index += 1)
+    if (bytes[index] === 0) nuls[index % 2] += 1;
+  if (nuls[0] === 0 && nuls[1] === 0) return null;
+  return nuls[1] >= nuls[0] ? "utf-16le" : "utf-16be";
+}
+
+/**
+ * Text of a picked file, without its BOM, within the size limit: UTF-8, the
+ * UTF-16 Dragon and Excel export, or Windows-1252, as old word lists use.
+ */
 export async function readImportFile(file: Blob): Promise<string> {
   if (file.size > MAX_IMPORT_BYTES) throw new CsvImportError("tooLarge");
-  const bytes = await file.arrayBuffer();
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const wide = utf16(bytes);
+  let text: string;
   try {
-    return new TextDecoder("utf-8", { fatal: true })
-      .decode(bytes)
-      .replace(/^\uFEFF/, "");
+    text = new TextDecoder(wide ?? "utf-8", { fatal: true }).decode(bytes);
   } catch {
-    throw new CsvImportError("notText");
+    if (wide) throw new CsvImportError("notText");
+    text = new TextDecoder("windows-1252").decode(bytes);
   }
+  // Only a file that isn't text, or was misread, holds control characters.
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u0008\u000E-\u001F\u007F-\u009F]/.test(text))
+    throw new CsvImportError("notText");
+  return text.replace(/^\uFEFF/, "");
 }
 
 /**
@@ -116,6 +140,11 @@ function rows(text: string, headers: string[]): string[][] {
     if (name) result.push(fields);
   }
   return result;
+}
+
+/** The terms of a Dragon word list, or of a CSV file. */
+export function parseDictionaryFile(text: string): VocabularyEntry[] {
+  return parseDragonWords(text) ?? parseDictionaryCsv(text);
 }
 
 export function parseDictionaryCsv(text: string): VocabularyEntry[] {

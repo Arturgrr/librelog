@@ -51,9 +51,10 @@ An agent reads nothing until you give it access. The first time it calls Librelo
 
 - which meetings it reads: all of them, or those in some folders or with some tags;
 - whether it reads your screen annotations, and may answer and resolve them;
-- whether it may write notes, which is off by default.
+- whether it may edit notes: create, rename, move and add to them. Off by default;
+- whether it may start, pause and stop the recording. Off by default.
 
-Changes apply on its next call. Turn an agent off with its switch, or remove it to make it start over. **History** lists what each agent read and wrote in the last 90 days, and undoes the notes, next steps and annotation changes it made.
+Changes apply on its next call. Turn an agent off with its switch, or remove it to make it start over. **History** lists what each agent read and wrote in the last 90 days, and undoes the notes, names, folders, next steps and annotation changes it made.
 
 To give the same app two sets of permissions, such as one per project, name each connection:
 
@@ -68,7 +69,19 @@ To give the same app two sets of permissions, such as one per project, name each
 }
 ```
 
-Connections configured before Librelog 0.25 also need this choice once.
+Agents you configured before Librelog 0.22 keep reading what they read, as **Agents set up earlier** in that list, and can no longer write: `add_live_note` and `import_recording` need the permission to edit notes. `--choose-access`, which the copied configuration includes, makes an agent wait for your choice instead.
+
+## Install in one click
+
+In **Settings → Developers**, install the CLI, choose **Save .mcpb** and open the file with Claude Desktop or another client that takes MCP bundles. The bundle runs the CLI you installed.
+
+## Connect over HTTP
+
+For an agent that takes an address, turn on **Settings → Developers → MCP over HTTP** and copy its configuration. Only programs on this computer that have the token can connect. See the [MCP reference](/reference/mcp#over-http).
+
+## Let an agent follow a meeting
+
+While Librelog records, an agent reads the meeting with `get_live_meeting` and offers notes, decisions, questions and action items with `propose_live_item`. They show above the note: add each one or dismiss it.
 
 <Note>These limits apply to the MCP server. An agent that can run commands on your computer can also use the `librelog` CLI, which reads the whole library.</Note>
 

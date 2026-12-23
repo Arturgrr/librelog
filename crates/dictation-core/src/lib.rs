@@ -11,6 +11,7 @@
 //! voice, the stop and clipboard phrases, signatures, subtitle credits, neutral voice and mode
 //! selection, Hex (see THIRD_PARTY_NOTICES.md).
 
+pub mod autocomplete;
 mod caret;
 pub mod chinese;
 pub mod context;
@@ -34,6 +35,7 @@ pub mod undo;
 pub mod vocabulary;
 pub mod voice_command;
 mod voice_prompt;
+mod wake;
 mod weights;
 
 pub use caret::{CaretFit, fit_before_caret, fit_to_caret};
@@ -52,6 +54,7 @@ pub use stop_phrase::{StopPhrase, StopPhraseDetector};
 pub use style::{DictationStyle, StyleRules};
 pub use vocabulary::{VocabularyEntry, apply_dictionary};
 pub use voice_prompt::VoicePrompt;
+pub use wake::WakePhrases;
 pub use weights::{RankRequest, RecordRequest, TermEvent, rank_terms, record_terms};
 
 use text::is_unspaced_writing;

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-accept-autocomplete"
+description = "Enables the accept_autocomplete command without any pre-configured scope."
+commands.allow = ["accept_autocomplete"]
+
+[[permission]]
+identifier = "deny-accept-autocomplete"
+description = "Denies the accept_autocomplete command without any pre-configured scope."
+commands.deny = ["accept_autocomplete"]

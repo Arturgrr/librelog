@@ -28,6 +28,8 @@ permissions = [
   "allow-delete-agent-connection",
   "allow-list-agent-activity",
   "allow-undo-agent-activity",
+  "allow-decide-live-item",
+  "allow-meeting-markdown",
   "allow-annotation-review",
   "allow-reply-annotation",
   "allow-resolve-annotation",

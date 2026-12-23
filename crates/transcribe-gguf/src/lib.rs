@@ -242,8 +242,8 @@ impl Engine {
         .then(|| device_info(device.clone()));
         let device_label = format!("{} ({})", device.description, device.kind);
         let max_ms = match (model.arch().as_str(), capabilities.max_audio_ms) {
-            ("cohere_asr", limit) if limit > 0 => limit.min(COHERE_MAX_MS),
-            ("cohere_asr", _) => COHERE_MAX_MS,
+            ("cohere_asr" | "cohere_v2", limit) if limit > 0 => limit.min(COHERE_MAX_MS),
+            ("cohere_asr" | "cohere_v2", _) => COHERE_MAX_MS,
             (_, limit) => limit,
         };
         let run_samples = usize::try_from(max_ms)

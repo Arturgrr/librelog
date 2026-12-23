@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 /// The chat models Librelog offers to download and run with its built-in
-/// llama.cpp server. Each is one Q4_K_M GGUF file from its publisher's own
+/// llama.cpp server. Each is one GGUF file from its publisher's own
 /// Hugging Face repository, pinned by revision, byte size and SHA-256, and
 /// used unmodified.
 #[derive(
@@ -18,6 +18,12 @@ pub enum LlmModel {
     Ministral3_8B,
     #[serde(rename = "ministral-3-3b")]
     Ministral3_3B,
+    #[serde(rename = "openwhispr-text-edit-0.8b")]
+    TextEdit0_8B,
+    #[serde(rename = "openwhispr-text-edit-2b")]
+    TextEdit2B,
+    #[serde(rename = "openwhispr-text-edit-4b")]
+    TextEdit4B,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,6 +70,9 @@ pub struct LlmModelInfo {
     /// Bytes of f16 KV cache per token: layers x 2 (K and V) x KV heads x
     /// head dimension x 2 bytes, from the GGUF's metadata.
     pub kv_bytes_per_token: u64,
+    /// Trained only to clean up dictation, so it is never offered for
+    /// summaries or chat, and runs with the smallest context.
+    pub cleanup_only: bool,
 }
 
 const APACHE_URL: &str = "https://www.apache.org/licenses/LICENSE-2.0";
@@ -92,6 +101,7 @@ static QWEN3_4B: LlmModelInfo = LlmModelInfo {
     context_length: 40_960,
     // 36 layers x 2 x 8 KV heads x 128.
     kv_bytes_per_token: 36 * 2 * 8 * 128 * 2,
+    cleanup_only: false,
 };
 
 static QWEN3_8B: LlmModelInfo = LlmModelInfo {
@@ -113,6 +123,7 @@ static QWEN3_8B: LlmModelInfo = LlmModelInfo {
     context_length: 40_960,
     // 36 layers x 2 x 8 KV heads x 128.
     kv_bytes_per_token: 36 * 2 * 8 * 128 * 2,
+    cleanup_only: false,
 };
 
 static GRANITE_4_MICRO: LlmModelInfo = LlmModelInfo {
@@ -134,6 +145,7 @@ static GRANITE_4_MICRO: LlmModelInfo = LlmModelInfo {
     context_length: 131_072,
     // 40 attention layers x 2 x 8 KV heads x 64 (2560 / 40 heads).
     kv_bytes_per_token: 40 * 2 * 8 * 64 * 2,
+    cleanup_only: false,
 };
 
 static MINISTRAL_3_8B: LlmModelInfo = LlmModelInfo {
@@ -155,6 +167,7 @@ static MINISTRAL_3_8B: LlmModelInfo = LlmModelInfo {
     context_length: 262_144,
     // 34 layers x 2 x 8 KV heads x 128.
     kv_bytes_per_token: 34 * 2 * 8 * 128 * 2,
+    cleanup_only: false,
 };
 
 static MINISTRAL_3_3B: LlmModelInfo = LlmModelInfo {
@@ -176,6 +189,66 @@ static MINISTRAL_3_3B: LlmModelInfo = LlmModelInfo {
     context_length: 262_144,
     // 26 layers x 2 x 8 KV heads x 128.
     kv_bytes_per_token: 26 * 2 * 8 * 128 * 2,
+    cleanup_only: false,
+};
+
+// OpenWhispr's dictation cleanup fine-tunes of Qwen 3.5. Pins from
+// OpenWhispr's model registry (OpenWhispr/openwhispr at 72ed1b6f,
+// `src/models/modelRegistryData.json`, MIT). The KV cache is an upper bound,
+// not read from the file: it counts every layer as an attention layer, while
+// Qwen 3.5 keeps a KV cache in one layer of four.
+const AGPL_3_0: License = License {
+    spdx: "AGPL-3.0",
+    name: "GNU Affero General Public License v3.0",
+    url: "https://www.gnu.org/licenses/agpl-3.0.html",
+    attribution: "OpenWhispr Text Edit by OpenWhispr, licensed under the GNU Affero General \
+                  Public License v3.0, fine-tuned from Qwen 3.5 by the Qwen team, Alibaba \
+                  Cloud. GGUF file published by OpenWhispr.",
+};
+
+static TEXT_EDIT_0_8B: LlmModelInfo = LlmModelInfo {
+    display_name: "OpenWhispr Text Edit 0.8B",
+    artifact: LlmArtifact {
+        repository: "OpenWhispr/openwhispr-text-edit-0.8b-GGUF",
+        revision: "10d3c105d746f24f3ea7e18b151fef77ef62a39b",
+        filename: "openwhispr-text-edit-0.8b-v1-Q8_0.gguf",
+        bytes: 811_843_616,
+        sha256: "679ae96080489d6f97fd50222d59f9b25a7401973325ae383e700e127ecf989b",
+    },
+    license: AGPL_3_0,
+    context_length: 262_144,
+    kv_bytes_per_token: 24 * 2 * 2 * 256 * 2,
+    cleanup_only: true,
+};
+
+static TEXT_EDIT_2B: LlmModelInfo = LlmModelInfo {
+    display_name: "OpenWhispr Text Edit 2B",
+    artifact: LlmArtifact {
+        repository: "OpenWhispr/openwhispr-text-edit-2b-GGUF",
+        revision: "c4bd05d030210d4da0389a15e17e991e0d932c1b",
+        filename: "openwhispr-text-edit-2b-v1-Q4_K_M.gguf",
+        bytes: 1_274_396_960,
+        sha256: "2e5df29a27a68d005b2fc32cc65c879f36b0f3cedf1d38f2e82bc838b6723f98",
+    },
+    license: AGPL_3_0,
+    context_length: 262_144,
+    kv_bytes_per_token: 24 * 2 * 2 * 256 * 2,
+    cleanup_only: true,
+};
+
+static TEXT_EDIT_4B: LlmModelInfo = LlmModelInfo {
+    display_name: "OpenWhispr Text Edit 4B",
+    artifact: LlmArtifact {
+        repository: "OpenWhispr/openwhispr-text-edit-4b-GGUF",
+        revision: "eb4ff9bb5187ff4f2b29f2fd26b8d2096a773d80",
+        filename: "openwhispr-text-edit-4b-v1-Q4_K_M.gguf",
+        bytes: 2_708_804_800,
+        sha256: "a277a013b8861eca54726d38bb5bfa81e1f6aebeb8318e0e73cec3e9a66bdc86",
+    },
+    license: AGPL_3_0,
+    context_length: 262_144,
+    kv_bytes_per_token: 32 * 2 * 2 * 256 * 2,
+    cleanup_only: true,
 };
 
 #[derive(Debug)]
@@ -214,6 +287,9 @@ impl LlmModel {
         LlmModel::Granite4Micro,
         LlmModel::Ministral3_8B,
         LlmModel::Ministral3_3B,
+        LlmModel::TextEdit0_8B,
+        LlmModel::TextEdit2B,
+        LlmModel::TextEdit4B,
     ];
 
     /// What onboarding offers and what Settings suggests first.
@@ -226,6 +302,9 @@ impl LlmModel {
             LlmModel::Granite4Micro => "granite-4.0-micro",
             LlmModel::Ministral3_8B => "ministral-3-8b",
             LlmModel::Ministral3_3B => "ministral-3-3b",
+            LlmModel::TextEdit0_8B => "openwhispr-text-edit-0.8b",
+            LlmModel::TextEdit2B => "openwhispr-text-edit-2b",
+            LlmModel::TextEdit4B => "openwhispr-text-edit-4b",
         }
     }
 
@@ -236,6 +315,9 @@ impl LlmModel {
             LlmModel::Granite4Micro => &GRANITE_4_MICRO,
             LlmModel::Ministral3_8B => &MINISTRAL_3_8B,
             LlmModel::Ministral3_3B => &MINISTRAL_3_3B,
+            LlmModel::TextEdit0_8B => &TEXT_EDIT_0_8B,
+            LlmModel::TextEdit2B => &TEXT_EDIT_2B,
+            LlmModel::TextEdit4B => &TEXT_EDIT_4B,
         }
     }
 
@@ -296,7 +378,7 @@ mod tests {
 
     // The model publishers' own Hugging Face accounts. Files from converters
     // (unsloth, bartowski, ...) were not approved.
-    const PUBLISHERS: &[&str] = &["Qwen", "ibm-granite", "mistralai"];
+    const PUBLISHERS: &[&str] = &["Qwen", "ibm-granite", "mistralai", "OpenWhispr"];
 
     // A catalog edit that breaks a pin would download an unverified or
     // third-party file.
@@ -334,8 +416,12 @@ mod tests {
                     .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
                 "{model}"
             );
-            assert!(artifact.filename.ends_with("Q4_K_M.gguf"), "{model}");
-            assert!(artifact.bytes > 1_000_000_000, "{model}");
+            assert!(
+                artifact.filename.ends_with("Q4_K_M.gguf")
+                    || artifact.filename.ends_with("Q8_0.gguf"),
+                "{model}"
+            );
+            assert!(artifact.bytes > 500_000_000, "{model}");
             assert_eq!(
                 artifact.download_url(),
                 format!(

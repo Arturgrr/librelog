@@ -20,6 +20,11 @@ pub use live::{
     MAX_LIVE_MINUTES, MAX_LIVE_NOTE_CHARS, add_live_note, live_transcript, live_transcript_since,
     render_turns,
 };
+mod live_items;
+pub use live_items::{
+    LIVE_ITEM_TABLES, LiveItem, LiveItemKind, LiveMeeting, LiveMeetingInput, ProposeLiveItemInput,
+    decide_live_item, list_live_items, live_item_markdown, live_meeting, propose_live_item,
+};
 mod watched_folder;
 pub use search::{MeetingSearchPage, MeetingSearchResult, SearchMeetingsInput, search_meetings};
 pub use watched_folder::{
@@ -27,7 +32,12 @@ pub use watched_folder::{
 };
 mod recording_import;
 pub use recording_import::*;
+mod meeting_import;
 mod recording_link;
+pub use meeting_import::{
+    EarlierImport, ImportedMeeting, ImportedPerson, ImportedSpeaker, ImportedTurn,
+    MEETING_IMPORT_TABLES, MeetingImport, earlier_imports, import_meeting,
+};
 pub use recording_link::{ImportRecordingLinkInput, import_recording_link};
 mod subtitles;
 pub use subtitles::{SubtitleFormat, cue_text, escape_vtt, render_subtitles};
@@ -40,12 +50,17 @@ pub use speakers::{
 mod connections;
 pub use connections::{
     AgentActivity, AgentActivityKind, AgentConnection, AgentScope, AgentUndo, AnnotationReview,
-    AnnotationReviewReply, ListAgentActivityInput, REVIEW_FILE, UpdateAgentConnection,
-    add_annotation_reply, annotation_folder, connection_id, delete_connection, get_connection,
-    list_activity, list_connections, log_activity, next_step_done, note_snapshot, open_connection,
-    prune_activity, read_review, set_annotation_resolved, set_last_checked, undo_activity,
-    update_connection, write_review,
+    AnnotationReviewReply, EARLIER_AGENTS, ListAgentActivityInput, REVIEW_FILE,
+    UpdateAgentConnection, add_annotation_reply, annotation_folder, connection_id,
+    delete_connection, get_connection, inherit_earlier_access, list_activity, list_connections,
+    log_activity, next_step_done, note_snapshot, open_connection, prune_activity, read_review,
+    set_annotation_resolved, set_last_checked, undo_activity, undo_of_addition, update_connection,
+    write_review,
 };
+mod screens;
+pub use screens::{MeetingScreen, MeetingScreens, MeetingScreensInput, meeting_screens};
+mod private_data;
+pub use private_data::{private_data_kinds, private_data_redactor, stays_on_this_computer};
 mod transcript_render;
 mod workflow;
 pub use workflow::{

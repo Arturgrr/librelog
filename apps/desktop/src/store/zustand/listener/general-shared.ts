@@ -27,10 +27,6 @@ export type LiveStartBlockReason =
 
 export type LiveIntervalId = ReturnType<typeof setInterval>;
 
-const TRANSCRIPTION_STALL_AMPLITUDE_THRESHOLD = 0.05;
-export const TRANSCRIPTION_STALL_AUDIBLE_SECONDS = 45;
-export const TRANSCRIPTION_FINAL_STALL_AUDIBLE_SECONDS = 90;
-
 export type GeneralState = {
   live: {
     eventUnlistenersBySession: Record<string, (() => void)[]>;
@@ -70,13 +66,10 @@ export type GeneralState = {
     degraded: DegradedError | null;
     requestedLiveTranscription: boolean | null;
     liveTranscriptionActive: boolean | null;
-    needsBatchRepair: boolean;
-    stallAudibleSeconds: number;
-    finalStallAudibleSeconds: number;
     transcriptionStalled: boolean;
     finalizingBySession: Record<
       string,
-      { startedAtMs: number; seconds: number; needsBatchRepair: boolean }
+      { startedAtMs: number; seconds: number }
     >;
     batchTranscriptionPendingBySession: Record<string, boolean>;
     postStopProcessingBySession: Record<string, boolean>;
@@ -109,9 +102,6 @@ const initialLiveState: LiveState = {
   degraded: null,
   requestedLiveTranscription: null,
   liveTranscriptionActive: null,
-  needsBatchRepair: false,
-  stallAudibleSeconds: 0,
-  finalStallAudibleSeconds: 0,
   transcriptionStalled: false,
   finalizingBySession: {},
   batchTranscriptionPendingBySession: {},
@@ -214,9 +204,6 @@ export const markLiveStartRequested = (live: LiveState, sessionId: string) => {
   live.lastErrorIsAudioRelated = false;
   live.requestedLiveTranscription = null;
   live.liveTranscriptionActive = null;
-  live.needsBatchRepair = false;
-  live.stallAudibleSeconds = 0;
-  live.finalStallAudibleSeconds = 0;
   live.transcriptionStalled = false;
 };
 
@@ -235,11 +222,6 @@ export const markLiveActive = (
   live.degraded = degraded;
   live.requestedLiveTranscription = requestedLiveTranscription;
   live.liveTranscriptionActive = liveTranscriptionActive;
-  live.needsBatchRepair ||=
-    requestedLiveTranscription &&
-    (!liveTranscriptionActive || degraded !== null);
-  live.stallAudibleSeconds = 0;
-  live.finalStallAudibleSeconds = 0;
   live.transcriptionStalled = false;
 };
 
@@ -247,10 +229,6 @@ export const markLiveFinalizing = (live: LiveState, sessionId: string) => {
   const existing = live.finalizingBySession[sessionId];
   const seconds =
     live.sessionId === sessionId ? live.seconds : (existing?.seconds ?? 0);
-  const needsBatchRepair =
-    live.sessionId === sessionId
-      ? live.needsBatchRepair
-      : (existing?.needsBatchRepair ?? false);
   ensureLiveCaptureGeneration(live, sessionId);
   if (live.sessionId === sessionId) {
     live.status = "finalizing";
@@ -260,7 +238,6 @@ export const markLiveFinalizing = (live: LiveState, sessionId: string) => {
   live.finalizingBySession[sessionId] = {
     startedAtMs: existing?.startedAtMs ?? Date.now(),
     seconds,
-    needsBatchRepair,
   };
 };
 
@@ -287,9 +264,6 @@ export const markLiveInactive = (
   live.degraded = null;
   live.requestedLiveTranscription = null;
   live.liveTranscriptionActive = null;
-  live.needsBatchRepair = false;
-  live.stallAudibleSeconds = 0;
-  live.finalStallAudibleSeconds = 0;
   live.transcriptionStalled = false;
   live.muted = initialLiveState.muted;
   live.mutedBy = initialLiveState.mutedBy;
@@ -328,63 +302,8 @@ export const markLiveStartFailed = (
   live.degraded = null;
   live.requestedLiveTranscription = null;
   live.liveTranscriptionActive = null;
-  live.needsBatchRepair = false;
-  live.stallAudibleSeconds = 0;
-  live.finalStallAudibleSeconds = 0;
   live.transcriptionStalled = false;
   live.triggerAppIds = null;
-};
-
-// Live STT can hang mid-session without any error or degraded event from the
-// capture pipeline: either the stream stops delivering anything, or it keeps
-// streaming partial words that never finalize (only finalized words are
-// persisted, so the live view looks fine while nothing reaches the database).
-// Count audible seconds since the last activity of each kind; past either
-// threshold, flag the session so stop() runs a batch repair from the recording.
-export const tickTranscriptionStallWatchdog = (live: LiveState): boolean => {
-  // Mic mute must not disable the watchdog: speaker audio keeps feeding live
-  // STT, and the amplitude gate below already ignores silent stretches.
-  if (
-    live.status !== "active" ||
-    live.requestedLiveTranscription !== true ||
-    live.liveTranscriptionActive !== true ||
-    live.transcriptionStalled
-  ) {
-    return false;
-  }
-
-  const audible =
-    Math.max(live.amplitude.mic, live.amplitude.speaker) >=
-    TRANSCRIPTION_STALL_AMPLITUDE_THRESHOLD;
-  if (!audible) {
-    return false;
-  }
-
-  live.stallAudibleSeconds += 1;
-  live.finalStallAudibleSeconds += 1;
-  if (
-    live.stallAudibleSeconds < TRANSCRIPTION_STALL_AUDIBLE_SECONDS &&
-    live.finalStallAudibleSeconds < TRANSCRIPTION_FINAL_STALL_AUDIBLE_SECONDS
-  ) {
-    return false;
-  }
-
-  live.transcriptionStalled = true;
-  live.needsBatchRepair = true;
-  return true;
-};
-
-// Partials only prove the stream is alive; finalized words are what gets
-// persisted, so only they mark the pipeline healthy again.
-export const noteLiveTranscriptActivity = (
-  live: LiveState,
-  activity: { hasFinalWords: boolean },
-) => {
-  live.stallAudibleSeconds = 0;
-  if (activity.hasFinalWords) {
-    live.finalStallAudibleSeconds = 0;
-    live.transcriptionStalled = false;
-  }
 };
 
 const getChannelCaptureWarning = (

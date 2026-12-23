@@ -8,15 +8,32 @@
 //! Copyright (c) 2026 Christopher Langton), and at 96d8ed31 for KB-Whisper
 //! Medium, Granite Speech 5.0 and Parakeet TDT 0.6B v2, and from its `dev`
 //! branch (read 2026-12-21) for Orukeet, Underdog Bark 3.0 and QwenCleo-ASR.
-//! SenseVoice Small's pin is from Handy's catalog (cjpais/Handy, MIT). The
-//! other pins were
+//! SenseVoice Small's pin is from Handy's catalog (cjpais/Handy, MIT), and at
+//! cbde284e so are those of Cohere Transcribe 2, GigaAM Multilingual and every
+//! lighter Q4_K_M file; Fluid Speech Pro's is from Hex's `dev` branch (read
+//! 2026-12-23). The other pins were
 //! read from each file's Hugging Face repository, and its GGUF header for the
 //! architecture and variant. The licences were read from each
 //! file's repository at the pinned revision and from the model it converts.
 
 mod catalog;
 
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
 pub use catalog::WHISPER_LANGUAGES;
+
+static PREFER_LIGHT: AtomicBool = AtomicBool::new(false);
+
+/// Whether models transcribe on the CPU here, so that downloads take a model's
+/// lighter file where it has one. Files already downloaded keep working.
+pub fn set_prefer_light(prefer: bool) {
+    PREFER_LIGHT.store(prefer, Ordering::Relaxed);
+}
+
+pub fn prefer_light() -> bool {
+    PREFER_LIGHT.load(Ordering::Relaxed)
+}
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, specta::Type,
@@ -80,6 +97,18 @@ pub enum GgufModel {
     QwenCleoAsr,
     #[serde(rename = "gguf-sensevoice-small")]
     SenseVoiceSmall,
+    #[serde(rename = "gguf-cohere-transcribe-2")]
+    CohereTranscribe2,
+    #[serde(rename = "gguf-cohere-transcribe-2-nano")]
+    CohereTranscribe2Nano,
+    #[serde(rename = "gguf-gigaam-multilingual-v2")]
+    GigaAmMultilingual,
+    #[serde(rename = "gguf-fluid-speech-pro")]
+    FluidSpeechPro,
+    // Not in `GgufModel::ALL`, so never offered, until a GGUF of it is
+    // published and pinned in the catalog.
+    #[serde(rename = "gguf-ribbon-1")]
+    Ribbon1,
 }
 
 /// One downloadable model file.
@@ -101,6 +130,11 @@ pub struct GgufArtifact {
 impl GgufArtifact {
     pub fn stored_filename(&self) -> &'static str {
         self.stored_as.unwrap_or(self.filename)
+    }
+
+    /// The file's place under the app's models directory.
+    pub fn relative_path(&self) -> PathBuf {
+        Path::new("stt").join("gguf").join(self.stored_filename())
     }
 
     pub fn download_url(&self) -> String {
@@ -266,6 +300,10 @@ impl GgufModel {
         GgufModel::UnderdogBark3Clean,
         GgufModel::QwenCleoAsr,
         GgufModel::SenseVoiceSmall,
+        GgufModel::CohereTranscribe2,
+        GgufModel::CohereTranscribe2Nano,
+        GgufModel::GigaAmMultilingual,
+        GgufModel::FluidSpeechPro,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -299,6 +337,11 @@ impl GgufModel {
             GgufModel::UnderdogBark3Clean => "gguf-underdog-bark-3.0-clean",
             GgufModel::QwenCleoAsr => "gguf-qwencleo-asr-1.7b",
             GgufModel::SenseVoiceSmall => "gguf-sensevoice-small",
+            GgufModel::CohereTranscribe2 => "gguf-cohere-transcribe-2",
+            GgufModel::CohereTranscribe2Nano => "gguf-cohere-transcribe-2-nano",
+            GgufModel::GigaAmMultilingual => "gguf-gigaam-multilingual-v2",
+            GgufModel::FluidSpeechPro => "gguf-fluid-speech-pro",
+            GgufModel::Ribbon1 => "gguf-ribbon-1",
         }
     }
 
@@ -310,11 +353,35 @@ impl GgufModel {
         &self.info().artifact
     }
 
-    /// The model file's place under the app's models directory.
-    pub fn relative_path(self) -> std::path::PathBuf {
-        std::path::Path::new("stt")
-            .join("gguf")
-            .join(self.artifact().stored_filename())
+    /// The lighter Q4_K_M file, for a model that runs faster on a CPU with it.
+    pub fn light_artifact(self) -> Option<&'static GgufArtifact> {
+        catalog::light(self)
+    }
+
+    /// Every file that is this model: its main one, then the lighter one.
+    pub fn artifacts(self) -> impl Iterator<Item = &'static GgufArtifact> {
+        std::iter::once(self.artifact()).chain(self.light_artifact())
+    }
+
+    /// The file to download on this computer ([`set_prefer_light`]).
+    pub fn download_artifact(self) -> &'static GgufArtifact {
+        self.light_artifact()
+            .filter(|_| prefer_light())
+            .unwrap_or_else(|| self.artifact())
+    }
+
+    /// Which file of the model is downloaded. With both there, the one a
+    /// download would pick now wins.
+    pub fn installed_artifact(self, models_base: &Path) -> Option<&'static GgufArtifact> {
+        std::iter::once(self.download_artifact())
+            .chain(self.artifacts())
+            .find(|artifact| models_base.join(artifact.relative_path()).is_file())
+    }
+
+    /// The model's downloaded file under the app's models directory.
+    pub fn installed_path(self, models_base: &Path) -> Option<PathBuf> {
+        self.installed_artifact(models_base)
+            .map(|artifact| models_base.join(artifact.relative_path()))
     }
 
     /// Whether the model transcribes `language` (any BCP-47 tag; only its
@@ -367,10 +434,11 @@ impl GgufModel {
 
     /// The catalog model a file is, when its name matches a pinned file.
     pub fn from_filename(filename: &str) -> Option<GgufModel> {
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|model| model.artifact().stored_filename() == filename)
+        Self::ALL.iter().copied().find(|model| {
+            model
+                .artifacts()
+                .any(|artifact| artifact.stored_filename() == filename)
+        })
     }
 }
 
@@ -401,28 +469,39 @@ mod tests {
         let mut files = std::collections::HashSet::new();
         for model in GgufModel::ALL.iter().copied() {
             let info = model.info();
-            let artifact = info.artifact;
             assert!(ids.insert(model.as_str()), "{model}");
-            assert!(files.insert(artifact.stored_filename()), "{model}");
             assert_eq!(
                 serde_json::to_string(&model).unwrap(),
                 format!("\"{}\"", model.as_str())
             );
             assert_eq!(model.as_str().parse::<GgufModel>().unwrap(), model);
-            assert_eq!(artifact.revision.len(), 40, "{model}");
-            assert!(
-                artifact.revision.chars().all(|c| c.is_ascii_hexdigit()),
-                "{model}"
-            );
-            assert_eq!(artifact.sha256.len(), 64, "{model}");
-            assert!(
-                artifact
-                    .sha256
-                    .chars()
-                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
-                "{model}"
-            );
-            assert!(artifact.bytes > 0, "{model}");
+            for artifact in model.artifacts() {
+                assert!(files.insert(artifact.stored_filename()), "{model}");
+                assert_eq!(
+                    GgufModel::from_filename(artifact.stored_filename()),
+                    Some(model)
+                );
+                assert_eq!(artifact.architecture, info.artifact.architecture);
+                assert_eq!(artifact.variant, info.artifact.variant);
+                assert_eq!(artifact.revision.len(), 40, "{model}");
+                assert!(
+                    artifact.revision.chars().all(|c| c.is_ascii_hexdigit()),
+                    "{model}"
+                );
+                assert_eq!(artifact.sha256.len(), 64, "{model}");
+                assert!(
+                    artifact
+                        .sha256
+                        .chars()
+                        .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
+                    "{model}"
+                );
+                assert!(artifact.bytes > 0, "{model}");
+                assert!(artifact.download_url().ends_with(&format!(
+                    "/resolve/{}/{}",
+                    artifact.revision, artifact.filename
+                )));
+            }
             assert!(!info.license.name.is_empty(), "{model}");
             assert!(info.license.url.starts_with("https://"), "{model}");
             assert!(!info.license.attribution.is_empty(), "{model}");
@@ -435,10 +514,6 @@ mod tests {
             if let Some(language) = info.forced_language {
                 assert!(model.supports_language(language), "{model}");
             }
-            assert!(artifact.download_url().ends_with(&format!(
-                "/resolve/{}/{}",
-                artifact.revision, artifact.filename
-            )));
         }
     }
 
@@ -477,6 +552,11 @@ mod tests {
             (GgufModel::QwenCleoAsr, &["en"], Some("ar")),
             (GgufModel::SenseVoiceSmall, &["yue", "en"], Some("yue")),
             (GgufModel::SenseVoiceSmall, &["pt"], None),
+            (GgufModel::CohereTranscribe2, &["pt-BR"], Some("pt")),
+            // Unlike the first Cohere model, it detects the language.
+            (GgufModel::CohereTranscribe2Nano, &["he"], None),
+            (GgufModel::GigaAmMultilingual, &["kk"], Some("kk")),
+            (GgufModel::FluidSpeechPro, &["pt"], None),
         ];
         for (model, requested, expected) in cases {
             assert_eq!(

@@ -1337,7 +1337,7 @@ const _PROVIDERS = [
     disabled: false,
     id: "zoom_scribe",
     displayName: "Zoom Scribe",
-    badge: AFTER_RECORDING_BADGE,
+    badge: null,
     icon: <ProviderBrandImage src="/assets/zoom-icon.svg" alt="Zoom" />,
     baseUrl: "https://api.zoom.us/v2/aiservices/scribe",
     models: [
@@ -1362,6 +1362,26 @@ const _PROVIDERS = [
       setup: {
         label: msg`API setup`,
         url: "https://developers.zoom.us/docs/ai-services/",
+      },
+    },
+  },
+  {
+    disabled: false,
+    id: "corti",
+    displayName: "Corti",
+    badge: null,
+    icon: <ProviderBrandImage src="/assets/corti-icon.svg" alt="Corti" />,
+    baseUrl: "https://api.eu.corti.app",
+    models: ["corti-transcribe"],
+    requirements: [{ kind: "requires_config", fields: ["api_key"] }],
+    links: {
+      models: {
+        label: msg`Supported languages`,
+        url: "https://docs.corti.ai/stt/languages",
+      },
+      setup: {
+        label: msg`API setup`,
+        url: "https://console.corti.app/",
       },
     },
   },
@@ -1436,6 +1456,7 @@ const PROVIDER_ORDER = [
   "scaleway",
   "sarvam",
   "zoom_scribe",
+  "corti",
   "tinfoil",
 ] as const;
 

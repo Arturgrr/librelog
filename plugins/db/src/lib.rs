@@ -188,6 +188,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             agents::delete_agent_connection,
             agents::list_agent_activity,
             agents::undo_agent_activity,
+            agents::decide_live_item,
+            agents::meeting_markdown,
             agents::annotation_review,
             agents::reply_annotation,
             agents::resolve_annotation,
@@ -249,6 +251,9 @@ pub fn init<R: tauri::Runtime>(
                     bootstrap_app_database(startup_app, startup_db, &startup_runtime).await;
                 startup_runtime.finish_startup(result);
             });
+            tauri::async_runtime::spawn(agents::follow_agent_writes(std::sync::Arc::clone(
+                &runtime,
+            )));
             app.manage(runtime);
             app.manage(commands::WatchedFolder::default());
             Ok(())

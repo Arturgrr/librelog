@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   openUrl: vi.fn(),
 }));
 
+vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
+
 vi.mock("~/types/tauri.gen", () => ({
   commands: {
     checkEmbeddedCli: mocks.checkEmbeddedCli,
@@ -87,7 +89,7 @@ describe("buildMcpConfiguration", () => {
       mcpServers: {
         librelog: {
           command: "/Users/test/.local/bin/librelog",
-          args: ["mcp"],
+          args: ["mcp", "--choose-access"],
         },
       },
     });
@@ -186,7 +188,7 @@ describe("SettingsDevelopers", () => {
       mcpServers: {
         librelog: {
           command: "/Users/test/.local/bin/librelog",
-          args: ["mcp"],
+          args: ["mcp", "--choose-access"],
         },
       },
     });

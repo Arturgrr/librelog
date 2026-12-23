@@ -26,6 +26,8 @@ const COMMANDS: &[&str] = &[
     "delete_agent_connection",
     "list_agent_activity",
     "undo_agent_activity",
+    "decide_live_item",
+    "meeting_markdown",
     "annotation_review",
     "reply_annotation",
     "resolve_annotation",

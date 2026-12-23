@@ -69,6 +69,9 @@ pub struct ServerConfig {
     /// hidden, and keep it on the CPU from then on: a Vulkan driver can
     /// abort the process, which llama.cpp cannot catch.
     pub cpu_fallback: bool,
+    /// Never use a GPU, for example on a Windows PC without the Vulkan loader
+    /// GPU drivers install.
+    pub cpu_only: bool,
 }
 
 impl ServerConfig {
@@ -82,6 +85,7 @@ impl ServerConfig {
             start_timeout: Duration::from_secs(180),
             max_failed_starts: 3,
             cpu_fallback: false,
+            cpu_only: false,
         }
     }
 
@@ -157,6 +161,7 @@ impl ServerManager {
             .no_proxy()
             .build()
             .unwrap_or_default();
+        let cpu_only = AtomicBool::new(config.cpu_only);
         Self {
             inner: Arc::new(Inner {
                 config,
@@ -171,7 +176,7 @@ impl ServerManager {
                     last_error: String::new(),
                 }),
                 pid: StdMutex::new(None),
-                cpu_only: AtomicBool::new(false),
+                cpu_only,
                 listener: Box::new(listener),
             }),
         }
@@ -390,6 +395,8 @@ impl Inner {
             let mut child = command
                 .spawn()
                 .map_err(|error| format!("Could not start the built-in model server: {error}"))?;
+            #[cfg(windows)]
+            crate::job::end_with_app(&child);
             let pid = child.id().unwrap_or_default();
             process::write_pidfile(&config.state_dir, pid, &config.binary);
             this.set_pid(Some(pid));
@@ -733,8 +740,8 @@ fn new_api_key() -> String {
     )
 }
 
-/// On Linux the kernel ends the server when the app dies, even by SIGKILL.
-/// macOS has no equivalent: there the server sleeps when idle and the next
+/// On Linux the kernel ends the server when the app dies, even by SIGKILL, and
+/// on Windows the job of [`crate::job`] does. macOS has no equivalent: there the server sleeps when idle and the next
 /// launch reaps it from the pidfile.
 fn die_with_parent(command: &mut Command) {
     #[cfg(target_os = "linux")]

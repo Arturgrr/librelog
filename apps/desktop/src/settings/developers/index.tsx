@@ -7,9 +7,11 @@ import { Button } from "@anlg/ui/components/ui/button";
 import { LocalAgentsSection } from "./agents";
 import { CliSettingsSections } from "./cli";
 import { HooksSection } from "./hooks";
+import { McpServerSection } from "./mcp-server";
 import { TranscriptionApiSection } from "./transcription-api";
 import { WebhooksSection } from "./webhooks";
 
+import { CodingAgentSection } from "~/coding-agent/settings";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { docsUrl } from "~/shared/links";
 
@@ -36,6 +38,8 @@ export function SettingsDevelopers() {
       </div>
       <CliSettingsSections />
       <LocalAgentsSection />
+      <McpServerSection />
+      <CodingAgentSection />
       <TranscriptionApiSection />
       <WebhooksSection />
       <HooksSection />

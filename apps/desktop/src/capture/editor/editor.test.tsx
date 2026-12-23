@@ -15,6 +15,7 @@ function setup() {
       onCopy={resolved}
       onSave={resolved}
       onSaveAs={resolved}
+      onOpen={resolved}
       onClose={onClose}
     />,
   );

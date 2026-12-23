@@ -15,6 +15,7 @@ Default permissions for the plugin
 - `allow-set-annotate-recording`
 - `allow-configure-capture`
 - `allow-validate-capture`
+- `allow-configure-history`
 - `allow-configure-dictation-preset`
 - `allow-validate-dictation-preset`
 - `allow-configure-typed-text`
@@ -25,6 +26,8 @@ Default permissions for the plugin
 - `allow-validate-action`
 - `allow-configure-mute`
 - `allow-validate-mute`
+- `allow-configure-autocomplete`
+- `allow-validate-autocomplete`
 - `allow-desktop-shortcuts`
 - `allow-ask-desktop-again`
 - `allow-shortcuts-paused`
@@ -148,6 +151,32 @@ Denies the configure_annotate command without any pre-configured scope.
 <tr>
 <td>
 
+`shortcut:allow-configure-autocomplete`
+
+</td>
+<td>
+
+Enables the configure_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-configure-autocomplete`
+
+</td>
+<td>
+
+Denies the configure_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `shortcut:allow-configure-capture`
 
 </td>
@@ -193,6 +222,32 @@ Enables the configure_dictation_preset command without any pre-configured scope.
 <td>
 
 Denies the configure_dictation_preset command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-configure-history`
+
+</td>
+<td>
+
+Enables the configure_history command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-configure-history`
+
+</td>
+<td>
+
+Denies the configure_history command without any pre-configured scope.
 
 </td>
 </tr>
@@ -557,6 +612,32 @@ Enables the validate_annotate command without any pre-configured scope.
 <td>
 
 Denies the validate_annotate command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-validate-autocomplete`
+
+</td>
+<td>
+
+Enables the validate_autocomplete command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-validate-autocomplete`
+
+</td>
+<td>
+
+Denies the validate_autocomplete command without any pre-configured scope.
 
 </td>
 </tr>
