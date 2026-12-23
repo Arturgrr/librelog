@@ -23,6 +23,18 @@ fn intersect_mic_active_bundle_ids(
     verified
 }
 
+#[cfg(not(target_os = "linux"))]
+use anlg_detect::capture_meeting_window as meeting_window;
+
+/// Only a window drawn through X11 can be pictured here; a native Wayland one is not found.
+#[cfg(target_os = "linux")]
+fn meeting_window(pid: i32, title: Option<&str>) -> Result<image::RgbaImage, String> {
+    let pid = u32::try_from(pid).map_err(|_| "invalid meeting process id".to_string())?;
+    let window = anlg_screen_ocr::window::of_process(pid, title)
+        .ok_or_else(|| "meeting window not found".to_string())?;
+    anlg_screen_ocr::window::picture(&window)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn list_installed_applications<R: tauri::Runtime>(
@@ -104,6 +116,19 @@ pub(crate) async fn capture_meeting_chat_messages<R: tauri::Runtime>(
         .await
 }
 
+/// Who the call app shows on the call, and who it marks as speaking.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn read_call_speakers<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    app_id: String,
+    platform: anlg_detect::MeetingPlatform,
+) -> Result<anlg_detect::CallSpeakerReading, String> {
+    app.state::<AxWorker>()
+        .run(move || anlg_detect::read_call_speakers(&app_id, &platform))
+        .await
+}
+
 #[derive(Debug, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MeetingScreenShareCapture {
@@ -144,14 +169,11 @@ pub(crate) async fn capture_meeting_screen_share<R: tauri::Runtime>(
                 });
             };
 
-            let image = anlg_detect::capture_meeting_window(
-                inspection.pid,
-                inspection.window_title.as_deref(),
-            )
-            .inspect_err(|_| {
-                sampler.unfollow();
-                sampler.pause();
-            })?;
+            let image = meeting_window(inspection.pid, inspection.window_title.as_deref())
+                .inspect_err(|_| {
+                    sampler.unfollow();
+                    sampler.pause();
+                })?;
             let keep = sampler.observe(anlg_detect::FrameSignature::of(&image));
             let (jpeg, width, height) = if keep {
                 let (jpeg, width, height) = anlg_detect::encode_capture_jpeg(&image)?;

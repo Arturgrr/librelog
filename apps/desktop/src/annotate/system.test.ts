@@ -15,9 +15,9 @@ it.each([
   ["macos", false, true],
   ["macos", true, false],
   ["linux", false, true],
-  ["windows", false, false],
+  ["windows", false, true],
 ])(
-  "offers Annotate on macOS and Linux outside the App Store build (%s, App Store %s)",
+  "offers Annotate on every desktop outside the App Store build (%s, App Store %s)",
   (platform, appStore, available) => {
     mocks.platform = platform;
     mocks.appStore = appStore;

@@ -56,6 +56,18 @@ async setTrayCaptureVisible(visible: boolean) : Promise<Result<null, string>> {
 }
 },
 /**
+ * Shows the replay and the screen memory in the tray menu, and on hover,
+ * while either is on; an empty one hides them.
+ */
+async setTrayScreenHistory(shown: TrayScreenHistory) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:anlg-tray|set_tray_screen_history", { shown }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Shows the dictation presets in a submenu of the tray menu, the one in use
  * checked, so one can be picked there; `null` or fewer than two hides it.
  */
@@ -86,6 +98,18 @@ async setTrayRecentDictations(recent: TrayRecentDictations | null) : Promise<Res
 async setTrayPrivacyMode(on: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:anlg-tray|set_tray_privacy_mode", { on }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Shows "Listening for Wake Word" in the tray menu while the microphone is
+ * listened to for it, and says so on hover.
+ */
+async setTrayWakeWord(on: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:anlg-tray|set_tray_wake_word", { on }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -123,11 +147,13 @@ async trayIconShownByDesktop() : Promise<Result<boolean, string>> {
 export const events = __makeEvents__<{
 addToDictionaryEvent: AddToDictionaryEvent,
 copyRecentDictationEvent: CopyRecentDictationEvent,
-privacyModeEvent: PrivacyModeEvent
+privacyModeEvent: PrivacyModeEvent,
+wakeWordOffEvent: WakeWordOffEvent
 }>({
 addToDictionaryEvent: "plugin:anlg-tray:add-to-dictionary-event",
 copyRecentDictationEvent: "plugin:anlg-tray:copy-recent-dictation-event",
-privacyModeEvent: "plugin:anlg-tray:privacy-mode-event"
+privacyModeEvent: "plugin:anlg-tray:privacy-mode-event",
+wakeWordOffEvent: "plugin:anlg-tray:wake-word-off-event"
 })
 
 /** user-defined constants **/
@@ -167,7 +193,7 @@ openApp: string; startMeeting: string; pauseMeeting?: string; resumeMeeting?: st
 /**
  * Sent by frontends that know Capture; English otherwise.
  */
-captureArea?: string; recordScreen?: string; addToDictionary?: string; pauseShortcuts?: string; resumeShortcuts?: string; privacyMode?: string; 
+captureArea?: string; recordScreen?: string; addToDictionary?: string; pauseShortcuts?: string; resumeShortcuts?: string; privacyMode?: string; listeningForWakeWord?: string; 
 /**
  * Contains `{time}`, the elapsed recording time.
  */
@@ -199,6 +225,28 @@ id: string; preview: string }
  * disabled.
  */
 export type TrayRecentDictations = { title: string; empty: string; items: TrayRecentDictation[] }
+/**
+ * "Listening for Wake Word" was chosen: the frontend turns the wake word off,
+ * and says so back with `set_tray_wake_word`.
+ */
+export type WakeWordOffEvent = null
+/**
+ * What the menu shows of the replay and the screen memory while either is
+ * on, in the app's language; a missing label hides its item.
+ */
+export type TrayScreenHistory = { 
+/**
+ * Said on hover, such as "Screen memory on".
+ */
+tooltip: string | null; 
+/**
+ * "Save the last 15 seconds".
+ */
+replay: string | null; 
+/**
+ * "Pause screen memory", or "Resume…".
+ */
+memory: string | null }
 
 /** tauri-specta globals **/
 

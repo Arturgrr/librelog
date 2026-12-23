@@ -50,7 +50,7 @@ pub struct LiveTranscript {
 
 /// The newest meeting being recorded, unless it is sensitive or deleted:
 /// a capture marker still in its capturing phase with no stop saved.
-async fn recording_meeting(pool: &SqlitePool) -> Result<Option<String>> {
+pub(crate) async fn recording_meeting(pool: &SqlitePool) -> Result<Option<String>> {
     sqlx::query_scalar(
         "SELECT session.id
          FROM app_settings AS marker
@@ -277,17 +277,7 @@ async fn add_live_note_at(
         .max()
         .unwrap_or(now_ms);
     let elapsed_ms = (now_ms - started_at_ms).max(0);
-    let seconds = elapsed_ms / 1_000;
-    let stamp = if seconds >= 3_600 {
-        format!(
-            "{}:{:02}:{:02}",
-            seconds / 3_600,
-            seconds / 60 % 60,
-            seconds % 60
-        )
-    } else {
-        format!("{:02}:{:02}", seconds / 60, seconds % 60)
-    };
+    let stamp = elapsed_stamp(elapsed_ms);
     let author = input
         .author
         .as_deref()
@@ -307,8 +297,38 @@ async fn add_live_note_at(
     })
 }
 
+/// When the meeting's newest recording started, in Unix milliseconds.
+pub(crate) async fn recording_started_at(
+    pool: &SqlitePool,
+    meeting_id: &str,
+) -> Result<Option<i64>> {
+    sqlx::query_scalar("SELECT MAX(started_at_ms) FROM transcripts WHERE session_id = ?")
+        .bind(meeting_id)
+        .fetch_one(pool)
+        .await
+        .map_err(|source| Error::Database {
+            action: "read when the recording started",
+            source,
+        })
+}
+
+/// `12:34`, or `1:02:03` past the first hour.
+pub(crate) fn elapsed_stamp(elapsed_ms: i64) -> String {
+    let seconds = elapsed_ms / 1_000;
+    if seconds >= 3_600 {
+        format!(
+            "{}:{:02}:{:02}",
+            seconds / 3_600,
+            seconds / 60 % 60,
+            seconds % 60
+        )
+    } else {
+        format!("{:02}:{:02}", seconds / 60, seconds % 60)
+    }
+}
+
 /// Joins lines so a note can't add headings or blocks of its own.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

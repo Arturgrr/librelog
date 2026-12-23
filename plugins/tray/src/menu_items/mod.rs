@@ -15,9 +15,11 @@ pub(crate) mod tray_privacy_mode;
 mod tray_quit;
 mod tray_quit_completely;
 pub(crate) mod tray_recent_dictations;
+pub(crate) mod tray_screen_history;
 mod tray_settings;
 mod tray_start;
 mod tray_version;
+pub(crate) mod tray_wake_word;
 mod view_zoom;
 
 pub use app_info::AppInfo;
@@ -41,9 +43,11 @@ pub use tray_quit_completely::{TrayQuitCompletely, quit_completely};
 pub use tray_recent_dictations::{
     CopyRecentDictationEvent, TrayRecentDictation, TrayRecentDictations,
 };
+pub use tray_screen_history::{TraySaveReplay, TrayScreenHistory, TrayScreenMemory};
 pub use tray_settings::TraySettings;
 pub use tray_start::TrayStart;
 pub use tray_version::TrayVersion;
+pub use tray_wake_word::{TrayWakeWord, WakeWordOffEvent};
 pub use view_zoom::{ViewActualSize, ViewZoomIn, ViewZoomOut};
 
 use tauri::{AppHandle, Result, menu::MenuItemKind};
@@ -101,8 +105,11 @@ menu_items! {
     TrayPastePicker => TrayPastePicker,
     TrayPauseShortcuts => TrayPauseShortcuts,
     TrayPrivacyMode => TrayPrivacyMode,
+    TrayWakeWord => TrayWakeWord,
     TrayCaptureArea => TrayCaptureArea,
     TrayRecordScreen => TrayRecordScreen,
+    TraySaveReplay => TraySaveReplay,
+    TrayScreenMemory => TrayScreenMemory,
     TraySettings => TraySettings,
     TrayCheckUpdate => TrayCheckUpdate,
     TrayHide => TrayHide,

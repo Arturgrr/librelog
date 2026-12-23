@@ -85,6 +85,7 @@ const gguf = (key: GgufModel, languages: string[]): SttModelInfo => ({
   },
   source_url: `https://huggingface.co/example/${key}`,
   timestamps: "word",
+  lighter: false,
 });
 
 test("lists only the GGUF models the engine reports and hides Mac-only engines on Linux", () => {

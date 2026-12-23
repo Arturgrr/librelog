@@ -511,6 +511,42 @@ expression: canonicalize_json(contract)
           "synopsis": "librelog meetings transcript [--limit] [--offset] [-h] <id>"
         },
         {
+          "about": "Show what was on the meeting's shared screen, as a vision model described it",
+          "arguments": [
+            {
+              "help": "Meeting id; the meeting being recorded now when omitted",
+              "name": "ID",
+              "required": false
+            }
+          ],
+          "name": "librelog meetings screens",
+          "options": [
+            {
+              "default": "50",
+              "flags": "--limit",
+              "help": "Maximum screens (1-200)",
+              "is_flag": false,
+              "required": false,
+              "value_name": "LIMIT"
+            },
+            {
+              "default": "0",
+              "flags": "--offset",
+              "help": "Number of screens to skip",
+              "is_flag": false,
+              "required": false,
+              "value_name": "OFFSET"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog meetings screens [--limit] [--offset] [-h] [id]"
+        },
+        {
           "about": "List meetings from the same recurring series",
           "arguments": [
             {
@@ -846,6 +882,65 @@ expression: canonicalize_json(contract)
             }
           ],
           "synopsis": "librelog notes live [--author] [-h] <text>"
+        },
+        {
+          "about": "Propose a note, decision, question or action item for the meeting being recorded, for the user to add or dismiss",
+          "arguments": [
+            {
+              "name": "TEXT",
+              "required": true
+            }
+          ],
+          "name": "librelog notes propose",
+          "options": [
+            {
+              "default": "note",
+              "flags": "--kind",
+              "is_flag": false,
+              "possible_values": [
+                "note",
+                "decision",
+                "question",
+                "action"
+              ],
+              "required": false,
+              "value_name": "KIND"
+            },
+            {
+              "flags": "--author",
+              "help": "Who proposes it, such as the agent's name",
+              "is_flag": false,
+              "required": false,
+              "value_name": "AUTHOR"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog notes propose [--kind] [--author] [-h] <text>"
+        },
+        {
+          "about": "Show the meeting being recorded as one document: its note, what agents proposed and what was said",
+          "name": "librelog notes live-document",
+          "options": [
+            {
+              "flags": "--after",
+              "help": "Only what was said after this time",
+              "is_flag": false,
+              "required": false,
+              "value_name": "UNIX_MS"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog notes live-document [--after] [-h]"
         }
       ],
       "synopsis": "librelog notes [-h] <command>"
@@ -1124,13 +1219,142 @@ expression: canonicalize_json(contract)
       "name": "librelog mcp",
       "options": [
         {
+          "flags": "--connection",
+          "help": "The name this agent connection goes by in the app's Developers settings, where the person chooses what it reads; the agent's own name when left out",
+          "is_flag": false,
+          "required": false,
+          "value_name": "NAME"
+        },
+        {
+          "flags": "--choose-access",
+          "help": "Wait for the person to choose what this agent reads, instead of starting with what agents set up before 0.22 could read",
+          "is_flag": true,
+          "required": false
+        },
+        {
+          "flags": "--bundle",
+          "help": "Write an .mcpb bundle that installs this server in clients with a click, and exit",
+          "is_flag": false,
+          "required": false,
+          "value_name": "FILE"
+        },
+        {
+          "flags": "--http",
+          "help": "Serve over HTTP on 127.0.0.1 instead of stdio, for clients that take a URL",
+          "is_flag": true,
+          "required": false
+        },
+        {
+          "default": "47811",
+          "flags": "--port",
+          "help": "Port for --http; 0 picks a free one",
+          "is_flag": false,
+          "required": false,
+          "value_name": "PORT"
+        },
+        {
+          "flags": "--token",
+          "help": "The bearer token --http asks for; a new one is printed when left out",
+          "is_flag": false,
+          "required": false,
+          "value_name": "TOKEN"
+        },
+        {
           "flags": "-h, --help",
           "help": "Print help",
           "is_flag": false,
           "required": false
         }
       ],
-      "synopsis": "librelog mcp [-h]"
+      "synopsis": "librelog mcp [--connection] [--choose-access] [--bundle] [--http] [--port] [--token] [-h]"
+    },
+    {
+      "about": "Ask the running app to record a meeting, or to pause, resume or stop it",
+      "name": "librelog record",
+      "options": [
+        {
+          "flags": "-h, --help",
+          "help": "Print help",
+          "is_flag": false,
+          "required": false
+        }
+      ],
+      "subcommands": [
+        {
+          "about": "Record a meeting in a new note, or in the note given",
+          "name": "librelog record start",
+          "options": [
+            {
+              "flags": "--note",
+              "help": "Record into this note",
+              "is_flag": false,
+              "required": false,
+              "value_name": "ID"
+            },
+            {
+              "flags": "--title",
+              "help": "Title of the new note",
+              "is_flag": false,
+              "required": false,
+              "value_name": "TITLE"
+            },
+            {
+              "flags": "--folder",
+              "help": "Folder of the new note; created when missing",
+              "is_flag": false,
+              "required": false,
+              "value_name": "PATH"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog record start [--note] [--title] [--folder] [-h]"
+        },
+        {
+          "about": "Pause the recording",
+          "name": "librelog record pause",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog record pause [-h]"
+        },
+        {
+          "about": "Go on with a paused recording",
+          "name": "librelog record resume",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog record resume [-h]"
+        },
+        {
+          "about": "Stop the recording",
+          "name": "librelog record stop",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog record stop [-h]"
+        }
+      ],
+      "synopsis": "librelog record [-h] <command>"
     },
     {
       "about": "Control dictation in the running app and read its history",
@@ -1652,6 +1876,138 @@ expression: canonicalize_json(contract)
         }
       ],
       "synopsis": "librelog settings [-h] <command>"
+    },
+    {
+      "about": "Save the notes, recordings and settings to one file, and restore from it what is missing",
+      "name": "librelog backup",
+      "options": [
+        {
+          "flags": "-h, --help",
+          "help": "Print help",
+          "is_flag": false,
+          "required": false
+        }
+      ],
+      "subcommands": [
+        {
+          "about": "Write a backup without API keys or passwords, and without sensitive meetings",
+          "arguments": [
+            {
+              "name": "FILE",
+              "required": true
+            }
+          ],
+          "name": "librelog backup create",
+          "options": [
+            {
+              "flags": "--no-recordings",
+              "help": "Leave out the audio of meetings and dictations",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--no-captures",
+              "help": "Leave out screenshots, screen recordings and annotations",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--no-dictations",
+              "help": "Leave out the dictation history",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--force",
+              "help": "Replace an existing file",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog backup create [--no-recordings] [--no-captures] [--no-dictations] [--force] [-h] <file>"
+        },
+        {
+          "about": "Show what a backup holds",
+          "arguments": [
+            {
+              "name": "FILE",
+              "required": true
+            }
+          ],
+          "name": "librelog backup inspect",
+          "options": [
+            {
+              "flags": "--verify",
+              "help": "Read the whole file and check that nothing in it is damaged",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog backup inspect [--verify] [-h] <file>"
+        },
+        {
+          "about": "Add what is missing here, and change or delete nothing",
+          "arguments": [
+            {
+              "name": "FILE",
+              "required": true
+            }
+          ],
+          "name": "librelog backup restore",
+          "options": [
+            {
+              "flags": "--dry-run",
+              "help": "Only show what it would add",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--no-recordings",
+              "help": "Leave out the audio of meetings and dictations",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--no-captures",
+              "help": "Leave out screenshots, screen recordings and annotations",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--no-dictations",
+              "help": "Leave out the dictation history",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--no-settings",
+              "help": "Leave the settings as they are",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog backup restore [--dry-run] [--no-recordings] [--no-captures] [--no-dictations] [--no-settings] [-h] <file>"
+        }
+      ],
+      "synopsis": "librelog backup [-h] <command>"
     },
     {
       "about": "Transcribe an audio file on this computer, through the app when it runs",

@@ -67,7 +67,7 @@ const WIDTH = { recording: 200, asking: 204, compact: 76 };
 const SPRING = { type: "spring", duration: 0.3, bounce: 0.15 } as const;
 
 /**
- * The recording capsule on Linux: `● 0:07 ✎ │ ■ ✕`, or `Discard? [Discard]
+ * The recording capsule on Linux and Windows: `● 0:07 ✎ │ ■ ✕`, or `Discard? [Discard]
  * [Keep]` while it asks, then the annotation being prepared, ready or
  * failed, as the dictation HUD shows its transcription. The plugin owns
  * what it shows and closes the window; this one only reports presses.

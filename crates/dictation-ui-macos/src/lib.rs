@@ -18,6 +18,7 @@ swift!(fn _dictation_field_read(window: isize, deep: Bool) -> SRString);
 swift!(fn _dictation_window_text(max: isize) -> SRString);
 swift!(fn _dictation_browser_url() -> SRString);
 swift!(fn _dictation_secure_input_holder() -> SRString);
+swift!(fn _show_suggestion(text: &SRString, key: &SRString));
 
 pub fn capture_target() -> Result<String, String> {
     let value = unsafe { _capture_dictation_target() }.to_string();
@@ -111,6 +112,12 @@ pub fn secure_input_holder() -> Option<String> {
     non_empty(swift_rs::autoreleasepool!({
         unsafe { _dictation_secure_input_holder() }.to_string()
     }))
+}
+
+/// Shows an autocomplete suggestion at the caret, with the name of the key that takes it; an
+/// empty `text` hides it.
+pub fn show_suggestion(text: &str, key: &str) {
+    unsafe { _show_suggestion(&SRString::from(text), &SRString::from(key)) };
 }
 
 fn non_empty(value: String) -> Option<String> {

@@ -87,18 +87,19 @@ pub(crate) async fn insert_dictation(
 }
 
 /// Types the words a dictation has said so far into the focused field, in
-/// place of what it typed live before (Linux, GTK fields: see
-/// `insertion::linux::live`). `false` once it can't type live.
+/// place of what it typed live before (Linux: see `insertion::linux::live`).
+/// `tentative` follows `text` and may still change. `false` once it can't
+/// type live.
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn type_dictation_live(token: String, text: String) -> bool {
+pub(crate) async fn type_dictation_live(token: String, text: String, tentative: String) -> bool {
     #[cfg(target_os = "linux")]
     {
-        crate::insertion::type_live(&token, &text).await
+        crate::insertion::type_live(&token, &text, &tentative).await
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (token, text);
+        let _ = (token, text, tentative);
         false
     }
 }
@@ -138,6 +139,59 @@ pub(crate) async fn read_dictation_field(
     request: crate::insertion::field::FieldRequest,
 ) -> crate::insertion::field::DictationField {
     crate::insertion::read_field(request).await
+}
+
+/// The app or website in front and its window, to remember where something was captured or sent;
+/// `None` for one the exclusions keep out of context, and while they can't be read.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn place_in_front(
+    exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
+) -> Option<crate::front_place::FrontPlace> {
+    crate::front_place::read(exclusions).await
+}
+
+/// Pastes texts one after the other into a window `place_in_front` told of, brought back to the
+/// front; fails without pasting when it is gone or can't come back.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn paste_into_place(
+    texts: Vec<String>,
+    place: crate::front_place::FrontPlace,
+) -> Result<(), String> {
+    for text in &texts {
+        insertable(text)?;
+    }
+    crate::front_place::paste(texts, place).await
+}
+
+/// Whether the text of a window's picture can be read here.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ScreenTextSupport {
+    Ready,
+    /// macOS' Screen Recording permission is missing.
+    NeedsPermission,
+    /// Nothing here reads text from pictures; the message says what to install.
+    Unavailable {
+        message: String,
+    },
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn screen_text_support() -> ScreenTextSupport {
+    tauri::async_runtime::spawn_blocking(|| match anlg_screen_ocr::available() {
+        Err(error) => ScreenTextSupport::Unavailable {
+            message: error.to_string(),
+        },
+        Ok(()) if !anlg_screen_ocr::window::allowed() => ScreenTextSupport::NeedsPermission,
+        Ok(()) => ScreenTextSupport::Ready,
+    })
+    .await
+    .unwrap_or(ScreenTextSupport::Unavailable {
+        message: String::new(),
+    })
 }
 
 #[tauri::command]
@@ -379,9 +433,8 @@ pub(crate) async fn restart_core_audio<R: tauri::Runtime>(
     Ok(reset)
 }
 
-/// The app holding macOS's Secure Keyboard Entry, which keeps shortcuts
-/// watched through the event tap (Fn, a side modifier, a double tap) from
-/// seeing keys; none while it is off, its owner is unknown, or elsewhere.
+/// The app holding macOS's Secure Keyboard Entry, which keeps dictation
+/// from typing into it; none while it is off, its owner is unknown, or elsewhere.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn secure_input_holder() -> Option<String> {
@@ -449,6 +502,45 @@ fn epoch_ms(ms: f64) -> Option<std::time::SystemTime> {
         .then(|| std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(ms / 1_000.0))
 }
 
+/// Listens for one turn of a voice conversation: `updates` hears
+/// `speechStarted` when someone talks, from when it records, and `silence`
+/// once they have been quiet for `silence_ms`. With `without_echo` what the
+/// computer plays is taken out, so an answer read aloud can be talked over.
+/// A dictation takes the microphone from it (`yielded`).
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn start_voice_turn<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    microphone_device: Option<String>,
+    owner: String,
+    avoid_bluetooth_microphone: Option<bool>,
+    without_echo: bool,
+    silence_ms: u32,
+    updates: tauri::ipc::Channel<crate::preview::RecordingUpdate>,
+) -> Result<(), String> {
+    let audio = app
+        .state::<Arc<dyn anlg_audio::AudioProvider>>()
+        .inner()
+        .clone();
+    let microphone_device =
+        choose_microphone(&audio, microphone_device, avoid_bluetooth_microphone)
+            .await?
+            .device;
+    app.state::<Recorder>()
+        .start_with_feedback(
+            audio,
+            microphone_device,
+            owner,
+            Feedback {
+                updates: Some(updates),
+                silence_stop: Some(std::time::Duration::from_millis(silence_ms.into())),
+                voice_turn: Some(crate::voice_turn::VoiceTurn { without_echo }),
+                ..Feedback::default()
+            },
+        )
+        .map_err(|error| error.to_string())
+}
+
 /// Records for system-wide dictation: the HUD follows the microphone, the
 /// live preview's words arrive over `updates`, and `environment` quiets other
 /// audio and keeps the computer awake until the recording ends. `timing.pressed_at_ms`
@@ -502,6 +594,7 @@ pub(crate) async fn start_system_recording<R: tauri::Runtime>(
                 silence_stop: silence_stop_ms
                     .filter(|ms| *ms > 0)
                     .map(|ms| std::time::Duration::from_millis(ms.into())),
+                voice_turn: None,
             },
         )
         .map_err(|error| error.to_string())
@@ -578,6 +671,67 @@ pub(crate) async fn start_input_level<R: tauri::Runtime>(
 #[specta::specta]
 pub(crate) async fn stop_input_level<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
     app.state::<Recorder>().stop_level();
+}
+
+/// Listens to the open microphone ([`set_warm_microphone`]) for the wake word's phrases with the
+/// downloaded `model`, until stopped or started again.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn start_wake_word<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    model: String,
+    phrases: anlg_dictation_core::WakePhrases,
+    updates: tauri::ipc::Channel<crate::wake::WakeUpdate>,
+) {
+    app.state::<crate::wake::Wake>()
+        .start(app.clone(), model, phrases, move |update| {
+            updates.send(update).is_ok()
+        });
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn stop_wake_word<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
+    app.state::<crate::wake::Wake>().stop();
+}
+
+/// Suggests how the text being typed goes on, in any app, until stopped or started again.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn start_autocomplete<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    options: crate::autocomplete::AutocompleteOptions,
+    updates: tauri::ipc::Channel<crate::autocomplete::AutocompleteUpdate>,
+) -> Result<(), String> {
+    app.state::<crate::autocomplete::Completer>()
+        .start(app.clone(), options, move |update| {
+            updates.send(update).is_ok()
+        })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn stop_autocomplete<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
+    app.state::<crate::autocomplete::Completer>().stop(&app);
+}
+
+/// Types the suggestion shown; false when none is, or the field changed since.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn accept_autocomplete<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    exclusions: anlg_dictation_core::context::ContextExclusions,
+) -> Result<bool, String> {
+    app.state::<crate::autocomplete::Completer>()
+        .accept(&app, &exclusions)
+        .await
+}
+
+/// Whether the screen is locked; false where the system doesn't say.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn screen_locked() -> bool {
+    crate::screen_lock::locked().await
 }
 
 /// Asks macOS to let "Pause media" control each known media player that is
@@ -802,6 +956,32 @@ pub(crate) async fn finish_dictation_output(
     clipboard: Option<String>,
 ) -> String {
     rules.finish(&text, clipboard.as_deref())
+}
+
+/// What a dictation script can reach, and why it doesn't load if it doesn't. Runs its top level
+/// without the network.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn check_dictation_script(
+    source: String,
+) -> Result<crate::scripts::ScriptCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::scripts::check(&source))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// `text` through the person's `scripts` in order, each in its own engine with a time and memory
+/// limit. A script that fails leaves the text as it was.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn run_dictation_scripts(
+    text: String,
+    scripts: Vec<crate::scripts::DictationScript>,
+    context: anlg_script_transform::ScriptContext,
+) -> Result<crate::scripts::ScriptsOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::scripts::run(text, &scripts, &context))
+        .await
+        .map_err(|error| error.to_string())
 }
 
 /// What to type once the model call from `prepare_dictation_refinement` settled.

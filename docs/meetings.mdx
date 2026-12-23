@@ -61,6 +61,25 @@ Each copy uses speaker labels. Librelog remembers where your last copy ended unt
 
 If live transcription from a remote provider stalls during speech, Librelog attempts to reconnect while keeping audio capture running. The warning clears when finalized transcript text resumes.
 
+### Choose what is recorded from your computer
+
+A meeting records your microphone and, by default, everything your computer plays. To leave music and other sounds out, set **Settings → Meetings → Meeting audio** to one app or one output device. To choose for a single meeting, click the speaker button next to **Record** in the note header, before or while it records. That choice ends with the recording.
+
+An app has to be playing sound to be in the list. If the app or device you chose goes away, for example because the call app closed or you unplugged the headset, Librelog tells you, records all of your computer's audio so the call isn't lost, and goes back to your choice when it returns.
+
+On macOS, **System audio capture** in the same settings chooses how Librelog hears your Mac. **Core Audio** is the default. If your meetings come out without the other side's audio, try **ScreenCaptureKit**, which needs the Screen Recording permission. Until you allow it, or if it can't start, Librelog uses Core Audio. One output device is always recorded through Core Audio.
+
+### Name speakers from the call app
+
+Turn on **Settings → Meetings → Name speakers from the call app** to put people's names on what they say. While a meeting records, Librelog reads in the call window who is there and who the app marks as speaking, and matches that with the words. It's off by default.
+
+- It reads Slack huddles and Google Meet on macOS, Windows and Linux. In Zoom it reads the participants, so names appear when only one other person is on the call.
+- On macOS it needs the Accessibility permission.
+- The call window has to be open. If the app hides the participants, or two people are marked at once, those words keep the usual **Them** or **Speaker** label.
+- A name you set yourself always stays.
+
+For Google Meet, the [browser extension](/browser-extension) reads names from the page itself.
+
 ### When only your microphone is heard
 
 If Librelog hears your microphone for a while but none of your computer's audio, it may not be recording the other side of the call: the call may play through another output device, or Librelog may lack permission to record system audio. After two minutes without any computer audio while you spoke, Librelog warns you once per meeting with **Only your microphone is reaching the recording**. It doesn't warn when no call app uses the microphone, as in a meeting in the room, and pauses in a call don't count. **Sound check** in the warning opens the settings with the sound check.
@@ -107,6 +126,16 @@ How chapters are found:
 </Note>
 
 Chapters are part of the note. They are included in Markdown exports that include the transcript, and the CLI's `get_meeting` MCP tool returns them as `chapters`.
+
+### Describe shared screens
+
+Turn on **Capture shared screens in Memos** and then **Describe shared screens** in **Settings → Meetings** to have an AI model that reads images describe what was shown: the slide's title, the numbers in a chart, the code on screen. Both are off by default.
+
+- Choose a model under **Model that reads images**. None is chosen for you, and nothing is described until you choose one. If it runs in the cloud, a picture of every new screen shared is sent to its provider, and Librelog says so under the model. With a local server, choose a model that accepts images.
+- Each description is kept with the picture and its time, and shows under it in the note.
+- Agents can read them with `librelog meetings screens` or the [`get_meeting_screens`](/reference/mcp) MCP tool, also while the meeting is still recording. Meetings marked sensitive stay hidden.
+- Turn on **Use descriptions in the summary** to also give them to the model that writes the summary.
+- A model that fails three times in a row is left alone until you choose another or restart Librelog. Nothing is described while [Privacy Mode](/data-and-privacy#privacy-mode) is on.
 
 ### Floating bar
 

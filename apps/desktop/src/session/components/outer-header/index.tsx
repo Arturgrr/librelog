@@ -16,6 +16,7 @@ import { FolderPicker } from "../folder-picker";
 import { FolderSuggestion } from "../folder-suggestion";
 import { RecordingIcon, useHasTranscript } from "../shared";
 import { TitleInput } from "../title-input";
+import { MeetingAudioSourcePicker } from "./audio-source";
 import { LiveLanguageToggle } from "./live-language";
 import { OverflowButton } from "./overflow";
 
@@ -197,6 +198,9 @@ function HeaderMeetingAction({
   const disabled = sessionMode === "finalizing";
   return (
     <div className="relative mr-1 ml-1 flex min-w-0 shrink-0 items-center gap-1">
+      {isMainWebviewWindow() ? (
+        <MeetingAudioSourcePicker sessionId={sessionId} />
+      ) : null}
       {sessionMode === "active" && isMainWebviewWindow() ? (
         <>
           <LiveLanguageToggle sessionId={sessionId} />

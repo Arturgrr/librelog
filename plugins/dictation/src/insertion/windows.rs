@@ -653,6 +653,41 @@ impl super::field::FieldSource for FocusedField {
     }
 }
 
+/// Where the caret is, from the letter before it: UI Automation gives an empty range no box.
+pub(crate) async fn caret_box() -> Option<super::CaretBox> {
+    bounded(|| {
+        let (element, _automation, _com) = focused_element()?;
+        unsafe {
+            let text = element
+                .GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId)
+                .ok()?;
+            let selection = text.GetSelection().ok()?.GetElement(0).ok()?;
+            let letter = selection.Clone().ok()?;
+            letter
+                .MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, -1)
+                .ok()?;
+            let boxes = letter.GetBoundingRectangles().ok()?;
+            // Doubles in fours: left, top, width and height.
+            let mut data = std::ptr::null_mut::<f64>();
+            SafeArrayAccessData(boxes, (&raw mut data).cast()).ok()?;
+            let count = (*boxes).rgsabound[0].cElements as usize;
+            let last = (count >= 4).then(|| {
+                let values = std::slice::from_raw_parts(data, count);
+                let last = &values[count / 4 * 4 - 4..];
+                super::CaretBox {
+                    x: (last[0] + last[2]) as i32,
+                    y: last[1] as i32,
+                    height: last[3] as i32,
+                }
+            });
+            let _ = SafeArrayUnaccessData(boxes);
+            let _ = SafeArrayDestroy(boxes);
+            last
+        }
+    })
+    .await
+}
+
 async fn bounded<T: Send + 'static>(
     read: impl FnOnce() -> Option<T> + Send + 'static,
 ) -> Option<T> {

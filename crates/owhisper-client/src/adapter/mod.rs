@@ -10,6 +10,7 @@ mod aws_transcribe;
 mod azure_speech;
 pub(crate) mod cartesia;
 pub(crate) mod cohere;
+mod corti;
 mod dashscope;
 pub mod deepgram;
 mod deepgram_compat;
@@ -59,6 +60,7 @@ pub use aws_transcribe::*;
 pub use azure_speech::*;
 pub use cartesia::*;
 pub use cohere::*;
+pub use corti::*;
 pub use dashscope::*;
 pub use deepgram::*;
 pub use elevenlabs::*;
@@ -209,6 +211,18 @@ pub trait RealtimeSttAdapter: Clone + Default + Send + Sync + 'static {
 
     fn initial_response_field(&self) -> &'static str {
         "type"
+    }
+
+    fn initial_response_ignored_types(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn websocket_subprotocol(&self) -> Option<&'static str> {
+        None
+    }
+
+    fn extra_headers(&self) -> Vec<(&'static str, String)> {
+        Vec::new()
     }
 
     fn required_sample_rate(&self) -> Option<u32> {
@@ -534,6 +548,7 @@ pub enum AdapterKind {
     Sarvam,
     #[strum(serialize = "zoom_scribe")]
     ZoomScribe,
+    Corti,
 }
 
 impl AdapterKind {
@@ -622,6 +637,9 @@ impl AdapterKind {
         if ZoomScribeAdapter::is_scribe_url(base_url) {
             return Self::ZoomScribe;
         }
+        if CortiAdapter::is_corti_url(base_url) {
+            return Self::Corti;
+        }
 
         if host_matches(base_url, |host| {
             host == "generativelanguage.googleapis.com"
@@ -672,6 +690,8 @@ impl AdapterKind {
                 ZoomScribeAdapter::MAX_AUDIO_BYTES as u64,
                 Duration::from_secs(80),
             ),
+            // Corti takes 500 MB and 4 hours per interaction.
+            Self::Corti => (500 * 1000 * 1000, Duration::from_secs(4 * 60 * 60 - 60)),
             // Six-minute API limit; PCM16 mono at 16 kHz also stays below 25 MB.
             Self::WisprFlow => (u64::MAX, Duration::from_secs(350)),
             // Pre-recorded requests cap at 250 MB and time out after 10 minutes,
@@ -709,7 +729,6 @@ impl AdapterKind {
             | Self::Tinfoil
             | Self::FishAudio
             | Self::Sarvam
-            | Self::ZoomScribe
             | Self::OpenAICompatible => false,
             Self::Inworld
             | Self::Gradium
@@ -731,6 +750,8 @@ impl AdapterKind {
             | Self::Nari
             | Self::SmallestAI
             | Self::WisprFlow
+            | Self::ZoomScribe
+            | Self::Corti
             | Self::GoogleGenerativeAi => true,
         }
     }
@@ -777,8 +798,9 @@ impl AdapterKind {
             | Self::Scaleway
             | Self::Tinfoil
             | Self::FishAudio
-            | Self::Sarvam
-            | Self::ZoomScribe => LanguageSupport::NotSupported,
+            | Self::Sarvam => LanguageSupport::NotSupported,
+            Self::ZoomScribe => ZoomScribeAdapter::language_support(languages, model),
+            Self::Corti => CortiAdapter::language_support(languages),
             Self::Xai => XaiAdapter::language_support_live(languages),
             Self::Nari => NariAdapter::language_support_live(languages, model),
             Self::SmallestAI => SmallestAIAdapter::language_support_live(languages, model),
@@ -835,7 +857,8 @@ impl AdapterKind {
             Self::Tinfoil => TinfoilAdapter::language_support_batch(languages),
             Self::FishAudio => FishAudioAdapter::language_support_batch(languages),
             Self::Sarvam => SarvamAdapter::language_support_batch(languages),
-            Self::ZoomScribe => ZoomScribeAdapter::language_support_batch(languages, model),
+            Self::ZoomScribe => ZoomScribeAdapter::language_support(languages, model),
+            Self::Corti => CortiAdapter::language_support(languages),
         }
     }
 

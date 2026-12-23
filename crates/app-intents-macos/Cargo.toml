@@ -1,0 +1,8 @@
+[package]
+name = "app-intents-macos"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[build-dependencies]
+swift-rs = { workspace = true, features = ["build"] }

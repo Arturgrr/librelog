@@ -108,6 +108,23 @@ pub async fn load_render_humans(
         .await
 }
 
+/// What was observed about the call while the session recorded, as JSON.
+pub async fn load_session_speaker_context(
+    conn: &mut SqliteConnection,
+    session_id: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    let row: Option<(Option<String>,)> = sqlx::query_as(
+        "SELECT CASE WHEN json_valid(metadata_json)
+                THEN json_extract(metadata_json, '$.speaker_context') END
+         FROM sessions
+         WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(session_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.and_then(|(context,)| context))
+}
+
 /// The session's title and the local user's own name, which name the two
 /// sides of a call ("Ada (you)", and the other name in "Ada <> Grace").
 pub async fn load_session_call_naming(

@@ -7,10 +7,10 @@ use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 
 use super::{
-    AnnotationRequest, AnnotationRequestState, DictationControlAbandoned, DictationControlAction,
-    DictationControlOutcome, DictationControlRequest, TranscriptionApiJob,
-    TranscriptionApiJobCancelled, TranscriptionApiJobOutcome, TranscriptionApiModel,
-    TranscriptionApiSettingsChanged,
+    AnnotationRequest, AnnotationRequestState, AppControlOutcome, AppControlRequest,
+    DictationControlAbandoned, DictationControlAction, DictationControlOutcome,
+    DictationControlRequest, TranscriptionApiJob, TranscriptionApiJobCancelled,
+    TranscriptionApiJobOutcome, TranscriptionApiModel, TranscriptionApiSettingsChanged,
 };
 
 /// A job longer than this is given up on: the caller gets 504 and the app is
@@ -53,6 +53,8 @@ pub(crate) trait Backend: Send + Sync + 'static {
 
     fn control(&self, request: DictationControlRequest) -> BoxFuture<DictationControlOutcome>;
 
+    fn app_control(&self, request: AppControlRequest) -> BoxFuture<AppControlOutcome>;
+
     fn settings_changed(&self, keys: Vec<String>);
 
     fn data_changed(&self, tables: Vec<String>);
@@ -72,6 +74,7 @@ pub(crate) enum BridgeEvent {
     Cancelled(TranscriptionApiJobCancelled),
     Control(DictationControlRequest),
     ControlAbandoned(DictationControlAbandoned),
+    App(AppControlRequest),
     SettingsChanged(TranscriptionApiSettingsChanged),
     DataChanged(Vec<String>),
     Annotation(AnnotationRequest),
@@ -89,6 +92,7 @@ pub(crate) struct Bridge {
     emit: Emit,
     pending: Waiters<TranscriptionApiJobOutcome>,
     controls: Waiters<DictationControlOutcome>,
+    app: Waiters<AppControlOutcome>,
     model: Arc<Mutex<Option<TranscriptionApiModel>>>,
     annotation: Arc<watch::Sender<Option<RequestStatus>>>,
 }
@@ -99,6 +103,7 @@ impl Bridge {
             emit: Arc::new(emit),
             pending: Arc::default(),
             controls: Arc::default(),
+            app: Arc::default(),
             model: Arc::default(),
             annotation: Arc::new(watch::Sender::new(None)),
         }
@@ -130,6 +135,11 @@ impl Bridge {
     /// Whether a dictation command was waiting for this answer.
     pub(crate) fn complete_control(&self, id: &str, outcome: DictationControlOutcome) -> bool {
         answer(&self.controls, id, outcome)
+    }
+
+    /// Whether an app control request was waiting for this answer.
+    pub(crate) fn complete_app(&self, id: &str, outcome: AppControlOutcome) -> bool {
+        answer(&self.app, id, outcome)
     }
 }
 
@@ -292,6 +302,25 @@ impl Backend for Bridge {
         })
     }
 
+    fn app_control(&self, request: AppControlRequest) -> BoxFuture<AppControlOutcome> {
+        let bridge = self.clone();
+        Box::pin(async move {
+            wait_for(
+                &bridge.app,
+                request.id.clone(),
+                CONTROL_TIMEOUT,
+                None,
+                || (bridge.emit)(BridgeEvent::App(request)),
+                || {},
+                |code| AppControlOutcome::Failed {
+                    code: code.into(),
+                    message: "Librelog did not answer.".into(),
+                },
+            )
+            .await
+        })
+    }
+
     fn settings_changed(&self, keys: Vec<String>) {
         (self.emit)(BridgeEvent::SettingsChanged(
             TranscriptionApiSettingsChanged { keys },
@@ -342,6 +371,7 @@ mod tests {
                 BridgeEvent::ControlAbandoned(abandoned) => {
                     format!("abandoned:{}", abandoned.id)
                 }
+                BridgeEvent::App(request) => format!("app:{}", request.id),
                 BridgeEvent::SettingsChanged(changed) => {
                     format!("settings:{}", changed.keys.join(","))
                 }

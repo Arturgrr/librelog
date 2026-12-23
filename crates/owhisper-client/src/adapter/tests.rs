@@ -135,6 +135,7 @@ fn test_adapter_kind_from_url_and_languages() {
             None,
             AdapterKind::ZoomScribe,
         ),
+        ("https://api.eu.corti.app", &[En], None, AdapterKind::Corti),
         (
             "https://api.zoom.us/v2/meetings",
             &[En],
@@ -174,6 +175,8 @@ fn test_has_live_mode() {
         AdapterKind::SmallestAI,
         AdapterKind::WisprFlow,
         AdapterKind::GoogleGenerativeAi,
+        AdapterKind::ZoomScribe,
+        AdapterKind::Corti,
     ];
     for kind in live {
         assert!(kind.has_live_mode(), "{kind:?} should support live mode");
@@ -197,7 +200,6 @@ fn test_has_live_mode() {
         AdapterKind::Tinfoil,
         AdapterKind::FishAudio,
         AdapterKind::Sarvam,
-        AdapterKind::ZoomScribe,
     ];
     for kind in batch_only {
         assert!(

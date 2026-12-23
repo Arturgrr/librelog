@@ -29,3 +29,5 @@ internal
 .codex-security-work-ledger-*.jsonl
 .claude/launch.json
 .claude/worktrees/
+browser-extension/dist/
+apps/desktop/src-tauri/resources/microphone-driver/

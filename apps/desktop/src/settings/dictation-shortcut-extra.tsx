@@ -348,7 +348,8 @@ export function useShortcutsTakenFromActions(own: string) {
     ...dictation,
     ...(pasteLastEnabled ? [pasteLast] : []),
     ...annotate,
-    ...capture,
+    // The replay's and the screen memory's may be `own`.
+    ...capture.filter((other) => shortcutIdentity(other) !== ownIdentity),
     ...(preset ? [preset] : []),
     typedText,
     meeting,
@@ -372,7 +373,9 @@ export function DictationActionShortcut({
     | "dictation_paste_raw_shortcut"
     | "dictation_repeat_shortcut"
     | "dictation_scratchpad_shortcut"
-    | "dictation_undo_shortcut";
+    | "dictation_undo_shortcut"
+    | "coding_task_shortcut"
+    | "voice_chat_shortcut";
   id: SettingId;
   title: React.ReactNode;
   description: React.ReactNode;

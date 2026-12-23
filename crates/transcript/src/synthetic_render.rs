@@ -556,6 +556,7 @@ mod tests {
         let mut context = request();
         context.self_human_id = Some("owner".into());
         context.speaker_context = Some(crate::SpeakerContext {
+            call_speakers: vec![],
             intervals: [(1000, 1600, "a", "Alice"), (1600, 4000, "b", "Bob")]
                 .map(
                     |(start_ms, end_ms, human_id, name)| crate::SpeakerContextInterval {

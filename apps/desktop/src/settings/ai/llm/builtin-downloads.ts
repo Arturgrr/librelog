@@ -9,6 +9,7 @@ import {
 import { toast } from "@anlg/ui/components/ui/toast";
 
 import { asLlmError, builtinErrorMessage } from "~/ai/builtin-fetch";
+import { isCleanupOnlyModel } from "~/ai/cleanup-only-model";
 import { builtinQueries } from "~/settings/ai/shared/list-builtin";
 import { displayLlmModelId } from "~/settings/ai/shared/model-display";
 import { setSettingValues } from "~/settings/queries";
@@ -17,7 +18,8 @@ import { usePendingLlmSelection } from "~/store/zustand/pending-llm-selection";
 export const BUILTIN_PROVIDER_ID = "builtin";
 
 // Starts a download and makes the model the Intelligence model once it is
-// in place, as choosing an on-device transcription model does.
+// in place, as choosing an on-device transcription model does. A model that
+// only cleans up dictation becomes the cleanup model instead.
 export async function startBuiltinDownload(model: LlmModel) {
   usePendingLlmSelection.setState(({ failedDownloads }) => {
     const { [model]: _, ...rest } = failedDownloads;
@@ -48,11 +50,18 @@ export function handleBuiltinDownloadEvent(
     });
     toast.success(t`Model downloaded`, { description: name });
     if (pending) {
-      void setSettingValues({
-        current_llm_provider: BUILTIN_PROVIDER_ID,
-        current_llm_model: model,
-        current_llm_reasoning_effort: "default",
-      })
+      void setSettingValues(
+        isCleanupOnlyModel(model)
+          ? {
+              dictation_cleanup_provider: BUILTIN_PROVIDER_ID,
+              dictation_cleanup_model: model,
+            }
+          : {
+              current_llm_provider: BUILTIN_PROVIDER_ID,
+              current_llm_model: model,
+              current_llm_reasoning_effort: "default",
+            },
+      )
         .catch((error) => {
           console.error("[settings] failed to select downloaded model", error);
         })

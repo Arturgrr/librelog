@@ -43,6 +43,7 @@ tauri-plugin-fs2 = { workspace = true }
 tauri-plugin-hooks = { workspace = true }
 tauri-plugin-http = { workspace = true }
 tauri-plugin-icon = { workspace = true }
+tauri-plugin-library = { workspace = true }
 tauri-plugin-local-api = { workspace = true }
 tauri-plugin-local-auth = { workspace = true }
 tauri-plugin-local-llm = { workspace = true }
@@ -57,6 +58,7 @@ tauri-plugin-permissions = { workspace = true }
 tauri-plugin-prevent-default = { workspace = true }
 tauri-plugin-process = { workspace = true }
 tauri-plugin-relay = { workspace = true }
+tauri-plugin-screen-history = { workspace = true }
 tauri-plugin-semantic-search = { workspace = true }
 tauri-plugin-session = { workspace = true }
 tauri-plugin-settings = { workspace = true }
@@ -84,6 +86,7 @@ anlg-db-app = { workspace = true }
 anlg-db-core = { workspace = true }
 anlg-host = { workspace = true }
 anlg-intercept = { workspace = true }
+anlg-portable = { workspace = true }
 anlg-storage = { workspace = true }
 anlg-supervisor = { workspace = true }
 
@@ -116,6 +119,9 @@ devtools = ["tauri/devtools", "dep:anlg-audio-mock"]
 
 # On-device transcription with transcribe.cpp: Metal on Apple silicon, Vulkan
 # (with the CPU as fallback) on x86_64 Windows and on Linux.
+[target.'cfg(target_os = "macos")'.dependencies]
+anlg-app-intents-macos = { workspace = true }
+
 [target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
 tauri-plugin-local-stt = { workspace = true, features = ["gguf-metal"] }
 

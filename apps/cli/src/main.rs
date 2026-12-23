@@ -35,6 +35,16 @@ async fn main() -> ExitCode {
         }
     };
 
+    if let Some(portable) = anlg_portable::current()
+        && let Err(error) = portable.prepare()
+    {
+        eprintln!(
+            "error: can't write to {}: {error}",
+            portable.data_dir().display()
+        );
+        return ExitCode::FAILURE;
+    }
+
     match librelog_cli::run(args).await {
         Ok(code) => ExitCode::from(code),
         Err(error) => {

@@ -1,7 +1,9 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { save } from "@tauri-apps/plugin-dialog";
 
+import { commands as localApi } from "@anlg/plugin-local-api";
 import { CheckCircle, CircleNotch, Copy } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import { toast } from "@anlg/ui/components/ui/toast";
@@ -40,7 +42,7 @@ export function buildMcpConfiguration(command: string) {
       mcpServers: {
         librelog: {
           command,
-          args: ["mcp"],
+          args: ["mcp", "--choose-access"],
         },
       },
     },
@@ -224,12 +226,38 @@ function McpRow({ status }: { status: EmbeddedCliStatus | undefined }) {
     isInstalled ? status.installPath : commandName,
   );
 
+  const bundle = useMutation({
+    mutationFn: async () => {
+      const path = await save({
+        defaultPath: "librelog.mcpb",
+        filters: [{ name: "MCP bundle", extensions: ["mcpb"] }],
+      });
+      if (!path || !status) return;
+      const result = await localApi.writeMcpBundle(path, status.installPath);
+      if (result.status === "error") throw new Error(result.error);
+      toast.success(t`MCP bundle saved`);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
         <h3 className="text-sm font-medium">{t`MCP server`}</h3>
+        <p className="text-muted-foreground mt-1 text-xs">
+          {t`Copy the config into an agent, or save the .mcpb file and open it with Claude Desktop to install in one click.`}
+        </p>
       </div>
       <div className="flex shrink-0 gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!isInstalled || bundle.isPending}
+          onClick={() => bundle.mutate()}
+        >
+          {t`Save .mcpb`}
+        </Button>
         <Button
           type="button"
           variant="outline"

@@ -1,0 +1,11 @@
+[default]
+description = "Default permissions for the plugin"
+permissions = [
+    "allow-create-backup",
+    "allow-preview-backup",
+    "allow-restore-backup",
+    "allow-stop",
+    "allow-preview-import-files",
+    "allow-preview-import-service",
+    "allow-import-previewed",
+]

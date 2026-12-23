@@ -7,6 +7,9 @@ const COMMANDS: &[&str] = &[
     "set_cue_output",
     "list_outputs",
     "set_custom_cue_sound",
+    "can_speak",
+    "speak",
+    "stop_speaking",
 ];
 
 fn main() {

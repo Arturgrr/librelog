@@ -82,6 +82,7 @@ const tauri: UserConfig = {
       input: {
         main: "index.html",
         "dictation-hud": "dictation-hud.html",
+        autocomplete: "autocomplete.html",
       },
     },
   },

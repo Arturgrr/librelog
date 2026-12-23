@@ -23,9 +23,10 @@ import {
 import { Button } from "@anlg/ui/components/ui/button";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
-import { startBuiltinDownload } from "./builtin-downloads";
+import { BUILTIN_PROVIDER_ID, startBuiltinDownload } from "./builtin-downloads";
 
 import { asLlmError, builtinErrorMessage } from "~/ai/builtin-fetch";
+import { isCleanupOnlyModel } from "~/ai/cleanup-only-model";
 import { useNotifications } from "~/contexts/notifications";
 import { Chip } from "~/settings/ai/shared/chip";
 import { builtinQueries } from "~/settings/ai/shared/list-builtin";
@@ -40,7 +41,7 @@ import {
   formatDownloadProgress,
   formatModelSize,
 } from "~/settings/ai/stt/shared";
-import { useSetSettingValue } from "~/settings/queries";
+import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
 import { DestructiveConfirmationDialog } from "~/shared/ui/destructive-confirmation-dialog";
@@ -52,6 +53,9 @@ const DESCRIPTIONS: Record<LlmModel, MessageDescriptor> = {
   "granite-4.0-micro": msg`IBM's 3-billion-parameter model, which fits longer meetings into less memory.`,
   "ministral-3-8b": msg`Mistral AI's 8-billion-parameter multilingual model.`,
   "ministral-3-3b": msg`Mistral AI's 3-billion-parameter multilingual model, for Macs with less memory.`,
+  "openwhispr-text-edit-0.8b": msg`OpenWhispr's smallest and fastest cleanup model.`,
+  "openwhispr-text-edit-2b": msg`OpenWhispr's balanced cleanup model, the one to start with.`,
+  "openwhispr-text-edit-4b": msg`OpenWhispr's most accurate cleanup model, slower than the others.`,
 };
 
 // Linux on x86-64 runs the same models, on any GPU Vulkan reaches or else
@@ -75,7 +79,7 @@ export function BuiltinModels({
   checkedModel: string | undefined;
   onSelect: (model: string) => void;
 }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const queryClient = useQueryClient();
   const runtime = useQuery(builtinQueries.runtime());
   const models = useQuery({
@@ -102,16 +106,11 @@ export function BuiltinModels({
     return (
       <DetailSection title={<Trans>Models</Trans>}>
         <p className="text-muted-foreground text-xs">
-          {runtime.data.reason === "missing_vulkan" ? (
+          {runtime.data.reason === "missing_binary" && windows ? (
             <Trans>
-              Built-in models need Vulkan, which your graphics driver installs.
-              Install or update the driver from your GPU’s maker, then restart
-              Librelog.
-            </Trans>
-          ) : runtime.data.reason === "missing_binary" && windows ? (
-            <Trans>
-              This build of Librelog for Windows doesn’t include the model
-              server, so it can’t run built-in models.
+              This build of Librelog doesn’t include the model server. Run
+              “cargo xtask prepare-llama-server” before building Librelog to add
+              it.
             </Trans>
           ) : runtime.data.reason === "missing_binary" && !mac ? (
             <Trans>
@@ -135,9 +134,6 @@ export function BuiltinModels({
   }
 
   const entries = models.data ?? [];
-  const tabbableModel =
-    entries.find(({ id }) => id === checkedModel)?.id ??
-    entries.find(({ downloaded }) => downloaded)?.id;
 
   return (
     <>
@@ -160,75 +156,138 @@ export function BuiltinModels({
             {models.error.message}
           </p>
         ) : (
-          <ModelOptionList label={t`Built-in models`}>
-            {entries.map((entry) => {
-              const name = displayLlmModelId(entry.id);
-              const { fit, context } = entry.admission;
-              return (
-                <ModelOption
-                  key={entry.id}
-                  name={name}
-                  checked={entry.id === checkedModel}
-                  disabled={!entry.downloaded || fit === "tooLarge"}
-                  tabbable={entry.id === tabbableModel}
-                  onSelect={() => onSelect(entry.id)}
-                  chips={
-                    <>
-                      {entry.best ? (
-                        <Chip emphasis>
-                          {mac ? (
-                            <Trans>Best for this Mac</Trans>
-                          ) : (
-                            <Trans>Best for this computer</Trans>
-                          )}
-                        </Chip>
-                      ) : null}
-                      <FitChip fit={fit} mac={mac} />
-                    </>
-                  }
-                  description={i18n._(
-                    (!mac && COMPUTER_DESCRIPTIONS[entry.id]) ||
-                      DESCRIPTIONS[entry.id],
-                  )}
-                  details={
-                    context ? (
-                      <span className="text-muted-foreground text-xs">
-                        {mac ? (
-                          <Trans>
-                            Reads about {meetingMinutes(context)} minutes of
-                            meeting at once on this Mac
-                          </Trans>
-                        ) : (
-                          <Trans>
-                            Reads about {meetingMinutes(context)} minutes of
-                            meeting at once on this computer
-                          </Trans>
-                        )}
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground text-xs">
-                        <Trans>
-                          Needs about{" "}
-                          {formatModelSize(entry.admission.estimateBytes)} of
-                          memory.
-                        </Trans>
-                      </span>
-                    )
-                  }
-                  aside={<BuiltinModelActions entry={entry} name={name} />}
-                  footer={
-                    <LicenseNote
-                      license={entry.license}
-                      sourceUrl={entry.sourceUrl}
-                    />
-                  }
-                />
-              );
-            })}
-          </ModelOptionList>
+          <BuiltinModelList
+            label={t`Built-in models`}
+            entries={entries.filter(({ id }) => !isCleanupOnlyModel(id))}
+            checkedModel={checkedModel}
+            onSelect={onSelect}
+          />
         )}
       </DetailSection>
+      <CleanupModels
+        entries={entries.filter(({ id }) => isCleanupOnlyModel(id))}
+      />
     </>
+  );
+}
+
+// OpenWhispr's Text Edit models follow no other instruction, so they never
+// become the Intelligence model, only the one that cleans up dictation.
+function CleanupModels({ entries }: { entries: LlmModelEntry[] }) {
+  const { t } = useLingui();
+  const provider = useConfigValue("dictation_cleanup_provider");
+  const model = useConfigValue("dictation_cleanup_model");
+  const setValues = useSetSettingValues();
+  if (entries.length === 0) return null;
+
+  return (
+    <DetailSection title={<Trans>Dictation cleanup only</Trans>}>
+      <p className="text-muted-foreground mb-2 text-xs">
+        <Trans>
+          Small models trained to fix punctuation, fillers and self-corrections
+          in dictation. They don’t write summaries or chat, and they don’t read
+          your cleanup instructions. Choosing one changes only the cleanup model
+          in Dictation settings.
+        </Trans>
+      </p>
+      <BuiltinModelList
+        label={t`Dictation cleanup models`}
+        entries={entries}
+        checkedModel={provider === BUILTIN_PROVIDER_ID ? model : undefined}
+        onSelect={(id) =>
+          setValues({
+            dictation_cleanup_provider: BUILTIN_PROVIDER_ID,
+            dictation_cleanup_model: id,
+          })
+        }
+      />
+    </DetailSection>
+  );
+}
+
+function BuiltinModelList({
+  label,
+  entries,
+  checkedModel,
+  onSelect,
+}: {
+  label: string;
+  entries: LlmModelEntry[];
+  checkedModel: string | undefined;
+  onSelect: (model: string) => void;
+}) {
+  const { i18n } = useLingui();
+  const mac = platform() === "macos";
+  const tabbableModel =
+    entries.find(({ id }) => id === checkedModel)?.id ??
+    entries.find(({ downloaded }) => downloaded)?.id;
+
+  return (
+    <ModelOptionList label={label}>
+      {entries.map((entry) => {
+        const name = displayLlmModelId(entry.id);
+        const { fit, context } = entry.admission;
+        return (
+          <ModelOption
+            key={entry.id}
+            name={name}
+            checked={entry.id === checkedModel}
+            disabled={!entry.downloaded || fit === "tooLarge"}
+            tabbable={entry.id === tabbableModel}
+            onSelect={() => onSelect(entry.id)}
+            chips={
+              <>
+                {entry.best ? (
+                  <Chip emphasis>
+                    {mac ? (
+                      <Trans>Best for this Mac</Trans>
+                    ) : (
+                      <Trans>Best for this computer</Trans>
+                    )}
+                  </Chip>
+                ) : null}
+                <FitChip fit={fit} mac={mac} />
+              </>
+            }
+            description={i18n._(
+              (!mac && COMPUTER_DESCRIPTIONS[entry.id]) ||
+                DESCRIPTIONS[entry.id],
+            )}
+            details={
+              context && isCleanupOnlyModel(entry.id) ? null : context ? (
+                <span className="text-muted-foreground text-xs">
+                  {mac ? (
+                    <Trans>
+                      Reads about {meetingMinutes(context)} minutes of meeting
+                      at once on this Mac
+                    </Trans>
+                  ) : (
+                    <Trans>
+                      Reads about {meetingMinutes(context)} minutes of meeting
+                      at once on this computer
+                    </Trans>
+                  )}
+                </span>
+              ) : (
+                <span className="text-muted-foreground text-xs">
+                  <Trans>
+                    Needs about {formatModelSize(entry.admission.estimateBytes)}{" "}
+                    of memory.
+                  </Trans>
+                </span>
+              )
+            }
+            aside={<BuiltinModelActions entry={entry} name={name} />}
+            footer={
+              <LicenseNote
+                license={entry.license}
+                sourceUrl={entry.sourceUrl}
+              />
+            }
+          />
+        );
+      })}
+    </ModelOptionList>
   );
 }
 

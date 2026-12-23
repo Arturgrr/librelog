@@ -36,6 +36,7 @@ mod linux;
 mod node;
 #[cfg(any(test, target_os = "macos", target_os = "linux", target_os = "windows"))]
 mod platform;
+mod speakers;
 mod types;
 #[cfg(target_os = "windows")]
 mod windows;
@@ -88,6 +89,10 @@ use platform::{MeetingAppBundleKind, is_meeting_app_bundle};
 #[cfg_attr(any(target_os = "linux", target_os = "windows"), allow(unused_imports))]
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 use platform::{running_apps_for_bundle, running_meeting_apps};
+pub use speakers::{
+    CallPerson, CallSpeakerReading, RecognizedLine, WindowTextReader, read_call_speakers,
+    set_window_text_reader,
+};
 #[cfg_attr(target_os = "windows", allow(unused_imports))]
 #[cfg(any(test, target_os = "macos", target_os = "linux", target_os = "windows"))]
 use types::{

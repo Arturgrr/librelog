@@ -391,6 +391,30 @@
           "markdownDescription": "Denies the set_tray_recording_title command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_tray_screen_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-tray-screen-history",
+          "markdownDescription": "Enables the set_tray_screen_history command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_tray_screen_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-tray-screen-history",
+          "markdownDescription": "Denies the set_tray_screen_history command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_tray_wake_word command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-tray-wake-word",
+          "markdownDescription": "Enables the set_tray_wake_word command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_tray_wake_word command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-tray-wake-word",
+          "markdownDescription": "Denies the set_tray_wake_word command without any pre-configured scope."
+        },
+        {
           "description": "Enables the take_pending_tray_start command without any pre-configured scope.",
           "type": "string",
           "const": "allow-take-pending-tray-start",
@@ -415,10 +439,10 @@
           "markdownDescription": "Denies the tray_icon_shown_by_desktop command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-set-tray-icon-visible`\n- `allow-set-tray-labels`\n- `allow-set-tray-paste-last-visible`\n- `allow-set-tray-capture-visible`\n- `allow-set-tray-dictation-presets`\n- `allow-set-tray-recent-dictations`\n- `allow-set-tray-recording-title`\n- `allow-take-pending-tray-start`\n- `allow-tray-icon-shown-by-desktop`\n- `allow-set-tray-privacy-mode`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-set-tray-icon-visible`\n- `allow-set-tray-labels`\n- `allow-set-tray-paste-last-visible`\n- `allow-set-tray-capture-visible`\n- `allow-set-tray-screen-history`\n- `allow-set-tray-dictation-presets`\n- `allow-set-tray-recent-dictations`\n- `allow-set-tray-recording-title`\n- `allow-take-pending-tray-start`\n- `allow-tray-icon-shown-by-desktop`\n- `allow-set-tray-privacy-mode`\n- `allow-set-tray-wake-word`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-set-tray-icon-visible`\n- `allow-set-tray-labels`\n- `allow-set-tray-paste-last-visible`\n- `allow-set-tray-capture-visible`\n- `allow-set-tray-dictation-presets`\n- `allow-set-tray-recent-dictations`\n- `allow-set-tray-recording-title`\n- `allow-take-pending-tray-start`\n- `allow-tray-icon-shown-by-desktop`\n- `allow-set-tray-privacy-mode`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-set-tray-icon-visible`\n- `allow-set-tray-labels`\n- `allow-set-tray-paste-last-visible`\n- `allow-set-tray-capture-visible`\n- `allow-set-tray-screen-history`\n- `allow-set-tray-dictation-presets`\n- `allow-set-tray-recent-dictations`\n- `allow-set-tray-recording-title`\n- `allow-take-pending-tray-start`\n- `allow-tray-icon-shown-by-desktop`\n- `allow-set-tray-privacy-mode`\n- `allow-set-tray-wake-word`"
         }
       ]
     }

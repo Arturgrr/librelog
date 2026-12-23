@@ -7,7 +7,9 @@ mod commands;
 mod db;
 mod embedded_cli;
 mod ext;
+mod portable_copy;
 mod search_index;
+mod shortcuts_app;
 mod startup;
 mod store;
 mod supervisor;
@@ -78,6 +80,7 @@ fn create_audio_provider(_bundle_id: &str) -> std::sync::Arc<dyn anlg_audio_actu
 }
 
 pub fn main() {
+    portable_copy::prepare();
     startup::apply_linux_webkit_workarounds();
     startup::apply_linux_display_backend();
 
@@ -156,6 +159,7 @@ pub fn main() {
                 exit_after_startup_failure(&identifier, &error)
             }
         };
+        portable_copy::follow_the_drive(db.pool()).await;
         startup_indicator.dismiss();
         (root_supervisor_ctx, root_supervisor_handle, db)
     });
@@ -255,6 +259,11 @@ pub fn main() {
     builder = builder
         .plugin(tauri_plugin_tray::init(!cfg!(feature = "app-store")))
         .plugin(tauri_plugin_settings::init())
+        // Asks the settings where the recordings are.
+        .plugin(tauri_plugin_library::init(db.clone(), {
+            let identifier = identifier.clone();
+            move |app| db::library_options(app, &identifier)
+        }))
         .plugin(tauri_plugin_sfx::init())
         .plugin(tauri_plugin_shortcut::init())
         .plugin(tauri_plugin_dictation::init())
@@ -282,8 +291,7 @@ pub fn main() {
         ));
 
     // Annotate posts keystrokes to paste and is experimental: left out of the
-    // sandboxed App Store build. It records on macOS and Linux; elsewhere every
-    // command says it is unavailable.
+    // sandboxed App Store build.
     #[cfg(not(feature = "app-store"))]
     {
         builder = builder.plugin(tauri_plugin_annotate::init(
@@ -297,6 +305,14 @@ pub fn main() {
         builder = builder.plugin(tauri_plugin_capture::init(
             db::desktop_db_dir(&identifier).map(|dir| dir.join("captures")),
         ));
+    }
+
+    // The replay and the screen memory read other apps' windows.
+    #[cfg(not(feature = "app-store"))]
+    {
+        builder = builder.plugin(tauri_plugin_screen_history::init(db::desktop_db_dir(
+            &identifier,
+        )));
     }
 
     // The App Store sandbox cannot run a listening child process.
@@ -327,7 +343,7 @@ pub fn main() {
     }
 
     #[cfg(all(not(feature = "app-store"), not(target_os = "linux")))]
-    {
+    if !anlg_portable::is_portable() {
         builder = builder.plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--background"]),
@@ -360,6 +376,8 @@ pub fn main() {
         .setup(move |app| {
             let app_handle = app.handle().clone();
             tauri_plugin_shortcut::initialize_global_shortcuts(&app_handle);
+            app.manage(wake_recognizer(app_handle.clone()));
+            shortcuts_app::install();
 
             specta_builder.mount_events(&app_handle);
 
@@ -387,8 +405,9 @@ pub fn main() {
                 });
             }
 
+            // A portable copy leaves nothing in the registry of the computers it visits.
             #[cfg(any(windows, target_os = "linux"))]
-            {
+            if !anlg_portable::is_portable() {
                 // https://v2.tauri.app/ko/plugin/deep-linking/#desktop-1
                 // Registration shells out to update-desktop-database/xdg-mime on Linux,
                 // which are missing on NixOS; failing setup here panics the app.
@@ -449,6 +468,14 @@ pub fn main() {
             }
 
             search_index::spawn(app_handle.clone(), db.clone());
+
+            #[cfg(all(
+                any(target_os = "macos", target_os = "windows", target_os = "linux"),
+                not(feature = "app-store")
+            ))]
+            if let Some(cli) = embedded_cli::binary(&app_handle) {
+                app_handle.manage(tauri_plugin_local_api::LibrelogCli(cli));
+            }
 
             #[cfg(not(feature = "app-store"))]
             embedded_cli::spawn_auto_install(app_handle);
@@ -543,6 +570,7 @@ pub fn main() {
                     tokio::join!(
                         tauri_plugin_annotate::shutdown(&app_handle),
                         tauri_plugin_capture::shutdown(&app_handle),
+                        tauri_plugin_screen_history::shutdown(&app_handle),
                     );
                 });
             }
@@ -555,6 +583,7 @@ pub fn main() {
                     tokio::join!(
                         tauri_plugin_annotate::shutdown(&app_handle),
                         tauri_plugin_capture::shutdown(&app_handle),
+                        tauri_plugin_screen_history::shutdown(&app_handle),
                     );
                     mark_exit_flush_complete();
                     app_handle.exit(0);
@@ -688,6 +717,21 @@ fn get_onboarding_flag() -> Option<bool> {
         })
 }
 
+/// The wake word listens with a small model of the local speech engine.
+fn wake_recognizer(app: tauri::AppHandle) -> tauri_plugin_dictation::WakeRecognizer {
+    tauri_plugin_dictation::WakeRecognizer(Box::new(move |model, languages| {
+        let app = app.clone();
+        Box::pin(async move {
+            use tauri_plugin_local_stt::LocalSttPluginExt;
+            app.local_stt()
+                .load_listener(&model, languages)
+                .await
+                .map(|recognize| Box::new(recognize) as tauri_plugin_dictation::Recognize)
+                .map_err(|error| error.to_string())
+        })
+    }))
+}
+
 fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
     tauri_specta::Builder::<R>::new()
         .commands(tauri_specta::collect_commands![
@@ -698,6 +742,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::get_env::<tauri::Wry>,
             commands::show_devtool::<tauri::Wry>,
             commands::is_app_store_build,
+            portable_copy::portable_copy,
             commands::complete_app_exit::<tauri::Wry>,
             commands::get_tinybase_values::<tauri::Wry>,
             commands::get_pinned_tabs::<tauri::Wry>,
@@ -708,6 +753,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::install_embedded_cli::<tauri::Wry>,
             commands::list_skill_agents,
             commands::install_agent_skill,
+            shortcuts_app::listen_for_shortcuts_actions,
+            shortcuts_app::answer_shortcuts_action,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

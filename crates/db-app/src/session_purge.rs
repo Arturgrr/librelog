@@ -67,6 +67,11 @@ pub(crate) async fn delete_session_rows(
         .bind(id)
         .execute(&mut **tx)
         .await?;
+    // What agents did to the note, which keeps its earlier text to undo.
+    sqlx::query("DELETE FROM agent_activity WHERE target=?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
     // Only names enumerated by SQLite and quoted as identifiers are used.
     // This includes document history, proposals and local attachment jobs.
     let tables: Vec<String> = sqlx::query_scalar(

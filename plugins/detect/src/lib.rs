@@ -11,6 +11,7 @@ mod ext;
 mod manifest;
 mod mic_usage_tracker;
 mod timer_registry;
+mod window_text;
 
 #[cfg(feature = "test-support")]
 pub mod env;
@@ -74,6 +75,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::inspect_meeting_accessibility::<tauri::Wry>,
             commands::send_meeting_chat_message::<tauri::Wry>,
             commands::capture_meeting_chat_messages::<tauri::Wry>,
+            commands::read_call_speakers::<tauri::Wry>,
             commands::capture_meeting_screen_share::<tauri::Wry>,
             commands::get_preferred_languages::<tauri::Wry>,
             commands::get_current_locale_identifier::<tauri::Wry>,
@@ -95,6 +97,7 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             app.manage(ProcessorState::default());
             app.manage(ScreenShareSamplerState::default());
             app.manage(ax_worker::AxWorker::default());
+            anlg_detect::set_window_text_reader(Box::new(window_text::ScreenReader));
 
             let app_handle = app.app_handle().clone();
             tauri::async_runtime::spawn(async move {

@@ -3,8 +3,6 @@
 //! Without them these tests do nothing. CI runs them with the pinned
 //! stories260K model and the server xtask builds, or on Linux, when xtask is
 //! unchanged, the pinned upstream Ubuntu build.
-#![cfg(unix)]
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -25,6 +23,8 @@ fn manager(binary: &Path, state_dir: &Path, idle_stop_after: Duration) -> Server
     config.idle_stop_after = idle_stop_after;
     config.idle_poll_interval = Duration::from_millis(250);
     config.start_timeout = Duration::from_secs(120);
+    // The Windows runner has no GPU driver and so no Vulkan loader.
+    config.cpu_only = cfg!(windows);
     ServerManager::new(config, |state| eprintln!("state: {state:?}"))
 }
 
@@ -54,6 +54,7 @@ fn chat(
     }
 }
 
+#[cfg(unix)]
 fn alive(pid: u32) -> bool {
     // A zombie counts as gone; /proc/<pid>/stat shows it as Z.
     match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
@@ -63,6 +64,14 @@ fn alive(pid: u32) -> bool {
         // SAFETY: signal 0 only checks that the process exists.
         Err(_) => unsafe { libc::kill(pid as libc::pid_t, 0) == 0 },
     }
+}
+
+#[cfg(windows)]
+fn alive(pid: u32) -> bool {
+    let pid = sysinfo::Pid::from_u32(pid);
+    let mut system = sysinfo::System::new();
+    system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
+    system.process(pid).is_some()
 }
 
 fn server_pid(state_dir: &Path) -> Option<u32> {
@@ -268,6 +277,7 @@ async fn next_launch_reaps_a_stale_server() {
         .unwrap()
         .port();
     let mut orphan = std::process::Command::new(&binary)
+        .envs(cfg!(windows).then_some(("GGML_DISABLE_VULKAN", "1")))
         .arg("-m")
         .arg(&model)
         .args([
@@ -308,9 +318,9 @@ async fn next_launch_reaps_a_stale_server() {
     assert!(!dir.path().join("llama-server.pid").exists());
 }
 
-// Linux ends the server with the app, even when the app is killed; macOS has
-// no such hook and relies on the server's idle sleep and the reaping above.
-#[cfg(target_os = "linux")]
+// Linux and Windows end the server with the app, even when the app is killed;
+// macOS has no such hook and relies on the server's idle sleep and the reaping above.
+#[cfg(any(target_os = "linux", windows))]
 #[tokio::test]
 async fn killing_the_app_leaves_no_server() {
     let Some((binary, model)) = setup() else {

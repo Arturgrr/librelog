@@ -15,6 +15,7 @@ import {
 } from "~/settings/ai/shared";
 import { getProviderSelectionBlockers } from "~/settings/ai/shared/eligibility";
 import { listAnthropicModels } from "~/settings/ai/shared/list-anthropic";
+import { listAntigravityModels } from "~/settings/ai/shared/list-antigravity";
 import { listAppleFoundationModels } from "~/settings/ai/shared/list-apple-foundation";
 import { listAzureAIModels } from "~/settings/ai/shared/list-azure-ai";
 import { listAzureOpenAIModels } from "~/settings/ai/shared/list-azure-openai";
@@ -140,6 +141,9 @@ export function getLlmProviderStatus({
       break;
     case "ollama":
       listModelsFunc = () => listOllamaModels(baseUrl, apiKey);
+      break;
+    case "antigravity":
+      listModelsFunc = listAntigravityModels;
       break;
     case "apple_foundation":
       listModelsFunc = listAppleFoundationModels;

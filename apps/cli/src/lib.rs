@@ -7,6 +7,8 @@ mod db;
 mod error;
 mod local_api;
 mod mcp;
+mod mcp_http;
+mod mcpb;
 mod output;
 mod semantic;
 mod settings;
@@ -106,7 +108,32 @@ pub async fn run(mut args: Args) -> Result<u8> {
             commands::proposals::run(&db, command, json).await?
         }
         cli::Command::Speakers { command } => speakers(&args, command, json).await?,
-        cli::Command::Mcp => {
+        cli::Command::Record { command } => commands::record::run(&args, command, json).await?,
+        cli::Command::Mcp {
+            bundle: Some(out), ..
+        } => {
+            // The app names the installed command, which outlives its updates.
+            let cli = match std::env::var_os("LIBRELOG_CLI") {
+                Some(cli) => cli.into(),
+                None => std::env::current_exe()
+                    .map_err(|error| Error::operation("find the CLI", error.to_string()))?,
+            };
+            mcpb::write(&out, &cli)?;
+            output::emit(&if json {
+                output::json("mcp.bundle", &serde_json::json!({ "file": out }), None)?
+            } else {
+                format!("Wrote {}.", out.display())
+            });
+        }
+        cli::Command::Mcp {
+            connection,
+            choose_access,
+            bundle: None,
+            http,
+            port,
+            token,
+            until_stdin_closes,
+        } => {
             let db = std::sync::Arc::new(db::open_write(&args).await?);
             let database = db::resolve_path(&args)?;
             let annotations = annotations::root_for(&database);
@@ -115,6 +142,13 @@ pub async fn run(mut args: Args) -> Result<u8> {
                 annotations,
                 semantic::models_base(&database),
                 local_api::discovery_path(&args)?,
+                connection.clone(),
+                choose_access,
+                http.then_some(mcp::Http {
+                    port,
+                    token,
+                    until_stdin_closes,
+                }),
             )
             .await?
         }
@@ -143,6 +177,9 @@ pub async fn run(mut args: Args) -> Result<u8> {
         cli::Command::Vocabulary { command } => vocabulary(&args, command, json).await?,
         cli::Command::Settings { command } => app_settings(&args, command, json).await?,
         cli::Command::Annotations { command } => annotations_command(&args, command, json).await?,
+        cli::Command::Backup { command } => {
+            return commands::backup::run(&args, command, json).await;
+        }
         cli::Command::Transcribe {
             file,
             language,
@@ -256,7 +293,7 @@ async fn annotations_command(
     };
     match command {
         cli::AnnotationCommand::List { limit } => {
-            let list = annotations::list(&root, Some(limit));
+            let list = annotations::list(&root, Some(limit), None);
             output::emit(&if json {
                 output::json("annotations.list", &list, None)?
             } else if list.annotations.is_empty() {
@@ -430,7 +467,20 @@ async fn notes(args: &Args, command: cli::NoteCommand, json: bool) -> Result<()>
     let written = commands::notes::write(&db, command).await;
     db.pool().close().await;
     let written = written?;
-    let live = tell_app_data_changed(args, &anlg_agent_access::NOTE_TABLES).await;
+    let live = match &written {
+        commands::notes::Written::LiveMeeting(_) => {
+            output::emit(&if json {
+                output::json(operation, &commands::notes::to_json(&written)?, None)?
+            } else {
+                commands::notes::render(&written)
+            });
+            return Ok(());
+        }
+        commands::notes::Written::LiveItem(_) => {
+            tell_app_data_changed(args, &anlg_agent_access::LIVE_ITEM_TABLES).await
+        }
+        _ => tell_app_data_changed(args, &anlg_agent_access::NOTE_TABLES).await,
+    };
     if json {
         let mut data = commands::notes::to_json(&written)?;
         data["applied_in_running_app"] = live.into();

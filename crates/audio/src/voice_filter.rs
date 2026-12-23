@@ -4,6 +4,10 @@
 
 use std::f32::consts::TAU;
 
+/// The filtered microphone other apps see (`crates/virtual-mic`). Librelog
+/// never records it.
+pub const VIRTUAL_MICROPHONE_NAME: &str = "Librelog Microphone";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoiceFilterMode {
     /// As if behind a door: words become hard to make out.

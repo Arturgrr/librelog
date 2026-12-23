@@ -50,6 +50,12 @@ pub enum RecordingUpdate {
     },
     /// The recording reached its time limit: stop it to keep what it captured.
     TimeLimit,
+    /// Someone started talking to a voice conversation, which records from
+    /// here on. Sent once.
+    SpeechStarted,
+    /// A dictation took the microphone from a voice conversation, whose
+    /// recording is gone.
+    Yielded,
 }
 
 pub struct Preview {
@@ -152,6 +158,8 @@ async fn run(
         }
         "dashscope" => listen::<DashScopeAdapter>(config, receiver, updates).await,
         "wisprflow" => listen::<WisprFlowAdapter>(config, receiver, updates).await,
+        "zoom_scribe" => listen::<ZoomScribeAdapter>(config, receiver, updates).await,
+        "corti" => listen::<CortiAdapter>(config, receiver, updates).await,
         "smallestai" => listen::<SmallestAIAdapter>(config, receiver, updates).await,
         "fireworks" => listen::<FireworksAdapter>(config, receiver, updates).await,
         "mistral" => listen::<MistralAdapter>(config, receiver, updates).await,
@@ -517,6 +525,7 @@ mod tests {
                 stop_phrase: Some(anlg_dictation_core::StopPhrase {
                     phrase: None,
                     languages: vec!["en".into()],
+                    heard: false,
                 }),
                 faster: false,
             },

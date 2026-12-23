@@ -13,14 +13,14 @@ import { cn } from "@anlg/utils";
 import { MarkdownExportOptionsConfig } from "./markdown-export-options";
 
 import {
-  type AutomationRunRecord,
-  parseAutomationRunRecord,
-} from "~/automations/engine";
-import {
   DEFAULT_MARKDOWN_EXPORT_OPTIONS,
   hasMarkdownExportContent,
   parseMarkdownExportOptions,
 } from "~/automations/markdown-export";
+import {
+  type AutomationRunRecord,
+  parseAutomationRunRecord,
+} from "~/automations/types";
 import { formatRelativeToNow } from "~/i18n/format";
 import { setSettingValue, useStoredSettingValue } from "~/settings/queries";
 import { type SettingKey } from "~/settings/schema";

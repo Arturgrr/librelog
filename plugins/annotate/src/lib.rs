@@ -2,8 +2,9 @@
 //! then turn it into a bundle a coding agent reads (`anlg_annotate_core`). This
 //! plugin owns the recording session and the narration; the frontend drives
 //! it and transcribes the narration in between `stop` and `finalize`. The
-//! native layer is `anlg_annotate_macos` on macOS and [`linux`] (Capture's
-//! recorder, Tauri windows for the ink and the capsule, GStreamer) on Linux.
+//! native layer is `anlg_annotate_macos` on macOS and [`overlay`] on Linux
+//! (Capture's recorder and GStreamer) and Windows (`anlg_screen_movie`), with
+//! Tauri windows for the ink and the capsule.
 
 mod audio;
 #[cfg(target_os = "macos")]
@@ -12,9 +13,9 @@ mod bundle;
 mod commands;
 mod error;
 mod events;
-#[cfg(target_os = "linux")]
-mod linux;
 mod native;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod overlay;
 mod session;
 
 use std::path::PathBuf;
@@ -90,16 +91,16 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 fn system(app: &tauri::AppHandle<tauri::Wry>, root: &std::path::Path) -> Arc<dyn native::Native> {
-    match linux::Linux::desktop(app.clone(), root) {
-        Ok(linux) => {
-            let linux = Arc::new(linux);
-            app.manage(linux.clone());
-            linux
+    match overlay::desktop(app.clone(), root) {
+        Ok(overlay) => {
+            let overlay = Arc::new(overlay);
+            app.manage(overlay.clone());
+            overlay
         }
         Err(error) => {
-            tracing::warn!(%error, "annotate on Linux");
+            tracing::warn!(%error, "annotate could not start");
             Arc::new(native::System)
         }
     }
@@ -117,7 +118,7 @@ fn awake() -> Box<dyn Send> {
     Box::new(())
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "windows")))]
 fn system(_app: &tauri::AppHandle<tauri::Wry>, _root: &std::path::Path) -> Arc<dyn native::Native> {
     Arc::new(native::System)
 }

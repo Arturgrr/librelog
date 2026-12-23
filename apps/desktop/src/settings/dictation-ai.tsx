@@ -4,7 +4,6 @@ import { platform } from "@tauri-apps/plugin-os";
 
 import { Button } from "@anlg/ui/components/ui/button";
 import { Input } from "@anlg/ui/components/ui/input";
-import { Textarea } from "@anlg/ui/components/ui/textarea";
 
 import {
   useDictationCleanupRunsLocally,
@@ -16,16 +15,16 @@ import {
   DictationCleanupSettings,
 } from "~/settings/dictation-cleanup";
 import { DictationAssistantNameSetting } from "~/settings/dictation-phrases";
+import { DictationScreenTextSetting } from "~/settings/dictation-screen-text";
 import {
   DictationAnswerPanelSetting,
   DictationTranslationSetting,
 } from "~/settings/dictation-translate";
+import { ExclusionsForm } from "~/settings/exclusions-form";
 import { useSetSettingValue } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
 import { useTabs } from "~/store/zustand/tabs";
-
-const MAX_EXCLUSIONS = 200;
 
 /** Optional dictation features, each off until turned on. */
 export function DictationAiSettings() {
@@ -163,6 +162,7 @@ export function DictationAiSettings() {
         checked={screenVocabulary}
         onChange={setScreenVocabulary}
       />
+      {(context || screenVocabulary) && <DictationScreenTextSetting />}
       <SettingSwitchRow
         id="learn-from-corrections"
         title={<Trans>Learn from your corrections</Trans>}
@@ -262,99 +262,27 @@ function VoicePromptPhrase() {
 }
 
 function ContextExclusions() {
-  const { t } = useLingui();
-  const stored = useConfigValue("dictation_context_exclusions");
-  const setStored = useSetSettingValue("dictation_context_exclusions");
-  const form = useForm({
-    defaultValues: {
-      apps: (stored?.apps ?? []).join("\n"),
-      websites: (stored?.websites ?? []).join("\n"),
-    },
-    onSubmit: ({ value }) => {
-      const next = JSON.stringify({
-        apps: lines(value.apps),
-        websites: lines(value.websites),
-      });
-      setStored(next);
-    },
-  });
-  const save = () => void form.handleSubmit();
-
   return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        save();
-      }}
-    >
-      <div>
-        <h3 className="mb-1 text-sm font-medium">
-          <Trans>Apps and websites dictation never reads</Trans>
-        </h3>
-        <p className="text-muted-foreground text-xs">
-          <Trans>
-            Dictation reads the text around the cursor to fit what it types, and
-            reads fields and windows for the options above. It never reads the
-            apps and websites listed here.
-          </Trans>
-        </p>
-      </div>
-      {stored === null && (
-        <p role="alert" className="text-destructive text-xs">
-          <Trans>
-            Your exclusions could not be read, so no window is read until you
-            save them again.
-          </Trans>
-        </p>
-      )}
-      <form.Field name="apps">
-        {(field) => (
-          <label className="flex flex-col gap-2 text-sm">
-            <span>
-              <Trans>Never read these apps</Trans>
-            </span>
-            <Textarea
-              value={field.state.value}
-              placeholder={t`One app name or bundle ID per line`}
-              onChange={(event) => field.handleChange(event.target.value)}
-              onBlur={() => {
-                field.handleBlur();
-                save();
-              }}
-            />
-          </label>
-        )}
-      </form.Field>
-      <form.Field name="websites">
-        {(field) => (
-          <label className="flex flex-col gap-2 text-sm">
-            <span>
-              <Trans>Never read these websites</Trans>
-            </span>
-            <Textarea
-              value={field.state.value}
-              placeholder={t`One domain per line, like bank.example`}
-              onChange={(event) => field.handleChange(event.target.value)}
-              onBlur={() => {
-                field.handleBlur();
-                save();
-              }}
-            />
-          </label>
-        )}
-      </form.Field>
-    </form>
+    <ExclusionsForm
+      setting="dictation_context_exclusions"
+      title={<Trans>Apps and websites dictation never reads</Trans>}
+      description={
+        <Trans>
+          Dictation reads the text around the cursor to fit what it types, and
+          reads fields and windows for the options above. It never reads the
+          apps and websites listed here.
+        </Trans>
+      }
+      unreadable={
+        <Trans>
+          Your exclusions could not be read, so no window is read until you save
+          them again.
+        </Trans>
+      }
+      apps={<Trans>Never read these apps</Trans>}
+      websites={<Trans>Never read these websites</Trans>}
+    />
   );
-}
-
-function lines(value: string) {
-  return value
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .slice(0, MAX_EXCLUSIONS);
 }
 
 function VoiceEditPreviewSetting() {

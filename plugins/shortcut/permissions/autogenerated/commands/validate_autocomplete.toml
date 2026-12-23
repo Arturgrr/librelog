@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-validate-autocomplete"
+description = "Enables the validate_autocomplete command without any pre-configured scope."
+commands.allow = ["validate_autocomplete"]
+
+[[permission]]
+identifier = "deny-validate-autocomplete"
+description = "Denies the validate_autocomplete command without any pre-configured scope."
+commands.deny = ["validate_autocomplete"]

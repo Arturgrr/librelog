@@ -1,0 +1,49 @@
+[package]
+name = "tauri-plugin-screen-history"
+version = "0.1.0"
+edition = "2024"
+exclude = ["/js", "/node_modules"]
+license.workspace = true
+links = "tauri-plugin-screen-history"
+
+[build-dependencies]
+tauri-plugin = { workspace = true, features = ["build"] }
+
+[dev-dependencies]
+specta-typescript = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+
+[dependencies]
+anlg-dictation-core = { workspace = true }
+anlg-screen-ocr = { workspace = true, features = ["window"] }
+base64 = { workspace = true }
+chrono = { workspace = true }
+image = { workspace = true, features = ["jpeg"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+specta = { workspace = true }
+sqlx = { workspace = true, features = ["runtime-tokio", "sqlite"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+
+tauri = { workspace = true }
+tauri-plugin-dictation = { workspace = true }
+tauri-specta = { workspace = true, features = ["derive", "typescript"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The replay records with Capture's portal and GStreamer runner.
+tauri-plugin-capture = { workspace = true }
+# Whether the session is locked, from logind.
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+anlg-screen-movie = { workspace = true }
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_StationsAndDesktops"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+anlg-annotate-macos = { workspace = true }
+objc2-core-foundation = { workspace = true, features = ["CFDictionary", "CFNumber", "CFString"] }
+objc2-core-graphics = { workspace = true, features = ["CGSession"] }

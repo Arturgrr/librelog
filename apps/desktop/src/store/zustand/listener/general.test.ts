@@ -73,6 +73,7 @@ vi.mock("@anlg/plugin-icon", () => ({
 vi.mock("@anlg/plugin-local-api", () => ({
   commands: {
     dispatchEvent: dispatchEventMock,
+    triggerAutomations: async () => ({ status: "ok", data: null }),
   },
 }));
 
@@ -219,6 +220,7 @@ describe("General Listener Slice", () => {
           audio_path: "/tmp/previous.wav",
           requested_live_transcription: true,
           live_transcription_active: true,
+          needs_batch_repair: false,
           error: null,
         },
       });
@@ -290,7 +292,6 @@ describe("General Listener Slice", () => {
       expect(state.live.seconds).toBe(0);
       expect(state.live.eventUnlistenersBySession).toEqual({});
       expect(state.live.intervalId).toBeUndefined();
-      expect(state.live.needsBatchRepair).toBe(false);
       expect(state.live.postStopProcessingBySession).toEqual({});
       expect(state.batch).toEqual({});
     });
@@ -420,22 +421,6 @@ describe("General Listener Slice", () => {
       );
       expect(store.getState().live.lastError).toBe("microphone unavailable");
       expect(store.getState().live.lastErrorIsAudioRelated).toBe(true);
-    });
-
-    test("markLiveActive preserves the need for batch repair after recovery", () => {
-      const intervalId = setInterval(() => {}, 1000);
-
-      store.setState((state) =>
-        mutate(state, (draft) => {
-          markLiveActive(draft.live, "session-1", intervalId, true, false, {
-            type: "connection_timeout",
-          });
-          markLiveActive(draft.live, "session-1", intervalId, true, true, null);
-        }),
-      );
-
-      clearInterval(intervalId);
-      expect(store.getState().live.needsBatchRepair).toBe(true);
     });
 
     test("keeps same-session audio recovery after a terminal stop error", () => {
@@ -1249,7 +1234,6 @@ describe("General Listener Slice", () => {
       expect(store.getState().live.finalizingBySession["session-1"]).toEqual({
         startedAtMs: expect.any(Number),
         seconds: 42,
-        needsBatchRepair: false,
       });
     });
 
@@ -1300,6 +1284,7 @@ describe("General Listener Slice", () => {
           audio_path: "/tmp/session.wav",
           requested_live_transcription: true,
           live_transcription_active: true,
+          needs_batch_repair: false,
           error: null,
         },
       });
@@ -1424,6 +1409,7 @@ describe("General Listener Slice", () => {
         audio_path: "/tmp/session.wav",
         requested_live_transcription: true,
         live_transcription_active: true,
+        needs_batch_repair: false,
         error: null,
       };
 
@@ -1513,6 +1499,7 @@ describe("General Listener Slice", () => {
           audio_path: "/tmp/session.wav",
           requested_live_transcription: true,
           live_transcription_active: true,
+          needs_batch_repair: false,
           error: null,
         },
       });
@@ -1531,8 +1518,9 @@ describe("General Listener Slice", () => {
       );
     });
 
-    test("clears the stall warning only after finalized transcript words resume", async () => {
+    test("mirrors a stalled transcription, also one that stalled before the window reloaded", async () => {
       const dismiss = vi.spyOn(toast, "dismiss");
+      const warning = vi.spyOn(toast, "warning");
       getCaptureSnapshotMock.mockResolvedValueOnce({
         status: "ok",
         data: {
@@ -1540,51 +1528,34 @@ describe("General Listener Slice", () => {
           finalizingSessionIds: [],
           liveTranscriptionActive: true,
           requestedLiveTranscription: true,
+          transcriptionStalled: true,
           state: "active",
         },
       });
-      await store.getState().attachLiveSession("session-a");
-      store.setState((state) => ({
-        live: {
-          ...state.live,
-          transcriptionStalled: true,
-          needsBatchRepair: true,
-        },
-      }));
-      const dataHandler = listenCaptureDataMock.mock.calls[0][0];
-      const word = {
-        id: "recovered",
-        text: "hello",
-        start_ms: 0,
-        end_ms: 500,
-        channel: 0,
-      };
 
       try {
-        dataHandler({
-          payload: {
-            session_id: "session-a",
-            type: "transcript_delta",
-            delta: { new_words: [], replaced_ids: [], partials: [word] },
-          },
-        });
-        expect(dismiss).not.toHaveBeenCalledWith("live-transcription-stalled");
+        await store.getState().attachLiveSession("session-a");
+        const stalled = (session_id: string, value: boolean) =>
+          listenCaptureDataMock.mock.calls[0][0]({
+            payload: { type: "transcription_stalled", session_id, value },
+          });
         expect(store.getState().live.transcriptionStalled).toBe(true);
+        expect(warning).toHaveBeenCalledTimes(1);
 
-        dataHandler({
-          payload: {
-            session_id: "session-a",
-            type: "transcript_delta",
-            delta: { new_words: [word], replaced_ids: [], partials: [] },
-          },
-        });
-        expect(dismiss).toHaveBeenCalledWith("live-transcription-stalled");
+        stalled("session-b", false);
+        expect(store.getState().live.transcriptionStalled).toBe(true);
+        stalled("session-a", false);
         expect(store.getState().live.transcriptionStalled).toBe(false);
-        expect(store.getState().live.needsBatchRepair).toBe(true);
+        expect(dismiss).toHaveBeenCalledWith("live-transcription-stalled");
+
+        stalled("session-a", true);
+        expect(store.getState().live.transcriptionStalled).toBe(true);
+        expect(warning).toHaveBeenCalledTimes(2);
         expect(store.getState().live.status).toBe("active");
       } finally {
         clearInterval(store.getState().live.intervalId);
         dismiss.mockRestore();
+        warning.mockRestore();
       }
     });
 
@@ -1715,6 +1686,7 @@ describe("General Listener Slice", () => {
                   audio_path: string;
                   requested_live_transcription: boolean;
                   live_transcription_active: boolean;
+                  needs_batch_repair: boolean;
                   error: null;
                 };
           }) => void)
@@ -1780,65 +1752,7 @@ describe("General Listener Slice", () => {
           audio_path: "/tmp/session.wav",
           requested_live_transcription: true,
           live_transcription_active: true,
-          error: null,
-        },
-      });
-
-      expect(onStopped).toHaveBeenCalledWith(
-        "session-a",
-        expect.objectContaining({ needsBatchRepair: true }),
-      );
-    });
-
-    test("repairs a live transcript when stop leaves unfinalized words", async () => {
-      let lifecycleHandler:
-        | ((event: { payload: Record<string, unknown> }) => void)
-        | undefined;
-      const onStopped = vi.fn();
-      listenCaptureLifecycleMock.mockImplementationOnce((handler) => {
-        lifecycleHandler = handler;
-        return Promise.resolve(() => {});
-      });
-      getCaptureSnapshotMock.mockResolvedValueOnce({
-        status: "ok",
-        data: {
-          activeSessionId: "session-a",
-          finalizingSessionIds: [],
-          liveTranscriptionActive: true,
-          requestedLiveTranscription: true,
-          state: "active",
-        },
-      });
-      store.getState().setOnStopped("session-a", onStopped);
-
-      await store.getState().attachLiveSession("session-a");
-      store.setState((state) =>
-        mutate(state, (draft) => {
-          draft.partialWordsByChannel[0] = [
-            {
-              text: " trailing words",
-              start_ms: 1_000,
-              end_ms: 2_000,
-              channel: 0,
-            },
-          ];
-        }),
-      );
-
-      lifecycleHandler?.({
-        payload: {
-          type: "finalizing",
-          session_id: "session-a",
-        },
-      });
-      lifecycleHandler?.({
-        payload: {
-          type: "stopped",
-          session_id: "session-a",
-          stopped_at_ms: 1000,
-          audio_path: "/tmp/session.wav",
-          requested_live_transcription: true,
-          live_transcription_active: true,
+          needs_batch_repair: true,
           error: null,
         },
       });
@@ -1884,6 +1798,7 @@ describe("General Listener Slice", () => {
           audio_path: "/tmp/session.wav",
           requested_live_transcription: true,
           live_transcription_active: true,
+          needs_batch_repair: false,
           error: null,
         },
       });
@@ -1943,11 +1858,6 @@ describe("General Listener Slice", () => {
       store.getState().setOnStopped("session-a", onStopped);
 
       await store.getState().attachLiveSession("session-a");
-      store.setState((state) =>
-        mutate(state, (draft) => {
-          draft.live.needsBatchRepair = true;
-        }),
-      );
       lifecycleHandler?.({
         payload: {
           type: "stopped",
@@ -1956,6 +1866,7 @@ describe("General Listener Slice", () => {
           audio_path: "/tmp/session.wav",
           requested_live_transcription: true,
           live_transcription_active: true,
+          needs_batch_repair: true,
           error: null,
         },
       });
@@ -2836,6 +2747,7 @@ describe("General Listener Slice", () => {
         audio_path: "/tmp/session.wav",
         requested_live_transcription: true,
         live_transcription_active: true,
+        needs_batch_repair: false,
         error: null,
       };
 
@@ -2869,7 +2781,6 @@ describe("General Listener Slice", () => {
           draft.live.finalizingBySession["session-a"] = {
             startedAtMs: 123,
             seconds: 0,
-            needsBatchRepair: false,
           };
         }),
       );
@@ -2886,7 +2797,6 @@ describe("General Listener Slice", () => {
           draft.live.finalizingBySession["session-a"] = {
             startedAtMs: 123,
             seconds: 0,
-            needsBatchRepair: false,
           };
         }),
       );

@@ -11,7 +11,7 @@ use crate::{Error, MeetingListItem, Result, normalize_folder_path};
 /// The tables a note write changes; the running app refreshes them.
 pub const NOTE_TABLES: [&str; 3] = ["sessions", "session_documents", "folders"];
 
-const MAX_TITLE_CHARS: usize = 500;
+pub(crate) const MAX_TITLE_CHARS: usize = 500;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CreateNoteInput {
@@ -26,7 +26,7 @@ pub struct CreatedFolder {
     pub created: bool,
 }
 
-fn database(action: &'static str) -> impl Fn(sqlx::Error) -> Error {
+pub(crate) fn database(action: &'static str) -> impl Fn(sqlx::Error) -> Error {
     move |source| Error::Database { action, source }
 }
 
@@ -53,7 +53,7 @@ fn folder(path: &str) -> Result<String> {
 }
 
 /// Markdown as the editor's document, or an empty document.
-fn document(markdown: &str) -> Result<Value> {
+pub(crate) fn document(markdown: &str) -> Result<Value> {
     if markdown.trim().is_empty() {
         return Ok(json!({ "type": "doc", "content": [{ "type": "paragraph" }] }));
     }
@@ -68,7 +68,7 @@ fn document(markdown: &str) -> Result<Value> {
     Ok(document)
 }
 
-async fn ensure_folders(conn: &mut SqliteConnection, path: &str) -> Result<bool> {
+pub(crate) async fn ensure_folders(conn: &mut SqliteConnection, path: &str) -> Result<bool> {
     let existed: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM folders WHERE path = ? AND deleted_at IS NULL)",
     )

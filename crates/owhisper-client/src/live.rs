@@ -109,6 +109,12 @@ impl<A: RealtimeSttAdapter> ListenClientBuilder<A> {
         {
             request = request.with_header(header_name, header_value);
         }
+        for (name, value) in adapter.extra_headers() {
+            request = request.with_header(name, value);
+        }
+        if let Some(protocol) = adapter.websocket_subprotocol() {
+            request = request.with_sub_protocol(protocol);
+        }
 
         Ok(request)
     }
@@ -647,7 +653,8 @@ fn websocket_client_with_keep_alive<A: RealtimeSttAdapter>(
     if let Some(event_type) = adapter.initial_response_type() {
         client = client
             .with_initial_response_type(event_type)
-            .with_initial_response_field(adapter.initial_response_field());
+            .with_initial_response_field(adapter.initial_response_field())
+            .with_initial_response_ignored_types(adapter.initial_response_ignored_types());
     }
 
     if let Some(connect_policy) = connect_policy {

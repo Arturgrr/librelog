@@ -1,0 +1,47 @@
+---
+title: "Screen memory"
+description: "Find something you saw on screen by its words, and get a recap of your day."
+---
+
+The screen memory takes a picture of the window in front every 10 seconds, reads its text on your computer, and lets you search it later. It is experimental and off by default.
+
+It is available in the macOS, Windows and Linux apps downloaded from the website. The Windows and macOS versions are new and have not been tried on many computers yet.
+
+## Turn it on
+
+1. Open **Settings → Screen memory** and turn on **Remember what was on screen**.
+2. On a Mac, allow Screen Recording when asked. On Linux, install Tesseract with the languages you read, for example `tesseract` and `tesseract-langpack-por` on Fedora.
+
+While it is on, the menu bar or notification area icon's menu and the top of the sidebar say so. **Pause** stops it until you choose **Resume**, and you can give that a shortcut of its own.
+
+## Find something you saw
+
+Type words in **Find something you saw**. Every word has to be in the text, the window's title, the app or the website; accents don't matter. Select a result to see its picture and to delete it.
+
+A window that doesn't change is kept once, not every 10 seconds.
+
+## Daily recap
+
+Choose a model under **Model that writes recaps**, then select **Write a recap** for any day that was kept. Turn on **Write a recap every day** to have yesterday's written by itself. No model is chosen for you. If it runs in the cloud, the text read that day is sent to its provider, never the pictures.
+
+## What is left out
+
+Nothing is kept while the screen is locked, while [Privacy Mode](/data-and-privacy#privacy-mode) is on, or while Librelog can't tell which app is in front. These are never kept:
+
+- Password managers, and windows with a password field in use.
+- The apps and websites you list in **Settings → Screen memory**, and those dictation never reads.
+- Private browser windows, where the browser tells. Safari and Chrome on a Mac don't, so those browsers are left out entirely unless you turn on **Browsers that hide which windows are private**. Then their private windows are kept too.
+
+A picture only has the window in front, not what is around it.
+
+## How long it is kept
+
+**Keep screen memory for** (14 days at first) and **Use at most** (2 GB at first) decide when old pictures and their text are deleted. **Delete everything** removes every picture, text and recap at once. Turning the screen memory off keeps what it has until those limits delete it or you do.
+
+Everything stays in the `screen-memory` folder of Librelog's [data folder](/data-and-privacy#what-stays-on-your-computer), readable only by your user account but not encrypted. It is never synced and agents can't read it.
+
+## On Linux
+
+Only windows that run through X11 or XWayland can be pictured. Native Wayland windows are skipped, because Wayland doesn't let an app picture one window without asking you.
+
+Librelog asks systemd-logind whether the screen is locked. On a desktop that doesn't tell it, nothing is kept.

@@ -48,12 +48,15 @@ Read the meeting being recorded right now (the last 5 minutes by default), or fo
 ```bash
 librelog --json meetings live --minutes 5
 librelog meetings live --follow
+librelog --json meetings screens MEETING_ID
 librelog --json meetings status
 ```
 
 `meetings status` needs the app's local transcription API on; it says whether a meeting is recording, its input levels and the progress of the last meeting's final transcription. `--follow` prints each change.
 
 `meetings live` exits with `not_found` (exit code 2) when no meeting is being recorded. `meetings dashboard` is an interactive terminal view for people, not agents: suggest it, don't run it. With `--follow --json` it prints one turn per line until the recording stops.
+
+`meetings screens` lists what was on the shared screen, oldest first, with a description when the user turned descriptions on. Without an ID it reads the meeting being recorded now.
 
 JSON success responses contain `schema_version`, `command`, `data`, and optional `pagination`. Continue from `pagination.next_offset` only when more context is necessary.
 
@@ -127,6 +130,17 @@ librelog --json annotations request "Show me how the menu jumps" --from "Claude 
 
 `annotations frame` saves a key frame, or a region of it as fractions of the frame, to read small text the contact sheet shrinks. `annotations bundle` packs the whole annotation into one zip. `--out` refuses an existing file without `--force`.
 
+### Recording
+
+```bash
+librelog --json record start --title "Weekly sync" --folder "Clients/ACME"
+librelog --json record pause
+librelog --json record resume
+librelog --json record stop
+```
+
+Control the recording only when the user asks. It needs the app open with its local transcription API on.
+
 ### Settings
 
 ```bash
@@ -150,9 +164,13 @@ librelog --json notes rename NOTE_ID "Call prep with ACME"
 librelog --json notes move NOTE_ID "Clients/ACME"
 librelog --json notes move NOTE_ID
 librelog --json notes live "Decision: ship on Friday" --author "Claude"
+librelog --json notes propose "Ship on Friday" --kind decision --author "Claude"
+librelog --json notes live-document --after 1766480000000
 ```
 
 `notes live` writes a line stamped with the time into the recording at the end of the note of the meeting being recorded now; follow the meeting with `meetings live --follow` and note decisions, questions or action items as they come up, only when the user asked you to. It fails with `not_found` when nothing is recording.
+
+`notes propose` offers an item above the live note for the user to add or dismiss: prefer it to `notes live` for anything the user did not ask you to write down. `notes live-document` returns the live meeting's note, proposed items and what was said.
 
 `notes create` and `notes move` need an existing folder; create it first with `notes create-folder`. `notes move` without a path takes the note out of every folder. `--body-file -` reads standard input. To replace a memo or summary that already has content, stage a proposal instead. `applied_in_running_app: false` means the app shows the change after it next loads the list.
 
@@ -175,3 +193,13 @@ A version 1 `managed_settings.json` beside the active `app.db` contains a `setti
 ## Import local audio
 
 Use `librelog --json meetings import FILE --request-key KEY` when the user asks to import a recording. The updated desktop app must be open on the same database; configured providers may receive audio and charge for processing. Optional `--title`, `--folder` (existing folder), and `--wait --timeout 3600` are supported. Save `meeting_id` and `job_id`. Poll `librelog --json meetings import-status JOB_ID`, or inspect `processing_status` and `recording_import` in local `meetings get`. Timeout exit 2 does not cancel work. A completed import may report a skipped summary. Reuse the request key for retries, never silently create a second job after failure. SRT/VTT files are not supported.
+
+Back up everything to one file, look into it, and add what is missing from it:
+
+```bash
+librelog --json backup create ~/librelog.librelog-backup
+librelog --json backup inspect ~/librelog.librelog-backup --verify
+librelog --json backup restore ~/librelog.librelog-backup --dry-run
+```
+
+`backup restore` without `--dry-run` writes to the user's library: show what it would add and ask first. It changes and deletes nothing. A backup made here has no API keys and no sensitive meetings, and it is not encrypted; tell the user when you make one.

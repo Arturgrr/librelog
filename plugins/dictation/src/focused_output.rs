@@ -9,9 +9,7 @@ const ASK_TIMEOUT: Duration = Duration::from_millis(300);
 
 /// The focused output's connector name ("DP-1"), when the compositor says.
 pub(crate) fn focused_output_name() -> Option<String> {
-    if std::env::var_os("WAYLAND_DISPLAY").is_none() {
-        return None;
-    }
+    std::env::var_os("WAYLAND_DISPLAY")?;
     if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
         return ask("hyprctl", &["-j", "monitors"]).and_then(|json| focused_in(&json));
     }

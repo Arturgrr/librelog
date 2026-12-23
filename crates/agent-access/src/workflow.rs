@@ -1,0 +1,563 @@
+//! What an agent connection may read, and the tools that turn meetings into
+//! work: next steps, the context of a person or project, and what changed.
+//!
+//! The local MCP (the CLI) and the remote MCP (a Librelog server) both run
+//! these on the app's own schema, so a connection behaves the same on both.
+
+use std::collections::HashSet;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use sqlx::{Row, SqlitePool};
+
+use crate::{Error, GetMeetingInput, MeetingListItem, Result, normalize_folder_path};
+
+/// The meetings one connection reads. Every connection has one: either every
+/// meeting, or those in some folders or with some tags.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct MeetingScope {
+    #[serde(default)]
+    pub all_meetings: bool,
+    /// Folder paths; a folder includes its subfolders.
+    #[serde(default)]
+    pub folders: Vec<String>,
+    /// Tag names, compared without case.
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
+impl MeetingScope {
+    pub fn everything() -> Self {
+        Self {
+            all_meetings: true,
+            ..Self::default()
+        }
+    }
+
+    /// A scope that names nothing reads nothing.
+    pub fn is_empty(&self) -> bool {
+        !self.all_meetings && self.folders.is_empty() && self.tags.is_empty()
+    }
+
+    fn folders(&self) -> Vec<String> {
+        self.folders
+            .iter()
+            .filter_map(|f| normalize_folder_path(f))
+            .filter(|f| !f.is_empty())
+            .collect()
+    }
+
+    /// Whether `path` is one of the scope's folders or inside one.
+    pub fn covers_folder(&self, path: &str) -> bool {
+        if self.all_meetings {
+            return true;
+        }
+        let path = normalize_folder_path(path).unwrap_or_default();
+        self.folders()
+            .iter()
+            .any(|f| path == *f || path.starts_with(&format!("{f}/")))
+    }
+
+    /// Whether a folder should be listed: it is in scope, or leads to one that is.
+    pub fn shows_folder(&self, path: &str) -> bool {
+        self.covers_folder(path)
+            || self
+                .folders()
+                .iter()
+                .any(|f| f.starts_with(&format!("{path}/")))
+    }
+
+    /// The meetings the scope reads; `None` when it reads every meeting.
+    pub async fn meeting_ids(&self, pool: &SqlitePool) -> Result<Option<HashSet<String>>> {
+        if self.all_meetings {
+            return Ok(None);
+        }
+        let mut ids = HashSet::new();
+        if !self.folders.is_empty() {
+            let rows = sqlx::query(
+                "SELECT id, folder_path FROM sessions WHERE deleted_at IS NULL AND folder_path <> ''",
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(database("read the scope"))?;
+            for row in rows {
+                let folder: String = row.get("folder_path");
+                if self.covers_folder(&folder) {
+                    ids.insert(row.get("id"));
+                }
+            }
+        }
+        if !self.tags.is_empty() {
+            let wanted: HashSet<String> =
+                self.tags.iter().map(|t| t.trim().to_lowercase()).collect();
+            let rows = sqlx::query(
+                "SELECT st.session_id, t.name FROM session_tags st JOIN tags t ON t.id = st.tag_id
+                 WHERE st.deleted_at IS NULL AND t.deleted_at IS NULL",
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(database("read the scope"))?;
+            for row in rows {
+                let name: String = row.get("name");
+                if wanted.contains(&name.trim().to_lowercase()) {
+                    ids.insert(row.get("session_id"));
+                }
+            }
+        }
+        Ok(Some(ids))
+    }
+
+    pub async fn allows_meeting(&self, pool: &SqlitePool, meeting_id: &str) -> Result<bool> {
+        Ok(self
+            .meeting_ids(pool)
+            .await?
+            .is_none_or(|ids| ids.contains(meeting_id)))
+    }
+
+    /// Fails like a missing meeting, so an agent learns nothing outside its scope.
+    pub async fn require_meeting(&self, pool: &SqlitePool, meeting_id: &str) -> Result<()> {
+        if self.allows_meeting(pool, meeting_id).await? {
+            Ok(())
+        } else {
+            Err(Error::NotFound(format!("meeting '{meeting_id}'")))
+        }
+    }
+
+    /// Keeps the items whose meeting is in scope.
+    pub async fn retain<T>(
+        &self,
+        pool: &SqlitePool,
+        items: &mut Vec<T>,
+        meeting_id: impl Fn(&T) -> &str,
+    ) -> Result<()> {
+        if let Some(ids) = self.meeting_ids(pool).await? {
+            items.retain(|item| ids.contains(meeting_id(item)));
+        }
+        Ok(())
+    }
+
+    /// Where a new note may go: a folder in scope. Tags alone never allow writing.
+    pub fn require_writable_folder(&self, folder: Option<&str>) -> Result<()> {
+        let folder = folder.unwrap_or_default();
+        if self.all_meetings || (!folder.trim().is_empty() && self.covers_folder(folder)) {
+            Ok(())
+        } else {
+            Err(Error::Invalid(format!(
+                "this connection writes only in its folders: {}",
+                self.folders().join(", ")
+            )))
+        }
+    }
+}
+
+fn database(action: &'static str) -> impl Fn(sqlx::Error) -> Error {
+    move |source| Error::Database { action, source }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct ListNextStepsInput {
+    #[schemars(description = "open (default), done or all")]
+    pub status: Option<String>,
+    #[schemars(description = "Only the next steps of this meeting")]
+    pub meeting_id: Option<String>,
+    #[schemars(description = "Only next steps whose text contains this, without case")]
+    pub query: Option<String>,
+    #[schemars(description = "Maximum results; defaults to 50 and is capped at 200")]
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct NextStep {
+    pub id: String,
+    pub meeting_id: String,
+    pub meeting_title: String,
+    pub text: String,
+    /// `todo`, `in_progress` or `done`.
+    pub status: String,
+    pub assignee: Option<String>,
+    pub due_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub meeting_date: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct NextStepList {
+    pub next_steps: Vec<NextStep>,
+}
+
+const NEXT_STEP_SELECT: &str =
+    "SELECT a.id, a.session_id, s.title AS meeting_title, a.text, a.status,
+       NULLIF(h.name, '') AS assignee, NULLIF(a.due_at, '') AS due_at, a.completed_at,
+       COALESCE(NULLIF(s.started_at, ''), s.created_at) AS meeting_date
+     FROM action_items a
+     JOIN sessions s ON s.id = a.session_id AND s.deleted_at IS NULL AND s.sensitive = 0
+     LEFT JOIN humans h ON h.id = a.assignee_human_id AND h.deleted_at IS NULL
+     WHERE a.deleted_at IS NULL";
+
+fn next_step(row: &sqlx::sqlite::SqliteRow) -> NextStep {
+    NextStep {
+        id: row.get("id"),
+        meeting_id: row.get("session_id"),
+        meeting_title: row.get("meeting_title"),
+        text: row.get("text"),
+        status: row.get("status"),
+        assignee: row.get("assignee"),
+        due_at: row.get("due_at"),
+        completed_at: row.get("completed_at"),
+        meeting_date: row.get("meeting_date"),
+    }
+}
+
+/// Next steps (action items) from meetings, newest meeting first.
+pub async fn list_next_steps(
+    pool: &SqlitePool,
+    scope: &MeetingScope,
+    input: ListNextStepsInput,
+) -> Result<NextStepList> {
+    let status = input.status.as_deref().unwrap_or("open");
+    let status_sql = match status {
+        "open" => " AND a.status <> 'done'",
+        "done" => " AND a.status = 'done'",
+        "all" => "",
+        other => {
+            return Err(Error::Invalid(format!(
+                "status is open, done or all, not '{other}'"
+            )));
+        }
+    };
+    let limit = input.limit.unwrap_or(50).clamp(1, 200) as usize;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{NEXT_STEP_SELECT}{status_sql} AND (? IS NULL OR a.session_id = ?)
+           AND (? IS NULL OR lower(a.text) LIKE '%' || lower(?) || '%')
+         ORDER BY meeting_date DESC, a.source_order LIMIT 2000"
+    )))
+    .bind(&input.meeting_id)
+    .bind(&input.meeting_id)
+    .bind(&input.query)
+    .bind(&input.query)
+    .fetch_all(pool)
+    .await
+    .map_err(database("list next steps"))?;
+    let mut steps: Vec<NextStep> = rows.iter().map(next_step).collect();
+    scope.retain(pool, &mut steps, |s| &s.meeting_id).await?;
+    steps.truncate(limit);
+    Ok(NextStepList { next_steps: steps })
+}
+
+pub async fn get_next_step(pool: &SqlitePool, scope: &MeetingScope, id: &str) -> Result<NextStep> {
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{NEXT_STEP_SELECT} AND a.id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+    .map_err(database("read the next step"))?
+    .ok_or_else(|| Error::NotFound(format!("next step '{id}'")))?;
+    let step = next_step(&row);
+    scope
+        .require_meeting(pool, &step.meeting_id)
+        .await
+        .map_err(|_| Error::NotFound(format!("next step '{id}'")))?;
+    Ok(step)
+}
+
+/// Marks a next step done or open again, as the app's task list does.
+pub async fn set_next_step_done(
+    pool: &SqlitePool,
+    scope: &MeetingScope,
+    id: &str,
+    done: bool,
+) -> Result<NextStep> {
+    get_next_step(pool, scope, id).await?;
+    sqlx::query(
+        "UPDATE action_items
+         SET status = ?, completed_at = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE id = ?",
+    )
+    .bind(if done { "done" } else { "todo" })
+    .bind(done.then(chrono_now))
+    .bind(id)
+    .execute(pool)
+    .await
+    .map_err(database("update the next step"))?;
+    get_next_step(pool, scope, id).await
+}
+
+fn chrono_now() -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    iso_from_ms(now.as_millis() as i64)
+}
+
+/// `2026-12-21T10:00:00.000Z` from Unix milliseconds.
+pub fn iso_from_ms(ms: i64) -> String {
+    let secs = ms.div_euclid(1000);
+    let millis = ms.rem_euclid(1000);
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    let (h, m, s) = (rem / 3600, (rem % 3600) / 60, rem % 60);
+    // Civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if mo <= 2 { y + 1 } else { y };
+    format!("{y:04}-{mo:02}-{d:02}T{h:02}:{m:02}:{s:02}.{millis:03}Z")
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct GetContextInput {
+    #[schemars(description = "A person's name or email: meetings they took part in")]
+    pub person: Option<String>,
+    #[schemars(description = "A project's folder path: meetings in it and its subfolders")]
+    pub folder_path: Option<String>,
+    #[schemars(description = "A tag name: meetings with that tag")]
+    pub tag: Option<String>,
+    #[schemars(
+        description = "Meetings to include, newest first; defaults to 10 and is capped at 30"
+    )]
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct ContextMeeting {
+    #[serde(flatten)]
+    pub meeting: MeetingListItem,
+    /// The start of the meeting's first summary, when it has one.
+    pub summary: Option<String>,
+    pub participants: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct Context {
+    /// What the context is about, as asked.
+    pub subject: String,
+    pub meetings: Vec<ContextMeeting>,
+    /// Next steps still open from those meetings.
+    pub open_next_steps: Vec<NextStep>,
+    /// Total meetings found, before the limit.
+    pub total_meetings: usize,
+}
+
+const SUMMARY_CHARS: usize = 1200;
+
+/// Everything about a person or a project in one answer: their meetings with
+/// summaries, newest first, and the next steps still open.
+pub async fn get_context(
+    pool: &SqlitePool,
+    scope: &MeetingScope,
+    input: GetContextInput,
+) -> Result<Context> {
+    let limit = input.limit.unwrap_or(10).clamp(1, 30) as usize;
+    let mut subject = Vec::new();
+    let mut ids: Option<HashSet<String>> = None;
+    let narrow = |ids: &mut Option<HashSet<String>>, found: HashSet<String>| {
+        *ids = Some(match ids.take() {
+            Some(before) => before.intersection(&found).cloned().collect(),
+            None => found,
+        });
+    };
+    if let Some(person) = input
+        .person
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
+        subject.push(format!("person: {person}"));
+        let rows: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT p.session_id FROM session_participants p
+             LEFT JOIN humans h ON h.id = p.human_id
+             WHERE p.deleted_at IS NULL AND (
+               lower(p.display_name) LIKE '%' || lower(?1) || '%' OR lower(p.email) = lower(?1)
+               OR lower(COALESCE(h.name, '')) LIKE '%' || lower(?1) || '%'
+               OR lower(COALESCE(h.email, '')) = lower(?1))",
+        )
+        .bind(person)
+        .fetch_all(pool)
+        .await
+        .map_err(database("find the person's meetings"))?;
+        narrow(&mut ids, rows.into_iter().collect());
+    }
+    if let Some(folder) = input
+        .folder_path
+        .as_deref()
+        .filter(|f| !f.trim().is_empty())
+    {
+        let folder = normalize_folder_path(folder)
+            .ok_or_else(|| Error::Invalid(format!("invalid folder path '{folder}'")))?;
+        subject.push(format!("folder: {folder}"));
+        let only = MeetingScope {
+            all_meetings: false,
+            folders: vec![folder],
+            tags: vec![],
+        };
+        narrow(&mut ids, only.meeting_ids(pool).await?.unwrap_or_default());
+    }
+    if let Some(tag) = input.tag.as_deref().filter(|t| !t.trim().is_empty()) {
+        subject.push(format!("tag: {tag}"));
+        let only = MeetingScope {
+            all_meetings: false,
+            folders: vec![],
+            tags: vec![tag.to_string()],
+        };
+        narrow(&mut ids, only.meeting_ids(pool).await?.unwrap_or_default());
+    }
+    let Some(mut ids) = ids else {
+        return Err(Error::Invalid(
+            "name a person, a folder_path or a tag".into(),
+        ));
+    };
+    if let Some(allowed) = scope.meeting_ids(pool).await? {
+        ids.retain(|id| allowed.contains(id));
+    }
+    let mut meetings: Vec<(String, String)> = Vec::new();
+    for id in &ids {
+        let date: Option<String> = sqlx::query_scalar(
+            "SELECT COALESCE(NULLIF(started_at, ''), created_at) FROM sessions
+             WHERE id = ? AND deleted_at IS NULL AND sensitive = 0",
+        )
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+        .map_err(database("read a meeting"))?;
+        if let Some(date) = date {
+            meetings.push((date, id.clone()));
+        }
+    }
+    meetings.sort_by(|a, b| b.0.cmp(&a.0));
+    let total_meetings = meetings.len();
+    let mut out = Vec::new();
+    for (_, id) in meetings.iter().take(limit) {
+        let meeting = crate::get_meeting(
+            pool,
+            GetMeetingInput {
+                meeting_id: id.clone(),
+            },
+        )
+        .await?;
+        let summary = meeting
+            .summaries
+            .iter()
+            .map(|d| d.markdown.trim())
+            .find(|m| !m.is_empty())
+            .map(|m| m.chars().take(SUMMARY_CHARS).collect::<String>());
+        out.push(ContextMeeting {
+            participants: meeting
+                .participants
+                .iter()
+                .map(|p| p.display_name.clone())
+                .filter(|n| !n.is_empty())
+                .collect(),
+            summary,
+            meeting: MeetingListItem {
+                id: meeting.id,
+                title: meeting.title,
+                kind: meeting.kind,
+                status: meeting.status,
+                created_at: meeting.created_at,
+                updated_at: meeting.updated_at,
+                started_at: meeting.started_at,
+                ended_at: meeting.ended_at,
+                series_id: meeting.series_id,
+                folder_path: meeting.folder_path,
+            },
+        });
+    }
+    let mut open_next_steps = list_next_steps(
+        pool,
+        scope,
+        ListNextStepsInput {
+            status: Some("open".into()),
+            limit: Some(200),
+            ..Default::default()
+        },
+    )
+    .await?
+    .next_steps;
+    open_next_steps.retain(|s| ids.contains(&s.meeting_id));
+    open_next_steps.truncate(50);
+    Ok(Context {
+        subject: subject.join(", "),
+        meetings: out,
+        open_next_steps,
+        total_meetings,
+    })
+}
+
+/// Meetings created or changed after `since` (ISO 8601), newest first.
+pub async fn meetings_changed_since(
+    pool: &SqlitePool,
+    scope: &MeetingScope,
+    since: &str,
+    limit: u32,
+) -> Result<Vec<MeetingListItem>> {
+    let rows = sqlx::query_as::<_, anlg_db_app::SessionListItem>(
+        "SELECT s.id, s.title, s.kind, s.status, s.created_at, s.updated_at, s.started_at, s.ended_at,
+                s.series_id, s.folder_path
+         FROM sessions s
+         WHERE s.deleted_at IS NULL AND s.sensitive = 0 AND (
+           s.updated_at > ?1
+           OR EXISTS (SELECT 1 FROM session_documents d WHERE d.session_id = s.id AND d.updated_at > ?1)
+           OR EXISTS (SELECT 1 FROM action_items a WHERE a.session_id = s.id AND a.updated_at > ?1))
+         ORDER BY s.updated_at DESC LIMIT 1000",
+    )
+    .bind(since)
+    .fetch_all(pool)
+    .await
+    .map_err(database("list changed meetings"))?;
+    let mut items: Vec<MeetingListItem> = rows.into_iter().map(MeetingListItem::from).collect();
+    scope.retain(pool, &mut items, |m| &m.id).await?;
+    items.truncate(limit.clamp(1, 200) as usize);
+    Ok(items)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folders_cover_their_subfolders_only() {
+        let scope = MeetingScope {
+            all_meetings: false,
+            folders: vec!["Clients/Acme".into()],
+            tags: vec![],
+        };
+        assert!(scope.covers_folder("Clients/Acme"));
+        assert!(scope.covers_folder("Clients/Acme/Calls"));
+        assert!(!scope.covers_folder("Clients/Acme2"));
+        assert!(!scope.covers_folder("Clients"));
+        assert!(scope.shows_folder("Clients"));
+        assert!(!scope.shows_folder("Internal"));
+        assert!(
+            scope
+                .require_writable_folder(Some("Clients/Acme/New"))
+                .is_ok()
+        );
+        assert!(scope.require_writable_folder(None).is_err());
+        assert!(
+            MeetingScope::everything()
+                .require_writable_folder(None)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn iso_dates() {
+        assert_eq!(iso_from_ms(0), "1970-01-01T00:00:00.000Z");
+        assert_eq!(iso_from_ms(1_766_318_400_123), "2025-12-21T12:00:00.123Z");
+    }
+}

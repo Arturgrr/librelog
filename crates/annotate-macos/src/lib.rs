@@ -20,6 +20,7 @@
 //! tells where a host that lost track stands.
 
 pub mod capture;
+pub mod replay;
 mod reply;
 
 pub use reply::{AnnotateError, codes};

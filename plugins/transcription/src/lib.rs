@@ -22,6 +22,7 @@ mod sound_check;
 mod stopped_captures;
 mod storage_usage;
 mod transcript_versions;
+mod virtual_microphone;
 mod voiceprint;
 
 pub use anlg_transcription_core::listener::{
@@ -81,6 +82,8 @@ pub struct SessionStateSnapshot {
     pub started_at_ms: Option<i64>,
     pub degraded: Option<DegradedError>,
     pub pause: PauseClock,
+    /// How the live transcription goes, and whether the text needs the audio when it stops.
+    pub health: anlg_transcription_core::listener::TranscriptionHealth,
 }
 
 /// How long a recording has been paused, so its own time leaves the pauses out.
@@ -182,9 +185,15 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             sound_check::check_microphone::<tauri::Wry>,
             sound_check::check_sound_output::<tauri::Wry>,
             sound_check::preview_voice_filter::<tauri::Wry>,
+            virtual_microphone::configure_virtual_microphone::<tauri::Wry>,
+            virtual_microphone::virtual_microphone_status::<tauri::Wry>,
+            virtual_microphone::set_virtual_microphone_dictating::<tauri::Wry>,
+            virtual_microphone::install_virtual_microphone::<tauri::Wry>,
+            virtual_microphone::uninstall_virtual_microphone::<tauri::Wry>,
             listener::commands::get_current_microphone_device::<tauri::Wry>,
             listener::commands::list_meeting_audio_sources::<tauri::Wry>,
             listener::commands::set_meeting_audio_source::<tauri::Wry>,
+            listener::commands::set_system_audio_backend::<tauri::Wry>,
             listener::commands::get_mic_muted::<tauri::Wry>,
             listener::commands::set_mic_muted::<tauri::Wry>,
             listener::commands::set_capture_paused::<tauri::Wry>,
@@ -271,6 +280,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             app.manage(state);
             app.manage(live_journal::LiveJournalRegistry::default());
             app.manage(MeetingMediaPause::default());
+            app.manage(virtual_microphone::VirtualMicrophone::default());
             let stopped_capture_registry = StoppedCaptureRegistry::default();
             app.manage(stopped_capture_registry.clone());
             let capture_gap_registry = CaptureGapRegistry::default();

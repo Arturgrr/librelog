@@ -284,3 +284,54 @@ public func captureCardClose(request: SRString) -> SRString {
     }
   }
 }
+
+@_cdecl("_replay_start")
+public func replayStart(request: SRString) -> SRString {
+  let json = request.toString()
+  return blocking {
+    AnnotateReply.from(
+      AnnotateReply.decode(ReplayStartRequest.self, from: json).flatMap {
+        ScreenReplay.shared.start($0)
+      })
+  }
+}
+
+@_cdecl("_replay_exclude")
+public func replayExclude(request: SRString) -> SRString {
+  let json = request.toString()
+  return blocking {
+    AnnotateReply.from(
+      AnnotateReply.decode(ReplayExcludeRequest.self, from: json).flatMap {
+        ScreenReplay.shared.exclude($0)
+      })
+  }
+}
+
+@_cdecl("_replay_take")
+public func replayTake() -> SRData {
+  autoreleasepool { SRData([UInt8](ScreenReplay.shared.take())) }
+}
+
+@_cdecl("_replay_ended")
+public func replayEnded() -> SRString {
+  reply { AnnotateReply.ok(ScreenReplay.shared.ended()) }
+}
+
+@_cdecl("_replay_write")
+public func replayWrite(request: SRString) -> SRString {
+  let json = request.toString()
+  return blocking {
+    AnnotateReply.from(
+      AnnotateReply.decode(ReplayWriteRequest.self, from: json).flatMap {
+        ScreenReplay.shared.write($0)
+      })
+  }
+}
+
+@_cdecl("_replay_stop")
+public func replayStop() -> SRString {
+  blocking {
+    ScreenReplay.shared.stop()
+    return AnnotateReply.ok(AnnotateNothing())
+  }
+}

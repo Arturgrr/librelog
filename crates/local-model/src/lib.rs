@@ -100,7 +100,9 @@ impl LocalModel {
             LocalModel::Soniqo(model) => models_base.join("soniqo").join(model.as_str()),
             LocalModel::AppleSpeech(model) => models_base.join("apple-speech").join(model.as_str()),
             LocalModel::Whisper(model) => models_base.join("stt").join(model.file_name()),
-            LocalModel::Gguf(model) => models_base.join(model.relative_path()),
+            LocalModel::Gguf(model) => model
+                .installed_path(models_base)
+                .unwrap_or_else(|| self.download_destination(models_base)),
         }
     }
 
@@ -148,7 +150,7 @@ impl DownloadableModel for LocalModel {
         match self {
             LocalModel::Soniqo(_) | LocalModel::AppleSpeech(_) => None,
             LocalModel::Whisper(model) => Some(model.model_url().to_string()),
-            LocalModel::Gguf(model) => Some(model.artifact().download_url()),
+            LocalModel::Gguf(model) => Some(model.download_artifact().download_url()),
         }
     }
 
@@ -161,14 +163,14 @@ impl DownloadableModel for LocalModel {
 
     fn download_sha256(&self) -> Option<String> {
         match self {
-            LocalModel::Gguf(model) => Some(model.artifact().sha256.to_string()),
+            LocalModel::Gguf(model) => Some(model.download_artifact().sha256.to_string()),
             _ => None,
         }
     }
 
     fn download_size(&self) -> Option<u64> {
         match self {
-            LocalModel::Gguf(model) => Some(model.artifact().bytes),
+            LocalModel::Gguf(model) => Some(model.download_artifact().bytes),
             _ => None,
         }
     }
@@ -178,7 +180,7 @@ impl DownloadableModel for LocalModel {
             LocalModel::Soniqo(model) => models_base.join("soniqo").join(model.as_str()),
             LocalModel::AppleSpeech(model) => models_base.join("apple-speech").join(model.as_str()),
             LocalModel::Whisper(model) => models_base.join("stt").join(model.file_name()),
-            LocalModel::Gguf(model) => models_base.join(model.relative_path()),
+            LocalModel::Gguf(model) => models_base.join(model.download_artifact().relative_path()),
         }
     }
 
@@ -196,7 +198,7 @@ impl DownloadableModel for LocalModel {
             LocalModel::Whisper(model) => {
                 Ok(models_base.join("stt").join(model.file_name()).exists())
             }
-            LocalModel::Gguf(model) => Ok(models_base.join(model.relative_path()).is_file()),
+            LocalModel::Gguf(model) => Ok(model.installed_path(models_base).is_some()),
         }
     }
 
@@ -226,9 +228,9 @@ impl DownloadableModel for LocalModel {
             LocalModel::Whisper(model) => anlg_model_downloader::remove_to_trash(
                 &models_base.join("stt").join(model.file_name()),
             ),
-            LocalModel::Gguf(model) => {
-                anlg_model_downloader::remove_to_trash(&models_base.join(model.relative_path()))
-            }
+            LocalModel::Gguf(model) => model.artifacts().try_for_each(|artifact| {
+                anlg_model_downloader::remove_to_trash(&models_base.join(artifact.relative_path()))
+            }),
         }
     }
 }
@@ -246,6 +248,36 @@ mod tests {
             .unwrap_err();
 
         assert!(error.to_string().contains("Soniqo bridge"));
+    }
+
+    // The only test in this crate that touches the process-wide preference.
+    #[test]
+    fn a_computer_without_a_gpu_downloads_the_lighter_file_and_keeps_an_installed_one() {
+        let base = tempfile::tempdir().unwrap();
+        let base = base.path();
+        let gguf = GgufModel::CohereTranscribe2;
+        let model = LocalModel::Gguf(gguf);
+        let write = |artifact: &anlg_gguf_model::GgufArtifact| {
+            let path = base.join(artifact.relative_path());
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"GGUF").unwrap();
+            path
+        };
+        let light = gguf.light_artifact().unwrap();
+
+        anlg_gguf_model::set_prefer_light(true);
+        assert_eq!(model.download_size(), Some(light.bytes));
+        assert_eq!(model.download_sha256().as_deref(), Some(light.sha256));
+
+        let main_path = write(gguf.artifact());
+        assert!(model.is_downloaded(base).unwrap());
+        assert_eq!(model.install_path(base), main_path);
+        let light_path = write(light);
+        assert_eq!(model.install_path(base), light_path);
+
+        anlg_gguf_model::set_prefer_light(false);
+        assert_eq!(model.install_path(base), main_path);
+        assert_eq!(model.download_size(), Some(gguf.artifact().bytes));
     }
 
     /// `LocalModel` is untagged, so a GGUF id that another inner enum also

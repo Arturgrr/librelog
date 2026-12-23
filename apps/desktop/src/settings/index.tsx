@@ -27,6 +27,7 @@ import { SettingsNoteTypes } from "~/settings/note-types";
 import { SettingsPrivacy } from "~/settings/privacy";
 import { SettingsRecovery } from "~/settings/recovery";
 import { SettingsReleaseNotes } from "~/settings/release-notes";
+import { SettingsScreenMemory } from "~/settings/screen-memory";
 import { SettingsInsights } from "~/settings/stats";
 import { SettingsTrash } from "~/settings/trash";
 import { StandardContentWrapper } from "~/shared/main";
@@ -124,6 +125,8 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
         return <SettingsAnnotate />;
       case "capture":
         return <SettingsCapture />;
+      case "screen-memory":
+        return <SettingsScreenMemory />;
       case "note-types":
         return <SettingsNoteTypes />;
       case "transcription":

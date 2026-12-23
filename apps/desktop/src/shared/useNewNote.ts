@@ -176,6 +176,12 @@ export function startMeetingInBackground() {
   return trayMeetingStart;
 }
 
+/** Records into a note that exists, as the menu bar records into a new one. */
+export function startSessionInBackground(sessionId: string) {
+  openSessionAndListen(sessionId);
+  watchTrayRecording(sessionId);
+}
+
 async function recordNewMeetingInBackground() {
   const { tabs, openNew, select } = useTabs.getState();
   const { status, sessionId: liveSessionId } = listenerStore.getState().live;
@@ -213,6 +219,7 @@ async function recordNewMeetingInBackground() {
 // window may be hidden, and failures bring the note forward.
 export async function recordDetectedMeetingInBackground(
   triggerAppIds: string[],
+  onCreated?: (sessionId: string) => void,
 ): Promise<string | null> {
   const { status, loading } = listenerStore.getState().live;
   const starting = useTabs
@@ -225,6 +232,7 @@ export async function recordDetectedMeetingInBackground(
   }
 
   const sessionId = await createSession();
+  onCreated?.(sessionId);
   markRecordingStartedFromDetection(sessionId);
   if (triggerAppIds.length > 0) {
     listenerStore.getState().setTriggerAppIds(triggerAppIds);

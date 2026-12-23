@@ -3,15 +3,46 @@ title: "Design: a Rust core under the React app"
 description: "Moving app logic out of React into Rust crates, so the desktop UI becomes a thin view and another front end, such as GPUI, can share the same core."
 ---
 
-Status: proposal, not scheduled. Nothing here changes behavior for users.
+Status: under way. Dictation's state machine, the automations' scheduling and the live transcription watch run in Rust since 0.22; the rest of the meeting listener, the AI tasks and the settings schema do not. [What moved](#what-moved) and [What has not](#what-has-not) are the current state; the rest is the plan.
+
+## What moved
+
+| Domain | Core | Adapter | What stays in TypeScript |
+| --- | --- | --- | --- |
+| Dictation: presses, hands-free, the queue of recordings, order of insertion, cancelling, failures | `crates/dictation-runtime` | `plugins/dictation/src/orchestration.rs` | `dictation/controller.ts` carries out the effects: recorder, transcription, cleanup, insertion, overlay |
+| Automations: the queue of runs, note conditions, step order and failures, digest schedule, pace of the profile and knowledge updates | `crates/automation-runtime` | `plugins/local-api/src/automations.rs` | `automations/executor.ts` and `steps.ts`: settings and note reads, the steps, AI SDK calls |
+| Live transcription watch: when it stalled, and whether the stopped recording needs a batch repair | `TranscriptionHealth` in `crates/listener-core` | `plugins/transcription/src/listener/runtime.rs` | the warning, and starting the repair |
+
+Each was replaced outright: there is no setting that brings the old path back, because two owners of one state are what the split removes.
+
+### How a domain talks to the webview
+
+- The core is a pure `reduce(state, event) -> (state, effects)`. A `Runtime` around it knows which window carries the effects out, the **executor**.
+- The executor calls `attach` when it mounts and gets a number. Attaching replaces the executor before it, whose calls are then refused, and hands back what a reloaded window left behind: for dictation, recordings that were never finished; for automations, runs that still wait.
+- The executor sends events with `dispatch`, and **their effects are the reply** of that call. Effects are never sent as Tauri events, so none is lost, doubled or reordered. An answer that can't be delivered makes the window attach again.
+- What other windows or a Rust timer cause waits in an outbox until the executor's next `dispatch`; an event only tells it that something waits.
+- Snapshots for other windows are events with a `revision`, so a late one is dropped, and a command returns the current one to a window that has just opened.
+- Closures, errors, translated text and secrets never cross: the executor keeps them under the id of their recording or run.
+
+Dictation costs one more round trip to Rust per step, about a millisecond. The time of a press is taken when the key goes down, so none of it is lost from the recording.
+
+CI for the webview has no Rust, so the dictation tests there run on a small TypeScript stand-in of the reducer. `crates/dictation-runtime/tests/vectors.jsonl`, written by the Rust tests, holds random walks both must agree on; refresh it with `UPDATE_VECTORS=1 cargo test -p dictation-runtime --test vectors`.
+
+## What has not
+
+- **The rest of the meeting listener** (`store/zustand/listener`). The recorder, its lifecycle, the live transcript and its journal are already in Rust; the store holds what the window shows and the work after a stop. That work starts from closures given by React, and components rely on `start` and `canStartLiveSession` answering at once, so a move changes how recording starts and needs testing on real devices first.
+- **Batch transcription's progress** (`batch.ts`, `general-batch.ts`), for the same reason. Rust already owns the running jobs and their results.
+- **`dictation/refine.ts` and `dictation/learning.ts`.** Their text rules were already in `crates/dictation-core`. What is left reads settings, calls the AI SDK and shows results.
+- **Dictation's effects** in `dictation/lifecycle.tsx`: microphone choice, sounds, history, insertion.
+- **AI tasks, chat tools and the settings schema.**
 
 ## Why
 
 Librelog's behavior is split between Rust and the React app in `apps/desktop/src`. Recording, transcription, the database, dictation text rules (`crates/dictation-core`), document conversion (`crates/tiptap`) and model management are already in Rust. Much of the orchestration is still TypeScript:
 
-- the meeting listener state machine in `store/zustand/listener/` (`general-live.ts`, `general-batch.ts`, `batch.ts`, `transcript.ts`, about 3,800 lines not counting tests);
-- the dictation controller and cleanup flow in `dictation/controller.ts`, `dictation/refine.ts` and `dictation/learning.ts`;
-- AI task workflows in `store/zustand/ai-task/` (summaries, titles), chat tools in `chat/tools/`, automations and retention timers;
+- the meeting listener state machine in `store/zustand/listener/` (`general-live.ts`, `general-batch.ts`, `batch.ts`, `transcript.ts`, about 3,700 lines not counting tests);
+- the dictation effects and cleanup flow in `dictation/lifecycle.tsx`, `dictation/refine.ts` and `dictation/learning.ts`;
+- AI task workflows in `store/zustand/ai-task/` (summaries, titles), chat tools in `chat/tools/` and retention timers;
 - settings normalization (`settings/schema.ts` and the many `normalize*` helpers).
 
 That costs three things today:
@@ -41,7 +72,7 @@ Non-goals: rewriting the editor (ProseMirror stays in the webview until a native
 
 ## Shape of the core
 
-- **One crate per domain**, behind a thin `librelog-core` facade: `meeting-runtime`, `dictation-runtime`, `ai-tasks`, `settings-core`. Each is a plain Rust library with no Tauri dependency, tested with `cargo test`.
+- **One crate per domain**, behind a thin `librelog-core` facade: `meeting-runtime`, `dictation-runtime`, `ai-tasks`, `settings-core`. The facade does not exist yet; it is worth adding once a second front end needs it. Each is a plain Rust library with no Tauri dependency, tested with `cargo test`.
 - **State machines as reducers.** Each domain exposes `fn reduce(state, event) -> (state, Vec<Effect>)` with effects executed by an async runtime, the same split the CLI TUI guide in `AGENTS.md` already prescribes. Reducers are deterministic and table-testable; effects (I/O, timers, model calls) are injected.
 - **Transport.** Tauri plugins become thin adapters: a command per intent and one typed event stream per domain carrying snapshots or patches (`tauri-specta` keeps TypeScript types generated, as today). A GPUI shell calls the facade directly.
 - **Settings.** `settings-core` reads the same JSON settings file and owns the schema (keys, paths, defaults, ranges). `apps/desktop/src/settings/schema.ts` and `agent-editable.json` are generated from it instead of hand-written.
@@ -53,10 +84,10 @@ Move one slice at a time, keeping the TypeScript API surface stable so React com
 1. **Settings schema.** Generate `schema.ts` defaults and the CLI's editable list from a Rust table. Lowest risk; removes the first duplication.
 2. **AI task scheduling.** Move the queue, retries and deadlines of summaries and titles out of `ai-task`; the model call itself can stay in TypeScript behind an effect at first.
 3. **Meeting listener.** Port `store/zustand/listener` to a reducer in Rust next to `listener2-core`, keeping the zustand store as a mirror fed by events. Port the existing `general*.test.ts` cases as reducer tests first, then switch.
-4. **Dictation orchestration.** Move `dictation/controller.ts` and the non-UI parts of `refine.ts` and `learning.ts` beside `dictation-core`.
-5. **Chat tools and automations.** Once the above exist, tools call core commands instead of reaching into stores.
+4. **Dictation orchestration.** Done, but for the effects listed above.
+5. **Chat tools and automations.** Automations are done. Once the above exist, chat tools call core commands instead of reaching into stores.
 
-Each step ships behind a setting flag that defaults to the old path until it has run in a beta.
+Before a step, list every behavior, timer and race guard of the old code and port its tests to the reducer; then delete the TypeScript in the same change. A part that can't be proven right without a real device waits for one.
 
 ## Risks
 

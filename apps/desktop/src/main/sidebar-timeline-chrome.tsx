@@ -9,6 +9,7 @@ import {
 } from "@anlg/ui/components/icons";
 import { cn } from "@anlg/utils";
 
+import { ScreenHistoryIndicator } from "~/screen-history/indicator";
 import { SidebarNoteFilterMenu } from "~/sidebar/note-filter-menu";
 
 export const SidebarTimelineChrome = memo(function SidebarTimelineChrome({
@@ -66,6 +67,7 @@ export function SidebarNoteActions({
         <NotePencil size={15} />
       </LeftSurfaceChromeButton>
       <SidebarNoteFilterMenu />
+      <ScreenHistoryIndicator />
     </>
   );
 }

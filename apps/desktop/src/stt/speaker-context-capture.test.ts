@@ -6,12 +6,15 @@ const mocks = vi.hoisted(() => ({
   mic: vi.fn(),
   currentDevice: vi.fn(),
   participants: vi.fn(),
+  names: false,
+  speakers: vi.fn(),
 }));
 
 vi.mock("@anlg/plugin-detect", () => ({
   commands: {
     inspectMeetingAccessibility: mocks.inspect,
     listMicUsingApplications: mocks.mic,
+    readCallSpeakers: mocks.speakers,
   },
 }));
 vi.mock("@anlg/plugin-transcription", () => ({
@@ -19,6 +22,11 @@ vi.mock("@anlg/plugin-transcription", () => ({
 }));
 vi.mock("~/stt/queries", () => ({
   getSessionParticipantHumanIds: mocks.participants,
+}));
+vi.mock("~/settings/queries", () => ({
+  getStoredSettingValues: async () => ({
+    values: { meeting_speaker_names: mocks.names },
+  }),
 }));
 vi.mock("~/db/write-queue", () => ({
   enqueueDatabaseWrite: (_key: string, write: () => Promise<void>) => write(),
@@ -40,6 +48,7 @@ vi.mock("~/db", () => ({
 }));
 
 import {
+  observeCallPage,
   observeSpeakerMicrophone,
   startSpeakerContextCapture,
   stopSpeakerContextCapture,
@@ -74,6 +83,40 @@ describe("capturing speaker context", () => {
   afterEach(async () => {
     await stopSpeakerContextCapture("session");
     vi.useRealTimers();
+  });
+
+  it("saves who the call showed speaking, and reads the window only when asked to", async () => {
+    startSpeakerContextCapture("session");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(mocks.speakers).not.toHaveBeenCalled();
+    observeCallPage("session", 3_000, {
+      people: [
+        { name: "Me", isSelf: true },
+        { name: "Ana", isSelf: false },
+      ],
+      speaking: 1,
+    });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(mocks.context).toMatchObject({
+      call_speakers: [{ name: "Ana", spans: [[2_700, 3_000]] }],
+    });
+
+    mocks.names = true;
+    mocks.speakers.mockResolvedValue({
+      status: "ok",
+      data: {
+        seen: true,
+        people: [{ name: "Bruno", isSelf: false }],
+        speaking: 0,
+        elapsedMs: 0,
+      },
+    });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(mocks.speakers).toHaveBeenCalledWith("chrome", "googleMeet");
+    expect(mocks.context).toMatchObject({
+      call_speakers: [{ name: "Ana" }, { name: "Bruno" }],
+    });
+    mocks.names = false;
   });
 
   it("records a joined Meet call without attendees", async () => {

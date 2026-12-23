@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-write-mcp-bundle"
+description = "Enables the write_mcp_bundle command without any pre-configured scope."
+commands.allow = ["write_mcp_bundle"]
+
+[[permission]]
+identifier = "deny-write-mcp-bundle"
+description = "Denies the write_mcp_bundle command without any pre-configured scope."
+commands.deny = ["write_mcp_bundle"]

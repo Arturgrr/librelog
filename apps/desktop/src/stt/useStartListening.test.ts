@@ -4057,6 +4057,7 @@ describe("useStartListening", () => {
     await waitFor(() => {
       expect(startMeetingChatCaptureMock).toHaveBeenCalledWith({
         sessionId: "session-1",
+        isPaused: expect.any(Function),
         excludedTexts: [
           "I'm using Librelog to record and transcribe this meeting. https://github.com/Arturgrr/librelog",
         ],
@@ -4096,6 +4097,7 @@ describe("useStartListening", () => {
     await waitFor(() => {
       expect(startMeetingChatCaptureMock).toHaveBeenCalledWith({
         sessionId: "session-1",
+        isPaused: expect.any(Function),
         excludedTexts: [
           "I'm using Librelog to record and transcribe this meeting. https://github.com/Arturgrr/librelog",
         ],

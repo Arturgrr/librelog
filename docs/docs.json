@@ -26,7 +26,9 @@
           "dictation",
           "annotate",
           "capture",
+          "screen-memory",
           "automatic-capture",
+          "browser-extension",
           "import-recordings",
           "notes",
           "chat",
@@ -44,6 +46,7 @@
           "ai-setup",
           "offline",
           "data-and-privacy",
+          "backup",
           "security"
         ]
       },
@@ -54,6 +57,7 @@
           "agents/overview",
           "agents/cli",
           "agents/mcp",
+          "agents/coding-agent",
           "agents/hooks",
           "agents/skills"
         ]

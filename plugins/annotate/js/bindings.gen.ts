@@ -231,8 +231,8 @@ export const commands = {
     }
   },
   /**
-   * What the Linux ink overlay and capsule show; null while nothing records
-   * there, and always elsewhere.
+   * What the ink overlay and capsule show on Linux and Windows; null while
+   * nothing records there, and always on macOS.
    */
   async surface(): Promise<Result<AnnotateSurface | null, string>> {
     try {
@@ -246,7 +246,7 @@ export const commands = {
     }
   },
   /**
-   * The Linux ink overlay's pointer, in its own points: `move`, `down`, `up`
+   * The ink overlay's pointer, in its own points: `move`, `down`, `up`
    * or `leave`.
    */
   async inkPointer(
@@ -265,7 +265,7 @@ export const commands = {
     }
   },
   /**
-   * A right click on the Linux ink overlay: drawing stops.
+   * A right click on the ink overlay: drawing stops.
    */
   async inkEscape(): Promise<Result<null, string>> {
     try {
@@ -279,7 +279,7 @@ export const commands = {
     }
   },
   /**
-   * A scroll on the Linux ink overlay, as whole wheel clicks along each axis
+   * A scroll on the ink overlay, as whole wheel clicks along each axis
    * (0 while the overlay gathers a smooth scroll): it goes through to the
    * app underneath.
    */
@@ -295,7 +295,7 @@ export const commands = {
     }
   },
   /**
-   * A button of the Linux capsule: `pen`, `stop`, `discard`,
+   * A button of the capsule: `pen`, `stop`, `discard`,
    * `confirm_discard` or `keep`.
    */
   async capsulePressed(target: string): Promise<Result<null, string>> {
@@ -310,7 +310,7 @@ export const commands = {
     }
   },
   /**
-   * The Linux overlay's or capsule's page mounted: it may be shown.
+   * The overlay's or capsule's page mounted: it may be shown.
    */
   async surfaceReady(): Promise<Result<null, string>> {
     try {

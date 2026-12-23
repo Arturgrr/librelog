@@ -52,6 +52,8 @@ export type SttModelEntry = {
   license?: SttModelLicense | null;
   timestamps?: TimestampGranularity | null;
   sourceUrl?: string | null;
+  // `sizeBytes` is the lighter file for computers that transcribe on the CPU.
+  lighter?: boolean;
 };
 
 export type SttProviderStatus = {
@@ -328,6 +330,7 @@ function buildLanguageRankedModelEntries(
       license: model.license,
       timestamps: model.timestamps,
       sourceUrl: model.source_url,
+      lighter: model.lighter,
     }))
     .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 }

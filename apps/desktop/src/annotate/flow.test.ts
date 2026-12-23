@@ -81,6 +81,7 @@ function setup(overrides: Partial<AnnotateDeps["plugin"]> = {}) {
       return () => model.push("release");
     }),
     copy: vi.fn(async () => {}),
+    onPasted: vi.fn(),
     insert: vi.fn(async (text: string) => {
       calls.push(`insert:${text}`);
     }),
@@ -339,6 +340,15 @@ describe("Annotate flow", () => {
     );
     expect(shellEscapePath("/a/b-c_d.e@f+g:h/é.png")).toBe(
       "/a/b-c_d.e@f+g:h/é.png",
+    );
+  });
+
+  it("quotes a Windows path instead of escaping its separators", () => {
+    expect(shellEscapePath("C:\\Users\\Ana Lima\\sheet.png")).toBe(
+      '"C:\\Users\\Ana Lima\\sheet.png"',
+    );
+    expect(shellEscapePath("C:\\Users\\ana\\sheet.png")).toBe(
+      "C:\\Users\\ana\\sheet.png",
     );
   });
 

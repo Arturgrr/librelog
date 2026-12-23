@@ -3,6 +3,7 @@ use tauri::Wry;
 mod commands;
 mod error;
 mod ext;
+mod terminal;
 
 pub use anlg_agent_core::*;
 pub use error::{Error, Result};
@@ -19,10 +20,17 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::uninstall_cli::<Wry>,
             commands::run_prompt,
             commands::cancel_prompt,
+            commands::antigravity_status,
+            commands::antigravity_models,
             commands::mcp_list_tools,
             commands::mcp_call_tool,
             commands::mcp_disconnect,
             commands::mcp_import_servers,
+            commands::coding_agents,
+            commands::open_terminal::<Wry>,
+            commands::write_terminal,
+            commands::resize_terminal,
+            commands::close_terminal,
         ])
         .typ::<anlg_agent_core::ProviderKind>()
         .typ::<anlg_agent_core::ProviderHealthStatus>()
@@ -50,7 +58,18 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             use tauri::Manager;
             anlg_agent_core::upgrade_hooks();
             app.manage(anlg_mcp_client::Manager::new());
+            // What a crash left of the files agents were given.
+            if let Ok(folder) = commands::context_folder(app) {
+                let _ = std::fs::remove_dir_all(folder);
+            }
+            app.manage(terminal::Terminals::default());
             Ok(())
+        })
+        .on_event(|app, event| {
+            use tauri::Manager;
+            if let tauri::RunEvent::Exit = event {
+                app.state::<terminal::Terminals>().close_all();
+            }
         })
         .build()
 }

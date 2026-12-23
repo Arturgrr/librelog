@@ -10,6 +10,48 @@ export function localizeExternalMessage(message: string): string {
   }
 
   switch (text) {
+    case "Reading text from the screen needs Tesseract: on Fedora `sudo dnf install tesseract tesseract-langpack-por`, on Debian or Ubuntu `sudo apt install tesseract-ocr tesseract-ocr-por`.":
+      return t`Reading text from the screen needs Tesseract: on Fedora \`sudo dnf install tesseract tesseract-langpack-por\`, on Debian or Ubuntu \`sudo apt install tesseract-ocr tesseract-ocr-por\`.`;
+    case "The import was stopped.":
+      return t`The import was stopped.`;
+    case "The backup was stopped.":
+      return t`The backup was stopped.`;
+    case "This is not a Librelog backup.":
+      return t`This is not a Librelog backup.`;
+    case "Another restore is running. Wait for it to finish.":
+      return t`Another restore is running. Wait for it to finish.`;
+    case "The folder that holds the notes is unknown.":
+      return t`The folder that holds the notes is unknown.`;
+    case "Another backup, restore or import is running. Wait for it to finish.":
+      return t`Another backup, restore or import is running. Wait for it to finish.`;
+    case "Choose what to import again.":
+      return t`Choose what to import again.`;
+    case "There is no text in this file. A scanned document needs its text recognized first.":
+      return t`There is no text in this file. A scanned document needs its text recognized first.`;
+    case "This file is too large.":
+      return t`This file is too large.`;
+    case "This kind of file can't be imported.":
+      return t`This kind of file can't be imported.`;
+    case "The replay is off. Turn it on in Settings first.":
+      return t`The replay is off. Turn it on in Settings first.`;
+    case "The replay is still starting, or it stopped.":
+      return t`The replay is still starting, or it stopped.`;
+    case "There is nothing to save yet.":
+      return t`There is nothing to save yet.`;
+    case "No screen was shared, so the replay is not running.":
+      return t`No screen was shared, so the replay is not running.`;
+    case "The desktop stopped sharing the screen.":
+      return t`The desktop stopped sharing the screen.`;
+    case "Librelog isn't allowed to record the screen.":
+      return t`Librelog isn't allowed to record the screen.`;
+    case "This version of Windows can't capture the screen.":
+      return t`This version of Windows can't capture the screen.`;
+    case "Windows didn't start capturing the screen.":
+      return t`Windows didn't start capturing the screen.`;
+    case "The screen can't be captured.":
+      return t`The screen can't be captured.`;
+    case "Windows has no language that can read text from pictures. Add one in Settings > Time & language > Language & region.":
+      return t`Windows has no language that can read text from pictures. Add one in Settings > Time & language > Language & region.`;
     case "Enable Librelog in System Settings > Privacy & Security > Accessibility to insert dictation into other apps.":
       return t`Enable Librelog in System Settings > Privacy & Security > Accessibility to insert dictation into other apps.`;
     case "Dictation is unavailable in password fields and while Secure Keyboard Entry is on.":
@@ -87,6 +129,16 @@ export function localizeExternalMessage(message: string): string {
       return t`Choose a shortcut with Control, Alt, Shift, or Command.`;
     case "Double-tap shortcuts are only available on macOS.":
       return t`Double-tap shortcuts are only available on macOS.`;
+    case "Your desktop can't take this shortcut. A left or right modifier works alone; with other modifiers or a mouse button, choose either side.":
+      return t`Your desktop can't take this shortcut. A left or right modifier works alone; with other modifiers or a mouse button, choose either side.`;
+    case "On Wayland, this shortcut needs Ctrl, Alt or Super.":
+      return t`On Wayland, this shortcut needs Ctrl, Alt or Super.`;
+    case "This build has no local speech engine.":
+      return t`This build has no local speech engine.`;
+    case "Autocomplete only uses a model that runs on this computer.":
+      return t`Autocomplete only uses a model that runs on this computer.`;
+    case "The model's answer couldn't be read.":
+      return t`The model's answer couldn't be read.`;
     case "Wayland shortcuts need a key with modifiers. Modifiers alone, left or right modifiers and mouse buttons aren't available there.":
       return t`Wayland shortcuts need a key with modifiers. Modifiers alone, left or right modifiers and mouse buttons aren't available there.`;
     case "Fn shortcuts are only available on macOS.":
@@ -282,6 +334,53 @@ function localizeCaptureMessage(text: string): string | null {
   if (match) {
     const [, dir, reason] = match;
     return t`Librelog cannot save captures in ${dir}: ${reason}`;
+  }
+  match = /^The backup is incomplete or damaged: (.*)$/su.exec(text);
+  if (match) {
+    const [, reason] = match;
+    return t`The backup is incomplete or damaged: ${reason}`;
+  }
+  match = /^This file is damaged: (.*)$/su.exec(text);
+  if (match) {
+    const [, reason] = match;
+    return t`This file is damaged: ${reason}`;
+  }
+  match =
+    /^This backup was made by a newer version of Librelog \(format \d+; this version reads up to \d+\)\. Update Librelog to restore it\.$/su.exec(
+      text,
+    );
+  if (match) {
+    return t`This backup was made by a newer version of Librelog. Update Librelog to restore it.`;
+  }
+  match = /^There is not enough free space: (.*?) needed, (.*?) free\.$/su.exec(
+    text,
+  );
+  if (match) {
+    const [, needed, free] = match;
+    return t`There is not enough free space: ${needed} needed, ${free} free.`;
+  }
+  match = /^(Granola|Fireflies) did not accept the API key\.$/su.exec(text);
+  if (match) {
+    const [, service] = match;
+    return t`${service} did not accept the API key.`;
+  }
+  match =
+    /^(Granola|Fireflies) is limiting how much can be read right now\. Try again later\.$/su.exec(
+      text,
+    );
+  if (match) {
+    const [, service] = match;
+    return t`${service} is limiting how much can be read right now. Try again later.`;
+  }
+  match = /^(Granola|Fireflies) could not be reached: (.*)$/su.exec(text);
+  if (match) {
+    const [, service, reason] = match;
+    return t`${service} could not be reached: ${reason}`;
+  }
+  match = /^(Granola|Fireflies) answered with an error: (.*)$/su.exec(text);
+  if (match) {
+    const [, service, reason] = match;
+    return t`${service} answered with an error: ${reason}`;
   }
   match = /^The capture was kept at (.*?), but (.*)$/su.exec(text);
   if (match) {

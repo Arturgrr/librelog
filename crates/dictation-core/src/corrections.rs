@@ -178,7 +178,7 @@ fn seen_spelling(term: &str, seen: &[String]) -> String {
 }
 
 /// A field as read around the caret.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FieldText {
     pub before: String,

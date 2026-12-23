@@ -59,14 +59,19 @@ impl DesktopStatus {
     pub(super) fn triggers_changed(
         &self,
         app: &tauri::AppHandle,
-        triggers: super::portal::Triggers,
+        triggers: super::desktop::Triggers,
     ) {
         let status = {
             let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             match &inner.status {
                 Some(super::desktop::Status::Bound(bindings, known)) => {
                     let mut known = known.clone();
-                    known.extend(triggers);
+                    known.keys.extend(triggers.keys);
+                    // Only a compositor changes its mind, and then it says
+                    // so of every shortcut.
+                    if !triggers.refused.is_empty() {
+                        known.refused = triggers.refused;
+                    }
                     super::desktop::Status::Bound(bindings.clone(), known)
                 }
                 _ => return,
@@ -83,17 +88,26 @@ fn event(
 ) -> DesktopShortcutsEvent {
     use super::desktop::Status;
     let entries = |bindings: &[super::bindings::Binding],
-                   triggers: Option<&super::portal::Triggers>| {
+                   triggers: Option<&super::desktop::Triggers>| {
         bindings
             .iter()
             .map(|binding| {
                 let trigger = triggers
-                    .and_then(|triggers| triggers.get(&binding.id))
+                    .and_then(|triggers| triggers.keys.get(&binding.id))
                     .map(|trigger| trigger.trim().to_owned())
                     .filter(|trigger| !trigger.is_empty());
                 DesktopShortcut {
                     id: binding.id.clone(),
-                    shortcut: binding.key.and_then(|key| labels.get(&key).cloned()),
+                    shortcut: match &binding.chord {
+                        Some((_, written)) => Some(written.clone()),
+                        None => binding.key.and_then(|key| labels.get(&key).cloned()),
+                    },
+                    refused: triggers
+                        .is_some_and(|triggers| triggers.refused.contains(&binding.id)),
+                    tap: binding
+                        .chord
+                        .as_ref()
+                        .is_some_and(|(chord, _)| chord.is_modifier_only()),
                     differs: trigger.as_deref().is_some_and(|trigger| {
                         !super::bindings::same_trigger(&binding.trigger, trigger)
                     }),

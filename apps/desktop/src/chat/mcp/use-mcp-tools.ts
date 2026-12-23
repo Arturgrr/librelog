@@ -3,7 +3,11 @@ import type { ToolSet } from "ai";
 import { useMemo } from "react";
 import { create } from "zustand";
 
-import { commands as agentCommands } from "@anlg/plugin-agent";
+import {
+  commands as agentCommands,
+  type JsonValue,
+  type McpServerConfig,
+} from "@anlg/plugin-agent";
 
 import {
   buildMcpTools,
@@ -13,8 +17,10 @@ import {
   toServerConfig,
 } from "./servers";
 
+import { hidePrivateDataIn } from "~/ai/private-data";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue } from "~/shared/config";
+import { isLoopbackUrl } from "~/shared/network-proxy";
 
 type PendingApproval = McpApprovalRequest & {
   resolve: (approved: boolean) => void;
@@ -60,6 +66,29 @@ export async function listMcpTools(server: McpServer) {
   return result.data;
 }
 
+async function callMcpTool(
+  server: McpServerConfig,
+  tool: string,
+  args: JsonValue,
+) {
+  const result = await agentCommands.mcpCallTool(server, tool, args);
+  if (result.status === "error") throw new Error(result.error);
+  return result.data;
+}
+
+/**
+ * Whether nothing a server is sent leaves this computer. One started as a
+ * command usually talks to an online service, so only a loopback address
+ * counts.
+ */
+function runsOnThisComputer(transport: McpServerConfig["transport"]) {
+  try {
+    return transport.kind === "http" && isLoopbackUrl(new URL(transport.url));
+  } catch {
+    return false;
+  }
+}
+
 /** The chat tools of every enabled server that answered. */
 export function useMcpTools(): ToolSet {
   const servers = useMcpServers().filter(
@@ -84,9 +113,12 @@ export function useMcpTools(): ToolSet {
     () =>
       buildMcpTools(entries, {
         call: async (server, tool, args) => {
-          const result = await agentCommands.mcpCallTool(server, tool, args);
-          if (result.status === "error") throw new Error(result.error);
-          return result.data;
+          if (runsOnThisComputer(server.transport)) {
+            return callMcpTool(server, tool, args);
+          }
+          // The chat's model wrote these with the real values back in place.
+          const hidden = await hidePrivateDataIn(args);
+          return hidden.restore(await callMcpTool(server, tool, hidden.value));
         },
         approve: (request) => useMcpApprovalStore.getState().request(request),
       }),
