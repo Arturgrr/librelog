@@ -18,6 +18,10 @@ use super::{FPS, KEEP, LONGEST, Recorder};
 /// How often apps opened since are looked for, to leave them out too.
 const EXCLUDE_EVERY: Duration = Duration::from_secs(5);
 
+/// Counts the captures started. There is one capture in the process, so a
+/// replay turned off lets go only of its own, never of the next one's.
+static STARTED: Mutex<u64> = Mutex::new(0);
+
 struct Shared {
     ring: Mutex<Ring>,
     since: Instant,
@@ -31,6 +35,8 @@ struct Shared {
 struct Kept {
     shared: Arc<Shared>,
     threads: Vec<JoinHandle<()>>,
+    /// Which of [`STARTED`] it is.
+    capture: u64,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -38,12 +44,16 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub(super) fn start(_dir: &Path, _run: &CancellationToken) -> Result<Arc<dyn Recorder>, String> {
+    let mut started = lock(&STARTED);
+    *started += 1;
+    let capture = *started;
     replay::start(FPS, LONGEST).map_err(|error| match error.code.as_str() {
         anlg_annotate_macos::codes::PERMISSION => {
             "Librelog isn't allowed to record the screen.".to_owned()
         }
         _ => error.message,
     })?;
+    drop(started);
     let shared = Arc::new(Shared {
         ring: Mutex::new(Ring::new(KEEP)),
         since: Instant::now(),
@@ -79,7 +89,11 @@ pub(super) fn start(_dir: &Path, _run: &CancellationToken) -> Result<Arc<dyn Rec
                 return;
             }
             match replay::exclude(&apps) {
-                Ok(()) => shared.ready.store(true, Ordering::SeqCst),
+                Ok(()) => {
+                    // More may have been excluded meanwhile.
+                    let now = lock(&shared.apps);
+                    shared.ready.store(*now == apps, Ordering::SeqCst);
+                }
                 Err(error) => {
                     shared.ready.store(false, Ordering::SeqCst);
                     tracing::warn!(%error, "replay exclusions");
@@ -87,7 +101,11 @@ pub(super) fn start(_dir: &Path, _run: &CancellationToken) -> Result<Arc<dyn Rec
             }
         }),
     ];
-    Ok(Arc::new(Kept { shared, threads }))
+    Ok(Arc::new(Kept {
+        shared,
+        threads,
+        capture,
+    }))
 }
 
 impl Recorder for Kept {
@@ -96,12 +114,15 @@ impl Recorder for Kept {
     }
 
     fn exclude(&self, exclusions: &ContextExclusions) {
-        self.shared.ready.store(false, Ordering::SeqCst);
-        *lock(&self.shared.apps) = PASSWORD_MANAGERS
-            .iter()
-            .map(|app| (*app).to_owned())
-            .chain(exclusions.apps.iter().map(|app| app.trim().to_owned()))
-            .collect();
+        {
+            let mut apps = lock(&self.shared.apps);
+            self.shared.ready.store(false, Ordering::SeqCst);
+            *apps = PASSWORD_MANAGERS
+                .iter()
+                .map(|app| (*app).to_owned())
+                .chain(exclusions.apps.iter().map(|app| app.trim().to_owned()))
+                .collect();
+        }
         for thread in &self.threads {
             thread.thread().unpark();
         }
@@ -155,6 +176,8 @@ impl Drop for Kept {
             thread.thread().unpark();
             let _ = thread.join();
         }
-        replay::stop();
+        if *lock(&STARTED) == self.capture {
+            replay::stop();
+        }
     }
 }
