@@ -32,13 +32,12 @@ const REOPEN: Duration = Duration::from_millis(500);
 /// Transcribes 16 kHz mono speech with a small model, already loaded.
 pub type Recognize = Box<dyn FnMut(&[f32]) -> Result<String, String> + Send>;
 
+type Load =
+    dyn Fn(String, Vec<String>) -> BoxFuture<'static, Result<Recognize, String>> + Send + Sync;
+
 /// Loads the model named, for speech in the languages given (BCP 47). The app manages one, so
 /// this plugin needs no speech engine of its own.
-pub struct WakeRecognizer(
-    pub  Box<
-        dyn Fn(String, Vec<String>) -> BoxFuture<'static, Result<Recognize, String>> + Send + Sync,
-    >,
-);
+pub struct WakeRecognizer(pub Box<Load>);
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, specta::Type)]
 #[serde(tag = "type", rename_all = "camelCase")]

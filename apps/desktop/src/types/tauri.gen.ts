@@ -153,6 +153,7 @@ export type ShortcutsAction = { id: number; kind: ShortcutsActionKind }
 export type ShortcutsActionKind = "start_dictation" | "stop_dictation" | "start_meeting" | "stop_meeting" | "last_dictation"
 export type SkillAgent = "claude_code" | "codex" | "cursor" | "opencode"
 export type SkillAgentStatus = { agent: SkillAgent; displayName: string; detected: boolean; installed: boolean; skillPath: string }
+export type TAURI_CHANNEL<TSend> = null
 
 /** tauri-specta globals **/
 
