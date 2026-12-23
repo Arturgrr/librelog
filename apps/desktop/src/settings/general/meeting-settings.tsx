@@ -5,6 +5,7 @@ import {
   AutoRecordAppsSetting,
   ForgotToRecordSetting,
 } from "./auto-record-apps";
+import { ScreenDescriptionsSetting } from "./screen-descriptions";
 
 import { useSetSettingValue } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
@@ -35,8 +36,6 @@ export function MeetingSettingsView({
   const currentPlatform = platform();
   const supportsMeetingAx =
     currentPlatform === "macos" || currentPlatform === "linux";
-  const supportsScreenCapture =
-    currentPlatform === "macos" || currentPlatform === "windows";
   // Where Capture records the screen.
   const supportsScreenRecording =
     currentPlatform === "macos" || currentPlatform === "linux";
@@ -82,20 +81,26 @@ export function MeetingSettingsView({
           />
         </>
       )}
-      {supportsScreenCapture && (
-        <SettingSwitchRow
-          id="capture-shared-screens"
-          title={<Trans>Capture shared screens in Memos</Trans>}
-          description={
+      <SettingSwitchRow
+        id="capture-shared-screens"
+        title={<Trans>Capture shared screens in Memos</Trans>}
+        description={
+          currentPlatform === "linux" ? (
+            <Trans>
+              Save slides and screens others share in meetings. Works only for
+              call apps that run through X11, not native Wayland ones.
+            </Trans>
+          ) : (
             <Trans>
               Save slides and screens others share in meetings. Requires Screen
               Recording.
             </Trans>
-          }
-          checked={captureSharedScreens.value}
-          onChange={captureSharedScreens.onChange}
-        />
-      )}
+          )
+        }
+        checked={captureSharedScreens.value}
+        onChange={captureSharedScreens.onChange}
+      />
+      {captureSharedScreens.value && <ScreenDescriptionsSetting />}
       {supportsScreenRecording && <ScreenVideoSetting />}
       <SettingSwitchRow
         id="auto-summary"

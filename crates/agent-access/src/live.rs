@@ -50,7 +50,7 @@ pub struct LiveTranscript {
 
 /// The newest meeting being recorded, unless it is sensitive or deleted:
 /// a capture marker still in its capturing phase with no stop saved.
-async fn recording_meeting(pool: &SqlitePool) -> Result<Option<String>> {
+pub(crate) async fn recording_meeting(pool: &SqlitePool) -> Result<Option<String>> {
     sqlx::query_scalar(
         "SELECT session.id
          FROM app_settings AS marker

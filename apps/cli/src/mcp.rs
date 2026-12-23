@@ -1,3 +1,5 @@
+mod screens;
+
 use std::sync::Arc;
 
 use rmcp::handler::server::wrapper::Parameters;
@@ -786,7 +788,7 @@ struct ProposeMemoInput {
     content: String,
 }
 
-#[tool_handler]
+#[tool_handler(router = Self::tool_router() + Self::screens_router())]
 impl ServerHandler for LibrelogMcpServer {
     fn get_info(&self) -> ServerInfo {
         ServerInfo::new(
@@ -1407,6 +1409,7 @@ mod tests {
                 "get_annotation_frame",
                 "get_live_transcript",
                 "get_meeting",
+                "get_meeting_screens",
                 "get_meeting_transcript",
                 "get_proposal",
                 "get_recording_import",

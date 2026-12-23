@@ -2,8 +2,8 @@ use crate::cli::{DocumentKind, ExportFormat, MeetingCommand};
 use crate::{Error, Result, output};
 use anlg_agent_access::{
     Document, Folder, GetMeetingInput, GetMeetingTranscriptInput, GetRecurringMeetingHistoryInput,
-    ListFoldersInput, ListMeetingsInput, MeetingListItem, MeetingSearchResult, SearchMeetingsInput,
-    SemanticSearchInput, SemanticSearchPage, SubtitleFormat, render_subtitles,
+    ListFoldersInput, ListMeetingsInput, MeetingListItem, MeetingScreensInput, MeetingSearchResult,
+    SearchMeetingsInput, SemanticSearchInput, SemanticSearchPage, SubtitleFormat, render_subtitles,
 };
 use anlg_db_core::Db;
 
@@ -200,6 +200,38 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
                 output::json("meetings.transcript", &content, Some(&page.pagination))?
             } else {
                 page.text
+            };
+            output::emit(&rendered);
+            Ok(())
+        }
+        MeetingCommand::Screens { id, limit, offset } => {
+            let page = anlg_agent_access::meeting_screens(
+                pool,
+                MeetingScreensInput {
+                    meeting_id: id,
+                    offset: Some(offset),
+                    limit: Some(limit),
+                },
+            )
+            .await?;
+            let rendered = if json {
+                let content = serde_json::json!({
+                    "meeting_id": &page.meeting_id,
+                    "screens": &page.screens,
+                });
+                output::json("meetings.screens", &content, Some(&page.pagination))?
+            } else {
+                page.screens
+                    .iter()
+                    .map(|screen| {
+                        format!(
+                            "{}  {}",
+                            screen.captured_at,
+                            screen.description.as_deref().unwrap_or("(not described)")
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n\n")
             };
             output::emit(&rendered);
             Ok(())

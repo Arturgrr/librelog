@@ -37,6 +37,8 @@ pub use speakers::{
     NameMeetingSpeakerInput, SPEAKER_TABLES, SpeakerNaming, confirm_meeting_speaker,
     discard_meeting_speaker_proposal, list_meeting_speakers, name_meeting_speaker,
 };
+mod screens;
+pub use screens::{MeetingScreen, MeetingScreens, MeetingScreensInput, meeting_screens};
 mod transcript_render;
 
 use schemars::JsonSchema;

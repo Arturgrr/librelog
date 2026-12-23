@@ -239,6 +239,38 @@ const useDictationCleanupConnection = (): LLMConnectionInfo | null => {
 };
 
 /**
+ * A model a feature lets the person pick for itself, and whether it runs on
+ * this computer; null while AI is off or its provider isn't set up.
+ */
+export const useChosenLanguageModel = (choice: {
+  provider: string;
+  model: string;
+}): { model: LanguageModelV3; name: string; local: boolean } | null => {
+  const create = useLanguageModelFactory();
+  const provider = useAiProvider("llm", choice.provider) as
+    | AIProviderStorage
+    | undefined;
+  return useMemo(() => {
+    if (!choice.provider || !choice.model) return null;
+    const model = create(choice);
+    if (!model) return null;
+    const baseUrl =
+      provider?.base_url?.trim() ||
+      PROVIDERS.find(({ id }) => id === choice.provider)?.baseUrl?.trim() ||
+      "";
+    return {
+      model,
+      name: `${choice.provider}/${choice.model}`,
+      local: llmRunsOnThisComputer({
+        providerId: choice.provider,
+        modelId: choice.model,
+        baseUrl,
+      }),
+    };
+  }, [create, choice.provider, choice.model, provider]);
+};
+
+/**
  * Builds the model for a one-off pick, such as regenerating a summary with
  * another model; null when that provider isn't set up.
  */
