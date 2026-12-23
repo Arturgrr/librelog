@@ -34,7 +34,12 @@ fn validate_secret_coordinate(caller: SecretCaller, scope: &str, key: &str) -> R
     Ok(())
 }
 
-fn secure_store_service(identifier: &str) -> String {
+pub(crate) fn secure_store_service(identifier: &str) -> String {
+    // A portable copy keeps its keys apart from an installed one's on the same computer, so
+    // forgetting them leaves the others.
+    if anlg_portable::is_portable() {
+        return format!("{identifier}.portable.{SECURE_STORE_SUFFIX}");
+    }
     format!("{identifier}.{SECURE_STORE_SUFFIX}")
 }
 
@@ -155,6 +160,30 @@ fn secret_location<R: tauri::Runtime>(
         service: secure_store_service(identifier),
         account: secure_store_account(scope, key),
     })
+}
+
+/// Deletes every key a portable copy saved in this computer's Credential Manager, and says how
+/// many there were.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn forget_portable_secrets<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+) -> Result<u32, String> {
+    if !anlg_portable::is_portable() {
+        return Err("only a portable copy can forget its keys at once".to_string());
+    }
+    #[cfg(windows)]
+    {
+        let service = secure_store_service(&app.config().identifier);
+        tauri::async_runtime::spawn_blocking(move || crate::windows_credentials::forget(&service))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Ok(0)
+    }
 }
 
 #[tauri::command]

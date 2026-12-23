@@ -2,6 +2,8 @@ mod chunked;
 mod commands;
 mod error;
 mod ext;
+#[cfg(windows)]
+mod windows_credentials;
 
 pub use commands::{
     delete_secret_blocking, read_secret, read_secret_blocking, write_secret, write_secret_blocking,
@@ -28,6 +30,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::get_secret<tauri::Wry>,
             commands::set_secret<tauri::Wry>,
             commands::delete_secret<tauri::Wry>,
+            commands::forget_portable_secrets<tauri::Wry>,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }

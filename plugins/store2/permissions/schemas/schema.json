@@ -307,6 +307,18 @@
           "markdownDescription": "Denies the delete_secret command without any pre-configured scope."
         },
         {
+          "description": "Enables the forget_portable_secrets command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-forget-portable-secrets",
+          "markdownDescription": "Enables the forget_portable_secrets command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the forget_portable_secrets command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-forget-portable-secrets",
+          "markdownDescription": "Denies the forget_portable_secrets command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_bool command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-bool",
@@ -427,10 +439,10 @@
           "markdownDescription": "Denies the set_str command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-save`\n- `allow-delete-secret`\n- `allow-get-bool`\n- `allow-get-number`\n- `allow-get-secret`\n- `allow-get-str`\n- `allow-repair-keychain-access`\n- `allow-set-bool`\n- `allow-set-number`\n- `allow-set-secret`\n- `allow-set-str`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-save`\n- `allow-delete-secret`\n- `allow-forget-portable-secrets`\n- `allow-get-bool`\n- `allow-get-number`\n- `allow-get-secret`\n- `allow-get-str`\n- `allow-repair-keychain-access`\n- `allow-set-bool`\n- `allow-set-number`\n- `allow-set-secret`\n- `allow-set-str`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-save`\n- `allow-delete-secret`\n- `allow-get-bool`\n- `allow-get-number`\n- `allow-get-secret`\n- `allow-get-str`\n- `allow-repair-keychain-access`\n- `allow-set-bool`\n- `allow-set-number`\n- `allow-set-secret`\n- `allow-set-str`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-save`\n- `allow-delete-secret`\n- `allow-forget-portable-secrets`\n- `allow-get-bool`\n- `allow-get-number`\n- `allow-get-secret`\n- `allow-get-str`\n- `allow-repair-keychain-access`\n- `allow-set-bool`\n- `allow-set-number`\n- `allow-set-secret`\n- `allow-set-str`"
         }
       ]
     }

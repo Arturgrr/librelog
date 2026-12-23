@@ -1,6 +1,8 @@
 import { BundleType, getBundleType } from "@tauri-apps/api/app";
 import { platform } from "@tauri-apps/plugin-os";
 
+import { portableDataFolder } from "./portable";
+
 let selfUpdate = true;
 
 // Matches self_update_supported in plugins/updater2: on Linux only an AppImage
@@ -22,5 +24,6 @@ export async function initializeSelfUpdate(): Promise<void> {
 }
 
 export function canSelfUpdate(): boolean {
-  return selfUpdate;
+  // The Windows installer would put a second copy on the computer.
+  return selfUpdate && !portableDataFolder();
 }

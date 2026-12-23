@@ -14,6 +14,7 @@ import {
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue } from "~/shared/config";
 import { docsUrl } from "~/shared/links";
+import { portableDataFolder } from "~/shared/portable";
 import { BROWSER_MEETING_STATUS_QUERY_KEY } from "~/stt/browser-meeting/lifecycle";
 
 const GUIDE_URL = docsUrl("browser-extension");
@@ -22,7 +23,8 @@ export function BrowserExtensionSettings() {
   const enabled = useConfigValue("browser_extension_enabled");
   const setEnabled = useSetSettingValue("browser_extension_enabled");
   // The sandbox keeps that build from telling browsers where the app is.
-  if (isAppStoreBuild()) return null;
+  // On Windows it would take an entry in the registry of each computer.
+  if (isAppStoreBuild() || portableDataFolder()) return null;
 
   return (
     <>
