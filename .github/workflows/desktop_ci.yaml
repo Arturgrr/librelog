@@ -258,6 +258,9 @@ jobs:
       # The actions of the Shortcuts app, extracted as the release bundles them.
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: crates/app-intents-macos/metadata.sh "$RUNNER_TEMP/app-intents" com.arturgrr.librelog
+      # The driver of "Librelog Microphone", which release.yaml bundles.
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: scripts/build-microphone-driver.sh "$RUNNER_TEMP/microphone-driver"
       # The test build goes first so the long Soniqo Swift build in its build
       # script overlaps with compiling, not with waiting. Schedule and manual
       # runs test the macOS crates with the rest of the workspace below.

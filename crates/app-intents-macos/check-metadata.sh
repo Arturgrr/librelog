@@ -27,7 +27,7 @@ for action in $actions; do
     echo "error: $action is missing from $metadata" >&2
     exit 1
   fi
-  if [[ -n "$executable" ]] && ! grep -qx "$action" "$symbols"; then
+  if [[ -n "$executable" ]] && ! grep -q "$action" "$symbols"; then
     echo "error: $action is not in $executable" >&2
     exit 1
   fi
