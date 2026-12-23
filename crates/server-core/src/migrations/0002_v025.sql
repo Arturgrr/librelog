@@ -1,4 +1,4 @@
--- 0.23: files that belong to a meeting or annotation, per-space upload
+-- 0.25: files that belong to a meeting or annotation, per-space upload
 -- choices, members-only links, MCP scopes and history, annotations, billing
 -- without a free plan, extra minutes and backups.
 
