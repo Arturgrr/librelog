@@ -103,6 +103,7 @@ anlg-resampler = { path = "crates/resampler", package = "resampler" }
 anlg-screen-movie = { path = "crates/screen-movie", package = "screen-movie" }
 anlg-screen-ocr = { path = "crates/screen-ocr", package = "screen-ocr" }
 anlg-script-transform = { path = "crates/script-transform", package = "script-transform" }
+anlg-server-client = { path = "crates/server-client", package = "server-client" }
 anlg-server-core = { path = "crates/server-core", package = "server-core" }
 anlg-server-protocol = { path = "crates/server-protocol", package = "server-protocol" }
 anlg-server-sync = { path = "crates/server-sync", package = "server-sync" }
@@ -188,6 +189,7 @@ tauri-plugin-permissions = { path = "plugins/permissions" }
 tauri-plugin-relay = { path = "plugins/relay" }
 tauri-plugin-screen-history = { path = "plugins/screen-history" }
 tauri-plugin-semantic-search = { path = "plugins/semantic-search" }
+tauri-plugin-server = { path = "plugins/server" }
 tauri-plugin-session = { path = "plugins/session" }
 tauri-plugin-settings = { path = "plugins/settings" }
 tauri-plugin-sfx = { path = "plugins/sfx" }

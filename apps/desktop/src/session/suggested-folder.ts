@@ -7,6 +7,7 @@ import { normalizeFolderPath } from "~/session/folders";
 import { loadFolderPaths } from "~/session/queries/folders";
 import { getStoredSettingValues } from "~/settings/queries";
 import { resolveConfigValue } from "~/shared/config";
+import { loadTeams, teamOfFolder } from "~/spaces/queries";
 
 const MAX_FOLDERS = 200;
 const MAX_SUMMARY_CHARS = 6_000;
@@ -108,8 +109,16 @@ export async function suggestMeetingFolder({
     `SELECT title, folder_path FROM sessions WHERE id = ? AND deleted_at IS NULL`,
     [sessionId],
   );
-  if (!session || normalizeFolderPath(session.folder_path)) return;
-  const folders = (await loadFolderPaths()).filter(Boolean);
+  if (!session) return;
+  const current = normalizeFolderPath(session.folder_path);
+  // A note never changes hands because of a suggestion.
+  const teams = await loadTeams();
+  const home = teamOfFolder(teams, current);
+  // At the top of a company's folder is as unfiled as in no folder.
+  if (current && current !== home?.rootFolder) return;
+  const folders = (await loadFolderPaths()).filter(
+    (path) => path !== home?.rootFolder && teamOfFolder(teams, path) === home,
+  );
   const folder = await pickFolder({
     model,
     title: session.title,

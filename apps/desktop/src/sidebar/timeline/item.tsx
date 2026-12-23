@@ -16,6 +16,7 @@ import {
   Lock,
   LockOpen,
   Square,
+  UsersThree,
 } from "@anlg/ui/components/icons";
 import { DancingSticks } from "@anlg/ui/components/ui/dancing-sticks";
 import { Spinner } from "@anlg/ui/components/ui/spinner";
@@ -43,6 +44,7 @@ import {
   resolveSidebarItemMeta,
 } from "~/sidebar/item-fields";
 import { useSidebarNotes } from "~/sidebar/note-filter";
+import { teamOfFolder, useTeams } from "~/spaces/queries";
 import { useSessionTitle } from "~/store/zustand/live-title";
 import { useTabs } from "~/store/zustand/tabs";
 import { useTimelineSelection } from "~/store/zustand/timeline-selection";
@@ -54,6 +56,8 @@ type ItemBaseProps = {
   title: string;
   displayTime: string;
   folder?: string;
+  /** The note belongs to a company. */
+  shared?: boolean;
   tags?: string[];
   isLive?: boolean;
   amplitude?: number;
@@ -116,6 +120,7 @@ const ItemBase = memo(function ItemBase({
   title,
   displayTime,
   folder,
+  shared,
   tags,
   isLive,
   amplitude,
@@ -189,7 +194,11 @@ const ItemBase = memo(function ItemBase({
                     : "text-muted-foreground",
                 ])}
               >
-                <FolderSimple className="size-3 shrink-0" aria-hidden />
+                {shared ? (
+                  <UsersThree className="size-3 shrink-0" aria-hidden />
+                ) : (
+                  <FolderSimple className="size-3 shrink-0" aria-hidden />
+                )}
                 <span className="min-w-0 truncate">{folderLabel}</span>
               </div>
             ) : null}
@@ -288,6 +297,7 @@ function itemBasePropsAreEqual(prev: ItemBaseProps, next: ItemBaseProps) {
     prev.title === next.title &&
     prev.displayTime === next.displayTime &&
     prev.folder === next.folder &&
+    prev.shared === next.shared &&
     (prev.tags ?? []).join("\u001f") === (next.tags ?? []).join("\u001f") &&
     prev.isLive === next.isLive &&
     prev.amplitude === next.amplitude &&
@@ -337,13 +347,17 @@ const SessionItem = memo(
     const groupBy = useSidebarNotes((state) => state.groupBy);
     const showFolder = useConfigValue("sidebar_show_folder");
     const showTags = useConfigValue("sidebar_show_tags");
-    const { folder, tags } = resolveSidebarItemMeta({
+    const team = teamOfFolder(useTeams(), item.data.folder_id);
+    const meta = resolveSidebarItemMeta({
       folderId: item.data.folder_id,
       tags: item.data.tags,
       showFolder,
       showTags,
       groupBy,
     });
+    const { tags } = meta;
+    // Whose a note is shows even when folders are hidden.
+    const folder = meta.folder || (groupBy !== "folder" && team?.name) || "";
     const noteLocked = isLockedFlag(item.data.locked);
     const noteRevealed = useAppLock((state) =>
       Boolean(state.revealedNoteIds[sessionId]),
@@ -512,6 +526,7 @@ const SessionItem = memo(
         title={title}
         displayTime={displayTime}
         folder={folder}
+        shared={team !== null}
         tags={tags}
         isLive={isLive}
         amplitude={Math.max(

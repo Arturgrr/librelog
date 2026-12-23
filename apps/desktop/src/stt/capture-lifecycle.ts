@@ -207,7 +207,8 @@ export function useCaptureLifecycle(sessionId: string) {
     conn,
     isReady: connectionReady,
     localBatchDiarizationAvailable,
-  } = useSTTConnection();
+    blockedBy,
+  } = useSTTConnection(sessionId);
   const runBatch = useRunBatch(sessionId);
   const setBatchTranscriptionPending = useListener(
     (state) => state.setBatchTranscriptionPending,
@@ -1430,6 +1431,7 @@ export function useCaptureLifecycle(sessionId: string) {
 
   return {
     conn,
+    blockedBy,
     connectionReady,
     createCaptureLifecycle,
     session,

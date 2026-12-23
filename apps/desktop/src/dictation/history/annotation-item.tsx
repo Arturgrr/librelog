@@ -8,6 +8,7 @@ import { commands as opener } from "@anlg/plugin-opener2";
 import { Check, Copy, FolderOpen } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 
+import { AnnotationReviewPanel } from "./annotation-review";
 import type { AnnotationEntry } from "./unified";
 
 export function AnnotationItem({
@@ -60,6 +61,7 @@ export function AnnotationItem({
             </span>
           )}
         </p>
+        <AnnotationReviewPanel annotation={annotation} />
         {(copy.isError || reveal.isError) && (
           <p role="alert" className="text-destructive text-xs">
             {copy.isError ? (

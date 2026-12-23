@@ -18,6 +18,7 @@ import {
   Link,
   MusicNote,
   PictureInPicture,
+  ShareNetwork,
   Code,
   UsersThree,
   Waveform,
@@ -66,6 +67,7 @@ import { FollowUpPickerDialog } from "~/session/follow-up/picker-dialog";
 import { useSession } from "~/session/queries";
 import { openStandaloneNoteWindow } from "~/session/window";
 import { useSetSettingValue } from "~/settings/queries";
+import { ShareDialog, useShareTarget } from "~/settings/servers/share";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue } from "~/shared/config";
 import type { EditorView } from "~/store/zustand/tabs/schema";
@@ -97,6 +99,8 @@ export function OverflowButton({
   const [isDocumentsOpen, setIsDocumentsOpen] = useState(false);
   const [hasOpenedDocuments, setHasOpenedDocuments] = useState(false);
   const [isFollowUpPickerOpen, setIsFollowUpPickerOpen] = useState(false);
+  const [isShareOpen, setIsShareOpen] = useState(false);
+  const shareTarget = useShareTarget(sessionId);
   const [followUpPickerOpenCount, setFollowUpPickerOpenCount] = useState(0);
   const hasTranscript = useHasTranscript(sessionId);
   const currentNoteHasContent = useCurrentNoteHasContent(
@@ -296,6 +300,20 @@ export function OverflowButton({
                 <Trans>Version history</Trans>
               </span>
             </DropdownMenuItem>
+            {shareTarget && (
+              <DropdownMenuItem
+                onClick={() => {
+                  setOpen(false);
+                  requestAnimationFrame(() => setIsShareOpen(true));
+                }}
+                className="cursor-pointer"
+              >
+                <ShareNetwork />
+                <span>
+                  <Trans>Share…</Trans>
+                </span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               onClick={openDocuments}
               className="cursor-pointer"
@@ -507,6 +525,15 @@ export function OverflowButton({
           sessionId={sessionId}
           open={isVersionHistoryOpen}
           onOpenChange={setIsVersionHistoryOpen}
+        />
+      )}
+      {shareTarget && (
+        <ShareDialog
+          open={isShareOpen}
+          kind="note"
+          resourceId={sessionId}
+          title={session?.title || t`Untitled`}
+          onOpenChange={setIsShareOpen}
         />
       )}
       {transcribeOptions.dialog}

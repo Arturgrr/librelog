@@ -63,7 +63,7 @@ jobs:
       - uses: $/.github/actions/rust_install
       - name: Tests on SQLite
         run: |
-          cargo test --locked -p e2ee -p server-protocol -p server-sync
+          cargo test --locked -p e2ee -p server-protocol -p server-sync -p server-client
           cargo test --locked -p server-core
           cargo test --locked -p librelog-cloud --no-default-features
           cargo test --locked -p librelog-server
@@ -73,7 +73,7 @@ jobs:
         run: "cargo test --locked -p server-core -- tests::"
       - run: |
           cargo clippy --locked \
-            -p e2ee -p server-protocol -p server-sync -p server-core \
+            -p e2ee -p server-protocol -p server-sync -p server-client -p server-core \
             -p librelog-server -p librelog-cloud \
             --all-targets --no-deps -- -D warnings
       - name: Server starts and answers

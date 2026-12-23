@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueries } from "@tanstack/react-query";
 
+import { commands as serverCommands } from "@anlg/plugin-server";
 import { Button } from "@anlg/ui/components/ui/button";
 import {
   Dialog,
@@ -18,6 +19,8 @@ import {
   useSessionConflicts,
   useSessionDocumentVersions,
 } from "~/session/queries";
+import { unwrap, useConnections } from "~/settings/servers/api";
+import { useNoteSpace } from "~/spaces/queries";
 
 export function VersionHistoryDialog({
   sessionId,
@@ -31,6 +34,7 @@ export function VersionHistoryDialog({
   const { i18n, t } = useLingui();
   const conflicts = useSessionConflicts(sessionId);
   const versions = useSessionDocumentVersions(sessionId);
+  const serverVersions = useServerVersions(sessionId, open);
 
   const restoreMutation = useMutation({
     mutationFn: (entry: { body: string; bodyFormat: string }) =>
@@ -57,6 +61,10 @@ export function VersionHistoryDialog({
       at: safeParseDate(version.createdAt)?.getTime() ?? 0,
       body: version.body,
       bodyFormat: version.bodyFormat,
+    })),
+    ...serverVersions.map((version) => ({
+      ...version,
+      label: t`On ${version.server}`,
     })),
   ].sort((a, b) => b.at - a.at);
 
@@ -126,5 +134,63 @@ export function VersionHistoryDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The versions each server this note syncs with keeps of it. */
+function useServerVersions(sessionId: string, enabled: boolean) {
+  const { data: connections = [] } = useConnections();
+  const space = useNoteSpace(sessionId);
+  const team = space?.team ?? null;
+  // A company's note has its versions on that company's server only.
+  const syncing = !space
+    ? []
+    : connections.filter((connection) =>
+        space.spaceId
+          ? connection.id === team?.connectionId
+          : connection.spaceId,
+      );
+  const results = useQueries({
+    queries: syncing.map((connection) => ({
+      queryKey: [
+        "servers",
+        connection.id,
+        "versions",
+        team?.spaceId,
+        sessionId,
+      ],
+      queryFn: async () =>
+        unwrap(
+          await serverCommands.rowVersions(
+            connection.id,
+            "session_documents",
+            sessionId,
+            team?.spaceId ?? null,
+          ),
+        ),
+      enabled,
+      retry: false,
+    })),
+  });
+  return syncing.flatMap((connection, index) =>
+    (results[index]?.data ?? []).flatMap((version) => {
+      const row = version.row as {
+        body?: unknown;
+        body_format?: unknown;
+      } | null;
+      if (version.deleted || typeof row?.body !== "string") return [];
+      return [
+        {
+          id: `${connection.id}:${version.seq}`,
+          server: connection.name,
+          at: version.createdAt,
+          body: row.body,
+          bodyFormat:
+            typeof row.body_format === "string"
+              ? row.body_format
+              : "prosemirror_json",
+        },
+      ];
+    }),
   );
 }

@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("~/ai/provider-fetch", () => ({ providerFetch: mocks.providerFetch }));
 
+vi.mock("~/settings/servers/provider", () => ({
+  ServerProviderCards: () => null,
+}));
 vi.mock("~/settings/providers", async () => {
   const { useMutation } = await import("@tanstack/react-query");
   const providers = {

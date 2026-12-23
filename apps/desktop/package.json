@@ -1,6 +1,6 @@
 {
   "name": "@anlg/desktop",
-  "version": "0.22.0-beta.1",
+  "version": "0.25.0-beta.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -56,6 +56,7 @@
     "@anlg/plugin-relay": "workspace:*",
     "@anlg/plugin-screen-history": "workspace:*",
     "@anlg/plugin-semantic-search": "workspace:*",
+    "@anlg/plugin-server": "workspace:*",
     "@anlg/plugin-session": "workspace:*",
     "@anlg/plugin-settings": "workspace:*",
     "@anlg/plugin-sfx": "workspace:*",

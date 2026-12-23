@@ -47,7 +47,7 @@ export function GeneratedDocumentsDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t, i18n } = useLingui();
-  const model = useLanguageModel();
+  const model = useLanguageModel(sessionId);
   const documents = useGeneratedDocuments(sessionId);
   const [kind, setKind] = useState<GeneratedDocumentKind>("memo");
   const [versionId, setVersionId] = useState<string | null>(null);

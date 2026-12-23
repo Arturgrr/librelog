@@ -1,0 +1,54 @@
+---
+title: "Personal and company notes"
+description: "Work with a company or a team on a Librelog server, and keep your own notes apart."
+---
+
+A company can run its own [Librelog server](/server/self-hosting) or subscribe to the Team plan of [Librelog Cloud](/server/cloud). Its people then keep their calls there, with the audio, transcript, notes and summary, and use the transcription and language models the server offers.
+
+Every note belongs to one place: **Personal**, which is the default, or one company. You can be in several companies at once, on the same computer.
+
+## Set up a company
+
+1. Connect the server in Settings → Servers.
+2. In Settings → Spaces, choose **New space**, then **Team space**, and name it after the company.
+3. Choose **Invite** and send the invitation.
+
+In Librelog Cloud, the people you invite do not need a subscription of their own. The storage and processing minutes they use in the company's space count toward your plan.
+
+## Join a company
+
+Choose **Join with an invitation** in Settings → Spaces. The company gets a folder of its own in your library, and what you create there is the company's. Your other notes stay as they were.
+
+If the server belongs to the company, mark it so in Settings → Servers, under **Whose server is this**. Nothing personal then goes to it: it is not offered for your personal notes, captures, transcription or chat.
+
+## Record for the company
+
+The new recording dialog asks for the space, and the note's header shows it from then on. Recordings that start on their own, from a calendar event or a detected call, are always personal.
+
+Nothing is sent while you record. A company note leaves your computer a few minutes after you stop recording and editing it. Until then, open the space in the note's header and choose **Keep it personal** to keep it, or **Send now** to skip the wait.
+
+## Move a note
+
+| From | To | What happens |
+| --- | --- | --- |
+| Personal | A company | You confirm in a dialog that lists what goes along and who will see it |
+| A company, not sent yet | Personal | It goes back, and nothing was sent |
+| A company, already sent | Personal | **Copy to Personal** makes a copy of your own; the company keeps its note |
+
+Dragging a note into a company's folder does not move it across: the library refuses, and tells you to use the note's space instead.
+
+## Models
+
+A company's notes are transcribed and summarized with the models of its server, after the meeting. What that server has no model for uses yours. To use your own models for them, change **Models for its notes** in Settings → Spaces.
+
+Personal notes always use the models you chose in Settings. Summaries of one space never read earlier meetings of another.
+
+## What is always personal
+
+Dictation, the dictionary, contacts, daily notes and captures outside a note never go to a company.
+
+## Leave a company
+
+**Remove from this computer** takes the company's notes off your library and leaves them on the server. **Leave** also ends your access. Your personal notes are not touched.
+
+Team spaces cannot be end-to-end encrypted yet, so whoever runs the server can read what is in them.

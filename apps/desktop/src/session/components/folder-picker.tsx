@@ -20,11 +20,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@anlg/ui/components/ui/popover";
+import { toast } from "@anlg/ui/components/ui/toast";
 import { focusRingClassName } from "@anlg/ui/lib/focus-ring";
 import { cn } from "@anlg/utils";
 
 import { useFolderSelection } from "~/folders/selection";
-import { createNamedFolder } from "~/session/folder-catalog";
+import { createNamedFolder, folderError } from "~/session/folder-catalog";
 import { resolvedFolderIcon } from "~/session/folder-icon";
 import { normalizeFolderPath } from "~/session/folders";
 import {
@@ -36,6 +37,13 @@ import {
   useUpdateSession,
 } from "~/session/queries";
 import { foldersNavigationEvent } from "~/shared/folders-navigation";
+import { crossesSpaces } from "~/spaces/moving";
+import {
+  isInFolder,
+  teamOfFolder,
+  useNoteSpace,
+  useTeams,
+} from "~/spaces/queries";
 import { useTabs } from "~/store/zustand/tabs";
 import { TemplateIconGlyph } from "~/templates/template-icon";
 
@@ -143,14 +151,28 @@ export function FolderPickerContent({
   const setSelectedPath = useFolderSelection((state) => state.setSelectedPath);
   const currentPath = normalizeFolderPath(selectedPath ?? folderId) ?? "";
   const [highlighted, setHighlighted] = useState(currentPath);
+  const teams = useTeams();
+  const team = useNoteSpace(sessionId)?.team ?? null;
   const folders = useMemo(() => {
-    if (currentPath && !folderPaths.includes(currentPath)) {
-      return collectWithCurrent(folderPaths, currentPath);
-    }
-    return folderPaths;
-  }, [currentPath, folderPaths]);
+    const all =
+      currentPath && !folderPaths.includes(currentPath)
+        ? collectWithCurrent(folderPaths, currentPath)
+        : folderPaths;
+    // A note is filed among its own space's folders; the chip next to its
+    // title is what moves it to another space.
+    return sessionId
+      ? all.filter(
+          (path) => teamOfFolder(teams, path)?.spaceId === team?.spaceId,
+        )
+      : all;
+  }, [currentPath, folderPaths, sessionId, team, teams]);
   const trimmedQuery = query.trim();
-  const normalizedQuery = normalizeFolderPath(trimmedQuery);
+  const typedPath = normalizeFolderPath(trimmedQuery);
+  // A new folder for a company's note is made inside the company's.
+  const normalizedQuery =
+    team && typedPath && !isInFolder(typedPath, team.rootFolder)
+      ? `${team.rootFolder}/${typedPath}`
+      : typedPath;
   const canCreateFolder =
     Boolean(normalizedQuery) && !folders.includes(normalizedQuery ?? "");
   const folderName = normalizedQuery ?? "";
@@ -169,6 +191,13 @@ export function FolderPickerContent({
 
       void (async () => {
         try {
+          if (
+            sessionId &&
+            !onSelectFolder &&
+            (await crossesSpaces(sessionId, normalized))
+          ) {
+            return;
+          }
           if (normalized && !folderPaths.includes(normalized)) {
             await createNamedFolder(normalized);
             setSelectedPath(normalized);
@@ -180,6 +209,7 @@ export function FolderPickerContent({
           }
         } catch (error) {
           console.error("[folder-picker] failed to update folder", error);
+          toast.error(folderError(error));
         }
       })();
     },

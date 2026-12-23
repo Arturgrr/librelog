@@ -19,7 +19,7 @@ export function EnhanceError({
   enhancedNoteId: string;
   error: Error | undefined;
 }) {
-  const model = useLanguageModel();
+  const model = useLanguageModel(sessionId);
   const generate = useAITask((state) => state.generate);
   const templateId = useEnhancedNote(enhancedNoteId)?.templateId || undefined;
 

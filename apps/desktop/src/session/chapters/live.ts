@@ -50,7 +50,11 @@ export type LiveChaptersDeps = {
   // Read when a recording starts, like Hex's Labs toggle.
   isEnabled: () => boolean;
   // Null while no language model is configured or AI is turned off.
-  getModel: () => LanguageModel | null;
+  // `live` while the meeting is still being recorded.
+  getModel: (
+    sessionId: string,
+    live: boolean,
+  ) => LanguageModel | null | Promise<LanguageModel | null>;
   getTerms: () => string[];
   // Turns for the live passes and sentences for the boundary pass, both on
   // the session's transcript timeline.
@@ -176,7 +180,8 @@ export class LiveChaptersService {
   private async tick(run: Run) {
     run.timer = null;
     if (run.stopped) return;
-    const model = this.deps.getModel();
+    const model = await this.deps.getModel(run.sessionId, true);
+    if (run.stopped) return;
     if (!model) {
       this.schedule(run, IDLE_CHECK_INTERVAL_MS);
       return;
@@ -265,7 +270,7 @@ export class LiveChaptersService {
   }
 
   private async refine(sessionId: string) {
-    const model = this.deps.getModel();
+    const model = await this.deps.getModel(sessionId, false);
     if (!model) return;
     const abort = new AbortController();
     this.refining.set(sessionId, abort);

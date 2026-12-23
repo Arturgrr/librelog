@@ -9,6 +9,12 @@ export function localizeExternalMessage(message: string): string {
     return text.split("\n").map(localizeExternalMessage).join("\n");
   }
 
+  // Refusals of the database's triggers, which come wrapped in its own words.
+  if (text.includes("note_belongs_to_another_space"))
+    return t`This folder belongs to another space. Change the note's space next to its title instead.`;
+  if (text.includes("team_folder_in_use"))
+    return t`This folder holds a team's notes. Leave the team in Settings › Spaces to remove it.`;
+
   switch (text) {
     case "Reading text from the screen needs Tesseract: on Fedora `sudo dnf install tesseract tesseract-langpack-por`, on Debian or Ubuntu `sudo apt install tesseract-ocr tesseract-ocr-por`.":
       return t`Reading text from the screen needs Tesseract: on Fedora \`sudo dnf install tesseract tesseract-langpack-por\`, on Debian or Ubuntu \`sudo apt install tesseract-ocr tesseract-ocr-por\`.`;

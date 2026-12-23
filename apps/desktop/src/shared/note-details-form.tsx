@@ -18,6 +18,7 @@ export function NoteDetailsForm({
   submitLabel,
   error,
   defaultValues,
+  destination,
   pending,
   onSubmit,
   onCancel,
@@ -25,6 +26,8 @@ export function NoteDetailsForm({
   title: ReactNode;
   submitLabel: ReactNode;
   error: ReactNode;
+  /** Where the note will live, when there is a choice. */
+  destination?: ReactNode;
   defaultValues: { title: string; noteType: NoteTypeSelection };
   pending: boolean;
   onSubmit: (value: {
@@ -77,6 +80,7 @@ export function NoteDetailsForm({
         </div>
 
         <fieldset disabled={pending} className="flex min-w-0 flex-col gap-1">
+          {destination}
           <form.Field name="title">
             {(field) => (
               <label className="flex min-w-0 items-center gap-2">

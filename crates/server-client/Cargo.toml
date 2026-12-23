@@ -1,0 +1,26 @@
+[package]
+name = "server-client"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "The desktop app's side of a Librelog server: its API and syncing the local library."
+
+[dependencies]
+anlg-e2ee = { workspace = true }
+anlg-server-protocol = { workspace = true }
+anlg-server-sync = { workspace = true }
+
+reqwest = { workspace = true, features = ["json"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sqlx = { workspace = true, features = ["sqlite"] }
+thiserror = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+anlg-db-app = { workspace = true }
+anlg-db-core = { workspace = true }
+anlg-server-core = { workspace = true, features = ["test-util"] }
+axum = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

@@ -30,6 +30,7 @@ import {
   workflowMatchesNote,
 } from "./workflows";
 
+import { localizeExternalMessage } from "~/i18n/external-messages";
 import { getSessionNoteType } from "~/note-types/queries";
 import { getStoredSettingValues } from "~/settings/queries";
 
@@ -110,7 +111,9 @@ export function startAutomationExecutor(
       answer = {
         type: "failed",
         run: effect.run,
-        message: error instanceof Error ? error.message : String(error),
+        message: localizeExternalMessage(
+          error instanceof Error ? error.message : String(error),
+        ),
       };
     }
     await dispatch(from, [

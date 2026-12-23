@@ -25,7 +25,7 @@ vi.mock("~/ai/hooks", () => ({
     cancel: vi.fn(),
   }),
   useLanguageModel: () => mocks.model,
-  useLanguageModelFactory: () => mocks.modelFor,
+  useNoteModelFactory: () => mocks.modelFor,
 }));
 
 vi.mock("~/ai/task-window-sync", () => ({
@@ -79,10 +79,10 @@ describe("useEnhancedNoteActions", () => {
       }),
     );
 
-    expect(mocks.modelFor).toHaveBeenCalledWith({
-      provider: "openai",
-      model: "gpt-x",
-    });
+    expect(mocks.modelFor).toHaveBeenCalledWith(
+      { provider: "openai", model: "gpt-x" },
+      "session-1",
+    );
     expect(mocks.start).toHaveBeenCalledWith({
       model: chosen,
       args: {

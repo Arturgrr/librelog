@@ -42,6 +42,7 @@ import { useUploadFile } from "~/stt/useUploadFile";
  * without changing Settings.
  */
 export function TranscribeOptionsDialog({
+  sessionId,
   open,
   onOpenChange,
   title,
@@ -49,6 +50,7 @@ export function TranscribeOptionsDialog({
   confirmLabel,
   onConfirm,
 }: {
+  sessionId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: ReactNode;
@@ -59,7 +61,10 @@ export function TranscribeOptionsDialog({
   const { t, i18n } = useLingui();
   const [language, setLanguage] = useState("");
   const [selected, setSelected] = useState("");
-  const { models, isLoading } = useTranscriptionTargets(language || undefined);
+  const { models, isLoading } = useTranscriptionTargets(
+    language || undefined,
+    sessionId,
+  );
   const { ai_language, spoken_languages } = useConfigValues([
     "ai_language",
     "spoken_languages",
@@ -183,6 +188,7 @@ export function useTranscribeOptions(sessionId: string) {
     dialog: (
       <TranscribeOptionsDialog
         key={open ? mode : "closed"}
+        sessionId={sessionId}
         open={open}
         onOpenChange={setOpen}
         title={mode === "upload" ? t`Upload audio` : t`Re-transcribe`}

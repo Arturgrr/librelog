@@ -60,7 +60,14 @@ export type SettingsTab =
   | "recovery"
   | "trash"
   | "diagnostics"
-  | "todo";
+  | "todo"
+  | "servers"
+  | "cloud"
+  | "spaces"
+  | "links"
+  | "agents"
+  | "encryption"
+  | "integrations";
 
 const normalizeSettingsTab = (tab: string | null | undefined): SettingsTab => {
   switch (tab) {
@@ -88,6 +95,13 @@ const normalizeSettingsTab = (tab: string | null | undefined): SettingsTab => {
     case "trash":
     case "diagnostics":
     case "todo":
+    case "servers":
+    case "cloud":
+    case "spaces":
+    case "links":
+    case "agents":
+    case "encryption":
+    case "integrations":
       return tab;
     case "audio":
       return "meetings";

@@ -10,7 +10,10 @@ import type { AIProviderStorage } from "@anlg/store";
 import { displayModelLabel, PROVIDERS } from "~/settings/ai/stt/shared";
 import { useAiProvidersState } from "~/settings/providers";
 import { syncLocalSttServer } from "~/settings/queries";
+import { useConnections } from "~/settings/servers/api";
 import { useConfigValues } from "~/shared/config";
+import { blockedServer } from "~/spaces/models";
+import { useNoteSpace } from "~/spaces/queries";
 import {
   getTranscriptionLanguages,
   isLocalSttProvider,
@@ -45,10 +48,13 @@ export const targetKey = (target: { provider: string; model: string }) =>
  * The models a kept recording can be transcribed with: the selected one,
  * the on-device models installed here, and the default model of each other
  * provider set up with a key, when they take the languages transcription
- * uses, or `language` when one is chosen for this run.
+ * uses, or `language` when one is chosen for this run. A company's server is
+ * only among them for that company's notes.
  */
-export function useTranscriptionTargets(language?: string) {
-  const { conn } = useSTTConnection();
+export function useTranscriptionTargets(language?: string, sessionId?: string) {
+  const { conn } = useSTTConnection(sessionId);
+  const { data: servers = [] } = useConnections();
+  const team = useNoteSpace(sessionId)?.team ?? null;
   const { providers } = useAiProvidersState("stt");
   const { ai_language, spoken_languages } = useConfigValues([
     "ai_language",
@@ -114,7 +120,7 @@ export function useTranscriptionTargets(language?: string) {
       model,
       providers[`stt:${id}`] as AIProviderStorage | undefined,
     );
-    if (connection) {
+    if (connection && !blockedServer(connection.baseUrl, team, servers)) {
       candidates.push({
         ...connection,
         label: `${displayName} · ${displayModelLabel(model)}`,

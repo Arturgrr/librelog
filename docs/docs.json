@@ -55,6 +55,8 @@
         "pages": [
           "server/self-hosting",
           "server/cloud",
+          "server/teams",
+          "server/files",
           "server/remote-mcp",
           "server/api"
         ]

@@ -15,7 +15,8 @@ import { captureOnLinux } from "./system";
 import { VideoEditor } from "./video";
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
-import { useConfigValues } from "~/shared/config";
+import { afterCapture } from "~/settings/servers/publish";
+import { useConfigValue, useConfigValues } from "~/shared/config";
 
 /** Sent to every window after the editor rewrote a capture's file. */
 export const CAPTURE_EDITED_EVENT = "capture-edited";
@@ -136,6 +137,7 @@ export function CaptureEditorWindow({ id }: { id: string }) {
 
 function VideoEditorWindow({ entry }: { entry: CaptureEntry }) {
   const { t } = useLingui();
+  const send = useConfigValue("capture_send_to_server");
   const values = useConfigValues([
     "capture_record_fps",
     "capture_record_codec",
@@ -176,7 +178,11 @@ function VideoEditorWindow({ entry }: { entry: CaptureEntry }) {
         exporting={{
           run: async (request) => {
             const made = unwrap(await capture.exportVideo(entry.id, request));
-            if (made) await emit(CAPTURE_EDITED_EVENT, made.id);
+            if (made) {
+              await emit(CAPTURE_EDITED_EVENT, made.id);
+              // The recording's own link shows it uncut, so the export has its.
+              void afterCapture(made, send);
+            }
             return made;
           },
           progress: async () => unwrap(await capture.exportProgress()),

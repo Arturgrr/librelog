@@ -30,6 +30,7 @@ import { useShell } from "~/contexts/shell";
 import { normalizeAudioRetention } from "~/services/audio-retention";
 import { getBaseLanguageDisplayName } from "~/settings/general/language";
 import { useConfigValue } from "~/shared/config";
+import { companyServerMessage } from "~/spaces/models";
 import { listenerStore } from "~/store/zustand/listener/instance";
 import { useTabs } from "~/store/zustand/tabs";
 import {
@@ -61,6 +62,7 @@ export function useStartListeningState(
 ) {
   const {
     conn,
+    blockedBy,
     connectionReady,
     createCaptureLifecycle,
     session,
@@ -275,7 +277,9 @@ export function useStartListeningState(
       toast.warning(t`Live transcription is not configured`, {
         id: "recording-without-transcription",
         duration: Infinity,
-        description: t`Audio is being saved. Choose a transcription provider to ensure this recording can be transcribed.`,
+        description: blockedBy
+          ? companyServerMessage(blockedBy.name)
+          : t`Audio is being saved. Choose a transcription provider to ensure this recording can be transcribed.`,
         action: {
           label: t`Configure`,
           onClick: openTranscriptionSettings,
@@ -322,6 +326,7 @@ export function useStartListeningState(
     automatic,
     aiLanguage,
     canStartLiveSession,
+    blockedBy,
     conn,
     createCaptureLifecycle,
     dictionaryTerms,

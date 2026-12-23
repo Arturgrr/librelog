@@ -4,14 +4,14 @@ import { LiveChaptersService } from "./live";
 import { loadSessionChapters, saveSessionChapters } from "./storage";
 import { loadChapterTranscript } from "./transcript";
 
-import { useLanguageModel } from "~/ai/hooks";
+import { loadNoteLanguageModel, useOwnLLMConnection } from "~/ai/hooks";
 import { useConfigValues } from "~/shared/config";
 import { listenerStore } from "~/store/zustand/listener/instance";
 import { parseDictionaryTermsJson } from "~/stt/keywords";
 
 export function LiveChaptersLifecycle() {
   // Null while AI is turned off or no language model is configured.
-  const model = useLanguageModel();
+  const { conn } = useOwnLLMConnection();
   const { meeting_live_chapters, personalization_dictionary_terms } =
     useConfigValues([
       "meeting_live_chapters",
@@ -19,12 +19,12 @@ export function LiveChaptersLifecycle() {
     ] as const);
 
   const latest = useRef({
-    model,
+    conn,
     enabled: meeting_live_chapters,
     terms: personalization_dictionary_terms,
   });
   latest.current = {
-    model,
+    conn,
     enabled: meeting_live_chapters,
     terms: personalization_dictionary_terms,
   };
@@ -35,7 +35,11 @@ export function LiveChaptersLifecycle() {
         listenerStore.subscribe((state) => listener(state.live)),
       getLive: () => listenerStore.getState().live,
       isEnabled: () => latest.current.enabled,
-      getModel: () => latest.current.model,
+      getModel: (sessionId, live) =>
+        // Nothing of a company's note leaves while it is being recorded.
+        loadNoteLanguageModel(sessionId, latest.current.conn, {
+          ownOnly: live,
+        }),
       getTerms: () => parseDictionaryTermsJson(latest.current.terms),
       loadTranscript: loadChapterTranscript,
       load: loadSessionChapters,

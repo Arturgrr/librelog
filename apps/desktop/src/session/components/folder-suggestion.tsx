@@ -7,6 +7,7 @@ import { Button } from "@anlg/ui/components/ui/button";
 import { normalizeFolderPath } from "~/session/folders";
 import { useSession, useUpdateSession } from "~/session/queries";
 import { useFolderSuggestions } from "~/session/suggested-folder";
+import { useNoteSpace } from "~/spaces/queries";
 
 /**
  * The folder the model suggested for this meeting after its summary, moved
@@ -18,7 +19,9 @@ export function FolderSuggestion({ sessionId }: { sessionId: string }) {
     (state) => state.suggestions[sessionId] ?? null,
   );
   const clear = useFolderSuggestions((state) => state.clear);
-  const filed = !!normalizeFolderPath(useSession(sessionId)?.folder_id ?? "");
+  const current = normalizeFolderPath(useSession(sessionId)?.folder_id ?? "");
+  const root = useNoteSpace(sessionId)?.team?.rootFolder ?? "";
+  const filed = !!current && current !== root;
   const updateSession = useUpdateSession(sessionId);
   const move = useMutation({
     mutationFn: (path: string) => updateSession({ folder_id: path }),

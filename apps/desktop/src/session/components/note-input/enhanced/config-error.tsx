@@ -2,9 +2,11 @@ import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@anlg/ui/components/ui/button";
 
+import type { LLMConnectionStatus } from "~/ai/hooks";
+import { companyServerMessage } from "~/spaces/models";
 import { useTabs } from "~/store/zustand/tabs";
 
-export function ConfigError() {
+export function ConfigError({ status }: { status?: LLMConnectionStatus }) {
   const openNew = useTabs((state) => state.openNew);
 
   return (
@@ -17,9 +19,13 @@ export function ConfigError() {
           <Trans>Set up AI summaries</Trans>
         </p>
         <p className="text-muted-foreground text-sm leading-relaxed">
-          <Trans>
-            Choose an AI provider to generate a summary from this transcript.
-          </Trans>
+          {status?.status === "error" && status.reason === "company_server" ? (
+            companyServerMessage(status.serverName)
+          ) : (
+            <Trans>
+              Choose an AI provider to generate a summary from this transcript.
+            </Trans>
+          )}
         </p>
       </div>
       <Button

@@ -51,6 +51,7 @@ import {
 import { shortcutsReleased, useDictationStatus } from "~/dictation/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { getStoredSettingValues, useSettingsReady } from "~/settings/queries";
+import { sendAnnotation } from "~/settings/servers/upload";
 import { resolveConfigValue, useConfigValue } from "~/shared/config";
 import { holdLocalModel } from "~/stt/local-model-hold";
 import { useMicrophoneDevice } from "~/stt/microphone-priority";
@@ -123,6 +124,7 @@ const live: {
   pointing: boolean;
   inkColor: string;
   privacy: boolean;
+  send: boolean;
   exclusions: Parameters<typeof dictation.placeInFront>[0];
 } = {
   runBatch: null,
@@ -134,6 +136,7 @@ const live: {
   pointing: true,
   inkColor: annotateInkColor(null),
   privacy: false,
+  send: false,
   exclusions: null,
 };
 let shared: Flow | null = null;
@@ -144,6 +147,17 @@ export function annotateFromElsewhere(): boolean {
   if (!shared || !listening) return false;
   void shared.onShortcut(shared.phase === "recording" ? "stop" : "start");
   return true;
+}
+
+/** Sends an annotation the person chose to keep on the server, quietly. */
+async function sendFinished(dir: string) {
+  try {
+    await sendAnnotation(dir);
+  } catch (error) {
+    toast.warning(t`The annotation could not be sent to your server.`, {
+      description: describe(error),
+    });
+  }
 }
 
 const REQUEST_NOTIFICATION_SECONDS = 60;
@@ -436,6 +450,7 @@ function annotateFlow(): Flow {
     },
     notify: {
       ready: (finalized: Finalized) => {
+        if (live.send) void sendFinished(finalized.dir);
         const asked = requests.pending !== null;
         requests.ready(finalized.id);
         const source = recordedIn.get(finalized.id);
@@ -545,6 +560,7 @@ function ActiveAnnotate() {
   live.pointing = useConfigValue("annotate_pointing");
   live.inkColor = annotateInkColor(useConfigValue("annotate_ink_color"));
   live.privacy = useConfigValue("privacy_mode");
+  live.send = useConfigValue("annotate_send_to_server");
   live.exclusions = useConfigValue("dictation_context_exclusions");
 
   useMountEffect(() => {

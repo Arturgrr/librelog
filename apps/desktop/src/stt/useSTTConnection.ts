@@ -8,6 +8,7 @@ import { type ProviderId, PROVIDERS } from "~/settings/ai/stt/shared";
 import { useAiProvidersState } from "~/settings/providers";
 import { useSettingsReady } from "~/settings/queries";
 import { useConfigValues } from "~/shared/config";
+import { useBlockedServer, useNoteModels } from "~/spaces/models";
 import {
   isLocalFileSttModel,
   isOnDeviceSttModel,
@@ -48,7 +49,12 @@ export function cloudSttConnection(
   return { provider, model, baseUrl: routedBaseUrl, apiKey: apiKey ?? "" };
 }
 
-export const useSTTConnection = () => {
+/**
+ * How speech is transcribed: with the model chosen in Settings, or with the
+ * company's for a note of its space. Without a note it is personal speech,
+ * which never goes to a company's server.
+ */
+export const useSTTConnection = (sessionId?: string) => {
   const settingsReady = useSettingsReady();
   const { current_stt_provider, current_stt_model, local_stt_model_path } =
     useConfigValues([
@@ -158,7 +164,11 @@ export const useSTTConnection = () => {
     },
   });
 
-  const connection = useMemo(() => {
+  const noteModels = useNoteModels(sessionId, "transcription");
+  const teamEndpoint =
+    noteModels.status === "team" ? noteModels.endpoint : null;
+
+  const ownConnection = useMemo(() => {
     if (!current_stt_provider || !current_stt_model) {
       return null;
     }
@@ -180,15 +190,41 @@ export const useSTTConnection = () => {
     local.data,
     providerConfig,
   ]);
+  const blocked = useBlockedServer(
+    ownConnection?.baseUrl,
+    noteModels.status === "own" ? noteModels.team : null,
+  );
+  // Only a server speaking OpenAI's API can be a company's.
+  const waitsForServers =
+    !blocked.checked && ownConnection?.provider === "openai_compatible";
+
+  const teamConnection = useMemo(
+    () =>
+      teamEndpoint && {
+        ...teamEndpoint,
+        provider: "openai_compatible" as const,
+      },
+    [teamEndpoint],
+  );
+  const connection =
+    noteModels.status === "loading"
+      ? null
+      : (teamConnection ??
+        (blocked.server || waitsForServers ? null : ownConnection));
 
   return {
     conn: connection,
     isReady:
       settingsReady &&
       connection !== null &&
-      (isLocalModel ? !local.isPending : providerConfigReady),
+      (teamConnection !== null ||
+        (isLocalModel ? !local.isPending : providerConfigReady)),
     local,
     localBatchDiarizationAvailable: localBatchModel.data === true,
-    isLocalModel,
+    isLocalModel: isLocalModel && teamConnection === null,
+    /** The company whose server transcribes this note. */
+    team: noteModels.status === "team" ? noteModels.team : null,
+    /** The company server chosen in Settings, which this note can't go to. */
+    blockedBy: teamConnection ? null : blocked.server,
   };
 };

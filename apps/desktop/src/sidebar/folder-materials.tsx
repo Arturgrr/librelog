@@ -2,6 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useRef, useState } from "react";
 
 import { PencilSimple, Plus, Trash, X } from "@anlg/ui/components/icons";
+import { toast } from "@anlg/ui/components/ui/toast";
 import { focusRingClassName } from "@anlg/ui/lib/focus-ring";
 import { cn } from "@anlg/utils";
 
@@ -14,7 +15,11 @@ import {
   diskAttachmentId,
   useFolderMaterials,
 } from "~/session/folder-attachments";
-import { deleteNamedFolder, renameNamedFolder } from "~/session/folder-catalog";
+import {
+  deleteNamedFolder,
+  folderError,
+  renameNamedFolder,
+} from "~/session/folder-catalog";
 import { FolderInstructionsField } from "~/session/folder-instructions";
 import { useFolderMaterialUpload } from "~/shared/hooks/useFileUpload";
 import { DestructiveConfirmationDialog } from "~/shared/ui/destructive-confirmation-dialog";
@@ -187,6 +192,8 @@ export function FolderMaterialsPanel({ folderPath }: { folderPath: string }) {
               setDeleting(false);
               markFolderDeleted(folderPath);
               setView("mine", null);
+            } catch (error) {
+              toast.error(folderError(error));
             } finally {
               setBusy(false);
             }

@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@anlg/ui/components/ui/dropdown-menu";
 import { Input } from "@anlg/ui/components/ui/input";
+import { toast } from "@anlg/ui/components/ui/toast";
 import { focusRingClassName } from "@anlg/ui/lib/focus-ring";
 import { cn } from "@anlg/utils";
 
@@ -24,6 +25,7 @@ import {
 } from "~/session/folder-attachments";
 import {
   deleteNamedFolder,
+  folderError,
   renameNamedFolder,
   updateFolderIcon,
 } from "~/session/folder-catalog";
@@ -90,7 +92,8 @@ export function FolderEditor({ folderPath }: { folderPath: string }) {
       const renamed = await renameNamedFolder(folderPath, renamedPath);
       rekeyIconOverride(folderPath, renamed);
       setSelectedPath(renamed);
-    } catch {
+    } catch (error) {
+      toast.error(folderError(error));
       setDraft(displayName);
     } finally {
       setBusy(false);
@@ -294,6 +297,8 @@ export function FolderEditor({ folderPath }: { folderPath: string }) {
               await deleteNamedFolder(folderPath);
               setDeleting(false);
               markFolderDeleted(folderPath);
+            } catch (error) {
+              toast.error(folderError(error));
             } finally {
               setBusy(false);
             }

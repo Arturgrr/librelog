@@ -28,6 +28,15 @@ import { SettingsPrivacy } from "~/settings/privacy";
 import { SettingsRecovery } from "~/settings/recovery";
 import { SettingsReleaseNotes } from "~/settings/release-notes";
 import { SettingsScreenMemory } from "~/settings/screen-memory";
+import {
+  SettingsAgents,
+  SettingsCloud,
+  SettingsEncryption,
+  SettingsIntegrations,
+  SettingsLinks,
+  SettingsServers,
+  SettingsSpaces,
+} from "~/settings/servers/pages";
 import { SettingsInsights } from "~/settings/stats";
 import { SettingsTrash } from "~/settings/trash";
 import { StandardContentWrapper } from "~/shared/main";
@@ -145,6 +154,20 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
         return <SettingsDiagnostics />;
       case "todo":
         return <SettingsTodo />;
+      case "servers":
+        return <SettingsServers />;
+      case "cloud":
+        return <SettingsCloud />;
+      case "spaces":
+        return <SettingsSpaces />;
+      case "links":
+        return <SettingsLinks />;
+      case "agents":
+        return <SettingsAgents />;
+      case "encryption":
+        return <SettingsEncryption />;
+      case "integrations":
+        return <SettingsIntegrations />;
       default:
         return <SettingsApp />;
     }

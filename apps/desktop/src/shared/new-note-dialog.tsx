@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { Dialog } from "@anlg/ui/components/ui/dialog";
 import { toast } from "@anlg/ui/components/ui/toast";
@@ -12,6 +13,8 @@ import {
 } from "./useNewNote";
 
 import type { NoteTypeSelection } from "~/note-types/queries";
+import { SpaceDestination } from "~/spaces/destination";
+import { teamOfFolder, useTeams } from "~/spaces/queries";
 
 export function NewNoteDialog() {
   const request = useNewNoteDialog((state) => state.request);
@@ -37,10 +40,17 @@ function NewNoteForm({
   onClose: () => void;
 }) {
   const { t } = useLingui();
+  const teams = useTeams();
+  const [chosen, setChosen] = useState<string | null | undefined>();
+  const requested = teamOfFolder(teams, request.folderId);
+  const spaceId = chosen === undefined ? (requested?.spaceId ?? null) : chosen;
+  const team = teams.find((team) => team.spaceId === spaceId) ?? null;
+  // The folder the person was in still holds when it is in the chosen space.
+  const folderId = team === requested ? request.folderId : team?.rootFolder;
 
   const create = useMutation({
     mutationFn: (value: { title: string; noteType: NoteTypeSelection }) =>
-      createRequestedNote(request, value),
+      createRequestedNote({ ...request, folderId }, value),
     onSuccess: ({ typeError, folderError }) => {
       if (typeError) {
         console.error("[session] failed to set note type", typeError);
@@ -74,6 +84,16 @@ function NewNoteForm({
       error={
         create.isError ? (
           <Trans>Could not create the note. Try again.</Trans>
+        ) : null
+      }
+      destination={
+        teams.length > 0 ? (
+          <SpaceDestination
+            teams={teams}
+            value={team}
+            recording={request.record}
+            onChange={setChosen}
+          />
         ) : null
       }
       defaultValues={{ title: "", noteType: { typeId: null, subtypeId: null } }}

@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+
 import { commands as fsSyncCommands } from "@anlg/plugin-fs-sync";
 import { commands } from "@anlg/plugin-session";
 
@@ -5,8 +7,22 @@ import { ancestorFolderPaths, normalizeFolderPath } from "./folders";
 
 import { liveQueryClient, useLiveQuery } from "~/db";
 import { enqueueDatabaseWrite } from "~/db/write-queue";
+import { localizeExternalMessage } from "~/i18n/external-messages";
 import { normalizeFolderIcon } from "~/session/folder-icon";
+import { isInFolder, loadTeams, teamOfFolder } from "~/spaces/queries";
 import { type TemplateIcon } from "~/templates/template-icon";
+
+// The database's own words for the same refusals, in its triggers.
+const ANOTHER_SPACE = "note_belongs_to_another_space";
+const TEAM_FOLDER_IN_USE = "team_folder_in_use";
+
+/** What to tell the person when a change to folders fails. */
+export function folderError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message === "folder_target_exists"
+    ? t`A folder with this name already exists.`
+    : localizeExternalMessage(message);
+}
 
 export async function ensureFolderCatalog(folderPath: string): Promise<string> {
   const path = requireNamedFolderPath(folderPath);
@@ -43,6 +59,16 @@ export async function renameNamedFolder(
   if (await folderNameTaken(newPath)) {
     throw new Error("folder_target_exists");
   }
+  // Checked before anything moves on disk; the database refuses it as well.
+  const teams = await loadTeams();
+  const from = teamOfFolder(teams, oldPath);
+  if (
+    from?.rootFolder === oldPath
+      ? teamOfFolder(teams, newPath) !== null
+      : teamOfFolder(teams, newPath) !== from
+  ) {
+    throw new Error(ANOTHER_SPACE);
+  }
 
   await renameFolderOnDisk(oldPath, newPath);
 
@@ -61,6 +87,9 @@ export async function renameNamedFolder(
 
 export async function deleteNamedFolder(folderPath: string): Promise<void> {
   const path = requireNamedFolderPath(folderPath);
+  if ((await loadTeams()).some((team) => isInFolder(team.rootFolder, path))) {
+    throw new Error(TEAM_FOLDER_IN_USE);
+  }
   const sessions = await liveQueryClient.execute<{
     id: string;
     folder_path: string;

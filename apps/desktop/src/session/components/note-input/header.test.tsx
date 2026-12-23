@@ -167,7 +167,7 @@ vi.mock("~/ai/hooks", () => ({
     cancel: vi.fn(),
   }),
   useLanguageModel: () => "model",
-  useLanguageModelFactory: () => () => "model",
+  useNoteModelFactory: () => () => "model",
   useLLMConnectionStatus: () => "connected",
   useTitleGenerating: () => false,
 }));

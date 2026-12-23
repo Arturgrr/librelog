@@ -30,6 +30,7 @@ import { openScreenRecordingSettings } from "~/annotate/system";
 import { shortcutsReleased, useDictationStatus } from "~/dictation/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue, useSettingsReady } from "~/settings/queries";
+import { afterCapture } from "~/settings/servers/publish";
 import { useConfigValue, useConfigValues } from "~/shared/config";
 import { isAppWindowInactive } from "~/shared/window-activity";
 
@@ -197,8 +198,9 @@ function ActiveCapture() {
   const map = useCaptureShortcutMap();
   const released = useDictationStatus(shortcutsReleased);
   const [ready, setReady] = useState(false);
-  const current = useRef({ settings, labels });
-  current.current = { settings, labels };
+  const send = useConfigValue("capture_send_to_server");
+  const current = useRef({ settings, labels, send });
+  current.current = { settings, labels, send };
 
   useMountEffect(() => {
     let disposed = false;
@@ -246,7 +248,10 @@ function ActiveCapture() {
         unwrap(await opener.openPath(path, null));
       },
       notify: {
-        captured: savedToast,
+        captured: (entry, copied) => {
+          savedToast(entry, copied);
+          void afterCapture(entry, current.current.send);
+        },
         screenRecordingDenied: () =>
           toast.error(t`Librelog can't capture the screen.`, {
             description: t`Allow Librelog in System Settings › Privacy & Security › Screen Recording, then try again.`,

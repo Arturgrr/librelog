@@ -17,6 +17,7 @@ import {
   type SessionContentSnapshot,
 } from "~/session/content-queries";
 import { createSession } from "~/session/queries/creation";
+import { loadTeams, teamOfFolder } from "~/spaces/queries";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -28,9 +29,10 @@ export function digestStart(period: DigestPeriod, now: Date): Date {
 async function digestSnapshots(
   workflow: AutomationWorkflow,
   since: Date,
+  teamSpaceId: string | null,
 ): Promise<SessionContentSnapshot[]> {
   const snapshots: SessionContentSnapshot[] = [];
-  for (const sessionId of await loadDigestSessionIds(since)) {
+  for (const sessionId of await loadDigestSessionIds(since, teamSpaceId)) {
     if (
       workflow.conditions.noteTypeId !== null &&
       !workflowMatchesNote(
@@ -55,9 +57,12 @@ export async function runDigestStep(
 ): Promise<string> {
   if (step.type !== "meeting_digest") return "";
   if (!model) throw new Error(t`choose an AI model first`);
+  const folder = step.folderPath.trim();
+  const team = teamOfFolder(folder ? await loadTeams() : [], folder);
   const snapshots = await digestSnapshots(
     workflow,
     digestStart(step.period, now),
+    team?.spaceId ?? null,
   );
   if (snapshots.length === 0) return t`no meetings to digest`;
   const text = await writeDigest({ period: step.period, snapshots, model });
@@ -66,7 +71,7 @@ export async function runDigestStep(
     step.period === "week" ? t`Weekly recap, ${date}` : t`Daily brief, ${date}`;
   await createSession(title, undefined, {
     raw_md: JSON.stringify(md2json(text)),
-    folder_id: step.folderPath.trim() || undefined,
+    folder_id: folder || undefined,
   });
   return title;
 }

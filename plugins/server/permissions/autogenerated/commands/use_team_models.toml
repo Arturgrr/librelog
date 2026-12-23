@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-use-team-models"
+description = "Enables the use_team_models command without any pre-configured scope."
+commands.allow = ["use_team_models"]
+
+[[permission]]
+identifier = "deny-use-team-models"
+description = "Denies the use_team_models command without any pre-configured scope."
+commands.deny = ["use_team_models"]
