@@ -15,6 +15,7 @@ pub(crate) mod tray_privacy_mode;
 mod tray_quit;
 mod tray_quit_completely;
 pub(crate) mod tray_recent_dictations;
+pub(crate) mod tray_screen_history;
 mod tray_settings;
 mod tray_start;
 mod tray_version;
@@ -41,6 +42,7 @@ pub use tray_quit_completely::{TrayQuitCompletely, quit_completely};
 pub use tray_recent_dictations::{
     CopyRecentDictationEvent, TrayRecentDictation, TrayRecentDictations,
 };
+pub use tray_screen_history::{TraySaveReplay, TrayScreenHistory, TrayScreenMemory};
 pub use tray_settings::TraySettings;
 pub use tray_start::TrayStart;
 pub use tray_version::TrayVersion;
@@ -103,6 +105,8 @@ menu_items! {
     TrayPrivacyMode => TrayPrivacyMode,
     TrayCaptureArea => TrayCaptureArea,
     TrayRecordScreen => TrayRecordScreen,
+    TraySaveReplay => TraySaveReplay,
+    TrayScreenMemory => TrayScreenMemory,
     TraySettings => TraySettings,
     TrayCheckUpdate => TrayCheckUpdate,
     TrayHide => TrayHide,

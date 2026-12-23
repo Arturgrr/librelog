@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-replays-dir"
+description = "Enables the replays_dir command without any pre-configured scope."
+commands.allow = ["replays_dir"]
+
+[[permission]]
+identifier = "deny-replays-dir"
+description = "Denies the replays_dir command without any pre-configured scope."
+commands.deny = ["replays_dir"]

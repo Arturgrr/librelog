@@ -758,6 +758,13 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "screen_vocabulary"],
     default: false as boolean,
   },
+  // Reads the window's text from its picture, on this device, when
+  // accessibility gives none; under the rules of the two above.
+  dictation_context_ocr: {
+    type: "boolean",
+    path: ["dictation", "context_ocr"],
+    default: false as boolean,
+  },
   // JSON `DictationMode[]` (see `~/dictation/modes`): processing chosen by
   // the app or website in focus. Empty keeps every dictation on the settings
   // above.
@@ -904,6 +911,70 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["annotate", "retention"],
     default: "week" as string,
+  },
+  // Holds the last 15 seconds of the screen in memory, to save with
+  // `replay_shortcut`. Off by default: it watches the screen all the time.
+  replay_enabled: {
+    type: "boolean",
+    path: ["annotate", "replay_enabled"],
+    default: false as boolean,
+  },
+  replay_shortcut: {
+    type: "string",
+    path: ["annotate", "replay_shortcut"],
+    default: "Alt+Shift+KeyR" as string,
+  },
+  // Keeps pictures of the window in front and their text on this computer.
+  // Off by default, for the same reason.
+  screen_memory_enabled: {
+    type: "boolean",
+    path: ["screen_memory", "enabled"],
+    default: false as boolean,
+  },
+  screen_memory_shortcut: {
+    type: "string",
+    path: ["screen_memory", "shortcut"],
+    default: "" as string,
+  },
+  // JSON `{ apps: string[], websites: string[] }` the replay and the screen
+  // memory leave out, besides `dictation_context_exclusions`.
+  screen_history_exclusions: {
+    type: "string",
+    path: ["screen_memory", "exclusions"],
+    default: "" as string,
+  },
+  // Also browsers that don't tell which of their windows are private.
+  screen_memory_any_browser: {
+    type: "boolean",
+    path: ["screen_memory", "any_browser"],
+    default: false as boolean,
+  },
+  screen_memory_keep_days: {
+    type: "number",
+    path: ["screen_memory", "keep_days"],
+    default: 14 as number,
+  },
+  screen_memory_max_mb: {
+    type: "number",
+    path: ["screen_memory", "max_mb"],
+    default: 2048 as number,
+  },
+  // Writes a recap of yesterday by itself, with the model below; without one,
+  // recaps are off.
+  screen_memory_daily_recap: {
+    type: "boolean",
+    path: ["screen_memory", "daily_recap"],
+    default: false as boolean,
+  },
+  screen_memory_recap_provider: {
+    type: "string",
+    path: ["screen_memory", "recap_provider"],
+    default: "" as string,
+  },
+  screen_memory_recap_model: {
+    type: "string",
+    path: ["screen_memory", "recap_model"],
+    default: "" as string,
   },
   capture_enabled: {
     type: "boolean",
@@ -1369,6 +1440,28 @@ export const SETTING_DEFINITIONS = {
   capture_shared_screens: {
     type: "boolean",
     path: ["general", "capture_shared_screens"],
+    default: false as boolean,
+  },
+  // Off by default: each new screen is a picture sent to the model chosen
+  // here, which may be a cloud one. Empty until one is chosen.
+  meeting_screen_descriptions: {
+    type: "boolean",
+    path: ["general", "screen_descriptions"],
+    default: false as boolean,
+  },
+  meeting_screen_descriptions_provider: {
+    type: "string",
+    path: ["general", "screen_descriptions_provider"],
+    default: "" as string,
+  },
+  meeting_screen_descriptions_model: {
+    type: "string",
+    path: ["general", "screen_descriptions_model"],
+    default: "" as string,
+  },
+  meeting_screen_descriptions_in_summary: {
+    type: "boolean",
+    path: ["general", "screen_descriptions_in_summary"],
     default: false as boolean,
   },
   // Off by default: each pass is another call to the selected model about

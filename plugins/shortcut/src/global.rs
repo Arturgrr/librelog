@@ -10,8 +10,8 @@ use tauri_specta::Event;
 use crate::{
     ActionShortcut, ActionShortcutEvent, AnnotateShortcutEvent, CaptureAction,
     CaptureShortcutEvent, CaptureShortcuts, DictationPresetEvent, DictationShortcut,
-    MeetingShortcutEvent, MuteShortcutEvent, PasteLastAnnotationEvent, ShortcutMode,
-    ShortcutPluginExt, TypedTextEvent, annotate,
+    HistoryShortcuts, MeetingShortcutEvent, MuteShortcutEvent, PasteLastAnnotationEvent,
+    ShortcutMode, ShortcutPluginExt, TypedTextEvent, annotate,
     chord::{self, Chord},
     press,
 };
@@ -618,14 +618,29 @@ impl Keys {
     /// another Librelog shortcut holds, that an earlier one in `keys` took,
     /// that did not parse (`Err`), or that the system refused is left out,
     /// and the error names every one left out.
+    #[cfg(test)]
     fn set_capture(
         &mut self,
         backend: &impl Backend,
         keys: Vec<(CaptureAction, Result<Shortcut, String>)>,
     ) -> Result<(), String> {
-        while let Some((_, key)) = self.capture.last().copied() {
-            backend.unregister(key)?;
-            self.capture.pop();
+        self.set_screen_keys(backend, false, keys)
+    }
+
+    /// The same for the screen history's shortcuts (`history`), which live with Capture's.
+    fn set_screen_keys(
+        &mut self,
+        backend: &impl Backend,
+        history: bool,
+        keys: Vec<(CaptureAction, Result<Shortcut, String>)>,
+    ) -> Result<(), String> {
+        while let Some(index) = self
+            .capture
+            .iter()
+            .position(|(action, _)| action.of_history() == history)
+        {
+            backend.unregister(self.capture[index].1)?;
+            self.capture.remove(index);
         }
         let mut failed = Vec::new();
         for (action, key) in keys {
@@ -1404,25 +1419,49 @@ pub async fn configure_capture(
     app: tauri::AppHandle,
     shortcuts: CaptureShortcuts,
 ) -> Result<(), String> {
-    let global_available = app.try_state::<GlobalShortcut>().is_some();
-    let keys: Vec<_> = [
+    let keys = vec![
         (CaptureAction::Area, shortcuts.area),
         (CaptureAction::Fullscreen, shortcuts.fullscreen),
         (CaptureAction::Window, shortcuts.window),
         (CaptureAction::Record, shortcuts.record),
         (CaptureAction::Gif, shortcuts.gif),
-    ]
-    .into_iter()
-    .filter_map(|(action, shortcut)| {
-        let shortcut = shortcut.filter(|shortcut| !shortcut.trim().is_empty())?;
-        let key = paste_last_key(&shortcut, global_available);
-        #[cfg(target_os = "linux")]
-        if let Ok(key) = key {
-            label(&app, key, &shortcut);
-        }
-        Some((action, key))
-    })
-    .collect();
+    ];
+    configure_screen_keys(app, false, keys).await
+}
+
+/// Registers the replay and screen memory shortcuts, as [`configure_capture`]
+/// does Capture's; they come as [`CaptureShortcutEvent`]s too.
+#[tauri::command]
+#[specta::specta]
+pub async fn configure_history(
+    app: tauri::AppHandle,
+    shortcuts: HistoryShortcuts,
+) -> Result<(), String> {
+    let keys = vec![
+        (CaptureAction::Replay, shortcuts.replay),
+        (CaptureAction::Memory, shortcuts.memory),
+    ];
+    configure_screen_keys(app, true, keys).await
+}
+
+async fn configure_screen_keys(
+    app: tauri::AppHandle,
+    history: bool,
+    keys: Vec<(CaptureAction, Option<String>)>,
+) -> Result<(), String> {
+    let global_available = app.try_state::<GlobalShortcut>().is_some();
+    let keys: Vec<_> = keys
+        .into_iter()
+        .filter_map(|(action, shortcut)| {
+            let shortcut = shortcut.filter(|shortcut| !shortcut.trim().is_empty())?;
+            let key = paste_last_key(&shortcut, global_available);
+            #[cfg(target_os = "linux")]
+            if let Ok(key) = key {
+                label(&app, key, &shortcut);
+            }
+            Some((action, key))
+        })
+        .collect();
     let state = app.state::<GlobalState>();
     let mut guard = state.registration.lock().await;
     let registration = &mut *guard;
@@ -1430,7 +1469,7 @@ pub async fn configure_capture(
     if uses_portal() {
         let result = registration
             .keys
-            .set_capture(&registration.portal.held, keys);
+            .set_screen_keys(&registration.portal.held, history, keys);
         wanted_changed(&app);
         return result;
     }
@@ -1441,7 +1480,7 @@ pub async fn configure_capture(
             Err(UNAVAILABLE.into())
         };
     };
-    registration.keys.set_capture(&global, keys)
+    registration.keys.set_screen_keys(&global, history, keys)
 }
 
 /// Checks a Capture shortcut: a key with modifiers that none of `taken` (the
@@ -2572,6 +2611,14 @@ mod registration_tests {
             assert!(error.contains(failed), "{error}");
         }
         assert!(!error.contains("capture area") && error.contains(TAKEN_BY_PASTE_LAST));
+
+        // The replay shortcut comes and goes without Capture's.
+        let replay = key("Alt+Shift+KeyR");
+        keys.set_screen_keys(&os, true, vec![(CaptureAction::Replay, Ok(replay))])
+            .unwrap();
+        assert_eq!(keys.capture.len(), 3);
+        keys.set_screen_keys(&os, true, vec![]).unwrap();
+        assert_eq!(keys.capture.len(), 2);
 
         // Dictation and Annotate registered later take Capture's keys.
         keys.add_dictation(&os, vec![(1, key("Shift+Alt+Digit4"))])

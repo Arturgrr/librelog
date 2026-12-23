@@ -48,6 +48,19 @@ pub async fn set_tray_capture_visible(
         .map_err(|error| error.to_string())
 }
 
+/// Shows the replay and the screen memory in the tray menu, and on hover,
+/// while either is on; an empty one hides them.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_tray_screen_history(
+    app: tauri::AppHandle<tauri::Wry>,
+    shown: crate::TrayScreenHistory,
+) -> Result<(), String> {
+    app.tray()
+        .set_screen_history(shown)
+        .map_err(|error| error.to_string())
+}
+
 /// Shows the dictation presets in a submenu of the tray menu, the one in use
 /// checked, so one can be picked there; `null` or fewer than two hides it.
 #[tauri::command]

@@ -348,7 +348,8 @@ export function useShortcutsTakenFromActions(own: string) {
     ...dictation,
     ...(pasteLastEnabled ? [pasteLast] : []),
     ...annotate,
-    ...capture,
+    // The replay's and the screen memory's may be `own`.
+    ...capture.filter((other) => shortcutIdentity(other) !== ownIdentity),
     ...(preset ? [preset] : []),
     typedText,
     meeting,

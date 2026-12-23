@@ -1,5 +1,6 @@
 import { platform } from "@tauri-apps/plugin-os";
 
+import { useScreenHistoryShortcuts } from "~/screen-history/system";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue, useConfigValues } from "~/shared/config";
 
@@ -47,10 +48,14 @@ export function useCaptureShortcutMap(): Record<CaptureAction, string> {
   };
 }
 
-/** Capture's bound shortcuts while it is on, which the others must not reuse. */
+/**
+ * The bound shortcuts of Capture, the replay and the screen memory while each
+ * is on, which the others must not reuse.
+ */
 export function useCaptureShortcuts(): string[] {
   const enabled = useConfigValue("capture_enabled");
   const shortcuts = useCaptureShortcutMap();
-  if (!enabled || !captureAvailable()) return [];
-  return Object.values(shortcuts).filter(Boolean);
+  const history = useScreenHistoryShortcuts();
+  if (!enabled || !captureAvailable()) return history;
+  return [...Object.values(shortcuts).filter(Boolean), ...history];
 }

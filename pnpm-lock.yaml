@@ -229,6 +229,9 @@ importers:
       '@anlg/plugin-relay':
         specifier: workspace:*
         version: link:../../plugins/relay
+      '@anlg/plugin-screen-history':
+        specifier: workspace:*
+        version: link:../../plugins/screen-history
       '@anlg/plugin-semantic-search':
         specifier: workspace:*
         version: link:../../plugins/semantic-search
@@ -1003,6 +1006,12 @@ importers:
         version: 2.10.1
 
   plugins/relay: {}
+
+  plugins/screen-history:
+    dependencies:
+      '@tauri-apps/api':
+        specifier: ^2.10.1
+        version: 2.10.1
 
   plugins/semantic-search:
     dependencies:

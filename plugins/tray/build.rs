@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
     "set_tray_labels",
     "set_tray_paste_last_visible",
     "set_tray_capture_visible",
+    "set_tray_screen_history",
     "set_tray_dictation_presets",
     "set_tray_recent_dictations",
     "take_pending_tray_start",

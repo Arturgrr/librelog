@@ -71,7 +71,7 @@ impl Encoder {
     /// From raw video to a muxed stream: the encoder's input format, the
     /// encoder with real-time settings, its parser and the muxer. The MP4 is
     /// fragmented, so a recording whose pipeline died stays playable.
-    fn chain(self) -> Vec<String> {
+    pub fn chain(self) -> Vec<String> {
         let (format, encoder): (&str, &[&str]) = match self {
             Self::VaH264 => ("NV12", &["vah264enc"]),
             Self::OpenH264 => (

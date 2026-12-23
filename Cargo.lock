@@ -3006,6 +3006,7 @@ dependencies = [
  "tauri-plugin-prevent-default",
  "tauri-plugin-process",
  "tauri-plugin-relay",
+ "tauri-plugin-screen-history",
  "tauri-plugin-semantic-search",
  "tauri-plugin-session",
  "tauri-plugin-settings",
@@ -8283,6 +8284,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-core-ml"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "201b055e6acfa0f9f15568255d3f03ce2b54bc86d1814442dc69138e36813e18"
+dependencies = [
+ "objc2",
+ "objc2-foundation",
+]
+
+[[package]]
 name = "objc2-core-services"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8513,6 +8524,25 @@ checksum = "9df9128cbbfef73cda168416ccf7f837b62737d748333bfe9ab71c245d76613e"
 dependencies = [
  "objc2",
  "objc2-foundation",
+]
+
+[[package]]
+name = "objc2-vision"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bfc194758a2d5d7540b1ad283bfb9ca318ec608991892326e95b428230b2689b"
+dependencies = [
+ "block2",
+ "objc2",
+ "objc2-av-foundation",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-image",
+ "objc2-core-media",
+ "objc2-core-ml",
+ "objc2-core-video",
+ "objc2-foundation",
+ "objc2-image-io",
 ]
 
 [[package]]
@@ -10834,6 +10864,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
+name = "screen-movie"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.18",
+ "tracing",
+ "windows 0.62.2",
+]
+
+[[package]]
+name = "screen-ocr"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-vision",
+ "serde",
+ "specta",
+ "thiserror 2.0.18",
+ "tracing",
+ "windows 0.62.2",
+ "x11rb",
+ "xcap",
+]
+
+[[package]]
 name = "sdd"
 version = "3.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12838,6 +12896,7 @@ dependencies = [
  "objc2",
  "objc2-foundation",
  "raw-window-handle",
+ "screen-movie",
  "serde",
  "serde_json",
  "specta",
@@ -12853,6 +12912,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "windows 0.62.2",
  "x11rb",
 ]
 
@@ -13035,7 +13095,9 @@ name = "tauri-plugin-detect"
 version = "0.1.0"
 dependencies = [
  "detect",
+ "image",
  "notification-interface",
+ "screen-ocr",
  "serde",
  "serde_json",
  "specta",
@@ -13097,6 +13159,7 @@ dependencies = [
  "owhisper-client",
  "owhisper-interface",
  "recording-environment",
+ "screen-ocr",
  "serde",
  "serde_json",
  "specta",
@@ -13576,6 +13639,38 @@ dependencies = [
  "tower",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "tauri-plugin-screen-history"
+version = "0.1.0"
+dependencies = [
+ "annotate-macos",
+ "base64 0.22.1",
+ "chrono",
+ "dictation-core",
+ "image",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "screen-movie",
+ "screen-ocr",
+ "serde",
+ "serde_json",
+ "specta",
+ "specta-typescript",
+ "sqlx",
+ "tauri",
+ "tauri-plugin",
+ "tauri-plugin-capture",
+ "tauri-plugin-dictation",
+ "tauri-specta",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "windows 0.62.2",
+ "zbus",
 ]
 
 [[package]]

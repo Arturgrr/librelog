@@ -292,7 +292,12 @@ export function useEditor({
 
   const zoomFit = () => setViewState(FIT);
 
-  const callbacks = { copy: onCopy, save: onSave, saveAs: onSaveAs, open: onOpen };
+  const callbacks = {
+    copy: onCopy,
+    save: onSave,
+    saveAs: onSaveAs,
+    open: onOpen,
+  };
   const action = useMutation({
     mutationFn: async (kind: ActionKind) => {
       const current = historyRef.current.present;

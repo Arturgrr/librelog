@@ -19,6 +19,7 @@ import { RecentDictationsTray } from "~/dictation/recent-tray";
 import { ShortcutPauseSync } from "~/dictation/shortcut-pause";
 import { TypedTextLifecycle } from "~/dictation/typed-text";
 import { takePendingWelcomeSession } from "~/onboarding/welcome-note";
+import { ScreenHistoryLifecycle } from "~/screen-history/lifecycle";
 import { useSearchEngine } from "~/search/contexts/engine";
 import { initEnhancerService } from "~/services/enhancer";
 import { TranscriptRetention } from "~/services/transcript-retention";
@@ -34,6 +35,7 @@ import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
 import { MeetingAudioSourceSync } from "~/stt/meeting-audio-source";
 import { MeetingModelPrewarm } from "~/stt/meeting-model-prewarm";
+import { MeetingScreenDescriber } from "~/stt/meeting-screen-describer";
 import { MeetingShortcutLifecycle } from "~/stt/meeting-shortcut";
 import { MicrophoneDevicesWatch } from "~/stt/microphone-priority";
 import { RecordingImportWorker } from "~/stt/recording-import";
@@ -93,9 +95,11 @@ export function ClassicMainServices() {
       <AnnotateLifecycle />
       <AnnotateRetention />
       <CaptureLifecycle />
+      <ScreenHistoryLifecycle />
       <ToolRegistration />
       <EnhancerInit />
       <LiveChaptersLifecycle />
+      <MeetingScreenDescriber />
       <WordRadarLifecycle />
       <TranscriptionApiLifecycle />
       <ScheduledAutomations />

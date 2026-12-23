@@ -192,9 +192,18 @@ pub enum CaptureAction {
     Window,
     Record,
     Gif,
+    /// Keeps the last seconds of the screen.
+    Replay,
+    /// Pauses or resumes the screen memory.
+    Memory,
 }
 
 impl CaptureAction {
+    /// The screen history's own two, set apart from Capture's.
+    pub(crate) fn of_history(self) -> bool {
+        matches!(self, Self::Replay | Self::Memory)
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Area => "capture area",
@@ -202,6 +211,8 @@ impl CaptureAction {
             Self::Window => "capture window",
             Self::Record => "record video",
             Self::Gif => "record GIF",
+            Self::Replay => "save replay",
+            Self::Memory => "pause screen memory",
         }
     }
 }
@@ -221,6 +232,13 @@ pub struct CaptureShortcuts {
     pub window: Option<String>,
     pub record: Option<String>,
     pub gif: Option<String>,
+}
+
+/// The screen history's shortcuts; null or empty leaves one unbound.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+pub struct HistoryShortcuts {
+    pub replay: Option<String>,
+    pub memory: Option<String>,
 }
 
 /// Where the Wayland desktop's shortcut dialog stands.

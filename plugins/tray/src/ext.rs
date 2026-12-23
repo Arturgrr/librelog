@@ -452,7 +452,10 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
                 app.package_info().name,
                 crate::labels::labels().privacy_mode
             ),
-            None => app.package_info().name.clone(),
+            None => match crate::menu_items::tray_screen_history::tooltip() {
+                Some(on) => format!("{} · {on}", app.package_info().name),
+                None => app.package_info().name.clone(),
+            },
         };
         let mut current_tooltip = MENU_BAR_TOOLTIP.lock().unwrap();
         if current_tooltip.as_deref() != Some(tooltip.as_str()) {
@@ -490,6 +493,9 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         if CAPTURE_VISIBLE.load(Ordering::SeqCst) {
             menu.append(&TrayCaptureArea::build(app)?)?;
             menu.append(&TrayRecordScreen::build(app)?)?;
+        }
+        for item in crate::menu_items::tray_screen_history::build(app)? {
+            menu.append(&item)?;
         }
         if let Some(presets) = crate::menu_items::tray_dictation_presets::build(app)? {
             menu.append(&presets)?;
@@ -732,6 +738,14 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
 
     pub fn set_privacy_mode(&self, on: bool) -> Result<()> {
         if !crate::menu_items::tray_privacy_mode::set(on) {
+            return Ok(());
+        }
+        Self::refresh_menu_bar_title(self.manager.app_handle())?;
+        Self::rebuild_menu(self.manager.app_handle())
+    }
+
+    pub fn set_screen_history(&self, shown: crate::TrayScreenHistory) -> Result<()> {
+        if !crate::menu_items::tray_screen_history::set(shown) {
             return Ok(());
         }
         Self::refresh_menu_bar_title(self.manager.app_handle())?;
