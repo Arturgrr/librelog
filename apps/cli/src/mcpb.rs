@@ -16,7 +16,7 @@ const child = spawn(command, ["mcp", "--choose-access"], {
   windowsHide: true,
 });
 child.on("error", (error) => {
-  console.error(`Could not start ${command}: ${error.message}. Install the CLI in Librelog, in Settings > Developers.`);
+  console.error(`Could not start ${command}: ${error.message}. Install the CLI in Librelog, in Settings > Agents and integrations.`);
   process.exit(1);
 });
 child.on("exit", (code) => process.exit(code ?? 1));

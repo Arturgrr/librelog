@@ -24,7 +24,7 @@ Hosted Transcription and Intelligence providers, model downloads, webhooks to re
    - **Soniqo** on an Apple Silicon Mac: download a Soniqo model.
    - **Apple Speech**, if it appears: add the supported language in macOS System Settings.
    - **BYO-model**: choose **Choose a .bin or .gguf model** to use a whisper.cpp `.bin` or GGUF `.gguf` file you already downloaded.
-3. Select the model under **Model being used**.
+3. Select the model.
 4. Run a short test recording before going offline.
 
 The model's **Live** or **After recording** label tells you when text will appear. On-device model availability depends on your computer and the current Librelog release; on Windows and Linux, Librelog is [built from source](/desktop-installation#build-from-source). See [Local models](/models-and-providers#local-models) for each model's languages and license.
@@ -43,7 +43,7 @@ On an eligible Mac running macOS 26 or later, you can instead select the experim
 
 Before a sensitive meeting, confirm both selections:
 
-- **Settings → Transcription → Model being used** points to an on-device model.
-- **Settings → Intelligence → Model being used** points to Built-in models, LM Studio, Ollama, Unsloth, or Apple Intelligence.
+- Every function under **Settings → Transcription** uses an on-device model.
+- Every function under **Settings → Intelligence** uses Built-in models, LM Studio, Ollama, Unsloth, or Apple Intelligence.
 
 Choosing a local model for only one setting does not make the other setting local. See [How can I use on-device models?](/help#use-on-device-models) for each transcription path, [Models and providers](/models-and-providers) for the current model list, and [Data, privacy, and retention](/data-and-privacy) for what each provider receives.

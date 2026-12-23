@@ -488,7 +488,7 @@ function annotateFlow(): Flow {
         toast.warning(
           t`This annotation records the screen without narration.`,
           {
-            description: t`Enable microphone permission in Settings > Permissions to narrate.`,
+            description: t`Enable microphone permission in Settings > Privacy and permissions to narrate.`,
           },
         ),
       narration: (heard) => narration.heard(heard),

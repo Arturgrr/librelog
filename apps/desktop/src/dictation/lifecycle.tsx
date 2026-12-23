@@ -1154,7 +1154,7 @@ function ActiveDictation() {
           );
           if (permission !== "authorized")
             throw new Error(
-              t`Enable microphone permission in Settings > Permissions before dictating.`,
+              t`Enable microphone permission in Settings > Privacy and permissions before dictating.`,
             );
         }
         signal.throwIfAborted();

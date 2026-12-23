@@ -159,7 +159,7 @@ pub async fn resolve_provider(
         .unwrap_or_else(|| selected.0.clone());
     if id.is_empty() {
         return Err(Error::InvalidRequest(
-            "No AI provider is set. Choose one in Librelog > Settings > AI, or pass --provider and --llm-model".into(),
+            "No AI provider is set. Choose one in Librelog > Settings > Intelligence, or pass --provider and --llm-model".into(),
         ));
     }
     if APP_ONLY.contains(&id.as_str()) {

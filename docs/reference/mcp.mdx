@@ -20,13 +20,13 @@ Configure your MCP client to start the server:
 
 See [MCP for agents](/agents/mcp) for setup details.
 
-Every connection reads only what you chose for it in **Settings → Developers → Agents**. See [Choose what each agent reads](/agents/mcp#choose-what-each-agent-reads).
+Every connection reads only what you chose for it in **Settings → Agents and integrations → Agents**. See [Choose what each agent reads](/agents/mcp#choose-what-each-agent-reads).
 
 Meetings [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) in the desktop app are left out of every tool and resource: they are never listed, and asking for one by ID returns not found, as do proposals on it.
 
 ## Over HTTP
 
-Turn on **Settings → Developers → MCP over HTTP** to serve the same tools at `http://127.0.0.1:47811/mcp` while the app is open. Send `Authorization: Bearer TOKEN` with the token shown there. It is off by default and:
+Turn on **Settings → Agents and integrations → MCP over HTTP** to serve the same tools at `http://127.0.0.1:47811/mcp` while the app is open. Send `Authorization: Bearer TOKEN` with the token shown there. It is off by default and:
 
 - listens only on this computer, never on your network;
 - answers `401` without the token, and `403` to any request that carries an `Origin` header, so a web page can't use it;
@@ -326,15 +326,15 @@ Returns the key frame at full size, or the region of it, as PNG image content, w
 
 Asks the person at this computer to record an annotation. Librelog shows them the message with a **Record** button; nothing records until they start it, and they can decline. Returns `request_id`, `state` (`asked`, `recording`, `preparing`, `done`, `declined`, `expired`, `replaced` or `failed`), what to do `next`, and once it is `done` the `annotation` as `get_annotation` returns it, with the contact sheet image. When it returns while still `asked`, `recording` or `preparing`, call it again with `request_id`.
 
-It needs the Librelog app open with **Settings → Annotate → Enable Annotate** and **Settings → Developers → Local transcription API** turned on. A new request replaces one nobody answered yet; requests expire after 30 minutes. `librelog annotations request` does the same from a terminal.
+It needs the Librelog app open with **Settings → Annotate → Enable Annotate** and **Settings → Agents and integrations → Local transcription API** turned on. A new request replaces one nobody answered yet; requests expire after 30 minutes. `librelog annotations request` does the same from a terminal.
 
 ### `get_agent_profile`
 
-No parameters. Returns `profile`, Markdown with the user's priorities, the people they work with, active projects, a glossary and preferences, and `updated_at` (`null` until written). The desktop app writes it from the last month of meetings (sensitive and locked notes left out) when the user asks, or weekly with **Update every week** on, in Settings › Automations; the user can edit it. `profile` is empty until then.
+No parameters. Returns `profile`, Markdown with the user's priorities, the people they work with, active projects, a glossary and preferences, and `updated_at` (`null` until written). The desktop app writes it from the last month of meetings (sensitive and locked notes left out) when the user asks, or weekly with **Update every week** on, in Automations; the user can edit it. `profile` is empty until then.
 
 ### `search_knowledge_base`
 
-Optional parameters: `query`, words a topic's title or facts must all contain, and `limit` (1 to 20, default 8). Returns `topics`, each with its `title`, `updatedAt` and `facts` (newest first, only those that match the query), and each fact with its `text`, the `sessionId` and `meetingTitle` of the meeting it came from, and its `date`. Without a query, the most recently updated topics. The desktop app adds facts from new meetings (sensitive and locked notes left out) once a day with **Knowledge base › Update every day** on, in Settings › Automations; `topics` is empty until then.
+Optional parameters: `query`, words a topic's title or facts must all contain, and `limit` (1 to 20, default 8). Returns `topics`, each with its `title`, `updatedAt` and `facts` (newest first, only those that match the query), and each fact with its `text`, the `sessionId` and `meetingTitle` of the meeting it came from, and its `date`. Without a query, the most recently updated topics. The desktop app adds facts from new meetings (sensitive and locked notes left out) once a day with **Knowledge base › Update every day** on, in Automations; `topics` is empty until then.
 
 ## Resources
 

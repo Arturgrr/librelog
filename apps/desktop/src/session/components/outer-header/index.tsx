@@ -21,12 +21,9 @@ import { LiveLanguageToggle } from "./live-language";
 import { OverflowButton } from "./overflow";
 
 import { useAudioPlayer } from "~/audio-player";
-import { useShell } from "~/contexts/shell";
 import {
-  usesWindowsStyleTitleBar,
   useWindowControlsGutter,
   WINDOW_CONTROLS_GUTTER_CLASS,
-  WINDOW_CONTROLS_GUTTER_PLUS_40_CLASS,
 } from "~/shared/hooks/useWindowControlsGutter";
 import type { EditorView, Tab } from "~/store/zustand/tabs/schema";
 import { useListener } from "~/stt/contexts";
@@ -49,13 +46,10 @@ export function OuterHeader({
   standaloneWindow?: boolean;
   viewSwitcher?: React.ReactNode;
 }) {
-  const { leftsidebar } = useShell();
   const sessionMode = useListener((state) => state.getSessionMode(sessionId));
   const hasTranscript = useHasTranscript(sessionId);
   const { audioExists } = useAudioPlayer();
   const showWindowControlsGutter = useWindowControlsGutter();
-  const showSidebarTimelineHeaderGutter =
-    !standaloneWindow && !leftsidebar.expanded && !usesWindowsStyleTitleBar();
   const isRecording =
     sessionMode === "active" || sessionMode === "running_batch";
   const isLiveMeeting = isRecording || sessionMode === "finalizing";
@@ -71,13 +65,9 @@ export function OuterHeader({
         // 46px content box centers the 28px controls at 23px, matching the
         // sidebar toggle row (pt-[9px] + size-7).
         "h-12 pb-0.5",
-        standaloneWindow &&
-          (showWindowControlsGutter ? WINDOW_CONTROLS_GUTTER_CLASS : "pl-2"),
-        !standaloneWindow && !showSidebarTimelineHeaderGutter && "pl-2",
-        showSidebarTimelineHeaderGutter &&
-          (showWindowControlsGutter
-            ? WINDOW_CONTROLS_GUTTER_PLUS_40_CLASS
-            : "pl-[40px]"),
+        standaloneWindow && showWindowControlsGutter
+          ? WINDOW_CONTROLS_GUTTER_CLASS
+          : "pl-2",
       ])}
     >
       {viewSwitcher}

@@ -58,7 +58,7 @@ Librelog records your microphone and your computer's audio as separate channels,
 
 Separated voices appear as numbered speakers until you name them. Select a speaker label, choose the person, and keep **Apply to all** on to name every segment of that voice. The person is added to the meeting's participants.
 
-With **Settings → Meetings → Remember speakers** on, naming a voice this way also keeps a voiceprint of it on this computer. In later meetings Librelog names that voice for you:
+With **Settings → AI notes → Remember speakers** on, naming a voice this way also keeps a voiceprint of it on this computer. In later meetings Librelog names that voice for you:
 
 - When the meeting lists two or more other participants, it matches voices against them. When every voice but one is named and the counts match, the last voice gets the remaining name.
 - When the meeting lists no participants, it matches voices against everyone you have named before. A voice is named only when it clearly matches one person and nobody else, and that person is not added to the participants.
@@ -67,7 +67,7 @@ With **Settings → Meetings → Remember speakers** on, naming a voice this way
 
 Correcting a selection with **Change speaker** fixes those words only and does not teach Librelog a voice. Voiceprints need the recording until the meeting is processed, so **Don't save** under **Audio file retention** also stops new voiceprints.
 
-**Known voices**, under **Remember speakers** in **Settings → Meetings**, lists everyone Librelog has a voiceprint of, with how many meetings it learned them from. Choose **Forget** to delete one person's voiceprints from this computer, or **Forget all voices…** and confirm to delete every voiceprint and the voice samples still waiting for a name. Later meetings no longer recognize a forgotten voice; names already in transcripts stay. To stop learning new voices too, turn off **Remember speakers**.
+**Known voices**, under **Remember speakers** in **Settings → AI notes**, lists everyone Librelog has a voiceprint of, with how many meetings it learned them from. Choose **Forget** to delete one person's voiceprints from this computer, or **Forget all voices…** and confirm to delete every voiceprint and the voice samples still waiting for a name. Later meetings no longer recognize a forgotten voice; names already in transcripts stay. To stop learning new voices too, turn off **Remember speakers**.
 
 ### Assign every speaker at once
 
@@ -81,11 +81,23 @@ Only the rows you changed are written. If Librelog split one person's voice into
 
 Naming the last unnamed speaker, here or in the transcript, can start an [automation](/automations#run-a-workflow-when-speakers-are-named).
 
+## Tags
+
+Tags bring together notes, tasks, captures and dictations about the same subject. A slash makes a subtag: `#client/aurora` is inside `#client`.
+
+- **Add a tag** in the row under the note's title, or type `#` in the note.
+- **Accept suggestions.** After a summary, your Intelligence model suggests tags that fit the note, and you accept or dismiss each one. In **Settings → AI notes**, under **Folders and tags**, turn suggestions off, let it suggest tags you don't have yet, or add them without asking.
+- **Browse them** in the **Tags** list beside your notes. A tag's page shows everything that has it or one of its subtags, and **Ask about the tag** opens Chat with its notes.
+- **Organize them** with **Rename or move…**, **Join with another…** and **Delete tag…** in a tag's menu, or drag a tag onto another to make it a subtag. The change reaches everything that has the tag.
+- **Start with tags.** **Edit folder** gives a folder tags that its new notes start with, and a note template can be used for notes with the tags you choose.
+
+A tag can also start an [automation](/automations#build-a-custom-workflow).
+
 ## Group notes by type
 
 Note types let you group notes, such as a class and its subject or a client and a recurring meeting. Each type can have subtypes, one level deep.
 
-- Manage types in **Settings → Note types**. Add a type, add subtypes under it, and rename or delete either.
+- Manage types in **Note templates**. Add a type, add subtypes under it, and rename or delete either.
 - Set a note's type from **Type** when you create the note, or from **Meeting info** in the note's **•••** menu. **Subtype** appears after you choose a type.
 - To rename a note and set its type in one place, right-click it in the sidebar and choose **Rename and Set Type…**. This also works while the note is recording.
 - Type a new name in the picker and choose **Create "…"** to add a type or subtype without opening Settings.
@@ -112,7 +124,7 @@ Right-click **Transcript** and choose **Resume listening** to add another record
 
 ## Review your conversation activity
 
-In the desktop app, open **Settings → Insights** to see your busiest weekdays, typical conversation length, and conversations per active day. Choose the last 7 days, last 30 days, or all time. Weekday patterns appear after at least five captured conversations in the selected range.
+In the desktop app, open **Insights** to see your busiest weekdays, typical conversation length, and conversations per active day. Choose the last 7 days, last 30 days, or all time. Weekday patterns appear after at least five captured conversations in the selected range.
 
 The same **Insights** page includes your activity over the past year and your weekly streak.
 
@@ -137,7 +149,7 @@ Librelog writes the export to your default export folder and reveals it when rea
 
 Choose **Delete** in a note's **•••** menu, or right-click it in the sidebar and choose **Delete Note**. To delete several, select them in the sidebar, press Delete or Backspace and choose **Move to Trash**. A message at the bottom of the window says the note moved to Trash; choose **Undo** there to bring it back right away.
 
-Deleted notes go to **Settings → Trash** with their recordings and other files. There each note shows when it was deleted and how many days it has left:
+Deleted notes go to **Trash** with their recordings and other files. There each note shows when it was deleted and how many days it has left:
 
 - **Restore** puts the note back where it was, with its memo, summary, transcript and recording.
 - **Delete forever** deletes the note and its recording now, after you confirm.

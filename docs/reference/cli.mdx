@@ -98,7 +98,7 @@ Speaker numbers and IDs change when names change, since two speakers given the s
 
 ## Dictation and transcription commands
 
-These commands talk to the desktop app while it runs, through its [local transcription API](/reference/transcription-api). Turn it on in **Settings → Developers → Local transcription API**. The CLI reads the address and token from the `transcription-api.json` file the app writes next to `app.db`, so you never pass the token. It refuses the file when other users can read it or when it names a host other than `127.0.0.1` or `localhost`. When the file is missing, or nothing answers at its address because the app quit, the command fails with `local_api_unavailable` and exit status 5.
+These commands talk to the desktop app while it runs, through its [local transcription API](/reference/transcription-api). Turn it on in **Settings → Agents and integrations → Local transcription API**. The CLI reads the address and token from the `transcription-api.json` file the app writes next to `app.db`, so you never pass the token. It refuses the file when other users can read it or when it names a host other than `127.0.0.1` or `localhost`. When the file is missing, or nothing answers at its address because the app quit, the command fails with `local_api_unavailable` and exit status 5.
 
 | Command | Options | Result |
 | --- | --- | --- |
@@ -126,7 +126,7 @@ librelog transcribe meeting.wav --format srt --out meeting.srt
 
 The CLI runs the on-device model selected in **Settings → Transcription** when it is a downloaded on-device model or a model file you chose, and otherwise the first on-device model Librelog downloaded. `--model FILE`, or the `LIBRELOG_STT_MODEL` environment variable, runs a GGUF or whisper.cpp model file instead, which needs no Librelog install at all. It uses the GPU setting from Settings; it runs on Apple silicon Macs, Windows on x64, and Linux on x64 or Arm. `--processing rules` and `cleanup` need the app.
 
-`summarize` uses the AI provider and model selected in **Settings → AI**, with the base URL saved there. `--provider`, `--llm-model` and `--base-url`, or `LIBRELOG_LLM_PROVIDER`, `LIBRELOG_LLM_MODEL` and `LIBRELOG_LLM_BASE_URL`, choose another one. Librelog keeps API keys in the system keychain, which the CLI doesn't read, so set `LIBRELOG_LLM_API_KEY` for a provider that needs a key; Ollama, LM Studio, Unsloth and custom providers don't. Anthropic uses its Messages API and every other provider its OpenAI-compatible chat API. Providers you sign in to in the app, such as Claude, ChatGPT and GitHub Copilot, and the built-in and Apple models, work only inside Librelog. The transcript is sent to that provider.
+`summarize` uses the AI provider and model selected in **Settings → Intelligence**, with the base URL saved there. `--provider`, `--llm-model` and `--base-url`, or `LIBRELOG_LLM_PROVIDER`, `LIBRELOG_LLM_MODEL` and `LIBRELOG_LLM_BASE_URL`, choose another one. Librelog keeps API keys in the system keychain, which the CLI doesn't read, so set `LIBRELOG_LLM_API_KEY` for a provider that needs a key; Ollama, LM Studio, Unsloth and custom providers don't. Anthropic uses its Messages API and every other provider its OpenAI-compatible chat API. Providers you sign in to in the app, such as Claude, ChatGPT and GitHub Copilot, and the built-in and Apple models, work only inside Librelog. The transcript is sent to that provider.
 
 ```bash
 librelog transcribe interview.m4a --engine local --language en --format vtt --out interview.vtt
@@ -222,7 +222,7 @@ librelog mcp --http --port 47811
 librelog mcp --bundle librelog.mcpb
 ```
 
-Starts the local MCP server over stdio. An agent reads and writes only what you [choose for it](/agents/mcp#choose-what-each-agent-reads) in **Settings → Developers → Agents**.
+Starts the local MCP server over stdio. An agent reads and writes only what you [choose for it](/agents/mcp#choose-what-each-agent-reads) in **Settings → Agents and integrations → Agents**.
 
 | Option | Result |
 | --- | --- |

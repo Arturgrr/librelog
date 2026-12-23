@@ -377,16 +377,14 @@ describe("Basic Tab Actions", () => {
   ] as const)(
     "openNew normalizes settings tab %s to %s",
     (requested, expected, section: string | null = null) => {
-      useTabs
-        .getState()
-        .openNew(
-          requested === undefined
-            ? { type: "settings" }
-            : {
-                type: "settings",
-                state: { tab: requested as string as SettingsTab },
-              },
-        );
+      useTabs.getState().openNew(
+        requested === undefined
+          ? { type: "settings" }
+          : {
+              type: "settings",
+              state: { tab: requested as string as SettingsTab },
+            },
+      );
 
       expect(useTabs.getState()).toHaveCurrentTab({
         type: "settings",

@@ -23,13 +23,13 @@ When transcription finishes, Librelog creates a summary if an **Intelligence** m
 
 Librelog can watch a folder and turn every audio file that lands in it into a new note, for example voice memos your phone syncs to your computer.
 
-1. Open **Settings → Meetings** and turn on **Transcribe audio from a folder**.
+1. Open **Settings → AI notes** and turn on **Transcribe audio from a folder**.
 2. Choose the folder.
 3. Optionally change **File types** (by default `m4a, mp3, wav`; leave it empty for every supported type) and choose a folder under **Save notes in**.
 
 Librelog checks the folder about every 15 seconds while it is open. A file is imported once it has stopped changing, so a copy or sync still in progress waits, and each file is imported only once, even after you restart. Hidden files and partial downloads, such as `.part` files, are skipped. Each import is transcribed with your **Transcription** model and summarized when an **Intelligence** model is configured, like an uploaded recording. Librelog copies the file and leaves the original in the folder.
 
-Files the app cannot transcribe are listed under **Settings → Recovery**.
+Files the app cannot transcribe are listed under **Settings → Diagnostics and recovery**.
 
 ## Import a transcript
 
@@ -43,7 +43,7 @@ Librelog adds the timed text to the note and generates a summary when an Intelli
 
 Bring many notes and transcripts at once from files, Otter, Granola or Fireflies.
 
-1. Open **Settings → Meetings** and find **Import from other apps**.
+1. Open **Settings → AI notes** and find **Import from other apps**.
 2. Choose **Files…** or **Folder…**, or paste an API key for Granola or Fireflies and choose **Import…**.
 3. Pick the ones you want from the list, and optionally a folder under **Put them in**.
 4. Choose **Import**.
@@ -70,7 +70,7 @@ Export your conversations as **TXT** with speaker names and timestamps. Otter em
 ### Import from Granola or Fireflies
 
 - **Granola**: create a key in Granola's desktop app under **Connect → Personal API keys**. It needs a paid plan; on Enterprise, an administrator has to allow it. Granola gives only notes that have a summary. Their folders, participants, your own notes, the summary and the transcript come along.
-- **Fireflies**: copy the API key from Fireflies under **Settings → Developer settings**. The channels become folders, and participants, the summary with its action items, and the transcript come along. Fireflies limits how many requests a plan makes in a day; if the import stops there, import again the next day to add the rest.
+- **Fireflies**: copy the API key from Fireflies under **Settings → Agents and integrations**. The channels become folders, and participants, the summary with its action items, and the transcript come along. Fireflies limits how many requests a plan makes in a day; if the import stops there, import again the next day to add the rest.
 
 The key is kept in your operating system's secure credential store until you choose **Remove key**, and is only sent to that service.
 

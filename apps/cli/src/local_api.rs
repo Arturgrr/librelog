@@ -15,7 +15,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 /// For requests the app answers at once.
 pub const QUICK_TIMEOUT: Duration = Duration::from_secs(30);
 
-const NOT_RUNNING: &str = "Librelog's local API is not running. Open Librelog and turn on Settings > Developers > Local transcription API";
+const NOT_RUNNING: &str = "Librelog's local API is not running. Open Librelog and turn on Settings > Agents and integrations > Local transcription API";
 
 #[derive(Deserialize)]
 struct Discovery {

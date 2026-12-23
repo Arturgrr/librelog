@@ -86,8 +86,7 @@ const current = () => ({
   provider:
     mocks.settings.dictation_stt_provider ||
     mocks.settings.current_stt_provider,
-  model:
-    mocks.settings.dictation_stt_model || mocks.settings.current_stt_model,
+  model: mocks.settings.dictation_stt_model || mocks.settings.current_stt_model,
   active: mocks.settings.dictation_preset_active,
 });
 

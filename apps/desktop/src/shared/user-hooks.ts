@@ -7,7 +7,7 @@ import {
 import { isAppStoreBuild } from "~/shared/app-store";
 
 /**
- * Starts the command set in Settings › Developers › Hooks for `trigger`
+ * Starts the command set in Settings › Agents and integrations › Hooks for `trigger`
  * without waiting for it. The plugin runs nothing while hooks are off, and
  * isn't in App Store builds.
  */

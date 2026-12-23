@@ -8,9 +8,9 @@ Keep Librelog running, focus a text field in another app, and use a dictation sh
 ## Set up dictation
 
 1. Open **Settings → Dictation** and enable dictation.
-2. Click a shortcut to change it, or click **Add shortcut**. Press the keys you want, hold modifier keys alone and let go, or click a middle or side mouse button, then press Enter to save. You can keep up to five shortcuts, and any of them starts dictation, each in its own mode. Then choose a microphone.
-3. Use **Language & transcription** to choose the language and Transcription provider. Hosted providers receive your audio; a supported local provider keeps transcription on your computer.
-4. Allow microphone access and any permissions requested under **Settings → Permissions**. On macOS, text insertion needs Accessibility permission.
+2. Click a shortcut to change it, or click **Add shortcut**. Press the keys you want, hold modifier keys alone and let go, or click a middle or side mouse button; Librelog saves them at once. You can keep up to six shortcuts, and any of them starts dictation, each in its own mode. Then choose a microphone.
+3. Choose the language and, under **Transcription model**, the model that writes down your dictation. It can be the same as for notes or another one. Hosted providers receive your audio; a supported local provider keeps transcription on your computer.
+4. Allow microphone access and any permissions requested under **Settings → Privacy and permissions**. On macOS, text insertion needs Accessibility permission.
 5. Click the **Try dictation** field in Settings and test the shortcut.
 
 Each shortcut starts and stops dictation the way its mode says. Text is inserted when transcription finishes. **Live transcript preview** shows words beside the dictation indicator when the selected provider supports a live connection. With an on-device model (on Windows, Linux, or macOS), Librelog transcribes what you have said so far again every second or so while the model is free, and adds each stretch of speech once it ends in a pause; this works the computer harder than dictating without the preview.
@@ -71,7 +71,7 @@ On Windows and Linux, turn on **Noise reduction** to cut steady background noise
 
 If the microphone hears nothing at all in the first three seconds of a dictation, it is probably muted at its switch or turned all the way down: the dictation indicator says **Your microphone seems muted** for a moment, once per dictation, and the dictation goes on. A quiet room still registers, so speaking softly or waiting a moment to start doesn't trigger it.
 
-To dictate with whichever of your microphones is connected, set a [microphone order](/meetings#choose-an-order-of-microphones) in **Settings → Meetings**; it comes before the microphone chosen here.
+To dictate with whichever of your microphones is connected, set a [microphone order](/meetings#choose-an-order-of-microphones) in **Settings → AI notes**; it comes before the microphone chosen here.
 
 If your microphone delivers nothing but digital silence, as it can after a call app lets go of it, the next dictation reopens it and, on macOS, makes it change its sample rate first, which usually brings it back. On Windows, it reopens the microphone through the other of its two ways in, Windows' shared audio engine directly instead of the usual one or back, and keeps the one that hears. With **Keep microphone ready** or **Keep microphone open after dictating**, the open microphone is reopened that way on its own, less and less often while it stays silent.
 
@@ -117,9 +117,9 @@ Librelog opens your sound output only while a sound plays and releases it right 
 
 ### Cancel a dictation
 
-The cancel shortcut, Escape unless you choose another one under **Cancel shortcut**, cancels the dictation you are recording, whether you hold its shortcut or record hands-free, and one the [CLI](/reference/cli#dictation-and-transcription-commands) started. Librelog takes the key from other apps only while a dictation records, so it reaches them the rest of the time. The cancel shortcut can be Escape, a function key, or a key with modifiers, but not another Librelog shortcut. On Wayland, Control + Alt + period cancels instead. Once a dictation has recorded for 10 seconds, the first press keeps recording and the indicator shows **Press again to discard this dictation**; press it again within 3 seconds to discard the recording. A later press asks again, so one stray key press never throws a long dictation away. Shorter dictations cancel on the first press, and **Cancel dictation** in Settings always cancels at once.
+The cancel shortcut, Escape unless you choose another one at **Cancel shortcut** in **Settings → Shortcuts**, cancels the dictation you are recording, whether you hold its shortcut or record hands-free, and one the [CLI](/reference/cli#dictation-and-transcription-commands) started. Librelog takes the key from other apps only while a dictation records, so it reaches them the rest of the time. The cancel shortcut can be Escape, a function key, or a key with modifiers, but not another Librelog shortcut. On Wayland, Control + Alt + period cancels instead. Once a dictation has recorded for 10 seconds, the first press keeps recording and the indicator shows **Press again to discard this dictation**; press it again within 3 seconds to discard the recording. A later press asks again, so one stray key press never throws a long dictation away. Shorter dictations cancel on the first press, and **Cancel dictation** in Settings always cancels at once.
 
-A cancelled dictation is thrown away, unless you turn on **Keep cancelled dictations** in **Settings → Dictation history**. Its recording is then kept there for 24 hours, marked **Cancelled**, so you can still transcribe it if you cancelled by mistake. Cancelled recordings shorter than a second are not kept. It is off by default, and does nothing while the history is off.
+A cancelled dictation is thrown away, unless you turn on **Keep cancelled dictations** under **History** in **Settings → Dictation**. Its recording is then kept there for 24 hours, marked **Cancelled**, so you can still transcribe it if you cancelled by mistake. Cancelled recordings shorter than a second are not kept. It is off by default, and does nothing while the history is off.
 
 ### Mute while dictating
 
@@ -236,7 +236,7 @@ Polished, Casual and Notes also drop hesitations, with the same words as **Remov
 
 If you start a dictation and say nothing, it ends quietly: the indicator goes away, nothing is typed, and no error shows. Before anything is transcribed, Librelog checks how loud the recording is and runs the on-device speech detector it also uses for on-device transcription. A recording that is too quiet, or holds only noise such as a key click, a fan or the room, never reaches your transcription model or provider, because models tend to invent text such as "Thank you." for silence. The same happens when a dictation's transcript comes back empty.
 
-Such a dictation still appears in **Settings → Dictation history**. If Librelog took a very quiet voice for silence, and **Keep dictation audio** is on, choose **Transcribe again** there, and speak closer to the microphone next time.
+Such a dictation still appears in **Dictations**, in the sidebar. If Librelog took a very quiet voice for silence, and **Keep dictation audio** is on, choose **Transcribe again** there, and speak closer to the microphone next time.
 
 Pauses longer than about three seconds are shortened to under three seconds before a dictation is sent to be transcribed, so there is less to send and no long silence for the model to fill. The recording in your history keeps every pause, and meeting recordings are never shortened.
 
@@ -353,7 +353,7 @@ Both are off by default.
 
 ## Clean up typed text
 
-Set a **Clean up typed text shortcut** in **Settings → Dictation** to clean up text you typed yourself. Select the text in any app and press the shortcut: Librelog reads the selection, cleans it up as it would a dictation, with your cleanup model, instructions, **Wait for cleanup** time, Dictionary and **Writing style**, and replaces the selection with the result. The dictation indicator shows it working. There is no shortcut until you choose one.
+Set a shortcut for **Clean up typed text** in **Settings → Shortcuts** to clean up text you typed yourself. Select the text in any app and press the shortcut: Librelog reads the selection, cleans it up as it would a dictation, with your cleanup model, instructions, **Wait for cleanup** time, Dictionary and **Writing style**, and replaces the selection with the result. The dictation indicator shows it working. There is no shortcut until you choose one.
 
 - It cleans up even when **Clean up with AI** is off for dictations, since you asked for it. Without an AI model, or when the model fails or is too slow, only your Dictionary and style are applied, and a notice says so.
 - Spoken commands and the rewrite phrase never apply: typed words are not spoken.
@@ -367,14 +367,14 @@ If nothing editable had focus, or the app could not insert the text, you still h
 
 - Focus the field and use **Paste last dictation** (below).
 - Open **Settings → Dictation** and choose **Copy last dictation**, then paste it yourself.
-- Find it in **Settings → Dictation history**, where it is marked **Not inserted**, unless history is off.
+- Find it in **Dictations**, in the sidebar, where it is marked **Not inserted**, unless history is off.
 - With **Keep last dictation on the clipboard** on, it is already on your clipboard.
 
 On Windows, the focused field must be editable when the text is inserted, or the window a terminal, and password fields are excluded. Clear a selected text range before dictating, or use the copy action to replace it yourself. On Linux, a dictation Librelog could not paste stays on your clipboard: see [Linux](#linux).
 
 ## Paste last dictation
 
-To paste your last dictation again into the focused field, press Option + Shift + V on macOS, Control + Alt + Shift + V on Windows, or Control + Alt + V on Linux. Change the shortcut, or turn it off, under **Paste last dictation shortcut** in **Settings → Dictation**. On Windows, avoid Control + Alt with just a letter: Windows reports AltGr as Control + Alt, so the shortcut would take over AltGr with that letter, which types characters such as @ on many keyboard layouts. On macOS, the same action is also in the menu bar icon's menu.
+To paste your last dictation again into the focused field, press Option + Shift + V on macOS, Control + Alt + Shift + V on Windows, or Control + Alt + V on Linux. Change the shortcut, or turn it off, at **Paste last dictation** in **Settings → Shortcuts**. On Windows, avoid Control + Alt with just a letter: Windows reports AltGr as Control + Alt, so the shortcut would take over AltGr with that letter, which types characters such as @ on many keyboard layouts. On macOS, the same action is also in the menu bar icon's menu.
 
 It pastes the newest dictation in your history, including one you transcribed again, or the last one of this session while history is off.
 
@@ -393,7 +393,7 @@ Turn on **Keep last dictation on the clipboard** to leave each dictation's text 
 
 ## Dictation presets
 
-A preset pairs a spoken language with a speech model. Add presets under **Dictation presets** in **Settings → Dictation**, then switch between them with the **Switch preset shortcut** or from the menu bar or notification area icon's menu. A switch you ask for during a dictation waits until it, and every dictation waiting to be transcribed, is done; during a meeting, until the meeting ends. A preset's speech model is also the one meetings use.
+A preset pairs a spoken language with a speech model. Add presets under **Dictation presets** in **Settings → Dictation**, then switch between them with the **Switch preset** shortcut or from the menu bar or notification area icon's menu. A switch you ask for during a dictation waits until it, and every dictation waiting to be transcribed, is done; during a meeting, until the meeting ends. A preset's speech model is also the one meetings use.
 
 ### Switch with keyboard layout
 
@@ -467,7 +467,7 @@ What **Pause media** reaches depends on the platform:
 
 While you record a dictation, your computer does not go to sleep from inactivity.
 
-With **Settings → Developers → Local transcription API** on, the [CLI](/reference/cli#dictation-and-transcription-commands) can start, stop, toggle and cancel a dictation as the shortcut does, which helps where global shortcuts don't work, such as some Wayland desktops: bind `librelog dictation toggle` to a key in your desktop's settings. `librelog dictation start --print` prints the dictation's text in the terminal instead of typing it. A dictation the CLI started records until a stop, as **Tap** does: one press of any dictation shortcut finishes it, and the cancel shortcut cancels it. The CLI can also read your dictation history and edit the Dictionary. The MCP interface does not start dictation.
+With **Settings → Agents and integrations → Local transcription API** on, the [CLI](/reference/cli#dictation-and-transcription-commands) can start, stop, toggle and cancel a dictation as the shortcut does, which helps where global shortcuts don't work, such as some Wayland desktops: bind `librelog dictation toggle` to a key in your desktop's settings. `librelog dictation start --print` prints the dictation's text in the terminal instead of typing it. A dictation the CLI started records until a stop, as **Tap** does: one press of any dictation shortcut finishes it, and the cancel shortcut cancels it. The CLI can also read your dictation history and edit the Dictionary. The MCP interface does not start dictation.
 
 Binding a command also gives Wayland a shortcut of a modifier key alone, which the desktop's shortcut portal does not take. A desktop that runs a command when a key is released can hold to talk: bind `librelog dictation start` to the key's press and `librelog dictation stop` to its release, for example in Sway:
 
@@ -615,9 +615,9 @@ On Wayland, Librelog runs its windows through XWayland, so the dictation indicat
 
 ## Dictation history
 
-**Settings → Dictation history** lists your dictations, newest first: when you dictated, the app the text went to, the model that transcribed it, and the text before and after any cleanup. A dictation whose text could not be inserted is marked **Not inserted**, so you can copy it from there, and one made with **Dictate without processing** is marked **Without processing**. Search matches the text, the app and the model. The history stays on this computer: it is not synced, indexed for search or exported, and the MCP interface does not read it. `librelog dictation history` lists it in a terminal.
+**Dictations**, in the sidebar, lists your dictations, newest first: when you dictated, the app the text went to, the model that transcribed it, and the text before and after any cleanup. A dictation whose text could not be inserted is marked **Not inserted**, so you can copy it from there, and one made with **Dictate without processing** is marked **Without processing**. Search matches the text, the app and the model. The history stays on this computer: it is not synced, indexed for search or exported, and the MCP interface does not read it. `librelog dictation history` lists it in a terminal.
 
-Choose how long dictations are kept: 1 day, 7 days (the default), 30 days or forever. Older dictations and their audio are deleted when Librelog starts, when you change this, and every hour. **Off** stops saving new dictations; dictations already saved stay until you delete them or choose **Clear all**.
+Give a dictation [tags](/notes#tags) to find it with the notes on the same subject, or choose **Save as note** to turn it into one. To choose how long dictations are kept, open **History** in **Settings → Dictation**: 1 day, 7 days (the default), 30 days or forever. Older dictations and their audio are deleted when Librelog starts, when you change this, and every hour. **Off** stops saving new dictations; dictations already saved stay until you delete them or choose **Clear all**.
 
 List apps under **Never save dictations from**, such as your password manager, to keep their dictations out of the history: they are inserted as usual, but neither their text nor their audio is saved, so they don't appear in **Paste a Dictation…**, **Copy recent dictation** or the statistics either. Name each app by name or bundle ID on macOS, or by name or program on Windows and Linux, one per line. The app is the one you started dictating in.
 
@@ -627,11 +627,11 @@ Turn on **Keep dictation audio** to also save each dictation's recording, so you
 
 Tick a dictation's checkbox to select it; Shift-click another checkbox to select every dictation between them, and Command-click (Control-click on Windows and Linux) a dictation to add or remove it. With dictations selected, **Copy** puts their text on the clipboard, oldest first with a blank line between each, and **Delete** removes them. Deleting one or several dictations asks first, and says when their kept audio is deleted too.
 
-**Settings → Insights** has a **Dictation** section with statistics drawn from this history: the number of dictations, words, time saved, words per minute, consecutive days with a dictation, the hour you dictate most, and your most-used apps, with a chart of your dictations by hour of the day and a calendar of the past year with darker days for busier ones. Words per minute divides the words of dictations with a recorded length by their total recording time, including pauses while you hold the shortcut. Time saved is how long typing your dictated words would take at your typing speed, 40 words per minute unless you choose another under the figures, less the time you spent speaking them, and never below zero. The busiest hour is the earliest one on a tie. **Dictation history** shows the same headline figures in a strip above the list. Because nothing is kept beyond the history, the statistics shrink as dictations expire, are deleted or cleared: with 7-day retention, the streak cannot go past a week and the calendar shows only the last week.
+**Insights** has a **Dictation** section with statistics drawn from this history: the number of dictations, words, time saved, words per minute, consecutive days with a dictation, the hour you dictate most, and your most-used apps, with a chart of your dictations by hour of the day and a calendar of the past year with darker days for busier ones. Words per minute divides the words of dictations with a recorded length by their total recording time, including pauses while you hold the shortcut. Time saved is how long typing your dictated words would take at your typing speed, 40 words per minute unless you choose another under the figures, less the time you spent speaking them, and never below zero. The busiest hour is the earliest one on a tie. **Dictation history** shows the same headline figures in a strip above the list. Because nothing is kept beyond the history, the statistics shrink as dictations expire, are deleted or cleared: with 7-day retention, the streak cannot go past a week and the calendar shows only the last week.
 
 ## Dictation for other apps
 
-The [local transcription API](/reference/transcription-api) lets other apps on your computer transcribe audio files with your on-device model, and optionally apply your dictation rules or AI cleanup to the text with `librelog_processing`. Its requests are not saved to Dictation history, and they wait while you dictate. Turn it on in **Settings → Developers → Local transcription API**.
+The [local transcription API](/reference/transcription-api) lets other apps on your computer transcribe audio files with your on-device model, and optionally apply your dictation rules or AI cleanup to the text with `librelog_processing`. Its requests are not saved to Dictation history, and they wait while you dictate. Turn it on in **Settings → Agents and integrations → Local transcription API**.
 
 ## Shortcuts app (macOS)
 
