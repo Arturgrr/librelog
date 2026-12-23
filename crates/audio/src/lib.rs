@@ -83,6 +83,12 @@ pub enum CaptureEvent {
         channel: CaptureChannel,
         error: Error,
     },
+    /// The app or output device chosen for the meeting cannot be recorded, so
+    /// all of the computer's audio is recorded instead (`missing`, in the
+    /// form of [`AudioProvider::set_speaker_source`]); none once it is back.
+    SpeakerSourceChanged {
+        missing: Option<String>,
+    },
 }
 
 type CaptureRetry = dyn Fn(Option<String>, bool) + Send + Sync;
@@ -209,9 +215,14 @@ pub trait AudioProvider: Send + Sync {
         Vec::new()
     }
 
-    /// Where the next meeting takes the computer's audio from: empty for all
-    /// of it, `device:<id>` or `app:<id>` from [`Self::speaker_sources`].
+    /// Where meetings take the computer's audio from, the running one
+    /// included: empty for all of it, `device:<id>` or `app:<id>` from
+    /// [`Self::speaker_sources`].
     fn set_speaker_source(&self, _source: &str) {}
+
+    /// How macOS captures the computer's audio: `core-audio` or
+    /// `screen-capture-kit`. The other platforms ignore it.
+    fn set_system_audio_backend(&self, _backend: &str) {}
 
     /// Plays mono `samples` through the default output; dropping the sender
     /// or sending on it stops them.
