@@ -10,6 +10,7 @@ Default permissions for the plugin
 - `allow-inspect-meeting-accessibility`
 - `allow-send-meeting-chat-message`
 - `allow-capture-meeting-chat-messages`
+- `allow-read-call-speakers`
 - `allow-capture-meeting-screen-share`
 - `allow-set-respect-do-not-disturb`
 - `allow-set-ignored-bundle-ids`
@@ -258,6 +259,32 @@ Enables the list_mic_using_applications command without any pre-configured scope
 <td>
 
 Denies the list_mic_using_applications command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`detect:allow-read-call-speakers`
+
+</td>
+<td>
+
+Enables the read_call_speakers command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`detect:deny-read-call-speakers`
+
+</td>
+<td>
+
+Denies the read_call_speakers command without any pre-configured scope.
 
 </td>
 </tr>

@@ -1,6 +1,8 @@
 mod batch_refine;
 mod call_sides;
+mod call_speakers;
 pub use call_sides::CallSides;
+pub use call_speakers::{CallSpeaker, clean_call_name};
 mod channel_state;
 mod label;
 mod live_materialize;
@@ -12,7 +14,7 @@ mod speaker_context;
 mod synthetic_render;
 pub use speaker_context::{
     ProvisionalSpeakerLabel, SpeakerContext, SpeakerContextInterval, SpeakerResolutionReason,
-    segment_options_for_assignments,
+    name_call_speakers, segment_options_for_assignments,
 };
 pub use synthetic_render::synthetic_timing_from_metadata;
 mod types;

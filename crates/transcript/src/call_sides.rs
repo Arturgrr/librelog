@@ -66,7 +66,15 @@ impl CallSides<'_> {
         let unnamed_remote = |segment: &RenderedTranscriptSegment| {
             segment.key.channel == ChannelProfile::RemoteParty
                 && segment.key.speaker_human_id.is_none()
+                && segment.provisional_speaker.is_none()
         };
+        // The call showed who was there; a guess about one other person is out.
+        if segments
+            .iter()
+            .any(|segment| segment.provisional_speaker.is_some())
+        {
+            return;
+        }
         let mut remote_labels = segments
             .iter()
             .filter(|segment| unnamed_remote(segment))

@@ -107,6 +107,10 @@ function carrySpeakerResolution(
     `${SegmentKeyUtils.serialize(key)}:${
       key.speaker_human_id ? "assigned" : (intervalAt(word) ?? "none")
     }`;
+  // Names the call app showed change from word to word, not with the interval.
+  if (request.speaker_context?.call_speakers?.length) {
+    return carryByWord(segments, previous);
+  }
   const byScope = new Map<string, SpeakerResolution>();
   for (const segment of previous) {
     const first = segment.words[0];
@@ -145,6 +149,52 @@ function carrySpeakerResolution(
           words,
         },
         byScope.get(scope),
+      );
+    });
+  });
+}
+
+function carryByWord(
+  segments: Segment[],
+  previous: RenderedTranscriptSegment[],
+): Segment[] {
+  const ofWord = new Map(
+    previous.flatMap((segment) =>
+      segment.words.map((word) => [word.id, segment] as const),
+    ),
+  );
+  return segments.flatMap((segment) => {
+    const runs: Array<{
+      from: RenderedTranscriptSegment | undefined;
+      words: SegmentWord[];
+    }> = [];
+    for (const word of segment.words) {
+      const run = runs[runs.length - 1];
+      // A word not answered for yet goes with the one before it.
+      const from = (word.id && ofWord.get(word.id)) || run?.from;
+      if (run && (run.from === from || !run.from)) {
+        run.from = from;
+        run.words.push(word);
+      } else {
+        runs.push({ from, words: [word] });
+      }
+    }
+    if (runs.length <= 1) return [withResolution(segment, runs[0]?.from)];
+    return runs.map(({ from, words }) => {
+      const start_ms = words[0]!.start_ms;
+      return withResolution(
+        {
+          ...segment,
+          id: `${segment.id}:${start_ms}`,
+          start_ms,
+          end_ms: words[words.length - 1]!.end_ms,
+          text: words
+            .map((word) => word.text)
+            .join("")
+            .trim(),
+          words,
+        },
+        from,
       );
     });
   });
