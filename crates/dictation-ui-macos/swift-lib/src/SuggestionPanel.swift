@@ -18,7 +18,7 @@ final class SuggestionPanel {
       panel?.orderOut(nil)
       return
     }
-    let panel = panel ?? makePanel()
+    let panel = self.panel ?? makePanel()
     self.panel = panel
     label.attributedStringValue = Self.styled(text, key: key)
     let fitting = label.intrinsicContentSize
