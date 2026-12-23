@@ -239,8 +239,10 @@ fn hashtag_regex() -> &'static Regex {
     static REGEX: OnceLock<Regex> = OnceLock::new();
     REGEX.get_or_init(|| {
         // `/` nests a tag under another, like `project/checkout`.
-        Regex::new(r"(^|[^\p{L}\p{N}_/#])#([\p{L}_][\p{L}\p{N}_-]*(?:/[\p{L}\p{N}_][\p{L}\p{N}_-]*)*)")
-            .expect("hashtag regex is valid")
+        Regex::new(
+            r"(^|[^\p{L}\p{N}_/#])#([\p{L}_][\p{L}\p{N}_-]*(?:/[\p{L}\p{N}_][\p{L}\p{N}_-]*)*)",
+        )
+        .expect("hashtag regex is valid")
     })
 }
 

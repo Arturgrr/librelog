@@ -409,9 +409,11 @@ impl Keys {
             wanted.extend(
                 self.annotate
                     .into_iter()
-                    .chain(self.actions.iter().filter_map(|(action, key)| {
-                        (*action == Action::Annotate).then_some(*key)
-                    }))
+                    .chain(
+                        self.actions.iter().filter_map(|(action, key)| {
+                            (*action == Action::Annotate).then_some(*key)
+                        }),
+                    )
                     .map(|shortcut| Shortcut::new(Some(shortcut.mods), Code::Escape)),
             );
         }
@@ -1423,7 +1425,9 @@ pub async fn configure_annotate(
         return result;
     }
     let Some(global) = global(&app, &state) else {
-        return if annotate.is_none() && paste.is_none() && pen_keys.is_ok_and(|keys| keys.is_empty())
+        return if annotate.is_none()
+            && paste.is_none()
+            && pen_keys.is_ok_and(|keys| keys.is_empty())
         {
             Ok(())
         } else {
