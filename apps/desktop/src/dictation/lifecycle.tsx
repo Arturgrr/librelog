@@ -751,9 +751,13 @@ function ActiveDictation() {
     // the cancel shortcut, or a dictation shortcut, keeps it from going.
     let sendWaiting = false;
     let hudShown = false;
-    // A window reloaded mid-dictation never cleared the native flag, and a
-    // meeting would keep hearing silence from the microphone.
+    // A window reloaded mid-dictation never cleared the native flags: a
+    // meeting would keep hearing silence from the microphone, and a call the
+    // voice filter instead of the voice.
     void transcription.setMicExcludedForDictation(false).catch(console.error);
+    void transcription
+      .setVirtualMicrophoneDictating(false)
+      .catch(console.error);
     // When the last stop sound played; null while one is still to play.
     let stoppedAt: number | null = null;
     // Keeps the local model loaded while a dictation records; its job lets
