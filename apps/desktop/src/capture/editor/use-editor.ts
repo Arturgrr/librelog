@@ -80,7 +80,7 @@ type Interaction =
   | { type: "crop-resize"; handle: Handle; base: Rect }
   | { type: "crop-move"; origin: Point; base: Rect };
 
-export type ActionKind = "copy" | "save" | "saveAs";
+export type ActionKind = "copy" | "save" | "saveAs" | "open";
 
 const TOOL_KEYS: Record<string, Tool> = {
   v: "select",
@@ -123,6 +123,7 @@ export function useEditor({
   onCopy,
   onSave,
   onSaveAs,
+  onOpen,
   onClose,
 }: {
   image: Source;
@@ -131,6 +132,8 @@ export function useEditor({
   onSave: (png: Blob) => Promise<void>;
   /** Resolves false when the user cancelled choosing where. */
   onSaveAs: (png: Blob) => Promise<void | false>;
+  /** Opens the merged picture in the system's image app. */
+  onOpen: (png: Blob) => Promise<void>;
   onClose: () => void;
 }) {
   const [history, setHistoryState] = useState<History<Doc>>(() => {
@@ -289,7 +292,7 @@ export function useEditor({
 
   const zoomFit = () => setViewState(FIT);
 
-  const callbacks = { copy: onCopy, save: onSave, saveAs: onSaveAs };
+  const callbacks = { copy: onCopy, save: onSave, saveAs: onSaveAs, open: onOpen };
   const action = useMutation({
     mutationFn: async (kind: ActionKind) => {
       const current = historyRef.current.present;
@@ -674,6 +677,7 @@ export function useEditor({
       if (key === "c" && !event.shiftKey) return handled(() => run("copy"));
       if (key === "s")
         return handled(() => run(event.shiftKey ? "saveAs" : "save"));
+      if (key === "e" && !event.shiftKey) return handled(() => run("open"));
       if (key === "w") return handled(requestClose);
       if (key === "=" || key === "+") return handled(() => zoomBy(1.25));
       if (key === "-") return handled(() => zoomBy(0.8));

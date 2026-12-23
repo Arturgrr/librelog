@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import { type ReactNode } from "react";
 
 import {
+  ArrowSquareOut,
   Copy,
   Cursor,
   DownloadSimple,
@@ -296,6 +297,18 @@ export function Toolbar({
           >
             <Copy className="size-4" />
             <span className="hidden @[1000px]:inline">{t`Copy`}</span>
+          </Button>
+        </Tip>
+        <Tip label={t`Merge and open in your image app`} keys={shortcut("E")}>
+          <Button
+            variant="ghost"
+            className="px-2"
+            aria-label={t`Merge and open in your image app`}
+            disabled={pending}
+            onClick={() => editor.run("open")}
+          >
+            <ArrowSquareOut className="size-4" />
+            <span className="hidden @[1000px]:inline">{t`Merge and open`}</span>
           </Button>
         </Tip>
         <Tip label={t`Save As…`} keys={shortcut("S", true)}>
