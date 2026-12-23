@@ -3,6 +3,7 @@ const COMMANDS: &[&str] = &[
     "request_screen_recording",
     "open_screen_recording_settings",
     "start",
+    "import_video",
     "stop",
     "finalize",
     "cancel",

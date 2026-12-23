@@ -1,7 +1,8 @@
 // Deterministic, CPU-rendered review images: red ink and numbered badges on key frames, and the
 // contact sheet. Ported from Hex (MIT, © 2026 Christopher Langton) at `3dc7f538`:
 // `crates/capture/src/render.rs`, with the portable 5×7 digits in place of CoreText and without
-// pins, lasers, clicks and swipes, which Librelog does not record.
+// pins, lasers, clicks and swipes; the rings and trails of gestures and the details are
+// Librelog's.
 
 use crate::model::*;
 use crate::sketch::{FreehandOptions, freehand_outline, marks_on};
@@ -9,6 +10,20 @@ use crate::sketch::{FreehandOptions, freehand_outline, marks_on};
 type Color = [u8; 4];
 /// `#ff3b30`.
 const RED: Color = [255, 59, 48, 255];
+/// `#0a84ff`: what the pointer did, never an ink colour, so the two can't be mistaken.
+const POINTER: Color = [10, 132, 255, 255];
+const POINTER_EDGE: Color = [255, 255, 255, 235];
+
+/// `#rrggbb` as an ink colour; `None` for anything else.
+pub fn parse_color(text: &str) -> Option<[u8; 4]> {
+    let hex = text.trim().strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let value = u32::from_str_radix(hex, 16).ok()?;
+    let [_, r, g, b] = value.to_be_bytes();
+    Some([r, g, b, 255])
+}
 
 /// Encodes `frame` as an 8-bit RGBA PNG, fast compression.
 pub fn encode_png(frame: &RgbaFrame) -> Result<Vec<u8>, crate::Error> {
@@ -237,11 +252,19 @@ fn ink_size(w: f32, h: f32) -> f32 {
     (w.min(h) * 0.0065).clamp(4.2, 6.0) * k
 }
 
-/// Draws the red ink a keyframe shows onto `frame` (which should be what was on screen at
+/// Draws the ink a keyframe shows onto `frame` (which should be what was on screen at
 /// `keyframe.t`, at any size): every stroke of the marks it shows (`marks_on`), whole; for a
 /// keyframe without marks, the strokes on screen at its time, as far as they were drawn. Also
-/// notes whether the badge must dodge ink in the top-left corner.
-pub fn draw_ink(frame: &mut RgbaFrame, keyframe: &Keyframe, strokes: &[Stroke], marks: &[Mark]) {
+/// notes whether the badge must dodge ink in the top-left corner. `color` is `#rrggbb`, red when
+/// absent.
+pub fn draw_ink(
+    frame: &mut RgbaFrame,
+    keyframe: &Keyframe,
+    strokes: &[Stroke],
+    marks: &[Mark],
+    color: Option<&str>,
+) {
+    let color = color.and_then(parse_color).unwrap_or(RED);
     frame.t_ms = keyframe.t;
     let w = frame.width as f32;
     let h = frame.height as f32;
@@ -276,11 +299,10 @@ pub fn draw_ink(frame: &mut RgbaFrame, keyframe: &Keyframe, strokes: &[Stroke], 
                     ..Default::default()
                 },
             );
-            polygon(frame, &outline, RED);
+            polygon(frame, &outline, color);
         }
     }
 
-    let in_top_left = |[x, y]: [f32; 2]| x < 0.30 && y < 0.18;
     frame.badge_top_right = strokes.iter().enumerate().any(|(index, s)| {
         active(index, s)
             && s.timed_points()
@@ -289,8 +311,177 @@ pub fn draw_ink(frame: &mut RgbaFrame, keyframe: &Keyframe, strokes: &[Stroke], 
     });
 }
 
+/// Under the badge, which moves to the other corner then.
+fn in_top_left([x, y]: [f32; 2]) -> bool {
+    x < 0.30 && y < 0.18
+}
+
+/// Draws the gestures a keyframe shows over [`draw_ink`]'s ink, in blue: a click as a ring round
+/// a dot (two rings when repeated), pointing as its trail ending in a halo, a rest as a ring.
+pub fn draw_gestures(frame: &mut RgbaFrame, keyframe: &Keyframe, gestures: &[Gesture]) {
+    let (w, h) = (frame.width as f32, frame.height as f32);
+    if w == 0.0 || h == 0.0 {
+        return;
+    }
+    let line = ink_size(w, h) * 0.6;
+    let radius = line * 5.0;
+    for gesture in gestures
+        .iter()
+        .filter(|g| g.frame.as_deref() == Some(keyframe.file.as_str()))
+    {
+        let (x, y) = (gesture.at[0] * w, gesture.at[1] * h);
+        match gesture.kind {
+            GestureKind::Click => {
+                ring(frame, x, y, radius, line);
+                if gesture.count > 1 {
+                    ring(frame, x, y, radius * 1.7, line);
+                }
+                disc(frame, x, y, line, POINTER);
+            }
+            GestureKind::Point => {
+                let points: Vec<[f32; 2]> = gesture
+                    .path
+                    .chunks_exact(3)
+                    .map(|p| {
+                        [
+                            p[0] as f32 / SCALE as f32 * w,
+                            p[1] as f32 / SCALE as f32 * h,
+                        ]
+                    })
+                    .collect();
+                let outline = freehand_outline(
+                    &points,
+                    &FreehandOptions {
+                        size: line * 2.0,
+                        ..Default::default()
+                    },
+                );
+                polygon(frame, &outline, [POINTER[0], POINTER[1], POINTER[2], 150]);
+                disc(
+                    frame,
+                    x,
+                    y,
+                    radius * 1.7,
+                    [POINTER[0], POINTER[1], POINTER[2], 60],
+                );
+                ring(frame, x, y, radius * 1.7, line);
+            }
+            GestureKind::Rest => ring(frame, x, y, radius * 1.3, line),
+        }
+        frame.badge_top_right |= in_top_left(gesture.at);
+    }
+}
+
+fn disc(frame: &mut RgbaFrame, x: f32, y: f32, radius: f32, color: Color) {
+    let side = radius * 2.0;
+    rounded(frame, [x - radius, y - radius, side, side], radius, color);
+}
+
+/// A blue circle with a light edge on both sides, to show on any screen.
+fn ring(frame: &mut RgbaFrame, x: f32, y: f32, radius: f32, line: f32) {
+    let edge = (line * 0.35).max(1.0);
+    let reach = radius + line * 0.5 + edge + 1.0;
+    let (left, right) = ((x - reach).floor() as i32, (x + reach).ceil() as i32);
+    let (top, bottom) = ((y - reach).floor() as i32, (y + reach).ceil() as i32);
+    for py in top.max(0)..bottom.min(frame.height as i32) {
+        for px in left.max(0)..right.min(frame.width as i32) {
+            let from = ((px as f32 + 0.5 - x).hypot(py as f32 + 0.5 - y) - radius).abs();
+            blend(frame, px, py, POINTER_EDGE, line * 0.5 + edge - from + 0.5);
+            blend(frame, px, py, POINTER, line * 0.5 - from + 0.5);
+        }
+    }
+}
+
+/// How much of a side the detail reaches past what it is of, on each side.
+const DETAIL_MARGIN: f32 = 0.05;
+/// The least of a side a detail shows, so what surrounds a click is in it.
+const DETAIL_MIN_SIDE: f32 = 0.24;
+/// A detail larger than this share of the frame shows nothing the frame doesn't.
+const DETAIL_MAX_AREA: f32 = 0.45;
+
+/// The part of `frame` its marks and gestures are in, at the frame's own resolution: a model sees
+/// a large frame shrunk, where small text is lost. `None` when nothing is marked on it or the
+/// part is most of the frame. Far-apart ones that don't fit together are left out, the marks and
+/// what was spoken of first.
+pub fn detail_of(
+    frame: &RgbaFrame,
+    keyframe: &Keyframe,
+    marks: &[Mark],
+    gestures: &[Gesture],
+) -> Option<RgbaFrame> {
+    let mut boxes: Vec<[f32; 4]> = marks_on(keyframe, marks)
+        .iter()
+        .map(|m| m.box_norm)
+        .collect();
+    let mut shown: Vec<&Gesture> = gestures
+        .iter()
+        .filter(|g| g.frame.as_deref() == Some(keyframe.file.as_str()))
+        .collect();
+    shown.sort_by_key(|g| (g.kind != GestureKind::Point, g.said.is_none(), g.t0));
+    boxes.extend(shown.iter().map(|g| [g.at[0], g.at[1], g.at[0], g.at[1]]));
+    let mut boxes = boxes.into_iter();
+    let mut around = boxes.next()?;
+    let mut part = detail_rect(around);
+    if area(part) > DETAIL_MAX_AREA {
+        return None;
+    }
+    for next in boxes {
+        let joined = [
+            around[0].min(next[0]),
+            around[1].min(next[1]),
+            around[2].max(next[2]),
+            around[3].max(next[3]),
+        ];
+        let rect = detail_rect(joined);
+        if area(rect) <= DETAIL_MAX_AREA {
+            (around, part) = (joined, rect);
+        }
+    }
+    crop(frame, part)
+}
+
+fn area([x0, y0, x1, y1]: [f32; 4]) -> f32 {
+    (x1 - x0) * (y1 - y0)
+}
+
+/// `around` with its margin, at least the smallest detail, kept on the frame by moving it.
+fn detail_rect(around: [f32; 4]) -> [f32; 4] {
+    let span = |lo: f32, hi: f32| {
+        let side = (hi - lo + 2.0 * DETAIL_MARGIN).clamp(DETAIL_MIN_SIDE, 1.0);
+        let start = ((lo + hi - side) * 0.5).clamp(0.0, 1.0 - side);
+        (start, start + side)
+    };
+    let ((x0, x1), (y0, y1)) = (span(around[0], around[2]), span(around[1], around[3]));
+    [x0, y0, x1, y1]
+}
+
+fn crop(frame: &RgbaFrame, [x0, y0, x1, y1]: [f32; 4]) -> Option<RgbaFrame> {
+    let span = |lo: f32, hi: f32, size: u32| {
+        let lo = (lo * size as f32).floor() as u32;
+        let hi = ((hi * size as f32).ceil() as u32).min(size);
+        (hi > lo).then_some((lo as usize, hi as usize))
+    };
+    let (left, right) = span(x0, x1, frame.width)?;
+    let (top, bottom) = span(y0, y1, frame.height)?;
+    let stride = frame.width as usize * 4;
+    let mut rgba = Vec::with_capacity((right - left) * (bottom - top) * 4);
+    for row in top..bottom {
+        rgba.extend_from_slice(
+            frame
+                .rgba
+                .get(row * stride + left * 4..row * stride + right * 4)?,
+        );
+    }
+    Some(RgbaFrame::new(
+        frame.t_ms,
+        (right - left) as u32,
+        (bottom - top) as u32,
+        rgba,
+    ))
+}
+
 /// Draws the keyframe's number in its corner, sized to the frame: top-left, or top-right when
-/// [`draw_ink`] found ink there.
+/// [`draw_ink`] or [`draw_gestures`] drew there.
 pub fn draw_badge(frame: &mut RgbaFrame, keyframe: &Keyframe) {
     let w = frame.width as f32;
     let h = frame.height as f32;
@@ -880,6 +1071,7 @@ mod tests {
             event: "circled region x 0.42–0.58, y 0.26–0.34".into(),
             said: Some("When I click Used 12 tools…".into()),
             mark_id: None,
+            detail: None,
         }
     }
 
@@ -890,7 +1082,7 @@ mod tests {
         marks: &[Mark],
     ) -> RgbaFrame {
         let mut frame = base.clone();
-        draw_ink(&mut frame, keyframe, strokes, marks);
+        draw_ink(&mut frame, keyframe, strokes, marks, None);
         draw_badge(&mut frame, keyframe);
         frame
     }
@@ -1108,7 +1300,13 @@ mod tests {
             pts: vec![500, 500, 0, 1500, 900, 200],
         };
         let mut inked = base.clone();
-        draw_ink(&mut inked, &key(3), std::slice::from_ref(&corner), &[]);
+        draw_ink(
+            &mut inked,
+            &key(3),
+            std::slice::from_ref(&corner),
+            &[],
+            None,
+        );
         let mut badged = inked.clone();
         draw_badge(&mut badged, &key(3));
         let [x0, y0, x1, _] = changed_box(&badged, &inked).unwrap();
@@ -1323,5 +1521,113 @@ mod tests {
     fn an_empty_sheet_is_blank() {
         let sheet = render_contact_sheet(&[]);
         assert_eq!((sheet.width, sheet.height), (640, 360));
+    }
+
+    fn gesture(kind: GestureKind, at: [f32; 2]) -> Gesture {
+        Gesture {
+            id: "g1".into(),
+            kind,
+            t0: 3_000,
+            t1: 4_000,
+            at,
+            path: vec![1_000, 5_000, 0, 5_000, 5_000, 900],
+            count: 1,
+            secondary: false,
+            label: None,
+            role: None,
+            said: None,
+            said_at: None,
+            description: String::new(),
+            frame: Some("frames/1.png".into()),
+        }
+    }
+
+    #[test]
+    fn colors_are_read_from_six_hex_digits_only() {
+        assert_eq!(parse_color("#ffCC00"), Some([255, 204, 0, 255]));
+        for wrong in [
+            "ffcc00", "#fc0", "#ffcc0", "#ffcc000", "#ffcg00", "#+fcc00", "",
+        ] {
+            assert_eq!(parse_color(wrong), None, "{wrong}");
+        }
+        assert_eq!(parse_color(DEFAULT_INK), Some(RED));
+    }
+
+    #[test]
+    fn gestures_are_drawn_in_blue_where_they_were_and_only_on_their_keyframe() {
+        let base = solid(400, 200, [255, 255, 255, 255]);
+        let blue = |frame: &RgbaFrame, x: usize, y: usize| {
+            frame.rgba[(y * 400 + x) * 4..][..3] == POINTER[..3]
+        };
+        let mut clicked = base.clone();
+        draw_gestures(
+            &mut clicked,
+            &key(1),
+            &[gesture(GestureKind::Click, [0.5, 0.5])],
+        );
+        assert!(blue(&clicked, 200, 100));
+        assert_eq!(
+            clicked.rgba[(100 * 400 + 206) * 4],
+            255,
+            "clear inside the ring"
+        );
+        assert!(!clicked.badge_top_right);
+
+        let mut pointed = base.clone();
+        draw_gestures(
+            &mut pointed,
+            &key(1),
+            &[gesture(GestureKind::Point, [0.5, 0.5])],
+        );
+        let trail = &pointed.rgba[(100 * 400 + 100) * 4..][..3];
+        assert!(trail[2] > trail[0], "{trail:?}");
+
+        let mut other = base.clone();
+        draw_gestures(
+            &mut other,
+            &key(2),
+            &[gesture(GestureKind::Click, [0.5, 0.5])],
+        );
+        assert_eq!(other.rgba, base.rgba);
+
+        // At the very edge nothing is written outside the frame.
+        let mut corner = base.clone();
+        draw_gestures(
+            &mut corner,
+            &key(1),
+            &[gesture(GestureKind::Click, [0.0, 0.0])],
+        );
+        assert!(corner.badge_top_right);
+    }
+
+    #[test]
+    fn a_detail_shows_the_marked_part_at_full_size() {
+        let frame = solid(1_000, 500, [9, 9, 9, 255]);
+        let click = gesture(GestureKind::Click, [0.99, 0.5]);
+        let detail = detail_of(&frame, &key(1), &[], std::slice::from_ref(&click)).unwrap();
+        assert_eq!((detail.width, detail.height), (240, 120));
+
+        // One too far away to share it is left out, a near one is not.
+        let far = gesture(GestureKind::Click, [0.05, 0.05]);
+        let near = gesture(GestureKind::Click, [0.6, 0.5]);
+        let both = detail_of(&frame, &key(1), &[], &[click.clone(), far]).unwrap();
+        assert_eq!((both.width, both.height), (240, 120));
+        let both = detail_of(&frame, &key(1), &[], &[click, near]).unwrap();
+        assert!((489..=491).contains(&both.width), "{}", both.width);
+
+        assert!(detail_of(&frame, &key(1), &[], &[]).is_none());
+        let wide = Mark {
+            id: "m1".into(),
+            strokes: vec![0],
+            t0: 0,
+            t1: 1,
+            box_norm: [0.1, 0.1, 0.9, 0.9],
+            shape: Shape::Circle,
+            from: None,
+            to: None,
+            description: String::new(),
+            frame: Some("frames/1.png".into()),
+        };
+        assert!(detail_of(&frame, &key(1), &[wide], &[]).is_none());
     }
 }

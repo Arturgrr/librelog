@@ -49,9 +49,11 @@ class AnnotatePanel: NSPanel {
 /// their opacity, and the edge glow's strength.
 struct AnnotateInkScene {
   var strokes: [(points: [CGPoint], alpha: Double)] = []
+  /// Behind the pointer while Control points, newest last.
+  var trail: [(point: CGPoint, alpha: Double)] = []
   var glow: Double = 0
 
-  var isEmpty: Bool { strokes.isEmpty && glow <= 0 }
+  var isEmpty: Bool { strokes.isEmpty && trail.isEmpty && glow <= 0 }
 }
 
 extension AnnotateGesturePhase {
@@ -75,6 +77,12 @@ extension AnnotateGesturePhase {
   }
 }
 
+extension AnnotateInkColor {
+  func cgColor(alpha: Double) -> CGColor {
+    CGColor(srgbRed: r, green: g, blue: b, alpha: alpha)
+  }
+}
+
 enum AnnotateMouse {
   case down
   case dragged
@@ -83,6 +91,7 @@ enum AnnotateMouse {
 
 final class AnnotateInkView: NSView {
   var scene = AnnotateInkScene()
+  var color = AnnotateInkColor.red
   /// Mouse events in the display's top-left points.
   var onMouse: ((AnnotateMouse, CGPoint) -> Void)?
   /// Scrolls and pinches, which belong to the app underneath.
@@ -139,7 +148,7 @@ final class AnnotateInkView: NSView {
     context.setLineJoin(.round)
     context.setLineWidth(AnnotateInkLook.lineWidth)
     for stroke in scene.strokes {
-      let color = CGColor(srgbRed: r, green: g, blue: b, alpha: stroke.alpha)
+      let color = self.color.cgColor(alpha: stroke.alpha)
       guard let first = stroke.points.first else { continue }
       if stroke.points.count == 1 {
         let (radius, side) = (AnnotateInkLook.lineWidth / 2, AnnotateInkLook.lineWidth)
@@ -163,6 +172,29 @@ final class AnnotateInkView: NSView {
       context.addPath(path)
       context.strokePath()
     }
+    drawPointing(in: context)
+  }
+
+  /// A fading trail and a halo where the pointer is.
+  private func drawPointing(in context: CGContext) {
+    guard let head = scene.trail.last?.point else { return }
+    let blue = AnnotateInkColor.pointer
+    for (from, to) in zip(scene.trail, scene.trail.dropFirst()) {
+      context.setStrokeColor(blue.cgColor(alpha: 0.7 * to.alpha))
+      context.move(to: from.point)
+      context.addLine(to: to.point)
+      context.strokePath()
+    }
+    let radius = AnnotateInkLook.haloRadius
+    let halo = CGRect(x: head.x - radius, y: head.y - radius, width: radius * 2, height: radius * 2)
+    context.setFillColor(blue.cgColor(alpha: 0.18))
+    context.fillEllipse(in: halo)
+    context.setLineWidth(5)
+    context.setStrokeColor(CGColor(gray: 1, alpha: 0.8))
+    context.strokeEllipse(in: halo)
+    context.setLineWidth(3)
+    context.setStrokeColor(blue.cgColor(alpha: 1))
+    context.strokeEllipse(in: halo)
   }
 }
 

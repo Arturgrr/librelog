@@ -1513,6 +1513,41 @@ expression: canonicalize_json(contract)
           "synopsis": "librelog annotations frame [--region] <-o> [--force] [-h] <frame> <id>"
         },
         {
+          "about": "Ask the person at this computer to record one; needs the app's local API",
+          "arguments": [
+            {
+              "help": "What to show, as they will read it",
+              "name": "MESSAGE",
+              "required": true
+            }
+          ],
+          "name": "librelog annotations request",
+          "options": [
+            {
+              "flags": "--from",
+              "help": "Who asks, such as Claude Code",
+              "is_flag": false,
+              "required": false,
+              "value_name": "FROM"
+            },
+            {
+              "default": "300",
+              "flags": "--wait",
+              "help": "How long to wait for it",
+              "is_flag": false,
+              "required": false,
+              "value_name": "SECONDS"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog annotations request [--from] [--wait] [-h] <message>"
+        },
+        {
           "about": "Pack an annotation's folder into one zip file",
           "arguments": [
             {

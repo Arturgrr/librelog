@@ -7,11 +7,11 @@ import {
 } from "@anlg/plugin-annotate";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
+import { annotateInkColor } from "../system";
 import { wheelClicks } from "./wheel";
 
-// The macOS overlay's look: red #ff3b30, 4.5 pt strokes, a lifted stroke
-// held 650 ms, then faded over 650 ms on a squared curve.
-const RED = "255, 59, 48";
+// The macOS overlay's look: 4.5 pt strokes, a lifted stroke held 650 ms,
+// then faded over 650 ms on a squared curve.
 const LINE_WIDTH = 4.5;
 const HOLD_MS = 650;
 const FADE_MS = 650;
@@ -31,6 +31,7 @@ function opacity(stroke: Stroke, now: number) {
 function paint(
   context: CanvasRenderingContext2D,
   strokes: Stroke[],
+  color: string,
   now: number,
 ) {
   const scale = window.devicePixelRatio || 1;
@@ -40,14 +41,15 @@ function paint(
   context.lineCap = "round";
   context.lineJoin = "round";
   context.lineWidth = LINE_WIDTH;
+  context.fillStyle = color;
+  context.strokeStyle = color;
   for (const stroke of strokes) {
     const [first] = stroke.points;
     const alpha = opacity(stroke, now);
     if (!first || alpha <= 0) continue;
-    const color = `rgba(${RED}, ${alpha})`;
+    context.globalAlpha = alpha;
     context.beginPath();
     if (stroke.points.length === 1) {
-      context.fillStyle = color;
       context.arc(first.x, first.y, LINE_WIDTH / 2, 0, Math.PI * 2);
       context.fill();
       continue;
@@ -67,9 +69,9 @@ function paint(
     }
     const last = stroke.points[stroke.points.length - 1];
     context.lineTo(last.x, last.y);
-    context.strokeStyle = color;
     context.stroke();
   }
+  context.globalAlpha = 1;
 }
 
 async function report(kind: PointerKind, point: Point) {
@@ -125,6 +127,7 @@ export function AnnotateInkScreen() {
     let disposed = false;
     let unlisten: (() => void) | undefined;
     let ink: AnnotateSurface["ink"] = "off";
+    let color: string = annotateInkColor(null);
     let strokes: Stroke[] = [];
     let live: Stroke | null = null;
     let frame = 0;
@@ -135,7 +138,7 @@ export function AnnotateInkScreen() {
       if (!context) return;
       const now = performance.now();
       strokes = strokes.filter((stroke) => opacity(stroke, now) > 0);
-      paint(context, strokes, now);
+      paint(context, strokes, color, now);
       if (strokes.length > 0) frame = requestAnimationFrame(render);
     };
     const redraw = () => {
@@ -153,6 +156,7 @@ export function AnnotateInkScreen() {
       strokes.push(live);
     };
     const follow = (surface: AnnotateSurface | null) => {
+      color = annotateInkColor(surface?.inkColor);
       const next = surface?.ink ?? "off";
       if (next === ink) return;
       lift();

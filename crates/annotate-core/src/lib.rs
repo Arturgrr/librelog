@@ -2,14 +2,15 @@
 //! agent to read.
 //!
 //! The host records the display under the pointer to `recording.mp4`, the microphone to
-//! `audio.wav`, the ink as [`Stroke`]s ([`Stroke::from_points`]) and small candidate frames a few
-//! times a second, all inside a folder named by [`new_bundle_id`]; transcribes the audio into a
+//! `audio.wav`, the ink as [`Stroke`]s ([`Stroke::from_points`]), what the pointer did as a
+//! [`PointerTrack`] and small candidate frames a few times a second, all inside a folder named by [`new_bundle_id`]; transcribes the audio into a
 //! [`Transcript`] with word times; then calls [`finalize`], which writes:
 //!
 //! ```text
 //! annotation-<ms>-<pid>/
 //!   recording.mp4, audio.wav   (the host's)
 //!   frames/frame-01.png …      key frames at full size, with the ink and their number
+//!   frames/frame-01-detail.png the marked part of a frame on its own, when it is a small part
 //!   contact-sheet.png          every key frame on one image, ≤ 1,600 px on its long edge
 //!   summary.md                 the text to paste beside the contact sheet
 //!   annotation.json            the manifest, written last: a folder with one is complete
@@ -26,6 +27,7 @@ mod finalize;
 mod keyframes;
 pub mod library;
 mod model;
+mod pointer;
 mod render;
 pub mod retention;
 mod sketch;
@@ -38,7 +40,13 @@ pub use finalize::{
 };
 pub use keyframes::select_keyframes;
 pub use model::*;
-pub use render::{decode_png, downscale, draw_badge, draw_ink, encode_png, render_contact_sheet};
+pub use pointer::{
+    PointerClick, PointerHold, PointerSample, PointerTrack, describe_gesture, gestures_of,
+};
+pub use render::{
+    decode_png, detail_of, downscale, draw_badge, draw_gestures, draw_ink, encode_png, parse_color,
+    render_contact_sheet,
+};
 pub use sketch::{describe_mark, marks_of, marks_on, shape_of};
 pub use summary::{LOOK_AT_IMAGES, summary_markdown};
 

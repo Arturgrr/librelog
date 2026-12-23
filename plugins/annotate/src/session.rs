@@ -18,6 +18,7 @@ use crate::events::{AnnotateEvent, Stopped};
 use crate::native::{Candidate, Event, Native, Selected, StartReply, StopResult};
 use crate::{Error, bundle};
 
+const CLICKS_OFF: &str = "Clicks are turned off in Librelog's settings, so none are listed.";
 const POLL: Duration = Duration::from_millis(100);
 /// How many times, `POLL` apart, a cancel tries to take the selector down.
 const SELECTOR_CANCEL_TRIES: usize = 50;
@@ -84,6 +85,59 @@ impl Target {
     }
 }
 
+/// How an annotation records.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StartOptions {
+    pub target: Target,
+    /// Keeps where the person clicks and, on macOS, the name of what they
+    /// clicked.
+    pub clicks: bool,
+    /// Control held alone points at something without drawing on it.
+    pub pointing: bool,
+    /// The ink as `#rrggbb`; red when null.
+    pub ink_color: Option<String>,
+}
+
+impl Default for StartOptions {
+    fn default() -> Self {
+        Self {
+            target: Target::default(),
+            clicks: true,
+            pointing: true,
+            ink_color: None,
+        }
+    }
+}
+
+impl From<Target> for StartOptions {
+    fn from(target: Target) -> Self {
+        Self {
+            target,
+            ..Self::default()
+        }
+    }
+}
+
+/// A movie recorded elsewhere, such as a screen recording, to make an
+/// annotation of.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoImport {
+    pub path: String,
+    /// Clicks kept with it, 0 to 1 from the picture's top-left corner.
+    #[serde(default)]
+    pub clicks: Vec<ImportedClick>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedClick {
+    pub t_ms: u32,
+    pub x: f64,
+    pub y: f64,
+}
+
 /// The capsule's words in the app's language.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -109,6 +163,7 @@ struct Active {
     narration: Option<Narration>,
     poll: CancellationToken,
     start: StartReply,
+    options: StartOptions,
     awake: Option<Box<dyn Send>>,
 }
 
@@ -210,13 +265,28 @@ async fn blocking<T: Send + 'static>(
 
 /// Creates the annotations folder, readable by this user only.
 pub fn ensure_root(root: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(root)?;
+    create_private(root)
+}
+
+fn create_private(dir: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700))?;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
     Ok(())
+}
+
+fn stopped(id: &str, dir: &Path, result: &StopResult, audio_path: Option<String>) -> Stopped {
+    Stopped {
+        id: id.to_owned(),
+        dir: dir.to_string_lossy().into_owned(),
+        audio_path,
+        duration_ms: u32::try_from(result.duration_ms.max(0)).unwrap_or(u32::MAX),
+        ended_by: result.ended_by.clone(),
+        warnings: result.warnings.clone(),
+    }
 }
 
 /// The candidate frames the native layer wrote, from their file names
@@ -304,6 +374,66 @@ impl Session {
         }
     }
 
+    /// From idle to starting; busy otherwise.
+    fn leave_idle(&self) -> Result<(), Error> {
+        let mut state = self.lock();
+        match &*state {
+            State::Idle => {
+                *state = State::Starting {
+                    cancel: false,
+                    selecting: false,
+                };
+                Ok(())
+            }
+            State::Starting { .. } => Err(Error::Busy("starting")),
+            State::Recording(_) => Err(Error::Busy("recording")),
+            State::Finishing(_) => Err(Error::Busy("finishing")),
+        }
+    }
+
+    /// Reads a movie recorded elsewhere into a new bundle folder, as if it
+    /// had just been recorded and stopped: it waits for
+    /// [`Session::finalize`]. The movie itself is copied, never changed.
+    pub async fn import(&self, import: VideoImport) -> Result<Stopped, Error> {
+        self.leave_idle()?;
+        let awake = (self.awake)();
+        let id = anlg_annotate_core::new_bundle_id();
+        let dir = self.root.join(&id);
+        let (root, folder, native) = (self.root.clone(), dir.clone(), self.native.clone());
+        let read = blocking(move || {
+            ensure_root(&root)?;
+            create_private(&folder)?;
+            bundle::import(&native, &folder, &import)
+        })
+        .await
+        .and_then(|read| read);
+        let mut state = self.lock();
+        let result = match read {
+            Ok(result) if !matches!(&*state, State::Starting { cancel: true, .. }) => result,
+            read => {
+                *state = State::Idle;
+                drop(state);
+                let _ = std::fs::remove_dir_all(&dir);
+                return Err(read.err().unwrap_or(Error::Cancelled));
+            }
+        };
+        let audio = dir.join(anlg_annotate_core::AUDIO_FILE);
+        let audio_path = audio
+            .is_file()
+            .then(|| audio.to_string_lossy().into_owned());
+        let stopped = stopped(&id, &dir, &result, audio_path);
+        *state = State::Finishing(Box::new(Finishing {
+            id,
+            dir,
+            stop: Some((result, stopped.clone())),
+            discard: false,
+            retried: false,
+            since: Instant::now(),
+            _awake: Some(awake),
+        }));
+        Ok(stopped)
+    }
+
     /// Opens the microphone, then starts the native recording into a new
     /// bundle folder. Without `microphone` it records no narration; one that
     /// fails to open does not keep the screen from recording. An area or a
@@ -312,25 +442,14 @@ impl Session {
         self: &Arc<Self>,
         microphone: Option<Microphone>,
         labels: Option<CapsuleLabels>,
-        target: Target,
+        options: impl Into<StartOptions>,
     ) -> Result<Started, Error> {
-        {
-            let mut state = self.lock();
-            match &*state {
-                State::Idle => {
-                    *state = State::Starting {
-                        cancel: false,
-                        selecting: false,
-                    }
-                }
-                State::Starting { .. } => return Err(Error::Busy("starting")),
-                State::Recording(_) => return Err(Error::Busy("recording")),
-                State::Finishing(_) => return Err(Error::Busy("finishing")),
-            }
-        }
+        self.leave_idle()?;
         let id = anlg_annotate_core::new_bundle_id();
         let dir = self.root.join(&id);
-        let started = self.begin(&id, &dir, microphone, labels, target).await;
+        let started = self
+            .begin(&id, &dir, microphone, labels, options.into())
+            .await;
         if started.is_err() {
             let _ = std::fs::remove_dir_all(&dir);
             self.set_idle();
@@ -344,15 +463,11 @@ impl Session {
         dir: &Path,
         microphone: Option<Microphone>,
         labels: Option<CapsuleLabels>,
-        target: Target,
+        options: StartOptions,
     ) -> Result<Started, Error> {
+        let target = options.target;
         ensure_root(&self.root)?;
-        std::fs::create_dir_all(dir)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-        }
+        create_private(dir)?;
         let region = match target {
             Target::Screen => None,
             _ => {
@@ -402,6 +517,10 @@ impl Session {
             None => None,
         };
         let opened = narration.as_ref().is_some_and(|narration| narration.opened);
+        let pointer = anlg_annotate_macos::Pointer {
+            clicks: options.clicks,
+            pointing: options.pointing,
+        };
         #[cfg(not(target_os = "linux"))]
         let request = anlg_annotate_macos::StartRequest {
             dir: dir.to_string_lossy().into_owned(),
@@ -411,6 +530,8 @@ impl Session {
                 keep: labels.keep,
             }),
             region,
+            pointer: Some(pointer),
+            ink_color: options.ink_color.clone(),
         }
         .to_json();
         #[cfg(target_os = "linux")]
@@ -418,6 +539,8 @@ impl Session {
             "dir": dir,
             "target": target.as_str(),
             "region": region,
+            "pointer": pointer,
+            "ink_color": options.ink_color,
             "labels": labels.map(|labels| serde_json::json!({
                 "discard_question": labels.discard_question, "discard": labels.discard,
                 "keep": labels.keep, "draw": labels.draw, "stop": labels.stop,
@@ -457,6 +580,7 @@ impl Session {
             narration,
             poll: poll.clone(),
             start,
+            options,
             awake: Some((self.awake)()),
         });
         let cancelled = {
@@ -598,6 +722,7 @@ impl Session {
             narration,
             poll,
             start,
+            options,
             ..
         } = *active;
         poll.cancel();
@@ -632,6 +757,10 @@ impl Session {
             },
         };
         result.warnings.extend(missed);
+        if !options.clicks {
+            result.warnings.push(CLICKS_OFF.into());
+        }
+        result.ink_color = options.ink_color;
         tracing::info!(
             ms = stopping.elapsed().as_millis() as u64,
             "annotate stopped; waiting for its transcript"
@@ -639,14 +768,7 @@ impl Session {
         let audio_path = narrated
             .filter(|narrated| narrated.samples > 0)
             .map(|narrated| narrated.path.to_string_lossy().into_owned());
-        let stopped = Stopped {
-            id: id.clone(),
-            dir: dir.to_string_lossy().into_owned(),
-            audio_path,
-            duration_ms: u32::try_from(result.duration_ms.max(0)).unwrap_or(u32::MAX),
-            ended_by: result.ended_by.clone(),
-            warnings: result.warnings.clone(),
-        };
+        let stopped = stopped(&id, &dir, &result, audio_path);
         let mut state = self.lock();
         if let State::Finishing(finishing) = &mut *state
             && finishing.id == id
@@ -692,6 +814,8 @@ impl Session {
             front_app: Default::default(),
             candidates,
             strokes: Vec::new(),
+            pointer: None,
+            ink_color: None,
             ended_by: "stream_error".into(),
             warnings: vec![format!(
                 "The screen recording could not be finished, so this annotation has no video or ink: {error}"
@@ -1014,6 +1138,19 @@ mod tests {
             let dir = self.dir.lock().unwrap().clone().unwrap();
             Ok(crate::bundle::tests::stop_json(&dir, 4).to_string())
         }
+        fn sample_movie(&self, request: &str) -> Result<String, AnnotateError> {
+            let request: serde_json::Value = serde_json::from_str(request).unwrap();
+            let dir = PathBuf::from(request["dir"].as_str().unwrap());
+            let candidates = crate::bundle::tests::stop_json(&dir, 4)["candidates"].clone();
+            std::fs::remove_file(dir.join("recording.mp4")).unwrap();
+            let audio = dir.join(anlg_annotate_core::AUDIO_FILE);
+            std::fs::write(&audio, b"wav").unwrap();
+            Ok(serde_json::json!({
+                "duration_ms": 4_000, "width": 1280, "height": 720,
+                "candidates": candidates, "audio_path": audio,
+            })
+            .to_string())
+        }
         fn cancel(&self) -> Result<(), AnnotateError> {
             self.cancels.fetch_add(1, Ordering::SeqCst);
             if self.selector_up.load(Ordering::SeqCst) {
@@ -1190,6 +1327,68 @@ mod tests {
             keep: Some("Manter".into()),
             ..CapsuleLabels::default()
         })
+    }
+
+    #[tokio::test]
+    async fn a_ready_video_becomes_an_annotation_and_stays_as_it_was() {
+        let root = tempfile::tempdir().unwrap();
+        let (session, fake, _) = session(root.path());
+        let video = root.path().join("Bug report.mov");
+        std::fs::write(&video, b"the movie").unwrap();
+        let import = || VideoImport {
+            path: video.to_string_lossy().into_owned(),
+            clicks: vec![ImportedClick {
+                t_ms: 1_000,
+                x: 0.5,
+                y: 0.5,
+            }],
+        };
+        let stopped = session.import(import()).await.unwrap();
+        assert_eq!(stopped.ended_by, "import");
+        assert!(stopped.audio_path.is_some());
+        assert_eq!(session.status().phase, Phase::Finishing);
+        assert!(matches!(
+            session.import(import()).await,
+            Err(Error::Busy("finishing"))
+        ));
+        let finalized = session.finalize(&stopped.id, None).await.unwrap();
+        assert!(
+            finalized.summary.contains("Bug report.mov"),
+            "{}",
+            finalized.summary
+        );
+        let read = anlg_annotate_core::library::read(Path::new(&finalized.dir)).unwrap();
+        assert_eq!(read.gestures.len(), 1);
+        assert_eq!(read.video.as_deref(), Some("recording.mp4"));
+        assert_eq!(read.gaps.len(), 2, "{:?}", read.gaps);
+        assert_eq!(std::fs::read(&video).unwrap(), b"the movie");
+        assert_eq!(session.status().phase, Phase::Idle);
+        assert_eq!(fake.awake.load(Ordering::SeqCst), 0);
+
+        // A movie that can't be read leaves nothing behind.
+        let missing = VideoImport {
+            path: root.path().join("none.mp4").to_string_lossy().into_owned(),
+            clicks: Vec::new(),
+        };
+        assert!(session.import(missing).await.is_err());
+        assert_eq!(session.status().phase, Phase::Idle);
+    }
+
+    #[tokio::test]
+    async fn the_ink_colour_and_what_is_off_reach_the_annotation() {
+        let root = tempfile::tempdir().unwrap();
+        let (session, _, _) = session(root.path());
+        let options = StartOptions {
+            clicks: false,
+            ink_color: Some("#ffd60a".into()),
+            ..StartOptions::default()
+        };
+        session.start(None, labels(), options).await.unwrap();
+        let stopped = session.stop().await.unwrap();
+        let finalized = session.finalize(&stopped.id, None).await.unwrap();
+        let read = anlg_annotate_core::library::read(Path::new(&finalized.dir)).unwrap();
+        assert_eq!(read.ink_color.as_deref(), Some("#ffd60a"));
+        assert!(read.gaps.iter().any(|gap| gap == CLICKS_OFF));
     }
 
     /// An area or a window is picked before anything records: a cancelled

@@ -18,4 +18,5 @@ permissions = [
   "allow-complete-transcription-api-job",
   "allow-complete-dictation-control",
   "allow-set-meeting-status",
+  "allow-set-annotation-request",
 ]

@@ -89,7 +89,7 @@ mod tests {
         let text = std::fs::read_to_string(future.join(MANIFEST)).unwrap();
         std::fs::write(
             future.join(MANIFEST),
-            text.replace("\"version\":1", "\"version\":2"),
+            text.replace("\"version\":1", "\"version\":99"),
         )
         .unwrap();
         std::fs::write(root.path().join("stray.txt"), b"").unwrap();

@@ -147,6 +147,18 @@ async setMeetingStatus(status: MeetingStatus) : Promise<Result<null, string>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Tells the agent that asked for an annotation where it stands. False when
+ * nobody follows that request any more.
+ */
+async setAnnotationRequest(id: string, state: AnnotationRequestState) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|set_annotation_request", { id, state }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -154,12 +166,14 @@ async setMeetingStatus(status: MeetingStatus) : Promise<Result<null, string>> {
 
 
 export const events = __makeEvents__<{
+annotationRequest: AnnotationRequest,
 dictationControlAbandoned: DictationControlAbandoned,
 dictationControlRequest: DictationControlRequest,
 transcriptionApiJob: TranscriptionApiJob,
 transcriptionApiJobCancelled: TranscriptionApiJobCancelled,
 transcriptionApiSettingsChanged: TranscriptionApiSettingsChanged
 }>({
+annotationRequest: "plugin:local-api:annotation-request",
 dictationControlAbandoned: "plugin:local-api:dictation-control-abandoned",
 dictationControlRequest: "plugin:local-api:dictation-control-request",
 transcriptionApiJob: "plugin:local-api:transcription-api-job",
@@ -173,6 +187,40 @@ transcriptionApiSettingsChanged: "plugin:local-api:transcription-api-settings-ch
 
 /** user-defined types **/
 
+/**
+ * An agent asks the person to show something with Annotate. Nothing records
+ * until the person starts it.
+ */
+export type AnnotationRequest = { id: string; 
+/**
+ * What the agent wants to be shown, in its words.
+ */
+message: string; 
+/**
+ * The agent's name for itself, unverified.
+ */
+from: string | null }
+/**
+ * Where a request stands; the desktop app reports it with
+ * `set_annotation_request` as it changes.
+ */
+export type AnnotationRequestState = 
+/**
+ * The person was asked and hasn't started.
+ */
+{ state: "asked" } | { state: "recording" } | 
+/**
+ * Stopped: being transcribed and written.
+ */
+{ state: "preparing" } | { state: "done"; annotation_id: string } | { state: "declined" } | 
+/**
+ * Nobody answered for a long while.
+ */
+{ state: "expired" } | 
+/**
+ * A newer request took its place.
+ */
+{ state: "replaced" } | { state: "failed"; message: string }
 export type CreatedWebhook = ({ id: string; url: string; events: string[]; active: boolean; created_at: string; last_delivery_at: string | null; last_delivery_status: string }) & { secret: string }
 /**
  * The caller of a printing dictation went away: the app stops waiting to

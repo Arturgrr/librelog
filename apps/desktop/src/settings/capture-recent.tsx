@@ -12,6 +12,7 @@ import {
 import {
   Copy,
   FolderOpen,
+  Highlighter,
   Image,
   PencilSimple,
   Trash,
@@ -21,10 +22,14 @@ import { Button } from "@anlg/ui/components/ui/button";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { cn } from "@anlg/utils";
 
+import { annotateVideo } from "~/annotate/lifecycle";
+import { useAnnotateStatus } from "~/annotate/state";
+import { annotateAvailable } from "~/annotate/system";
 import { CAPTURE_EDITED_EVENT } from "~/capture/editor-window";
 import { openCaptureEditor, revealCapture, unwrap } from "~/capture/lifecycle";
 import { captureOnLinux } from "~/capture/system";
 import { localizeExternalMessage } from "~/i18n/external-messages";
+import { useConfigValue } from "~/shared/config";
 
 const RECENT = 12;
 const QUERY_KEY = ["captures"];
@@ -104,14 +109,24 @@ function CaptureItem({
   const client = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const action = useMutation({
-    mutationFn: async (kind: "edit" | "copy" | "show" | "delete") => {
+    mutationFn: async (
+      kind: "edit" | "annotate" | "copy" | "show" | "delete",
+    ) => {
       if (kind === "edit") return openCaptureEditor(entry.id);
+      if (kind === "annotate") {
+        const { clicks } = unwrap(await capture.videoProject(entry.id));
+        return annotateVideo({ path: entry.path, clicks });
+      }
       if (kind === "show") return revealCapture(entry.path);
       if (kind === "copy") return unwrap(await capture.copyCapture(entry.id));
       unwrap(await capture.deleteCapture(entry.id));
       await client.invalidateQueries({ queryKey: QUERY_KEY });
     },
   });
+  const annotateOn = useConfigValue("annotate_enabled");
+  const annotating = useAnnotateStatus((state) => state.phase !== "idle");
+  const annotatable =
+    entry.kind === "video" && annotateOn && annotateAvailable();
   const editable =
     entry.kind === "screenshot" ||
     (entry.kind === "video" && !captureOnLinux());
@@ -179,6 +194,19 @@ function CaptureItem({
               onClick={() => action.mutate("edit")}
             >
               <PencilSimple className="size-3.5" />
+            </Button>
+          )}
+          {annotatable && (
+            <Button
+              size="icon"
+              variant="ghost"
+              className={iconButton}
+              disabled={annotating || action.isPending}
+              aria-label={t`Turn into an annotation`}
+              title={t`Turn into an annotation`}
+              onClick={() => action.mutate("annotate")}
+            >
+              <Highlighter className="size-3.5" />
             </Button>
           )}
           <Button

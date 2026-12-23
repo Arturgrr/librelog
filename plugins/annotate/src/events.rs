@@ -64,6 +64,8 @@ pub struct AnnotateSurface {
     /// The narration's microphone isn't recording: it was off, failed to
     /// open or stopped.
     pub unheard: bool,
+    /// The ink's colour as `#rrggbb`; red when null.
+    pub ink_color: Option<String>,
     pub labels: crate::session::CapsuleLabels,
 }
 

@@ -1,13 +1,16 @@
 // The annotation bundle's manifest and its parts. Ported from Hex (MIT, © 2026 Christopher
-// Langton) at `3dc7f538`: `crates/router/src/model.rs`, without the router, app context, phone
-// and input-event fields Librelog does not record.
+// Langton) at `3dc7f538`: `crates/router/src/model.rs`, without the router, app context and
+// phone fields Librelog does not record; gestures, details and gaps are Librelog's.
 
 use serde::{Deserialize, Serialize};
 
 /// The manifest's file name. It is written last: a folder with one is complete.
 pub const MANIFEST: &str = "annotation.json";
 /// The manifest format this crate writes.
-pub const VERSION: u32 = 1;
+///
+/// 2 (Librelog 0.21) adds gestures, details, gaps and the ink's colour, and key frames chosen for
+/// a gesture; 1 is still read.
+pub const VERSION: u32 = 2;
 pub const VIDEO_FILE: &str = "recording.mp4";
 /// The movie when the host had no H.264 encoder (Linux without one).
 pub const WEBM_VIDEO_FILE: &str = "recording.webm";
@@ -15,6 +18,9 @@ pub const AUDIO_FILE: &str = "audio.wav";
 pub const SUMMARY_FILE: &str = "summary.md";
 pub const CONTACT_SHEET_FILE: &str = "contact-sheet.png";
 pub const FRAMES_DIR: &str = "frames";
+
+/// The ink's colour when a bundle names none.
+pub const DEFAULT_INK: &str = "#ff3b30";
 
 /// Coordinates in `Stroke::pts` are scaled to `0..=10_000` (1/10000 of the display's width/height).
 pub const SCALE: i32 = 10_000;
@@ -55,6 +61,12 @@ pub struct Annotation {
     pub transcript: Transcript,
     pub strokes: Vec<Stroke>,
     pub marks: Vec<Mark>,
+    /// Clicks, pointing and rests, in time order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gestures: Vec<Gesture>,
+    /// The ink's colour as `#rrggbb`; [`DEFAULT_INK`] when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ink_color: Option<String>,
     pub keyframes: Vec<Keyframe>,
     pub contact_sheet: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -64,6 +76,10 @@ pub struct Annotation {
     pub video_offset_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio: Option<String>,
+    /// What was not recorded or was lost, in words, so its absence isn't read as nothing having
+    /// happened.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gaps: Vec<String>,
 }
 
 /// The display that was recorded.
@@ -212,8 +228,55 @@ pub struct Mark {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum GestureKind {
+    Click,
+    /// The pointing key held: the pointer showed something without drawing.
+    Point,
+    /// The pointer stayed on a spot.
+    Rest,
+}
+
+/// Something the pointer did that isn't ink.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Gesture {
+    pub id: String,
+    pub kind: GestureKind,
+    pub t0: u64,
+    pub t1: u64,
+    /// Where, normalized; where it ended for one that moved.
+    pub at: [f32; 2],
+    /// The way of a `Point`, as in [`Stroke::pts`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<i32>,
+    /// Clicks on the same spot.
+    pub count: u32,
+    /// Clicks of the right button.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub secondary: bool,
+    /// The name of what was clicked or pointed at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// The words said with it ("this button here").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_at: Option<u64>,
+    pub description: String,
+    /// The keyframe file that shows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum KeyframeReason {
     Mark,
+    Point,
+    Click,
+    Rest,
     SceneChange,
     Speech,
     Initial,
@@ -234,6 +297,10 @@ pub struct Keyframe {
     pub said: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark_id: Option<String>,
+    /// The marked part of the frame on its own, for small text, e.g.
+    /// `frames/frame-01-detail.png`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 /// An 8-bit RGBA image, row-major from the top-left, with straight (not premultiplied) alpha.
@@ -294,6 +361,8 @@ mod tests {
                 Stroke::from_points(&[(10.0, 20.0, 50), (30.0, 40.0, 90)], 100.0, 100.0).unwrap(),
             ],
             marks: Vec::new(),
+            gestures: Vec::new(),
+            ink_color: None,
             keyframes: vec![Keyframe {
                 index: 1,
                 t: 500,
@@ -302,11 +371,13 @@ mod tests {
                 event: "scene changed".into(),
                 said: Some("Look here.".into()),
                 mark_id: None,
+                detail: None,
             }],
             contact_sheet: CONTACT_SHEET_FILE.into(),
             video: Some(VIDEO_FILE.into()),
             video_offset_ms: 40,
             audio: None,
+            gaps: Vec::new(),
         };
         let json = serde_json::to_value(&annotation).unwrap();
         assert_eq!(json["createdAtMs"], 1_700_000_000_000_u64);

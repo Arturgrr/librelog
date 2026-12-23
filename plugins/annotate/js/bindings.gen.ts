@@ -47,8 +47,8 @@ export const commands = {
     }
   },
   /**
-   * Starts recording the display under the pointer, or for a `target` of
-   * `area` or `window` what the person picks first, and, when `narrate` is
+   * Starts recording the display under the pointer, or for a `target` in
+   * `options` of `area` or `window` what the person picks first, and, when `narrate` is
    * not false, the microphone: `microphone_device`, or the default input,
    * which gives way to the built-in or wired microphone when it is a
    * Bluetooth headset's unless `avoid_bluetooth_microphone` is false. The
@@ -59,7 +59,7 @@ export const commands = {
     avoidBluetoothMicrophone: boolean | null,
     narrate: boolean | null,
     labels: CapsuleLabels | null,
-    target: Target | null,
+    options: StartOptions | null,
   ): Promise<Result<Started, string>> {
     try {
       return {
@@ -69,8 +69,23 @@ export const commands = {
           avoidBluetoothMicrophone,
           narrate,
           labels,
-          target,
+          options,
         }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
+  /**
+   * Reads a movie recorded elsewhere as a stopped recording, which waits for
+   * `finalize`.
+   */
+  async importVideo(video: VideoImport): Promise<Result<Stopped, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:annotate|import_video", { video }),
       };
     } catch (e) {
       if (e instanceof Error) throw e;
@@ -393,6 +408,10 @@ export type AnnotateSurface = {
    * open or stopped.
    */
   unheard: boolean;
+  /**
+   * The ink's colour as `#rrggbb`; red when null.
+   */
+  inkColor: string | null;
   labels: CapsuleLabels;
 };
 /**
@@ -439,6 +458,7 @@ export type Finalized = {
   summary: string;
   contactSheet: string;
 };
+export type ImportedClick = { tMs: number; x: number; y: number };
 export type InkMode =
   | "off"
   /**
@@ -469,6 +489,25 @@ export type Listed = {
 };
 export type Phase = "idle" | "starting" | "recording" | "finishing";
 export type Retention = "week" | "month" | "forever";
+/**
+ * How an annotation records.
+ */
+export type StartOptions = {
+  target: Target;
+  /**
+   * Keeps where the person clicks and, on macOS, the name of what they
+   * clicked.
+   */
+  clicks: boolean;
+  /**
+   * Control held alone points at something without drawing on it.
+   */
+  pointing: boolean;
+  /**
+   * The ink as `#rrggbb`; red when null.
+   */
+  inkColor: string | null;
+};
 export type Started = {
   id: string;
   dir: string;
@@ -526,6 +565,17 @@ export type TranscriptInput = {
   model?: string | null;
   text: string;
   words?: WordInput[];
+};
+/**
+ * A movie recorded elsewhere, such as a screen recording, to make an
+ * annotation of.
+ */
+export type VideoImport = {
+  path: string;
+  /**
+   * Clicks kept with it, 0 to 1 from the picture's top-left corner.
+   */
+  clicks?: ImportedClick[];
 };
 export type WordInput = { startMs: number; endMs: number; text: string };
 

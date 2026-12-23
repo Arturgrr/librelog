@@ -94,6 +94,10 @@ impl Decoder for FakeDecoder {
         }
         Ok(self.frames)
     }
+    fn sound(&self, _video: &Path, wav: &Path, _within: Duration) -> Result<bool, String> {
+        std::fs::write(wav, b"sound").map_err(|error| error.to_string())?;
+        Ok(true)
+    }
 }
 
 #[derive(Default)]
@@ -303,6 +307,65 @@ fn a_recording_draws_on_the_monitor_shared_and_ends_with_its_strokes_and_frames(
 
 /// Annotate recorded only whole screens: an area now records as a display
 /// of its own, with the ink over it alone, and a window without ink.
+/// A pointer that stays where it was put.
+struct FakeMouse(Mutex<pointer::Reading>);
+
+impl pointer::Mouse for FakeMouse {
+    fn read(&self) -> Option<pointer::Reading> {
+        Some(*self.0.lock().unwrap())
+    }
+}
+
+#[test]
+fn clicks_reach_the_stop_result_and_without_x_a_warning_says_there_are_none() {
+    let start = |rig: &Rig| {
+        let request = json!({
+            "dir": rig.dir.path(), "ink_color": "#ffd60a",
+            "pointer": { "clicks": true, "pointing": true },
+        });
+        rig.linux.start(&request.to_string()).unwrap();
+    };
+    let rig = rig();
+    let at = monitor();
+    let away = pointer::Reading {
+        x: at.x + 100,
+        y: at.y + 50,
+        ..pointer::Reading::default()
+    };
+    let mouse = Arc::new(FakeMouse(Mutex::new(away)));
+    *rig.linux.mouse() = Some(mouse.clone());
+    start(&rig);
+    assert_eq!(
+        rig.linux.surface().unwrap().ink_color.as_deref(),
+        Some("#ffd60a")
+    );
+    std::thread::sleep(Duration::from_millis(100));
+    mouse.0.lock().unwrap().primary = true;
+    std::thread::sleep(Duration::from_millis(100));
+    let result = stop(&rig);
+    let scale = f64::from(at.width) / at.points().0;
+    assert_eq!(result["pointer"]["clicks"].as_array().unwrap().len(), 1);
+    assert_eq!(result["pointer"]["clicks"][0]["x"], 100.0 / scale);
+    assert_eq!(result["warnings"], json!([]));
+
+    let rig = self::rig();
+    start(&rig);
+    let result = stop(&rig);
+    assert!(result["pointer"].is_null());
+    assert_eq!(result["warnings"], json!([NO_POINTER]));
+}
+
+#[test]
+fn a_ready_movie_is_read_as_a_recording() {
+    let rig = rig();
+    let request = json!({ "video": "/videos/bug.mov", "dir": rig.dir.path() });
+    let read: Value =
+        serde_json::from_str(&rig.linux.sample_movie(&request.to_string()).unwrap()).unwrap();
+    assert_eq!((&read["width"], &read["height"]), (&json!(64), &json!(36)));
+    assert!(!read["candidates"].as_array().unwrap().is_empty());
+    assert!(Path::new(read["audio_path"].as_str().unwrap()).is_file());
+}
+
 #[test]
 fn an_area_is_drawn_on_alone_and_a_window_records_without_ink() {
     let rig = rig();

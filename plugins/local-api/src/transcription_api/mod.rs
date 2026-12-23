@@ -197,6 +197,49 @@ pub struct TranscriptionApiSettingsChanged {
     pub keys: Vec<String>,
 }
 
+/// An agent asks the person to show something with Annotate. Nothing records
+/// until the person starts it.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct AnnotationRequest {
+    pub id: String,
+    /// What the agent wants to be shown, in its words.
+    pub message: String,
+    /// The agent's name for itself, unverified.
+    pub from: Option<String>,
+}
+
+/// Where a request stands; the desktop app reports it with
+/// `set_annotation_request` as it changes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum AnnotationRequestState {
+    /// The person was asked and hasn't started.
+    Asked,
+    Recording,
+    /// Stopped: being transcribed and written.
+    Preparing,
+    Done {
+        annotation_id: String,
+    },
+    Declined,
+    /// Nobody answered for a long while.
+    Expired,
+    /// A newer request took its place.
+    Replaced,
+    Failed {
+        message: String,
+    },
+}
+
+impl AnnotationRequestState {
+    pub(crate) fn over(&self) -> bool {
+        !matches!(self, Self::Asked | Self::Recording | Self::Preparing)
+    }
+}
+
 /// What the meeting recorder is doing, as `GET /v1/meeting/status` reports
 /// it. The desktop app sends it with `set_meeting_status` as it changes.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
