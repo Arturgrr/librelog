@@ -237,13 +237,11 @@ Denies the set_tray_recording_title command without any pre-configured scope.
 <tr>
 <td>
 
-`anlg-tray:allow-set-tray-wake-word`
 `anlg-tray:allow-set-tray-screen-history`
 
 </td>
 <td>
 
-Enables the set_tray_wake_word command without any pre-configured scope.
 Enables the set_tray_screen_history command without any pre-configured scope.
 
 </td>
@@ -252,14 +250,38 @@ Enables the set_tray_screen_history command without any pre-configured scope.
 <tr>
 <td>
 
-`anlg-tray:deny-set-tray-wake-word`
 `anlg-tray:deny-set-tray-screen-history`
 
 </td>
 <td>
 
-Denies the set_tray_wake_word command without any pre-configured scope.
 Denies the set_tray_screen_history command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`anlg-tray:allow-set-tray-wake-word`
+
+</td>
+<td>
+
+Enables the set_tray_wake_word command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`anlg-tray:deny-set-tray-wake-word`
+
+</td>
+<td>
+
+Denies the set_tray_wake_word command without any pre-configured scope.
 
 </td>
 </tr>

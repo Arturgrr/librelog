@@ -1914,7 +1914,8 @@ impl ServerHandler for LibrelogMcpServer {
         }
         let tcc = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
         let result = (Self::tool_router() + Self::screens_router())
-            .call(tcc).await;
+            .call(tcc)
+            .await;
         if result.is_ok() && !SELF_LOGGED_TOOLS.contains(&tool.as_str()) {
             let write = NOTE_WRITE_TOOLS.contains(&tool.as_str())
                 || tool.starts_with("propose_")
@@ -2630,9 +2631,9 @@ mod tests {
                 "propose_memo_edit",
                 "propose_speaker_name",
                 "propose_summary_edit",
-                "request_annotation",
                 "rename_note",
                 "reply_to_annotation",
+                "request_annotation",
                 "resolve_annotation",
                 "search_knowledge_base",
                 "search_meetings",
@@ -2776,7 +2777,10 @@ mod tests {
             page.structured_content.unwrap()["meetings"][0]["title"],
             "CPF [CPF 1]"
         );
-        assert_eq!(client.list_all_resources().await.unwrap()[0].name, "CPF [CPF 1]");
+        assert_eq!(
+            client.list_all_resources().await.unwrap()[0].name,
+            "CPF [CPF 1]"
+        );
         call(
             "rename_note",
             serde_json::json!({ "meeting_id": "m", "title": "Client [CPF 1]" }),
@@ -2790,10 +2794,12 @@ mod tests {
         assert_eq!(title, "Client 529.982.247-25");
 
         // A choice that can't be read stops everything.
-        sqlx::query("INSERT INTO app_settings (id, value_json) VALUES ('privacy_redact_kinds', '1')")
-            .execute(db.pool())
-            .await
-            .unwrap();
+        sqlx::query(
+            "INSERT INTO app_settings (id, value_json) VALUES ('privacy_redact_kinds', '1')",
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
         assert!(call("list_meetings", serde_json::json!({})).await.is_err());
         client.cancel().await.unwrap();
         server_handle.abort();
