@@ -28,6 +28,7 @@ fn main() {
                 Output::StopRecording => "■ stop",
                 Output::Cancel => "✕ cancel",
                 Output::Discard => "… discard",
+                Output::Joined => "+ joined",
             };
             println!("{label}");
         }

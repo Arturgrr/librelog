@@ -1825,12 +1825,12 @@ prompt?: string | null }
  */
 export type Replacement = { from: string; to: string }
 /**
- * An app in front, as a dictation starts or as its recording ends.
+ * An app in front, as a dictation starts or as its text goes in.
  */
 export type ReturnTarget = { pid: number; 
 /**
  * Its window, where one can be brought back: a window handle on Windows, an X11 window id,
- * or KWin's id for the window.
+ * KWin's id for the window, or, on macOS, a number of our own for it.
  */
 window: string | null }
 /**

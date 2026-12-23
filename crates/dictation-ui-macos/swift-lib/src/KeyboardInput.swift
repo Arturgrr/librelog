@@ -213,14 +213,49 @@ enum KeyboardInput {
   /// Waits for the keys of the dictation shortcut to come up, so a held Option or Shift can't turn
   /// Command-V into another shortcut. Blocks the calling thread; never call it on the main thread.
   static func waitForModifierRelease(timeout: TimeInterval = 2) -> Bool {
-    let held: CGEventFlags = [
-      .maskCommand, .maskAlternate, .maskControl, .maskShift, .maskSecondaryFn,
-    ]
+    var release = ModifierRelease()
     let deadline = Date().addingTimeInterval(timeout)
-    while !CGEventSource.flagsState(.hidSystemState).intersection(held).isEmpty {
+    while true {
+      let flags = CGEventSource.flagsState(.hidSystemState)
+      let keyDown = modifierKeyCodes.contains {
+        CGEventSource.keyState(.hidSystemState, key: CGKeyCode($0))
+      }
+      if release.isReleased(flags: flags, keyDown: keyDown, at: Date()) { return true }
       if Date() >= deadline { return false }
       Thread.sleep(forTimeInterval: 0.01)
     }
-    return true
+  }
+
+  private static let modifierKeyCodes = [
+    kVK_Command, kVK_RightCommand, kVK_Option, kVK_RightOption, kVK_Control, kVK_RightControl,
+    kVK_Shift, kVK_RightShift,
+  ]
+}
+
+/// Tells a held modifier from one the flags only seem to hold.
+///
+/// Command-V is posted as a V that carries Command, and no Command key ever comes up after it, so
+/// the flags can go on saying Command is down until the next real key. The insertion after a paste
+/// waited for that and gave up, although nobody held anything.
+struct ModifierRelease {
+  /// How long the flags may be alone in saying a modifier is held before the keys are believed.
+  static let disagreement: TimeInterval = 0.15
+  private static let held: CGEventFlags = [
+    .maskCommand, .maskAlternate, .maskControl, .maskShift, .maskSecondaryFn,
+  ]
+
+  private var disagreeingSince: Date?
+
+  /// Fn has no key state to compare with, and nothing here posts it, so its flag is believed.
+  mutating func isReleased(flags: CGEventFlags, keyDown: Bool, at now: Date) -> Bool {
+    let held = flags.intersection(Self.held)
+    if held.isEmpty { return true }
+    guard !keyDown, !held.contains(.maskSecondaryFn) else {
+      disagreeingSince = nil
+      return false
+    }
+    let since = disagreeingSince ?? now
+    disagreeingSince = since
+    return now.timeIntervalSince(since) >= Self.disagreement
   }
 }

@@ -80,7 +80,7 @@ export function DictationOutputSettings() {
           title={<Trans>Return to the app you started in</Trans>}
           description={
             <Trans>
-              If another app comes to the front while you speak, Librelog
+              If you move to another app before the text is ready, Librelog
               switches back before inserting. When it can't, the text goes where
               the focus is.
             </Trans>

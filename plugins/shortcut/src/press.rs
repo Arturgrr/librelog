@@ -13,6 +13,8 @@ pub enum Input {
     Release,
     /// The press turned out to be part of another shortcut (macOS).
     Discard,
+    /// Another key or click joined the press, too late to discard it.
+    Join,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +46,20 @@ const DOUBLE_TAP_GAP: Duration = Duration::from_millis(400);
 /// release, and it is a new press.
 const REPEAT_GAP: Duration = Duration::from_secs(1);
 
+/// Return with a held shortcut finishes and sends only once it has been held this long: sooner,
+/// it is another app's shortcut, such as Command-Return.
+const HELD_BEFORE_RETURN: Duration = Duration::from_millis(300);
+
+/// How one shortcut's presses are read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Reading {
+    pub mode: ShortcutMode,
+    /// Its keys are modifiers alone, which other shortcuts hold too: a hands-free dictation ends
+    /// as they come up with no other key pressed, not as they go down, so Command-Tab or
+    /// Command-C leaves it recording and Return pressed with them can send it.
+    pub ends_on_release: bool,
+}
+
 /// One dictation shortcut's [`ShortcutMode`] over the presses and releases
 /// any backend reports: tauri-plugin-global-shortcut, the Wayland portal and
 /// macOS's event tap alike. The macOS processor's hold and double-tap lock
@@ -53,6 +69,9 @@ const REPEAT_GAP: Duration = Duration::from_secs(1);
 #[derive(Debug, Default)]
 struct Gesture {
     mode: ShortcutMode,
+    ends_on_release: bool,
+    /// The press that ends the hands-free dictation is down, and nothing joined it yet.
+    ending: bool,
     phase: Phase,
     /// The last press heard while the key is down.
     down: Option<Instant>,
@@ -65,9 +84,10 @@ struct Gesture {
 }
 
 impl Gesture {
-    fn new(mode: ShortcutMode) -> Self {
+    fn new(reading: Reading) -> Self {
         Self {
-            mode,
+            mode: reading.mode,
+            ends_on_release: reading.ends_on_release,
             ..Self::default()
         }
     }
@@ -88,6 +108,10 @@ impl Gesture {
 
     fn press(&mut self, now: Instant) -> Option<Turn> {
         if !self.new_press(now) {
+            return None;
+        }
+        if self.phase == Phase::HandsFree && self.ends_on_release {
+            self.ending = true;
             return None;
         }
         if self.phase != Phase::Idle {
@@ -124,6 +148,11 @@ impl Gesture {
         if std::mem::take(&mut self.swallow) {
             return None;
         }
+        if std::mem::take(&mut self.ending) {
+            self.phase = Phase::Idle;
+            self.last_tap = None;
+            return Some(Turn::Stop);
+        }
         match (self.mode, self.phase) {
             (ShortcutMode::Hold, Phase::Held) => {
                 self.phase = Phase::Idle;
@@ -152,8 +181,31 @@ impl Gesture {
         }
     }
 
+    /// Another key joined the press: one that would have ended the dictation no longer does.
+    fn join(&mut self) {
+        if std::mem::take(&mut self.ending) {
+            self.swallow = true;
+        }
+    }
+
+    /// Return was pressed: whether it ends the dictation with the shortcut's keys still down.
+    fn ends_with_return(&mut self, now: Instant) -> bool {
+        let held = self.phase == Phase::Held
+            && self.ends_on_release
+            && self.down.is_some()
+            && self
+                .pressed_at
+                .is_some_and(|at| now.saturating_duration_since(at) >= HELD_BEFORE_RETURN);
+        if !self.ending && !held {
+            return false;
+        }
+        self.reset();
+        true
+    }
+
     /// Forgets the dictation, but not whether the key is down.
     fn reset(&mut self) {
+        self.ending = false;
         self.phase = Phase::Idle;
         self.last_tap = None;
         self.swallow = self.down.is_some();
@@ -234,10 +286,10 @@ struct Outcome {
 }
 
 impl Presses {
-    /// Each shortcut's mode, by its position in the configured list.
-    pub fn configure(&self, modes: impl IntoIterator<Item = ShortcutMode>) {
+    /// How each shortcut is read, by its position in the configured list.
+    pub fn configure(&self, readings: impl IntoIterator<Item = Reading>) {
         let mut state = self.lock();
-        state.gestures = modes.into_iter().map(Gesture::new).collect();
+        state.gestures = readings.into_iter().map(Gesture::new).collect();
         state.owner = None;
         state.orphan = None;
     }
@@ -280,9 +332,20 @@ impl Presses {
         let turn = match input {
             Input::Press => state.gesture(source).press(now),
             Input::Release => state.gesture(source).release(now),
+            Input::Discard if state.gesture(source).ending => {
+                // The shortcut it belongs to is another app's: the dictation goes on.
+                let gesture = state.gesture(source);
+                gesture.discard();
+                gesture.phase = Phase::HandsFree;
+                None
+            }
             Input::Discard => {
                 state.gesture(source).discard();
                 owned.then_some(Turn::Stop)
+            }
+            Input::Join => {
+                state.gesture(source).join();
+                None
             }
         };
         let locked = owned && held && state.gesture(source).phase == Phase::HandsFree;
@@ -305,6 +368,20 @@ impl Presses {
             _ => None,
         };
         Outcome { event, locked }
+    }
+
+    /// Return was pressed: whether it ends the dictation whose shortcut is down, to be sent.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    fn ends_with_return(&self, now: Instant) -> bool {
+        let mut state = self.lock();
+        let Some((source, _)) = state.owner else {
+            return false;
+        };
+        let ends = state.gesture(source).ends_with_return(now);
+        if ends {
+            state.owner = None;
+        }
+        ends
     }
 
     pub fn reset(&self) {
@@ -364,6 +441,17 @@ pub fn input<R: Runtime>(app: &AppHandle<R>, source: usize, input: Input) {
     }
 }
 
+/// Return was pressed: with a dictation shortcut's keys down, it finishes the dictation and sends
+/// it. Whether it did, so the focused app must not hear it too.
+#[cfg(target_os = "macos")]
+pub fn return_pressed<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let ends = app.state::<Presses>().ends_with_return(Instant::now());
+    if ends {
+        let _ = ShortcutEvent::ReleasedToSend.emit(app);
+    }
+    ends
+}
+
 /// The cancel shortcut was pressed: a long dictation asks first
 /// ([`crate::cancel_confirm`]).
 pub fn cancel_pressed<R: Runtime>(app: &AppHandle<R>) {
@@ -403,8 +491,73 @@ mod tests {
 
     fn with(modes: &[ShortcutMode]) -> Presses {
         let presses = Presses::default();
-        presses.configure(modes.iter().copied());
+        presses.configure(modes.iter().map(|&mode| Reading {
+            mode,
+            ends_on_release: false,
+        }));
         presses
+    }
+
+    fn modifiers_alone(mode: ShortcutMode) -> Presses {
+        let presses = Presses::default();
+        presses.configure([Reading {
+            mode,
+            ends_on_release: true,
+        }]);
+        presses
+    }
+
+    /// Command-Tab ended a dictation started with Command, so it could not start in one app and
+    /// go on in another.
+    #[test]
+    fn a_modifier_shared_with_another_shortcut_ends_a_dictation_only_when_tapped_alone() {
+        let start = Instant::now();
+        for joined in [Input::Discard, Input::Join] {
+            let presses = modifiers_alone(ShortcutMode::Tap);
+            let mut inputs = vec![(0, 0, PRESS), (100, 0, RELEASE), (2_000, 0, PRESS)];
+            inputs.push((2_100, 0, joined));
+            // Nothing reports the release of a discarded press.
+            if joined == Input::Join {
+                inputs.push((2_200, 0, RELEASE));
+            }
+            assert_eq!(events(&presses, start, &inputs), ["start 0"]);
+            assert_eq!(events(&presses, start, &[(5_000, 0, PRESS)]), [""; 0]);
+            assert_eq!(events(&presses, start, &[(5_100, 0, RELEASE)]), ["stop"]);
+        }
+    }
+
+    /// Every dictation was sent, or none: Return pressed with the shortcut now asks for it.
+    #[test]
+    fn return_ends_a_dictation_only_while_its_shortcut_is_down_to_end_it() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let presses = modifiers_alone(ShortcutMode::Tap);
+        assert!(!presses.ends_with_return(at(0)));
+        presses.input(0, PRESS, at(0));
+        assert!(
+            !presses.ends_with_return(at(50)),
+            "the press that starts it"
+        );
+        presses.input(0, RELEASE, at(100));
+        assert!(
+            !presses.ends_with_return(at(1_000)),
+            "typed while dictating"
+        );
+        presses.input(0, PRESS, at(2_000));
+        assert!(presses.ends_with_return(at(2_050)));
+        assert!(!presses.ends_with_return(at(2_060)), "once");
+        let after = [
+            (2_070, 0, Input::Join),
+            (2_100, 0, RELEASE),
+            (4_000, 0, PRESS),
+        ];
+        assert_eq!(events(&presses, start, &after), ["start 0"]);
+
+        let held = modifiers_alone(ShortcutMode::Hold);
+        held.input(0, PRESS, at(0));
+        assert!(!held.ends_with_return(at(100)), "Command-Return elsewhere");
+        assert!(held.ends_with_return(at(900)));
+        assert!(held.input(0, RELEASE, at(950)).event.is_none());
     }
 
     #[test]

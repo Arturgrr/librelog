@@ -89,6 +89,9 @@ common_event_derives! {
             source: u32,
         },
         Released,
+        /// The shortcut's keys were down when Return was pressed: the
+        /// dictation ends as with `Released`, and Return follows its text.
+        ReleasedToSend,
         Cancelled,
         Discarded,
         /// A long dictation's cancel shortcut was pressed once: it keeps

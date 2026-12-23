@@ -28,6 +28,8 @@ Choose a mode beside each shortcut; **How modes work** shows each one as an anim
 - **Tap**: press once to start and once more to finish. This is the default, as **Hands-free dictation** was.
 - **Double tap**: tap the shortcut twice quickly to start, and press it once to finish. A single press does nothing.
 
+On macOS, a shortcut made only of modifier keys, such as **Left ⌘ twice**, finishes a hands-free dictation when you tap it alone: the dictation ends as you let go. Other shortcuts with the same key, such as ⌘Tab or ⌘C, keep working and leave it recording.
+
 The double tap counts when the second tap follows the first within about a third of a second. A shortcut that is itself a double tap of a modifier key, such as **Left ⌥ twice** on macOS, already starts with two taps: in **Hold** or **Hold or double-tap** you keep holding the second tap, and in **Tap** or **Double tap** you press it once to finish. On Wayland, the modes with a hold or a double tap need a desktop that reports when you release a shortcut, as GNOME and KDE Plasma do.
 
 ### Modifier keys alone and mouse buttons
@@ -140,7 +142,7 @@ Dictation also works while Librelog records a meeting, for example to type into 
 You don't have to wait for a dictation to appear before starting the next one. Up to five dictations can wait to be transcribed; while five are waiting, the shortcut shows an error until one finishes.
 
 - Dictations are transcribed and inserted in the order you made them, each one at the focus when its text is inserted.
-- A dictation that is ready waits while you record the next one, so its text never arrives while you hold the shortcut. It is inserted as soon as that recording ends. It also waits while you record a new shortcut in **Settings → Dictation**.
+- A dictation that is ready is inserted while you record the next one hands-free. While you hold the shortcut to record, it waits until you let go, so its text never arrives through the keys you hold. It also waits for the recording to end when it rewrites selected text, or while **Add text copied while dictating** or live typing is on. It also waits while you record a new shortcut in **Settings → Dictation**.
 - The cancel shortcut cancels only the dictation you are recording. Dictations already waiting still finish. **Cancel dictation** in **Settings → Dictation** cancels all of them.
 
 ### Stop by voice
@@ -251,7 +253,7 @@ These are removed only at the very end: the same words elsewhere in a dictation 
 
 ## Where the text goes
 
-Text goes to whatever has keyboard focus when it is inserted, so you can move to another field or app while Librelog transcribes. Insertions happen one at a time: dictations and **Paste last dictation** never interrupt each other.
+Text goes to the app you started dictating in, into the field that has keyboard focus there when it is inserted. With [Return to the app you started in](#return-to-the-app-you-started-in) off, it goes to whatever has keyboard focus then, in any app. Insertions happen one at a time: dictations and **Paste last dictation** never interrupt each other.
 
 Each dictation is fitted to the text around the cursor: it gets a space after a word or a sentence, and its first word is capitalized at the start of a sentence and lowercased in the middle of one. When the sentence goes on after the cursor, the dictation's final period is dropped and a space is added before the next word. In a field of one line, such as a search box, line breaks become spaces, on macOS and Linux. Librelog reads that text through accessibility on macOS, AT-SPI on Linux, and UI Automation on Windows, and never in password fields, password managers, browsers, or apps you excluded from context. Where it can't read the text, or the app takes longer than a moment to answer, the dictation goes in as transcribed.
 
@@ -293,11 +295,17 @@ In many chats and coding agents, Return sends the message. With **New lines as S
 
 ### Return to the app you started in
 
-If another app comes to the front while you are still speaking, such as a window that pops up or a dialog that opens, Librelog switches back to the app you started dictating in before inserting the text, and waits up to half a second for it to come back. If it can't bring that app back, the text goes where the focus is, as it would with this setting off. Moving to another app once you have finished speaking, while Librelog transcribes, still sends the text there. Turn this off under **Return to the app you started in** in **Settings → Dictation** to always insert wherever the focus is.
+Start a dictation in one app and move to another, while you speak or while Librelog transcribes: before inserting the text, Librelog switches back to the app you started dictating in, and waits up to a second for it to come back. If it can't bring that app back, the text goes where the focus is, as it would with this setting off. It is on by default. Turn this off under **Return to the app you started in** in **Settings → Dictation** to always insert wherever the focus is.
 
-- On macOS, the app comes back with its own focused field, which is where the text goes.
+- On macOS, the app comes back with the window you started in, such as one of several terminal windows, and that window's own focused field, which is where the text goes. Changing tabs in that window isn't undone.
 - On Windows, Librelog asks Windows to bring the window back. Windows may refuse an app in the background, and a minimized window stays where it is; the text then goes where the focus is.
 - On Linux, KDE Plasma brings the window back on Wayland and X11, and other X11 desktops do through the window manager. GNOME on Wayland and other Wayland desktops let no app switch windows, so there the text always goes where the focus is.
+
+### Finish and send
+
+On macOS, when your shortcut is made only of modifier keys, finish a dictation by pressing Return while you hold it, such as ⌘ and Return together: Librelog inserts the text and then presses Return, so a chat or a coding agent sends it. Finishing with the shortcut alone only inserts the text. When you hold the shortcut to record, press Return before you let go. Press the shortcut first: a Return that comes before it goes to the app you are in.
+
+It works in every app but Librelog's own windows, and presses the key chosen under **Key that sends**. **Send after pasting** in **Settings → Dictation** is something else: it presses Return after every dictation, however you finish it. Turn it off to choose each time.
 
 ### Send by voice
 

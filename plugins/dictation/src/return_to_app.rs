@@ -1,7 +1,8 @@
-//! A dictation goes into the app it started in. Another app can come to the front while the
-//! person is still talking (a window pops up, a dialog opens); this brings the starting app back
-//! before the text goes in. When it can't be brought back (the desktop gives no way, refuses, or
-//! it doesn't arrive in time), the text goes where focus is, as it did before this existed.
+//! A dictation goes into the app it started in. Another app can come to the front meanwhile (the
+//! person moves on, a window pops up); this brings the starting app back before the text goes in,
+//! on macOS with the window it started in. When it can't be brought back (the desktop gives no
+//! way, refuses, or it doesn't arrive in time), the text goes where focus is, as it did before
+//! this existed.
 //!
 //! Ported from Hex's `src/paste/return_to_app.rs` (MIT, © 2026 Christopher Langton), which does
 //! this on macOS; Windows and Linux bring a window back where their desktop lets an app do so.
@@ -10,19 +11,19 @@ use std::future::Future;
 use std::time::Duration;
 
 /// How long the starting app gets to come to the front.
-const RETURN_TIMEOUT: Duration = Duration::from_millis(500);
+const RETURN_TIMEOUT: Duration = Duration::from_secs(1);
 /// How often it asks which app is in front while it waits.
 const RETURN_POLL: Duration = Duration::from_millis(10);
 /// A short settle once it is in front, so its window takes the text.
-const RETURN_SETTLE: Duration = Duration::from_millis(50);
+const RETURN_SETTLE: Duration = Duration::from_millis(100);
 
-/// An app in front, as a dictation starts or as its recording ends.
+/// An app in front, as a dictation starts or as its text goes in.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ReturnTarget {
     pub pid: u32,
     /// Its window, where one can be brought back: a window handle on Windows, an X11 window id,
-    /// or KWin's id for the window.
+    /// KWin's id for the window, or, on macOS, a number of our own for it.
     pub window: Option<String>,
 }
 
@@ -34,19 +35,33 @@ enum Decision {
     ReturnTo,
 }
 
-/// Only an app other than the starting one, positively in front, needs a switch: one that can't
-/// be told inserts as before, and Librelog itself is never returned to.
-fn decision(start: &ReturnTarget, now: Option<&ReturnTarget>, own: u32) -> Decision {
+/// Only an app other than the starting one, or another of its windows where `windows` says they
+/// can be told apart, positively in front, needs a switch: one that can't be told inserts as
+/// before, and Librelog itself is never returned to.
+fn decision(start: &ReturnTarget, now: Option<&ReturnTarget>, own: u32, windows: bool) -> Decision {
     match now {
-        Some(now) if start.pid != 0 && start.pid != own && now.pid != start.pid => {
+        Some(now) if start.pid != 0 && start.pid != own && !arrived(start, now, windows) => {
             Decision::ReturnTo
         }
         _ => Decision::Stay,
     }
 }
 
+fn arrived(start: &ReturnTarget, now: &ReturnTarget, windows: bool) -> bool {
+    let other_window = windows
+        && start
+            .window
+            .as_ref()
+            .zip(now.window.as_ref())
+            .is_some_and(|(start, now)| start != now);
+    now.pid == start.pid && !other_window
+}
+
 /// Which app is in front, and a way to ask for another.
 pub trait Front {
+    /// Whether another window of the same app is somewhere else too, as on macOS, where one app
+    /// holds every terminal or browser window. Elsewhere only the app is compared.
+    const WINDOWS: bool = false;
     fn current(&self) -> impl Future<Output = Option<ReturnTarget>> + Send;
     /// Asks for `target` to come to the front; false when it is gone or can't be brought back.
     fn activate(&self, target: &ReturnTarget) -> impl Future<Output = bool> + Send;
@@ -67,8 +82,8 @@ pub async fn bring_back(front: &impl Front, start: &ReturnTarget) -> Outcome {
     bring_back_from(front, start, std::process::id()).await
 }
 
-async fn bring_back_from(front: &impl Front, start: &ReturnTarget, own: u32) -> Outcome {
-    if decision(start, front.current().await.as_ref(), own) == Decision::Stay {
+async fn bring_back_from<F: Front>(front: &F, start: &ReturnTarget, own: u32) -> Outcome {
+    if decision(start, front.current().await.as_ref(), own, F::WINDOWS) == Decision::Stay {
         return Outcome::Stayed;
     }
     if !front.activate(start).await {
@@ -78,12 +93,12 @@ async fn bring_back_from(front: &impl Front, start: &ReturnTarget, own: u32) -> 
         );
         return Outcome::NotReturned;
     }
-    let arrived = tokio::time::timeout(RETURN_TIMEOUT, async {
+    let back = tokio::time::timeout(RETURN_TIMEOUT, async {
         loop {
             if front
                 .current()
                 .await
-                .is_some_and(|now| now.pid == start.pid)
+                .is_some_and(|now| arrived(start, &now, F::WINDOWS))
             {
                 return;
             }
@@ -91,7 +106,7 @@ async fn bring_back_from(front: &impl Front, start: &ReturnTarget, own: u32) -> 
         }
     })
     .await;
-    if arrived.is_err() {
+    if back.is_err() {
         tracing::info!(
             pid = start.pid,
             "the app a dictation started in did not come back in time"
@@ -111,12 +126,19 @@ pub struct Native;
 
 #[cfg(target_os = "macos")]
 impl Front for Native {
+    const WINDOWS: bool = true;
+
     async fn current(&self) -> Option<ReturnTarget> {
         tauri::async_runtime::spawn_blocking(|| {
-            objc2::rc::autoreleasepool(|_| {
-                let app = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication()?;
-                let pid = u32::try_from(app.processIdentifier()).ok()?;
-                Some(ReturnTarget { pid, window: None })
+            let pid = objc2::rc::autoreleasepool(|_| {
+                objc2_app_kit::NSWorkspace::sharedWorkspace()
+                    .frontmostApplication()
+                    .map(|app| app.processIdentifier())
+            })?;
+            let window = anlg_dictation_ui_macos::front_window(pid);
+            Some(ReturnTarget {
+                pid: u32::try_from(pid).ok()?,
+                window: window.map(|window| window.to_string()),
             })
         })
         .await
@@ -128,8 +150,12 @@ impl Front for Native {
         let Ok(pid) = i32::try_from(target.pid) else {
             return false;
         };
+        let window = target
+            .window
+            .as_deref()
+            .and_then(|window| window.parse().ok());
         tauri::async_runtime::spawn_blocking(move || {
-            objc2::rc::autoreleasepool(|_| {
+            let asked = objc2::rc::autoreleasepool(|_| {
                 let Some(app) =
                     objc2_app_kit::NSRunningApplication::runningApplicationWithProcessIdentifier(
                         pid,
@@ -146,7 +172,11 @@ impl Front for Native {
                     objc2_app_kit::NSApplicationActivationOptions::ActivateIgnoringOtherApps,
                 );
                 true
-            })
+            });
+            if asked {
+                anlg_dictation_ui_macos::bring_forward(pid, window);
+            }
+            asked
         })
         .await
         .unwrap_or(false)
@@ -300,21 +330,25 @@ mod tests {
     }
 
     #[test]
-    fn only_another_app_positively_in_front_needs_a_switch() {
-        assert_eq!(decision(&app(7), Some(&app(7)), 1), Decision::Stay);
-        assert_eq!(
-            decision(&app(1), Some(&app(2)), 1),
-            Decision::Stay,
-            "Librelog"
-        );
-        assert_eq!(
-            decision(&app(0), Some(&app(2)), 1),
-            Decision::Stay,
-            "no pid"
-        );
-        assert_eq!(decision(&app(7), None, 1), Decision::Stay, "can't tell");
-        assert_eq!(decision(&app(7), Some(&app(9)), 1), Decision::ReturnTo);
-        assert_eq!(decision(&app(7), Some(&app(1)), 1), Decision::ReturnTo);
+    fn only_another_app_or_window_positively_in_front_needs_a_switch() {
+        let decide =
+            |start: &ReturnTarget, now: Option<&ReturnTarget>| decision(start, now, 1, true);
+        assert_eq!(decide(&app(7), Some(&app(7))), Decision::Stay);
+        assert_eq!(decide(&app(1), Some(&app(2))), Decision::Stay, "Librelog");
+        assert_eq!(decide(&app(0), Some(&app(2))), Decision::Stay, "no pid");
+        assert_eq!(decide(&app(7), None), Decision::Stay, "can't tell");
+        assert_eq!(decide(&app(7), Some(&app(9))), Decision::ReturnTo);
+        assert_eq!(decide(&app(7), Some(&app(1))), Decision::ReturnTo);
+
+        let window = |window: &str| ReturnTarget {
+            pid: 7,
+            window: Some(window.into()),
+        };
+        assert_eq!(decide(&window("1"), Some(&window("1"))), Decision::Stay);
+        assert_eq!(decide(&window("1"), Some(&app(7))), Decision::Stay);
+        let (start, now) = (window("1"), window("2"));
+        assert_eq!(decide(&start, Some(&now)), Decision::ReturnTo);
+        assert_eq!(decision(&start, Some(&now), 1, false), Decision::Stay);
     }
 
     /// The apps in front, one per question, the last one for good.

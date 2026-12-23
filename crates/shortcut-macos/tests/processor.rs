@@ -259,7 +259,11 @@ fn press_and_hold_does_not_cancel_after_threshold_standard() {
 fn press_and_hold_ignores_extra_modifier_after_threshold_modifier_only() {
     Scenario::new(opt())
         .add(step(0.0, None, &[Modifier::Option]).out(Output::StartRecording))
-        .add(step(0.5, None, &[Modifier::Option, Modifier::Command]).matched(true))
+        .add(
+            step(0.5, None, &[Modifier::Option, Modifier::Command])
+                .out(Output::Joined)
+                .matched(true),
+        )
         .run();
 }
 
@@ -538,7 +542,7 @@ fn mouse_click_ignored_modifier_only_after_threshold() {
     p.process_key(KeyEvent::new(None, Modifiers::from([Modifier::Option])));
 
     clock.set(0.5);
-    assert_eq!(p.process_mouse_click(), None);
+    assert_eq!(p.process_mouse_click(), Some(Output::Joined));
     assert!(p.is_matched());
 }
 

@@ -124,7 +124,10 @@ vi.mock("./multimodal", async (importOriginal) => ({
   useAudioDictationModel: () => null,
 }));
 vi.mock("./input-channels", () => ({ InputChannels: () => null }));
-vi.mock("./send", () => ({ sendAfterInsert: async () => null }));
+vi.mock("./send", () => ({
+  sendAfterInsert: async (asked: boolean) =>
+    asked ? { apps: [], key: "return" } : null,
+}));
 vi.mock("./clipboard", () => ({
   keepOnClipboard: mocks.keepOnClipboard,
   copyDictation: mocks.copyDictation,
@@ -2066,6 +2069,24 @@ describe("dictation access and lifecycle", () => {
       );
     } finally {
       delete mocks.settings.dictation_memo_shortcut;
+    }
+  });
+
+  it("sends only the dictation finished with Return, not the one after it", async () => {
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    for (const [ending, send] of [
+      ["releasedToSend", { apps: [], key: "return" }],
+      ["released", null],
+    ] as const) {
+      mocks.insertText.mockClear();
+      await shortcut("pressed");
+      await shortcut(ending);
+      await waitFor(() => expect(mocks.insertText).toHaveBeenCalledOnce());
+      expect(mocks.sendAfterInsert).toHaveBeenLastCalledWith(send);
+      await waitFor(() =>
+        expect(useDictationStatus.getState().phase).toBe("idle"),
+      );
     }
   });
 

@@ -238,6 +238,50 @@ private struct Focus {
   }
 }
 
+/// The windows dictations started in, by a number that names each one while Librelog runs.
+private final class FrontWindows {
+  static let shared = FrontWindows()
+  private static let kept = 32
+
+  private var windows: [(id: Int, element: AXUIElement)] = []
+  private var lastID = 0
+
+  /// The focused window of `pid`; 0 when it has none or can't be asked.
+  func focused(in pid: pid_t) -> Int {
+    guard pid != getpid(), AXIsProcessTrusted(),
+      let window = Self.application(pid).element(kAXFocusedWindowAttribute)
+    else { return 0 }
+    if let known = windows.first(where: { CFEqual($0.element, window) }) { return known.id }
+    lastID += 1
+    windows.append((id: lastID, element: window))
+    if windows.count > Self.kept { windows.removeFirst() }
+    return lastID
+  }
+
+  /// Brings `pid` to the front, with window `id` over its others when it is still there.
+  /// Activating an app from the background is only a request macOS may turn down; Accessibility,
+  /// which inserting needs anyway, is not.
+  func bringForward(_ pid: pid_t, id: Int) {
+    guard pid != getpid(), AXIsProcessTrusted() else { return }
+    if let window = windows.first(where: { $0.id == id })?.element {
+      AXUIElementSetMessagingTimeout(window, 0.25)
+      if (window.value(kAXMinimizedAttribute) as? NSNumber)?.boolValue == true {
+        AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+      }
+      AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+      AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+    }
+    AXUIElementSetAttributeValue(
+      Self.application(pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+  }
+
+  private static func application(_ pid: pid_t) -> AXUIElement {
+    let element = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(element, 0.25)
+    return element
+  }
+}
+
 private final class DictationTarget {
   static let shared = DictationTarget()
   var token = ""
@@ -376,11 +420,11 @@ private final class DictationTarget {
       for original in pasteboard.pasteboardItems ?? [] {
         let copy = NSPasteboardItem()
         for type in original.types {
-          guard let data = original.data(forType: type), copy.setData(data, forType: type) else {
-            return Message.clipboard
-          }
+          // An app may promise a type and never provide it; the rest still comes back.
+          guard let data = original.data(forType: type) else { continue }
+          guard copy.setData(data, forType: type) else { return Message.clipboard }
         }
-        saved.append(copy)
+        if !copy.types.isEmpty { saved.append(copy) }
       }
     }
     let item = NSPasteboardItem()
@@ -658,6 +702,18 @@ public func insertDictationText(target: SRString, text: SRString) -> SRString {
     return SRString(result)
   }
   return SRString(typing.run())
+}
+
+/// The focused window of the app `pid`, as a number; 0 when it can't be told.
+@_cdecl("_dictation_front_window")
+public func dictationFrontWindow(pid: Int) -> Int {
+  onMain { FrontWindows.shared.focused(in: pid_t(pid)) }
+}
+
+/// Brings the app `pid` to the front, with its window `window` over its others.
+@_cdecl("_dictation_bring_forward")
+public func dictationBringForward(pid: Int, window: Int) {
+  onMain { FrontWindows.shared.bringForward(pid_t(pid), id: window) }
 }
 
 @_cdecl("_press_dictation_shift_return")

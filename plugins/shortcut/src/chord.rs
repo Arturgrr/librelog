@@ -202,6 +202,8 @@ pub struct Detector {
     chord: Chord,
     held: Held,
     pressed: Option<Instant>,
+    /// Something joined the press since: told once.
+    joined: bool,
     /// No press until the chord's keys are all up.
     dirty: bool,
     /// The bound button's press was kept from the app, so its release is.
@@ -214,6 +216,7 @@ impl Detector {
             chord,
             held: Held::default(),
             pressed: None,
+            joined: false,
             dirty: false,
             button_taken: false,
         }
@@ -258,10 +261,14 @@ impl Detector {
                     ..Step::default()
                 };
             }
-            return Step::default();
+            return Step {
+                input: (!std::mem::replace(&mut self.joined, true)).then_some(Input::Join),
+                ..Step::default()
+            };
         }
         if self.chord.is_modifier_only() && !joins && !self.dirty && self.exact() {
             self.pressed = Some(now);
+            self.joined = false;
             return Step {
                 input: Some(Input::Press),
                 ..Step::default()
@@ -550,7 +557,7 @@ mod tests {
     }
 
     #[test]
-    fn a_key_joining_a_modifier_only_chord_soon_discards_it_and_later_does_not() {
+    fn a_key_joining_a_modifier_only_chord_soon_discards_it_and_later_only_joins() {
         let key = Key::Other(40);
         assert_eq!(
             run(
@@ -576,7 +583,7 @@ mod tests {
                     (900, LEFT_ALT, false)
                 ]
             ),
-            [(0, Input::Press), (900, Input::Release)]
+            [(0, Input::Press), (400, Input::Join), (900, Input::Release)]
         );
         assert_eq!(run("Alt", &[(0, key, true), (10, LEFT_ALT, true)]), []);
     }

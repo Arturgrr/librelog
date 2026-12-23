@@ -113,6 +113,21 @@ fn slow_taps_typing_and_the_other_option_key_do_not_trigger() {
     kb.at(9280).option(RIGHT_OPTION, false);
 }
 
+/// Command-C or Command-Tab during a dictation is not the tap that ends it.
+#[test]
+fn a_key_joining_the_press_that_would_end_a_dictation_is_told_once() {
+    let mut kb = Keyboard::new();
+    kb.active = true;
+    kb.at(0).option(LEFT_OPTION, true);
+    let held = Modifiers::from([Modifier::Option]);
+    assert_eq!(kb.at(500).key(K_E, held), Some(DoubleTapOutput::Joined));
+    assert_eq!(kb.at(600).key(K_E, held), None);
+    assert_eq!(
+        kb.at(700).option(LEFT_OPTION, false),
+        Some(DoubleTapOutput::Released)
+    );
+}
+
 #[test]
 fn one_press_ends_an_active_dictation() {
     let mut kb = Keyboard::new();

@@ -153,6 +153,7 @@ impl State {
             Event::HandsFree => {
                 if let Some(capture) = &mut self.capture {
                     capture.press.hands_free = true;
+                    self.advance(effects);
                 }
             }
             Event::EndHeard { capture, phrase } => {
@@ -410,6 +411,8 @@ impl State {
         self.emit(effects);
         if released {
             self.accept(effects);
+        } else {
+            self.advance(effects);
         }
     }
 
@@ -465,7 +468,14 @@ impl State {
 
     /// Takes the first dictation as far as it goes without an answer from the executor.
     fn advance(&mut self, effects: &mut Vec<Effect>) {
-        let holds = self.capture.is_some();
+        // Inserting while a shortcut is held would type through its keys or end it, and until the
+        // microphone opens the start still reads the app in front. A capture that records with no
+        // key held waits for nothing but a rewrite, which may open a window over what is dictated.
+        let hands_free = self
+            .capture
+            .as_ref()
+            .is_none_or(|capture| capture.opened && capture.press.hands_free);
+        let capturing = self.capture.is_some();
         let Some(job) = self.jobs.front_mut() else {
             return;
         };
@@ -493,8 +503,7 @@ impl State {
                     });
                 }
             }
-            // Inserting while a capture is held would type through its shortcut keys or end it.
-            Stage::Holding { .. } if holds => {}
+            Stage::Holding { edit, .. } if !hands_free || (capturing && *edit) => {}
             Stage::Holding { .. } if job.cancelled => {
                 self.end(Err(StepFailure::NothingHeard), Step::Refine, effects)
             }

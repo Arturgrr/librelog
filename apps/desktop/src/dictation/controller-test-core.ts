@@ -127,8 +127,9 @@ export class TestDictationCore {
       case "release":
         return this.release();
       case "handsFree":
-        if (capture) capture.press = { ...capture.press, handsFree: true };
-        return;
+        if (!capture) return;
+        capture.press = { ...capture.press, handsFree: true };
+        return this.advance();
       case "endHeard":
         if (capture?.press.id !== event.capture) return;
         if (!capture.press.handsFree || capture.cancelled) return;
@@ -164,6 +165,7 @@ export class TestDictationCore {
         capture.opened = true;
         this.emit();
         if (capture.released) this.accept(capture);
+        else this.advance();
         return;
       case "startFailed":
         if (capture?.press.id !== event.capture || capture.opened) return;
@@ -346,12 +348,18 @@ export class TestDictationCore {
       }
       job.stage = "transcribing";
       this.effects.push({ type: "transcribe", job: job.press.id, recording });
-    } else if (job?.stage === "holding" && !this.capture) {
+    } else if (job?.stage === "holding" && !this.holds(job)) {
       if (job.cancelled) return this.end(job, QUIET, "refine");
       if (this.paused) return;
       job.stage = "inserting";
       this.effects.push({ type: "insert", job: job.press.id, ...job.holding });
     }
+  }
+
+  private holds(job: Job) {
+    const { capture } = this;
+    if (!capture) return false;
+    return !capture.opened || !capture.press.handsFree || job.holding.edit;
   }
 
   private heard(job: Job) {

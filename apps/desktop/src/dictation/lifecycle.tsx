@@ -96,7 +96,6 @@ import {
   isMicrophoneOpenFailure,
   restartMacAudioAction,
 } from "./restart-audio";
-import { returnTarget } from "./return-to-app";
 import { runDictationScripts, useDictationScripts } from "./scripts";
 import { sendAfterInsert } from "./send";
 import {
@@ -147,12 +146,6 @@ export { useDictationStatus } from "./state";
 
 let lifecycle: Promise<void> = Promise.resolve();
 
-/** The app in front as a dictation started and as its recording ended. */
-type Returning = {
-  start: Promise<ReturnTarget | null>;
-  end: Promise<ReturnTarget | null>;
-};
-
 // How long the start cue sounds once it plays. Muting or lowering other audio
 // waits for it, so the cue is heard, unless the last dictation left other
 // audio quiet: it then stays quiet throughout.
@@ -176,6 +169,8 @@ type DictationRequest = {
   /** The microphone this one dictation records from, from the CLI. */
   microphone: string | null;
   print?: DictationPrint;
+  /** Return, pressed with the shortcut that ended it, asked to send it. */
+  send?: boolean;
 };
 
 const EXTRA_KINDS = ["raw", "cleanup", "memo"] as const;
@@ -731,7 +726,8 @@ function ActiveDictation() {
     let live: {
       id: string;
       stopped: boolean;
-      returning: Returning | null;
+      /** Nothing else is inserted while it records. */
+      insertsAlone: boolean;
       cancelled: boolean;
       preview: {
         provider: string;
@@ -1030,11 +1026,9 @@ function ActiveDictation() {
           request?.mode === "hold" ? null : current.current.stopPhrase;
         const ending: { phrase: StopPhrase | null } = { phrase: null };
         const output = current.current.outputRules;
-        // The app in front now and as the recording ends.
-        const returning: Returning | null =
-          current.current.returnToApp && typed
-            ? { start: frontForReturn(), end: Promise.resolve(null) }
-            : null;
+        // The app in front now, which its text goes back to.
+        const returning: Promise<ReturnTarget | null> | null =
+          current.current.returnToApp && typed ? frontForReturn() : null;
         const sendPhrase = typed ? current.current.sendPhrase : null;
         const {
           learning,
@@ -1266,19 +1260,22 @@ function ActiveDictation() {
           current.current.addCopiedText && (typed || copyOnly) && !memo
             ? { watch: watchCopiedDuring(), items: [] }
             : null;
+        const typer =
+          liveTyping &&
+          livePreview &&
+          typed &&
+          !copyOnly &&
+          !memo &&
+          platform() === "linux"
+            ? liveTyper()
+            : null;
         const capture = {
           id: press.id,
           stopped: false,
-          typer:
-            liveTyping &&
-            livePreview &&
-            typed &&
-            !copyOnly &&
-            !memo &&
-            platform() === "linux"
-              ? liveTyper()
-              : null,
-          returning,
+          typer,
+          // An earlier dictation's text would land among the words typed
+          // live, or its paste count as text copied meanwhile.
+          insertsAlone: typer !== null || copied !== null,
           cancelled: false,
           preview: conn &&
             (preview || pieces) && {
@@ -1293,6 +1290,7 @@ function ActiveDictation() {
           ending,
         };
         live = capture;
+        pauseInsertions();
         // A start from the CLI may name a microphone for this one dictation.
         if (silentMicrophone !== null && silentMicrophone !== chosenMicrophone)
           silentMicrophone = null;
@@ -1406,6 +1404,8 @@ function ActiveDictation() {
         } catch (error) {
           copied?.watch.stop();
           releaseModel();
+          if (live === capture) live = null;
+          pauseInsertions();
           throw error;
         }
         return {
@@ -1424,6 +1424,7 @@ function ActiveDictation() {
           // Whether its text ended with the send phrase, once refined.
           sending: false,
           print: print ?? null,
+          request,
           returning,
           speech,
           screenTerms,
@@ -1436,10 +1437,10 @@ function ActiveDictation() {
       stop: async (phrase) => {
         const capture = live;
         if (capture) capture.ending.phrase = phrase;
-        if (capture?.returning) capture.returning.end = frontForReturn();
         // Its job holds the model now, until transcribed.
         releaseModel = () => {};
         live = null;
+        pauseInsertions();
         // The stop cue plays once the recording has ended and any audio it
         // quieted is back.
         if (capture) capture.stopped = true;
@@ -1479,6 +1480,7 @@ function ActiveDictation() {
         if (capture) capture.cancelled = true;
         capture?.copied?.watch.stop();
         live = null;
+        pauseInsertions();
         if (!capture || !current.current.keepCancelled) {
           unwrap(await dictation.cancelRecording(id));
           return;
@@ -1712,6 +1714,7 @@ function ActiveDictation() {
             !taught.has(context) &&
             !revisedDraft.has(context) &&
             !context.print &&
+            !context.request?.send &&
             !context.sending;
           if (await context.liveTyper.finish(typedLive ? text : null))
             return text;
@@ -1742,7 +1745,7 @@ function ActiveDictation() {
           const [field, options, returning] = await Promise.all([
             context.read,
             context.options,
-            context.returning?.start ?? frontForReturn(),
+            context.returning ?? frontForReturn(),
           ]);
           await openVoiceEditPreview({
             original: field?.selection ?? "",
@@ -1797,12 +1800,13 @@ function ActiveDictation() {
         const fingerprint = edit ? (await context.read)?.fingerprint : null;
         // A rewritten selection is read before anything is sent; the send
         // phrase sends anywhere, after a wait that can be cancelled.
-        const spoken = context.sending && !edit;
+        const asked = context.request?.send === true;
+        const spoken = context.sending && !edit && !asked;
         const send = edit
           ? null
           : spoken
             ? { apps: [], delayMs: SPOKEN_SEND_DELAY_MS }
-            : await sendAfterInsert().catch(() => null);
+            : await sendAfterInsert(asked).catch(() => null);
         if (spoken) waitToSend(true);
         try {
           const inserted = unwrap(
@@ -1813,11 +1817,7 @@ function ActiveDictation() {
                 : { type: "fit" },
               context.exclusions,
               send,
-              context.returning &&
-                returnTarget(
-                  await context.returning.start,
-                  await context.returning.end,
-                ),
+              await context.returning,
             ),
           );
           // A rewritten selection can't be undone by erasing it.
@@ -1873,7 +1873,9 @@ function ActiveDictation() {
           });
         }
         if (job.inserted && !print) {
-          if (donePlays(stoppedAt, Date.now())) void cue("done");
+          // While the next dictation records, its microphone would hear it.
+          if (!status.capturing && donePlays(stoppedAt, Date.now()))
+            void cue("done");
           void recordUsedTerms(job.finalText);
           if (!copied.has(job.context)) {
             correction.abort();
@@ -1995,11 +1997,17 @@ function ActiveDictation() {
       });
     // A shortcut being recorded in Settings would take the paste's keys, and
     // the text would land in Settings.
-    controller.pauseInsertions(useDictationStatus.getState().capturingShortcut);
-    const unsubscribePause = useDictationStatus.subscribe((state, previous) => {
-      if (state.capturingShortcut !== previous.capturingShortcut)
-        controller.pauseInsertions(state.capturingShortcut);
-    });
+    let insertionsPaused: boolean | null = null;
+    const pauseInsertions = () => {
+      const paused =
+        useDictationStatus.getState().capturingShortcut ||
+        live?.insertsAlone === true;
+      if (paused === insertionsPaused) return;
+      insertionsPaused = paused;
+      controller.pauseInsertions(paused);
+    };
+    pauseInsertions();
+    const unsubscribePause = useDictationStatus.subscribe(pauseInsertions);
     useDictationStatus.setState({
       cancel,
       control: {
@@ -2018,10 +2026,14 @@ function ActiveDictation() {
         // going; a release still reaches the dictation it ends.
         if (sendWaiting) {
           if (type === "pressed") cancelSend();
-          else if (!status.capturing && type !== "released") {
+          else if (
+            !status.capturing &&
+            type !== "released" &&
+            type !== "releasedToSend"
+          ) {
             if (type !== "cancelAsked") cancelSend();
             return;
-          }
+          } else if (type === "cancelled") cancelSend();
         }
         if (type === "pressed") {
           controller.press({
@@ -2031,6 +2043,10 @@ function ActiveDictation() {
             request: { mode, microphone: null },
           });
         } else if (type === "released") controller.release();
+        else if (type === "releasedToSend")
+          controller.release((request) => {
+            request.send = true;
+          });
         else if (type === "handsFree") controller.lockHandsFree();
         else if (type === "cancelAsked")
           hud({
