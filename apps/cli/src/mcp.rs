@@ -788,7 +788,7 @@ struct ProposeMemoInput {
     content: String,
 }
 
-#[tool_handler(router = Self::tool_router() + Self::screens_router())]
+#[tool_handler(router = (Self::tool_router() + Self::screens_router()))]
 impl ServerHandler for LibrelogMcpServer {
     fn get_info(&self) -> ServerInfo {
         ServerInfo::new(
@@ -1570,7 +1570,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 25);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 26);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

@@ -511,6 +511,42 @@ expression: canonicalize_json(contract)
           "synopsis": "librelog meetings transcript [--limit] [--offset] [-h] <id>"
         },
         {
+          "about": "Show what was on the meeting's shared screen, as a vision model described it",
+          "arguments": [
+            {
+              "help": "Meeting id; the meeting being recorded now when omitted",
+              "name": "ID",
+              "required": false
+            }
+          ],
+          "name": "librelog meetings screens",
+          "options": [
+            {
+              "default": "50",
+              "flags": "--limit",
+              "help": "Maximum screens (1-200)",
+              "is_flag": false,
+              "required": false,
+              "value_name": "LIMIT"
+            },
+            {
+              "default": "0",
+              "flags": "--offset",
+              "help": "Number of screens to skip",
+              "is_flag": false,
+              "required": false,
+              "value_name": "OFFSET"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog meetings screens [--limit] [--offset] [-h] [id]"
+        },
+        {
           "about": "List meetings from the same recurring series",
           "arguments": [
             {
