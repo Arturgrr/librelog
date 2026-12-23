@@ -105,8 +105,7 @@ impl Selected {
             return Ok(picked(PathBuf::from(self.file)));
         }
         let downloaded = |model: GgufModel| {
-            let path = models_base.join(model.relative_path());
-            path.is_file().then_some(LocalModel {
+            model.installed_path(models_base).map(|path| LocalModel {
                 path,
                 catalog: Some(model),
                 device,
@@ -353,7 +352,7 @@ mod tests {
     fn the_apps_selected_model_is_used_before_any_other_download() {
         let base = tempfile::tempdir().unwrap();
         for model in [GgufModel::ALL[0], GgufModel::ALL[1]] {
-            let path = base.path().join(model.relative_path());
+            let path = base.path().join(model.artifact().relative_path());
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, b"gguf").unwrap();
         }

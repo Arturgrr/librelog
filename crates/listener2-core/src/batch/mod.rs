@@ -77,6 +77,7 @@ pub enum BatchProvider {
     #[serde(rename = "zoom_scribe")]
     #[strum(serialize = "zoom_scribe")]
     ZoomScribe,
+    Corti,
     #[serde(rename = "local_diarization")]
     #[strum(serialize = "local_diarization")]
     LocalDiarization,
@@ -118,6 +119,7 @@ impl BatchProvider {
             Self::FishAudio => Some(AdapterKind::FishAudio),
             Self::Sarvam => Some(AdapterKind::Sarvam),
             Self::ZoomScribe => Some(AdapterKind::ZoomScribe),
+            Self::Corti => Some(AdapterKind::Corti),
             Self::WhisperLocal
             | Self::Soniqo
             | Self::AppleSpeech

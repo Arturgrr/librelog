@@ -26,7 +26,7 @@ pub fn uninstall_cli<R: tauri::Runtime>(
     app.agent().uninstall_cli(payload)
 }
 
-/// The answer of `claude -p` or `codex exec`, signed in with the person's own subscription, to one
+/// The answer of `claude -p`, `codex exec` or `agy`, signed in with the person's own subscription, to one
 /// prompt, such as cleaning up a dictation.
 #[tauri::command]
 #[specta::specta]
@@ -40,6 +40,20 @@ pub async fn run_prompt(payload: anlg_agent_core::PromptRequest) -> Result<Strin
 pub fn cancel_prompt(request_id: String) -> Result<(), String> {
     anlg_agent_core::cancel_prompt(&request_id);
     Ok(())
+}
+
+/// Whether Google's Antigravity command-line tool is installed and signed in.
+#[tauri::command]
+#[specta::specta]
+pub async fn antigravity_status() -> Result<anlg_agent_core::AntigravityStatus, String> {
+    Ok(anlg_agent_core::antigravity_status().await)
+}
+
+/// The models the Antigravity command-line tool offers its account.
+#[tauri::command]
+#[specta::specta]
+pub async fn antigravity_models() -> Result<Vec<String>, String> {
+    anlg_agent_core::antigravity_models().await
 }
 
 /// The tools of one of the person's MCP servers, starting it if it isn't running.

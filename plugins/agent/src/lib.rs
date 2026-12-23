@@ -19,6 +19,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::uninstall_cli::<Wry>,
             commands::run_prompt,
             commands::cancel_prompt,
+            commands::antigravity_status,
+            commands::antigravity_models,
             commands::mcp_list_tools,
             commands::mcp_call_tool,
             commands::mcp_disconnect,

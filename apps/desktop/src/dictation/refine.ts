@@ -323,6 +323,7 @@ export function refineOutcome({
   const model = selection ? models.edit : models.cleanup;
   return refineDictation({
     model,
+    instructionModel: models.edit,
     signal,
     onModelError,
     request: {

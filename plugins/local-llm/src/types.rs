@@ -11,9 +11,6 @@ pub enum UnavailableReason {
     UnsupportedCpu,
     /// The build has no llama-server next to the app.
     MissingBinary,
-    /// Windows has no `vulkan-1.dll`, which a GPU driver installs and the
-    /// server needs to start.
-    MissingVulkan,
 }
 
 #[derive(Debug, Clone, serde::Serialize, specta::Type)]

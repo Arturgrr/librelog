@@ -281,7 +281,7 @@ fileName: string; sizeBytes: number; format: CustomSttModelFormat;
  * blob's SHA-256: its pinned hash is checked before it is used.
  */
 model: GgufModel | null }
-export type GgufModel = "gguf-whisper-large-v3-turbo" | "gguf-parakeet-tdt-0.6b-v3" | "gguf-parakeet-ultra" | "gguf-qwen3-asr-0.6b" | "gguf-cohere-transcribe" | "gguf-gigaam-v3" | "gguf-nb-whisper-medium" | "gguf-ivrit-whisper-large-v3-turbo" | "gguf-nemotron-3.5-asr" | "gguf-whisper-small" | "gguf-whisper-small.en" | "gguf-whisper-base" | "gguf-whisper-base.en" | "gguf-whisper-tiny" | "gguf-whisper-tiny.en" | "gguf-distil-whisper-large-v3-ptbr" | "gguf-kb-whisper-medium" | "gguf-parakeet-tdt-0.6b-v2" | "gguf-granite-speech-5.0" | "gguf-moonshine-base" | "gguf-moonshine-tiny" | "gguf-canary-1b-v2" | "gguf-canary-180m-flash" | "gguf-voxtral-mini-3b" | "gguf-orukeet" | "gguf-underdog-bark-3.0-pro" | "gguf-underdog-bark-3.0-clean" | "gguf-qwencleo-asr-1.7b" | "gguf-sensevoice-small"
+export type GgufModel = "gguf-whisper-large-v3-turbo" | "gguf-parakeet-tdt-0.6b-v3" | "gguf-parakeet-ultra" | "gguf-qwen3-asr-0.6b" | "gguf-cohere-transcribe" | "gguf-gigaam-v3" | "gguf-nb-whisper-medium" | "gguf-ivrit-whisper-large-v3-turbo" | "gguf-nemotron-3.5-asr" | "gguf-whisper-small" | "gguf-whisper-small.en" | "gguf-whisper-base" | "gguf-whisper-base.en" | "gguf-whisper-tiny" | "gguf-whisper-tiny.en" | "gguf-distil-whisper-large-v3-ptbr" | "gguf-kb-whisper-medium" | "gguf-parakeet-tdt-0.6b-v2" | "gguf-granite-speech-5.0" | "gguf-moonshine-base" | "gguf-moonshine-tiny" | "gguf-canary-1b-v2" | "gguf-canary-180m-flash" | "gguf-voxtral-mini-3b" | "gguf-orukeet" | "gguf-underdog-bark-3.0-pro" | "gguf-underdog-bark-3.0-clean" | "gguf-qwencleo-asr-1.7b" | "gguf-sensevoice-small" | "gguf-cohere-transcribe-2" | "gguf-cohere-transcribe-2-nano" | "gguf-gigaam-multilingual-v2" | "gguf-fluid-speech-pro" | "gguf-ribbon-1"
 export type LocalModel = SoniqoModel | AppleSpeechModel | WhisperModel | GgufModel
 export type ServerInfo = { url: string | null; status: ServerStatus; model: LocalModel | null; custom_model_path: string | null }
 export type ServerStatus = "unreachable" | "loading" | "ready"
@@ -321,7 +321,11 @@ source_url: string | null;
 /**
  * Set for GGUF models.
  */
-timestamps: TimestampGranularity | null }
+timestamps: TimestampGranularity | null; 
+/**
+ * `size_bytes` is the lighter file for computers that transcribe on the CPU.
+ */
+lighter: boolean }
 /**
  * The licence a downloadable model is published under.
  */

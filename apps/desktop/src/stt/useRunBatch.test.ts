@@ -173,6 +173,7 @@ describe("getBatchProvider", () => {
     ["fishaudio", "transcribe-2-pro", "fishaudio"],
     ["sarvam", "saaras:v3", "sarvam"],
     ["zoom_scribe", "zoom-scribe-multilingual", "zoom_scribe"],
+    ["corti", "corti-transcribe", "corti"],
     ["cloudflare_workers_ai", "nova-3", "deepgram"],
     ["custom", "nova-3", "deepgram"],
     ["soniqo", "soniqo-parakeet-batch", "soniqo"],

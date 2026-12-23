@@ -36,6 +36,10 @@ pub static SUPPORTED_MODELS: &[LocalModel] = &[
     LocalModel::Gguf(GgufModel::UnderdogBark3Clean),
     LocalModel::Gguf(GgufModel::QwenCleoAsr),
     LocalModel::Gguf(GgufModel::SenseVoiceSmall),
+    LocalModel::Gguf(GgufModel::CohereTranscribe2),
+    LocalModel::Gguf(GgufModel::CohereTranscribe2Nano),
+    LocalModel::Gguf(GgufModel::GigaAmMultilingual),
+    LocalModel::Gguf(GgufModel::FluidSpeechPro),
 ];
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -77,6 +81,8 @@ pub struct SttModelInfo {
     pub source_url: Option<String>,
     /// Set for GGUF models.
     pub timestamps: Option<TimestampGranularity>,
+    /// `size_bytes` is the lighter file for computers that transcribe on the CPU.
+    pub lighter: bool,
 }
 
 const GIB: u64 = 1024 * 1024 * 1024;
@@ -108,6 +114,7 @@ pub fn stt_model_info(model: &LocalModel) -> SttModelInfo {
             license: None,
             source_url: None,
             timestamps: None,
+            lighter: false,
         },
         LocalModel::AppleSpeech(value) => SttModelInfo {
             key: model.clone(),
@@ -122,6 +129,7 @@ pub fn stt_model_info(model: &LocalModel) -> SttModelInfo {
             license: None,
             source_url: None,
             timestamps: None,
+            lighter: false,
         },
         LocalModel::Whisper(value) => SttModelInfo {
             key: model.clone(),
@@ -135,14 +143,16 @@ pub fn stt_model_info(model: &LocalModel) -> SttModelInfo {
             license: None,
             source_url: None,
             timestamps: None,
+            lighter: false,
         },
         LocalModel::Gguf(value) => {
             let info = value.info();
+            let artifact = value.download_artifact();
             SttModelInfo {
                 key: model.clone(),
                 display_name: info.display_name.to_string(),
                 description: info.description.to_string(),
-                size_bytes: Some(info.artifact.bytes),
+                size_bytes: Some(artifact.bytes),
                 model_type: SttModelType::Gguf,
                 supports_realtime: false,
                 recommended_memory_bytes,
@@ -153,8 +163,9 @@ pub fn stt_model_info(model: &LocalModel) -> SttModelInfo {
                     url: info.license.url.to_string(),
                     attribution: Some(info.license.attribution.to_string()),
                 }),
-                source_url: Some(info.artifact.source_url()),
+                source_url: Some(artifact.source_url()),
                 timestamps: Some(info.timestamps),
+                lighter: value.light_artifact() == Some(artifact),
             }
         }
     }

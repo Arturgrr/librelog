@@ -317,3 +317,12 @@ rmcp = "3.2"
 sqlx = { version = "=0.9.0-alpha.1", default-features = false }
 sys-locale = "0.3.2"
 sysinfo = "0.38"
+
+# transcribe.cpp 0.6.0 plus Hex's patches (MIT, branch
+# hex/0.6.0-allowed-languages of anomalyco/transcribe.cpp). Fluid Speech Pro
+# needs its pre-Conformer block: without it the released crate loads the file
+# and silently transcribes worse. Return to crates.io once a release has it.
+[patch.crates-io]
+transcribe-cpp = { git = "https://github.com/anomalyco/transcribe.cpp", rev = "e5570b1e4584eacfb075d245366dc22a940e0f6e" }
+transcribe-cpp-sys = { git = "https://github.com/anomalyco/transcribe.cpp", rev = "e5570b1e4584eacfb075d245366dc22a940e0f6e" }
+transcribe-cpp-types = { git = "https://github.com/anomalyco/transcribe.cpp", rev = "e5570b1e4584eacfb075d245366dc22a940e0f6e" }
