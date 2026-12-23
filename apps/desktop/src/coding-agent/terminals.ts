@@ -168,6 +168,7 @@ export async function runCodingAgent({
 
   const events = new Channel<TerminalEvent>();
   events.onmessage = (event) => {
+    if (!screens.has(id)) return;
     if (event.type === "output") {
       terminal.write(decodeOutput(event.data));
       return;

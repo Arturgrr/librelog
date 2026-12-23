@@ -1002,8 +1002,6 @@ mod tests {
             self.model.clone()
         }
 
-        /// Prints "Hello, world." for a printing start, finds nothing to
-        /// stop, and is always idle.
         fn app_control(&self, request: AppControlRequest) -> BoxFuture<AppControlOutcome> {
             Box::pin(async move {
                 match request.action {
@@ -1019,6 +1017,8 @@ mod tests {
             })
         }
 
+        /// Prints "Hello, world." for a printing start, finds nothing to
+        /// stop, and is always idle.
         fn control(&self, request: DictationControlRequest) -> BoxFuture<DictationControlOutcome> {
             Box::pin(async move {
                 match (request.action, request.print) {
@@ -1527,6 +1527,47 @@ mod tests {
                 .unwrap()?;
             buffer.push_str(std::str::from_utf8(&chunk).unwrap());
         }
+    }
+
+    #[tokio::test]
+    async fn control_commands_reach_the_app_and_only_a_start_names_a_note() {
+        let server = serve(Duration::ZERO, 1024 * 1024).await;
+        let client = reqwest::Client::new();
+        for (path, body, status, field, expected) in [
+            (
+                "/v1/meeting/start",
+                r#"{"session_id":"m-1","from":"Claude"}"#,
+                200,
+                "/session_id",
+                "m-1",
+            ),
+            (
+                "/v1/meeting/stop",
+                r#"{"session_id":"m-1"}"#,
+                400,
+                "/error/param",
+                "session_id",
+            ),
+            ("/v1/app/annotate", "", 409, "/error/code", "turned_off"),
+            ("/v1/app/quit", "", 404, "/error/code", "not_found"),
+        ] {
+            let response = client
+                .post(format!("{}{path}", server.url))
+                .bearer_auth(TOKEN)
+                .body(body)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status().as_u16(), status, "{path}");
+            let answer: serde_json::Value = response.json().await.unwrap();
+            assert_eq!(answer.pointer(field).unwrap(), expected, "{path}");
+        }
+        let refused = client
+            .post(format!("{}/v1/meeting/start", server.url))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
     }
 
     #[tokio::test]
