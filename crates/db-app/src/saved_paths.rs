@@ -5,8 +5,8 @@ use sqlx::SqlitePool;
 const PATH_COLUMNS: &[(&str, &str)] = &[
     ("app_settings", "value_json"),
     ("dictation_history", "audio_path"),
-    ("recording_import_jobs", "file_path"),
-    ("recording_import_jobs", "vault_path"),
+    ("local_recording_import_jobs", "file_path"),
+    ("local_recording_import_worker", "vault_path"),
 ];
 
 /// Replaces the start of the paths saved in the database, for a portable copy whose drive has
@@ -55,6 +55,16 @@ mod tests {
             .unwrap();
 
         crate::prepare_schema(&db).await.unwrap();
+        for (table, column) in PATH_COLUMNS {
+            let found: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM pragma_table_info(?) WHERE name = ?")
+                    .bind(table)
+                    .bind(column)
+                    .fetch_one(db.pool())
+                    .await
+                    .unwrap();
+            assert_eq!(found, 1, "{table}.{column}");
+        }
         let folder = serde_json::json!(r"E:\App\data\captures").to_string();
         sqlx::query(
             "INSERT INTO app_settings (id, value_json) VALUES ('capture_folder', ?), ('theme', '\"dark\"')",
