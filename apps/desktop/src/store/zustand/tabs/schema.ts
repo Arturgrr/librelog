@@ -22,7 +22,8 @@ export type TabInput =
   | SupportedWindowTabInput
   | { type: "automations" }
   | { type: "folders" }
-  | { type: "tasks" };
+  | { type: "tasks" }
+  | { type: "coding_agent" };
 
 export const isTabInputSupported = (
   tab: WindowsTabInput,
@@ -128,6 +129,7 @@ export type Tab =
   | (BaseTab & { type: "automations" })
   | (BaseTab & { type: "folders" })
   | (BaseTab & { type: "tasks" })
+  | (BaseTab & { type: "coding_agent" })
   | (BaseTab & {
       type: "humans";
       id: string;
@@ -184,6 +186,8 @@ export const getDefaultState = (tab: TabInput): Tab => {
       return { ...base, type: "folders" };
     case "tasks":
       return { ...base, type: "tasks" };
+    case "coding_agent":
+      return { ...base, type: "coding_agent" };
     case "humans":
       return { ...base, type: "humans", id: tab.id };
     case "organizations":
@@ -240,6 +244,8 @@ export const uniqueIdfromTab = (tab: Tab): string => {
       return `folders`;
     case "tasks":
       return `tasks`;
+    case "coding_agent":
+      return `coding_agent`;
     case "empty":
       return `empty-${tab.slotId}`;
     case "changelog":

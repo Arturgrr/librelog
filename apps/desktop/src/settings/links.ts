@@ -32,6 +32,7 @@ export const SETTINGS_LINK_PAGES: Record<string, TabInput> = {
   meetings: settings("meetings"),
   folders: { type: "folders" },
   tasks: { type: "tasks" },
+  "coding-agent": { type: "coding_agent" },
   contacts: { type: "contacts" },
   templates: { type: "templates" },
   automations: { type: "automations" },

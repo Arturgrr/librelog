@@ -18,6 +18,7 @@ import {
   Link,
   MusicNote,
   PictureInPicture,
+  Code,
   UsersThree,
   Waveform,
 } from "@anlg/ui/components/icons";
@@ -49,6 +50,7 @@ import { SensitiveNote } from "./sensitive-note";
 import { TrimRecordingDialog } from "./trim-recording-dialog";
 
 import { useAudioPlayer } from "~/audio-player";
+import { prepareCodingAgent } from "~/coding-agent/terminals";
 import { DEVICE_AUTH_REASON } from "~/lock/auth";
 import { isLockedFlag } from "~/lock/flag";
 import { useAppLock } from "~/lock/store";
@@ -64,6 +66,7 @@ import { FollowUpPickerDialog } from "~/session/follow-up/picker-dialog";
 import { useSession } from "~/session/queries";
 import { openStandaloneNoteWindow } from "~/session/window";
 import { useSetSettingValue } from "~/settings/queries";
+import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue } from "~/shared/config";
 import type { EditorView } from "~/store/zustand/tabs/schema";
 import { useListener } from "~/stt/contexts";
@@ -243,6 +246,10 @@ export function OverflowButton({
     setOpen(false);
     setShowFloatingBar(!showFloatingBar);
   };
+  const handleOpenCodingAgent = () => {
+    setOpen(false);
+    prepareCodingAgent({ sessionId });
+  };
   const handleOpenStandaloneWindow = () => {
     setOpen(false);
     void openStandaloneNoteWindow(sessionId);
@@ -400,6 +407,18 @@ export function OverflowButton({
                 <Trans>Export</Trans>
               </span>
             </DropdownMenuItem>
+            {!standaloneWindow && !isAppStoreBuild() && (
+              <DropdownMenuItem
+                onClick={handleOpenCodingAgent}
+                disabled={session == null || session.sensitive === true}
+                className="cursor-pointer"
+              >
+                <Code />
+                <span>
+                  <Trans>Open in Coding Agent…</Trans>
+                </span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             {!standaloneWindow && (
               <DropdownMenuItem

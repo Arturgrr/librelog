@@ -10,6 +10,8 @@ pub enum Written {
     Note(Box<MeetingListItem>),
     Folder(anlg_agent_access::CreatedFolder),
     LiveNote(anlg_agent_access::LiveNote),
+    LiveItem(anlg_agent_access::LiveItem),
+    LiveMeeting(Box<anlg_agent_access::LiveMeeting>),
 }
 
 pub fn operation(command: &NoteCommand) -> &'static str {
@@ -20,6 +22,8 @@ pub fn operation(command: &NoteCommand) -> &'static str {
         NoteCommand::Move { .. } => "notes.move",
         NoteCommand::CreateFolder { .. } => "notes.create_folder",
         NoteCommand::Live { .. } => "notes.live",
+        NoteCommand::Propose { .. } => "notes.propose",
+        NoteCommand::LiveDocument { .. } => "notes.live_document",
     }
 }
 
@@ -81,7 +85,52 @@ pub async fn write(db: &anlg_db_core::Db, command: NoteCommand) -> Result<Writte
             )
             .await?,
         ),
+        NoteCommand::Propose { text, kind, author } => Written::LiveItem(
+            anlg_agent_access::propose_live_item(
+                pool,
+                anlg_agent_access::ProposeLiveItemInput {
+                    kind: Some(kind.into()),
+                    text,
+                    author,
+                },
+            )
+            .await?,
+        ),
+        NoteCommand::LiveDocument { after } => Written::LiveMeeting(Box::new(
+            anlg_agent_access::live_meeting(
+                pool,
+                anlg_agent_access::LiveMeetingInput { after_ms: after },
+            )
+            .await?,
+        )),
     })
+}
+
+fn live_document(live: &anlg_agent_access::LiveMeeting) -> String {
+    let title = if live.title.trim().is_empty() {
+        "Untitled meeting"
+    } else {
+        live.title.trim()
+    };
+    let mut text = format!("# {title}\n\n## Note\n\n{}\n", live.note.trim());
+    if !live.items.is_empty() {
+        text.push_str("\n## Proposed by agents\n\n");
+        for item in &live.items {
+            text.push_str(&format!(
+                "{} ({}{})\n",
+                anlg_agent_access::live_item_markdown(item),
+                item.status,
+                if item.author.is_empty() {
+                    String::new()
+                } else {
+                    format!(", {}", item.author)
+                }
+            ));
+        }
+    }
+    text.push_str("\n## Transcript\n\n");
+    text.push_str(&anlg_agent_access::render_turns(&live.turns));
+    text
 }
 
 pub fn render(written: &Written) -> String {
@@ -100,6 +149,13 @@ pub fn render(written: &Written) -> String {
         Written::Folder(folder) if folder.created => format!("Created {}", folder.path),
         Written::Folder(folder) => format!("{} already exists", folder.path),
         Written::LiveNote(note) => format!("{}\n  {}", note.markdown, note.meeting_id),
+        Written::LiveItem(item) => format!(
+            "{}\n  {} ({})",
+            anlg_agent_access::live_item_markdown(item),
+            item.id,
+            item.status
+        ),
+        Written::LiveMeeting(live) => live_document(live),
     }
 }
 
@@ -108,6 +164,8 @@ pub fn to_json(written: &Written) -> Result<serde_json::Value> {
         Written::Note(note) => serde_json::to_value(note),
         Written::Folder(folder) => serde_json::to_value(folder),
         Written::LiveNote(note) => serde_json::to_value(note),
+        Written::LiveItem(item) => serde_json::to_value(item),
+        Written::LiveMeeting(live) => serde_json::to_value(live),
     }
     .map_err(|error| Error::operation("serialize output", error.to_string()))
 }

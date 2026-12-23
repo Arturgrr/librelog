@@ -5,7 +5,7 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Multipart, Request, State};
+use axum::extract::{DefaultBodyLimit, Multipart, Path as AxumPath, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -20,9 +20,9 @@ use super::bridge::{Backend, Hold};
 use super::format::{self, Transcript};
 use super::request::{self, Upload};
 use super::{
-    API_VERSION, DictationControlAction, DictationControlOutcome, DictationControlRequest,
-    MeetingStatus, TranscriptionApiJob, TranscriptionApiJobOutcome, TranscriptionApiProcessing,
-    token,
+    API_VERSION, AppControlAction, AppControlOutcome, AppControlRequest, DictationControlAction,
+    DictationControlOutcome, DictationControlRequest, MeetingStatus, TranscriptionApiJob,
+    TranscriptionApiJobOutcome, TranscriptionApiProcessing, token,
 };
 
 pub(crate) const TRANSCRIPTIONS_PATH: &str = "/v1/audio/transcriptions";
@@ -119,6 +119,8 @@ impl ApiError {
             "not_ready" => (StatusCode::CONFLICT, "not_ready"),
             "busy" => (StatusCode::CONFLICT, "busy"),
             "cancelled" => (StatusCode::CONFLICT, "cancelled"),
+            "not_found" => (StatusCode::NOT_FOUND, "not_found"),
+            "turned_off" => (StatusCode::CONFLICT, "turned_off"),
             "no_speech" => (StatusCode::UNPROCESSABLE_ENTITY, "no_speech"),
             "timeout" => (StatusCode::GATEWAY_TIMEOUT, "timeout"),
             "unavailable" => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
@@ -274,6 +276,8 @@ pub(crate) fn router(state: ApiState) -> Router {
                 dictation(state, DictationControlAction::Cancel, body)
             }),
         )
+        .route("/v1/meeting/{action}", post(meeting_control))
+        .route("/v1/app/{action}", post(app_action))
         .route(SETTINGS_CHANGED_PATH, post(settings_changed))
         .route(DATA_CHANGED_PATH, post(data_changed))
         .fallback(|| async {
@@ -693,6 +697,123 @@ async fn meeting_status(State(state): State<ApiState>) -> Json<serde_json::Value
     Json(json!({ "meeting": *state.meeting.borrow() }))
 }
 
+#[derive(Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AppControlBody {
+    /// The note a started recording goes to; a new one when left out.
+    #[serde(default)]
+    session_id: Option<String>,
+    /// Who asks, shown to the person.
+    #[serde(default)]
+    from: Option<String>,
+}
+
+const MAX_CONTROL_TEXT: usize = 200;
+
+fn control_text(value: Option<String>, param: &str) -> Result<Option<String>, ApiError> {
+    let value = value
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    if value
+        .as_ref()
+        .is_some_and(|value| value.chars().count() > MAX_CONTROL_TEXT)
+    {
+        return Err(ApiError::invalid(
+            format!("{param} has at most {MAX_CONTROL_TEXT} characters."),
+            Some(param),
+        ));
+    }
+    Ok(value)
+}
+
+/// Starts, stops, pauses or mutes the meeting recording, as the app's own
+/// buttons do.
+async fn meeting_control(
+    State(state): State<ApiState>,
+    AxumPath(action): AxumPath<String>,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let action = match action.as_str() {
+        "start" => AppControlAction::MeetingStart,
+        "stop" => AppControlAction::MeetingStop,
+        "toggle" => AppControlAction::MeetingToggle,
+        "pause" => AppControlAction::MeetingPause,
+        "resume" => AppControlAction::MeetingResume,
+        "toggle-pause" => AppControlAction::MeetingTogglePause,
+        "toggle-mute" => AppControlAction::MeetingToggleMute,
+        _ => {
+            return Err(ApiError::new(
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "There is no such endpoint.",
+            ));
+        }
+    };
+    app_control(state, action, body).await
+}
+
+async fn app_action(
+    State(state): State<ApiState>,
+    AxumPath(action): AxumPath<String>,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let action = match action.as_str() {
+        "show" => AppControlAction::Show,
+        "new-note" => AppControlAction::NewNote,
+        "annotate" => AppControlAction::Annotate,
+        _ => {
+            return Err(ApiError::new(
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "There is no such endpoint.",
+            ));
+        }
+    };
+    app_control(state, action, body).await
+}
+
+async fn app_control(
+    state: ApiState,
+    action: AppControlAction,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let body: AppControlBody = if body.iter().all(u8::is_ascii_whitespace) {
+        AppControlBody::default()
+    } else {
+        serde_json::from_slice(&body).map_err(|_| {
+            ApiError::invalid(
+                r#"Send no body, or {"session_id": "…", "from": "…"}."#,
+                None,
+            )
+        })?
+    };
+    let session_id = control_text(body.session_id, "session_id")?;
+    if session_id.is_some() && action != AppControlAction::MeetingStart {
+        return Err(ApiError::invalid(
+            "session_id only applies to starting a recording.",
+            Some("session_id"),
+        ));
+    }
+    let outcome = state
+        .backend
+        .app_control(AppControlRequest {
+            id: uuid::Uuid::new_v4().to_string(),
+            action,
+            session_id,
+            from: control_text(body.from, "from")?,
+        })
+        .await;
+    match outcome {
+        AppControlOutcome::Done {
+            changed,
+            session_id,
+        } => Ok(Json(
+            json!({ "changed": changed, "session_id": session_id }),
+        )),
+        AppControlOutcome::Failed { code, message } => Err(ApiError::from_control(&code, message)),
+    }
+}
+
 /// Server-sent events: a `status` event with the current status, then one
 /// each time it changes. A caller that reads slowly skips to the latest.
 async fn meeting_events(
@@ -883,6 +1004,21 @@ mod tests {
 
         /// Prints "Hello, world." for a printing start, finds nothing to
         /// stop, and is always idle.
+        fn app_control(&self, request: AppControlRequest) -> BoxFuture<AppControlOutcome> {
+            Box::pin(async move {
+                match request.action {
+                    AppControlAction::MeetingStart => AppControlOutcome::Done {
+                        changed: true,
+                        session_id: request.session_id,
+                    },
+                    _ => AppControlOutcome::Failed {
+                        code: "turned_off".into(),
+                        message: "Off.".into(),
+                    },
+                }
+            })
+        }
+
         fn control(&self, request: DictationControlRequest) -> BoxFuture<DictationControlOutcome> {
             Box::pin(async move {
                 match (request.action, request.print) {

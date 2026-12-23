@@ -17,5 +17,12 @@ permissions = [
   "allow-set-transcription-api-model",
   "allow-complete-transcription-api-job",
   "allow-complete-dictation-control",
+  "allow-complete-app-control",
+  "allow-start-mcp-server",
+  "allow-stop-mcp-server",
+  "allow-mcp-server-status",
+  "allow-mcp-server-token",
+  "allow-regenerate-mcp-server-token",
+  "allow-write-mcp-bundle",
   "allow-set-meeting-status",
 ]

@@ -1,5 +1,6 @@
 mod commands;
 mod dispatch;
+mod mcp_server;
 mod mirror;
 mod transcription_api;
 mod types;
@@ -8,12 +9,14 @@ use tauri::Manager;
 use tauri_specta::Event;
 
 pub use dispatch::{EVENT_MEETING_COMPLETED, EVENT_NOTE_ENHANCED, KNOWN_EVENTS};
+pub use mcp_server::{LibrelogCli, McpServerStatus};
 pub use transcription_api::{
-    API_VERSION as TRANSCRIPTION_API_VERSION, DictationControlAbandoned, DictationControlAction,
-    DictationControlOutcome, DictationControlRequest, DictationControlState,
-    TranscriptionApiConfig, TranscriptionApiJob, TranscriptionApiJobCancelled,
-    TranscriptionApiJobOutcome, TranscriptionApiModel, TranscriptionApiProcessing,
-    TranscriptionApiSettingsChanged, TranscriptionApiStatus, TranscriptionApiWord,
+    API_VERSION as TRANSCRIPTION_API_VERSION, AppControlAction, AppControlOutcome,
+    AppControlRequest, DictationControlAbandoned, DictationControlAction, DictationControlOutcome,
+    DictationControlRequest, DictationControlState, TranscriptionApiConfig, TranscriptionApiJob,
+    TranscriptionApiJobCancelled, TranscriptionApiJobOutcome, TranscriptionApiModel,
+    TranscriptionApiProcessing, TranscriptionApiSettingsChanged, TranscriptionApiStatus,
+    TranscriptionApiWord,
 };
 pub use types::*;
 
@@ -27,6 +30,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             TranscriptionApiJobCancelled,
             DictationControlRequest,
             DictationControlAbandoned,
+            AppControlRequest,
             TranscriptionApiSettingsChanged,
         ])
         .commands(tauri_specta::collect_commands![
@@ -38,6 +42,12 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::dispatch_event::<tauri::Wry>,
             commands::export_meeting_markdown::<tauri::Wry>,
             commands::meeting_markdown_frontmatter::<tauri::Wry>,
+            mcp_server::start_mcp_server::<tauri::Wry>,
+            mcp_server::stop_mcp_server,
+            mcp_server::mcp_server_status,
+            mcp_server::mcp_server_token::<tauri::Wry>,
+            mcp_server::regenerate_mcp_server_token::<tauri::Wry>,
+            mcp_server::write_mcp_bundle::<tauri::Wry>,
             transcription_api::commands::start_transcription_api::<tauri::Wry>,
             transcription_api::commands::stop_transcription_api,
             transcription_api::commands::transcription_api_status,
@@ -46,6 +56,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             transcription_api::commands::set_transcription_api_model,
             transcription_api::commands::complete_transcription_api_job,
             transcription_api::commands::complete_dictation_control,
+            transcription_api::commands::complete_app_control,
             transcription_api::commands::set_meeting_status,
         ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
@@ -58,6 +69,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .invoke_handler(specta_builder.invoke_handler())
         .setup(move |app, _api| {
             specta_builder.mount_events(app);
+            app.manage(mcp_server::McpServer::default());
             mirror::spawn(app.app_handle().clone());
             let handle = app.app_handle().clone();
             app.manage(transcription_api::TranscriptionApi::new(
@@ -72,6 +84,9 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                         }
                         transcription_api::bridge::BridgeEvent::ControlAbandoned(abandoned) => {
                             abandoned.emit(&handle)
+                        }
+                        transcription_api::bridge::BridgeEvent::App(request) => {
+                            request.emit(&handle)
                         }
                         transcription_api::bridge::BridgeEvent::SettingsChanged(changed) => {
                             changed.emit(&handle)
@@ -95,6 +110,11 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 && let Some(api) = app.try_state::<transcription_api::TranscriptionApi>()
             {
                 api.stop_blocking();
+            }
+            if let tauri::RunEvent::Exit = event
+                && let Some(server) = app.try_state::<mcp_server::McpServer>()
+            {
+                server.stop_blocking();
             }
         })
         .build()

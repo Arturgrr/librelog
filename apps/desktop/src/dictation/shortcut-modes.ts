@@ -80,10 +80,14 @@ export function useTakenDictationShortcuts() {
 export function useActionShortcutKeys() {
   const pasteRaw = useConfigValue("dictation_paste_raw_shortcut");
   const repeat = useConfigValue("dictation_repeat_shortcut");
+  const codingTask = useConfigValue("coding_task_shortcut");
   const prompts = useCleanupPrompts();
-  return [pasteRaw, repeat, ...prompts.map((prompt) => prompt.shortcut)].filter(
-    Boolean,
-  );
+  return [
+    pasteRaw,
+    repeat,
+    codingTask,
+    ...prompts.map((prompt) => prompt.shortcut),
+  ].filter(Boolean);
 }
 
 /**

@@ -73,6 +73,63 @@ async meetingMarkdownFrontmatter(meetingId: string) : Promise<Result<string, str
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Starts the server, or restarts it when its port or token changed.
+ */
+async startMcpServer(port: number) : Promise<Result<McpServerStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|start_mcp_server", { port }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async stopMcpServer() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|stop_mcp_server") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async mcpServerStatus() : Promise<Result<McpServerStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|mcp_server_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async mcpServerToken() : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|mcp_server_token") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * A new token, which a running server uses at once.
+ */
+async regenerateMcpServerToken() : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|regenerate_mcp_server_token") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Writes the .mcpb bundle to `path`; `installed_cli` is the command it runs.
+ */
+async writeMcpBundle(path: string, installedCli: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|write_mcp_bundle", { path, installedCli }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async startTranscriptionApi(config: TranscriptionApiConfig) : Promise<Result<TranscriptionApiStatus, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|start_transcription_api", { config }) };
@@ -140,6 +197,14 @@ async completeDictationControl(id: string, outcome: DictationControlOutcome) : P
     else return { status: "error", error: e  as any };
 }
 },
+async completeAppControl(id: string, outcome: AppControlOutcome) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|complete_app_control", { id, outcome }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async setMeetingStatus(status: MeetingStatus) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|set_meeting_status", { status }) };
@@ -154,12 +219,14 @@ async setMeetingStatus(status: MeetingStatus) : Promise<Result<null, string>> {
 
 
 export const events = __makeEvents__<{
+appControlRequest: AppControlRequest,
 dictationControlAbandoned: DictationControlAbandoned,
 dictationControlRequest: DictationControlRequest,
 transcriptionApiJob: TranscriptionApiJob,
 transcriptionApiJobCancelled: TranscriptionApiJobCancelled,
 transcriptionApiSettingsChanged: TranscriptionApiSettingsChanged
 }>({
+appControlRequest: "plugin:local-api:app-control-request",
 dictationControlAbandoned: "plugin:local-api:dictation-control-abandoned",
 dictationControlRequest: "plugin:local-api:dictation-control-request",
 transcriptionApiJob: "plugin:local-api:transcription-api-job",
@@ -173,6 +240,40 @@ transcriptionApiSettingsChanged: "plugin:local-api:transcription-api-settings-ch
 
 /** user-defined types **/
 
+/**
+ * What agents, scripts and device keys ask the running app to do.
+ */
+export type AppControlAction = "meeting_start" | "meeting_stop" | "meeting_toggle" | "meeting_pause" | "meeting_resume" | "meeting_toggle_pause" | "meeting_toggle_mute" | 
+/**
+ * Brings the main window forward.
+ */
+"show" | 
+/**
+ * Opens a new note.
+ */
+"new_note" | 
+/**
+ * Starts or ends an annotation, as its shortcut does.
+ */
+"annotate"
+export type AppControlOutcome = 
+/**
+ * `changed` is false when there was nothing to do, such as a stop while
+ * nothing records.
+ */
+{ type: "done"; changed: boolean; sessionId: string | null } | { type: "failed"; code: string; message: string }
+/**
+ * Something the desktop app is asked to do, as its own button would.
+ */
+export type AppControlRequest = { id: string; action: AppControlAction; 
+/**
+ * The note a started recording goes to; a new one when `None`.
+ */
+sessionId?: string | null; 
+/**
+ * Who asks, such as an agent's name, for the app to tell the person.
+ */
+from?: string | null }
 export type CreatedWebhook = ({ id: string; url: string; events: string[]; active: boolean; created_at: string; last_delivery_at: string | null; last_delivery_status: string }) & { secret: string }
 /**
  * The caller of a printing dictation went away: the app stops waiting to
@@ -243,6 +344,11 @@ separate_notes_file: boolean;
  * and decisions) that Obsidian and scripts can read.
  */
 include_frontmatter: boolean }
+export type McpServerStatus = { running: boolean; url: string | null; 
+/**
+ * Why the server could not start, such as a port another app uses.
+ */
+error: string | null }
 export type MeetingLevels = { mic: number; speaker: number }
 export type MeetingPhase = "inactive" | "starting" | "recording" | "finalizing"
 /**

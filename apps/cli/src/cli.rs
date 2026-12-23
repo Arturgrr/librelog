@@ -49,7 +49,10 @@ impl Args {
                 command: SpeakerCommand::Name { .. }
                     | SpeakerCommand::Confirm { .. }
                     | SpeakerCommand::Discard { .. },
-            } | Command::Mcp
+            } | Command::Mcp { .. }
+                | Command::Record {
+                    command: RecordCommand::Start { .. },
+                }
                 | Command::Notes { .. }
                 | Command::Settings {
                     command: SettingCommand::Set { .. },
@@ -91,7 +94,41 @@ pub enum Command {
         command: SpeakerCommand,
     },
     /// Run the Librelog MCP server over stdio
-    Mcp,
+    Mcp {
+        /// The name this agent connection goes by in the app's Developers settings,
+        /// where the person chooses what it reads; the agent's own name when
+        /// left out.
+        #[arg(long, env = "LIBRELOG_MCP_CONNECTION", value_name = "NAME")]
+        connection: Option<String>,
+        /// Wait for the person to choose what this agent reads, instead of
+        /// starting with what agents set up before 0.22 could read
+        #[arg(long)]
+        choose_access: bool,
+        /// Write an .mcpb bundle that installs this server in clients with a click, and exit
+        #[arg(long, value_name = "FILE", conflicts_with = "http")]
+        bundle: Option<PathBuf>,
+        /// Serve over HTTP on 127.0.0.1 instead of stdio, for clients that take a URL
+        #[arg(long)]
+        http: bool,
+        #[arg(long, default_value_t = crate::mcp_http::DEFAULT_PORT, requires = "http", help = "Port for --http; 0 picks a free one")]
+        port: u16,
+        /// The bearer token --http asks for; a new one is printed when left out
+        #[arg(
+            long,
+            env = "LIBRELOG_MCP_TOKEN",
+            hide_env_values = true,
+            value_name = "TOKEN"
+        )]
+        token: Option<String>,
+        /// Stop --http when standard input closes
+        #[arg(long, requires = "http", hide = true)]
+        until_stdin_closes: bool,
+    },
+    /// Ask the running app to record a meeting, or to pause, resume or stop it
+    Record {
+        #[command(subcommand)]
+        command: RecordCommand,
+    },
     /// Control dictation in the running app and read its history
     Dictation {
         #[command(subcommand)]
@@ -242,6 +279,42 @@ pub enum NoteCommand {
         #[arg(long, help = "Who writes it, such as the agent's name")]
         author: Option<String>,
     },
+    /// Propose a note, decision, question or action item for the meeting being recorded, for the user to add or dismiss
+    Propose {
+        text: String,
+        #[arg(long, value_enum, default_value_t = LiveItemKind::Note)]
+        kind: LiveItemKind,
+        #[arg(long, help = "Who proposes it, such as the agent's name")]
+        author: Option<String>,
+    },
+    /// Show the meeting being recorded as one document: its note, what agents proposed and what was said
+    LiveDocument {
+        #[arg(
+            long,
+            value_name = "UNIX_MS",
+            help = "Only what was said after this time"
+        )]
+        after: Option<i64>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum LiveItemKind {
+    Note,
+    Decision,
+    Question,
+    Action,
+}
+
+impl From<LiveItemKind> for anlg_agent_access::LiveItemKind {
+    fn from(kind: LiveItemKind) -> Self {
+        match kind {
+            LiveItemKind::Note => Self::Note,
+            LiveItemKind::Decision => Self::Decision,
+            LiveItemKind::Question => Self::Question,
+            LiveItemKind::Action => Self::Action,
+        }
+    }
 }
 
 #[derive(Debug, clap::Args)]
@@ -267,6 +340,29 @@ pub struct RequiredNoteBody {
         help = "Read the Markdown from a file, or - for standard input"
     )]
     pub body_file: Option<PathBuf>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RecordCommand {
+    /// Record a meeting in a new note, or in the note given
+    Start {
+        #[arg(long, value_name = "ID", conflicts_with_all = ["title", "folder"], help = "Record into this note")]
+        note: Option<String>,
+        #[arg(long, help = "Title of the new note")]
+        title: Option<String>,
+        #[arg(
+            long,
+            value_name = "PATH",
+            help = "Folder of the new note; created when missing"
+        )]
+        folder: Option<String>,
+    },
+    /// Pause the recording
+    Pause,
+    /// Go on with a paused recording
+    Resume,
+    /// Stop the recording
+    Stop,
 }
 
 #[derive(Debug, Subcommand)]

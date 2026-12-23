@@ -7,6 +7,7 @@ import { commands as fsSyncCommands } from "@anlg/plugin-fs-sync";
 import { computeCurrentNoteTab } from "@anlg/utils/session";
 
 import { FloatingActionButton } from "./components/floating";
+import { LiveAgentItems } from "./components/live-agent-items";
 import { NoteConflictBanner } from "./components/note-conflict-banner";
 import {
   NoteInput,
@@ -299,6 +300,7 @@ function TabContentNoteInner({
             <>
               <NoteConflictBanner sessionId={sessionId} />
               <PendingProposalsBanner sessionId={sessionId} />
+              <LiveAgentItems sessionId={sessionId} />
               <FollowUpBanner sessionId={sessionId} />
             </>
           ) : null}

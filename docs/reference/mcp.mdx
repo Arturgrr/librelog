@@ -3,7 +3,7 @@ title: "MCP reference"
 description: "Tools, resources, limits, and transport details exposed by the local Librelog MCP server."
 ---
 
-Run the server with `librelog mcp`. It supports the current MCP `2026-07-28` protocol over stdio while remaining compatible with earlier MCP clients. Meeting reads are local and idempotent. Proposal tools can insert or decline staged edits; they never apply those edits. The desktop app only needs to have created the database once. Open it to review and apply pending proposals.
+Run the server with `librelog mcp`. It supports the current MCP `2026-07-28` protocol over stdio, or [over HTTP](#over-http) on this computer, while remaining compatible with earlier MCP clients. Meeting reads are local and idempotent. Proposal tools can insert or decline staged edits; they never apply those edits. The desktop app only needs to have created the database once. Open it to review and apply pending proposals.
 
 Configure your MCP client to start the server:
 
@@ -12,7 +12,7 @@ Configure your MCP client to start the server:
   "mcpServers": {
     "librelog": {
       "command": "librelog",
-      "args": ["mcp"]
+      "args": ["mcp", "--choose-access"]
     }
   }
 }
@@ -20,7 +20,19 @@ Configure your MCP client to start the server:
 
 See [MCP for agents](/agents/mcp) for setup details.
 
+Every connection reads only what you chose for it in **Settings → Developers → Agents**. See [Choose what each agent reads](/agents/mcp#choose-what-each-agent-reads).
+
 Meetings [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) in the desktop app are left out of every tool and resource: they are never listed, and asking for one by ID returns not found, as do proposals on it.
+
+## Over HTTP
+
+Turn on **Settings → Developers → MCP over HTTP** to serve the same tools at `http://127.0.0.1:47811/mcp` while the app is open. Send `Authorization: Bearer TOKEN` with the token shown there. It is off by default and:
+
+- listens only on this computer, never on your network;
+- answers `401` without the token, and `403` to any request that carries an `Origin` header, so a web page can't use it;
+- answers `403` when the `Host` header isn't this computer, which stops DNS rebinding.
+
+A client that can't name itself may add a `Librelog-Connection: NAME` header, the name it appears under in Settings. `librelog mcp --http` serves the same without the app: see the [CLI reference](/reference/cli).
 
 ## Tools
 
@@ -105,7 +117,25 @@ Reads the meeting Librelog is recording right now, from what the desktop app has
 | `text` | string | required | What to note, as one line of Markdown; line breaks become spaces. At most 2,000 characters. |
 | `author` | string | none | Who writes it, such as the agent's name; shown after the note, at most 40 characters. |
 
-Adds a line such as `**[12:34]** Decision: ship on Friday _(Claude)_` to the end of the note of the meeting Librelog is recording now, stamped with the time into the recording, and tells the running app to show it. The result includes `meeting_id`, `title`, `elapsed_ms` and the `markdown` added. Errors like `get_live_transcript` when no meeting is being recorded. Write notes only when the user asks you to take them.
+Adds a line such as `**[12:34]** Decision: ship on Friday _(Claude)_` to the end of the note of the meeting Librelog is recording now, stamped with the time into the recording, and tells the running app to show it. The result includes `meeting_id`, `title`, `elapsed_ms` and the `markdown` added. Errors like `get_live_transcript` when no meeting is being recorded. Write notes only when the user asks you to take them. Needs permission to edit notes.
+
+### `get_live_meeting`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `after_ms` | integer | — | Only what was said after this Unix time in milliseconds. Pass the last answer's `last_word_end_ms` to follow the meeting. |
+
+Returns the meeting being recorded as one document: `meeting_id`, `title`, `folder_path`, `participants`, `recording_started_at_ms`, `last_word_end_ms`, the `note` as you have it now, the `items` agents proposed with what you did with each (`proposed`, `added` or `dismissed`), and the `turns` said. A sensitive meeting is never returned.
+
+### `propose_live_item`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `text` | string | required | One line of Markdown. |
+| `kind` | string | `note` | `note`, `decision`, `question` or `action`. |
+| `author` | string | the connection's name | Who proposes it. |
+
+Proposes an item for the meeting being recorded, stamped with the time into the recording. It shows above the note, where you add it to the note or dismiss it. Needs permission to edit notes.
 
 ### `get_recurring_meeting_history`
 
@@ -151,6 +181,59 @@ The result is a pending proposal. It does not change the meeting until a human a
 
 The result is a pending proposal. It does not change the meeting until a human applies it in the desktop app. `content` replaces the canonical meeting memo.
 
+### `list_next_steps`
+
+Lists action items from the meetings the connection reads, newest meeting first.
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `status` | string | `open` | `open`, `done` or `all`. |
+| `meeting_id` | string | — | Only one meeting's. |
+| `query` | string | — | Words in the next step. |
+| `limit` | integer | `50` | Clamped to `1..200`. |
+
+### `complete_next_step`
+
+Accepts required string `next_step_id` and optional `done` (default `true`; `false` opens it again). Needs permission to edit notes. You can undo it in the app.
+
+### `create_note`
+
+Accepts required string `title`, and optional `markdown` and `folder_path`. A connection limited to folders must name one of them. Needs permission to edit notes. You can undo it in the app.
+
+### `append_to_note`
+
+Accepts required strings `meeting_id` and `markdown`, and adds the text to the end of that note. Needs permission to edit notes. You can undo it in the app.
+
+### `rename_note`
+
+Accepts required strings `meeting_id` and `title`. Needs permission to edit notes. You can undo it in the app.
+
+### `move_note`
+
+Accepts required strings `meeting_id` and `folder_path`, which is created when missing; an empty path takes the note out of its folder. A connection limited to folders moves notes only within them. Needs permission to edit notes. You can undo it in the app.
+
+### `get_recording_status`
+
+No parameters. Returns `phase` (`inactive`, `starting`, `recording` or `finalizing`), `paused`, `seconds`, and `meeting_id` when the connection reads that meeting. Needs the app open with its [local transcription API](/reference/transcription-api) on.
+
+### `control_recording`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `action` | string | required | `start`, `pause`, `resume` or `stop`. |
+| `title` | string | — | Title of the note a `start` creates. |
+| `folder_path` | string | — | Folder of that note. A connection limited to folders must name one of them. |
+
+Returns `changed` and `meeting_id`. Needs permission to control the recording, which is separate from editing notes and off by default, and the app open with its local transcription API on. The app says which agent did it.
+
+### `get_context`
+
+Returns everything about a `person`, a project's `folder_path` or a `tag` at once: their meetings newest first, with participants and the start of each summary, and the next steps still open. Give at least one; several narrow the result. Optional `limit` caps the meetings.
+
+### `whats_new`
+
+Returns the meetings and annotations that are new or changed since the connection last asked, or since the optional `since` (an ISO 8601 time). The first call looks back seven days.
+
 ### `list_proposals`
 
 | Parameter | Type | Default | Notes |
@@ -185,8 +268,24 @@ Required parameter: `job_id`. Read the durable result without starting work. Pro
 | Parameter | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `limit` | integer | `20` | Clamped to `1..100`. |
+| `status` | string | `all` | `open`, `resolved` or `all`. |
 
-Lists the [annotations](/annotate) recorded on this computer, newest first. Each has `id`, `created_at_ms`, `duration_ms`, the `app` and `window_title` in front when it started, and its `folder`. Annotations live beside the database, in its folder's `annotations`.
+Lists the [annotations](/annotate) recorded on this computer, newest first. Each has `id`, `created_at_ms`, `duration_ms`, the `app` and `window_title` in front when it started, its `folder`, whether it is `resolved` and its `replies`. Annotations live beside the database, in its folder's `annotations`.
+
+### `resolve_annotation`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `annotation_id` | string | required | An annotation id from `list_annotations`. |
+| `resolved` | boolean | `true` | `false` opens it again. |
+| `comment` | string | — | A reply saying what was done. |
+| `link` | string | — | A link for the reply, such as the pull request. |
+
+Marks an annotation resolved, for when its task is done. You see it in the app and can undo it there.
+
+### `reply_to_annotation`
+
+Accepts required strings `annotation_id` and `body` (Markdown), and an optional `link`. Adds a reply without resolving the annotation.
 
 ### `get_annotation`
 
@@ -219,3 +318,14 @@ Optional parameters: `query`, words a topic's title or facts must all contain, a
 | `librelog://series/{series_id}` | `text/markdown` | Up to 100 meetings in a recurring series. |
 
 Resource listing returns recent meeting resources in pages of 20. Its cursor is a numeric result offset.
+
+## Prompts
+
+Clients that support MCP prompts offer these ready-made ones:
+
+| Prompt | Use |
+| --- | --- |
+| `fix_annotation` | Fix what an annotation shows, reply on it and resolve it. Optional `annotation_id`. |
+| `review_open_annotations` | Go through every open annotation. |
+| `prepare_meeting` | Prepare for a meeting `with` a person or about a project. |
+| `catch_up` | Summarize what changed since the last time. |

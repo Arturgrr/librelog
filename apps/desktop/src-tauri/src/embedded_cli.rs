@@ -248,6 +248,15 @@ fn install_path_for_command(command_name: &str) -> Option<PathBuf> {
     }
 }
 
+/// The CLI in this build, for the app to run itself.
+#[cfg(all(
+    any(target_os = "macos", target_os = "windows", target_os = "linux"),
+    not(feature = "app-store")
+))]
+pub fn binary<R: tauri::Runtime, T: tauri::Manager<R>>(manager: &T) -> Option<PathBuf> {
+    resolve_resource_path(manager)
+}
+
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 fn resolve_resource_path<R: tauri::Runtime, T: tauri::Manager<R>>(manager: &T) -> Option<PathBuf> {
     use tauri::path::BaseDirectory;

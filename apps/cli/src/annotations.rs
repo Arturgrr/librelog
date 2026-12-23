@@ -25,6 +25,8 @@ pub const MAX_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
 pub struct ListAnnotationsInput {
     /// How many to return, newest first (default 20, at most 100).
     pub limit: Option<u32>,
+    /// open, resolved or all (the default).
+    pub status: Option<String>,
 }
 
 #[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
@@ -44,6 +46,10 @@ pub struct AnnotationListItem {
     pub window_title: Option<String>,
     /// The annotation's folder on this computer.
     pub folder: String,
+    /// Resolved by the person or an agent (resolve_annotation).
+    pub resolved: bool,
+    /// The replies on it, oldest first.
+    pub replies: Vec<anlg_agent_access::AnnotationReviewReply>,
 }
 
 #[derive(Debug, Serialize, schemars::JsonSchema)]
@@ -78,16 +84,35 @@ fn item(entry: &anlg_annotate_core::library::Entry) -> AnnotationListItem {
         app: annotation.target.app.clone(),
         window_title: annotation.target.window_title.clone(),
         folder: entry.dir.to_string_lossy().into_owned(),
+        resolved: false,
+        replies: Vec::new(),
+    }
+    .with_review(anlg_agent_access::read_review(&entry.dir))
+}
+
+impl AnnotationListItem {
+    fn with_review(self, review: Option<anlg_agent_access::AnnotationReview>) -> Self {
+        let review = review.unwrap_or_default();
+        Self {
+            resolved: review.resolved,
+            replies: review.replies,
+            ..self
+        }
     }
 }
 
-pub fn list(root: &Path, limit: Option<u32>) -> AnnotationList {
+pub fn list(root: &Path, limit: Option<u32>, status: Option<&str>) -> AnnotationList {
     let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT) as usize;
     AnnotationList {
         annotations: anlg_annotate_core::library::list(root)
             .iter()
-            .take(limit)
             .map(item)
+            .filter(|a| match status {
+                Some("open") => !a.resolved,
+                Some("resolved") => a.resolved,
+                _ => true,
+            })
+            .take(limit)
             .collect(),
     }
 }

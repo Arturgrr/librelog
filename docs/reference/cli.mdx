@@ -58,6 +58,8 @@ These commands write notes and folders to the database directly, so they also wo
 | `notes move ID [PATH]` | — | Moves the note into an existing folder, or out of every folder when `PATH` is left out. |
 | `notes create-folder PATH` | — | Creates the folder, such as `Projects/Launch`, with any parent folders it needs. |
 | `notes live TEXT` | `--author NAME` | Adds a line such as `**[12:34]** TEXT _(NAME)_` to the end of the note of the meeting being recorded now, stamped with the time into the recording. Fails with `not_found` when nothing is recording; a sensitive meeting never counts. |
+| `notes propose TEXT` | `--kind note\|decision\|question\|action`, `--author NAME` | Proposes an item for the meeting being recorded, shown above its note for you to add or dismiss. |
+| `notes live-document` | `--after UNIX_MS` | The meeting being recorded as one document: its note, what agents proposed and what was said, all of it or only after that time. |
 
 `--body-file -` reads the Markdown from standard input. Markdown headings, lists, task lists, links, code and emphasis become the editor's formatting. With `--json`, `data` holds the note (as in `meetings list`) or the folder (`path`, and `created: false` when it already existed), and `applied_in_running_app`.
 
@@ -146,6 +148,17 @@ The Dictionary terms, their misheard spellings and the replacements dictation us
 
 Terms match without regard to case or repeated spaces. An edit that would pass a limit changes nothing. With `--json`, an edit's `data` holds the whole vocabulary and `applied_in_running_app`.
 
+### Recording
+
+These commands need the app open with its [local transcription API](/reference/transcription-api) on.
+
+| Command | Options | Result |
+| --- | --- | --- |
+| `record start` | `--note ID`, or `--title TEXT` and `--folder PATH` | Records a meeting into that note, or into a new one. Fails while another recording runs. |
+| `record pause` | — | Pauses the recording. |
+| `record resume` | — | Resumes it. |
+| `record stop` | — | Stops it. `changed` is false when nothing was recording. |
+
 ### Annotations
 
 | Command | Options | Result |
@@ -192,9 +205,24 @@ Checks the resolved database path, read-only access, and required schema without
 
 ```bash
 librelog mcp
+librelog mcp --connection "Acme project"
+librelog mcp --http --port 47811
+librelog mcp --bundle librelog.mcpb
 ```
 
-Starts the local MCP server over stdio. Meeting reads are idempotent. Proposal tools stage or decline pending edits without applying them to the meeting.
+Starts the local MCP server over stdio. An agent reads and writes only what you [choose for it](/agents/mcp#choose-what-each-agent-reads) in **Settings → Developers → Agents**.
+
+| Option | Result |
+| --- | --- |
+| `--connection NAME` | The name it appears under there (or `LIBRELOG_MCP_CONNECTION`). Without it, the agent's own name is used. |
+| `--choose-access` | Waits for your choice instead of reading what agents set up before 0.22 could read. |
+| `--http` | Serves on `127.0.0.1` over HTTP instead of stdio and prints a JSON line with its `url`. |
+| `--port PORT` | The port for `--http`, 47811 by default; 0 picks a free one. |
+| `--token TOKEN` | The token `--http` clients must send. Prefer `LIBRELOG_MCP_TOKEN`, which other programs don't see. |
+| `--until-stdin-closes` | Stops `--http` when standard input closes, for a program that starts it. |
+| `--bundle FILE` | Writes an `.mcpb` file that installs the server in clients with a click, and exits. |
+
+ Meeting reads are idempotent. Proposal tools stage or decline pending edits without applying them to the meeting.
 
 <Warning>
   Do not write other output to the server's stdout. Anything else written there corrupts the MCP stdio protocol stream.

@@ -192,6 +192,97 @@ async waitUntilReady() : Promise<Result<null, string>> {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+async listAgentConnections() : Promise<Result<AgentConnection[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|list_agent_connections") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async updateAgentConnection(id: string, update: UpdateAgentConnection) : Promise<Result<AgentConnection, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|update_agent_connection", { id, update }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async deleteAgentConnection(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|delete_agent_connection", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async listAgentActivity(input: ListAgentActivityInput) : Promise<Result<AgentActivity[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|list_agent_activity", { input }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Puts back what an agent changed. `annotations_dir` is where the
+ * annotations are kept, as the annotate plugin gives it.
+ */
+async undoAgentActivity(id: string, annotationsDir: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|undo_agent_activity", { id, annotationsDir }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Adds what an agent proposed during a meeting to its note, or dismisses it.
+ */
+async decideLiveItem(id: string, add: boolean) : Promise<Result<LiveItem, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|decide_live_item", { id, add }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * A meeting with its transcript, in Markdown, for the agent the person opens it with. A
+ * sensitive meeting is not found, as for every agent.
+ */
+async meetingMarkdown(meetingId: string) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|meeting_markdown", { meetingId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async annotationReview(dir: string) : Promise<Result<AnnotationReview, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|annotation_review", { dir }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async replyAnnotation(dir: string, authorName: string, body: string) : Promise<Result<AnnotationReview, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|reply_annotation", { dir, authorName, body }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async resolveAnnotation(dir: string, authorName: string, resolved: boolean) : Promise<Result<AnnotationReview, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|resolve_annotation", { dir, authorName, resolved }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -206,6 +297,51 @@ async waitUntilReady() : Promise<Result<null, string>> {
 /** user-defined types **/
 
 export type ActionItem = { id: string; assignee_human_id: string; status: string; text: string; due_at: string; completed_at: string | null }
+export type AgentActivity = { id: string; connection_id: string; connection_name: string; tool: string; kind: AgentActivityKind; target: string | null; summary: string; can_undo: boolean; undone_at: string | null; created_at: string }
+export type AgentActivityKind = "read" | "write"
+export type AgentConnection = { id: string; name: string; enabled: boolean; 
+/**
+ * None until the person chooses what it reads.
+ */
+scope: AgentScope | null; last_checked_at: string | null; last_used_at: string | null; created_at: string }
+/**
+ * What one connection may do.
+ */
+export type AgentScope = ({ all_meetings?: boolean; 
+/**
+ * Folder paths; a folder includes its subfolders.
+ */
+folders?: string[]; 
+/**
+ * Tag names, compared without case.
+ */
+tags?: string[] }) & { 
+/**
+ * Reads the screen annotations, and may resolve and answer them.
+ */
+annotations?: boolean; 
+/**
+ * Creates notes, adds to them, marks next steps and writes live notes.
+ */
+write_notes?: boolean; 
+/**
+ * Starts, pauses and stops recordings through the running app.
+ */
+control_recording?: boolean }
+/**
+ * Where the person and their agents keep track of one annotation: whether it
+ * is resolved, and the replies. Kept as `review.json` in its folder.
+ */
+export type AnnotationReview = { resolved?: boolean; resolved_at: string | null; resolved_by: string | null; replies?: AnnotationReviewReply[] }
+export type AnnotationReviewReply = { id: string; author_name: string; 
+/**
+ * Written by an agent rather than the person.
+ */
+agent: boolean; body: string; 
+/**
+ * A link that goes with it, such as a pull request.
+ */
+link: string | null; created_at: string }
 export type DependencyAnalysis = { kind: "reactive"; data: { targets: DependencyTarget[] } } | { kind: "non_reactive"; data: { reason: string } }
 export type DependencyTarget = { kind: "table"; data: string } | { kind: "virtual_table"; data: string }
 export type Document = { id: string; kind: string; template_id: string; title: string; markdown: string; sort_order: number; created_at: string; updated_at: string }
@@ -220,7 +356,26 @@ export type LegacyImportItemReport = { sourcePath: string; sourceKind: string; s
 export type LegacyImportReport = { state: StorageMigrationState; latestRun: LegacyImportRun | null; items: LegacyImportItemReport[]; targets: LegacyImportTargetReport[] }
 export type LegacyImportRun = { id: string; importerVersion: number; sourceRoot: string; dryRun: boolean; status: string; discoveredCount: number; importedCount: number; matchedCount: number; skippedCount: number; conflictCount: number; errorCount: number; startedAt: string; completedAt: string | null; error: string }
 export type LegacyImportTargetReport = { sourcePath: string; tableName: string; targetId: string; status: string; error: string }
+export type ListAgentActivityInput = { connection_id: string | null; 
+/**
+ * Only writes.
+ */
+writes?: boolean; 
+/**
+ * Older than this time, to page back.
+ */
+before: string | null; limit: number | null }
 export type ListMeetingsInput = { query: string | null; series_id: string | null; folder_path?: string | null; limit: number | null; offset: number | null }
+export type LiveItem = { id: string; meeting_id: string; kind: LiveItemKind; text: string; author: string; 
+/**
+ * How far into the recording it was proposed.
+ */
+elapsed_ms: number; 
+/**
+ * `proposed`, or `added` or `dismissed` once the person decided.
+ */
+status: string; created_at: string }
+export type LiveItemKind = "note" | "decision" | "question" | "action"
 export type Meeting = { id: string; title: string; kind: string; status: string; created_at: string; updated_at: string; started_at: string; ended_at: string; timezone: string; language: string; series_id: string; 
 /**
  * Folder path such as `Projects/Launch`; null when the meeting is not in a folder.
@@ -265,6 +420,7 @@ export type SubscriptionRegistration = { id: string; analysis: DependencyAnalysi
 export type TAURI_CHANNEL<TSend> = null
 export type TransactionStatement = { sql: string; params: JsonValue[]; expectedRowsAffected?: number | null }
 export type TranscriptPage = { meeting_id: string; text: string; words: JsonValue[]; pagination: Pagination }
+export type UpdateAgentConnection = { name: string | null; enabled: boolean | null; scope: AgentScope | null }
 
 /** tauri-specta globals **/
 

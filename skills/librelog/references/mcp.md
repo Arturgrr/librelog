@@ -26,6 +26,22 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `get_annotation_frame`          | Read one key `frame` at full size, or a `region` of it, as an image, to look closer than the contact sheet.                |
 | `get_agent_profile`             | Read the user's profile: priorities, people, projects, glossary and preferences, written from their meetings.              |
 | `search_knowledge_base`         | Search topic pages of facts kept from the user's meetings, each fact with its meeting.                                     |
+| `list_next_steps`               | List open (or `done`, `all`) action items, newest meeting first.                                                           |
+| `complete_next_step`            | Mark a next step done, or open again with `done: false`. Needs permission to edit notes.                                  |
+| `create_note`                   | Create a note from Markdown, in one of the connection's folders. Needs permission to edit notes.                          |
+| `append_to_note`                | Add Markdown to the end of a note. Needs permission to edit notes.                                                        |
+| `rename_note`                   | Change a note's `title`. Needs permission to edit notes.                                                                   |
+| `move_note`                     | Move a note to `folder_path`, or out of its folder when empty. Needs permission to edit notes.                             |
+| `get_live_meeting`              | Read the meeting being recorded as one document; follow it with `after_ms`.                                                |
+| `propose_live_item`             | Propose a note, decision, question or action for the live meeting; the user adds or dismisses it. Needs permission to edit. |
+| `get_recording_status`          | Say whether the app is recording. Needs the app's local transcription API.                                                 |
+| `control_recording`             | `start`, `pause`, `resume` or `stop` the recording, only when the user asks. Needs its own permission.                     |
+| `get_context`                   | Read everything about a `person`, a project's `folder_path` or a `tag` at once.                                            |
+| `whats_new`                     | Read what changed since this connection last asked, or `since` a time.                                                     |
+| `resolve_annotation`            | Mark an annotation resolved when its task is done, with a `comment` and a `link`.                                          |
+| `reply_to_annotation`           | Reply on an annotation without resolving it.                                                                               |
+
+The user chooses in the app which folders, tags or meetings each connection reads. When a tool answers that the connection has no access, is turned off or may not write, tell the user to change it in Settings > Developers and stop: do not read the same data through the CLI or the database instead.
 
 Meeting objects include `folder_path`; it is `null` for meetings outside a folder.
 

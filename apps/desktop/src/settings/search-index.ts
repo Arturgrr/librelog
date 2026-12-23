@@ -281,6 +281,16 @@ export const SETTINGS_INDEX = {
     title: msg`Scratchpad`,
     keywords: msg`floating notes window quick note always on top shortcut tabs`,
   },
+  "coding-task-shortcut": {
+    tab: "developers",
+    title: msg`Speak a task`,
+    keywords: msg`coding agent claude code codex opencode voice terminal shortcut`,
+  },
+  "mcp-http": {
+    tab: "developers",
+    title: msg`Serve MCP on this computer`,
+    keywords: msg`mcp http agent url token server port`,
+  },
   "undo-dictation-shortcut": {
     tab: "dictation",
     title: msg`Undo last dictation`,

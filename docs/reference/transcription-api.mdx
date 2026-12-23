@@ -66,6 +66,8 @@ The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share
 | `POST /v1/dictation/start`, `/stop`, `/toggle`, `/cancel` | Drive dictation as its shortcut does. |
 | `GET /v1/meeting/status` | What the meeting recorder is doing. See [Meeting status](#meeting-status). |
 | `GET /v1/meeting/events` | The same status as server-sent events, one each time it changes. |
+| `POST /v1/meeting/start`, `/stop`, `/toggle`, `/pause`, `/resume`, `/toggle-pause`, `/toggle-mute` | Drive the meeting recorder. See [Control the app](#control-the-app). |
+| `POST /v1/app/show`, `/new-note`, `/annotate` | Bring the app forward, open a new note, or start and stop an annotation. |
 | `POST /v1/settings/changed` | Tells the app to read settings another program changed in its database. |
 
 ## Transcribe a file
@@ -210,6 +212,20 @@ curl -N http://127.0.0.1:47810/v1/meeting/events \
 ```
 
 `librelog meetings status`, with `--follow` for the stream, prints the same.
+
+## Control the app
+
+The meeting and app commands take an optional JSON body: `session_id`, the note `start` records into (a new one without it), and `from`, the name the app shows for who asked. Each answers with `changed`, false when there was nothing to do, and `session_id`, the note being recorded or just stopped, or `null`.
+
+| Status | Code | When |
+| --- | --- | --- |
+| 404 | `not_found` | There is no such note. |
+| 409 | `busy` | A `start` while a meeting is recorded. |
+| 409 | `turned_off` | `annotate` while Annotate is off in Settings. |
+
+### Logitech keys
+
+The [Logitech plugin](https://github.com/Arturgrr/librelog/tree/main/apps/logitech) uses these endpoints to put dictation, meetings, notes and annotations on the keys of devices such as the MX Creative Keypad, through Logi Options+ on macOS and Windows. You build and install it by hand; its README says how.
 
 ## Limits and queue
 

@@ -56,6 +56,7 @@ const deserializePinnedTabs = (data: string): PinnedTab[] => {
         case "automations":
         case "folders":
         case "tasks":
+        case "coding_agent":
         case "contacts":
         case "templates":
         case "humans":

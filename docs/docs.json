@@ -54,6 +54,7 @@
           "agents/overview",
           "agents/cli",
           "agents/mcp",
+          "agents/coding-agent",
           "agents/hooks",
           "agents/skills"
         ]
