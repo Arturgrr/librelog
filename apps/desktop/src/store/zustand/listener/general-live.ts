@@ -33,11 +33,9 @@ import {
   markLiveFinalizing,
   markLiveInactive,
   markLiveStartFailed,
-  noteLiveTranscriptActivity,
   releaseLiveCaptureGeneration,
   setLivePaused,
   setLiveState,
-  tickTranscriptionStallWatchdog,
   updateLiveAmplitude,
   updateLiveProgress,
 } from "./general-shared";
@@ -229,17 +227,12 @@ const createLiveSecondsInterval = <T extends GeneralState>(
   guard?: (live: GeneralState["live"]) => boolean,
 ): LiveIntervalId =>
   setInterval(() => {
-    let stalled = false;
     setLiveState(set, (live) => {
       if ((guard && !guard(live)) || live.paused) {
         return;
       }
       live.seconds += 1;
-      stalled = tickTranscriptionStallWatchdog(live);
     });
-    if (stalled) {
-      notifyTranscriptionStalled();
-    }
   }, 1000);
 
 const clearLiveEventUnlisteners = (unlisteners?: (() => void)[]) => {
@@ -342,9 +335,6 @@ const createSessionEventHandlers = <T extends LiveStore>(
           live.requestedLiveTranscription =
             payload.requested_live_transcription;
           live.liveTranscriptionActive = payload.live_transcription_active;
-          live.needsBatchRepair ||=
-            payload.requested_live_transcription &&
-            (!payload.live_transcription_active || payload.degraded !== null);
         });
         return;
       }
@@ -387,17 +377,6 @@ const createSessionEventHandlers = <T extends LiveStore>(
         : (currentLive.finalizingBySession[targetSessionId]?.seconds ?? 0);
     const onStopped = get().takeOnStopped(targetSessionId);
     const unlisteners = currentLive.eventUnlistenersBySession[targetSessionId];
-    const hasUnfinalizedTranscript =
-      currentLive.sessionId === targetSessionId &&
-      Object.values(get().partialWordsByChannel).some(
-        (words) => words.length > 0,
-      );
-    const needsBatchRepair =
-      currentLive.sessionId === targetSessionId
-        ? currentLive.needsBatchRepair ||
-          (payload.requested_live_transcription && hasUnfinalizedTranscript)
-        : (currentLive.finalizingBySession[targetSessionId]?.needsBatchRepair ??
-          false);
 
     clearLiveEventUnlisteners(unlisteners);
     toast.dismiss(`audio-saving-delayed-${targetSessionId}`);
@@ -472,7 +451,7 @@ const createSessionEventHandlers = <T extends LiveStore>(
           audioPath: payload.audio_path ?? null,
           requestedLiveTranscription: payload.requested_live_transcription,
           liveTranscriptionActive: payload.live_transcription_active,
-          needsBatchRepair,
+          needsBatchRepair: payload.needs_batch_repair,
         });
         void Promise.resolve(stopped).then(
           () => finishPostStopProcessing(true),
@@ -621,27 +600,26 @@ const createSessionEventHandlers = <T extends LiveStore>(
       return;
     }
 
+    // Told by the capture's own watch (`TranscriptionHealth`), which also
+    // decides whether the stopped recording needs a batch repair.
+    if (payload.type === "transcription_stalled") {
+      if (get().live.sessionId !== targetSessionId) {
+        return;
+      }
+
+      setLiveState(set, (live) => {
+        live.transcriptionStalled = payload.value;
+      });
+      if (payload.value) {
+        notifyTranscriptionStalled();
+      } else {
+        toast.dismiss("live-transcription-stalled");
+      }
+      return;
+    }
+
     if (payload.type === "transcript_delta") {
       const delta = payload.delta as unknown as LiveTranscriptDelta;
-      const currentLive = get().live;
-      const hasFinalWords = delta.new_words.length > 0;
-      if (
-        currentLive.sessionId === targetSessionId &&
-        (hasFinalWords || delta.partials.length > 0) &&
-        (currentLive.stallAudibleSeconds !== 0 ||
-          (hasFinalWords &&
-            (currentLive.finalStallAudibleSeconds !== 0 ||
-              currentLive.transcriptionStalled)))
-      ) {
-        if (hasFinalWords && currentLive.transcriptionStalled) {
-          toast.dismiss("live-transcription-stalled");
-        }
-        setLiveState(set, (live) => {
-          noteLiveTranscriptActivity(live, {
-            hasFinalWords,
-          });
-        });
-      }
       get().handleTranscriptDelta(targetSessionId, delta, {
         updateLivePreview:
           get().live.sessionId === targetSessionId &&
@@ -1025,6 +1003,9 @@ function applyCaptureSnapshot<T extends LiveStore>(
   ) {
     startSpeakerContextCapture(targetSessionId, pausedClock(get));
     const currentLive = get().live;
+    const newlyStalled =
+      snapshot.transcriptionStalled === true &&
+      !currentLive.transcriptionStalled;
     if (currentLive.sessionId !== targetSessionId) {
       clearLiveInterval(currentLive.intervalId);
     }
@@ -1047,6 +1028,7 @@ function applyCaptureSnapshot<T extends LiveStore>(
         snapshot.liveTranscriptionActive ?? true,
         snapshot.degraded ?? null,
       );
+      live.transcriptionStalled = snapshot.transcriptionStalled === true;
       live.pausedMs = snapshot.pausedMs ?? 0;
       live.pausedAtMs = null;
       setLivePaused(live, snapshot.paused === true);
@@ -1066,6 +1048,9 @@ function applyCaptureSnapshot<T extends LiveStore>(
       }
     });
     notifyCaptureWarning(get, targetSessionId);
+    if (newlyStalled) {
+      notifyTranscriptionStalled();
+    }
     return;
   }
 

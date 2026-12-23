@@ -75,6 +75,9 @@ const COMMANDS: &[&str] = &[
     "kept_dictation_text",
     "keyboard_layouts",
     "watch_keyboard_layout",
+    "attach_dictation",
+    "dispatch_dictation",
+    "dictation_snapshot",
 ];
 
 fn main() {

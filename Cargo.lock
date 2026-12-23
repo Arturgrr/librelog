@@ -966,6 +966,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8"
 
 [[package]]
+name = "automation-runtime"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "serde",
+ "specta",
+]
+
+[[package]]
 name = "autotools"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3185,6 +3195,16 @@ dependencies = [
  "sha2 0.11.0",
  "specta",
  "unicode-script",
+]
+
+[[package]]
+name = "dictation-runtime"
+version = "0.1.0"
+dependencies = [
+ "dictation-core",
+ "serde",
+ "serde_json",
+ "specta",
 ]
 
 [[package]]
@@ -13827,6 +13847,7 @@ dependencies = [
  "detect",
  "device-monitor",
  "dictation-core",
+ "dictation-runtime",
  "dictation-ui-macos",
  "futures-util",
  "hound",
@@ -14055,6 +14076,7 @@ version = "0.1.0"
 dependencies = [
  "agent-access",
  "audio-utils",
+ "automation-runtime",
  "axum",
  "bytes",
  "chrome-native-host",

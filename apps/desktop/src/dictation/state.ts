@@ -36,8 +36,9 @@ export const useDictationStatus = create<{
   /** Cancels the capture in progress and every pending dictation. */
   cancel: (() => void) | null;
   /**
-   * What the CLI drives, as the shortcut would; `run` returns whether the
-   * command changed anything. Null while dictation is off.
+   * What the CLI drives, as the shortcut would; `run` resolves whether the
+   * command changed anything, once `phase` and `capturing` show it. Null
+   * while dictation is off.
    */
   control: {
     run: (
@@ -45,7 +46,7 @@ export const useDictationStatus = create<{
       print?: DictationPrint,
       /** The microphone this one dictation records from, by name. */
       microphone?: string | null,
-    ) => boolean;
+    ) => Promise<boolean>;
     /** The wake word's listener heard `phrase` end the dictation recording. */
     stopHeard: (phrase: StopPhrase) => void;
     /** Cancels `print`'s capture if it is still recording. */

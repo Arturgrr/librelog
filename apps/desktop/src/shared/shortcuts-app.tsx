@@ -46,11 +46,11 @@ export async function runShortcutsAction(
           READY_WAIT_MS,
         ));
       if (!ready) throw new Error(t`Turn on dictation in Librelog first.`);
-      useDictationStatus.getState().control?.run("start");
+      void useDictationStatus.getState().control?.run("start");
       return "";
     }
     case "stop_dictation":
-      useDictationStatus.getState().control?.run("stop");
+      void useDictationStatus.getState().control?.run("stop");
       return "";
     case "start_meeting":
       if (live.status === "finalizing")

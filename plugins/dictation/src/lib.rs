@@ -20,6 +20,7 @@ mod level;
 mod lid;
 mod microphone;
 mod modes;
+mod orchestration;
 mod pieces;
 mod preview;
 mod recorder;
@@ -40,7 +41,7 @@ pub use ext::*;
 pub use keyboard_layout::{
     KeyboardLayout, KeyboardLayoutEvent, KeyboardLayoutSupport, KeyboardLayouts,
 };
-
+pub use orchestration::DictationStatusEvent;
 pub use wake::{Recognize, WakeRecognizer};
 
 use handler::Handler;
@@ -129,8 +130,14 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::kept_dictation_text,
             keyboard_layout::keyboard_layouts::<tauri::Wry>,
             keyboard_layout::watch_keyboard_layout::<tauri::Wry>,
+            orchestration::attach_dictation::<tauri::Wry>,
+            orchestration::dispatch_dictation::<tauri::Wry>,
+            orchestration::dictation_snapshot::<tauri::Wry>,
         ])
-        .events(tauri_specta::collect_events![KeyboardLayoutEvent])
+        .events(tauri_specta::collect_events![
+            KeyboardLayoutEvent,
+            DictationStatusEvent
+        ])
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
 
@@ -144,6 +151,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             app.manage(Handler::new(app.clone()));
             app.manage(keyboard_layout::Watching::default());
             app.manage(Recorder::new());
+            app.manage(orchestration::Orchestration::default());
             app.manage(wake::Wake::default());
             app.manage(autocomplete::Completer::default());
             match app.path().app_data_dir() {

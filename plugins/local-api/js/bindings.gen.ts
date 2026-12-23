@@ -247,6 +247,41 @@ async browserMeetingStatus() : Promise<BrowserMeetingStatus> {
  */
 async sendBrowserMeetingEvent(connection: string, event: BrowserMeetingEvent) : Promise<boolean> {
     return await TAURI_INVOKE("plugin:local-api|send_browser_meeting_event", { connection, event });
+},
+/**
+ * Runs the automations that `trigger` sets off for a note, after those already asked for.
+ */
+async triggerAutomations(trigger: AutomationTrigger, session: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|trigger_automations", { trigger, session }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Makes the calling window the one that carries out the automations' effects, and returns the
+ * number to dispatch with.
+ */
+async attachAutomations() : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|attach_automations") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Applies `events` in order and hands over every effect that waits; `None` once another window
+ * has attached.
+ */
+async dispatchAutomations(executor: number, events: AutomationEvent[]) : Promise<Result<AutomationEffect[] | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:local-api|dispatch_automations", { executor, events }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 }
 }
 
@@ -256,6 +291,7 @@ async sendBrowserMeetingEvent(connection: string, event: BrowserMeetingEvent) : 
 export const events = __makeEvents__<{
 annotationRequest: AnnotationRequest,
 appControlRequest: AppControlRequest,
+automationsWaiting: AutomationsWaiting,
 browserMeetingReceived: BrowserMeetingReceived,
 dictationControlAbandoned: DictationControlAbandoned,
 dictationControlRequest: DictationControlRequest,
@@ -265,6 +301,7 @@ transcriptionApiSettingsChanged: TranscriptionApiSettingsChanged
 }>({
 annotationRequest: "plugin:local-api:annotation-request",
 appControlRequest: "plugin:local-api:app-control-request",
+automationsWaiting: "plugin:local-api:automations-waiting",
 browserMeetingReceived: "plugin:local-api:browser-meeting-received",
 dictationControlAbandoned: "plugin:local-api:dictation-control-abandoned",
 dictationControlRequest: "plugin:local-api:dictation-control-request",
@@ -347,6 +384,117 @@ sessionId?: string | null;
  * Who asks, such as an agent's name, for the app to tell the person.
  */
 from?: string | null }
+/**
+ * One of the updates that run on their own while they are turned on.
+ */
+export type AutomaticUpdate = { enabled: boolean; 
+/**
+ * Empty when it never ran.
+ */
+updatedAt: string }
+/**
+ * What the executor carries out. Each answers with the event named, or `failed`.
+ */
+export type AutomationEffect = 
+/**
+ * The Markdown export starter, when it is on: `starterExported`.
+ */
+{ type: "exportStarter"; run: number; session: string } | 
+/**
+ * The enabled workflows `trigger` sets off that have a step to run: `workflowsRead`.
+ */
+{ type: "readWorkflows"; run: number; trigger: AutomationTrigger; session: string } | 
+/**
+ * Whether the note is of the type `workflow` runs for: `noteChecked`.
+ */
+{ type: "checkNote"; run: number; session: string; workflow: string } | 
+/**
+ * Whether `workflow` ever ran for this note's named speakers: `speakersRunChecked`.
+ */
+{ type: "checkSpeakersRun"; run: number; session: string; workflow: string } | 
+/**
+ * `sensitiveChecked`.
+ */
+{ type: "checkSensitive"; run: number; session: string } | 
+/**
+ * `stepRan`.
+ */
+{ type: "runStep"; run: number; session: string; workflow: string; step: string } | 
+/**
+ * The workflow has run for this note, for good with `speakers`: `markedProcessed`.
+ */
+{ type: "markProcessed"; run: number; session: string; workflow: string; speakers: boolean } | 
+/**
+ * `runSaved`.
+ */
+{ type: "saveRun"; run: number; workflow: string; record: AutomationRunRecord } | 
+/**
+ * The scheduled workflows that are ready, and the automatic updates: `scheduleRead`.
+ */
+{ type: "readSchedule"; run: number } | 
+/**
+ * Write a digest of the meetings before `at`: `stepRan`.
+ */
+{ type: "runDigest"; run: number; workflow: string; step: string; at: string } | 
+/**
+ * `updated`.
+ */
+{ type: "updateProfile"; run: number; at: string } | 
+/**
+ * `updated`.
+ */
+{ type: "updateKnowledge"; run: number; at: string }
+/**
+ * What happened, and how the effects went; `run` names the run an answer is for.
+ */
+export type AutomationEvent = { type: "triggered"; trigger: AutomationTrigger; session: string } | 
+/**
+ * Time to look for scheduled runs.
+ */
+{ type: "tick" } | 
+/**
+ * An AI model is selected, or none.
+ */
+{ type: "modelReady"; ready: boolean } | { type: "starterExported"; run: number } | { type: "workflowsRead"; run: number; workflows: AutomationPlan[] } | { type: "noteChecked"; run: number; matches: boolean } | { type: "speakersRunChecked"; run: number; ran: boolean } | { type: "sensitiveChecked"; run: number; sensitive: boolean } | 
+/**
+ * `detail` says what the step did, in the person's language.
+ */
+{ type: "stepRan"; run: number; detail: string } | { type: "markedProcessed"; run: number } | { type: "runSaved"; run: number } | { type: "scheduleRead"; run: number; workflows: AutomationPlan[]; profile: AutomaticUpdate; knowledge: AutomaticUpdate } | { type: "updated"; run: number } | { type: "failed"; run: number; message: string }
+/**
+ * An enabled workflow that what is running now may be for, as its settings say.
+ */
+export type AutomationPlan = { id: string; 
+/**
+ * It runs only for some types of note.
+ */
+conditional: boolean; schedule: WorkflowSchedule; 
+/**
+ * The steps that may run for its trigger, in order.
+ */
+steps: AutomationStep[]; lastRunAt: string | null; 
+/**
+ * It already ran for the note in question.
+ */
+processed: boolean }
+/**
+ * How a workflow's last run went, as its settings store it.
+ */
+export type AutomationRunRecord = { at: string; status: AutomationRunStatus; detail: string }
+export type AutomationRunStatus = "success" | "error"
+export type AutomationStep = { id: string; 
+/**
+ * It writes the note outside the app, which a sensitive one never leaves. The steps after
+ * a failed export don't run.
+ */
+exports: boolean }
+/**
+ * What sets an automation off, beside a schedule.
+ */
+export type AutomationTrigger = "note_enhanced" | "meeting_completed" | "speakers_named"
+/**
+ * Effects wait for the window that carries them out.
+ */
+export type AutomationsWaiting = null
 export type BrowserMeetingCue = { kind: "speaker"; at: number; participantId: string | null } | { kind: "roster"; at: number; selfId: string | null; participants: BrowserMeetingPerson[] } | { kind: "heartbeat"; at: number; meetingCode: string | null }
 /**
  * What the app answers.
@@ -512,6 +660,7 @@ export type MeetingTranscriptionState =
  * Waiting for the recording to finish being saved.
  */
 "pending" | "running" | "done" | "failed"
+export type ScheduleFrequency = "daily" | "weekly"
 /**
  * How the desktop app starts the server; it reads these from its settings.
  */
@@ -578,6 +727,18 @@ error: string | null }
 export type TranscriptionApiWord = { text: string; startMs: number; endMs: number }
 export type WebhookDelivery = { delivered: boolean; status: string }
 export type WebhookInfo = { id: string; url: string; events: string[]; active: boolean; created_at: string; last_delivery_at: string | null; last_delivery_status: string }
+/**
+ * Every day, or one day a week, at a local time.
+ */
+export type WorkflowSchedule = { frequency: ScheduleFrequency; 
+/**
+ * 0 is Sunday; read only when weekly.
+ */
+weekday: number; 
+/**
+ * "HH:MM", 24-hour, local time.
+ */
+time: string }
 
 /** tauri-specta globals **/
 

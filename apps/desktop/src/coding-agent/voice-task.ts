@@ -18,7 +18,7 @@ export function toggleSpokenTask() {
   const { control, capturing } = useDictationStatus.getState();
   if (!control) return;
   if (speaking) {
-    control.run("stop");
+    void control.run("stop");
     return;
   }
   if (capturing) {
@@ -37,5 +37,7 @@ export function toggleSpokenTask() {
     },
   };
   speaking = print;
-  if (!control.run("start", print) && speaking === print) speaking = null;
+  void control.run("start", print).then((started) => {
+    if (!started && speaking === print) speaking = null;
+  });
 }
