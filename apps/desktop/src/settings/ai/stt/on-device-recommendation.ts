@@ -37,7 +37,10 @@ const WHISPER_TURBO = "gguf-whisper-large-v3-turbo";
 const PARAKEET_V3 = "gguf-parakeet-tdt-0.6b-v3";
 const QWEN3_ASR = "gguf-qwen3-asr-0.6b";
 const COHERE = "gguf-cohere-transcribe";
+const COHERE_2 = "gguf-cohere-transcribe-2";
+const COHERE_2_NANO = "gguf-cohere-transcribe-2-nano";
 const GIGAAM = "gguf-gigaam-v3";
+const GIGAAM_MULTILINGUAL = "gguf-gigaam-multilingual-v2";
 const NB_WHISPER = "gguf-nb-whisper-medium";
 const IVRIT_WHISPER = "gguf-ivrit-whisper-large-v3-turbo";
 const NEMOTRON = "gguf-nemotron-3.5-asr";
@@ -57,28 +60,40 @@ const CANARY_1B = "gguf-canary-1b-v2";
 // Qwen3-ASR's 12.7%); Chinese, Korean, Vietnamese and Greek keep their picks.
 // Swedish leads with KB-Whisper Medium, at 6.6% WER on FLEURS Swedish in
 // KBLab's model card.
+//
+// Cohere Transcribe 2 and GigaAM Multilingual follow the same rule by the
+// transcribe.cpp 0.6.0 catalog (FLEURS, Q8_0). Cohere 2 leads Greek (5.3%
+// against 9.0%), Vietnamese (4.2% against 9.3%), Arabic (9.2% against 15.5%),
+// Japanese, Korean and Chinese, with word timing; Parakeet v3 stays first for
+// European languages, a third of the size and faster. GigaAM Multilingual
+// leads Russian (4.0% against 5.4%), Romanian (4.2% against 10.9%) and the
+// languages where Whisper's error rates run from 21% to over 100%.
 const GGUF_CHOICES_BY_LANGUAGE = new Map<string, readonly string[]>([
   ["en", [PARAKEET_V3, WHISPER_TURBO]],
-  ["zh", [QWEN3_ASR, WHISPER_TURBO]],
+  ["zh", [COHERE_2, QWEN3_ASR, WHISPER_TURBO]],
   ["yue", [QWEN3_ASR, WHISPER_TURBO]],
-  ["ko", [QWEN3_ASR, WHISPER_TURBO]],
-  ["ja", [WHISPER_TURBO]],
-  ["el", [COHERE, WHISPER_TURBO]],
+  ["ko", [COHERE_2, QWEN3_ASR, WHISPER_TURBO]],
+  ["ja", [COHERE_2, WHISPER_TURBO]],
+  ["el", [COHERE_2, COHERE, WHISPER_TURBO]],
   ["fi", [WHISPER_TURBO, PARAKEET_V3]],
   ["sv", [KB_WHISPER, WHISPER_TURBO, PARAKEET_V3]],
   ["da", [WHISPER_TURBO, PARAKEET_V3]],
   ["mt", [PARAKEET_V3]],
-  ["ar", [WHISPER_TURBO, COHERE]],
+  ["ar", [COHERE_2, COHERE, WHISPER_TURBO]],
   ["tr", [WHISPER_TURBO]],
   ["ms", [WHISPER_TURBO]],
   ["tl", [WHISPER_TURBO]],
   ["fa", [WHISPER_TURBO]],
   ["mk", [WHISPER_TURBO]],
   ["he", [IVRIT_WHISPER, WHISPER_TURBO]],
-  ["ru", [GIGAAM, WHISPER_TURBO]],
+  ["ru", [GIGAAM_MULTILINGUAL, GIGAAM, WHISPER_TURBO]],
   ["no", [NB_WHISPER, WHISPER_TURBO]],
-  ["vi", [QWEN3_ASR, COHERE, WHISPER_TURBO]],
+  ["vi", [COHERE_2, QWEN3_ASR, COHERE, WHISPER_TURBO]],
   ["hi", [NEMOTRON, QWEN3_ASR, WHISPER_TURBO]],
+  ["ro", [GIGAAM_MULTILINGUAL, WHISPER_TURBO, PARAKEET_V3]],
+  ...["az", "ba", "be", "hy", "ka", "kk", "ky", "tg", "tk", "tt", "uz"].map(
+    (code) => [code, [GIGAAM_MULTILINGUAL, WHISPER_TURBO]] as const,
+  ),
 ]);
 
 type LanguageModelCandidate = { id: string; languages: readonly string[] };
@@ -113,12 +128,14 @@ export function modelCoversLanguages(
 // Without a usable GPU these picks are too slow to keep up with speech: Whisper
 // large-v3-turbo's encoder is the large one, and Cohere Transcribe, Voxtral
 // and Canary 1B are 1-3B models. Whisper Small (244M) stands in for the
-// turbo, as it covers the same languages; the others leave the picks, so a
+// turbo, as it covers the same languages, and Cohere 2 Nano for its larger
+// version, in under a third of its time; the others leave the picks, so a
 // lighter pick for the language leads. Fine-tunes stay: they are the only
 // good model for their language.
 const CPU_SUBSTITUTES = new Map<string, string | null>([
   [WHISPER_TURBO, WHISPER_SMALL],
   [COHERE, null],
+  [COHERE_2, COHERE_2_NANO],
   [VOXTRAL, null],
   [CANARY_1B, null],
 ]);

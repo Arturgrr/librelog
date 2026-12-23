@@ -81,13 +81,54 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
         false
     }
 
+    /// The models this build runs here, with the file each one downloads as.
+    pub async fn supported_models(&self) -> Vec<crate::SttModelInfo> {
+        self.prefer_lighter_models_on_cpu().await;
+        let models_dir = self.models_dir();
+        crate::SUPPORTED_MODELS
+            .iter()
+            .filter(|model| is_model_available(model))
+            .map(|model| {
+                let mut info = crate::stt_model_info(model);
+                if let LocalModel::Gguf(model) = model
+                    && let Some(artifact) = models_dir
+                        .parent()
+                        .and_then(|models| model.installed_artifact(models))
+                {
+                    info.size_bytes = Some(artifact.bytes);
+                    info.source_url = Some(artifact.source_url());
+                    info.lighter = model.light_artifact() == Some(artifact);
+                }
+                info
+            })
+            .collect()
+    }
+
+    /// Downloads take the lighter Q4 files where transcription runs on the
+    /// CPU. Only on x86_64: an ARM CPU reads Q8_0 faster than Q4_K_M.
+    async fn prefer_lighter_models_on_cpu(&self) {
+        #[cfg(all(feature = "gguf", target_arch = "x86_64"))]
+        {
+            let (preference, _) = stored_device_preference(self.manager.app_handle()).await;
+            let light = match preference {
+                crate::SttDevicePreference::Cpu => true,
+                crate::SttDevicePreference::Gpu => false,
+                crate::SttDevicePreference::Auto => {
+                    self.list_stt_devices().await.is_ok_and(|devices| {
+                        !devices.iter().any(|device| {
+                            device.kind == crate::SttDeviceKind::Gpu && !device.failed
+                        })
+                    })
+                }
+            };
+            anlg_gguf_model::set_prefer_light(light);
+        }
+    }
+
     /// Where a downloaded GGUF or whisper.cpp catalog model lives.
     fn model_file(&self, model: &LocalModel) -> Option<PathBuf> {
         match model {
-            LocalModel::Gguf(model) => self
-                .models_dir()
-                .parent()
-                .map(|models| models.join(model.relative_path())),
+            LocalModel::Gguf(model) => model.installed_path(self.models_dir().parent()?),
             LocalModel::Whisper(model) => Some(self.models_dir().join(model.file_name())),
             _ => None,
         }
@@ -234,12 +275,14 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
     ) -> Result<(), crate::Error> {
         let local = LocalModel::Gguf(model);
         Self::ensure_stt_model(&local)?;
-        let destination = self
-            .model_file(&local)
+        let models_base = self
+            .models_dir()
+            .parent()
+            .map(std::path::Path::to_path_buf)
             .ok_or(crate::Error::UnsupportedModelType)?;
         let source = PathBuf::from(path);
         tokio::task::spawn_blocking(move || {
-            crate::found_models::import(&source, model, &destination)
+            crate::found_models::import(&source, model, &models_base)
         })
         .await
         .map_err(|error| crate::Error::InvalidModelPath(error.to_string()))?
@@ -332,8 +375,11 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
         }
 
         // GGUF files, and whisper.cpp files, which transcribe.cpp loads too.
-        let Some(model_path) = self.model_file(&model) else {
+        if !matches!(model, LocalModel::Whisper(_) | LocalModel::Gguf(_)) {
             return Err(crate::Error::UnsupportedModelType);
+        }
+        let Some(model_path) = self.model_file(&model) else {
+            return Err(crate::Error::ModelNotDownloaded);
         };
         if !model_path.is_file() {
             return Err(crate::Error::ModelNotDownloaded);
@@ -537,6 +583,7 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
             let guard = state.lock().await;
             guard.model_downloader.clone()
         };
+        self.prefer_lighter_models_on_cpu().await;
         downloader.download(&model).await?;
         Ok(())
     }

@@ -141,10 +141,11 @@ fn read(
         .and_then(|name| name.to_str())
         .filter(|name| name.len() == 64 && name.bytes().all(|byte| byte.is_ascii_hexdigit()));
     let model = GgufModel::ALL.iter().copied().find(|model| {
-        let artifact = model.artifact();
-        artifact.bytes == size_bytes
-            && ((artifact.repository == repository && artifact.filename == file_name)
-                || blob_sha256.is_some_and(|sha| sha.eq_ignore_ascii_case(artifact.sha256)))
+        model.artifacts().any(|artifact| {
+            artifact.bytes == size_bytes
+                && ((artifact.repository == repository && artifact.filename == file_name)
+                    || blob_sha256.is_some_and(|sha| sha.eq_ignore_ascii_case(artifact.sha256)))
+        })
     });
     Some(FoundSttModel {
         path: path.to_str()?.to_owned(),
@@ -157,13 +158,12 @@ fn read(
     })
 }
 
-/// Makes `source` the catalog `model`'s file at `destination` once its
+/// Makes `source` the catalog `model`'s file under `models_base` once its
 /// SHA-256 matches the pinned one: a hard link where both are on one volume,
 /// so it takes no space (cache blobs never change in place, and removing the
 /// model removes only the link), else a copy. A link to the cache would
 /// break when the cache is cleared; the copy is what a download would write.
-pub fn import(source: &Path, model: GgufModel, destination: &Path) -> Result<(), Error> {
-    let artifact = model.artifact();
+pub fn import(source: &Path, model: GgufModel, models_base: &Path) -> Result<(), Error> {
     let source = std::fs::canonicalize(source)
         .map_err(|error| Error::InvalidModelPath(format!("Model file is unavailable: {error}")))?;
     let size = std::fs::metadata(&source)
@@ -172,11 +172,15 @@ pub fn import(source: &Path, model: GgufModel, destination: &Path) -> Result<(),
     let sha256 = anlg_model_downloader::sha256_hex(&source).map_err(|error| {
         Error::InvalidModelPath(format!("Could not read the model file: {error}"))
     })?;
-    if size != artifact.bytes || !sha256.eq_ignore_ascii_case(artifact.sha256) {
-        return Err(Error::InvalidModelPath(
-            "The file is not the one Librelog downloads for this model".to_string(),
-        ));
-    }
+    let artifact = model
+        .artifacts()
+        .find(|artifact| size == artifact.bytes && sha256.eq_ignore_ascii_case(artifact.sha256))
+        .ok_or_else(|| {
+            Error::InvalidModelPath(
+                "The file is not the one Librelog downloads for this model".to_string(),
+            )
+        })?;
+    let destination = models_base.join(artifact.relative_path());
     if destination.is_file() {
         return Ok(());
     }
@@ -188,7 +192,7 @@ pub fn import(source: &Path, model: GgufModel, destination: &Path) -> Result<(),
     let _ = std::fs::remove_file(&partial);
     std::fs::hard_link(&source, &partial)
         .or_else(|_| std::fs::copy(&source, &partial).map(|_| ()))
-        .and_then(|()| std::fs::rename(&partial, destination))
+        .and_then(|()| std::fs::rename(&partial, &destination))
         .map_err(|error| {
             let _ = std::fs::remove_file(&partial);
             Error::InvalidModelPath(format!("Could not add the model: {error}"))
@@ -300,7 +304,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let source = directory.path().join("model.gguf");
         std::fs::write(&source, b"GGUF\x03\0\0\0").unwrap();
-        let destination = directory.path().join("models/stt/gguf/model.gguf");
+        let destination = directory.path().join("models");
 
         let error = import(&source, GgufModel::WhisperLargeV3Turbo, &destination)
             .unwrap_err()

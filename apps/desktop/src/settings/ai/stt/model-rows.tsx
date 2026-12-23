@@ -42,6 +42,7 @@ import {
   canAppleSpeechTranscribe,
   isSupportedLocalSttModel,
 } from "~/stt/capabilities";
+import { localSttQueries } from "~/stt/useLocalSttModel";
 
 export function ModeChip({ mode }: { mode: SttMode }) {
   const { t } = useLingui();
@@ -170,7 +171,7 @@ function CatalogModelFacts({
   covered: boolean;
   languages: readonly string[];
 }) {
-  const { i18n } = useLingui();
+  const { i18n, t } = useLingui();
   const modelLanguages = model.languages ?? [];
 
   return (
@@ -208,6 +209,18 @@ function CatalogModelFacts({
             ) : (
               <Trans>No timing</Trans>
             )}
+          </span>
+        </>
+      ) : null}
+      {model.lighter ? (
+        <>
+          <span aria-hidden className="text-faint">
+            ·
+          </span>
+          <span
+            title={t`A smaller file (Q4) that transcribes faster on a CPU, with nearly the same accuracy.`}
+          >
+            <Trans>Lighter version for this computer</Trans>
           </span>
         </>
       ) : null}
@@ -362,9 +375,15 @@ function LocalModelActions({
     },
     onSuccess: async () => {
       setConfirmingDelete(false);
-      await queryClient.invalidateQueries({
-        queryKey: sttModelQueries.isDownloaded(model).queryKey,
-      });
+      // The next download can be the lighter file, with its own size.
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: sttModelQueries.isDownloaded(model).queryKey,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: localSttQueries.supportedModels().queryKey,
+        }),
+      ]);
     },
   });
   const error = cancel.error ?? showInFinder.error ?? deleteModel.error;

@@ -101,6 +101,21 @@ describe("rankModelsForLanguages on the CPU", () => {
     ).toBe("gguf-whisper-small");
   });
 
+  test("puts Cohere 2 Nano in place of the larger one", () => {
+    const languages = ["ko", "el"];
+    const cohere2 = [
+      ...catalog,
+      { id: "gguf-cohere-transcribe-2", languages },
+      { id: "gguf-cohere-transcribe-2-nano", languages },
+    ];
+    expect(rankModelsForLanguages(cohere2, ["ko"]).recommended).toBe(
+      "gguf-cohere-transcribe-2",
+    );
+    expect(
+      rankModelsForLanguages(cohere2, ["ko"], { cpu: true }).recommended,
+    ).toBe("gguf-cohere-transcribe-2-nano");
+  });
+
   test("keeps the picks that are light already", () => {
     expect(
       rankModelsForLanguages(catalog, ["en"], { cpu: true }).recommended,
