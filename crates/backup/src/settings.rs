@@ -72,7 +72,7 @@ const LISTS: &[(&str, &str)] = &[
     ("automation_workflows_extended", "id"),
     ("chat_saved_prompts", "id"),
     ("chat_skills", "id"),
-    ("knowledge_base_topics", "id"),
+    ("knowledge_base_topics", "title"),
     ("scratchpad_tabs", "id"),
 ];
 
@@ -407,6 +407,12 @@ mod tests {
             change(TERMS, &backup, Some(&current), &|id| (id == DISABLED_TERMS)
                 .then(|| disabled.clone())),
             Change::Keep
+        );
+        // The knowledge base's topics have a title and no id.
+        let topics = list(r#"[{"title":"Acme"}]"#);
+        assert_eq!(
+            change("knowledge_base_topics", &topics, None, &none),
+            Change::Extend(topics, 1)
         );
         // A plain setting is never replaced.
         assert_eq!(
