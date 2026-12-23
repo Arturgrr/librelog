@@ -193,3 +193,13 @@ A version 1 `managed_settings.json` beside the active `app.db` contains a `setti
 ## Import local audio
 
 Use `librelog --json meetings import FILE --request-key KEY` when the user asks to import a recording. The updated desktop app must be open on the same database; configured providers may receive audio and charge for processing. Optional `--title`, `--folder` (existing folder), and `--wait --timeout 3600` are supported. Save `meeting_id` and `job_id`. Poll `librelog --json meetings import-status JOB_ID`, or inspect `processing_status` and `recording_import` in local `meetings get`. Timeout exit 2 does not cancel work. A completed import may report a skipped summary. Reuse the request key for retries, never silently create a second job after failure. SRT/VTT files are not supported.
+
+Back up everything to one file, look into it, and add what is missing from it:
+
+```bash
+librelog --json backup create ~/librelog.librelog-backup
+librelog --json backup inspect ~/librelog.librelog-backup --verify
+librelog --json backup restore ~/librelog.librelog-backup --dry-run
+```
+
+`backup restore` without `--dry-run` writes to the user's library: show what it would add and ask first. It changes and deletes nothing. A backup made here has no API keys and no sensitive meetings, and it is not encrypted; tell the user when you make one.

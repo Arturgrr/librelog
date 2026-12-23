@@ -15,6 +15,8 @@ on:
       - crates/agent-access/**
       - crates/annotate-core/**
       - crates/askama-utils/**
+      - crates/backup/**
+      - crates/capture-core/**
       - crates/cli-docs/**
       - crates/db-app/**
       - crates/db-change/**
@@ -50,6 +52,8 @@ on:
       - crates/agent-access/**
       - crates/annotate-core/**
       - crates/askama-utils/**
+      - crates/backup/**
+      - crates/capture-core/**
       - crates/cli-docs/**
       - crates/db-app/**
       - crates/db-change/**
@@ -100,6 +104,7 @@ jobs:
       - uses: $/.github/actions/rust_install
       - run: |
           cargo test --locked -p agent-access
+          cargo test --locked -p backup
           cargo test --locked -p librelog-cli
           cargo test --locked -p db-app
           cargo test --locked -p db-core --lib
@@ -108,6 +113,7 @@ jobs:
       - run: |
           cargo clippy --locked \
             -p agent-access \
+            -p backup \
             -p librelog-cli \
             -p db-app \
             -p db-core \

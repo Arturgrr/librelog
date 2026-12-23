@@ -1,0 +1,67 @@
+---
+title: "Back up and restore"
+description: "Save your notes, recordings and settings to one file, and add what is missing from it on this or another computer."
+---
+
+A backup is one file with everything Librelog keeps for you. Restoring it adds what is missing and never changes or deletes what you have, so you can use it to move to another computer, or to bring back what a computer lost.
+
+## Make a backup
+
+1. Open **Settings → General** and find **Backup** under **Storage**.
+2. Clear **Include audio** or **Include screen captures and annotations** for a smaller file.
+3. Choose **Back up…** and where to save the file.
+
+You can keep using Librelog meanwhile. **Stop** ends it and leaves no file behind; an older backup you were replacing stays as it was.
+
+<Warning>
+  The file is not encrypted. Anyone who has it can read your notes, so keep it on an encrypted disk or in a place only you can open.
+</Warning>
+
+## What the file holds
+
+- Notes, summaries, transcripts and their earlier versions, highlights, participants, tags and note types
+- Recordings, attachments, folders and their materials
+- Contacts, tasks, templates, chats and daily notes
+- The dictation history, with its recordings when you keep them
+- Screenshots, screen recordings and [annotations](/annotate) in Librelog's own library
+- Settings, including the Dictionary, dictation presets, modes and scripts, and automations. Text you typed into them is copied as it is.
+
+These stay out:
+
+- **API keys, passwords and access tokens.** Enter them again after moving to another computer.
+- What runs programs or sends data out: hooks, webhooks, MCP servers, the proxy address, the local API's settings, and what agents may read
+- Voiceprints, which only this computer can decrypt
+- Notes in the Trash, and captures you saved in folders of your own. The app tells you how many.
+- The [screen memory](/screen-memory) and downloaded models
+- Calendars, which are read again from your computer. Notes keep the event they belong to.
+
+## Restore a backup
+
+1. Open **Settings → General → Storage** and choose **Restore from a backup…**.
+2. Select the file. Librelog shows what it holds and what it would add, and changes nothing yet.
+3. Choose **Restore**.
+
+Librelog checks every part of the file before adding it, and:
+
+- A note that is already here stays as it is, also when the backup has a different version of it.
+- A note you deleted here stays deleted. If it is in the Trash, restore it from there.
+- A contact with the same email becomes the one you have.
+- A setting you changed keeps your value. Lists such as the Dictionary gain the entries they lack.
+
+If you stop a restore, or the computer turns off, restore the same file again: it adds the rest. Restart Librelog when it asks to, so it uses the restored settings.
+
+<Note>
+  Restored recordings follow your [audio retention](/data-and-privacy#choose-how-long-audio-is-kept): those older than the period you chose are deleted again. Choose **Forever** first to keep them.
+</Note>
+
+A backup made by a newer version of Librelog may be refused with a message that asks you to update.
+
+## Back up from the command line
+
+```bash
+librelog backup create ~/librelog.librelog-backup
+librelog backup inspect ~/librelog.librelog-backup --verify
+librelog backup restore ~/librelog.librelog-backup --dry-run
+```
+
+A backup made with the CLI leaves out meetings [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents), because agents use the CLI too. See the [CLI reference](/reference/cli#back-up-and-restore) for every option.

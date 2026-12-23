@@ -202,6 +202,9 @@ importers:
       '@anlg/plugin-icon':
         specifier: workspace:*
         version: link:../../plugins/icon
+      '@anlg/plugin-library':
+        specifier: workspace:*
+        version: link:../../plugins/library
       '@anlg/plugin-local-api':
         specifier: workspace:*
         version: link:../../plugins/local-api
@@ -952,6 +955,12 @@ importers:
         version: 2.10.1
 
   plugins/icon:
+    dependencies:
+      '@tauri-apps/api':
+        specifier: ^2.10.1
+        version: 2.10.1
+
+  plugins/library:
     dependencies:
       '@tauri-apps/api':
         specifier: ^2.10.1

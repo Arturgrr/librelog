@@ -177,6 +177,9 @@ pub async fn run(mut args: Args) -> Result<u8> {
         cli::Command::Vocabulary { command } => vocabulary(&args, command, json).await?,
         cli::Command::Settings { command } => app_settings(&args, command, json).await?,
         cli::Command::Annotations { command } => annotations_command(&args, command, json).await?,
+        cli::Command::Backup { command } => {
+            return commands::backup::run(&args, command, json).await;
+        }
         cli::Command::Transcribe {
             file,
             language,

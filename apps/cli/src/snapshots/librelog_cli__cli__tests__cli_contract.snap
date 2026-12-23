@@ -1878,6 +1878,138 @@ expression: canonicalize_json(contract)
       "synopsis": "librelog settings [-h] <command>"
     },
     {
+      "about": "Save the notes, recordings and settings to one file, and restore from it what is missing",
+      "name": "librelog backup",
+      "options": [
+        {
+          "flags": "-h, --help",
+          "help": "Print help",
+          "is_flag": false,
+          "required": false
+        }
+      ],
+      "subcommands": [
+        {
+          "about": "Write a backup without API keys or passwords, and without sensitive meetings",
+          "arguments": [
+            {
+              "name": "FILE",
+              "required": true
+            }
+          ],
+          "name": "librelog backup create",
+          "options": [
+            {
+              "flags": "--no-recordings",
+              "help": "Leave out the audio of meetings and dictations",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--no-captures",
+              "help": "Leave out screenshots, screen recordings and annotations",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--no-dictations",
+              "help": "Leave out the dictation history",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--force",
+              "help": "Replace an existing file",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog backup create [--no-recordings] [--no-captures] [--no-dictations] [--force] [-h] <file>"
+        },
+        {
+          "about": "Show what a backup holds",
+          "arguments": [
+            {
+              "name": "FILE",
+              "required": true
+            }
+          ],
+          "name": "librelog backup inspect",
+          "options": [
+            {
+              "flags": "--verify",
+              "help": "Read the whole file and check that nothing in it is damaged",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog backup inspect [--verify] [-h] <file>"
+        },
+        {
+          "about": "Add what is missing here, and change or delete nothing",
+          "arguments": [
+            {
+              "name": "FILE",
+              "required": true
+            }
+          ],
+          "name": "librelog backup restore",
+          "options": [
+            {
+              "flags": "--dry-run",
+              "help": "Only show what it would add",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--no-recordings",
+              "help": "Leave out the audio of meetings and dictations",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--no-captures",
+              "help": "Leave out screenshots, screen recordings and annotations",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--no-dictations",
+              "help": "Leave out the dictation history",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "--no-settings",
+              "help": "Leave the settings as they are",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog backup restore [--dry-run] [--no-recordings] [--no-captures] [--no-dictations] [--no-settings] [-h] <file>"
+        }
+      ],
+      "synopsis": "librelog backup [-h] <command>"
+    },
+    {
       "about": "Transcribe an audio file on this computer, through the app when it runs",
       "arguments": [
         {

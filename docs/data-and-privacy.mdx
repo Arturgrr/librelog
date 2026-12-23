@@ -9,7 +9,7 @@ Librelog stores its app data on your computer and captures meetings without addi
 
 Your notes, local transcripts, settings, recordings you choose to keep, and downloaded local models are stored locally. You can write notes, record audio, and use configured local models without sending meeting content anywhere.
 
-**Settings → General → Storage** shows where: **Data location** is the folder that holds them, and **Open folder** opens it, for example to check what a backup should include. The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share/librelog` on Linux and `%APPDATA%\librelog` on Windows. Nightly keeps its own settings in a separate folder but opens the same notes as the stable app, so it also lists that folder as **Notes database**.
+**Settings → General → Storage** shows where: **Data location** is the folder that holds them, and **Open folder** opens it. To save everything in one file, [make a backup](/backup). The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share/librelog` on Linux and `%APPDATA%\librelog` on Windows. Nightly keeps its own settings in a separate folder but opens the same notes as the stable app, so it also lists that folder as **Notes database**.
 
 **Space used** under **Storage** shows how much room recordings, speech models, AI models and the notes database take. **Manage** opens the models' settings, where you can delete models you don't use. To free space taken by recordings, choose an age under **Delete recordings older than** and confirm: Librelog deletes the recordings of older notes whose transcript is saved and keeps the notes and transcripts. You can no longer play, re-transcribe or export those recordings. Deleted notes keep their recordings in [Trash](/notes#delete-a-note-and-restore-it-from-trash) for 30 days; choose **Empty Trash** there to free that space sooner.
 
@@ -34,6 +34,7 @@ These features also send data, but only after you configure them:
 - [Chat](/chat) sends the prompt and required context to your selected Intelligence provider.
 - [Dictionary suggestions from your meetings](/dictation#suggested-from-your-meetings) send the transcripts of your last five meetings to your selected Intelligence provider, only when you ask for them.
 - [Describing shared screens](/meetings#describe-shared-screens) sends pictures of the meeting's window to the model you choose for it, and the [screen memory's recap](/screen-memory#daily-recap) sends the text read on your screen that day, when that model runs in the cloud.
+- [Importing from Granola or Fireflies](/import-recordings#import-from-granola-or-fireflies) asks that service for your meetings with the API key you paste. Nothing of yours is sent to it.
 - [Webhooks](/reference/webhooks) post meeting content, including transcripts, to the endpoints you add.
 
 Built-in models run in a server Librelog starts on your Mac, reachable only from this computer with a key that changes on every start. Apple Reminders uses the accounts already on your Mac. Local providers, local Markdown exports, the CLI (except `summarize` with a remote AI provider), and the local MCP server keep content on your computer. An agent that reads them, or a [coding agent](/agents/coding-agent) you run in Librelog, sends what it reads to its own provider.

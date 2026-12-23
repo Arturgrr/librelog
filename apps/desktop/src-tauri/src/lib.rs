@@ -256,6 +256,11 @@ pub fn main() {
     builder = builder
         .plugin(tauri_plugin_tray::init(!cfg!(feature = "app-store")))
         .plugin(tauri_plugin_settings::init())
+        // Asks the settings where the recordings are.
+        .plugin(tauri_plugin_library::init(db.clone(), {
+            let identifier = identifier.clone();
+            move |app| db::library_options(app, &identifier)
+        }))
         .plugin(tauri_plugin_sfx::init())
         .plugin(tauri_plugin_shortcut::init())
         .plugin(tauri_plugin_dictation::init())

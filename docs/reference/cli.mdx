@@ -182,6 +182,16 @@ These commands read the `annotations` folder beside the database and never chang
 
 Only the settings `settings list` shows can be changed, the same ones the in-app chat can change after you confirm: appearance, notifications, meeting and dictation behavior. Settings that delete data (retention), run commands (hooks), open the network (the local API, proxy) or hold your own text are left out. With `--json`, `settings set` adds `applied_in_running_app`.
 
+### Back up and restore
+
+| Command | Options | Result |
+| --- | --- | --- |
+| `backup create FILE` | `--no-recordings`, `--no-captures`, `--no-dictations`, `--force` | Writes one [backup file](/backup) with the notes, recordings and settings. |
+| `backup inspect FILE` | `--verify` | What the file holds, when it was made and what it leaves out. `--verify` reads all of it and checks every checksum. |
+| `backup restore FILE` | `--dry-run`, `--no-recordings`, `--no-captures`, `--no-dictations`, `--no-settings` | Adds what is missing here. It changes and deletes nothing, so running it twice adds nothing the second time. `--dry-run` only shows what it would add. |
+
+A backup never holds API keys or passwords, and it is not encrypted. Unlike a backup made in the app, one made here leaves out meetings [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) and says how many. Ctrl+C stops either command: a half-written backup is removed, and restoring again finishes a restore that was stopped. `backup restore` exits with status 1 when it was stopped or something could not be restored, after listing what.
+
 ## JSON response contract
 
 Successful `--json` responses contain:

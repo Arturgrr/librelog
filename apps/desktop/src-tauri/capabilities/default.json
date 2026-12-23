@@ -79,6 +79,7 @@
     "settings:default",
     "sfx:default",
     "export:default",
+    "library:default",
     "autostart:default",
     "local-api:default",
     "local-auth:default",

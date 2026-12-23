@@ -13,6 +13,7 @@ import { AudioSettingsView } from "./audio-settings";
 import { BrowserExtensionSettings } from "./browser-extension";
 import { CommandPaletteShortcutSetting } from "./command-palette-shortcut";
 import { ContactSuggestionsSetting } from "./contact-suggestions";
+import { ImportAppsSettings } from "./import-apps";
 import { ImportRecordingsSettings } from "./import-recordings";
 import { KnownVoices } from "./known-voices";
 import {
@@ -461,6 +462,7 @@ function SettingsSectionContent({
           </div>
           <WatchedFolderSettings />
           <ImportRecordingsSettings />
+          <ImportAppsSettings />
           <SampleMeetingsSetting />
         </>
       )}

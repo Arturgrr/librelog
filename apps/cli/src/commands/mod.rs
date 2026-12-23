@@ -1,4 +1,5 @@
 pub mod app_settings;
+pub mod backup;
 pub mod dictation;
 pub mod doctor;
 pub mod local_transcribe;

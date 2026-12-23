@@ -54,6 +54,9 @@ impl Args {
                     command: RecordCommand::Start { .. },
                 }
                 | Command::Notes { .. }
+                | Command::Backup {
+                    command: BackupCommand::Restore { .. },
+                }
                 | Command::Settings {
                     command: SettingCommand::Set { .. },
                 }
@@ -149,6 +152,11 @@ pub enum Command {
         #[command(subcommand)]
         command: SettingCommand,
     },
+    /// Save the notes, recordings and settings to one file, and restore from it what is missing
+    Backup {
+        #[command(subcommand)]
+        command: BackupCommand,
+    },
     /// Transcribe an audio file on this computer, through the app when it runs
     Transcribe {
         file: PathBuf,
@@ -191,6 +199,50 @@ pub enum Command {
         #[arg(long, requires = "out", help = "Replace an existing output file")]
         force: bool,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum BackupCommand {
+    /// Write a backup without API keys or passwords, and without sensitive meetings
+    Create {
+        file: PathBuf,
+        #[command(flatten)]
+        leave_out: BackupLeaveOut,
+        #[arg(long, help = "Replace an existing file")]
+        force: bool,
+    },
+    /// Show what a backup holds
+    Inspect {
+        file: PathBuf,
+        #[arg(
+            long,
+            help = "Read the whole file and check that nothing in it is damaged"
+        )]
+        verify: bool,
+    },
+    /// Add what is missing here, and change or delete nothing
+    Restore {
+        file: PathBuf,
+        #[arg(long, help = "Only show what it would add")]
+        dry_run: bool,
+        #[command(flatten)]
+        leave_out: BackupLeaveOut,
+        #[arg(long, help = "Leave the settings as they are")]
+        no_settings: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, clap::Args)]
+pub struct BackupLeaveOut {
+    #[arg(long, help = "Leave out the audio of meetings and dictations")]
+    pub no_recordings: bool,
+    #[arg(
+        long,
+        help = "Leave out screenshots, screen recordings and annotations"
+    )]
+    pub no_captures: bool,
+    #[arg(long, help = "Leave out the dictation history")]
+    pub no_dictations: bool,
 }
 
 #[derive(Debug, Clone, clap::Args)]

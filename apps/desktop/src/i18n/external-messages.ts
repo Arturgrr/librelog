@@ -12,6 +12,26 @@ export function localizeExternalMessage(message: string): string {
   switch (text) {
     case "Reading text from the screen needs Tesseract: on Fedora `sudo dnf install tesseract tesseract-langpack-por`, on Debian or Ubuntu `sudo apt install tesseract-ocr tesseract-ocr-por`.":
       return t`Reading text from the screen needs Tesseract: on Fedora \`sudo dnf install tesseract tesseract-langpack-por\`, on Debian or Ubuntu \`sudo apt install tesseract-ocr tesseract-ocr-por\`.`;
+    case "The import was stopped.":
+      return t`The import was stopped.`;
+    case "The backup was stopped.":
+      return t`The backup was stopped.`;
+    case "This is not a Librelog backup.":
+      return t`This is not a Librelog backup.`;
+    case "Another restore is running. Wait for it to finish.":
+      return t`Another restore is running. Wait for it to finish.`;
+    case "The folder that holds the notes is unknown.":
+      return t`The folder that holds the notes is unknown.`;
+    case "Another backup, restore or import is running. Wait for it to finish.":
+      return t`Another backup, restore or import is running. Wait for it to finish.`;
+    case "Choose what to import again.":
+      return t`Choose what to import again.`;
+    case "There is no text in this file. A scanned document needs its text recognized first.":
+      return t`There is no text in this file. A scanned document needs its text recognized first.`;
+    case "This file is too large.":
+      return t`This file is too large.`;
+    case "This kind of file can't be imported.":
+      return t`This kind of file can't be imported.`;
     case "The replay is off. Turn it on in Settings first.":
       return t`The replay is off. Turn it on in Settings first.`;
     case "The replay is still starting, or it stopped.":
@@ -314,6 +334,53 @@ function localizeCaptureMessage(text: string): string | null {
   if (match) {
     const [, dir, reason] = match;
     return t`Librelog cannot save captures in ${dir}: ${reason}`;
+  }
+  match = /^The backup is incomplete or damaged: (.*)$/su.exec(text);
+  if (match) {
+    const [, reason] = match;
+    return t`The backup is incomplete or damaged: ${reason}`;
+  }
+  match = /^This file is damaged: (.*)$/su.exec(text);
+  if (match) {
+    const [, reason] = match;
+    return t`This file is damaged: ${reason}`;
+  }
+  match =
+    /^This backup was made by a newer version of Librelog \(format \d+; this version reads up to \d+\)\. Update Librelog to restore it\.$/su.exec(
+      text,
+    );
+  if (match) {
+    return t`This backup was made by a newer version of Librelog. Update Librelog to restore it.`;
+  }
+  match = /^There is not enough free space: (.*?) needed, (.*?) free\.$/su.exec(
+    text,
+  );
+  if (match) {
+    const [, needed, free] = match;
+    return t`There is not enough free space: ${needed} needed, ${free} free.`;
+  }
+  match = /^(Granola|Fireflies) did not accept the API key\.$/su.exec(text);
+  if (match) {
+    const [, service] = match;
+    return t`${service} did not accept the API key.`;
+  }
+  match =
+    /^(Granola|Fireflies) is limiting how much can be read right now\. Try again later\.$/su.exec(
+      text,
+    );
+  if (match) {
+    const [, service] = match;
+    return t`${service} is limiting how much can be read right now. Try again later.`;
+  }
+  match = /^(Granola|Fireflies) could not be reached: (.*)$/su.exec(text);
+  if (match) {
+    const [, service, reason] = match;
+    return t`${service} could not be reached: ${reason}`;
+  }
+  match = /^(Granola|Fireflies) answered with an error: (.*)$/su.exec(text);
+  if (match) {
+    const [, service, reason] = match;
+    return t`${service} answered with an error: ${reason}`;
   }
   match = /^The capture was kept at (.*?), but (.*)$/su.exec(text);
   if (match) {

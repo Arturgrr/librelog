@@ -42,6 +42,7 @@ anlg-audio-norm = { path = "crates/audio-norm", package = "audio-norm" }
 anlg-audio-snapshot = { path = "crates/audio-snapshot", package = "audio-snapshot" }
 anlg-audio-sync = { path = "crates/audio-sync", package = "audio-sync" }
 anlg-audio-utils = { path = "crates/audio-utils", package = "audio-utils" }
+anlg-backup = { path = "crates/backup", package = "backup" }
 anlg-buffer = { path = "crates/buffer", package = "buffer" }
 anlg-bundle = { path = "crates/bundle", package = "bundle" }
 anlg-capture-core = { path = "crates/capture-core", package = "capture-core" }
@@ -79,6 +80,7 @@ anlg-local-llm = { path = "crates/local-llm", package = "local-llm" }
 anlg-local-model = { path = "crates/local-model", package = "local-model" }
 anlg-local-stt-core = { path = "crates/local-stt-core", package = "local-stt-core" }
 anlg-mcp-client = { path = "crates/mcp-client", package = "mcp-client" }
+anlg-meeting-import = { path = "crates/meeting-import", package = "meeting-import" }
 anlg-model-downloader = { path = "crates/model-downloader", package = "model-downloader" }
 anlg-mp3 = { path = "crates/mp3", package = "mp3" }
 anlg-notification = { path = "crates/notification", package = "notification" }
@@ -159,6 +161,7 @@ tauri-plugin-detect = { path = "plugins/detect" }
 tauri-plugin-dictation = { path = "plugins/dictation" }
 tauri-plugin-dock = { path = "plugins/dock" }
 tauri-plugin-export = { path = "plugins/export" }
+tauri-plugin-library = { path = "plugins/library" }
 tauri-plugin-fs-sync = { path = "plugins/fs-sync" }
 tauri-plugin-fs2 = { path = "plugins/fs2" }
 tauri-plugin-hooks = { path = "plugins/hooks" }

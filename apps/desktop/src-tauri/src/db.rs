@@ -113,6 +113,32 @@ pub(crate) fn desktop_db_dir(identifier: &str) -> Option<std::path::PathBuf> {
     anlg_storage::global::compute_default_base(database_identifier(identifier))
 }
 
+/// Where a backup finds and restores the app's files. Stable and Nightly
+/// share the notes but each has its own recordings, so both are read.
+pub(crate) fn library_options<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    identifier: &str,
+) -> Option<tauri_plugin_library::Options> {
+    use tauri::Manager;
+    use tauri_plugin_settings::SettingsPluginExt;
+
+    let app_data_dir = app.path().app_data_dir().ok()?;
+    let data_dir = desktop_db_dir(identifier).unwrap_or_else(|| app_data_dir.clone());
+    let own = app
+        .settings()
+        .vault_base()
+        .map(|path| path.into_std_path_buf())
+        .unwrap_or_else(|_| data_dir.clone());
+    let peer =
+        shared_database_peer(identifier).and_then(anlg_storage::global::compute_default_base);
+    Some(tauri_plugin_library::Options {
+        database: data_dir.join(DB_FILENAME),
+        dictations: app_data_dir.join("dictation-history"),
+        vaults: std::iter::once(own).chain(peer).collect(),
+        data_dir,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

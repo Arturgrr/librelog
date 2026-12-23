@@ -32,7 +32,12 @@ pub use watched_folder::{
 };
 mod recording_import;
 pub use recording_import::*;
+mod meeting_import;
 mod recording_link;
+pub use meeting_import::{
+    EarlierImport, ImportedMeeting, ImportedPerson, ImportedSpeaker, ImportedTurn,
+    MEETING_IMPORT_TABLES, MeetingImport, earlier_imports, import_meeting,
+};
 pub use recording_link::{ImportRecordingLinkInput, import_recording_link};
 mod subtitles;
 pub use subtitles::{SubtitleFormat, cue_text, escape_vtt, render_subtitles};

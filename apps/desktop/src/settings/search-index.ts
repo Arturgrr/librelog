@@ -37,6 +37,11 @@ export const SETTINGS_INDEX = {
     title: msg`Open in the menu bar only`,
     keywords: msg`tray background hidden window launch quietly`,
   },
+  backup: {
+    tab: "app",
+    title: msg`Backup`,
+    keywords: msg`backup restore save everything one file move new computer`,
+  },
   "csv-export": {
     tab: "app",
     title: msg`Export as a spreadsheet`,
@@ -612,6 +617,11 @@ export const SETTINGS_INDEX = {
     tab: "meetings",
     title: msg`Import recordings`,
     keywords: msg`import audio video files batch queue url link download transcribe`,
+  },
+  "import-apps": {
+    tab: "meetings",
+    title: msg`Import from other apps`,
+    keywords: msg`import granola otter fireflies word pdf docx txt markdown subtitles migrate transcripts`,
   },
   "stop-when-meeting-ends": {
     tab: "meetings",
