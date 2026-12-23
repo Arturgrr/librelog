@@ -283,8 +283,7 @@ pub fn main() {
         ));
 
     // Annotate posts keystrokes to paste and is experimental: left out of the
-    // sandboxed App Store build. It records on macOS and Linux; elsewhere every
-    // command says it is unavailable.
+    // sandboxed App Store build.
     #[cfg(not(feature = "app-store"))]
     {
         builder = builder.plugin(tauri_plugin_annotate::init(
@@ -298,6 +297,14 @@ pub fn main() {
         builder = builder.plugin(tauri_plugin_capture::init(
             db::desktop_db_dir(&identifier).map(|dir| dir.join("captures")),
         ));
+    }
+
+    // The replay and the screen memory read other apps' windows.
+    #[cfg(not(feature = "app-store"))]
+    {
+        builder = builder.plugin(tauri_plugin_screen_history::init(db::desktop_db_dir(
+            &identifier,
+        )));
     }
 
     // The App Store sandbox cannot run a listening child process.
@@ -554,6 +561,7 @@ pub fn main() {
                     tokio::join!(
                         tauri_plugin_annotate::shutdown(&app_handle),
                         tauri_plugin_capture::shutdown(&app_handle),
+                        tauri_plugin_screen_history::shutdown(&app_handle),
                     );
                 });
             }
@@ -566,6 +574,7 @@ pub fn main() {
                     tokio::join!(
                         tauri_plugin_annotate::shutdown(&app_handle),
                         tauri_plugin_capture::shutdown(&app_handle),
+                        tauri_plugin_screen_history::shutdown(&app_handle),
                     );
                     mark_exit_flush_complete();
                     app_handle.exit(0);

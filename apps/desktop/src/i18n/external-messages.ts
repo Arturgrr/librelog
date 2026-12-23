@@ -10,6 +10,28 @@ export function localizeExternalMessage(message: string): string {
   }
 
   switch (text) {
+    case "Reading text from the screen needs Tesseract: on Fedora `sudo dnf install tesseract tesseract-langpack-por`, on Debian or Ubuntu `sudo apt install tesseract-ocr tesseract-ocr-por`.":
+      return t`Reading text from the screen needs Tesseract: on Fedora \`sudo dnf install tesseract tesseract-langpack-por\`, on Debian or Ubuntu \`sudo apt install tesseract-ocr tesseract-ocr-por\`.`;
+    case "The replay is off. Turn it on in Settings first.":
+      return t`The replay is off. Turn it on in Settings first.`;
+    case "The replay is still starting, or it stopped.":
+      return t`The replay is still starting, or it stopped.`;
+    case "There is nothing to save yet.":
+      return t`There is nothing to save yet.`;
+    case "No screen was shared, so the replay is not running.":
+      return t`No screen was shared, so the replay is not running.`;
+    case "The desktop stopped sharing the screen.":
+      return t`The desktop stopped sharing the screen.`;
+    case "Librelog isn't allowed to record the screen.":
+      return t`Librelog isn't allowed to record the screen.`;
+    case "This version of Windows can't capture the screen.":
+      return t`This version of Windows can't capture the screen.`;
+    case "Windows didn't start capturing the screen.":
+      return t`Windows didn't start capturing the screen.`;
+    case "The screen can't be captured.":
+      return t`The screen can't be captured.`;
+    case "Windows has no language that can read text from pictures. Add one in Settings > Time & language > Language & region.":
+      return t`Windows has no language that can read text from pictures. Add one in Settings > Time & language > Language & region.`;
     case "Enable Librelog in System Settings > Privacy & Security > Accessibility to insert dictation into other apps.":
       return t`Enable Librelog in System Settings > Privacy & Security > Accessibility to insert dictation into other apps.`;
     case "Dictation is unavailable in password fields and while Secure Keyboard Entry is on.":

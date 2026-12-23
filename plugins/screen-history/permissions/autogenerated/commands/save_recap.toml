@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-save-recap"
+description = "Enables the save_recap command without any pre-configured scope."
+commands.allow = ["save_recap"]
+
+[[permission]]
+identifier = "deny-save-recap"
+description = "Denies the save_recap command without any pre-configured scope."
+commands.deny = ["save_recap"]

@@ -174,6 +174,18 @@ async validateCapture(shortcut: string, taken: string[]) : Promise<Result<null, 
 }
 },
 /**
+ * Registers the replay and screen memory shortcuts, as [`configure_capture`]
+ * does Capture's; they come as [`CaptureShortcutEvent`]s too.
+ */
+async configureHistory(shortcuts: HistoryShortcuts) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|configure_history", { shortcuts }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Registers the shortcut that switches dictation to its next preset,
  * replacing the previous one; `None` unregisters it. It needs a key with
  * modifiers, and gives way to every other Librelog shortcut. Fires on key
@@ -428,7 +440,15 @@ export type AutocompleteShortcutEvent = Record<string, never>
 /**
  * What a Capture shortcut, or its menu bar item, asks for.
  */
-export type CaptureAction = "area" | "fullscreen" | "window" | "record" | "gif"
+export type CaptureAction = "area" | "fullscreen" | "window" | "record" | "gif" | 
+/**
+ * Keeps the last seconds of the screen.
+ */
+"replay" | 
+/**
+ * Pauses or resumes the screen memory.
+ */
+"memory"
 /**
  * A Capture shortcut was pressed, or its menu bar item chosen.
  */
@@ -491,6 +511,10 @@ export type DictationPresetEvent = { preset: number | null }
  * One dictation shortcut as Settings stores it, and how it triggers.
  */
 export type DictationShortcut = { shortcut: string; mode: ShortcutMode }
+/**
+ * The screen history's shortcuts; null or empty leaves one unbound.
+ */
+export type HistoryShortcuts = { replay: string | null; memory: string | null }
 export type HotKey = { key: number | null; modifiers: Modifier[] }
 /**
  * Start a meeting recording, or stop the one recording: its shortcut was

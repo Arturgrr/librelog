@@ -10,13 +10,15 @@ use std::collections::HashSet;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
 use gtk::prelude::*;
+#[cfg(target_os = "linux")]
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
-use tauri_plugin_capture::recorder::Stream;
 use tauri_specta::Event;
 
-use super::x11::{self, Shape};
+use super::Stream;
+use super::shape::{self, Shape};
 use crate::events::{AnnotateLevel, AnnotateSurface};
 
 pub const INK_LABEL: &str = "annotate-ink";
@@ -124,20 +126,24 @@ pub struct Opened {
 /// The recording's windows, behind a trait for tests.
 pub trait Surfaces: Send + Sync {
     fn monitors(&self) -> Vec<Monitor>;
-    /// The capsule, and the overlay over `monitor` only if the X server
-    /// shows that it lets the pointer through.
+    /// The capsule, and the overlay over `monitor` only if the window
+    /// system shows that it lets the pointer through.
     fn open(&self, monitor: &Monitor) -> Opened;
     /// A window's page mounted.
     fn loaded(&self, label: &str);
     /// The overlay's top-left corner on its monitor, in points.
     fn ink_origin(&self) -> (f64, f64);
-    /// Ok only once the X server shows the change.
+    /// Ok only once the window system shows the change.
     fn takes_pointer(&self, takes: bool) -> Result<(), String>;
     fn publish(&self, surface: &AnnotateSurface);
     /// The narration's level, for the capsule's meter.
     fn level(&self, level: f32);
     /// Replays one click of wheel `button` to whatever is under the pointer.
     fn scroll(&self, button: u8) -> Result<(), String>;
+    /// Whether the ink is in the movie, as whatever is on a Linux screen is.
+    fn recorded(&self) -> bool {
+        true
+    }
     fn close_ink(&self);
     fn close(&self);
 }
@@ -189,17 +195,17 @@ struct Ink {
 
 pub struct Windows {
     app: App,
-    x11: Arc<dyn Shape>,
+    system: Arc<dyn Shape>,
     origin: Arc<Mutex<(f64, f64)>>,
     ink: Mutex<Option<Ink>>,
     ready: Arc<(Mutex<HashSet<String>>, Condvar)>,
 }
 
 impl Windows {
-    pub fn new(app: App) -> Self {
+    pub fn new(app: App, system: Arc<dyn Shape>) -> Self {
         Self {
             app,
-            x11: Arc::new(x11::Server),
+            system,
             origin: Arc::default(),
             ink: Mutex::new(None),
             ready: Arc::default(),
@@ -268,9 +274,28 @@ fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+/// Windows gives the pointer to all of a window or to none of it: the
+/// capsule stays above the overlay, so it is still clicked.
+#[cfg(target_os = "windows")]
+fn input_shape(window: &tauri::WebviewWindow, taking: Option<Taking>) -> Result<(), String> {
+    window
+        .set_ignore_cursor_events(taking.is_none())
+        .map_err(text)
+}
+
+/// Its handle, of which Windows only uses 32 bits.
+#[cfg(target_os = "windows")]
+fn xid(window: &tauri::WebviewWindow) -> Result<u32, String> {
+    window
+        .hwnd()
+        .map(|handle| handle.0 as isize as u32)
+        .map_err(text)
+}
+
 /// The overlay's input shape through GTK, kept across realizes, and sent
 /// to the X server before this returns. `taking` None lets everything
 /// through: an empty region, not tao's 1 × 1 one.
+#[cfg(target_os = "linux")]
 fn input_shape(window: &tauri::WebviewWindow, taking: Option<Taking>) -> Result<(), String> {
     use gtk::cairo::{RectangleInt, Region};
     let gtk_window = window.gtk_window().map_err(text)?;
@@ -293,6 +318,7 @@ fn input_shape(window: &tauri::WebviewWindow, taking: Option<Taking>) -> Result<
     Ok(())
 }
 
+#[cfg(target_os = "linux")]
 fn xid(window: &tauri::WebviewWindow) -> Result<u32, String> {
     match window.window_handle().map_err(text)?.as_raw() {
         RawWindowHandle::Xlib(handle) => u32::try_from(handle.window).map_err(text),
@@ -316,6 +342,8 @@ fn build_ink(app: &App, at: Monitor) -> Result<u32, String> {
             .minimizable(false)
             .closable(false)
             .always_on_top(true)
+            // Out of the movie, where the system can leave a window out.
+            .content_protected(true)
             .skip_taskbar(true)
             .visible_on_all_workspaces(true)
             .focused(false)
@@ -330,10 +358,13 @@ fn build_ink(app: &App, at: Monitor) -> Result<u32, String> {
             .build()
             .map_err(text)?;
     let built = (|| {
-        let gtk_window = window.gtk_window().map_err(text)?;
-        gtk_window.set_accept_focus(false);
-        gtk_window.set_focus_on_map(false);
-        gtk_window.realize();
+        #[cfg(target_os = "linux")]
+        {
+            let gtk_window = window.gtk_window().map_err(text)?;
+            gtk_window.set_accept_focus(false);
+            gtk_window.set_focus_on_map(false);
+            gtk_window.realize();
+        }
         input_shape(&window, None)?;
         xid(&window)
     })();
@@ -395,6 +426,7 @@ fn build_capsule(app: &App) -> Result<(), String> {
     .minimizable(false)
     .closable(false)
     .always_on_top(true)
+    .content_protected(true)
     .skip_taskbar(true)
     .visible_on_all_workspaces(true)
     .focused(false)
@@ -493,14 +525,14 @@ impl Surfaces for Windows {
             return late();
         };
         let ink = ink.and_then(|xid| {
-            let verified = match self.x11.passes_pointer(xid) {
+            let verified = match self.system.passes_pointer(xid) {
                 Ok(true) => Ok(xid),
                 Ok(false) => Err("the overlay would catch the pointer".to_owned()),
                 Err(error) => Err(error),
             };
             if verified.is_err() {
                 let answer = on_main(&self.app, |app| destroy(app, INK_LABEL));
-                x11::closed(answer, Some(xid), self.x11.as_ref());
+                shape::closed(answer, Some(xid), self.system.as_ref());
             }
             verified
         });
@@ -537,7 +569,7 @@ impl Surfaces for Windows {
                 .ok_or("the ink overlay is gone")?;
             input_shape(&window, taking)
         });
-        x11::settle(answer, takes, ink.xid, self.x11.as_ref())
+        shape::settle(answer, takes, ink.xid, self.system.as_ref())
     }
 
     fn publish(&self, surface: &AnnotateSurface) {
@@ -555,13 +587,18 @@ impl Surfaces for Windows {
     }
 
     fn scroll(&self, button: u8) -> Result<(), String> {
-        self.x11.scroll(button)
+        self.system.scroll(button)
+    }
+
+    fn recorded(&self) -> bool {
+        self.ink()
+            .is_none_or(|ink| !self.system.left_out_of_movies(ink.xid))
     }
 
     fn close_ink(&self) {
         let xid = self.ink().take().map(|ink| ink.xid);
         let answer = on_main(&self.app, |app| destroy(app, INK_LABEL));
-        x11::closed(answer, xid, self.x11.as_ref());
+        shape::closed(answer, xid, self.system.as_ref());
     }
 
     fn close(&self) {
@@ -570,6 +607,6 @@ impl Surfaces for Windows {
             destroy(app, INK_LABEL);
             destroy(app, CAPSULE_LABEL);
         });
-        x11::closed(answer, xid, self.x11.as_ref());
+        shape::closed(answer, xid, self.system.as_ref());
     }
 }

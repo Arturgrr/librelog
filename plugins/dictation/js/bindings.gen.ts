@@ -343,6 +343,28 @@ async dictationReturnTarget() : Promise<ReturnTarget | null> {
 async readDictationField(request: FieldRequest) : Promise<DictationField> {
     return await TAURI_INVOKE("plugin:dictation|read_dictation_field", { request });
 },
+async screenTextSupport() : Promise<ScreenTextSupport> {
+    return await TAURI_INVOKE("plugin:dictation|screen_text_support");
+},
+/**
+ * The app or website in front and its window, to remember where something was captured or sent;
+ * `None` for one the exclusions keep out of context, and while they can't be read.
+ */
+async placeInFront(exclusions: ContextExclusions | null) : Promise<FrontPlace | null> {
+    return await TAURI_INVOKE("plugin:dictation|place_in_front", { exclusions });
+},
+/**
+ * Pastes texts one after the other into a window `place_in_front` told of, brought back to the
+ * front; fails without pasting when it is gone or can't come back.
+ */
+async pasteIntoPlace(texts: string[], place: FrontPlace) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|paste_into_place", { texts, place }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 /**
  * The application in front right now, for the dictation history.
  */
@@ -944,11 +966,28 @@ exclusions: ContextExclusions | null;
 /**
  * The person's opt-in to giving cleanup the selected text the dictation replaces.
  */
-selectedText?: boolean }
+selectedText?: boolean; 
+/**
+ * The person's opt-in to reading the window's text from its picture, on this device, when
+ * accessibility gives none.
+ */
+ocr?: boolean; 
+/**
+ * The languages that picture's text may be in.
+ */
+languages?: string[] }
 /**
  * A field as read around the caret.
  */
 export type FieldText = { before: string; selected: string; after: string }
+/**
+ * What is in front: the place, and the window to come back to.
+ */
+export type FrontPlace = { 
+/**
+ * `site:<host>` in a browser, `app:<id or name>` elsewhere.
+ */
+key: string; app: string; title: string | null; target: ReturnTarget }
 /**
  * How close a word must be to a Dictionary term to be written as it.
  */
@@ -1533,6 +1572,17 @@ failures: ScriptFailure[];
  * What the scripts wrote to the console.
  */
 logs: string[] }
+ * Whether the text of a window's picture can be read here.
+ */
+export type ScreenTextSupport = { type: "ready" } | 
+/**
+ * macOS' Screen Recording permission is missing.
+ */
+{ type: "needsPermission" } | 
+/**
+ * Nothing here reads text from pictures; the message says what to install.
+ */
+{ type: "unavailable"; message: string }
 /**
  * Pressing Return once a dictation is in, so a chat or a coding agent sends it.
  */

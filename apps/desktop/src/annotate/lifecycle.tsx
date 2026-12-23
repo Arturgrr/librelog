@@ -9,7 +9,7 @@ import {
   type TranscriptInput,
   type VideoImport,
 } from "@anlg/plugin-annotate";
-import { commands as dictation } from "@anlg/plugin-dictation";
+import { commands as dictation, type FrontPlace } from "@anlg/plugin-dictation";
 import {
   commands as localApi,
   events as localApiEvents,
@@ -25,7 +25,12 @@ import { commands as transcription } from "@anlg/plugin-transcription";
 import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
-import { createAnnotateFlow, narrationMicrophone } from "./flow";
+import {
+  createAnnotateFlow,
+  narrationMicrophone,
+  shellEscapePath,
+} from "./flow";
+import { createLastDestinations } from "./last-destination";
 import { narrationNotices } from "./narration-notices";
 import { chainRegistration } from "./registration";
 import {
@@ -38,6 +43,7 @@ import {
   annotateAvailable,
   annotateInkColor,
   annotateOnLinux,
+  annotateOnMac,
   annotateTarget,
   openScreenRecordingSettings,
 } from "./system";
@@ -117,6 +123,7 @@ const live: {
   pointing: boolean;
   inkColor: string;
   privacy: boolean;
+  exclusions: Parameters<typeof dictation.placeInFront>[0];
 } = {
   runBatch: null,
   conn: null,
@@ -127,6 +134,7 @@ const live: {
   pointing: true,
   inkColor: annotateInkColor(null),
   privacy: false,
+  exclusions: null,
 };
 let shared: Flow | null = null;
 let listening = false;
@@ -139,6 +147,65 @@ export function annotateFromElsewhere(): boolean {
 }
 
 const REQUEST_NOTIFICATION_SECONDS = 60;
+
+const destinations = createLastDestinations(localStorage);
+/** The app or website each annotation of this run was recorded in. */
+const recordedIn = new Map<string, string>();
+/** The paste the native notification offers. */
+let offered: { key: string; paste: () => void } | null = null;
+
+/** The app and, where it has one, the window's title, short enough to read. */
+function sessionName({ app, title }: FrontPlace) {
+  if (!title || title === app) return app;
+  return `${app} (${title.length > 40 ? `${title.slice(0, 39)}…` : title})`;
+}
+
+async function pasteInto(finalized: Finalized, destination: FrontPlace) {
+  offered = null;
+  try {
+    unwrap(
+      await dictation.pasteIntoPlace(
+        [shellEscapePath(finalized.contactSheet), finalized.summary],
+        destination,
+      ),
+    );
+    const source = recordedIn.get(finalized.id);
+    if (source) destinations.remember(source, destination);
+  } catch (error) {
+    destinations.forget(destination);
+    toast.error(t`Could not paste into ${destination.app}`, {
+      description: t`Its window may be closed. The summary is on the clipboard.`,
+    });
+    console.error("[annotate] paste into the last session", error);
+  }
+}
+
+/** Offers the last session in a notification, for a Librelog nobody looks at. */
+async function offerSession(finalized: Finalized, destination: FrontPlace) {
+  if (document.hasFocus()) return;
+  const stored = await getStoredSettingValues();
+  if (resolveConfigValue("notification_disabled", stored)) return;
+  const key = `annotation-paste:${finalized.id}`;
+  offered = { key, paste: () => void pasteInto(finalized, destination) };
+  const shown = await notifications.showNotification({
+    key,
+    title: t`Annotation ready`,
+    message: t`Last time you pasted it into ${sessionName(destination)}.`,
+    timeout: { secs: 20, nanos: 0 },
+    source: null,
+    start_time: null,
+    participants: null,
+    event_details: null,
+    action_label: t`Paste there`,
+    action: null,
+    action_menu: null,
+    action_variant: null,
+    options: null,
+    footer: null,
+    icon: null,
+  });
+  if (shown.status === "error") throw new Error(shown.error);
+}
 
 /** Whose request it is, as the agent named itself. */
 function asker(request: AnnotationRequest) {
@@ -266,7 +333,9 @@ function annotateFlow(): Flow {
           async () => unwrap(await transcription.getCurrentMicrophoneDevice()),
           live.microphone || null,
         );
-        return unwrap(
+        // Read before the selector, and never what keeps the screen waiting.
+        const place = dictation.placeInFront(live.exclusions).catch(() => null);
+        const started = unwrap(
           await annotate.start(
             microphone,
             live.avoidBluetooth,
@@ -289,6 +358,9 @@ function annotateFlow(): Flow {
             },
           ),
         );
+        const source = await place;
+        if (source) recordedIn.set(started.id, source.key);
+        return started;
       },
       importVideo: async (video) => {
         if (live.privacy)
@@ -345,24 +417,55 @@ function annotateFlow(): Flow {
     insert: async (text) => {
       unwrap(await dictation.insertText(text));
     },
+    onPasted: (finalized) => {
+      const source = recordedIn.get(finalized.id);
+      if (!source) return;
+      void dictation
+        .placeInFront(live.exclusions)
+        .then((place) => {
+          if (!place) return;
+          // A desktop that names no window (GNOME on Wayland) can't bring it back.
+          if (annotateOnLinux() && !place.target.window) return;
+          destinations.remember(source, place);
+        })
+        .catch((error) => console.error("[annotate] destination", error));
+    },
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     setRecording: async (recording) => {
       unwrap(await shortcuts.setAnnotateRecording(recording));
     },
     notify: {
       ready: (finalized: Finalized) => {
+        const asked = requests.pending !== null;
         requests.ready(finalized.id);
+        const source = recordedIn.get(finalized.id);
+        // An agent that asked for it gets it without a paste.
+        const session = source && !asked ? destinations.suggest(source) : null;
+        const show = {
+          label: annotateOnMac() ? t`Show in Finder` : t`Show in folder`,
+          onClick: () =>
+            void revealAnnotation(finalized.contactSheet).catch(
+              (error: unknown) => toast.error(describe(error)),
+            ),
+        };
         toast.success(t`Annotation ready`, {
-          description: t`Its summary is on the clipboard. Use your Paste last annotation shortcut in your coding agent to paste it with its image.`,
+          description: session
+            ? t`Its summary is on the clipboard. Last time you pasted it into ${sessionName(session)}.`
+            : t`Its summary is on the clipboard. Use your Paste last annotation shortcut in your coding agent to paste it with its image.`,
           duration: 8_000,
-          action: {
-            label: annotateOnLinux() ? t`Show in folder` : t`Show in Finder`,
-            onClick: () =>
-              void revealAnnotation(finalized.contactSheet).catch(
-                (error: unknown) => toast.error(describe(error)),
-              ),
-          },
+          action: session
+            ? {
+                label: t`Paste there`,
+                onClick: () => void pasteInto(finalized, session),
+              }
+            : show,
+          secondaryAction: session ? show : undefined,
         });
+        if (session) {
+          void offerSession(finalized, session).catch((error) =>
+            console.error("[annotate] session notification", error),
+          );
+        }
       },
       screenRecordingDenied: () =>
         toast.error(t`Librelog can't record the screen.`, {
@@ -396,9 +499,9 @@ function annotateFlow(): Flow {
       },
       transcriptionWaiting: () =>
         toast(t`Waiting to transcribe the narration`, {
-          description: annotateOnLinux()
-            ? t`Another recording is being transcribed on this computer. The annotation will be ready when it finishes.`
-            : t`Another recording is being transcribed on this Mac. The annotation will be ready when it finishes.`,
+          description: annotateOnMac()
+            ? t`Another recording is being transcribed on this Mac. The annotation will be ready when it finishes.`
+            : t`Another recording is being transcribed on this computer. The annotation will be ready when it finishes.`,
         }),
       nothingToPaste: () => toast(t`There's no annotation to paste yet.`),
       stillPreparing: () =>
@@ -442,6 +545,7 @@ function ActiveAnnotate() {
   live.pointing = useConfigValue("annotate_pointing");
   live.inkColor = annotateInkColor(useConfigValue("annotate_ink_color"));
   live.privacy = useConfigValue("privacy_mode");
+  live.exclusions = useConfigValue("dictation_context_exclusions");
 
   useMountEffect(() => {
     let disposed = false;
@@ -458,6 +562,14 @@ function ActiveAnnotate() {
       }),
       events.pasteLastAnnotationEvent.listen(() => void flow.pasteLast()),
       notificationEvents.notificationEvent.listen(({ payload }) => {
+        if (
+          offered?.key === payload.key &&
+          (payload.type === "notification_accept" ||
+            payload.type === "notification_confirm")
+        ) {
+          offered.paste();
+          return;
+        }
         const asked = requests.pending;
         if (!asked || payload.key !== requestKey(asked.id)) return;
         if (

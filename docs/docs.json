@@ -26,6 +26,7 @@
           "dictation",
           "annotate",
           "capture",
+          "screen-memory",
           "automatic-capture",
           "browser-extension",
           "import-recordings",

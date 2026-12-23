@@ -32,6 +32,9 @@ Default permissions for the plugin
 - `allow-finish-live-typing`
 - `allow-dictation-return-target`
 - `allow-read-dictation-field`
+- `allow-screen-text-support`
+- `allow-place-in-front`
+- `allow-paste-into-place`
 - `allow-frontmost-app`
 - `allow-read-dictation-mode`
 - `allow-running-apps`
@@ -1026,6 +1029,58 @@ Denies the parse_voice_command command without any pre-configured scope.
 <tr>
 <td>
 
+`dictation:allow-paste-into-place`
+
+</td>
+<td>
+
+Enables the paste_into_place command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-paste-into-place`
+
+</td>
+<td>
+
+Denies the paste_into_place command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-place-in-front`
+
+</td>
+<td>
+
+Enables the place_in_front command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-place-in-front`
+
+</td>
+<td>
+
+Denies the place_in_front command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `dictation:allow-prepare-dictation-refinement`
 
 </td>
@@ -1339,11 +1394,13 @@ Denies the running_apps command without any pre-configured scope.
 <td>
 
 `dictation:allow-screen-locked`
+`dictation:allow-screen-text-support`
 
 </td>
 <td>
 
 Enables the screen_locked command without any pre-configured scope.
+Enables the screen_text_support command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1352,11 +1409,13 @@ Enables the screen_locked command without any pre-configured scope.
 <td>
 
 `dictation:deny-screen-locked`
+`dictation:deny-screen-text-support`
 
 </td>
 <td>
 
 Denies the screen_locked command without any pre-configured scope.
+Denies the screen_text_support command without any pre-configured scope.
 
 </td>
 </tr>

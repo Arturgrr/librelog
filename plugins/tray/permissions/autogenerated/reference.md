@@ -8,6 +8,7 @@ Default permissions for the plugin
 - `allow-set-tray-labels`
 - `allow-set-tray-paste-last-visible`
 - `allow-set-tray-capture-visible`
+- `allow-set-tray-screen-history`
 - `allow-set-tray-dictation-presets`
 - `allow-set-tray-recent-dictations`
 - `allow-set-tray-recording-title`
@@ -237,11 +238,13 @@ Denies the set_tray_recording_title command without any pre-configured scope.
 <td>
 
 `anlg-tray:allow-set-tray-wake-word`
+`anlg-tray:allow-set-tray-screen-history`
 
 </td>
 <td>
 
 Enables the set_tray_wake_word command without any pre-configured scope.
+Enables the set_tray_screen_history command without any pre-configured scope.
 
 </td>
 </tr>
@@ -250,11 +253,13 @@ Enables the set_tray_wake_word command without any pre-configured scope.
 <td>
 
 `anlg-tray:deny-set-tray-wake-word`
+`anlg-tray:deny-set-tray-screen-history`
 
 </td>
 <td>
 
 Denies the set_tray_wake_word command without any pre-configured scope.
+Denies the set_tray_screen_history command without any pre-configured scope.
 
 </td>
 </tr>

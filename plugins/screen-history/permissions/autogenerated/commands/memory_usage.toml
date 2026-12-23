@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-memory-usage"
+description = "Enables the memory_usage command without any pre-configured scope."
+commands.allow = ["memory_usage"]
+
+[[permission]]
+identifier = "deny-memory-usage"
+description = "Denies the memory_usage command without any pre-configured scope."
+commands.deny = ["memory_usage"]

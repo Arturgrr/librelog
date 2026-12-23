@@ -8,6 +8,7 @@ mod events;
 mod ext;
 #[cfg(target_os = "linux")]
 mod focused_output;
+pub mod front_place;
 mod handler;
 mod history;
 mod insertion;
@@ -86,6 +87,9 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::finish_live_typing,
             commands::dictation_return_target,
             commands::read_dictation_field,
+            commands::screen_text_support,
+            commands::place_in_front,
+            commands::paste_into_place,
             commands::frontmost_app,
             commands::read_dictation_mode,
             commands::running_apps,

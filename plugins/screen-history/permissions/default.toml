@@ -1,0 +1,17 @@
+[default]
+description = "Default permissions for the plugin"
+permissions = [
+  "allow-status",
+  "allow-configure-replay",
+  "allow-save-replay",
+  "allow-replays-dir",
+  "allow-configure-memory",
+  "allow-set-memory-paused",
+  "allow-search-memory",
+  "allow-memory-picture",
+  "allow-memory-day",
+  "allow-memory-usage",
+  "allow-save-recap",
+  "allow-delete-moment",
+  "allow-delete-memory",
+]

@@ -424,11 +424,21 @@ A mode with a language and speech model switches to that preset when you start d
 
 The switch happens only between dictations: while an earlier dictation is still being transcribed, or a meeting records, the new one uses the model in use. Because the model is chosen when you start, nothing watches which app is in front between dictations. Like any preset, the model is also the one meetings use.
 
+## Read apps that hide their text
+
+Some apps give Librelog no text to read: remote desktops, canvas editors and, on Windows, any app. With **Use what's on screen** or **Hear the names on screen** on, turn on **Read apps that hide their text** in **Settings → Dictation** to have Librelog take a picture of the window you dictate into and read the text from it, on this computer. It is off by default.
+
+It is used only when the app itself gives no text, and the same rules apply: never a password field, a password manager, a private window or an app or website you excluded. In a browser it works only where Librelog can tell that the window isn't private and which site it shows: Firefox, and on Windows and Linux also Chrome, Chromium and Edge. The picture and the text are dropped as soon as the dictation is written.
+
+- **On a Mac**, it uses Apple's Vision and needs the Screen Recording permission.
+- **On Windows**, it uses Windows' own text recognition, which reads the languages installed in Windows.
+- **On Linux**, it needs Tesseract with the languages you use (on Fedora `sudo dnf install tesseract tesseract-langpack-por`, on Debian or Ubuntu `sudo apt install tesseract-ocr tesseract-ocr-por`), and reads X11 apps, also those running through XWayland. Wayland doesn't let an app see another's window, so native Wayland apps aren't read.
+
 ## Hear the names on screen
 
 Turn on **Hear the names on screen** in **Settings → Dictation** to have speech-to-text hear the names and technical terms in the window you dictate into, such as `PostHog`, `Qwen3` or a colleague's name. It is off by default. As each dictation starts, Librelog reads the window once, with the same limits and rules as **Use what's on screen**: never a password field, a password manager, a private window, an app or website you excluded, or a browser whose window can't be told to be private. It keeps up to 24 terms, the ones that look like names: inner capitals, letters with digits, handles, and capitalized words that aren't ordinary words, but not ids, hashes, times or measurements. They join your Dictionary as vocabulary for that one dictation, after your own terms, and are never kept.
 
-Local Whisper and Qwen3-ASR models read them as a prompt, and cloud providers that take keywords receive them with your audio. Because a live connection only hears the terms it opened with, a dictation with names on screen is transcribed from the whole recording when you finish, which can take a moment longer. Reading the window works on macOS and Linux; on Windows nothing is read, so the setting has no effect there. AI cleanup sees the window's text only with **Use what's on screen**.
+Local Whisper and Qwen3-ASR models read them as a prompt, and cloud providers that take keywords receive them with your audio. Because a live connection only hears the terms it opened with, a dictation with names on screen is transcribed from the whole recording when you finish, which can take a moment longer. Reading the window works on macOS and Linux; on Windows it needs **Read apps that hide their text**, below. AI cleanup sees the window's text only with **Use what's on screen**.
 
 ## While dictating
 

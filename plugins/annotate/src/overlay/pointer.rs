@@ -10,8 +10,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use x11rb::protocol::xproto::{ConnectionExt as _, KeyButMask};
-use x11rb::rust_connection::RustConnection;
 
 use super::windows::Monitor;
 use crate::audio::Clock;
@@ -28,7 +26,7 @@ const CAPSULE_CLICK_MS: u64 = 1_500;
 /// The pointer and what is held, at one moment.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Reading {
-    /// Physical pixels on the X screen.
+    /// Physical pixels on the desktop.
     pub x: i32,
     pub y: i32,
     pub primary: bool,
@@ -38,7 +36,7 @@ pub struct Reading {
     pub others: bool,
 }
 
-/// The X server, behind a trait for tests.
+/// The X server or Windows, behind a trait for tests.
 pub trait Mouse: Send + Sync {
     fn read(&self) -> Option<Reading>;
 }
@@ -218,7 +216,7 @@ impl Watch {
         std::thread::spawn(move || {
             while !watched.done.load(Ordering::Relaxed) {
                 let Some(reading) = mouse.read() else {
-                    tracing::warn!("annotate: the X server stopped telling where the pointer is");
+                    tracing::warn!("annotate: nothing tells where the pointer is any more");
                     return;
                 };
                 let now = clock.now_ns().saturating_sub(zero_ns) / 1_000_000;
@@ -249,75 +247,6 @@ impl Watch {
 impl Drop for Watch {
     fn drop(&mut self) {
         self.shared.done.store(true, Ordering::Relaxed);
-    }
-}
-
-/// Whether this is an X session: XWayland's pointer is not the desktop's.
-pub fn followed() -> bool {
-    match std::env::var("XDG_SESSION_TYPE").as_deref() {
-        Ok("x11") => true,
-        Ok("wayland") => false,
-        _ => std::env::var_os("WAYLAND_DISPLAY").is_none_or(|display| display.is_empty()),
-    }
-}
-
-/// One connection for the recording: it is asked 60 times a second.
-pub struct Server {
-    connection: RustConnection,
-    root: u32,
-    /// Every key that is not a modifier, as `query_keymap` numbers them.
-    keys: [u8; 32],
-}
-
-impl Server {
-    pub fn connect() -> Result<Self, String> {
-        let text = |error: &dyn std::fmt::Display| error.to_string();
-        let (connection, screen) = x11rb::connect(None).map_err(|error| text(&error))?;
-        let root = x11rb::connection::Connection::setup(&connection).roots[screen].root;
-        let modifiers = connection
-            .get_modifier_mapping()
-            .map_err(|error| text(&error))?
-            .reply()
-            .map_err(|error| text(&error))?;
-        let mut keys = [0xff_u8; 32];
-        for code in modifiers.keycodes {
-            keys[usize::from(code / 8)] &= !(1 << (code % 8));
-        }
-        Ok(Self {
-            connection,
-            root,
-            keys,
-        })
-    }
-}
-
-impl Mouse for Server {
-    fn read(&self) -> Option<Reading> {
-        let pointer = self
-            .connection
-            .query_pointer(self.root)
-            .ok()?
-            .reply()
-            .ok()?;
-        let has = |mask: KeyButMask| pointer.mask.contains(mask);
-        let control = has(KeyButMask::CONTROL);
-        let mut others = has(KeyButMask::SHIFT) || has(KeyButMask::MOD1) || has(KeyButMask::MOD4);
-        if control && !others {
-            let held = self.connection.query_keymap().ok()?.reply().ok()?;
-            others = held
-                .keys
-                .iter()
-                .zip(&self.keys)
-                .any(|(held, key)| held & key != 0);
-        }
-        Some(Reading {
-            x: i32::from(pointer.root_x),
-            y: i32::from(pointer.root_y),
-            primary: has(KeyButMask::BUTTON1),
-            secondary: has(KeyButMask::BUTTON3),
-            control,
-            others,
-        })
     }
 }
 

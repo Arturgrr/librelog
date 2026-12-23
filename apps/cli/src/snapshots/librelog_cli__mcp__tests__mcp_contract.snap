@@ -1967,6 +1967,150 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "openWorldHint": false,
         "readOnlyHint": true
       },
+      "description": "Get what was on the shared screen of a Librelog meeting, oldest first: when each new slide or screen appeared and, when the user turned descriptions on, a vision model's description of it. Without meeting_id it reads the meeting being recorded now. Continue from pagination.next_offset.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "limit": {
+            "description": "Maximum screens; defaults to 50 and is capped at 200",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "meeting_id": {
+            "description": "Librelog meeting id; the meeting being recorded now when omitted",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "offset": {
+            "description": "Number of screens to skip; defaults to 0",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "name": "get_meeting_screens",
+      "outputSchema": {
+        "$defs": {
+          "MeetingScreen": {
+            "description": "One picture of what was shared, as its model described it.",
+            "properties": {
+              "captured_at": {
+                "description": "When it was on screen (RFC 3339).",
+                "type": "string"
+              },
+              "description": {
+                "description": "Null while it has no description yet, or when describing screens was off.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "model": {
+                "description": "The model that described it, as `provider/model`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "platform": {
+                "description": "The call app it was shared in.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "captured_at"
+            ],
+            "type": "object"
+          },
+          "Pagination": {
+            "properties": {
+              "limit": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "next_offset": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "offset": {
+                "format": "uint32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "returned": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "format": "uint",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "offset",
+              "limit",
+              "returned"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "meeting_id": {
+            "type": "string"
+          },
+          "pagination": {
+            "$ref": "#/$defs/Pagination"
+          },
+          "screens": {
+            "items": {
+              "$ref": "#/$defs/MeetingScreen"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "meeting_id",
+          "screens",
+          "pagination"
+        ],
+        "title": "MeetingScreens",
+        "type": "object"
+      },
+      "title": "Get meeting screens"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
       "description": "Get a bounded page of transcript words and readable text for an Librelog meeting. Pass pagination.next_offset as offset to continue.",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -40,6 +40,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             global::set_annotate_recording,
             global::configure_capture,
             global::validate_capture,
+            global::configure_history,
             global::configure_dictation_preset,
             global::validate_dictation_preset,
             global::configure_typed_text,

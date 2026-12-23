@@ -56,6 +56,18 @@ async setTrayCaptureVisible(visible: boolean) : Promise<Result<null, string>> {
 }
 },
 /**
+ * Shows the replay and the screen memory in the tray menu, and on hover,
+ * while either is on; an empty one hides them.
+ */
+async setTrayScreenHistory(shown: TrayScreenHistory) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:anlg-tray|set_tray_screen_history", { shown }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Shows the dictation presets in a submenu of the tray menu, the one in use
  * checked, so one can be picked there; `null` or fewer than two hides it.
  */
@@ -218,6 +230,22 @@ export type TrayRecentDictations = { title: string; empty: string; items: TrayRe
  * and says so back with `set_tray_wake_word`.
  */
 export type WakeWordOffEvent = null
+ * What the menu shows of the replay and the screen memory while either is
+ * on, in the app's language; a missing label hides its item.
+ */
+export type TrayScreenHistory = { 
+/**
+ * Said on hover, such as "Screen memory on".
+ */
+tooltip: string | null; 
+/**
+ * "Save the last 15 seconds".
+ */
+replay: string | null; 
+/**
+ * "Pause screen memory", or "Resume…".
+ */
+memory: string | null }
 
 /** tauri-specta globals **/
 

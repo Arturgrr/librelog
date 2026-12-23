@@ -5,10 +5,11 @@ import { commands as annotate } from "@anlg/plugin-annotate";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue } from "~/shared/config";
 
-/** Annotate records on macOS and Linux, and not in the App Store build. */
+/** Annotate records on macOS, Windows and Linux, not in the App Store build. */
 export function annotateAvailable() {
-  const os = platform();
-  return (os === "macos" || os === "linux") && !isAppStoreBuild();
+  return (
+    ["macos", "windows", "linux"].includes(platform()) && !isAppStoreBuild()
+  );
 }
 
 /**
@@ -17,6 +18,11 @@ export function annotateAvailable() {
  */
 export function annotateOnLinux() {
   return platform() === "linux";
+}
+
+/** Annotate on a Mac: the only one with a permission and names for clicks. */
+export function annotateOnMac() {
+  return platform() === "macos";
 }
 
 /** What an annotation records, from the setting; anything else is the screen. */

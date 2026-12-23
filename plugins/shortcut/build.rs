@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "set_annotate_recording",
     "configure_capture",
     "validate_capture",
+    "configure_history",
     "configure_dictation_preset",
     "validate_dictation_preset",
     "configure_typed_text",

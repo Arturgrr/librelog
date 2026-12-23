@@ -492,6 +492,11 @@ export const SETTINGS_INDEX = {
     title: msg`Use what's on screen`,
     keywords: msg`screen context window names`,
   },
+  "read-screen-pictures": {
+    tab: "dictation",
+    title: msg`Read apps that hide their text`,
+    keywords: msg`screen ocr picture text recognition context remote desktop`,
+  },
   "learn-from-corrections": {
     tab: "dictation",
     title: msg`Learn from your corrections`,
@@ -617,6 +622,11 @@ export const SETTINGS_INDEX = {
     tab: "meetings",
     title: msg`Capture shared screens in Memos`,
     keywords: msg`screen share screenshot slides`,
+  },
+  "describe-shared-screens": {
+    tab: "meetings",
+    title: msg`Describe shared screens`,
+    keywords: msg`screen share vision model description image slides`,
   },
   "meeting-screen-video": {
     tab: "meetings",
@@ -778,6 +788,48 @@ export const SETTINGS_INDEX = {
     tab: "annotate",
     title: msg`Enable Annotate`,
     keywords: msg`annotate screen ink draw`,
+  },
+  "enable-replay": {
+    tab: "annotate",
+    title: msg`Keep the last 15 seconds of the screen`,
+    keywords: msg`replay instant clip buffer save what just happened`,
+  },
+  "replay-shortcut": {
+    tab: "annotate",
+    title: msg`Save replay shortcut`,
+    keywords: msg`replay last seconds clip shortcut`,
+    shortcut: true,
+  },
+  "enable-screen-memory": {
+    tab: "screen-memory",
+    title: msg`Remember what was on screen`,
+    keywords: msg`screen memory history recall search ocr rewind`,
+  },
+  "screen-memory-shortcut": {
+    tab: "screen-memory",
+    title: msg`Pause screen memory shortcut`,
+    keywords: msg`screen memory pause resume shortcut`,
+    shortcut: true,
+  },
+  "screen-memory-any-browser": {
+    tab: "screen-memory",
+    title: msg`Browsers that hide which windows are private`,
+    keywords: msg`safari chrome private incognito window screen memory`,
+  },
+  "screen-memory-keep-days": {
+    tab: "screen-memory",
+    title: msg`Keep screen memory for`,
+    keywords: msg`screen memory delete days retention`,
+  },
+  "screen-memory-max-size": {
+    tab: "screen-memory",
+    title: msg`Use at most`,
+    keywords: msg`screen memory disk space size gigabytes`,
+  },
+  "screen-memory-daily-recap": {
+    tab: "screen-memory",
+    title: msg`Write a recap every day`,
+    keywords: msg`screen memory daily recap summary yesterday`,
   },
   "enable-screenshots": {
     tab: "capture",

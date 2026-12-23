@@ -1,3 +1,5 @@
+mod screens;
+
 use std::sync::Arc;
 
 use rmcp::handler::server::wrapper::Parameters;
@@ -1812,7 +1814,7 @@ impl LibrelogMcpServer {
     }
 }
 
-#[tool_handler]
+#[tool_handler(router = (Self::tool_router() + Self::screens_router()))]
 #[prompt_handler]
 impl ServerHandler for LibrelogMcpServer {
     async fn call_tool(
@@ -1867,7 +1869,8 @@ impl ServerHandler for LibrelogMcpServer {
             self.require_meeting(meeting_id).await?;
         }
         let tcc = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
-        let result = Self::tool_router().call(tcc).await;
+        let result = (Self::tool_router() + Self::screens_router())
+            .call(tcc).await;
         if result.is_ok() && !SELF_LOGGED_TOOLS.contains(&tool.as_str()) {
             let write = NOTE_WRITE_TOOLS.contains(&tool.as_str())
                 || tool.starts_with("propose_")
@@ -2557,6 +2560,7 @@ mod tests {
                 "get_live_meeting",
                 "get_live_transcript",
                 "get_meeting",
+                "get_meeting_screens",
                 "get_meeting_transcript",
                 "get_proposal",
                 "get_recording_import",
@@ -3056,7 +3060,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 39);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 40);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

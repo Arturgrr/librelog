@@ -266,6 +266,8 @@ fn capture_binding(action: CaptureAction) -> (String, String) {
         CaptureAction::Window => ("capture-window", "Capture a window with Librelog"),
         CaptureAction::Record => ("capture-record", "Record the screen with Librelog"),
         CaptureAction::Gif => ("capture-gif", "Record a GIF with Librelog"),
+        CaptureAction::Replay => ("save-replay", "Save the last seconds with Librelog"),
+        CaptureAction::Memory => ("screen-memory", "Pause Librelog's screen memory"),
     };
     (id.into(), description.into())
 }

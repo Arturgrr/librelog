@@ -19,6 +19,8 @@ Transcription and Intelligence API keys are stored in your operating system's se
   Do not edit the app database directly — this can corrupt your notes. Use Librelog's export tools when you need a portable copy.
 </Warning>
 
+The [screen memory](/screen-memory), which is off by default, keeps its pictures and text in its own `screen-memory` folder there. It is never synced, included in exports or shown to agents. [Reading text from the screen](/dictation) also runs on this computer.
+
 ## What the app connects to
 
 Librelog only contacts these destinations:
@@ -31,6 +33,7 @@ These features also send data, but only after you configure them:
 
 - [Chat](/chat) sends the prompt and required context to your selected Intelligence provider.
 - [Dictionary suggestions from your meetings](/dictation#suggested-from-your-meetings) send the transcripts of your last five meetings to your selected Intelligence provider, only when you ask for them.
+- [Describing shared screens](/meetings#describe-shared-screens) sends pictures of the meeting's window to the model you choose for it, and the [screen memory's recap](/screen-memory#daily-recap) sends the text read on your screen that day, when that model runs in the cloud.
 - [Webhooks](/reference/webhooks) post meeting content, including transcripts, to the endpoints you add.
 
 Built-in models run in a server Librelog starts on your Mac, reachable only from this computer with a key that changes on every start. Apple Reminders uses the accounts already on your Mac. Local providers, local Markdown exports, the CLI (except `summarize` with a remote AI provider), and the local MCP server keep content on your computer. An agent that reads them, or a [coding agent](/agents/coding-agent) you run in Librelog, sends what it reads to its own provider.
@@ -65,6 +68,7 @@ Turn on **Privacy Mode** in **Settings → Privacy** or from the menu bar or not
 - Dictation reads nothing around it: not the text field, the words on screen, the clipboard, the selected text or your earlier dictations.
 - Calls are neither [recorded automatically](/automatic-capture) nor announced with **Are you in a meeting?**.
 - [Annotate](/annotate) doesn't start.
+- The [screen memory](/screen-memory) and the [replay](/annotate#save-what-just-happened) keep nothing, and shared screens are not described.
 
 Dictation itself, meetings you start yourself, screenshots and screen recordings you take with Capture keep working.
 

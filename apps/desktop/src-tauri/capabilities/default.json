@@ -87,6 +87,7 @@
     "dictation:default",
     "annotate:default",
     "capture:default",
+    "screen-history:default",
     {
       "identifier": "http:default",
       "deny": [],

@@ -2,6 +2,7 @@ import type { DictationShortcut, ShortcutMode } from "@anlg/plugin-shortcut";
 
 import { useCleanupPrompts } from "./cleanup-prompts";
 
+import { useScreenHistoryShortcuts } from "~/screen-history/system";
 import { setSettingValues } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
 
@@ -101,7 +102,8 @@ export function useGivingWayShortcuts() {
   const meeting = useConfigValue("meeting_shortcut");
   const cancel = useConfigValue("dictation_cancel_shortcut");
   const actions = useActionShortcutKeys();
-  return [typedText, meeting, cancel, ...actions].filter(Boolean);
+  const history = useScreenHistoryShortcuts();
+  return [typedText, meeting, cancel, ...actions, ...history].filter(Boolean);
 }
 
 /**

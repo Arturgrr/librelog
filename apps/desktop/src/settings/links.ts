@@ -26,6 +26,7 @@ export const SETTINGS_LINK_PAGES: Record<string, TabInput> = {
   "dictation-history": settings("dictation-history"),
   annotate: settings("annotate"),
   screenshots: settings("capture"),
+  "screen-memory": settings("screen-memory"),
   intelligence: settings("intelligence"),
   assistant: settings("assistant"),
   dictionary: settings("dictionary"),

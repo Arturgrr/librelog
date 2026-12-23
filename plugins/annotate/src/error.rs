@@ -3,8 +3,12 @@ use serde::{Serialize, ser::Serializer};
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[cfg_attr(
-        not(target_os = "linux"),
+        not(any(target_os = "linux", target_os = "windows")),
         error("Annotate is only available in the macOS app.")
+    )]
+    #[cfg_attr(
+        target_os = "windows",
+        error("Annotate needs Windows 10 version 1903 or later.")
     )]
     #[cfg_attr(
         target_os = "linux",

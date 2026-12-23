@@ -91,6 +91,8 @@ anlg-overlay-kit = { path = "crates/overlay-kit", package = "overlay-kit" }
 anlg-pyannote-local = { path = "crates/pyannote-local", package = "pyannote-local" }
 anlg-recording-environment = { path = "crates/recording-environment", package = "recording-environment" }
 anlg-resampler = { path = "crates/resampler", package = "resampler" }
+anlg-screen-movie = { path = "crates/screen-movie", package = "screen-movie" }
+anlg-screen-ocr = { path = "crates/screen-ocr", package = "screen-ocr" }
 anlg-session-ingest = { path = "crates/session-ingest", package = "session-ingest" }
 anlg-script-transform = { path = "crates/script-transform", package = "script-transform" }
 anlg-shortcut-macos = { path = "crates/shortcut-macos", package = "shortcut-macos" }
@@ -171,6 +173,7 @@ tauri-plugin-notify = { path = "plugins/notify" }
 tauri-plugin-opener2 = { path = "plugins/opener2" }
 tauri-plugin-permissions = { path = "plugins/permissions" }
 tauri-plugin-relay = { path = "plugins/relay" }
+tauri-plugin-screen-history = { path = "plugins/screen-history" }
 tauri-plugin-semantic-search = { path = "plugins/semantic-search" }
 tauri-plugin-session = { path = "plugins/session" }
 tauri-plugin-settings = { path = "plugins/settings" }
@@ -301,6 +304,7 @@ objc2-foundation = "0.3.2"
 objc2-local-authentication = "0.3.2"
 objc2-quartz-core = "0.3.2"
 objc2-security = "0.3.2"
+objc2-vision = "0.3.2"
 security-framework = "3.7"
 
 hmac = "0.13"

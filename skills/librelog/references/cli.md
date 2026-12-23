@@ -48,12 +48,15 @@ Read the meeting being recorded right now (the last 5 minutes by default), or fo
 ```bash
 librelog --json meetings live --minutes 5
 librelog meetings live --follow
+librelog --json meetings screens MEETING_ID
 librelog --json meetings status
 ```
 
 `meetings status` needs the app's local transcription API on; it says whether a meeting is recording, its input levels and the progress of the last meeting's final transcription. `--follow` prints each change.
 
 `meetings live` exits with `not_found` (exit code 2) when no meeting is being recorded. `meetings dashboard` is an interactive terminal view for people, not agents: suggest it, don't run it. With `--follow --json` it prints one turn per line until the recording stops.
+
+`meetings screens` lists what was on the shared screen, oldest first, with a description when the user turned descriptions on. Without an ID it reads the meeting being recorded now.
 
 JSON success responses contain `schema_version`, `command`, `data`, and optional `pagination`. Continue from `pagination.next_offset` only when more context is necessary.
 

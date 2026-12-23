@@ -456,6 +456,7 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
                 if crate::menu_items::tray_wake_word::on() {
                     parts.push(labels.listening_for_wake_word.clone());
                 }
+                parts.extend(crate::menu_items::tray_screen_history::tooltip());
                 parts.join(" · ")
             }
         };
@@ -495,6 +496,9 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
         if CAPTURE_VISIBLE.load(Ordering::SeqCst) {
             menu.append(&TrayCaptureArea::build(app)?)?;
             menu.append(&TrayRecordScreen::build(app)?)?;
+        }
+        for item in crate::menu_items::tray_screen_history::build(app)? {
+            menu.append(&item)?;
         }
         if let Some(presets) = crate::menu_items::tray_dictation_presets::build(app)? {
             menu.append(&presets)?;
@@ -748,6 +752,14 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
 
     pub fn set_wake_word(&self, on: bool) -> Result<()> {
         if !crate::menu_items::tray_wake_word::set(on) {
+            return Ok(());
+        }
+        Self::refresh_menu_bar_title(self.manager.app_handle())?;
+        Self::rebuild_menu(self.manager.app_handle())
+    }
+
+    pub fn set_screen_history(&self, shown: crate::TrayScreenHistory) -> Result<()> {
+        if !crate::menu_items::tray_screen_history::set(shown) {
             return Ok(());
         }
         Self::refresh_menu_bar_title(self.manager.app_handle())?;

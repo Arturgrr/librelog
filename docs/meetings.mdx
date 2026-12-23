@@ -127,6 +127,16 @@ How chapters are found:
 
 Chapters are part of the note. They are included in Markdown exports that include the transcript, and the CLI's `get_meeting` MCP tool returns them as `chapters`.
 
+### Describe shared screens
+
+Turn on **Capture shared screens in Memos** and then **Describe shared screens** in **Settings → Meetings** to have an AI model that reads images describe what was shown: the slide's title, the numbers in a chart, the code on screen. Both are off by default.
+
+- Choose a model under **Model that reads images**. None is chosen for you, and nothing is described until you choose one. If it runs in the cloud, a picture of every new screen shared is sent to its provider, and Librelog says so under the model. With a local server, choose a model that accepts images.
+- Each description is kept with the picture and its time, and shows under it in the note.
+- Agents can read them with `librelog meetings screens` or the [`get_meeting_screens`](/reference/mcp) MCP tool, also while the meeting is still recording. Meetings marked sensitive stay hidden.
+- Turn on **Use descriptions in the summary** to also give them to the model that writes the summary.
+- A model that fails three times in a row is left alone until you choose another or restart Librelog. Nothing is described while [Privacy Mode](/data-and-privacy#privacy-mode) is on.
+
 ### Floating bar
 
 The floating bar is a small stop control that stays on screen while Librelog listens, so you can stop without opening the full window. When your model transcribes live, the bar can also expand to show the transcript. It is off by default. To turn it on, enable **Show floating bar** in **Settings → Meetings**, or choose **Show floating bar** from the **•••** menu of the note you are recording. The bar steps aside while the main Librelog window is in front, since that window already shows the recording, and comes back when you switch to another app or window.

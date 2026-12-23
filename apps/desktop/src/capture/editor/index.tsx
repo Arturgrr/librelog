@@ -22,6 +22,7 @@ export function CaptureEditor(props: {
   onSave: (png: Blob) => Promise<void>;
   /** Resolves false when the user cancelled choosing where. */
   onSaveAs: (png: Blob) => Promise<void | false>;
+  onOpen: (png: Blob) => Promise<void>;
   onClose: () => void;
 }) {
   const [client] = useState(() => new QueryClient());
@@ -78,7 +79,9 @@ function Status({ editor }: { editor: Editor }) {
   const message = action.data
     ? action.variables === "copy"
       ? t`Copied`
-      : t`Saved`
+      : action.variables === "open"
+        ? t`Merged copy opened`
+        : t`Saved`
     : action.isError
       ? action.error.message || t`Something went wrong`
       : null;

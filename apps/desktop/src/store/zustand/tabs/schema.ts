@@ -51,6 +51,7 @@ export type SettingsTab =
   | "dictation-history"
   | "annotate"
   | "capture"
+  | "screen-memory"
   | "note-types"
   | "transcription"
   | "intelligence"
@@ -77,6 +78,7 @@ const normalizeSettingsTab = (tab: string | null | undefined): SettingsTab => {
     case "dictation-history":
     case "annotate":
     case "capture":
+    case "screen-memory":
     case "note-types":
     case "transcription":
     case "intelligence":

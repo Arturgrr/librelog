@@ -505,6 +505,7 @@ function ActiveDictation() {
   const preferences = useCleanupPreferences();
   const weights = useConfigValue("dictation_term_weights");
   const spokenLanguages = useConfigValue("spoken_languages");
+  const contextOcr = useConfigValue("dictation_context_ocr");
   // A preset's language, then the one dictation was switched to, replaces
   // the spoken languages for dictation only.
   const preset = useActiveDictationPreset();
@@ -575,6 +576,8 @@ function ActiveDictation() {
     context,
     exclusions,
     screenVocabulary,
+    contextOcr,
+    spokenLanguages,
     modes,
     modeRestore,
     model,
@@ -638,6 +641,8 @@ function ActiveDictation() {
     context,
     exclusions,
     screenVocabulary,
+    contextOcr,
+    spokenLanguages,
     modes,
     modeRestore,
     model,
@@ -1052,6 +1057,8 @@ function ActiveDictation() {
                   selection: voiceEdit,
                   exclusions,
                   selectedText: moreContext.selection,
+                  ocr: current.current.contextOcr,
+                  languages: current.current.spokenLanguages,
                 })
                 .catch(() => null)
             : Promise.resolve(null);

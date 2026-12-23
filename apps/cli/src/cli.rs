@@ -760,6 +760,15 @@ pub enum MeetingCommand {
         #[arg(long, default_value_t = 0, help = "Word offset")]
         offset: u32,
     },
+    /// Show what was on the meeting's shared screen, as a vision model described it
+    Screens {
+        /// Meeting id; the meeting being recorded now when omitted
+        id: Option<String>,
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=200), help = "Maximum screens (1-200)")]
+        limit: u32,
+        #[arg(long, default_value_t = 0, help = "Number of screens to skip")]
+        offset: u32,
+    },
     /// List meetings from the same recurring series
     History {
         id: String,

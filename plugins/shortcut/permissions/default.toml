@@ -12,6 +12,7 @@ permissions = [
   "allow-set-annotate-recording",
   "allow-configure-capture",
   "allow-validate-capture",
+  "allow-configure-history",
   "allow-configure-dictation-preset",
   "allow-validate-dictation-preset",
   "allow-configure-typed-text",

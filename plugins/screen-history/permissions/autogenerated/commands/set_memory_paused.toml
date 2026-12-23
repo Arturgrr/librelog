@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-memory-paused"
+description = "Enables the set_memory_paused command without any pre-configured scope."
+commands.allow = ["set_memory_paused"]
+
+[[permission]]
+identifier = "deny-set-memory-paused"
+description = "Denies the set_memory_paused command without any pre-configured scope."
+commands.deny = ["set_memory_paused"]

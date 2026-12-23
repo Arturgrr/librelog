@@ -49,6 +49,8 @@ export type AnnotateDeps = {
   copy: (text: string) => Promise<void>;
   /** Pastes into the frontmost app. */
   insert: (text: string) => Promise<void>;
+  /** An annotation went into the frontmost app, which still is in front. */
+  onPasted: (finalized: Finalized) => void;
   sleep: (ms: number) => Promise<void>;
   /** Tells the shortcut whether a recording runs. */
   setRecording: (recording: boolean) => Promise<void>;
@@ -112,9 +114,13 @@ function since(start: number) {
 /**
  * A path as Terminal's drag and drop types it: spaces and the shell's
  * special characters behind a backslash, which terminal agents such as
- * Claude Code read as one path to attach.
+ * Claude Code read as one path to attach. A Windows path is quoted instead,
+ * as Windows Terminal does.
  */
 export function shellEscapePath(path: string) {
+  if (/^([A-Za-z]:|\\)\\/.test(path)) {
+    return /^[\w:.\\-]+$/.test(path) ? path : `"${path}"`;
+  }
   return path.replace(/[\s!"#$&'()*,;<=>?[\\\]^`{|}~]/gu, "\\$&");
 }
 
@@ -471,6 +477,7 @@ export function createAnnotateFlow(deps: AnnotateDeps) {
     await deps.insert(shellEscapePath(finalized.contactSheet));
     await deps.sleep(PASTE_GAP_MS);
     await deps.insert(finalized.summary);
+    deps.onPasted(finalized);
     console.info(
       `[annotate] ${finalized.id} pasted in ${since(pressed)} ms (${waited} ms waiting for it)`,
     );

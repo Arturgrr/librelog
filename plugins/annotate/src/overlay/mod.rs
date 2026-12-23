@@ -1,5 +1,7 @@
-//! Annotate's native layer on Linux, answering with the macOS layer's JSON
-//! so the session and the bundle stay shared. Capture's recorder records
+//! Annotate's native layer on Linux and Windows, answering with the macOS
+//! layer's JSON so the session and the bundle stay shared. What differs
+//! between the two is in [`linux`] and [`win`]; the rest of this describes
+//! Linux, where less can be known. Capture's recorder records
 //! the monitor the desktop's screen-sharing dialog picks (remembered with
 //! the portal's restore token), an area of it drawn first on Capture's
 //! frozen-screen selector, or a window the dialog picks; two Tauri windows
@@ -25,39 +27,50 @@
 //! closed, and the recording goes on without ink.
 
 mod frames;
+#[cfg(target_os = "linux")]
+mod gstreamer;
 mod ink;
+#[cfg(target_os = "linux")]
+mod linux;
 mod pointer;
+mod shape;
+#[cfg(target_os = "windows")]
+mod win;
 mod windows;
+#[cfg(target_os = "linux")]
 mod x11;
+#[cfg(target_os = "linux")]
+mod x11_pointer;
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests;
 
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+pub use linux::desktop;
+#[cfg(target_os = "windows")]
+pub use win::desktop;
+
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, TryLockError};
 use std::time::Duration;
 
 use anlg_annotate_macos::{AnnotateError, codes};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tauri_plugin_capture::recorder::{
-    AreaPicker, Cancel, Desktop, Events, Gst, Leftovers, Parts, Picked, Recorder, Stream, Tools,
-};
 
-use crate::audio::{Clock, HostClock};
+use crate::audio::Clock;
 use crate::bundle::CANDIDATES_DIR;
 use crate::commands::InkMode;
 use crate::events::{AnnotateSurface, CapsuleStage};
-use crate::native::{CANCELLED, Native};
+use crate::native::{CANCELLED, Native, Selected};
 use crate::session::CapsuleLabels;
 
-use frames::{Decoder, Gstreamer, Movie};
+use frames::{Decoder, Movie};
 use ink::{Machine, Press, Strokes};
 use pointer::Mouse;
-use windows::{Surfaces, Windows};
+use windows::Surfaces;
 
 const FPS: u32 = 30;
-const TOKEN_FILE: &str = "screencast-token";
 /// A recording stops by itself after 20 minutes, as on macOS.
 const MAX_DURATION_S: u32 = 20 * 60;
 /// How long the capsule shows ready, a failure, and at most the annotation
@@ -107,8 +120,20 @@ fn parse<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, AnnotateError>
     serde_json::from_str(json).map_err(|error| fail(codes::INVALID_ARGUMENT, error))
 }
 
-/// Capture's recorder, behind a trait for tests.
+/// Where the recorded monitor is, as the recorder knows it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Stream {
+    pub size: Option<(i32, i32)>,
+    pub position: Option<(i32, i32)>,
+}
+
+/// What records the screen (Capture's recorder on Linux), behind a trait
+/// for tests.
 pub trait Screen: Send + Sync {
+    /// Picks an area or a window before the start, where that is possible.
+    fn select(&self, _request: &str) -> Result<Selected, AnnotateError> {
+        Ok(Selected::InStart)
+    }
     fn start(&self, request: &str) -> Result<String, AnnotateError>;
     fn stop(&self) -> Result<String, AnnotateError>;
     fn cancel(&self) -> Result<(), AnnotateError>;
@@ -116,59 +141,9 @@ pub trait Screen: Send + Sync {
     fn elapsed_ms(&self) -> u64;
     fn stream(&self) -> Option<Stream>;
     fn events(&self) -> Vec<Value>;
-}
-
-struct Capture {
-    recorder: Recorder,
-    events: Arc<Events>,
-}
-
-impl Screen for Capture {
-    fn start(&self, request: &str) -> Result<String, AnnotateError> {
-        self.recorder.start(request)
-    }
-
-    fn stop(&self) -> Result<String, AnnotateError> {
-        self.recorder.stop()
-    }
-
-    fn cancel(&self) -> Result<(), AnnotateError> {
-        self.recorder.cancel()
-    }
-
-    fn elapsed_ms(&self) -> u64 {
-        serde_json::from_str::<Value>(&self.recorder.status())
-            .ok()
-            .and_then(|status| status["elapsed_ms"].as_u64())
-            .unwrap_or(0)
-    }
-
-    fn stream(&self) -> Option<Stream> {
-        self.recorder.stream()
-    }
-
-    fn events(&self) -> Vec<Value> {
-        self.events.drain()
-    }
-}
-
-/// Capture's frozen-screen selector, for an annotation of an area: a drag
-/// makes the area, Space picks a window in the desktop's dialog instead,
-/// Return records the whole screen. Without Capture on this desktop, the
-/// whole screen.
-struct CaptureArea(tauri::AppHandle<tauri::Wry>);
-
-impl AreaPicker for CaptureArea {
-    fn pick(
-        &self,
-        frame: &image::DynamicImage,
-        hint: &str,
-        cancel: &Cancel,
-    ) -> Result<Picked, AnnotateError> {
-        match tauri_plugin_capture::recorder::area_picker(&self.0) {
-            Some(picker) => picker.pick(frame, hint, cancel),
-            None => Ok(Picked::Whole),
-        }
+    /// The app in front as it started: `name` and `window_title`, where told.
+    fn front_app(&self) -> Value {
+        json!({})
     }
 }
 
@@ -190,13 +165,12 @@ fn crop_of(reply: &Value) -> Option<Crop> {
     ))
 }
 
-/// Whether windows can be placed and kept on top: X11, or XWayland.
-fn placeable() -> bool {
-    let set = |name: &str| std::env::var_os(name).is_some_and(|value| !value.is_empty());
-    match std::env::var("GDK_BACKEND") {
-        Ok(backend) if !backend.is_empty() => backend.split(',').next() == Some("x11"),
-        _ => !set("WAYLAND_DISPLAY") && set("DISPLAY"),
-    }
+/// Whether the system says when a held shortcut is let go.
+fn releases_reported() -> bool {
+    #[cfg(target_os = "linux")]
+    return anlg_desktop_portal::shortcut_releases_reported();
+    #[cfg(not(target_os = "linux"))]
+    true
 }
 
 fn wall_ms() -> i64 {
@@ -222,6 +196,9 @@ struct StartRequest {
     /// `screen`, `area` or `window`.
     #[serde(default)]
     target: Option<String>,
+    /// What [`Screen::select`] chose.
+    #[serde(default)]
+    region: Option<Value>,
     #[serde(default)]
     labels: Option<LabelsRequest>,
     #[serde(default)]
@@ -278,7 +255,7 @@ struct After {
     surface: Option<AnnotateSurface>,
 }
 
-pub struct Linux {
+pub struct Overlay {
     screen: Arc<dyn Screen>,
     decoder: Arc<dyn Decoder>,
     surfaces: Arc<dyn Surfaces>,
@@ -295,42 +272,7 @@ pub struct Linux {
     movie: Mutex<Option<Movie>>,
 }
 
-impl Linux {
-    /// The real one; `root` is the annotations folder, where the portal's
-    /// token for the chosen screen is kept.
-    pub fn desktop(app: tauri::AppHandle<tauri::Wry>, root: &Path) -> std::io::Result<Self> {
-        let desktop = Arc::new(Desktop::new()?);
-        let gst: Arc<dyn Gst> = Arc::new(Tools::default());
-        let events = Arc::new(Events::default());
-        let recorder = Recorder::new(Parts {
-            shots: desktop.clone(),
-            leftovers: Leftovers::default(),
-            cast: desktop,
-            gst: gst.clone(),
-            picker: Arc::new(CaptureArea(app.clone())),
-            events: events.clone(),
-            token_file: root.join(TOKEN_FILE),
-            // As Capture's: the longest wait for an encoder's first bytes.
-            probe: Duration::from_secs(5),
-            tick: Duration::from_millis(100),
-        });
-        let linux = Self::new(
-            Arc::new(Capture { recorder, events }),
-            Arc::new(Gstreamer(gst)),
-            Arc::new(Windows::new(app)),
-            Arc::new(HostClock),
-            placeable(),
-            root.join(TOKEN_FILE),
-        );
-        if pointer::followed() {
-            match pointer::Server::connect() {
-                Ok(server) => *linux.mouse() = Some(Arc::new(server)),
-                Err(error) => tracing::warn!(%error, "annotate: following the pointer"),
-            }
-        }
-        Ok(linux)
-    }
-
+impl Overlay {
     fn new(
         screen: Arc<dyn Screen>,
         decoder: Arc<dyn Decoder>,
@@ -510,7 +452,7 @@ impl Linux {
             .and_then(|labels| labels.area_hint.clone())
             .unwrap_or_default();
         let recording = json!({
-            "mode": mode, "out_path": video, "fps": FPS, "show_cursor": true,
+            "mode": mode, "region": request.region, "out_path": video, "fps": FPS, "show_cursor": true,
             "microphone": false, "system_audio": false, "countdown_s": 0,
             "max_duration_s": MAX_DURATION_S, "labels": { "area_hint": area_hint },
         });
@@ -707,7 +649,7 @@ impl Linux {
             return;
         }
         current.scrolled = Some(now);
-        let Some(button) = x11::wheel_button(dx, dy) else {
+        let Some(button) = shape::wheel_button(dx, dy) else {
             return;
         };
         let clicks = dx.abs().max(dy.abs()).round().clamp(1.0, MAX_REPLAYED);
@@ -770,7 +712,7 @@ impl Linux {
     }
 }
 
-impl Native for Linux {
+impl Native for Overlay {
     /// Nothing to grant ahead: the desktop asks when a recording starts.
     fn probe_screen_recording(&self) -> Result<String, AnnotateError> {
         Ok("granted".into())
@@ -783,8 +725,12 @@ impl Native for Linux {
     fn open_screen_recording_settings(&self) -> Result<(), AnnotateError> {
         Err(fail(
             codes::INVALID_ARGUMENT,
-            "Linux has no Screen Recording setting: the desktop asks when a recording starts",
+            "This system has no Screen Recording setting",
         ))
+    }
+
+    fn select(&self, request: &str) -> Result<Selected, AnnotateError> {
+        self.screen.select(request)
     }
 
     fn start(&self, request: &str) -> Result<String, AnnotateError> {
@@ -821,6 +767,7 @@ impl Native for Linux {
                 }
             }
         };
+        let recorded_ink = self.surfaces.recorded();
         if !current.ended {
             self.processing(&current);
         }
@@ -845,7 +792,12 @@ impl Native for Linux {
             other => other,
         };
         let duration_ms = reply.duration_ms as i64;
-        let spans: Vec<(u64, u64)> = strokes.iter().map(|s| (s.t0(), s.t1())).collect();
+        // Ink the movie never showed hides nothing of it.
+        let spans: Vec<(u64, u64)> = if recorded_ink {
+            strokes.iter().map(|s| (s.t0(), s.t1())).collect()
+        } else {
+            Vec::new()
+        };
         let sampled = frames::sample(
             self.decoder.as_ref(),
             &reply.video_path,
@@ -873,7 +825,7 @@ impl Native for Linux {
             // The movie starts at the recording clock's zero.
             "video_offset_ms": 0,
             "display": { "width_pt": display.0, "height_pt": display.1, "scale": display.2 },
-            "front_app": {},
+            "front_app": self.screen.front_app(),
             "candidates": candidates
                 .iter()
                 .map(|(t, path)| json!({ "t_ms": t, "path": path }))
@@ -967,9 +919,7 @@ impl Native for Linux {
                     self.ink_changed(current);
                 }
             }
-            let effects = current
-                .machine
-                .tick(now, anlg_desktop_portal::shortcut_releases_reported());
+            let effects = current.machine.tick(now, releases_reported());
             if effects.ink_off {
                 self.ink_changed(current);
             } else if effects.question_closed {
