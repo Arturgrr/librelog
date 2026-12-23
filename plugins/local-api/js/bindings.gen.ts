@@ -313,6 +313,7 @@ export type AnnotationRequestState =
  * A newer request took its place.
  */
 { state: "replaced" } | { state: "failed"; message: string }
+/**
  * What agents, scripts and device keys ask the running app to do.
  */
 export type AppControlAction = "meeting_start" | "meeting_stop" | "meeting_toggle" | "meeting_pause" | "meeting_resume" | "meeting_toggle_pause" | "meeting_toggle_mute" | 

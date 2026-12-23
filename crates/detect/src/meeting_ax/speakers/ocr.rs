@@ -5,6 +5,7 @@
 use std::sync::OnceLock;
 
 use super::{CallPerson, CallSpeakerReading};
+use crate::meeting_ax::platform::running_apps_for_bundle;
 
 /// One line of text and its box, as fractions of the window from its top left.
 #[derive(Debug, Clone, PartialEq)]
@@ -16,11 +17,10 @@ pub struct RecognizedLine {
     pub height: f32,
 }
 
-/// Reads the text in the call window of an app, on this device. `app_id` is
-/// the app's bundle id or executable, as `list_mic_using_apps` gives it.
+/// Reads the text in the windows of the call app's processes, on this device.
 /// Called a few times a second at most, from a thread that may block.
 pub trait WindowTextReader: Send + Sync {
-    fn read_window(&self, app_id: &str) -> Result<Vec<RecognizedLine>, String>;
+    fn read_windows(&self, pids: &[u32]) -> Result<Vec<RecognizedLine>, String>;
 }
 
 static READER: OnceLock<Box<dyn WindowTextReader>> = OnceLock::new();
@@ -44,7 +44,14 @@ fn talking(lines: &[RecognizedLine]) -> Option<&str> {
 
 pub(super) fn add_talking(app_id: &str, reading: &mut CallSpeakerReading) {
     let Some(reader) = READER.get() else { return };
-    let Ok(lines) = reader.read_window(app_id) else {
+    let pids: Vec<u32> = running_apps_for_bundle(app_id)
+        .into_iter()
+        .filter_map(|(_, pid)| u32::try_from(pid).ok())
+        .collect();
+    if pids.is_empty() {
+        return;
+    }
+    let Ok(lines) = reader.read_windows(&pids) else {
         return;
     };
     if let Some(name) = talking(&lines) {

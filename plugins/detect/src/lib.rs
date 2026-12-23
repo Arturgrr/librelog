@@ -11,6 +11,7 @@ mod ext;
 mod manifest;
 mod mic_usage_tracker;
 mod timer_registry;
+mod window_text;
 
 #[cfg(feature = "test-support")]
 pub mod env;
@@ -96,6 +97,7 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
             app.manage(ProcessorState::default());
             app.manage(ScreenShareSamplerState::default());
             app.manage(ax_worker::AxWorker::default());
+            anlg_detect::set_window_text_reader(Box::new(window_text::ScreenReader));
 
             let app_handle = app.app_handle().clone();
             tauri::async_runtime::spawn(async move {

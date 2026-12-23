@@ -56,6 +56,17 @@ pub fn of_process(pid: u32, title: Option<&str>) -> Option<Window> {
         })
 }
 
+/// The windows of the processes in `pids` that are large enough to read, the largest first.
+pub fn of_processes(pids: &[u32]) -> Vec<Window> {
+    let mut windows: Vec<Window> = system::all()
+        .into_iter()
+        .filter(|window| pids.contains(&window.pid) && window.readable())
+        .collect();
+    let area = |window: &Window| window.rect.width * window.rect.height;
+    windows.sort_by(|a, b| area(b).total_cmp(&area(a)));
+    windows
+}
+
 /// The window's picture, in physical pixels. Blocks: call it off the main thread.
 pub fn picture(window: &Window) -> Result<RgbaImage, String> {
     system::picture(window)

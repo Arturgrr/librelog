@@ -1572,6 +1572,7 @@ failures: ScriptFailure[];
  * What the scripts wrote to the console.
  */
 logs: string[] }
+/**
  * Whether the text of a window's picture can be read here.
  */
 export type ScreenTextSupport = { type: "ready" } | 

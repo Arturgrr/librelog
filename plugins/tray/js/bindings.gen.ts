@@ -230,6 +230,7 @@ export type TrayRecentDictations = { title: string; empty: string; items: TrayRe
  * and says so back with `set_tray_wake_word`.
  */
 export type WakeWordOffEvent = null
+/**
  * What the menu shows of the replay and the screen memory while either is
  * on, in the app's language; a missing label hides its item.
  */

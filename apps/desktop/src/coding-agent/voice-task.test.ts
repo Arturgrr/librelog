@@ -18,7 +18,9 @@ it("the second press stops, and the words wait for the person instead of running
     print = started ?? print;
     return true;
   });
-  useDictationStatus.setState({ control: { run, abandon: vi.fn() } });
+  useDictationStatus.setState({
+    control: { run, stopHeard: vi.fn(), abandon: vi.fn() },
+  });
 
   toggleSpokenTask();
   toggleSpokenTask();
