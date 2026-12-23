@@ -10,7 +10,7 @@ use crate::util::now_ms;
 
 const MIGRATIONS: &[(&str, &str)] = &[
     ("0001_init", include_str!("migrations/0001_init.sql")),
-    ("0002_v023", include_str!("migrations/0002_v023.sql")),
+    ("0002_v025", include_str!("migrations/0002_v025.sql")),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
