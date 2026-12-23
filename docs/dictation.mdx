@@ -37,7 +37,7 @@ A dictation shortcut doesn't need a key with modifiers:
 - **Modifiers alone**: hold one or more modifier keys, such as ⌥ or Control and Alt, and let go with no other key pressed. A single modifier keeps its side, such as **R⌥** (right Option) or **Left Ctrl**; choose **Left**, **Either side** or **Right** beside it to change that. When you hold both keys of one modifier, the shortcut is both of them together, such as **L⌥ R⌥**: press them within about 80 milliseconds of each other. Any other modifier you hold with others works from either side.
 - **Mouse buttons**: click the middle or a side mouse button while recording, with or without modifiers held. Left and right clicks can't be shortcuts. Settings records the middle, back and forward buttons. Librelog keeps the clicks of a bound button from other apps; the keys of a modifier-only shortcut still reach them.
 
-A modifier-only shortcut that starts dictating gives way when you press another key or click within about a third of a second, so shortcuts like ⌥⌘V in other apps keep working; later, the dictation goes on. On Windows, releasing Alt or the Windows key after a shortcut of them alone opens no menu. On Linux these shortcuts need X11: on Wayland, the desktop's shortcut portal only takes a key with modifiers, and Settings says so when you record one.
+A modifier-only shortcut that starts dictating gives way when you press another key or click within about a third of a second, so shortcuts like ⌥⌘V in other apps keep working; later, the dictation goes on. On Windows, releasing Alt or the Windows key after a shortcut of them alone opens no menu. On Linux these shortcuts need X11 or a compositor that binds shortcuts itself, such as Hyprland 0.57 or newer: elsewhere on Wayland, the desktop's shortcut portal only takes a key with modifiers, and Settings says so when you record one.
 
 ### Caps Lock (macOS)
 
@@ -537,7 +537,9 @@ With **Clean up with AI** on, **Try it** in **Settings → Dictation** shows wha
 
 ### Shortcuts on Wayland
 
-Librelog asks your desktop for all its shortcuts at once, through the Global Shortcuts portal, a moment after you change one. The desktop asks you to approve each new shortcut and may let you choose other keys; when it uses other keys than the ones in Settings, Settings says which. If you dismiss the desktop's prompt, Librelog does not ask again until you choose **Ask my desktop again** in Settings or restart Librelog. Control + Alt + period cancels the dictation you are recording. **Paste last dictation** pastes once you release its keys, or 1.5 seconds after you press them if your desktop does not report the release. Every shortcut mode works there, the ones with a hold or a double tap on a desktop that reports releases, as GNOME and KDE Plasma do. On KDE Plasma, Librelog asks for a shortcut with Shift and a digit or punctuation key by the symbol it types on a US layout (Alt + Shift + 4 as Alt + $), as KDE matches it; with another layout, change it in System Settings → Shortcuts, and Settings shows what KDE uses. When you change a shortcut in Settings, Librelog also removes the one it replaces from KDE's list. In an X11 session Librelog takes the keys itself, and the cancel shortcut cancels.
+On a compositor that offers the experimental `xx-hotkey-v1` protocol, as Hyprland 0.57 and newer do, Librelog binds its shortcuts with the compositor itself. No prompt appears, the keys are the ones in Settings, and a modifier key alone or a side mouse button works too. The compositor reports a modifier alone only once you let go of it, so it can't be held: tap it to start and again to stop, or use the double tap mode. A left or right modifier works alone, not with others. When the compositor refuses a shortcut, Settings says which; when it refuses them all, Librelog uses the portal.
+
+On other desktops, Librelog asks your desktop for all its shortcuts at once, through the Global Shortcuts portal, a moment after you change one. The desktop asks you to approve each new shortcut and may let you choose other keys; when it uses other keys than the ones in Settings, Settings says which. If you dismiss the desktop's prompt, Librelog does not ask again until you choose **Ask my desktop again** in Settings or restart Librelog. Control + Alt + period cancels the dictation you are recording. **Paste last dictation** pastes once you release its keys, or 1.5 seconds after you press them if your desktop does not report the release. Every shortcut mode works there, the ones with a hold or a double tap on a desktop that reports releases, as GNOME and KDE Plasma do. On KDE Plasma, Librelog asks for a shortcut with Shift and a digit or punctuation key by the symbol it types on a US layout (Alt + Shift + 4 as Alt + $), as KDE matches it; with another layout, change it in System Settings → Shortcuts, and Settings shows what KDE uses. When you change a shortcut in Settings, Librelog also removes the one it replaces from KDE's list. In an X11 session Librelog takes the keys itself, and the cancel shortcut cancels.
 
 ### How the text gets in
 
@@ -552,6 +554,15 @@ To press the paste keys for you, Librelog uses:
 - In an X11 session, the X server's XTest extension, after you release the shortcut's modifier keys (up to two seconds).
 
 If none of these is available, or you decline the remote control prompt, the dictation stays on your clipboard and Librelog tells you to press Control + V (Control + Shift + V in a terminal). After you decline, Librelog does not ask again until you restart it.
+
+### Type while you speak
+
+With the live preview on, **Settings > Dictation > Type live into the field** shows the words in the field itself while you speak. It is off by default.
+
+- On Wayland compositors that let an app be the input method, such as Hyprland, Sway and niri, and on desktops that run IBus, such as GNOME, the words show underlined. The finished text replaces them when you let go of the shortcut, and cancelling leaves nothing behind.
+- If you use another input method, such as Fcitx, it stays in charge and Librelog doesn't show the words there. With IBus, Librelog takes its place while you dictate and gives it back when you finish, so a Chinese or Japanese input method pauses meanwhile.
+- Where neither works, as usually on KDE Plasma or in an X11 session, Librelog types the words into GTK apps' fields through accessibility.
+- Password fields never show them. In any other field that can't, and for a text with more than one line, the dictation goes in at the end as usual.
 
 ### XWayland
 

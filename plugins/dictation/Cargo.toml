@@ -59,6 +59,7 @@ objc2-foundation = { workspace = true, features = ["NSString"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 anlg-desktop-portal = { workspace = true }
+anlg-wayland-input = { workspace = true }
 # remote_desktop does not build without screencast in ashpd 0.13.
 ashpd = { workspace = true, features = ["tokio", "remote_desktop", "screencast"] }
 atspi = { version = "0.25", default-features = false, features = ["tokio"] }

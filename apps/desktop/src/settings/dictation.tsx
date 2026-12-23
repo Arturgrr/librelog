@@ -155,9 +155,11 @@ export function SettingsDictation() {
             title={<Trans>Type live into the field (experimental)</Trans>}
             description={
               <Trans>
-                Type the preview's words into the field as you speak, then
-                replace them with the finished text. Works in GTK apps' text
-                fields; elsewhere, the text is inserted when you finish.
+                Show the preview's words underlined in the field as you speak,
+                then replace them with the finished text. On Wayland it needs a
+                compositor such as Hyprland or Sway, or IBus, as GNOME has.
+                Elsewhere it works in GTK apps, and other apps get the text when
+                you finish.
               </Trans>
             }
             checked={liveTyping}

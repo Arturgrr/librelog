@@ -31,7 +31,7 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "live_preview"],
     default: false as boolean,
   },
-  // Labs, Linux: the live preview's words typed into GTK fields as spoken.
+  // Labs, Linux: the live preview's words shown in the field as spoken.
   dictation_live_typing: {
     type: "boolean",
     path: ["dictation", "live_typing"],

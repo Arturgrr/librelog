@@ -87,18 +87,19 @@ pub(crate) async fn insert_dictation(
 }
 
 /// Types the words a dictation has said so far into the focused field, in
-/// place of what it typed live before (Linux, GTK fields: see
-/// `insertion::linux::live`). `false` once it can't type live.
+/// place of what it typed live before (Linux: see `insertion::linux::live`).
+/// `tentative` follows `text` and may still change. `false` once it can't
+/// type live.
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn type_dictation_live(token: String, text: String) -> bool {
+pub(crate) async fn type_dictation_live(token: String, text: String, tentative: String) -> bool {
     #[cfg(target_os = "linux")]
     {
-        crate::insertion::type_live(&token, &text).await
+        crate::insertion::type_live(&token, &text, &tentative).await
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (token, text);
+        let _ = (token, text, tentative);
         false
     }
 }

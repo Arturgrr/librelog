@@ -271,11 +271,12 @@ async insertDictation(text: string, mode: InsertMode, exclusions: ContextExclusi
 },
 /**
  * Types the words a dictation has said so far into the focused field, in
- * place of what it typed live before (Linux, GTK fields: see
- * `insertion::linux::live`). `false` once it can't type live.
+ * place of what it typed live before (Linux: see `insertion::linux::live`).
+ * `tentative` follows `text` and may still change. `false` once it can't
+ * type live.
  */
-async typeDictationLive(token: string, text: string) : Promise<boolean> {
-    return await TAURI_INVOKE("plugin:dictation|type_dictation_live", { token, text });
+async typeDictationLive(token: string, text: string, tentative: string) : Promise<boolean> {
+    return await TAURI_INVOKE("plugin:dictation|type_dictation_live", { token, text, tentative });
 },
 /**
  * Ends a dictation's live typing: its finished text replaces what it typed,
