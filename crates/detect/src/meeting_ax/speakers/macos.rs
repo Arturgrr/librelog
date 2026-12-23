@@ -33,7 +33,7 @@ fn find(app_id: &str, call: CallApp, deadline: Instant) -> Vec<Element> {
     let mut found = Vec::new();
     let mut visited = 0;
     for (_, pid) in running_apps_for_bundle(app_id) {
-        let mut app = ax::UiElement::with_app_pid(pid);
+        let app = ax::UiElement::with_app_pid(pid);
         let _ = app.set_messaging_timeout_secs(0.4);
         let Some(windows) = ax_element_array(&app, ax::attr::windows()) else {
             continue;

@@ -44,7 +44,8 @@ export class CallSpeakerLog {
   private changed = false;
 
   constructor(saved: CallSpeaker[] = []) {
-    for (const person of saved) this.people.set(person.name, [...(person.spans ?? [])]);
+    for (const person of saved)
+      this.people.set(person.name, [...(person.spans ?? [])]);
   }
 
   look(at: number, look: CallLook, lag: MarkLag): void {
