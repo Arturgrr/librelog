@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-configure-virtual-microphone"
+description = "Enables the configure_virtual_microphone command without any pre-configured scope."
+commands.allow = ["configure_virtual_microphone"]
+
+[[permission]]
+identifier = "deny-configure-virtual-microphone"
+description = "Denies the configure_virtual_microphone command without any pre-configured scope."
+commands.deny = ["configure_virtual_microphone"]

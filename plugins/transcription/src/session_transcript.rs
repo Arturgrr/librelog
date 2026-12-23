@@ -2,13 +2,13 @@ use std::collections::HashSet;
 
 use anlg_db_app::{
     load_render_humans, load_session_call_naming, load_session_render_participant_ids,
-    load_session_render_transcripts,
+    load_session_render_transcripts, load_session_speaker_context,
 };
 use anlg_transcript::{
     CallSides, RenderTranscriptHuman, RenderTranscriptRequest, RenderedTranscriptSegment,
-    StoredLiveTranscriptDelta, StoredSpeakerHint, materialize_live_transcript,
-    normalize_stored_transcript, parse_stored_speaker_hints, render_input_from_stored,
-    render_transcript_segments,
+    SpeakerContext, StoredLiveTranscriptDelta, StoredSpeakerHint, materialize_live_transcript,
+    name_call_speakers, normalize_stored_transcript, parse_stored_speaker_hints,
+    render_input_from_stored, render_transcript_segments,
 };
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -109,6 +109,10 @@ pub async fn render_session_transcript(
     let (title, self_name) = load_session_call_naming(&mut transaction, &request.session_id)
         .await
         .map_err(|error| error.to_string())?;
+    let speaker_context = load_session_speaker_context(&mut transaction, &request.session_id)
+        .await
+        .map_err(|error| error.to_string())?
+        .and_then(|json| serde_json::from_str::<SpeakerContext>(&json).ok());
     transaction
         .commit()
         .await
@@ -129,6 +133,14 @@ pub async fn render_session_transcript(
         speaker_context: None,
         preview: None,
     });
+    if let Some(context) = &speaker_context {
+        segments = name_call_speakers(
+            context,
+            segments,
+            started_at.unwrap_or(0),
+            self_human_id.as_deref(),
+        );
+    }
     CallSides {
         title: title.as_deref(),
         self_human_id: self_human_id.as_deref(),

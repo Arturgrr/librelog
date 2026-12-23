@@ -150,8 +150,8 @@ pub async fn list_meeting_audio_sources<R: tauri::Runtime>(
         .collect())
 }
 
-/// Where the next meeting takes the computer's audio from: empty for all of
-/// it, or a value from `list_meeting_audio_sources`.
+/// Where meetings take the computer's audio from, the running one included:
+/// empty for all of it, or a value from `list_meeting_audio_sources`.
 #[tauri::command]
 #[specta::specta]
 pub async fn set_meeting_audio_source<R: tauri::Runtime>(
@@ -161,6 +161,20 @@ pub async fn set_meeting_audio_source<R: tauri::Runtime>(
     use tauri::Manager;
     app.state::<std::sync::Arc<dyn anlg_audio::AudioProvider>>()
         .set_speaker_source(&source);
+    Ok(())
+}
+
+/// How macOS captures the computer's audio: `core-audio` or
+/// `screen-capture-kit`. A running meeting switches to it.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_system_audio_backend<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    backend: String,
+) -> Result<(), String> {
+    use tauri::Manager;
+    app.state::<std::sync::Arc<dyn anlg_audio::AudioProvider>>()
+        .set_system_audio_backend(&backend);
     Ok(())
 }
 

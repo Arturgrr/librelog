@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-uninstall-virtual-microphone"
+description = "Enables the uninstall_virtual_microphone command without any pre-configured scope."
+commands.allow = ["uninstall_virtual_microphone"]
+
+[[permission]]
+identifier = "deny-uninstall-virtual-microphone"
+description = "Denies the uninstall_virtual_microphone command without any pre-configured scope."
+commands.deny = ["uninstall_virtual_microphone"]

@@ -1905,6 +1905,10 @@ function ActiveDictation() {
             next.capturing && current.current.excludeFromMeeting,
           )
           .catch(console.error);
+        // A call that uses Librelog Microphone hears the voice filter instead.
+        void transcription
+          .setVirtualMicrophoneDictating(next.capturing)
+          .catch(console.error);
         const shortcut = byShortcut;
         presentation = presentation
           .then(async () => {

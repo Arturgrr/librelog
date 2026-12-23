@@ -31,6 +31,7 @@ import { PrivacyModeLifecycle } from "~/shared/privacy-mode";
 import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
 import { useTabs } from "~/store/zustand/tabs";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
+import { BrowserMeetingLifecycle } from "~/stt/browser-meeting/lifecycle";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
 import { MeetingAudioSourceSync } from "~/stt/meeting-audio-source";
 import { MeetingModelPrewarm } from "~/stt/meeting-model-prewarm";
@@ -38,6 +39,7 @@ import { MeetingShortcutLifecycle } from "~/stt/meeting-shortcut";
 import { MicrophoneDevicesWatch } from "~/stt/microphone-priority";
 import { RecordingImportWorker } from "~/stt/recording-import";
 import { TranscriptionApiLifecycle } from "~/stt/transcription-api/lifecycle";
+import { VirtualMicrophoneLifecycle } from "~/stt/virtual-microphone";
 import { WatchedFolderWorker } from "~/stt/watched-folder";
 import { MainListenerControlBridge } from "~/stt/window-control";
 import { WindowRecordingDrop } from "~/stt/window-recording-drop";
@@ -98,6 +100,8 @@ export function ClassicMainServices() {
       <LiveChaptersLifecycle />
       <WordRadarLifecycle />
       <TranscriptionApiLifecycle />
+      <BrowserMeetingLifecycle />
+      <VirtualMicrophoneLifecycle />
       <ScheduledAutomations />
     </>
   );

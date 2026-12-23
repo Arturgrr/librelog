@@ -1401,6 +1401,24 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "meeting_live_diarization"],
     default: false as boolean,
   },
+  // Reads in the call app's window who is speaking, to name the lines.
+  meeting_speaker_names: {
+    type: "boolean",
+    path: ["general", "meeting_speaker_names"],
+    default: false as boolean,
+  },
+  // Lets Librelog's browser extension start and name a Google Meet recording.
+  browser_extension_enabled: {
+    type: "boolean",
+    path: ["general", "browser_extension_enabled"],
+    default: false as boolean,
+  },
+  // The camera the extension chooses in Meet, by its name there; "" keeps it.
+  browser_extension_camera: {
+    type: "string",
+    path: ["general", "browser_extension_camera"],
+    default: "" as string,
+  },
   // Where a meeting takes the computer's audio from: "" for all of it, or a
   // `device:<id>` / `app:<name>` value from listMeetingAudioSources.
   meeting_audio_source: {
@@ -1408,8 +1426,15 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "meeting_audio_source"],
     default: "" as string,
   },
-  // Experimental voice filter for calls while dictating. Off by default: only
-  // its preview works until Librelog ships a virtual microphone.
+  // How macOS captures the computer's audio: "core-audio" or
+  // "screen-capture-kit".
+  macos_system_audio: {
+    type: "string",
+    path: ["general", "macos_system_audio"],
+    default: "core-audio" as string,
+  },
+  // Experimental voice filter for calls while dictating, heard by the apps that
+  // use Librelog Microphone (crates/virtual-mic).
   voice_filter_enabled: {
     type: "boolean",
     path: ["dictation", "voice_filter_enabled"],

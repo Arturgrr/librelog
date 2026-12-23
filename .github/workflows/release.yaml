@@ -135,6 +135,7 @@ jobs:
           jq --arg build "$GITHUB_RUN_NUMBER" '
             .bundle.externalBin = ((.bundle.externalBin // []) + ["binaries/librelog-chrome-native-host", "binaries/check-permissions", "binaries/librelog-llama-server", "resources/cli/librelog-cli"] | unique)
             | .bundle.macOS.bundleVersion = $build
+            | .bundle.macOS.files["Library/LibrelogMicrophone.driver"] = "resources/microphone-driver/LibrelogMicrophone.driver"
           ' "$config" > "$RUNNER_TEMP/tauri.conf.stable.json"
           mv "$RUNNER_TEMP/tauri.conf.stable.json" "$config"
 
@@ -144,6 +145,10 @@ jobs:
           MACOS_SIGNING_CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
           MACOS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
         run: scripts/macos-signing-keychain.sh import
+
+      # The driver of "Librelog Microphone", signed like the app. Its hash goes
+      # into the app, which installs only that driver.
+      - run: scripts/build-microphone-driver.sh
 
       - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         env:
@@ -166,6 +171,9 @@ jobs:
           app="apps/desktop/src-tauri/target/$TARGET/release/bundle/macos/Librelog.app"
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign --display --requirements - "$app"
+          codesign --verify --deep --strict --verbose=2 \
+            -R="identifier \"com.arturgrr.librelog.microphone.driver\" and cdhash H\"$LIBRELOG_MICROPHONE_DRIVER_CDHASH\"" \
+            "$app/Contents/Library/LibrelogMicrophone.driver"
 
       - if: always()
         run: scripts/macos-signing-keychain.sh cleanup
@@ -225,14 +233,19 @@ jobs:
         run: scripts/linux-bundles.sh verify
       - run: scripts/linux-bundles.sh smoke
 
+      # The browser extension is plain JavaScript, so any runner builds it for
+      # Chromium browsers and Firefox. It is not sent to the stores.
       # A rerun replaces the assets an earlier attempt uploaded.
       - env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ needs.draft.outputs.release_id }}
+          VERSION: ${{ needs.draft.outputs.version }}
         run: |
           mapfile -t files < <(scripts/linux-bundles.sh assets)
           # A signed RPM brings its public key as a fifth asset.
           [[ ${#files[@]} -eq 4 || ${#files[@]} -eq 5 ]] || { echo "::error::Expected 4 or 5 Linux assets, found ${#files[@]}"; exit 1; }
+          extensions="$(node browser-extension/build.mjs "$VERSION" "$RUNNER_TEMP/browser-extension")"
+          mapfile -t -O "${#files[@]}" files <<<"$extensions"
           release="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
           existing="$(gh api --paginate "$release/assets" --jq '.[] | "\(.id) \(.name)"')"
           for file in "${files[@]}"; do

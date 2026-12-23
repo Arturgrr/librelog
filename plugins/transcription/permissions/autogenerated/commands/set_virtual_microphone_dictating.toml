@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-virtual-microphone-dictating"
+description = "Enables the set_virtual_microphone_dictating command without any pre-configured scope."
+commands.allow = ["set_virtual_microphone_dictating"]
+
+[[permission]]
+identifier = "deny-set-virtual-microphone-dictating"
+description = "Denies the set_virtual_microphone_dictating command without any pre-configured scope."
+commands.deny = ["set_virtual_microphone_dictating"]

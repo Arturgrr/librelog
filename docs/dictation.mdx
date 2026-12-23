@@ -428,6 +428,18 @@ bind = , Super_R, exec, librelog dictation start
 bindr = , Super_R, exec, librelog dictation stop
 ```
 
+### Keep a dictation out of a call
+
+If you dictate during a call, the others hear it too. **Settings → Dictation → Voice filter for calls** gives your call app another microphone, **Librelog Microphone**. It sounds like your own microphone until you dictate; then the call hears you muffled, quiet, as a robot or not at all, as you choose under **Filter**. It's experimental and off by default.
+
+1. Turn it on and choose a filter. **Preview** plays it back to you.
+2. On macOS, click **Install driver**. macOS asks for an administrator, and sound stops for a moment while Core Audio restarts. **Remove driver** takes it out again. Remove it before you delete Librelog.
+3. In your call app, choose **Librelog Microphone** as the microphone.
+
+Keep Librelog open during the call: the microphone is silent without it. Your real microphone only opens while an app uses Librelog Microphone. Librelog itself never records it.
+
+On Linux nothing is installed, but it needs PipeWire and its `pw-cat` program. It isn't available on Windows, which only accepts virtual microphones from signed drivers.
+
 ## Dictionary
 
 Under **Settings → Dictionary**, add the names, acronyms and product terms you want spelled right. Each term has two columns:
