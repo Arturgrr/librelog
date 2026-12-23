@@ -494,9 +494,11 @@ Write the same wildcard in the text to type what was said there, such as `ticket
 
 **Import…** and **Export…** under the Dictionary and under **Replacements** read and write CSV files. The Dictionary uses the columns of Microsoft Teams' custom dictionary: `Term (required)`, `Sounds like` (the misheard spellings, separated by commas), and two more columns Librelog leaves empty and ignores. Replacements use two columns, `When I say` and `Write`. A header row is optional, and blank rows are skipped.
 
+The Dictionary's **Import…** also reads the word list Dragon saves with **Export custom word and phrase list**, as TXT or XML. Each word's spoken form becomes a misheard spelling of its term. Dragon's other word properties are ignored, and a term over 64 characters or past the Dictionary's 500 terms is skipped.
+
 Replacements also import from a plain list, one per line, with the phrase and its text separated by ` = `, `->`, `=>`, `→` or a tab, such as `brb = be right back`. Commas in a list line's text are kept. A file that starts with the `When I say,Write` header, as exported, is read as CSV only.
 
-After you pick a file, Librelog shows what it would add before saving anything: the new entries, how many listed terms gain spellings (or replacements change their text) and how many rows don't fit the limits. A term already in your Dictionary keeps its spelling and gains the file's new misheard spellings. Choose **Import** to save, or **Cancel**. Files can be up to 1 MB of UTF-8 text; a file that ends inside a quoted field is refused.
+After you pick a file, Librelog shows what it would add before saving anything: the new entries, how many listed terms gain spellings (or replacements change their text) and how many rows don't fit the limits. A term already in your Dictionary keeps its spelling and gains the file's new misheard spellings. Choose **Import** to save, or **Cancel**. Files can be up to 4 MB of text; a file that ends inside a quoted field is refused.
 
 ### Add a term from the menu
 
