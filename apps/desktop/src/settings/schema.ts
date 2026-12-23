@@ -1729,6 +1729,12 @@ export const SETTING_DEFINITIONS = {
     default: "[]" as string,
   },
   // The person's own MCP servers, whose tools the chat can call (JSON list).
+  // Starts and ends talking with the chat; empty leaves it off.
+  voice_chat_shortcut: {
+    type: "string",
+    path: ["chat", "voice_shortcut"],
+    default: "" as string,
+  },
   chat_mcp_servers: {
     type: "string",
     path: ["chat", "mcp_servers"],

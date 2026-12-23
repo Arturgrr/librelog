@@ -9,6 +9,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatContent } from "./content";
 
+vi.mock("~/chat/voice/use-voice-chat", () => ({
+  useVoiceConversation: () => ({ start: vi.fn(), interrupt: vi.fn() }),
+}));
+
 vi.mock("./body", () => ({
   ChatBody: () => <div data-testid="chat-body" />,
 }));

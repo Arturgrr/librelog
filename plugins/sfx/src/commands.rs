@@ -68,3 +68,25 @@ pub async fn list_outputs() -> Vec<String> {
 pub async fn set_custom_cue_sound(cue: DictationCue, path: Option<String>) -> Result<(), String> {
     crate::set_custom_sound(cue, path.as_deref().map(std::path::Path::new))
 }
+
+/// Whether `speak` has a voice here: only on Linux, with Speech Dispatcher or
+/// eSpeak NG. Elsewhere the webview speaks.
+#[tauri::command]
+#[specta::specta]
+pub async fn can_speak() -> bool {
+    crate::speak::can_speak()
+}
+
+/// Reads `text` aloud in `language`, such as `pt`; resolves once it ends or
+/// `stop_speaking` stops it.
+#[tauri::command]
+#[specta::specta]
+pub async fn speak(text: String, language: String) -> Result<(), String> {
+    crate::speak::speak(&text, &language).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn stop_speaking() {
+    crate::speak::stop()
+}

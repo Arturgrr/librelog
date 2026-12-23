@@ -769,6 +769,11 @@ export const SETTINGS_INDEX = {
     title: msg`Saved prompts`,
     keywords: msg`slash commands chat templates shortcuts`,
   },
+  "voice-chat-shortcut": {
+    tab: "assistant",
+    title: msg`Voice chat`,
+    keywords: msg`talk speak voice conversation hands-free read aloud answers shortcut`,
+  },
   "mcp-servers": {
     tab: "assistant",
     title: msg`MCP servers`,

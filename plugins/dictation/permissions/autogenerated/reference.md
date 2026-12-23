@@ -7,6 +7,7 @@ Default permissions for the plugin
 - `allow-hud`
 - `allow-start-recording`
 - `allow-start-system-recording`
+- `allow-start-voice-turn`
 - `allow-stop-recording`
 - `allow-cancel-recording`
 - `allow-cancel-recording-keeping-audio`
@@ -1394,13 +1395,11 @@ Denies the running_apps command without any pre-configured scope.
 <td>
 
 `dictation:allow-screen-locked`
-`dictation:allow-screen-text-support`
 
 </td>
 <td>
 
 Enables the screen_locked command without any pre-configured scope.
-Enables the screen_text_support command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1409,12 +1408,36 @@ Enables the screen_text_support command without any pre-configured scope.
 <td>
 
 `dictation:deny-screen-locked`
-`dictation:deny-screen-text-support`
 
 </td>
 <td>
 
 Denies the screen_locked command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-screen-text-support`
+
+</td>
+<td>
+
+Enables the screen_text_support command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-screen-text-support`
+
+</td>
+<td>
+
 Denies the screen_text_support command without any pre-configured scope.
 
 </td>
@@ -1754,6 +1777,32 @@ Enables the start_system_recording command without any pre-configured scope.
 <td>
 
 Denies the start_system_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-start-voice-turn`
+
+</td>
+<td>
+
+Enables the start_voice_turn command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-start-voice-turn`
+
+</td>
+<td>
+
+Denies the start_voice_turn command without any pre-configured scope.
 
 </td>
 </tr>

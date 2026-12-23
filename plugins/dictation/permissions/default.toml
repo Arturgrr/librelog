@@ -4,6 +4,7 @@ permissions = [
   "allow-hud",
   "allow-start-recording",
   "allow-start-system-recording",
+  "allow-start-voice-turn",
   "allow-stop-recording",
   "allow-cancel-recording",
   "allow-cancel-recording-keeping-audio",

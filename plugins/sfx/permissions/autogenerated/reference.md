@@ -12,6 +12,9 @@ Default permissions for the plugin
 - `allow-set-cue-output`
 - `allow-list-outputs`
 - `allow-set-custom-cue-sound`
+- `allow-can-speak`
+- `allow-speak`
+- `allow-stop-speaking`
 
 ## Permission Table
 
@@ -21,6 +24,32 @@ Default permissions for the plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`sfx:allow-can-speak`
+
+</td>
+<td>
+
+Enables the can_speak command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:deny-can-speak`
+
+</td>
+<td>
+
+Denies the can_speak command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>
@@ -207,6 +236,32 @@ Denies the set_volume command without any pre-configured scope.
 <tr>
 <td>
 
+`sfx:allow-speak`
+
+</td>
+<td>
+
+Enables the speak command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:deny-speak`
+
+</td>
+<td>
+
+Denies the speak command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `sfx:allow-stop`
 
 </td>
@@ -226,6 +281,32 @@ Enables the stop command without any pre-configured scope.
 <td>
 
 Denies the stop command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:allow-stop-speaking`
+
+</td>
+<td>
+
+Enables the stop_speaking command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`sfx:deny-stop-speaking`
+
+</td>
+<td>
+
+Denies the stop_speaking command without any pre-configured scope.
 
 </td>
 </tr>

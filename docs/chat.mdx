@@ -59,6 +59,26 @@ Click the microphone button in the message box to speak your message instead of 
 - With **Edit selected text by voice** on, select part of your message before you start and say how to change it, such as "make this shorter". Your AI model rewrites only that selection. If you change the message while you speak, or the edit fails, the selection is left as it was and a notice says so.
 - With **Use what's on screen** on, cleanup also reads the text before the cursor, so the dictation reads on from it.
 
+## Talk with the chat
+
+Click **Talk with the chat**, the sound wave button beside the microphone, to have a conversation without typing or clicking:
+
+1. Speak. When you stop for about a second, Librelog transcribes what you said and sends it.
+2. The answer is shown and read aloud as it is written, in the language it is written in. Code, links and source numbers are not read.
+3. It listens again, until you click **End**.
+
+The bar in the message box always shows whether it is listening, thinking or speaking. It never starts by itself, and it ends when you close or change the chat, or when nobody talks for a minute.
+
+- **Interrupt an answer**: click the square button, or just talk. Talking over an answer works where Librelog may record the computer's audio, which it needs to tell your voice from its own: on Windows, on Linux, and on macOS once you allow **System audio** for meetings. Otherwise the microphone stays closed while an answer is read, and only the button interrupts it.
+- **Voice**: answers are read by a voice installed on your computer, never an online one. To change it, or add one for your language, use your system's speech settings. On Linux, install `speech-dispatcher` or `espeak-ng`.
+- **Transcription**: your model under **Settings → Transcription** turns what you say into text. An online provider receives the audio of what you say; an on-device model keeps it on your computer. Librelog deletes the audio as soon as it is transcribed. The conversation is saved as text, like any chat.
+- **Meetings**: a meeting recording comes first. Voice chat can't start while one is running, and ends when one starts, so neither your questions nor the answers end up in it.
+- **Dictation**: a dictation takes the microphone. Voice chat pauses, then goes on when you finish dictating. The wake word doesn't listen during a voice chat.
+
+Changes that Chat proposes, such as an edit to a note, still wait for you to review them on the screen.
+
+To start and end it from any app, add a **Voice chat shortcut** under **Settings → Assistant**. It is off until you add one.
+
 ## Organize meetings
 
 Ask Chat to list folders, create a folder, or move meetings into an existing folder. For example: “Move my launch review meetings into Projects/Launch.” Folder moves change where meetings appear; they do not merge or rewrite their contents. Chat reports meetings it moved, left unchanged, or could not move.

@@ -46,6 +46,21 @@ async startSystemRecording(microphoneDevice: string | null, owner: string, previ
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Listens for one turn of a voice conversation: `updates` hears
+ * `speechStarted` when someone talks, from when it records, and `silence`
+ * once they have been quiet for `silence_ms`. With `without_echo` what the
+ * computer plays is taken out, so an answer read aloud can be talked over.
+ * A dictation takes the microphone from it (`yielded`).
+ */
+async startVoiceTurn(microphoneDevice: string | null, owner: string, avoidBluetoothMicrophone: boolean | null, withoutEcho: boolean, silenceMs: number, updates: TAURI_CHANNEL<RecordingUpdate>) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|start_voice_turn", { microphoneDevice, owner, avoidBluetoothMicrophone, withoutEcho, silenceMs, updates }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async stopRecording(owner: string) : Promise<Result<RecordedAudio, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|stop_recording", { owner }) };
@@ -1357,7 +1372,17 @@ export type RecordingUpdate = { type: "transcript"; text: string; partial: strin
 /**
  * The recording reached its time limit: stop it to keep what it captured.
  */
-{ type: "timeLimit" }
+{ type: "timeLimit" } | 
+/**
+ * Someone started talking to a voice conversation, which records from
+ * here on. Sent once.
+ */
+{ type: "speechStarted" } | 
+/**
+ * A dictation took the microphone from a voice conversation, whose
+ * recording is gone.
+ */
+{ type: "yielded" }
 export type RefineKind = "cleanup" | "edit" | "rewrite" | "neutral" | 
 /**
  * Rewritten by the cleanup prompt the person chose.
@@ -1526,6 +1551,18 @@ export type ReturnTarget = { pid: number;
  */
 window: string | null }
 /**
+ * Whether the text of a window's picture can be read here.
+ */
+export type ScreenTextSupport = { type: "ready" } | 
+/**
+ * macOS' Screen Recording permission is missing.
+ */
+{ type: "needsPermission" } | 
+/**
+ * Nothing here reads text from pictures; the message says what to install.
+ */
+{ type: "unavailable"; message: string }
+/**
  * What the person is asked to allow.
  */
 export type ScriptAccess = { 
@@ -1572,18 +1609,6 @@ failures: ScriptFailure[];
  * What the scripts wrote to the console.
  */
 logs: string[] }
-/**
- * Whether the text of a window's picture can be read here.
- */
-export type ScreenTextSupport = { type: "ready" } | 
-/**
- * macOS' Screen Recording permission is missing.
- */
-{ type: "needsPermission" } | 
-/**
- * Nothing here reads text from pictures; the message says what to install.
- */
-{ type: "unavailable"; message: string }
 /**
  * Pressing Return once a dictation is in, so a chat or a coding agent sends it.
  */

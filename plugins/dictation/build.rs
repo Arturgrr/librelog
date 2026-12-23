@@ -2,6 +2,7 @@ const COMMANDS: &[&str] = &[
     "hud",
     "start_recording",
     "start_system_recording",
+    "start_voice_turn",
     "stop_recording",
     "cancel_recording",
     "cancel_recording_keeping_audio",

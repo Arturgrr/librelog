@@ -10,6 +10,7 @@ import {
   CircleNotch,
   Microphone,
   Square,
+  Waveform,
 } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import { toast } from "@anlg/ui/components/ui/toast";
@@ -28,6 +29,8 @@ import { useChatAppearance } from "~/chat/hooks/use-chat-appearance";
 import { useSavedPrompts } from "~/chat/saved-prompts";
 import { QuestionScopeBar } from "~/chat/scope/scope-bar";
 import { useChatContext } from "~/chat/state/chat-context";
+import { useVoiceChat } from "~/chat/voice/state";
+import { VoiceChatBar } from "~/chat/voice/voice-chat-bar";
 import { useShell } from "~/contexts/shell";
 import { useMentionConfig } from "~/editor-bridge/mention-config";
 import { localizeExternalMessage } from "~/i18n/external-messages";
@@ -41,6 +44,7 @@ export function ChatMessageInput({
   onStop,
   onDraftContentChange,
   onContextRefsChange,
+  voice,
 }: {
   draftKey: string;
   layout?: "floating" | "right-panel";
@@ -54,8 +58,11 @@ export function ChatMessageInput({
   onStop?: () => void;
   onDraftContentChange?: (hasDraftContent: boolean) => void;
   onContextRefsChange?: (refs: ContextRef[]) => void;
+  /** Talking with the chat hands-free. */
+  voice?: { start: () => void; interrupt: () => void };
 }) {
   const { t } = useLingui();
+  const voiceState = useVoiceChat((state) => state.state);
   const { chat } = useShell();
   const help = useChatContext((state) => state.help);
   const { elevatedSurfaceClassName } = useChatAppearance();
@@ -93,7 +100,8 @@ export function ChatMessageInput({
   const isRightPanel = layout === "right-panel";
   const isFloating = layout === "floating";
   const showSendControl = !isFloating || isStreaming || hasContent;
-  const hasVoiceStatus = dictation.phase !== "idle";
+  const inVoiceChat = voice && voiceState !== null;
+  const hasVoiceStatus = dictation.phase !== "idle" || Boolean(inVoiceChat);
   const placeholderText = t`Ask anything`;
   const placeholderTextRef = useRef(placeholderText);
   placeholderTextRef.current = placeholderText;
@@ -167,7 +175,9 @@ export function ChatMessageInput({
           />
         </div>
 
-        {dictation.phase !== "idle" ? (
+        {inVoiceChat ? (
+          <VoiceChatBar state={voiceState} onInterrupt={voice.interrupt} />
+        ) : dictation.phase !== "idle" ? (
           <VoiceStatus
             elapsedSeconds={dictation.elapsedSeconds}
             isSendDisabled={isSendDisabled}
@@ -185,6 +195,21 @@ export function ChatMessageInput({
               isFloating ? "absolute right-0 bottom-0.5" : "justify-end",
             ])}
           >
+            {voice && !isStreaming && !(isFloating && hasContent) && (
+              <button
+                type="button"
+                aria-label={t`Talk with the chat`}
+                title={t`Talk with the chat`}
+                onClick={voice.start}
+                disabled={Boolean(disabled)}
+                className={cn([
+                  "text-icon-muted hover:bg-hover hover:text-foreground active:bg-pressed inline-flex size-7 shrink-0 items-center justify-center rounded-md",
+                  "disabled:cursor-default disabled:opacity-45",
+                ])}
+              >
+                <Waveform size={17} weight="regular" />
+              </button>
+            )}
             {!isStreaming && (
               <button
                 type="button"

@@ -13,6 +13,7 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { useSpokenRules } from "./refine";
 import { shortcutsReleased, useDictationStatus } from "./state";
 
+import { useVoiceChat } from "~/chat/voice/state";
 import { setSettingValue } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
 import { useListener } from "~/stt/contexts";
@@ -39,7 +40,7 @@ const LOCK_CHECK_MS = 3_000;
 export type WakeWordState =
   | { type: "off" }
   | { type: "noModel" }
-  | { type: "paused"; reason: "meeting" | "locked" | "shortcuts" }
+  | { type: "paused"; reason: "meeting" | "voiceChat" | "locked" | "shortcuts" }
   | { type: "starting" }
   | { type: "listening" }
   | { type: "failed"; message: string };
@@ -67,6 +68,7 @@ function useWakeWordHeldBy(): WakeWordState | null {
   const meeting = useListener(
     (state) => state.live.status !== "inactive" || state.live.loading,
   );
+  const voiceChat = useVoiceChat((state) => state.state !== null);
   const shortcuts = useDictationStatus(shortcutsReleased);
   const downloaded = useQuery(localSttQueries.isDownloaded(model));
   const locked = useQuery({
@@ -78,6 +80,7 @@ function useWakeWordHeldBy(): WakeWordState | null {
   if (!downloaded.data)
     return downloaded.isPending ? { type: "starting" } : { type: "noModel" };
   if (meeting) return { type: "paused", reason: "meeting" };
+  if (voiceChat) return { type: "paused", reason: "voiceChat" };
   if (locked.data) return { type: "paused", reason: "locked" };
   if (shortcuts) return { type: "paused", reason: "shortcuts" };
   return null;

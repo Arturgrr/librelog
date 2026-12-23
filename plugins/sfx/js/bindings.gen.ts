@@ -47,6 +47,28 @@ async setCustomCueSound(cue: DictationCue, path: string | null) : Promise<Result
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+},
+/**
+ * Whether `speak` has a voice here: only on Linux, with Speech Dispatcher or
+ * eSpeak NG. Elsewhere the webview speaks.
+ */
+async canSpeak() : Promise<boolean> {
+    return await TAURI_INVOKE("plugin:sfx|can_speak");
+},
+/**
+ * Reads `text` aloud in `language`, such as `pt`; resolves once it ends or
+ * `stop_speaking` stops it.
+ */
+async speak(text: string, language: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:sfx|speak", { text, language }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async stopSpeaking() : Promise<void> {
+    await TAURI_INVOKE("plugin:sfx|stop_speaking");
 }
 }
 

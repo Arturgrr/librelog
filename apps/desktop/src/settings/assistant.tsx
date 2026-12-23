@@ -16,6 +16,7 @@ import {
   useSavedPrompts,
 } from "~/chat/saved-prompts";
 import { ChatSkills } from "~/settings/chat-skills";
+import { DictationActionShortcut } from "~/settings/dictation-shortcut-extra";
 import { McpServers } from "~/settings/mcp-servers";
 import { SettingsPageTitle } from "~/settings/page-title";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
@@ -30,6 +31,7 @@ export function SettingsAssistant() {
     <div className="flex flex-col gap-8">
       <SettingsPageTitle title={<Trans>Assistant</Trans>} />
       <AboutYou />
+      <VoiceChat />
       <SavedPrompts />
       <ChatSkills />
       {/* The App Store sandbox can't start other programs. */}
@@ -109,6 +111,38 @@ function AboutYou() {
           </div>
         )}
       </form.Field>
+    </section>
+  );
+}
+
+function VoiceChat() {
+  const { t } = useLingui();
+  return (
+    <section className="flex flex-col gap-4">
+      <div>
+        <h2 className="font-sans text-lg font-semibold">
+          <Trans>Voice chat</Trans>
+        </h2>
+        <p className="text-muted-foreground text-xs">
+          <Trans>
+            Talk with the chat and hear its answers in this computer's own
+            voice. Start it with the button beside the chat's microphone. Your
+            transcription model turns what you say into text, and the audio
+            isn't kept.
+          </Trans>
+        </p>
+      </div>
+      <DictationActionShortcut
+        setting="voice_chat_shortcut"
+        id="voice-chat-shortcut"
+        title={<Trans>Voice chat shortcut</Trans>}
+        description={
+          <Trans>
+            Opens the chat and starts listening. Press it again to end.
+          </Trans>
+        }
+        captureLabel={t`New shortcut for voice chat`}
+      />
     </section>
   );
 }
