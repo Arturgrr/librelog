@@ -299,6 +299,28 @@ Turn on **Send by voice** to end a dictation with "send it" or "send message" ("
 
 Set **Output** to **Copy only** in **Settings → Dictation** to put each dictation on the clipboard instead of inserting it, then paste it where you want it with ⌘V or Control + V. The indicator says **Copied** when it is there. Dictation then works without a focused text field, and it replaces what was on the clipboard.
 
+### Scripts
+
+**Settings > Dictation > Scripts** changes the text of every dictation with functions you write in TypeScript or JavaScript:
+
+```ts
+export default (text: string, context: { app: string | null; language: string | null }) => {
+  return text.replaceAll("->", "→");
+};
+```
+
+- Scripts run in the order listed, after cleanup and translation and before the signature and clipboard phrase. Voice memos and rewrites by voice skip them.
+- `context` has the name of the app you dictate into and the preset's language, or `null`.
+- A function can be `async`. `console.log` shows up under **Try it** in the editor.
+- A script is one file: it can't import others, and can't use enums, namespaces or other TypeScript that needs compiling.
+- When a script fails, takes more than two seconds or returns something that isn't text, Librelog says so and types the text as it was.
+
+Each script runs in its own JavaScript engine, inside Librelog. It can't reach your files, other apps or Librelog itself, and gets at most 64 MB of memory.
+
+A script that uses `fetch` can send what you dictate to other computers, so it can't until you select **Allow network** and confirm. Librelog lists the addresses it finds in the script. The permission is for that exact script: change one character and Librelog asks again. With the network, a script has ten seconds, 16 requests and 2 MB per answer, and can't be redirected to another host.
+
+Scripts only run on this computer's app: agents and the CLI can't add or change them.
+
 ### Signature and clipboard phrase
 
 - Turn on **Add a signature** to add one line at the end of each dictation, such as "— sent by voice". It goes on its own line after any cleanup, rewrite and style, is kept in your history and pasted again by **Paste last dictation**, and also goes with **Copy only**. Edits of selected text by voice don't get it, and a dictation that already ends with it on its own line isn't signed twice. Up to 200 characters on one line.

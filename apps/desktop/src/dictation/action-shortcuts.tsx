@@ -43,6 +43,7 @@ import {
   useCleanupPreferences,
   useSpokenRules,
 } from "./refine";
+import { runDictationScripts, useDictationScripts } from "./scripts";
 import { shortcutsReleased, useDictationStatus } from "./state";
 import { waitForTypedTextCleanup } from "./typed-text";
 import { undoLastDictation } from "./undo";
@@ -278,6 +279,8 @@ function ActionRequests() {
     model: useDictationCleanupModel(),
     preferences: useCleanupPreferences(),
     spoken: useSpokenRules(preset?.language),
+    scripts: useDictationScripts(),
+    language: preset?.language ?? null,
   };
   const current = useRef(latest);
   current.current = latest;
@@ -353,7 +356,12 @@ function ActionRequests() {
           signal: new AbortController().signal,
         });
         if (refined.notice) toast.warning(refined.notice);
-        unwrap(await dictation.insertText(refined.text));
+        const scripted = await runDictationScripts(
+          refined.text,
+          choices.scripts,
+          { app: app?.name ?? null, language: choices.language },
+        );
+        unwrap(await dictation.insertText(scripted));
         finished = { type: "completed" };
       } catch (error) {
         toast.error(describe(error));

@@ -22,6 +22,7 @@ mod pieces;
 mod preview;
 mod recorder;
 mod return_to_app;
+mod scripts;
 mod speech;
 mod tail;
 mod target_app;
@@ -101,6 +102,8 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::resolve_dictation_refinement,
             commands::dictation_output_wants_clipboard,
             commands::finish_dictation_output,
+            commands::check_dictation_script,
+            commands::run_dictation_scripts,
             commands::decide_dictation_context,
             commands::may_read_dictation_for_fitting,
             commands::extract_dictation_terms,

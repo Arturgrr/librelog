@@ -540,6 +540,30 @@ async finishDictationOutput(text: string, rules: OutputRules, clipboard: string 
     return await TAURI_INVOKE("plugin:dictation|finish_dictation_output", { text, rules, clipboard });
 },
 /**
+ * What a dictation script can reach, and why it doesn't load if it doesn't. Runs its top level
+ * without the network.
+ */
+async checkDictationScript(source: string) : Promise<Result<ScriptCheck, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|check_dictation_script", { source }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * `text` through the person's `scripts` in order, each in its own engine with a time and memory
+ * limit. A script that fails leaves the text as it was.
+ */
+async runDictationScripts(text: string, scripts: DictationScript[], context: ScriptContext) : Promise<Result<ScriptsOutcome, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|run_dictation_scripts", { text, scripts, context }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Whether a dictation may read this window's title and text for context. `exclusions` is
  * `None` while the person's exclusions can't be read, which denies.
  */
@@ -790,6 +814,15 @@ context: ContextSnapshot | null;
  * The selected text, for cleanup's context, where the window may be read for it.
  */
 selectedText?: string | null }
+/**
+ * One script, as Settings keeps it.
+ */
+export type DictationScript = { id: string; source: string; 
+/**
+ * The [`ScriptAccess::hash`] of the source the person let use the
+ * network; any other source runs without it.
+ */
+approved: string | null }
 export type DictationStyle = 
 /**
  * The words exactly as heard and corrected.
@@ -1381,6 +1414,53 @@ export type ReturnTarget = { pid: number;
  * or KWin's id for the window.
  */
 window: string | null }
+/**
+ * What the person is asked to allow.
+ */
+export type ScriptAccess = { 
+/**
+ * SHA-256 of the source. Approving a script stores this.
+ */
+hash: string; 
+/**
+ * It mentions `fetch`.
+ */
+network: boolean; 
+/**
+ * The hosts of the addresses written in its `fetch` calls.
+ */
+hosts: string[]; 
+/**
+ * Some address is put together as it runs, so `hosts` may miss it.
+ */
+partial: boolean }
+export type ScriptCheck = { access: ScriptAccess; 
+/**
+ * Why it doesn't load, with where in the script.
+ */
+error: string | null }
+/**
+ * What a script is told about the dictation.
+ */
+export type ScriptContext = { 
+/**
+ * The name of the app the text goes to.
+ */
+app: string | null; 
+/**
+ * The language code it was spoken in, when known.
+ */
+language: string | null }
+export type ScriptFailure = { id: string; message: string }
+export type ScriptsOutcome = { text: string; 
+/**
+ * The scripts that failed: the text passed them by unchanged.
+ */
+failures: ScriptFailure[]; 
+/**
+ * What the scripts wrote to the console.
+ */
+logs: string[] }
 /**
  * Pressing Return once a dictation is in, so a chat or a coding agent sends it.
  */

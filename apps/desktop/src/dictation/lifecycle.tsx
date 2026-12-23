@@ -95,6 +95,7 @@ import {
   restartMacAudioAction,
 } from "./restart-audio";
 import { returnTarget } from "./return-to-app";
+import { runDictationScripts, useDictationScripts } from "./scripts";
 import { sendAfterInsert } from "./send";
 import {
   isHandsFree,
@@ -469,6 +470,7 @@ function ActiveDictation() {
   const codeCommands = useConfigValue("dictation_code_commands");
   const cleanupPrompts = useCleanupPrompts();
   const cleanupPrompt = useConfigValue("dictation_cleanup_prompt");
+  const scripts = useDictationScripts();
   // Privacy Mode keeps what is on screen and what was said out of learning.
   const privacy = useConfigValue("privacy_mode");
   const learning = useConfigValue("dictation_learning") && !privacy;
@@ -550,6 +552,7 @@ function ActiveDictation() {
     codeCommands,
     cleanupPrompts,
     cleanupPrompt,
+    scripts,
     learning,
     learnPunctuation,
     cleanup,
@@ -612,6 +615,7 @@ function ActiveDictation() {
     codeCommands,
     cleanupPrompts,
     cleanupPrompt,
+    scripts,
     learning,
     learnPunctuation,
     cleanup,
@@ -1612,13 +1616,22 @@ function ActiveDictation() {
           if (refined.edit) editInstructions.set(context, text);
           if (refined.edit || context.memo) return refined;
           const translated = await translatedText(refined.text, signal);
-          void showDictationChanges(text, translated).catch(console.error);
-          const finished = await finishDictationOutput(
+          const scripted = await runDictationScripts(
             translated,
+            current.current.scripts,
+            {
+              app: (await context.app)?.name ?? null,
+              language: current.current.chosen ?? null,
+            },
+          );
+          signal.throwIfAborted();
+          void showDictationChanges(text, scripted).catch(console.error);
+          const finished = await finishDictationOutput(
+            scripted,
             context.output,
           ).catch((error: unknown) => {
             console.error("[dictation] signature and clipboard", error);
-            return translated;
+            return scripted;
           });
           return {
             ...refined,

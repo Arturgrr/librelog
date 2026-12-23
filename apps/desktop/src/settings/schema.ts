@@ -563,6 +563,14 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "audio_model"],
     default: "" as string,
   },
+  // JSON DictationScript[] (`~/dictation/scripts`): the person's own TypeScript
+  // over each dictation's text, in order. `approved` holds the hash of the
+  // source allowed to use the network.
+  dictation_scripts: {
+    type: "string",
+    path: ["dictation", "scripts"],
+    default: "[]" as string,
+  },
   // Seconds cleanup waits for the model before typing the words as said.
   dictation_cleanup_deadline_seconds: {
     type: "number",

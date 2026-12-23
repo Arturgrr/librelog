@@ -29,6 +29,7 @@ import {
   DictationTypedTextSettings,
 } from "./dictation-phrases";
 import { DictationPresetSettings } from "./dictation-presets";
+import { DictationScriptSettings } from "./dictation-scripts";
 import { DictationSendSettings } from "./dictation-send";
 import { DictationShortcuts } from "./dictation-shortcut";
 import {
@@ -250,6 +251,7 @@ export function SettingsDictation() {
         <DictationWritingSettings />
         <DictationAiSettings />
         <DictationCleanupPromptSettings />
+        <DictationScriptSettings />
         <DictationModeSettings />
         {status.lastTranscript && (
           <div className="flex flex-col gap-3">

@@ -57,6 +57,8 @@ permissions = [
   "allow-resolve-dictation-refinement",
   "allow-dictation-output-wants-clipboard",
   "allow-finish-dictation-output",
+  "allow-check-dictation-script",
+  "allow-run-dictation-scripts",
   "allow-decide-dictation-context",
   "allow-may-read-dictation-for-fitting",
   "allow-extract-dictation-terms",

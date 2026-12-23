@@ -55,6 +55,8 @@ const COMMANDS: &[&str] = &[
     "resolve_dictation_refinement",
     "dictation_output_wants_clipboard",
     "finish_dictation_output",
+    "check_dictation_script",
+    "run_dictation_scripts",
     "decide_dictation_context",
     "may_read_dictation_for_fitting",
     "extract_dictation_terms",

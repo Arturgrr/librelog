@@ -60,6 +60,8 @@ Default permissions for the plugin
 - `allow-resolve-dictation-refinement`
 - `allow-dictation-output-wants-clipboard`
 - `allow-finish-dictation-output`
+- `allow-check-dictation-script`
+- `allow-run-dictation-scripts`
 - `allow-decide-dictation-context`
 - `allow-may-read-dictation-for-fitting`
 - `allow-extract-dictation-terms`
@@ -179,6 +181,32 @@ Enables the cancel_recording_keeping_audio command without any pre-configured sc
 <td>
 
 Denies the cancel_recording_keeping_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-check-dictation-script`
+
+</td>
+<td>
+
+Enables the check_dictation_script command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-check-dictation-script`
+
+</td>
+<td>
+
+Denies the check_dictation_script command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1193,6 +1221,32 @@ Enables the restart_core_audio command without any pre-configured scope.
 <td>
 
 Denies the restart_core_audio command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:allow-run-dictation-scripts`
+
+</td>
+<td>
+
+Enables the run_dictation_scripts command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`dictation:deny-run-dictation-scripts`
+
+</td>
+<td>
+
+Denies the run_dictation_scripts command without any pre-configured scope.
 
 </td>
 </tr>

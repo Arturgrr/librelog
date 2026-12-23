@@ -803,6 +803,32 @@ pub(crate) async fn finish_dictation_output(
     rules.finish(&text, clipboard.as_deref())
 }
 
+/// What a dictation script can reach, and why it doesn't load if it doesn't. Runs its top level
+/// without the network.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn check_dictation_script(
+    source: String,
+) -> Result<crate::scripts::ScriptCheck, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::scripts::check(&source))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// `text` through the person's `scripts` in order, each in its own engine with a time and memory
+/// limit. A script that fails leaves the text as it was.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn run_dictation_scripts(
+    text: String,
+    scripts: Vec<crate::scripts::DictationScript>,
+    context: anlg_script_transform::ScriptContext,
+) -> Result<crate::scripts::ScriptsOutcome, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::scripts::run(text, &scripts, &context))
+        .await
+        .map_err(|error| error.to_string())
+}
+
 /// What to type once the model call from `prepare_dictation_refinement` settled.
 #[tauri::command]
 #[specta::specta]

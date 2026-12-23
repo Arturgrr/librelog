@@ -437,6 +437,11 @@ export const SETTINGS_INDEX = {
     title: msg`Cleanup prompts`,
     keywords: msg`prompt email summarize summary agent rewrite custom`,
   },
+  "dictation-scripts": {
+    tab: "dictation",
+    title: msg`Scripts`,
+    keywords: msg`script typescript javascript code custom transformation`,
+  },
   "neutral-voice": {
     tab: "dictation",
     title: msg`Neutral voice`,
