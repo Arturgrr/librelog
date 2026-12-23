@@ -32,9 +32,9 @@ export function AppThemeProvider({ children }: { children: ReactNode }) {
     <>
       {settingsReady ? (
         <>
-          <ThemeSync key={theme} theme={theme} />
-          <DockIconSync key={appIcon} appIcon={appIcon} />
-          <AccentSync key={accent} accent={accent} />
+          <ThemeSync key={`theme:${theme}`} theme={theme} />
+          <DockIconSync key={`icon:${appIcon}`} appIcon={appIcon} />
+          <AccentSync key={`accent:${accent}`} accent={accent} />
         </>
       ) : null}
       {children}
