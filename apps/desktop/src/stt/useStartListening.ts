@@ -30,6 +30,7 @@ import { useShell } from "~/contexts/shell";
 import { normalizeAudioRetention } from "~/services/audio-retention";
 import { getBaseLanguageDisplayName } from "~/settings/general/language";
 import { useConfigValue } from "~/shared/config";
+import { listenerStore } from "~/store/zustand/listener/instance";
 import { useTabs } from "~/store/zustand/tabs";
 import {
   getLiveTranscriptionConfig,
@@ -286,6 +287,7 @@ export function useStartListeningState(
 
     const stopChatCapture = startMeetingChatCapture({
       sessionId,
+      isPaused: () => listenerStore.getState().live.paused,
       excludedTexts: [MEETING_DISCLOSURE_MESSAGE],
       onParticipantDeclined: () => {
         toast.warning(

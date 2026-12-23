@@ -13,6 +13,8 @@ type Message = {
   camera?: string;
   outcome?: string;
   pausable?: boolean;
+  chat?: boolean;
+  messages?: unknown[];
 };
 type Listener = (message: Message) => void;
 type Tab = { id: number; url: string };
@@ -24,6 +26,7 @@ type Controller = {
   toolbar(tab: Tab): void;
   ended(sender: Sender): void;
   speakers(sender: Sender, events: unknown): void;
+  chat(sender: Sender, messages: unknown): void;
 };
 type Injection = {
   target: { tabId: number };
@@ -207,6 +210,37 @@ describe("Meet recording controls", () => {
     ).toEqual(["meeting-content.js", "meeting-speakers.js"]);
   });
 
+  it("reads the chat only when Librelog keeps it, from the recording tab, until the stop", async () => {
+    const sender = { tab: { id: 4 }, url: MEET };
+    const messages = [{ sender: "Ana", text: "hi" }];
+    const off = setup(true);
+    off.start();
+    off.started({ chat: false });
+    off.controller.chat(sender, messages);
+    await tick();
+    expect(off.injections.flatMap((i) => i.files ?? [])).not.toContain(
+      "meeting-chat-reader.js",
+    );
+    expect(off.commands).toHaveLength(1);
+
+    const s = setup(true);
+    s.start();
+    s.started({ chat: true });
+    await tick();
+    expect(s.injections.flatMap((i) => i.files ?? [])).toContain(
+      "meeting-chat-reader.js",
+    );
+    s.controller.chat({ tab: { id: 9 }, url: MEET }, messages);
+    s.controller.chat(sender, messages);
+    s.controller.click({ menuItemId: "librelog-meeting-stop" });
+    s.controller.chat(sender, messages);
+    expect(s.commands).toEqual([
+      { type: "meeting_start", url: MEET },
+      { type: "meeting_chat_messages", messages },
+      { type: "meeting_stop" },
+    ]);
+  });
+
   it("tells Librelog nothing about a notice once its link ended before the post finished", async () => {
     const late = setup(true, "sent");
     late.start();
@@ -362,6 +396,7 @@ describe("Meet recording controls", () => {
       "librelogMeetingChat",
       "librelogMeetingCamera",
       "librelogMeetingSpeakers",
+      "librelogMeetingChatReader",
       "librelogMeetingMonitor",
     ];
     for (const name of names)
@@ -374,6 +409,7 @@ describe("Meet recording controls", () => {
       "librelogMeetingChat.cancel",
       "librelogMeetingCamera.cancel",
       "librelogMeetingSpeakers.stop",
+      "librelogMeetingChatReader.stop",
       "librelogMeetingMonitor.stop",
     ]);
     s.start();

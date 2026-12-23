@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 const MAX_CUES: usize = 100;
 const MAX_PEOPLE: usize = 200;
 const MAX_TEXT_CHARS: usize = 120;
+const MAX_CHAT_MESSAGES: usize = 80;
+const MAX_CHAT_TEXT_CHARS: usize = 2_000;
+const MAX_CHAT_LINKS: usize = 20;
 
 /// What the extension says. Fields it sends beyond these are dropped.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -23,6 +26,10 @@ pub enum BrowserMeetingMessage {
     /// How posting the recording notice in the call's chat went.
     MeetingChat {
         outcome: String,
+    },
+    /// Everything the call's open chat panel shows, oldest first.
+    MeetingChatMessages {
+        messages: Vec<BrowserMeetingChatMessage>,
     },
     /// How choosing the camera in the call went.
     MeetingCamera {
@@ -59,12 +66,23 @@ pub struct BrowserMeetingPerson {
     pub name: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+pub struct BrowserMeetingChatMessage {
+    pub sender: Option<String>,
+    /// As Meet shows it, such as `10:42 AM`.
+    pub timestamp: Option<String>,
+    pub text: String,
+    pub links: Vec<String>,
+}
+
 /// What the app answers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum BrowserMeetingEvent {
     Started {
         pausable: bool,
+        /// Whether to report the call's chat.
+        chat: bool,
         /// A message to post in the call's chat.
         #[serde(skip_serializing_if = "Option::is_none")]
         notice: Option<String>,
@@ -122,6 +140,20 @@ pub(super) fn read_message(body: &[u8]) -> Option<BrowserMeetingMessage> {
                 bound_cue(event);
             }
         }
+        BrowserMeetingMessage::MeetingChatMessages { messages } => {
+            messages.retain(|message| !message.text.trim().is_empty());
+            messages.drain(..messages.len().saturating_sub(MAX_CHAT_MESSAGES));
+            for message in messages {
+                message.sender.iter_mut().for_each(cut);
+                message.timestamp.iter_mut().for_each(cut);
+                cut_to(&mut message.text, MAX_CHAT_TEXT_CHARS);
+                message.links.retain(|link| {
+                    link.len() <= MAX_CHAT_TEXT_CHARS
+                        && (link.starts_with("https://") || link.starts_with("http://"))
+                });
+                message.links.truncate(MAX_CHAT_LINKS);
+            }
+        }
         BrowserMeetingMessage::MeetingChat { outcome }
         | BrowserMeetingMessage::MeetingCamera { outcome } => cut(outcome),
         _ => {}
@@ -153,7 +185,11 @@ fn bound_cue(cue: &mut BrowserMeetingCue) {
 }
 
 fn cut(text: &mut String) {
-    if let Some((end, _)) = text.char_indices().nth(MAX_TEXT_CHARS) {
+    cut_to(text, MAX_TEXT_CHARS);
+}
+
+fn cut_to(text: &mut String, max: usize) {
+    if let Some((end, _)) = text.char_indices().nth(max) {
         text.truncate(end);
     }
 }
@@ -225,5 +261,39 @@ mod tests {
         };
         assert_eq!(participants.len(), MAX_PEOPLE);
         assert_eq!(participants[0].name.chars().count(), MAX_TEXT_CHARS);
+    }
+
+    #[test]
+    fn chat_from_the_extension_is_bounded_and_typed() {
+        let mut messages = (0..100)
+            .map(|index| {
+                serde_json::json!({
+                    "sender": null, "timestamp": "10:42", "text": format!("m{index}"), "links": []
+                })
+            })
+            .collect::<Vec<_>>();
+        messages.push(serde_json::json!({
+            "sender": "é".repeat(500), "timestamp": null, "text": "é".repeat(5_000),
+            "links": ["javascript:alert(1)", "https://example.com"],
+        }));
+        messages
+            .push(serde_json::json!({"sender": null, "timestamp": null, "text": " ", "links": []}));
+        let read = |messages: serde_json::Value| {
+            let body = serde_json::json!({"type": "meeting_chat_messages", "messages": messages});
+            read_message(body.to_string().as_bytes())
+        };
+        let Some(BrowserMeetingMessage::MeetingChatMessages { messages }) = read(messages.into())
+        else {
+            panic!("the chat was not read");
+        };
+        assert_eq!(messages.len(), MAX_CHAT_MESSAGES);
+        let last = messages.last().unwrap();
+        assert_eq!(last.text.chars().count(), MAX_CHAT_TEXT_CHARS);
+        assert_eq!(
+            last.sender.as_ref().unwrap().chars().count(),
+            MAX_TEXT_CHARS
+        );
+        assert_eq!(last.links, ["https://example.com"]);
+        assert_eq!(read(serde_json::json!([{"text": 1, "links": []}])), None);
     }
 }

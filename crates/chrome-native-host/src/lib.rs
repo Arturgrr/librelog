@@ -32,6 +32,7 @@ const FORWARDED: &[&str] = &[
     "meeting_detach",
     "meeting_cues",
     "meeting_chat",
+    "meeting_chat_messages",
     "meeting_camera",
 ];
 const NO_APP: &str = "Open Librelog, then click the extension again.";
