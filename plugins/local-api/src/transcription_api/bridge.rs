@@ -4,12 +4,13 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 use super::{
-    DictationControlAbandoned, DictationControlAction, DictationControlOutcome,
-    DictationControlRequest, TranscriptionApiJob, TranscriptionApiJobCancelled,
-    TranscriptionApiJobOutcome, TranscriptionApiModel, TranscriptionApiSettingsChanged,
+    AnnotationRequest, AnnotationRequestState, DictationControlAbandoned, DictationControlAction,
+    DictationControlOutcome, DictationControlRequest, TranscriptionApiJob,
+    TranscriptionApiJobCancelled, TranscriptionApiJobOutcome, TranscriptionApiModel,
+    TranscriptionApiSettingsChanged,
 };
 
 /// A job longer than this is given up on: the caller gets 504 and the app is
@@ -55,7 +56,16 @@ pub(crate) trait Backend: Send + Sync + 'static {
     fn settings_changed(&self, keys: Vec<String>);
 
     fn data_changed(&self, tables: Vec<String>);
+
+    /// Asks the person for an annotation. False while they record or finish
+    /// the one asked for before; one only asked for is replaced.
+    fn request_annotation(&self, request: AnnotationRequest) -> bool;
+
+    /// The last request and where it stands.
+    fn annotation_request(&self) -> watch::Receiver<Option<RequestStatus>>;
 }
+
+pub(crate) type RequestStatus = (String, AnnotationRequestState);
 
 pub(crate) enum BridgeEvent {
     Job(TranscriptionApiJob),
@@ -64,6 +74,7 @@ pub(crate) enum BridgeEvent {
     ControlAbandoned(DictationControlAbandoned),
     SettingsChanged(TranscriptionApiSettingsChanged),
     DataChanged(Vec<String>),
+    Annotation(AnnotationRequest),
 }
 
 type Emit = Arc<dyn Fn(BridgeEvent) + Send + Sync>;
@@ -79,6 +90,7 @@ pub(crate) struct Bridge {
     pending: Waiters<TranscriptionApiJobOutcome>,
     controls: Waiters<DictationControlOutcome>,
     model: Arc<Mutex<Option<TranscriptionApiModel>>>,
+    annotation: Arc<watch::Sender<Option<RequestStatus>>>,
 }
 
 impl Bridge {
@@ -88,7 +100,19 @@ impl Bridge {
             pending: Arc::default(),
             controls: Arc::default(),
             model: Arc::default(),
+            annotation: Arc::new(watch::Sender::new(None)),
         }
+    }
+
+    /// Whether `id` is the request being followed; one that is over stays so.
+    pub(crate) fn set_annotation_request(&self, id: &str, state: AnnotationRequestState) -> bool {
+        self.annotation.send_if_modified(|current| match current {
+            Some((asked, now)) if asked == id && !now.over() => {
+                *now = state;
+                true
+            }
+            _ => false,
+        })
     }
 
     pub(crate) fn set_model(&self, model: Option<TranscriptionApiModel>) {
@@ -277,6 +301,30 @@ impl Backend for Bridge {
     fn data_changed(&self, tables: Vec<String>) {
         (self.emit)(BridgeEvent::DataChanged(tables));
     }
+
+    fn request_annotation(&self, request: AnnotationRequest) -> bool {
+        let asked = self.annotation.send_if_modified(|current| {
+            let under_way = matches!(
+                current,
+                Some((
+                    _,
+                    AnnotationRequestState::Recording | AnnotationRequestState::Preparing
+                ))
+            );
+            if !under_way {
+                *current = Some((request.id.clone(), AnnotationRequestState::Asked));
+            }
+            !under_way
+        });
+        if asked {
+            (self.emit)(BridgeEvent::Annotation(request));
+        }
+        asked
+    }
+
+    fn annotation_request(&self) -> watch::Receiver<Option<RequestStatus>> {
+        self.annotation.subscribe()
+    }
 }
 
 #[cfg(test)]
@@ -298,6 +346,7 @@ mod tests {
                     format!("settings:{}", changed.keys.join(","))
                 }
                 BridgeEvent::DataChanged(tables) => format!("data:{}", tables.join(",")),
+                BridgeEvent::Annotation(request) => format!("annotation:{}", request.id),
             });
         });
         (bridge, events)
@@ -311,6 +360,34 @@ mod tests {
             processing: Default::default(),
             text: None,
         }
+    }
+
+    #[test]
+    fn a_request_is_replaced_until_the_person_records_and_stays_over_once_it_is() {
+        use AnnotationRequestState::*;
+        let (bridge, events) = recording_bridge();
+        let ask = |id: &str| {
+            bridge.request_annotation(AnnotationRequest {
+                id: id.into(),
+                message: "Show me the bug".into(),
+                from: None,
+            })
+        };
+        assert!(ask("a") && ask("b"));
+        assert!(!bridge.set_annotation_request("a", Recording));
+        assert!(bridge.set_annotation_request("b", Recording));
+        assert!(!ask("c"));
+        assert!(bridge.set_annotation_request("b", Declined));
+        assert!(!bridge.set_annotation_request("b", Recording));
+        assert_eq!(
+            *bridge.annotation_request().borrow(),
+            Some(("b".into(), Declined))
+        );
+        assert!(ask("d"));
+        assert_eq!(
+            *events.lock().unwrap(),
+            ["annotation:a", "annotation:b", "annotation:d"]
+        );
     }
 
     #[tokio::test]

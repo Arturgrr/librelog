@@ -1,14 +1,23 @@
 import { t } from "@lingui/core/macro";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   commands as annotate,
   events as annotateEvents,
   type Finalized,
   type TranscriptInput,
+  type VideoImport,
 } from "@anlg/plugin-annotate";
 import { commands as dictation } from "@anlg/plugin-dictation";
+import {
+  commands as localApi,
+  events as localApiEvents,
+} from "@anlg/plugin-local-api";
+import {
+  commands as notifications,
+  events as notificationEvents,
+} from "@anlg/plugin-notification";
 import { commands as opener } from "@anlg/plugin-opener2";
 import { commands as permissions } from "@anlg/plugin-permissions";
 import { commands as shortcuts, events } from "@anlg/plugin-shortcut";
@@ -19,9 +28,15 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { createAnnotateFlow, narrationMicrophone } from "./flow";
 import { narrationNotices } from "./narration-notices";
 import { chainRegistration } from "./registration";
+import {
+  type AnnotationRequest,
+  createAnnotationRequests,
+  requestKey,
+} from "./requests";
 import { annotateRuns, useAnnotateStatus } from "./state";
 import {
   annotateAvailable,
+  annotateInkColor,
   annotateOnLinux,
   annotateTarget,
   openScreenRecordingSettings,
@@ -29,9 +44,9 @@ import {
 
 import { shortcutsReleased, useDictationStatus } from "~/dictation/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
-import { useSettingsReady } from "~/settings/queries";
+import { getStoredSettingValues, useSettingsReady } from "~/settings/queries";
 import { sendAnnotation } from "~/settings/servers/upload";
-import { useConfigValue } from "~/shared/config";
+import { resolveConfigValue, useConfigValue } from "~/shared/config";
 import { holdLocalModel } from "~/stt/local-model-hold";
 import { useMicrophoneDevice } from "~/stt/microphone-priority";
 import { useRunBatch } from "~/stt/useRunBatch";
@@ -99,6 +114,9 @@ const live: {
   microphone: string;
   avoidBluetooth: boolean;
   target: ReturnType<typeof annotateTarget>;
+  clicks: boolean;
+  pointing: boolean;
+  inkColor: string;
   privacy: boolean;
   send: boolean;
 } = {
@@ -107,6 +125,9 @@ const live: {
   microphone: "",
   avoidBluetooth: true,
   target: "screen",
+  clicks: true,
+  pointing: true,
+  inkColor: annotateInkColor(null),
   privacy: false,
   send: false,
 };
@@ -121,6 +142,103 @@ async function sendFinished(dir: string) {
       description: describe(error),
     });
   }
+}
+
+const REQUEST_NOTIFICATION_SECONDS = 60;
+
+/** Whose request it is, as the agent named itself. */
+function asker(request: AnnotationRequest) {
+  return request.from
+    ? t`${request.from} asks you to show something`
+    : t`An AI agent asks you to show something`;
+}
+
+async function notifyOfRequest(request: AnnotationRequest) {
+  const stored = await getStoredSettingValues();
+  if (resolveConfigValue("notification_disabled", stored)) return;
+  const shown = await notifications.showNotification({
+    key: requestKey(request.id),
+    title: asker(request),
+    message: request.message,
+    timeout: { secs: REQUEST_NOTIFICATION_SECONDS, nanos: 0 },
+    source: null,
+    start_time: null,
+    participants: null,
+    event_details: null,
+    action_label: t`Record`,
+    action: null,
+    action_menu: null,
+    action_variant: null,
+    options: null,
+    footer: null,
+    icon: null,
+  });
+  if (shown.status === "error") throw new Error(shown.error);
+}
+
+/** What agents ask to be shown, answered by the next annotation. */
+const requests = createAnnotationRequests({
+  report: (id, state) =>
+    void localApi
+      .setAnnotationRequest(id, state)
+      .catch((error) => console.error("[annotate] request", error)),
+  show: (request) => {
+    toast(asker(request), {
+      id: requestKey(request.id),
+      description: request.message,
+      duration: Infinity,
+      action: {
+        label: t`Record`,
+        onClick: () => void annotateFlow().start(),
+      },
+      closeButton: true,
+      onDismiss: () => requests.decline(request.id),
+    });
+    void notifyOfRequest(request).catch((error) =>
+      console.error("[annotate] request notification", error),
+    );
+  },
+  hide: (request) => {
+    toast.dismiss(requestKey(request.id));
+  },
+  unavailable: () =>
+    live.privacy ? "Annotate is paused while Privacy Mode is on." : null,
+});
+
+/** Makes an annotation of a ready video; Annotate must be on. */
+export async function annotateVideo(video: VideoImport) {
+  await annotateFlow().importVideo(video);
+}
+
+/**
+ * Takes the requests agents make through the local API, also while Annotate
+ * is off, so they are told at once instead of waiting for nobody.
+ */
+export function AnnotationRequests() {
+  const enabled = useConfigValue("annotate_enabled");
+  const on = useRef(enabled);
+  on.current = enabled;
+  useMountEffect(() => {
+    const listening = localApiEvents.annotationRequest.listen(({ payload }) => {
+      if (!annotateAvailable() || !on.current) {
+        void localApi
+          .setAnnotationRequest(payload.id, {
+            state: "failed",
+            message: annotateAvailable()
+              ? "Annotate is turned off. It is in Librelog's Settings > Annotate."
+              : "Annotate isn't available in this Librelog.",
+          })
+          .catch((error) => console.error("[annotate] request", error));
+        return;
+      }
+      requests.ask(payload, useAnnotateStatus.getState().phase);
+    });
+    return () => {
+      void listening.then((unlisten) => unlisten());
+      requests.close("Librelog's local API was turned off.");
+    };
+  });
+  return null;
 }
 
 /**
@@ -169,9 +287,19 @@ function annotateFlow(): Flow {
               areaHint: t`Drag to record · Space for a window · Return for the whole screen · Esc to cancel`,
               windowHint: t`Click a window · Space for an area · Esc to cancel`,
             },
-            live.target,
+            {
+              target: live.target,
+              clicks: live.clicks,
+              pointing: live.pointing,
+              inkColor: live.inkColor,
+            },
           ),
         );
+      },
+      importVideo: async (video) => {
+        if (live.privacy)
+          throw new Error(t`Annotate is paused while Privacy Mode is on.`);
+        return unwrap(await annotate.importVideo(video));
       },
       stop: async () => unwrap(await annotate.stop()),
       finalize: async (annotation, transcript) =>
@@ -230,6 +358,7 @@ function annotateFlow(): Flow {
     notify: {
       ready: (finalized: Finalized) => {
         if (live.send) void sendFinished(finalized.dir);
+        requests.ready(finalized.id);
         toast.success(t`Annotation ready`, {
           description: t`Its summary is on the clipboard. Use your Paste last annotation shortcut in your coding agent to paste it with its image.`,
           duration: 8_000,
@@ -283,9 +412,14 @@ function annotateFlow(): Flow {
         toast(t`The annotation is still being prepared.`, {
           description: t`Paste it again once the capsule shows it is ready.`,
         }),
-      error: (error) => toast.error(describe(error)),
+      busy: () => toast(t`Another annotation is being recorded or prepared.`),
+      error: (error) => {
+        requests.failed(error instanceof Error ? error.message : String(error));
+        toast.error(describe(error));
+      },
     },
     onPhase: (phase) => {
+      requests.onPhase(phase);
       if (phase !== "recording") narration.reset();
       useAnnotateStatus.setState({ phase });
     },
@@ -311,6 +445,9 @@ function ActiveAnnotate() {
   live.microphone = microphone;
   live.avoidBluetooth = avoidBluetooth;
   live.target = target;
+  live.clicks = useConfigValue("annotate_clicks");
+  live.pointing = useConfigValue("annotate_pointing");
+  live.inkColor = annotateInkColor(useConfigValue("annotate_ink_color"));
   live.privacy = useConfigValue("privacy_mode");
   live.send = useConfigValue("annotate_send_to_server");
 
@@ -327,6 +464,18 @@ function ActiveAnnotate() {
         void flow.onShortcut(payload.type);
       }),
       events.pasteLastAnnotationEvent.listen(() => void flow.pasteLast()),
+      notificationEvents.notificationEvent.listen(({ payload }) => {
+        const asked = requests.pending;
+        if (!asked || payload.key !== requestKey(asked.id)) return;
+        if (
+          payload.type === "notification_accept" ||
+          payload.type === "notification_confirm"
+        ) {
+          void flow.start();
+        } else if (payload.type === "notification_dismiss") {
+          requests.decline(asked.id);
+        }
+      }),
     ]).then((results) => {
       for (const result of results) {
         if (result.status === "rejected") {

@@ -18,8 +18,9 @@ pub enum Selected {
     InStart,
 }
 
-/// `anlg_annotate_macos`'s calls, or the Linux layer's. `start`, `stop`, `cancel`, `extract_frames` and
-/// `probe_screen_recording` block and must run on a worker thread.
+/// `anlg_annotate_macos`'s calls, or the Linux layer's. `start`, `stop`,
+/// `cancel`, `extract_frames`, `sample_movie` and `probe_screen_recording`
+/// block and must run on a worker thread.
 pub trait Native: Send + Sync + 'static {
     fn probe_screen_recording(&self) -> Result<String, AnnotateError>;
     fn request_screen_recording(&self) -> Result<bool, AnnotateError>;
@@ -44,6 +45,13 @@ pub trait Native: Send + Sync + 'static {
     fn narration(&self, heard: bool, level: f32) -> Result<(), AnnotateError>;
     fn poll_events(&self) -> Result<String, AnnotateError>;
     fn extract_frames(&self, request: &str) -> Result<String, AnnotateError>;
+    /// Reads a movie recorded elsewhere: its candidates and its sound.
+    fn sample_movie(&self, _request: &str) -> Result<String, AnnotateError> {
+        Err(AnnotateError {
+            code: anlg_annotate_macos::codes::UNSUPPORTED.into(),
+            message: "Videos can't be read here".into(),
+        })
+    }
 }
 
 /// The real one: the Swift package on macOS, `unsupported` elsewhere.
@@ -112,6 +120,10 @@ impl Native for System {
     fn extract_frames(&self, request: &str) -> Result<String, AnnotateError> {
         anlg_annotate_macos::extract_frames(request)
     }
+
+    fn sample_movie(&self, request: &str) -> Result<String, AnnotateError> {
+        anlg_annotate_macos::sample_movie(request)
+    }
 }
 
 /// `select`'s reply: `{"status": "selected", "region"}` or anything else for
@@ -169,6 +181,50 @@ pub struct NativeStroke {
     pub points: Vec<Point>,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+pub struct NativeClick {
+    pub x: f64,
+    pub y: f64,
+    pub t_ms: i64,
+    #[serde(default)]
+    pub secondary: bool,
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub role: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct NativeHold {
+    #[serde(default)]
+    pub points: Vec<Point>,
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub role: Option<String>,
+}
+
+/// What the pointer did without ink, in the display's points; a sample at
+/// -1, -1 says it left what records.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct NativePointer {
+    pub samples: Vec<Point>,
+    pub clicks: Vec<NativeClick>,
+    pub holds: Vec<NativeHold>,
+}
+
+/// What `sample_movie` answers.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Sampled {
+    pub duration_ms: i64,
+    pub width: u32,
+    pub height: u32,
+    pub candidates: Vec<Candidate>,
+    #[serde(default)]
+    pub audio_path: Option<String>,
+}
+
 /// What `stop` answers. Times are ms from the capture's start.
 #[derive(Clone, Debug, Deserialize)]
 pub struct StopResult {
@@ -184,6 +240,12 @@ pub struct StopResult {
     pub candidates: Vec<Candidate>,
     #[serde(default)]
     pub strokes: Vec<NativeStroke>,
+    /// Null where the pointer isn't followed.
+    #[serde(default)]
+    pub pointer: Option<NativePointer>,
+    /// `#rrggbb`: the session's, not the native layer's.
+    #[serde(skip)]
+    pub ink_color: Option<String>,
     #[serde(default)]
     pub ended_by: String,
     #[serde(default)]

@@ -66,6 +66,8 @@ The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share
 | `POST /v1/dictation/start`, `/stop`, `/toggle`, `/cancel` | Drive dictation as its shortcut does. |
 | `GET /v1/meeting/status` | What the meeting recorder is doing. See [Meeting status](#meeting-status). |
 | `GET /v1/meeting/events` | The same status as server-sent events, one each time it changes. |
+| `POST /v1/annotations/requests` | Asks the person to record an [annotation](/annotate). |
+| `GET /v1/annotations/requests/{id}` | Says where that request stands. |
 | `POST /v1/settings/changed` | Tells the app to read settings another program changed in its database. |
 
 ## Transcribe a file
@@ -240,3 +242,7 @@ Errors use OpenAI's shape:
 ## Process text
 
 `POST /v1/text/process` runs a text through dictation's processing without any audio. Send JSON with `text` (up to 20,000 characters), `processing` (`rules`, the default, or `cleanup`) and, optionally, `language`. The answer has `text`, `raw_text`, `processing`, `processing_outcome` and `processing_reason`, as a transcription with `librelog_processing` does. It needs no transcription model, waits while someone dictates, and shares the transcription queue, so it can answer `queue_full`. Nothing is typed, copied or saved to History. The CLI's `librelog process` uses it.
+
+## Ask for an annotation
+
+`POST /v1/annotations/requests` with `{"message": "Show me the bug", "from": "Claude Code"}` asks the person to record an annotation and answers `{"request": {"id", "state": "asked"}}` at once. `GET /v1/annotations/requests/{id}?wait=20` answers with its `state`, waiting up to `wait` seconds (at most 25) for it to be over: `asked`, `recording`, `preparing`, `done` with `annotation_id`, `declined`, `expired`, `replaced` or `failed` with `message`. Nothing records until the person starts it. While they record one that was asked for, another request gets 409 `busy`.

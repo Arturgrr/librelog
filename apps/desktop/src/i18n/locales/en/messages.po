@@ -198,6 +198,11 @@ msgstr "{0} · librelog-server {1} · compatible"
 msgid "{0} a month"
 msgstr "{0} a month"
 
+#. placeholder {0}: request.from
+#: src/annotate/lifecycle.tsx
+msgid "{0} asks you to show something"
+msgstr "{0} asks you to show something"
+
 #. placeholder {0}: heard.term
 #: src/settings/dictionary/index.tsx
 msgid "{0} can't hold another misheard spelling"
@@ -857,12 +862,16 @@ msgid "A quick introduction to Librelog."
 msgstr "A quick introduction to Librelog."
 
 #: src/settings/annotate.tsx
-msgid "A recording holds everything shown on the display under the pointer, what your microphone hears, your red marks, and the name and title of the app in front. Each one is a folder on this computer, in Librelog's data folder under annotations, with the video, the audio, the key frames, a contact sheet and a summary. Your narration is transcribed by your transcription provider. Nothing else leaves this computer until you paste it somewhere, which sends it to that app and its provider, or send it to your server."
-msgstr "A recording holds everything shown on the display under the pointer, what your microphone hears, your red marks, and the name and title of the app in front. Each one is a folder on this computer, in Librelog's data folder under annotations, with the video, the audio, the key frames, a contact sheet and a summary. Your narration is transcribed by your transcription provider. Nothing else leaves this computer until you paste it somewhere, which sends it to that app and its provider, or send it to your server."
+msgid "A ready video, such as a screen recording someone sent you, becomes key frames and a transcript in the same way. The video itself isn't changed. Agents connected through MCP can also ask you to record something: you get a notification, and nothing records until you start it."
+msgstr "A ready video, such as a screen recording someone sent you, becomes key frames and a transcript in the same way. The video itself isn't changed. Agents connected through MCP can also ask you to record something: you get a notification, and nothing records until you start it."
 
 #: src/settings/annotate.tsx
-msgid "A recording holds everything shown on the screen you share, what your microphone hears and your red marks. Each one is a folder on this computer, in Librelog's data folder under annotations, with the video, the audio, the key frames, a contact sheet and a summary. Your narration is transcribed by your transcription provider. Nothing else leaves this computer until you paste it somewhere, which sends it to that app and its provider, or send it to your server."
-msgstr "A recording holds everything shown on the screen you share, what your microphone hears and your red marks. Each one is a folder on this computer, in Librelog's data folder under annotations, with the video, the audio, the key frames, a contact sheet and a summary. Your narration is transcribed by your transcription provider. Nothing else leaves this computer until you paste it somewhere, which sends it to that app and its provider, or send it to your server."
+msgid "A recording holds everything shown on the display under the pointer, what your microphone hears, your marks, where you click and point with the names of those buttons and links, and the name and title of the app in front. Each one is a folder on this computer, in Librelog's data folder under annotations, with the video, the audio, the key frames, a contact sheet and a summary. Your narration is transcribed by your transcription provider. Nothing else leaves this computer until you paste it somewhere, which sends it to that app and its provider, or send it to your server."
+msgstr "A recording holds everything shown on the display under the pointer, what your microphone hears, your marks, where you click and point with the names of those buttons and links, and the name and title of the app in front. Each one is a folder on this computer, in Librelog's data folder under annotations, with the video, the audio, the key frames, a contact sheet and a summary. Your narration is transcribed by your transcription provider. Nothing else leaves this computer until you paste it somewhere, which sends it to that app and its provider, or send it to your server."
+
+#: src/settings/annotate.tsx
+msgid "A recording holds everything shown on the screen you share, what your microphone hears, your marks and where you click and point. Each one is a folder on this computer, in Librelog's data folder under annotations, with the video, the audio, the key frames, a contact sheet and a summary. Your narration is transcribed by your transcription provider. Nothing else leaves this computer until you paste it somewhere, which sends it to that app and its provider, or send it to your server."
+msgstr "A recording holds everything shown on the screen you share, what your microphone hears, your marks and where you click and point. Each one is a folder on this computer, in Librelog's data folder under annotations, with the video, the audio, the key frames, a contact sheet and a summary. Your narration is transcribed by your transcription provider. Nothing else leaves this computer until you paste it somewhere, which sends it to that app and its provider, or send it to your server."
 
 #: src/i18n/external-messages.ts
 msgid "A screenshot or recording is already in progress."
@@ -1642,6 +1651,10 @@ msgstr "Always record calls from"
 msgid "Amazon Transcribe's native file API requires SigV4 plus an S3 object. Enter an OpenAI-compatible gateway URL that performs that AWS authentication and upload, then paste the gateway token as the API key."
 msgstr "Amazon Transcribe's native file API requires SigV4 plus an S3 object. Enter an OpenAI-compatible gateway URL that performs that AWS authentication and upload, then paste the gateway token as the API key."
 
+#: src/annotate/lifecycle.tsx
+msgid "An AI agent asks you to show something"
+msgstr "An AI agent asks you to show something"
+
 #: src/i18n/external-messages.ts
 msgid "An annotation is already in progress."
 msgstr "An annotation is already in progress."
@@ -1680,6 +1693,18 @@ msgstr "Animals & Nature"
 msgid "Annotate"
 msgstr "Annotate"
 
+#: src/settings/search-index.ts
+msgid "annotate click mouse button record"
+msgstr "annotate click mouse button record"
+
+#: src/settings/annotate.tsx
+msgid "Annotate from a video…"
+msgstr "Annotate from a video…"
+
+#: src/settings/search-index.ts
+msgid "annotate ink pen draw color red yellow"
+msgstr "annotate ink pen draw color red yellow"
+
 #: src/settings/annotate.tsx
 msgid "Annotate is available in the macOS and Linux apps downloaded from the website."
 msgstr "Annotate is available in the macOS and Linux apps downloaded from the website."
@@ -1699,6 +1724,10 @@ msgstr "annotate paste shortcut"
 #: src/settings/search-index.ts
 msgid "annotate pen draw shortcut"
 msgstr "annotate pen draw shortcut"
+
+#: src/settings/search-index.ts
+msgid "annotate point pointer halo control"
+msgstr "annotate point pointer halo control"
 
 #: src/settings/search-index.ts
 msgid "annotate record draw shortcut"
@@ -1726,6 +1755,10 @@ msgstr "Annotation ready"
 #: src/settings/servers/move.tsx
 msgid "Annotations"
 msgstr "Annotations"
+
+#: src/annotate/lifecycle.tsx
+msgid "Another annotation is being recorded or prepared."
+msgstr "Another annotation is being recorded or prepared."
 
 #: src/i18n/external-messages.ts
 msgid "Another app already uses this mouse button."
@@ -5601,6 +5634,14 @@ msgstr "e.g. your name"
 msgid "Each app gets text the way it takes it best. Choose another way if an app or terminal doesn't take your dictations."
 msgstr "Each app gets text the way it takes it best. Choose another way if an app or terminal doesn't take your dictations."
 
+#: src/settings/annotate.tsx
+msgid "Each click gets a numbered blue ring and its own key frame. On Wayland your desktop doesn't tell Librelog where you click, so they aren't marked there."
+msgstr "Each click gets a numbered blue ring and its own key frame. On Wayland your desktop doesn't tell Librelog where you click, so they aren't marked there."
+
+#: src/settings/annotate.tsx
+msgid "Each click gets a numbered blue ring, its own key frame and the name of the button or link you clicked. Names need the Accessibility permission; what you type is never read."
+msgstr "Each click gets a numbered blue ring, its own key frame and the name of the button or link you clicked. Names need the Accessibility permission; what you type is never read."
+
 #: src/settings/developers/hooks.tsx
 msgid "Each command runs in your system shell. A command that runs longer than the time limit is stopped, with everything it started."
 msgstr "Each command runs in your system shell. A command that runs longer than the time limit is stopped, with everything it started."
@@ -6121,8 +6162,8 @@ msgid "Experimental. Drops repeated words (\"I I think\"), words cut off and res
 msgstr "Experimental. Drops repeated words (\"I I think\"), words cut off and restarted, and what you correct out loud (\"at 3, no, at 4\" becomes \"at 4\"), in English and Portuguese, without AI. It only removes words you said, and leaves anything it isn't sure about, such as names, numbers and \"that that\"."
 
 #: src/settings/annotate.tsx
-msgid "Experimental. Record your screen while you draw on it in red and talk, then paste the result into a coding agent such as Claude Code: numbered key frames with your marks, and what you said at each one."
-msgstr "Experimental. Record your screen while you draw on it in red and talk, then paste the result into a coding agent such as Claude Code: numbered key frames with your marks, and what you said at each one."
+msgid "Experimental. Record your screen while you draw on it, click, point and talk, then paste the result into a coding agent such as Claude Code: numbered key frames with your marks and clicks, and what you said at each one."
+msgstr "Experimental. Record your screen while you draw on it, click, point and talk, then paste the result into a coding agent such as Claude Code: numbered key frames with your marks and clicks, and what you said at each one."
 
 #: src/settings/general/meeting-settings.tsx
 msgid "Experimental. Records your whole screen, without sound, while a meeting records, and plays it in the note in step with the recording. Videos take a lot of disk space. Uses Screenshots and recordings, so only one screen recording can run at a time."
@@ -6843,6 +6884,7 @@ msgid "Graphite"
 msgstr "Graphite"
 
 #: src/capture/editor/toolbar.tsx
+#: src/settings/annotate.tsx
 #: src/settings/appearance/accent-color.tsx
 msgid "Green"
 msgstr "Green"
@@ -7066,6 +7108,11 @@ msgstr "history size limit maximum dictations pin pinned"
 #: src/settings/dictation-shortcut-modes.tsx
 msgid "Hold"
 msgstr "Hold"
+
+#: src/settings/annotate.tsx
+#: src/settings/search-index.ts
+msgid "Hold Control to point"
+msgstr "Hold Control to point"
 
 #: src/settings/dictation-shortcut-modes.tsx
 msgid "Hold or double-tap"
@@ -7399,6 +7446,11 @@ msgstr "indicator overlay hud notch"
 #: src/settings/search-index.ts
 msgid "Indicator size"
 msgstr "Indicator size"
+
+#: src/settings/annotate.tsx
+#: src/settings/search-index.ts
+msgid "Ink color"
+msgstr "Ink color"
 
 #. placeholder {0}: index + 1
 #: src/settings/dictation-microphone.tsx
@@ -8679,6 +8731,11 @@ msgstr "Mark as done"
 #: src/tasks/task-row.tsx
 msgid "Mark as open"
 msgstr "Mark as open"
+
+#: src/settings/annotate.tsx
+#: src/settings/search-index.ts
+msgid "Mark clicks"
+msgstr "Mark clicks"
 
 #: src/session/components/outer-header/overflow/sensitive-note.tsx
 msgid "Mark sensitive"
@@ -10843,6 +10900,7 @@ msgid "or"
 msgstr "or"
 
 #: src/capture/editor/toolbar.tsx
+#: src/settings/annotate.tsx
 #: src/settings/appearance/accent-color.tsx
 msgid "Orange"
 msgstr "Orange"
@@ -11449,12 +11507,12 @@ msgid "Press the shortcut…"
 msgstr "Press the shortcut…"
 
 #: src/settings/annotate.tsx
-msgid "Press to start recording the display under the pointer, and again to finish. While recording, hold it to draw in red where the pointer goes; let go to stop drawing. Escape turns drawing off."
-msgstr "Press to start recording the display under the pointer, and again to finish. While recording, hold it to draw in red where the pointer goes; let go to stop drawing. Escape turns drawing off."
+msgid "Press to start recording the display under the pointer, and again to finish. While recording, hold it to draw where the pointer goes; let go to stop drawing. Escape turns drawing off."
+msgstr "Press to start recording the display under the pointer, and again to finish. While recording, hold it to draw where the pointer goes; let go to stop drawing. Escape turns drawing off."
 
 #: src/settings/annotate.tsx
-msgid "Press to start recording the screen you share, and again to finish. While recording, hold it to draw in red where the pointer goes, for up to 8 seconds at a time; let go, click or right click to stop drawing."
-msgstr "Press to start recording the screen you share, and again to finish. While recording, hold it to draw in red where the pointer goes, for up to 8 seconds at a time; let go, click or right click to stop drawing."
+msgid "Press to start recording the screen you share, and again to finish. While recording, hold it to draw where the pointer goes, for up to 8 seconds at a time; let go, click or right click to stop drawing."
+msgstr "Press to start recording the screen you share, and again to finish. While recording, hold it to draw where the pointer goes, for up to 8 seconds at a time; let go, click or right click to stop drawing."
 
 #: src/settings/dictation-send.tsx
 msgid "Presses Return after your dictation is inserted, so chats and coding agents send it. Only when the whole dictation went into the field that still has focus; never in password fields or after editing a selection by voice."
@@ -11662,6 +11720,10 @@ msgstr "punctuation period comma habits corrections learn"
 #: src/settings/search-index.ts
 msgid "punctuation symbols comma period"
 msgstr "punctuation symbols comma period"
+
+#: src/settings/annotate.tsx
+msgid "Purple"
+msgstr "Purple"
 
 #: src/settings/dictation-writing.tsx
 msgid "Puts a space between Chinese and the English words or numbers you say in the same sentence, as in \"我用 Python 写\"."
@@ -11916,6 +11978,7 @@ msgstr "Recommended"
 msgid "Reconnecting live transcription; stop listening"
 msgstr "Reconnecting live transcription; stop listening"
 
+#: src/annotate/lifecycle.tsx
 #: src/capture/lifecycle.tsx
 #: src/session/components/outer-header/index.tsx
 #: src/settings/annotate.tsx
@@ -12133,6 +12196,7 @@ msgid "Rectangle"
 msgstr "Rectangle"
 
 #: src/capture/editor/toolbar.tsx
+#: src/settings/annotate.tsx
 #: src/settings/appearance/accent-color.tsx
 msgid "Red"
 msgstr "Red"
@@ -16651,6 +16715,10 @@ msgstr "Try the GPU again"
 msgid "Trying your fallback model"
 msgstr "Trying your fallback model"
 
+#: src/settings/capture-recent.tsx
+msgid "Turn into an annotation"
+msgstr "Turn into an annotation"
+
 #: src/settings/general/command-palette-shortcut.tsx
 msgid "Turn off"
 msgstr "Turn off"
@@ -17533,6 +17601,10 @@ msgstr "Video editor"
 msgid "Video format"
 msgstr "Video format"
 
+#: src/settings/annotate.tsx
+msgid "Videos"
+msgstr "Videos"
+
 #: src/i18n/native-labels.tsx
 #: src/main/windows-title-bar.tsx
 msgid "View"
@@ -17812,6 +17884,10 @@ msgstr "What were the key decisions that have been made?"
 msgid "What you dictated in the last few minutes."
 msgstr "What you dictated in the last few minutes."
 
+#: src/settings/annotate.tsx
+msgid "What you draw with. Clicks and pointing are always blue."
+msgstr "What you draw with. Clicks and pointing are always blue."
+
 #: src/settings/dictation-cleanup-prompts.tsx
 msgid "What your AI model does with each dictation"
 msgstr "What your AI model does with each dictation"
@@ -17947,6 +18023,14 @@ msgid "While dictating, hold the mute key to leave out what the microphone hears
 msgstr "While dictating, hold the mute key to leave out what the microphone hears until you let go. Not available on Wayland."
 
 #: src/settings/annotate.tsx
+msgid "While recording, hold Control by itself to point at something without drawing on it: a halo follows the pointer, and clicks still reach the app. Shortcuts with Control keep working."
+msgstr "While recording, hold Control by itself to point at something without drawing on it: a halo follows the pointer, and clicks still reach the app. Shortcuts with Control keep working."
+
+#: src/settings/annotate.tsx
+msgid "While recording, hold Control by itself to point at something without drawing on it. Shortcuts with Control keep working. Not available on Wayland."
+msgstr "While recording, hold Control by itself to point at something without drawing on it. Shortcuts with Control keep working. Not available on Wayland."
+
+#: src/settings/annotate.tsx
 msgid "While recording, press it to turn drawing on or off, as the capsule's pen does; scrolling still reaches the app under the pointer. It is held only while recording, so it types as usual the rest of the time."
 msgstr "While recording, press it to turn drawing on or off, as the capsule's pen does; scrolling still reaches the app under the pointer. It is held only while recording, so it types as usual the rest of the time."
 
@@ -17963,6 +18047,7 @@ msgid "While you dictate into another app, your microphone is left out of the me
 msgstr "While you dictate into another app, your microphone is left out of the meeting recording. The call audio keeps recording."
 
 #: src/capture/editor/toolbar.tsx
+#: src/settings/annotate.tsx
 msgid "White"
 msgstr "White"
 
@@ -18149,6 +18234,7 @@ msgid "Written by your AI model from this meeting's summary, notes and transcrip
 msgstr "Written by your AI model from this meeting's summary, notes and transcript. Each new version is kept, so you can go back."
 
 #: src/capture/editor/toolbar.tsx
+#: src/settings/annotate.tsx
 msgid "Yellow"
 msgstr "Yellow"
 
@@ -18361,12 +18447,12 @@ msgid "Your desktop asks each time Librelog records the screen or captures it. I
 msgstr "Your desktop asks each time Librelog records the screen or captures it. If nothing appears, check that xdg-desktop-portal and your desktop's portal backend are installed and running."
 
 #: src/settings/annotate.tsx
-msgid "Your desktop asks which screen to share when you start an annotation, and remembers it where it can. The capsule and your red marks are part of the recording."
-msgstr "Your desktop asks which screen to share when you start an annotation, and remembers it where it can. The capsule and your red marks are part of the recording."
+msgid "Your desktop asks which screen to share when you start an annotation, and remembers it where it can. The capsule and your marks are part of the recording."
+msgstr "Your desktop asks which screen to share when you start an annotation, and remembers it where it can. The capsule and your marks are part of the recording."
 
 #: src/settings/annotate.tsx
-msgid "Your desktop asks which window to record each time. A window records without your red marks."
-msgstr "Your desktop asks which window to record each time. A window records without your red marks."
+msgid "Your desktop asks which window to record each time. A window records without your marks."
+msgstr "Your desktop asks which window to record each time. A window records without your marks."
 
 #: src/settings/diagnostics.tsx
 msgid "Your desktop is asking whether to allow them."

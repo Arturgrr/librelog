@@ -5,11 +5,18 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use anlg_annotate_core::{FrameSource, Recording, RgbaFrame, Stroke, Target, Transcript, Word};
+use anlg_annotate_core::{
+    FrameSource, PointerClick, PointerHold, PointerSample, PointerTrack, Recording, RgbaFrame,
+    Stroke, Target, Transcript, Word,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
-use crate::native::{Candidate, ExtractReply, Native, StopResult};
+use crate::native::{
+    Candidate, Display, ExtractReply, FrontApp, Native, NativeClick, NativePointer, Point, Sampled,
+    StopResult,
+};
+use crate::session::VideoImport;
 
 /// What the transcriber heard, from the frontend. Times are ms from the
 /// start of `audio.wav`, which is the capture's start.
@@ -129,6 +136,115 @@ fn candidates(result: &StopResult) -> Vec<RgbaFrame> {
         .collect()
 }
 
+fn track(pointer: Option<&NativePointer>) -> PointerTrack {
+    let Some(pointer) = pointer else {
+        return PointerTrack::default();
+    };
+    let sample = |p: &Point| PointerSample {
+        t: ms(p.t_ms),
+        x: p.x,
+        y: p.y,
+    };
+    PointerTrack {
+        samples: pointer.samples.iter().map(sample).collect(),
+        clicks: pointer
+            .clicks
+            .iter()
+            .map(|click| PointerClick {
+                t: ms(click.t_ms),
+                x: click.x,
+                y: click.y,
+                secondary: click.secondary,
+                label: click.label.clone(),
+                role: click.role.clone(),
+            })
+            .collect(),
+        holds: pointer
+            .holds
+            .iter()
+            .map(|hold| PointerHold {
+                points: hold.points.iter().map(sample).collect(),
+                label: hold.label.clone(),
+                role: hold.role.clone(),
+            })
+            .collect(),
+    }
+}
+
+/// Reads the movie of `import` into `dir` as a stopped recording: a copy of
+/// it, its candidate frames and its sound.
+pub fn import(
+    native: &Arc<dyn Native>,
+    dir: &Path,
+    import: &VideoImport,
+) -> Result<StopResult, Error> {
+    let source = Path::new(&import.path);
+    let matroska = source
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("webm") || ext.eq_ignore_ascii_case("mkv"));
+    let request = serde_json::json!({ "video": source, "dir": dir });
+    let sampled = native.sample_movie(&request.to_string())?;
+    let sampled: Sampled =
+        serde_json::from_str(&sampled).map_err(|error| Error::Native(error.to_string()))?;
+    let video = dir.join(if matroska {
+        anlg_annotate_core::WEBM_VIDEO_FILE
+    } else {
+        anlg_annotate_core::VIDEO_FILE
+    });
+    std::fs::copy(source, &video)?;
+    let (width, height) = (f64::from(sampled.width), f64::from(sampled.height));
+    let mut warnings =
+        vec!["This annotation was made from a finished video, so nothing was drawn on it.".into()];
+    if sampled.audio_path.is_none() {
+        warnings.push("The video has no sound, so this annotation has no narration.".into());
+    }
+    let clicks: Vec<_> = import
+        .clicks
+        .iter()
+        .map(|click| NativeClick {
+            x: click.x * width,
+            y: click.y * height,
+            t_ms: i64::from(click.t_ms),
+            secondary: false,
+            label: None,
+            role: None,
+        })
+        .collect();
+    if clicks.is_empty() {
+        warnings.push("The video carries no clicks, so none are listed.".into());
+    }
+    Ok(StopResult {
+        // The original is read: its name says what it is, the copy's may not.
+        video_path: import.path.clone(),
+        // When it was imported, which is what retention counts from.
+        started_wall_ms: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |now| i64::try_from(now.as_millis()).unwrap_or(i64::MAX)),
+        duration_ms: sampled.duration_ms,
+        video_offset_ms: Some(0),
+        display: Display {
+            width_pt: width,
+            height_pt: height,
+            scale: 1.0,
+        },
+        front_app: FrontApp {
+            name: None,
+            window_title: source
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned()),
+        },
+        candidates: sampled.candidates,
+        strokes: Vec::new(),
+        pointer: Some(NativePointer {
+            clicks,
+            ..NativePointer::default()
+        }),
+        ink_color: None,
+        ended_by: "import".into(),
+        warnings,
+    })
+}
+
 /// The native stop result and the transcript as the core's input.
 pub fn recording(result: &StopResult, transcript_input: Option<TranscriptInput>) -> Recording {
     let display = &result.display;
@@ -144,6 +260,10 @@ pub fn recording(result: &StopResult, transcript_input: Option<TranscriptInput>)
             Stroke::from_points(&points, display.width_pt, display.height_pt)
         })
         .collect();
+    let mut gaps = result.warnings.clone();
+    if result.ended_by == "max_duration" {
+        gaps.push("The recording reached its longest duration and ended by itself.".into());
+    }
     let non_empty = |value: &Option<String>| value.clone().filter(|v| !v.trim().is_empty());
     Recording {
         created_at_ms: ms(result.started_wall_ms),
@@ -161,6 +281,9 @@ pub fn recording(result: &StopResult, transcript_input: Option<TranscriptInput>)
         },
         transcript: transcript(transcript_input),
         strokes,
+        ink_color: result.ink_color.clone(),
+        pointer: track(result.pointer.as_ref()),
+        gaps,
         candidates: candidates(result),
         video_offset_ms: ms(result.video_offset_ms.unwrap_or(0)),
     }
@@ -255,7 +378,15 @@ pub fn finalize(
         dir: &extract,
         candidates: &result.candidates,
     };
-    let finalized = anlg_annotate_core::finalize(dir, recording(result, transcript), &mut frames);
+    let silent = transcript.is_none() && dir.join(anlg_annotate_core::AUDIO_FILE).is_file();
+    let mut recording = recording(result, transcript);
+    if silent {
+        recording.gaps.push(
+            "No words were transcribed; audio.wav has the sound, if there is any speech in it."
+                .into(),
+        );
+    }
+    let finalized = anlg_annotate_core::finalize(dir, recording, &mut frames);
     let _ = std::fs::remove_dir_all(&extract);
     let finalized = finalized?;
     let _ = std::fs::remove_dir_all(dir.join(CANDIDATES_DIR));

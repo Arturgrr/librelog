@@ -120,7 +120,10 @@ librelog --json annotations list --limit 5
 librelog --json annotations get ANNOTATION_ID
 librelog --json annotations frame ANNOTATION_ID 2 --region 0.5,0,0.5,0.5 --out frame.png
 librelog --json annotations bundle ANNOTATION_ID --out annotation.zip
+librelog --json annotations request "Show me how the menu jumps" --from "Claude Code" --wait 300
 ```
+
+`annotations request` asks the user to record their screen for you and waits; they start it or decline (`data.state`). It needs the app's local transcription API. Don't ask again after `declined`.
 
 `annotations frame` saves a key frame, or a region of it as fractions of the frame, to read small text the contact sheet shrinks. `annotations bundle` packs the whole annotation into one zip. `--out` refuses an existing file without `--force`.
 

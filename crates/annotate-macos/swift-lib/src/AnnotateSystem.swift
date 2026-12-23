@@ -176,3 +176,22 @@ enum AnnotateImages {
     return CGImageDestinationFinalize(destination)
   }
 }
+
+enum AnnotateWindows {
+  /// The on-screen windows, front to back.
+  static func read() -> [AnnotateWindowInfo] {
+    let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+    guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]]
+    else { return [] }
+    return list.compactMap { info in
+      guard let number = info[kCGWindowNumber as String] as? Int,
+        let pid = info[kCGWindowOwnerPID as String] as? Int32,
+        let layer = info[kCGWindowLayer as String] as? Int,
+        let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+        let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+      else { return nil }
+      let alpha = info[kCGWindowAlpha as String] as? Double ?? 1
+      return AnnotateWindowInfo(number: number, pid: pid, layer: layer, alpha: alpha, bounds: rect)
+    }
+  }
+}

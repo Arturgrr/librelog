@@ -63,6 +63,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::request_screen_recording::<tauri::Wry>,
             commands::open_screen_recording_settings::<tauri::Wry>,
             commands::start::<tauri::Wry>,
+            commands::import_video::<tauri::Wry>,
             commands::stop::<tauri::Wry>,
             commands::finalize::<tauri::Wry>,
             commands::cancel::<tauri::Wry>,

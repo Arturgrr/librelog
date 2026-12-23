@@ -8,6 +8,7 @@ Default permissions for the plugin
 - `allow-request-screen-recording`
 - `allow-open-screen-recording-settings`
 - `allow-start`
+- `allow-import-video`
 - `allow-stop`
 - `allow-finalize`
 - `allow-cancel`
@@ -161,6 +162,32 @@ Enables the forget_screen_choice command without any pre-configured scope.
 <td>
 
 Denies the forget_screen_choice command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`annotate:allow-import-video`
+
+</td>
+<td>
+
+Enables the import_video command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`annotate:deny-import-video`
+
+</td>
+<td>
+
+Denies the import_video command without any pre-configured scope.
 
 </td>
 </tr>

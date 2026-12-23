@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { open as selectVideo } from "@tauri-apps/plugin-dialog";
 import { platform } from "@tauri-apps/plugin-os";
 import { type ReactNode, useId } from "react";
 
@@ -14,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@anlg/ui/components/ui/select";
+import { cn } from "@anlg/utils";
 
 import { DesktopShortcutsNote } from "./desktop-shortcuts";
 import {
@@ -25,11 +27,16 @@ import {
   useShortcutRecorder,
 } from "./dictation-shortcut";
 
+import { annotateVideo } from "~/annotate/lifecycle";
 import { useAnnotateStatus } from "~/annotate/state";
 import {
   annotateAvailable,
+  annotateInkColor,
   annotateOnLinux,
   annotateTarget,
+  annotateVideoExtensions,
+  INK_COLORS,
+  type InkColor,
   openScreenRecordingSettings,
 } from "~/annotate/system";
 import { useCaptureShortcuts } from "~/capture/system";
@@ -78,6 +85,10 @@ export function SettingsAnnotate() {
   const send = useConfigValue("annotate_send_to_server");
   const setSend = useSetSettingValue("annotate_send_to_server");
   const { data: connections = [] } = useConnections();
+  const clicks = useConfigValue("annotate_clicks");
+  const setClicks = useSetSettingValue("annotate_clicks");
+  const pointing = useConfigValue("annotate_pointing");
+  const setPointing = useSetSettingValue("annotate_pointing");
   const phase = useAnnotateStatus((state) => state.phase);
   const registrationError = useAnnotateStatus((state) => state.error);
   const available = annotateAvailable();
@@ -86,6 +97,16 @@ export function SettingsAnnotate() {
     mutationFn: async () => {
       const dir = unwrap(await annotate.annotationsDir());
       unwrap(await opener.openPath(dir, null));
+    },
+  });
+
+  const pickVideo = useMutation({
+    mutationFn: async () => {
+      const path = await selectVideo({
+        multiple: false,
+        filters: [{ name: t`Videos`, extensions: annotateVideoExtensions() }],
+      });
+      if (typeof path === "string") await annotateVideo({ path, clicks: [] });
     },
   });
 
@@ -120,9 +141,10 @@ export function SettingsAnnotate() {
       <div className="flex flex-col gap-6">
         <p className="text-muted-foreground text-sm">
           <Trans>
-            Experimental. Record your screen while you draw on it in red and
-            talk, then paste the result into a coding agent such as Claude Code:
-            numbered key frames with your marks, and what you said at each one.
+            Experimental. Record your screen while you draw on it, click, point
+            and talk, then paste the result into a coding agent such as Claude
+            Code: numbered key frames with your marks and clicks, and what you
+            said at each one.
           </Trans>
         </p>
         <SettingSwitchRow
@@ -157,7 +179,7 @@ export function SettingsAnnotate() {
               <Trans>
                 Your desktop asks which screen to share when you start an
                 annotation, and remembers it where it can. The capsule and your
-                red marks are part of the recording.
+                marks are part of the recording.
               </Trans>
             </p>
             <ForgetScreenChoice />
@@ -173,7 +195,7 @@ export function SettingsAnnotate() {
             ) : linux && target === "window" ? (
               <Trans>
                 Your desktop asks which window to record each time. A window
-                records without your red marks.
+                records without your marks.
               </Trans>
             ) : (
               <Trans>
@@ -202,6 +224,49 @@ export function SettingsAnnotate() {
             </Select>
           )}
         </SettingRow>
+        <InkColorSetting />
+        <SettingSwitchRow
+          id="annotate-clicks"
+          title={<Trans>Mark clicks</Trans>}
+          description={
+            linux ? (
+              <Trans>
+                Each click gets a numbered blue ring and its own key frame. On
+                Wayland your desktop doesn't tell Librelog where you click, so
+                they aren't marked there.
+              </Trans>
+            ) : (
+              <Trans>
+                Each click gets a numbered blue ring, its own key frame and the
+                name of the button or link you clicked. Names need the
+                Accessibility permission; what you type is never read.
+              </Trans>
+            )
+          }
+          checked={clicks}
+          onChange={setClicks}
+        />
+        <SettingSwitchRow
+          id="annotate-pointing"
+          title={<Trans>Hold Control to point</Trans>}
+          description={
+            linux ? (
+              <Trans>
+                While recording, hold Control by itself to point at something
+                without drawing on it. Shortcuts with Control keep working. Not
+                available on Wayland.
+              </Trans>
+            ) : (
+              <Trans>
+                While recording, hold Control by itself to point at something
+                without drawing on it: a halo follows the pointer, and clicks
+                still reach the app. Shortcuts with Control keep working.
+              </Trans>
+            )
+          }
+          checked={pointing}
+          onChange={setPointing}
+        />
         <SettingRow
           title={<Trans>Keep annotations for</Trans>}
           description={
@@ -261,7 +326,27 @@ export function SettingsAnnotate() {
           >
             <Trans>Show annotations folder</Trans>
           </Button>
+          {enabled && (
+            <Button
+              variant="outline"
+              disabled={pickVideo.isPending || phase !== "idle"}
+              onClick={() => pickVideo.mutate()}
+            >
+              <Trans>Annotate from a video…</Trans>
+            </Button>
+          )}
         </div>
+        {enabled && (
+          <p className="text-muted-foreground text-xs">
+            <Trans>
+              A ready video, such as a screen recording someone sent you,
+              becomes key frames and a transcript in the same way. The video
+              itself isn't changed. Agents connected through MCP can also ask
+              you to record something: you get a notification, and nothing
+              records until you start it.
+            </Trans>
+          </p>
+        )}
         {reveal.isError && (
           <p role="alert" className="text-destructive text-sm">
             {localizeExternalMessage(reveal.error.message)}
@@ -271,18 +356,19 @@ export function SettingsAnnotate() {
           {linux ? (
             <Trans>
               A recording holds everything shown on the screen you share, what
-              your microphone hears and your red marks. Each one is a folder on
-              this computer, in Librelog's data folder under annotations, with
-              the video, the audio, the key frames, a contact sheet and a
-              summary. Your narration is transcribed by your transcription
-              provider. Nothing else leaves this computer until you paste it
-              somewhere, which sends it to that app and its provider, or send it
-              to your server.
+              your microphone hears, your marks and where you click and point.
+              Each one is a folder on this computer, in Librelog's data folder
+              under annotations, with the video, the audio, the key frames, a
+              contact sheet and a summary. Your narration is transcribed by your
+              transcription provider. Nothing else leaves this computer until
+              you paste it somewhere, which sends it to that app and its
+              provider, or send it to your server.
             </Trans>
           ) : (
             <Trans>
               A recording holds everything shown on the display under the
-              pointer, what your microphone hears, your red marks, and the name
+              pointer, what your microphone hears, your marks, where you click
+              and point with the names of those buttons and links, and the name
               and title of the app in front. Each one is a folder on this
               computer, in Librelog's data folder under annotations, with the
               video, the audio, the key frames, a contact sheet and a summary.
@@ -346,14 +432,14 @@ function AnnotateShortcutSettings() {
       description: annotateOnLinux() ? (
         <Trans>
           Press to start recording the screen you share, and again to finish.
-          While recording, hold it to draw in red where the pointer goes, for up
-          to 8 seconds at a time; let go, click or right click to stop drawing.
+          While recording, hold it to draw where the pointer goes, for up to 8
+          seconds at a time; let go, click or right click to stop drawing.
         </Trans>
       ) : (
         <Trans>
           Press to start recording the display under the pointer, and again to
-          finish. While recording, hold it to draw in red where the pointer
-          goes; let go to stop drawing. Escape turns drawing off.
+          finish. While recording, hold it to draw where the pointer goes; let
+          go to stop drawing. Escape turns drawing off.
         </Trans>
       ),
       captureLabel: t`New Annotate shortcut`,
@@ -455,6 +541,54 @@ function AnnotateShortcutSettings() {
         </p>
       )}
     </div>
+  );
+}
+
+function InkColorSetting() {
+  const { t } = useLingui();
+  const color = annotateInkColor(useConfigValue("annotate_ink_color"));
+  const setColor = useSetSettingValue("annotate_ink_color");
+  const names: Record<InkColor, string> = {
+    "#ff3b30": t`Red`,
+    "#ff9500": t`Orange`,
+    "#ffd60a": t`Yellow`,
+    "#34c759": t`Green`,
+    "#bf5af2": t`Purple`,
+    "#ffffff": t`White`,
+  };
+  return (
+    <SettingRow
+      id="annotate-ink-color"
+      title={<Trans>Ink color</Trans>}
+      description={
+        <Trans>What you draw with. Clicks and pointing are always blue.</Trans>
+      }
+      controlWidth="content"
+    >
+      {(labelProps) => (
+        <div {...labelProps} role="radiogroup" className="flex gap-2">
+          {INK_COLORS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="radio"
+              aria-checked={option === color}
+              aria-label={names[option]}
+              title={names[option]}
+              onClick={() => void setColor(option)}
+              className={cn([
+                "size-6 cursor-pointer rounded-full",
+                "shadow-[inset_0_0_0_1px_rgb(0_0_0/0.16)]",
+                "focus-visible:outline-ring focus-visible:outline-2",
+                option === color &&
+                  "ring-foreground ring-offset-background ring-2 ring-offset-2",
+              ])}
+              style={{ background: option }}
+            />
+          ))}
+        </div>
+      )}
+    </SettingRow>
   );
 }
 

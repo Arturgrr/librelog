@@ -34,6 +34,8 @@ const ANNOTATION_TOOLS: &[&str] = &[
     "get_annotation_frame",
     "resolve_annotation",
     "reply_to_annotation",
+    // It answers with the annotation made.
+    "request_annotation",
 ];
 /// Tools that change notes, and need the permission to write them.
 const NOTE_WRITE_TOOLS: &[&str] = &[
@@ -325,7 +327,7 @@ impl LibrelogMcpServer {
 
     #[tool(
         title = "Get annotation",
-        description = "Get one screen annotation, the newest when id is omitted: its summary (what was said and marked on each numbered key frame), the transcript, the contact sheet as an image, the key frame paths, and the video and audio paths while retention keeps them. Read the summary beside the image.",
+        description = "Get one screen annotation, the newest when id is omitted: its summary (what was said, marked, clicked and pointed at on each numbered key frame), the transcript, the contact sheet as an image, the key frame paths, the gestures with the names of what was clicked, what was not captured, and the video and audio paths while retention keeps them. Read the summary beside the image.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<annotations::AnnotationDetail>(),
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
@@ -343,13 +345,55 @@ impl LibrelogMcpServer {
                     _ => McpError::invalid_params(error.to_string(), None),
                 })?;
         let mut result = structured(&detail)?;
-        result.content.push(match sheet {
-            Some(sheet) => ContentBlock::image(annotations::base64_png(&sheet), "image/png"),
-            None => ContentBlock::text(format!(
-                "The contact sheet is too large to return as an image; open it at {}.",
-                detail.contact_sheet
-            )),
-        });
+        result.content.push(sheet_content(sheet, &detail));
+        Ok(result)
+    }
+
+    #[tool(
+        title = "Request annotation",
+        description = "Ask the person at this computer to show you something: Librelog notifies them with your message, and they record their screen with drawings, clicks and narration, or decline. Nothing records unless they start it. Use it when seeing the problem would settle what words don't, such as a visual bug or a flow you can't reproduce, and not for what you can check yourself. Waits up to wait_seconds; when it returns before the annotation is done, call it again with request_id to keep waiting. Needs the Librelog app running with Annotate and the local transcription API turned on.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<annotations::AnnotationRequestStatus>(),
+        annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
+    )]
+    async fn request_annotation(
+        &self,
+        Parameters(input): Parameters<annotations::RequestAnnotationInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let failed = |error: Error| match error {
+            Error::InvalidRequest(_) => McpError::invalid_params(error.to_string(), None),
+            _ => internal_error(error),
+        };
+        let discovery = self
+            .local_api
+            .as_deref()
+            .ok_or_else(|| internal_error("Librelog's local API is not known here"))?;
+        let api = crate::local_api::LocalApi::from_discovery(discovery).map_err(failed)?;
+        let wait = input
+            .wait_seconds
+            .unwrap_or(annotations::DEFAULT_REQUEST_WAIT_SECS)
+            .min(annotations::MAX_REQUEST_WAIT_SECS);
+        let (mut status, id) = annotations::request(
+            &api,
+            input.message.as_deref(),
+            input.from.as_deref(),
+            input.request_id.as_deref(),
+            std::time::Duration::from_secs(wait),
+        )
+        .await
+        .map_err(failed)?;
+        let mut sheet = None;
+        if let Some(id) = id {
+            let root = self.annotations.clone();
+            let (detail, image) =
+                tokio::task::spawn_blocking(move || annotations::get(&root, Some(&id)))
+                    .await
+                    .map_err(internal_error)?
+                    .map_err(internal_error)?;
+            sheet = Some(sheet_content(image, &detail));
+            status.annotation = Some(detail);
+        }
+        let mut result = structured(&status)?;
+        result.content.extend(sheet);
         Ok(result)
     }
 
@@ -1529,7 +1573,7 @@ impl ServerHandler for LibrelogMcpServer {
         .with_protocol_version(ProtocolVersion::V_2026_07_28)
         .with_server_info(Implementation::new("librelog", crate::VERSION))
         .with_instructions(
-            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes and add_live_note writes a timestamped line in its note when the user asks you to take notes. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, complete_next_step); respect a refusal and tell them where to change it instead of looking for another way in. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes and add_live_note writes a timestamped line in its note when the user asks you to take notes. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. When the user would explain something better by showing it, request_annotation asks them to record one. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, complete_next_step); respect a refusal and tell them where to change it instead of looking for another way in. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
         )
     }
 
@@ -1709,6 +1753,16 @@ pub async fn serve(
         .await
         .map_err(|error| Error::operation("run MCP server", error.to_string()))?;
     Ok(())
+}
+
+fn sheet_content(sheet: Option<Vec<u8>>, detail: &annotations::AnnotationDetail) -> ContentBlock {
+    match sheet {
+        Some(sheet) => ContentBlock::image(annotations::base64_png(&sheet), "image/png"),
+        None => ContentBlock::text(format!(
+            "The contact sheet is too large to return as an image; open it at {}.",
+            detail.contact_sheet
+        )),
+    }
 }
 
 fn parse_resource_uri(uri: &str) -> std::result::Result<ResourceRequest, McpError> {
@@ -1935,6 +1989,19 @@ mod tests {
                 ..Default::default()
             },
             strokes: Vec::new(),
+            ink_color: None,
+            pointer: core::PointerTrack {
+                clicks: vec![core::PointerClick {
+                    t: 1_000,
+                    x: 700.0,
+                    y: 400.0,
+                    secondary: false,
+                    label: Some("Save".into()),
+                    role: Some("button".into()),
+                }],
+                ..Default::default()
+            },
+            gaps: vec!["The microphone was off.".into()],
             candidates: (0..6).map(|i| gray(i * 500)).collect(),
             video_offset_ms: 0,
         };
@@ -1982,6 +2049,9 @@ mod tests {
                 .unwrap()
                 .contains("This button is broken.")
         );
+        assert_eq!(detail["gestures"][0]["kind"], "click");
+        assert_eq!(detail["gestures"][0]["label"], "Save");
+        assert_eq!(detail["not_captured"][0], "The microphone was off.");
         assert!(detail["video"].is_null());
         assert!(detail["audio"].as_str().unwrap().ends_with("audio.wav"));
         assert!(!detail["key_frames"].as_array().unwrap().is_empty());
@@ -2012,6 +2082,79 @@ mod tests {
                     .await
                     .is_err()
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn an_annotation_is_requested_waited_on_and_returned_with_its_image() {
+        use crate::local_api::tests::{mock_server, write_discovery};
+        let root = tempfile::tempdir().unwrap();
+        let dir = annotation(root.path(), 1_000);
+        let id = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let reply = |state: serde_json::Value| {
+            let mut state = state;
+            state["id"] = "ab-12".into();
+            serde_json::json!({ "request": state }).to_string()
+        };
+        let (url, received) = mock_server(vec![
+            (201, reply(serde_json::json!({ "state": "asked" }))),
+            (200, reply(serde_json::json!({ "state": "recording" }))),
+            (
+                200,
+                reply(serde_json::json!({ "state": "done", "annotation_id": id })),
+            ),
+            (200, reply(serde_json::json!({ "state": "asked" }))),
+        ])
+        .await;
+        let db = anlg_db_core::Db::connect_memory_plain().await.unwrap();
+        let server = LibrelogMcpServer::with_annotations(Arc::new(db), root.path().to_path_buf())
+            .with_local_api(write_discovery(root.path(), &url, "llt_x"));
+
+        let done = server
+            .request_annotation(Parameters(annotations::RequestAnnotationInput {
+                message: Some("Show me the bug".into()),
+                from: Some("Claude Code".into()),
+                ..Default::default()
+            }))
+            .await
+            .unwrap();
+        let status = done.structured_content.clone().unwrap();
+        assert_eq!(status["state"], "done");
+        assert_eq!(status["annotation"]["id"], id.as_str());
+        let content = serde_json::to_value(&done.content).unwrap();
+        assert!(
+            content
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["type"] == "image")
+        );
+        {
+            let received = received.lock().unwrap();
+            assert!(received[0].0.starts_with("POST /v1/annotations/requests "));
+            assert!(
+                received[1]
+                    .0
+                    .starts_with("GET /v1/annotations/requests/ab-12?wait=")
+            );
+        }
+
+        // Keeps following an earlier one, and returns while it still waits.
+        let waiting = |request_id: &str| annotations::RequestAnnotationInput {
+            request_id: Some(request_id.into()),
+            wait_seconds: Some(0),
+            ..Default::default()
+        };
+        let still = server
+            .request_annotation(Parameters(waiting("ab-12")))
+            .await
+            .unwrap()
+            .structured_content
+            .unwrap();
+        assert_eq!(still["state"], "asked");
+        assert!(still["annotation"].is_null());
+        for bad in [waiting("../health"), Default::default()] {
+            assert!(server.request_annotation(Parameters(bad)).await.is_err());
         }
     }
 
@@ -2079,6 +2222,7 @@ mod tests {
                 "propose_speaker_name",
                 "propose_summary_edit",
                 "reply_to_annotation",
+                "request_annotation",
                 "resolve_annotation",
                 "search_knowledge_base",
                 "search_meetings",
@@ -2131,6 +2275,7 @@ mod tests {
                     | "complete_next_step"
                     | "resolve_annotation"
                     | "reply_to_annotation"
+                    | "request_annotation"
             );
             let idempotent = match tool.name.as_ref() {
                 "complete_next_step" | "resolve_annotation" => true,
@@ -2259,6 +2404,14 @@ mod tests {
         ] {
             assert!(call(tool, arguments).await.is_err(), "{tool} was allowed");
         }
+        // Refused before the person is asked to record anything.
+        let refused = call(
+            "request_annotation",
+            serde_json::json!({ "message": "Show me" }),
+        )
+        .await
+        .unwrap_err();
+        assert!(refused.to_string().contains("doesn't read annotations"));
 
         access::update_connection(db.pool(), "claude-code", choose(true))
             .await
@@ -2369,7 +2522,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 32);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 33);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

@@ -780,6 +780,21 @@ export const SETTINGS_INDEX = {
     keywords: msg`typed text cleanup rewrite shortcut`,
     shortcut: true,
   },
+  "annotate-ink-color": {
+    tab: "annotate",
+    title: msg`Ink color`,
+    keywords: msg`annotate ink pen draw color red yellow`,
+  },
+  "annotate-clicks": {
+    tab: "annotate",
+    title: msg`Mark clicks`,
+    keywords: msg`annotate click mouse button record`,
+  },
+  "annotate-pointing": {
+    tab: "annotate",
+    title: msg`Hold Control to point`,
+    keywords: msg`annotate point pointer halo control`,
+  },
   "annotate-shortcut": {
     tab: "annotate",
     title: msg`Annotate shortcut`,

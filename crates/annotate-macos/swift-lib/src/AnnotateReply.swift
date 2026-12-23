@@ -96,6 +96,18 @@ struct AnnotateStartRequest: Decodable {
   var labels: AnnotateLabels?
   /// What `select` chose; the whole display under the pointer when absent.
   var region: AnnotateRegion?
+  /// What to keep of the pointer; everything when absent.
+  var pointer: AnnotatePointerOptions?
+  /// `#rrggbb`; red when absent or anything else.
+  var inkColor: String?
+
+  enum CodingKeys: String, CodingKey {
+    case dir
+    case labels
+    case region
+    case pointer
+    case inkColor = "ink_color"
+  }
 }
 
 /// What `select` shows: Capture's selector, starting on an area or a
@@ -243,6 +255,7 @@ struct AnnotateStopResult: Codable, Equatable {
   var frontApp: AnnotateFrontApp
   var candidates: [AnnotateCandidate]
   var strokes: [AnnotateStroke]
+  var pointer = AnnotatePointerTrack()
   /// `stop`, `max_duration` or `stream_error`.
   var endedBy: String
   /// Problems that left a usable movie.
@@ -260,6 +273,7 @@ struct AnnotateStopResult: Codable, Equatable {
     case frontApp = "front_app"
     case candidates
     case strokes
+    case pointer
     case endedBy = "ended_by"
     case warnings
   }
@@ -278,6 +292,31 @@ struct AnnotateExtractRequest: Decodable {
     case videoOffsetMs = "video_offset_ms"
     case timesMs = "times_ms"
     case dir
+  }
+}
+
+/// A movie recorded elsewhere, to be read as an annotation's.
+struct AnnotateSampleRequest: Decodable {
+  var video: String
+  /// Where `candidates/` and `audio.wav` go.
+  var dir: String
+}
+
+struct AnnotateSampleReply: Codable, Equatable {
+  var durationMs: Int
+  /// The movie's picture, upright, in pixels.
+  var width: Int
+  var height: Int
+  var candidates: [AnnotateCandidate]
+  /// Nil when the movie has no sound that can be read.
+  var audioPath: String?
+
+  enum CodingKeys: String, CodingKey {
+    case durationMs = "duration_ms"
+    case width
+    case height
+    case candidates
+    case audioPath = "audio_path"
   }
 }
 
@@ -315,6 +354,7 @@ struct AnnotateExtractReply: Codable, Equatable {
 enum AnnotateFiles {
   static let video = "recording.mp4"
   static let candidates = "candidates"
+  static let audio = "audio.wav"
 
   /// A candidate's file: its time from the start, zero-padded so names
   /// sort by time (eight digits hold 27 hours).
@@ -324,6 +364,14 @@ enum AnnotateFiles {
 
   static func frameName(tMs: Int) -> String {
     String(format: "frame-%08ld.png", max(0, tMs))
+  }
+
+  /// Candidates of a movie recorded elsewhere: as close as a recording's,
+  /// and never more than `max` however long it is.
+  static func sampleTimes(durationMs: Int, every: Int = 250, max: Int = 600) -> [Int] {
+    guard durationMs > 0 else { return [] }
+    let step = Swift.max(every, (durationMs + max - 1) / max)
+    return Array(stride(from: 0, to: durationMs, by: step))
   }
 
   /// Where `tMs` on the recording's clock falls in a movie that starts

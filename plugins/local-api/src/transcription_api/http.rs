@@ -5,7 +5,7 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Multipart, Request, State};
+use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -20,9 +20,9 @@ use super::bridge::{Backend, Hold};
 use super::format::{self, Transcript};
 use super::request::{self, Upload};
 use super::{
-    API_VERSION, DictationControlAction, DictationControlOutcome, DictationControlRequest,
-    MeetingStatus, TranscriptionApiJob, TranscriptionApiJobOutcome, TranscriptionApiProcessing,
-    token,
+    API_VERSION, AnnotationRequest, AnnotationRequestState, DictationControlAction,
+    DictationControlOutcome, DictationControlRequest, MeetingStatus, TranscriptionApiJob,
+    TranscriptionApiJobOutcome, TranscriptionApiProcessing, token,
 };
 
 pub(crate) const TRANSCRIPTIONS_PATH: &str = "/v1/audio/transcriptions";
@@ -34,6 +34,14 @@ pub(crate) const DATA_CHANGED_PATH: &str = "/v1/data/changed";
 pub(crate) const TEXT_PROCESS_PATH: &str = "/v1/text/process";
 pub(crate) const MEETING_STATUS_PATH: &str = "/v1/meeting/status";
 pub(crate) const MEETING_EVENTS_PATH: &str = "/v1/meeting/events";
+pub(crate) const ANNOTATION_REQUESTS_PATH: &str = "/v1/annotations/requests";
+/// What an agent may write to the person, in characters: it is read in a
+/// notification.
+const MAX_REQUEST_CHARS: usize = 500;
+const MAX_FROM_CHARS: usize = 60;
+/// The longest one look at a request waits for it to be over; under the
+/// quick timeout of the CLI.
+const MAX_REQUEST_WAIT_SECS: u64 = 25;
 /// The most text one request may process, in characters.
 const MAX_PROCESS_TEXT_CHARS: usize = 20_000;
 
@@ -276,6 +284,11 @@ pub(crate) fn router(state: ApiState) -> Router {
         )
         .route(SETTINGS_CHANGED_PATH, post(settings_changed))
         .route(DATA_CHANGED_PATH, post(data_changed))
+        .route(ANNOTATION_REQUESTS_PATH, post(request_annotation))
+        .route(
+            &format!("{ANNOTATION_REQUESTS_PATH}/{{id}}"),
+            get(annotation_request),
+        )
         .fallback(|| async {
             ApiError::new(
                 StatusCode::NOT_FOUND,
@@ -782,6 +795,110 @@ async fn data_changed(
     Ok(Json(json!({ "tables": tables })))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnnotationRequestBody {
+    message: String,
+    #[serde(default)]
+    from: Option<String>,
+}
+
+/// One line of plain text, however the agent wrote it.
+fn plain(text: &str, max: usize) -> String {
+    text.split(|c: char| c.is_whitespace() || c.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(max)
+        .collect()
+}
+
+/// Asks the person to record an annotation; they start it, or not.
+async fn request_annotation(
+    State(state): State<ApiState>,
+    body: Bytes,
+) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
+    let body: AnnotationRequestBody = serde_json::from_slice(&body).map_err(|_| {
+        ApiError::invalid(
+            r#"Send {"message": "What to show", "from": "Your name"}."#,
+            Some("message"),
+        )
+    })?;
+    let message = plain(&body.message, MAX_REQUEST_CHARS);
+    if message.is_empty() {
+        return Err(ApiError::invalid(
+            "Say what the person should show.",
+            Some("message"),
+        ));
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    let asked = state.backend.request_annotation(AnnotationRequest {
+        id: id.clone(),
+        message,
+        from: body
+            .from
+            .map(|from| plain(&from, MAX_FROM_CHARS))
+            .filter(|from| !from.is_empty()),
+    });
+    if !asked {
+        return Err(ApiError::new(
+            StatusCode::CONFLICT,
+            "busy",
+            "The person is already recording an annotation another request asked for.",
+        ));
+    }
+    Ok((
+        StatusCode::CREATED,
+        Json(request_json(&id, &AnnotationRequestState::Asked)),
+    ))
+}
+
+fn request_json(id: &str, state: &AnnotationRequestState) -> serde_json::Value {
+    let mut request = json!(state);
+    request["id"] = json!(id);
+    json!({ "request": request })
+}
+
+#[derive(serde::Deserialize)]
+struct RequestWait {
+    /// Seconds to wait for the request to be over.
+    #[serde(default)]
+    wait: u64,
+}
+
+async fn annotation_request(
+    State(state): State<ApiState>,
+    Path(id): Path<String>,
+    Query(RequestWait { wait }): Query<RequestWait>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let mut request = state.backend.annotation_request();
+    let mut stopping = state.stopping.clone();
+    let known = request.borrow().is_some();
+    if !known {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "There is no such annotation request.",
+        ));
+    }
+    let waited = async {
+        tokio::select! {
+            _ = request.wait_for(|request| {
+                request.as_ref().is_none_or(|(asked, state)| *asked != id || state.over())
+            }) => {}
+            _ = stopping.changed() => {}
+        }
+    };
+    let _ =
+        tokio::time::timeout(Duration::from_secs(wait.min(MAX_REQUEST_WAIT_SECS)), waited).await;
+    let current = state.backend.annotation_request().borrow().clone();
+    Ok(Json(match current {
+        Some((asked, state)) if asked == id => request_json(&id, &state),
+        _ => request_json(&id, &AnnotationRequestState::Replaced),
+    }))
+}
+
 /// The audio's length, checking on the way that it can be decoded at all;
 /// `None` when the container doesn't say.
 async fn audio_duration_ms(path: PathBuf) -> Result<Option<f64>, ApiError> {
@@ -824,6 +941,8 @@ mod tests {
         delay: Duration,
         model: Option<TranscriptionApiModel>,
         settings: Mutex<Vec<Vec<String>>>,
+        /// Follows annotation requests, as in the app.
+        bridge: super::super::bridge::Bridge,
     }
 
     fn idle() -> DictationControlState {
@@ -910,6 +1029,20 @@ mod tests {
         fn data_changed(&self, tables: Vec<String>) {
             self.settings.lock().unwrap().push(tables);
         }
+
+        fn request_annotation(&self, request: AnnotationRequest) -> bool {
+            self.settings
+                .lock()
+                .unwrap()
+                .push(vec![request.message.clone()]);
+            self.bridge.request_annotation(request)
+        }
+
+        fn annotation_request(
+            &self,
+        ) -> tokio::sync::watch::Receiver<Option<super::super::bridge::RequestStatus>> {
+            self.bridge.annotation_request()
+        }
     }
 
     struct Server {
@@ -923,6 +1056,7 @@ mod tests {
         let fake = Arc::new(FakeBackend {
             jobs: Mutex::default(),
             settings: Mutex::default(),
+            bridge: super::super::bridge::Bridge::new(|_| {}),
             delay,
             model: Some(TranscriptionApiModel {
                 id: "fake-model".into(),
@@ -1391,6 +1525,59 @@ mod tests {
                 .unwrap()?;
             buffer.push_str(std::str::from_utf8(&chunk).unwrap());
         }
+    }
+
+    #[tokio::test]
+    async fn an_annotation_is_asked_for_and_waited_on() {
+        let server = serve(Duration::ZERO, 1024 * 1024).await;
+        let client = reqwest::Client::new();
+        let url = |path: &str| format!("{}{ANNOTATION_REQUESTS_PATH}{path}", server.url);
+        let ask = |body: &'static str| client.post(url("")).bearer_auth(TOKEN).body(body).send();
+        for bad in [r#"{"message": " \n"}"#, "{}"] {
+            assert_eq!(ask(bad).await.unwrap().status(), StatusCode::BAD_REQUEST);
+        }
+        let asked = ask(r#"{"message": "Show me\nthe bug", "from": "Claude Code"}"#)
+            .await
+            .unwrap();
+        assert_eq!(asked.status(), StatusCode::CREATED);
+        let asked: serde_json::Value = asked.json().await.unwrap();
+        assert_eq!(asked["request"]["state"], "asked");
+        assert_eq!(
+            server.fake.settings.lock().unwrap().last().unwrap(),
+            &["Show me the bug"]
+        );
+        let id = asked["request"]["id"].as_str().unwrap().to_string();
+        let look = |id: &str, wait: u32| {
+            let request = client
+                .get(url(&format!("/{id}?wait={wait}")))
+                .bearer_auth(TOKEN);
+            async move {
+                let reply: serde_json::Value = request.send().await.unwrap().json().await.unwrap();
+                reply["request"].clone()
+            }
+        };
+        assert_eq!(look(&id, 0).await["state"], "asked");
+        assert_eq!(look("other", 0).await["state"], "replaced");
+
+        let bridge = &server.fake.bridge;
+        bridge.set_annotation_request(&id, AnnotationRequestState::Recording);
+        assert_eq!(
+            ask(r#"{"message": "Another"}"#).await.unwrap().status(),
+            StatusCode::CONFLICT
+        );
+        let (done, ()) = tokio::join!(look(&id, 20), async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            bridge.set_annotation_request(
+                &id,
+                AnnotationRequestState::Done {
+                    annotation_id: "annotation-1".into(),
+                },
+            );
+        });
+        assert_eq!(
+            done,
+            json!({ "id": id, "state": "done", "annotation_id": "annotation-1" })
+        );
     }
 
     #[tokio::test]

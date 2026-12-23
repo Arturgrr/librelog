@@ -154,8 +154,9 @@ Terms match without regard to case or repeated spaces. An edit that would pass a
 | `annotations get [ID]` | — | One annotation's summary, transcript and file paths, the newest without `ID`. |
 | `annotations frame ID FRAME` | `--region X,Y,W,H`, `--out FILE`, `--force` | Saves key frame `FRAME` (the number drawn on it) as a PNG, or only the region given as fractions of the frame from its top-left, such as `0.5,0,0.5,0.5` for the top-right quarter. |
 | `annotations bundle ID` | `--out FILE`, `--force` | Packs the annotation's folder (manifest, summary, key frames, contact sheet, and the video and audio while retention keeps them) into one zip file. |
+| `annotations request MESSAGE` | `--from NAME`, `--wait SECONDS` | Asks the person at this computer to record one, shown with `MESSAGE`, and waits up to `--wait` seconds (300 by default). Nothing records until they start it. Prints the annotation's summary, or `declined`, `expired` or another state. |
 
-These commands read the `annotations` folder beside the database and never change it. `--out` refuses an existing file unless `--force` is given.
+These commands read the `annotations` folder beside the database and never change it; `annotations request` needs the app open with its [local transcription API](/reference/transcription-api) on. `--out` refuses an existing file unless `--force` is given.
 
 ### Settings
 

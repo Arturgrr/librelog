@@ -42,6 +42,7 @@ function setup(overrides: Partial<AnnotateDeps["plugin"]> = {}) {
     transcriptionWaiting: vi.fn(),
     nothingToPaste: vi.fn(),
     stillPreparing: vi.fn(),
+    busy: vi.fn(),
     error: vi.fn(),
   };
   const plugin: AnnotateDeps["plugin"] = {
@@ -57,6 +58,7 @@ function setup(overrides: Partial<AnnotateDeps["plugin"]> = {}) {
       dir: stopped.dir,
       narration: true,
     })),
+    importVideo: vi.fn(async () => stopped),
     stop: vi.fn(async () => stopped),
     finalize: vi.fn(async () => finalized),
     cancel: vi.fn(async () => {}),
@@ -109,6 +111,29 @@ describe("Annotate flow", () => {
     expect(notify.ready).toHaveBeenCalledWith(finalized);
     expect(flow.phase).toBe("idle");
     expect(deps.setRecording).toHaveBeenLastCalledWith(false);
+  });
+
+  it("makes an annotation of a ready video, and not while another is under way", async () => {
+    const { flow, plugin, notify, model } = setup();
+    const video = { path: "/videos/bug.mp4", clicks: [] };
+    await flow.importVideo(video);
+    expect(plugin.importVideo).toHaveBeenCalledWith(video);
+    expect(plugin.finalize).toHaveBeenCalledOnce();
+    expect(notify.ready).toHaveBeenCalledWith(finalized);
+    expect(flow.phase).toBe("idle");
+
+    vi.mocked(plugin.importVideo).mockRejectedValueOnce(
+      new Error("Not a video"),
+    );
+    await flow.importVideo(video);
+    expect(notify.error).toHaveBeenCalledOnce();
+    expect(flow.phase).toBe("idle");
+    expect(model).toEqual(["hold", "release", "hold", "release"]);
+
+    await flow.start();
+    await flow.importVideo(video);
+    expect(notify.busy).toHaveBeenCalledOnce();
+    expect(plugin.importVideo).toHaveBeenCalledTimes(2);
   });
 
   it("holds the local model from the start until the annotation is finalized, so stop transcribes at once", async () => {
