@@ -355,6 +355,18 @@
           "markdownDescription": "Denies the forget_screen_choice command without any pre-configured scope."
         },
         {
+          "description": "Enables the import_video command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-import-video",
+          "markdownDescription": "Enables the import_video command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the import_video command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-import-video",
+          "markdownDescription": "Denies the import_video command without any pre-configured scope."
+        },
+        {
           "description": "Enables the ink_escape command without any pre-configured scope.",
           "type": "string",
           "const": "allow-ink-escape",
@@ -547,10 +559,10 @@
           "markdownDescription": "Denies the toggle_pen command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-screen-recording`\n- `allow-request-screen-recording`\n- `allow-open-screen-recording-settings`\n- `allow-start`\n- `allow-stop`\n- `allow-finalize`\n- `allow-cancel`\n- `allow-set-ink-mode`\n- `allow-toggle-pen`\n- `allow-status`\n- `allow-set-retention`\n- `allow-annotations-dir`\n- `allow-latest`\n- `allow-list`\n- `allow-surface`\n- `allow-ink-pointer`\n- `allow-ink-escape`\n- `allow-ink-scroll`\n- `allow-capsule-pressed`\n- `allow-surface-ready`\n- `allow-forget-screen-choice`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-screen-recording`\n- `allow-request-screen-recording`\n- `allow-open-screen-recording-settings`\n- `allow-start`\n- `allow-import-video`\n- `allow-stop`\n- `allow-finalize`\n- `allow-cancel`\n- `allow-set-ink-mode`\n- `allow-toggle-pen`\n- `allow-status`\n- `allow-set-retention`\n- `allow-annotations-dir`\n- `allow-latest`\n- `allow-list`\n- `allow-surface`\n- `allow-ink-pointer`\n- `allow-ink-escape`\n- `allow-ink-scroll`\n- `allow-capsule-pressed`\n- `allow-surface-ready`\n- `allow-forget-screen-choice`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-screen-recording`\n- `allow-request-screen-recording`\n- `allow-open-screen-recording-settings`\n- `allow-start`\n- `allow-stop`\n- `allow-finalize`\n- `allow-cancel`\n- `allow-set-ink-mode`\n- `allow-toggle-pen`\n- `allow-status`\n- `allow-set-retention`\n- `allow-annotations-dir`\n- `allow-latest`\n- `allow-list`\n- `allow-surface`\n- `allow-ink-pointer`\n- `allow-ink-escape`\n- `allow-ink-scroll`\n- `allow-capsule-pressed`\n- `allow-surface-ready`\n- `allow-forget-screen-choice`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-screen-recording`\n- `allow-request-screen-recording`\n- `allow-open-screen-recording-settings`\n- `allow-start`\n- `allow-import-video`\n- `allow-stop`\n- `allow-finalize`\n- `allow-cancel`\n- `allow-set-ink-mode`\n- `allow-toggle-pen`\n- `allow-status`\n- `allow-set-retention`\n- `allow-annotations-dir`\n- `allow-latest`\n- `allow-list`\n- `allow-surface`\n- `allow-ink-pointer`\n- `allow-ink-escape`\n- `allow-ink-scroll`\n- `allow-capsule-pressed`\n- `allow-surface-ready`\n- `allow-forget-screen-choice`"
         }
       ]
     }

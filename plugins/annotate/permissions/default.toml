@@ -5,6 +5,7 @@ permissions = [
   "allow-request-screen-recording",
   "allow-open-screen-recording-settings",
   "allow-start",
+  "allow-import-video",
   "allow-stop",
   "allow-finalize",
   "allow-cancel",

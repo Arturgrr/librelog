@@ -351,6 +351,15 @@ pub enum AnnotationCommand {
         #[arg(long, help = "Replace an existing output file")]
         force: bool,
     },
+    /// Ask the person at this computer to record one; needs the app's local API
+    Request {
+        #[arg(help = "What to show, as they will read it")]
+        message: String,
+        #[arg(long, help = "Who asks, such as Claude Code")]
+        from: Option<String>,
+        #[arg(long, value_name = "SECONDS", default_value_t = 300, value_parser = clap::value_parser!(u64).range(0..=1800), help = "How long to wait for it")]
+        wait: u64,
+    },
     /// Pack an annotation's folder into one zip file
     Bundle {
         #[arg(help = "Annotation id from `annotations list`")]

@@ -128,6 +128,17 @@ public func annotateExtractFrames(request: SRString) -> SRString {
   }
 }
 
+@_cdecl("_annotate_sample_movie")
+public func annotateSampleMovie(request: SRString) -> SRString {
+  let json = request.toString()
+  return blocking {
+    AnnotateReply.from(
+      AnnotateReply.decode(AnnotateSampleRequest.self, from: json).flatMap {
+        AnnotateFrames.sample($0)
+      })
+  }
+}
+
 // MARK: Capture
 
 @_cdecl("_capture_screenshot")

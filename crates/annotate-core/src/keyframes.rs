@@ -1,8 +1,9 @@
 // Choosing the key frames and what was said on each. Ported from Hex (MIT, © 2026 Christopher
 // Langton) at `3dc7f538`: `crates/capture/src/keyframes.rs`, without the click, drag, laser and
-// flag candidates, which Librelog does not record.
+// flag candidates; the gesture candidates are Librelog's (see `pointer.rs`).
 
 use crate::model::*;
+use crate::pointer::frame_time;
 use crate::sketch::describe_mark;
 
 const THUMB_WIDTH: usize = 64;
@@ -140,7 +141,16 @@ struct Candidate {
     score: f32,
     reason: KeyframeReason,
     marks: Vec<usize>,
+    /// The gesture it was made for.
+    gesture: Option<usize>,
     event: String,
+}
+
+impl Candidate {
+    /// Drawn or pointed at on purpose, to be seen.
+    fn deliberate(&self) -> bool {
+        !self.marks.is_empty() || self.reason == KeyframeReason::Point
+    }
 }
 
 fn nearest_frame(frames: &[&RgbaFrame], t: u64) -> usize {
@@ -175,6 +185,8 @@ const GROUP_STROKES: usize = 12;
 /// inside the stretch is added if the screen changed there.
 const COVERAGE_WORDS: f32 = 100.0;
 const COVERAGE_MS: f32 = 35_000.0;
+/// Gestures shown on one keyframe; past this its rings hide the screen.
+const MAX_FRAME_GESTURES: usize = 8;
 
 /// Marks in drawing order, grouped while they were drawn on the same screen; then neighbouring
 /// groups merge until they fit `budget`, same-screen pairs with the least ink first, else the
@@ -289,7 +301,7 @@ fn group_marks(frames: &[&RgbaFrame], marks: &[Mark], budget: usize) -> Vec<Vec<
 /// rank with ordinary scene changes and only break ties when they coincide with one.
 /// Every language's cues match at once, whatever the dictation language, so auto-detected and
 /// mixed speech work too.
-fn spoken_cue(word: &str) -> Option<(&'static str, f32, bool)> {
+pub(crate) fn spoken_cue(word: &str) -> Option<(&'static str, f32, bool)> {
     let word = word
         .trim_matches(|c: char| !c.is_alphanumeric())
         .to_lowercase();
@@ -363,6 +375,18 @@ const SPOKEN_CUES: &[(&str, f32, bool)] = &[
     ("veja", 58.0, true),
     ("isto", 44.0, false),
     ("isso", 42.0, false),
+    ("esse", 42.0, false),
+    ("essa", 42.0, false),
+    ("esses", 42.0, false),
+    ("essas", 42.0, false),
+    ("neste", 44.0, false),
+    ("nesta", 44.0, false),
+    ("nesse", 42.0, false),
+    ("nessa", 42.0, false),
+    ("deste", 44.0, false),
+    ("desta", 44.0, false),
+    ("desse", 42.0, false),
+    ("dessa", 42.0, false),
     ("aí", 44.0, false),
     ("ali", 44.0, false),
     ("vê", 44.0, false),
@@ -509,18 +533,24 @@ fn said_per_keyframe(
 /// none): every group of marks first, then scene changes and spoken cues ("look", "now", "aqui"…)
 /// that show something new, and frames from inside stretches with too much speech or time for one
 /// picture. Returns them in time order, numbered from 1, with each one's share of the transcript
-/// in `said`; sets each mark's `frame` to the file of the keyframe that shows it.
+/// in `said`; sets each mark's `frame`, and each gesture's when one shows it, to the file of that
+/// keyframe. Pointing ranks with marks; a click or rest gets a keyframe of its own only on a
+/// screen no other shows, and is otherwise drawn on that one.
 ///
 /// `frames` are small copies of what was on screen (a few hundred pixels wide is plenty), each
 /// stamped with its time on the annotation clock; a keyframe's `t` is its candidate's `t_ms`.
 pub fn select_keyframes(
     frames: &[RgbaFrame],
     marks: &mut [Mark],
+    gestures: &mut [Gesture],
     transcript: &Transcript,
     max_keyframes: usize,
 ) -> Vec<Keyframe> {
     for mark in marks.iter_mut() {
         mark.frame = None;
+    }
+    for gesture in gestures.iter_mut() {
+        gesture.frame = None;
     }
     if frames.is_empty() || max_keyframes == 0 {
         return Vec::new();
@@ -562,6 +592,7 @@ pub fn select_keyframes(
                     .collect::<Vec<_>>()
                     .join("; "),
                 marks: group,
+                gesture: None,
             }
         })
         .collect();
@@ -600,11 +631,40 @@ pub fn select_keyframes(
             candidates.push(scene_candidate(frame, span, diff));
         }
     }
+    let gesture_frames: Vec<usize> = gestures.iter().map(|g| gesture_frame(&frames, g)).collect();
+    for (i, gesture) in gestures.iter().enumerate() {
+        let spoken = gesture.said.is_some();
+        let (reason, score) = match gesture.kind {
+            GestureKind::Point => (KeyframeReason::Point, 90.0),
+            GestureKind::Click if spoken => (KeyframeReason::Click, 86.0),
+            // Repeated clicks are a point being made ("it does nothing").
+            GestureKind::Click if gesture.count > 2 => (KeyframeReason::Click, 74.0),
+            GestureKind::Click => (KeyframeReason::Click, 62.0),
+            GestureKind::Rest if spoken => (KeyframeReason::Rest, 72.0),
+            GestureKind::Rest => (KeyframeReason::Rest, 41.0),
+        };
+        candidates.push(Candidate {
+            frame: gesture_frames[i],
+            span: (
+                gesture.said_at.unwrap_or(gesture.t0).min(gesture.t0),
+                gesture.t1,
+            ),
+            score,
+            reason,
+            marks: Vec::new(),
+            gesture: Some(i),
+            event: gesture.description.clone(),
+        });
+    }
     // A pointing word is a deliberate cue ("if I say now, find the right image"). It looks for
     // a transition that starts around the word; otherwise it takes what was on screen as it
     // was said. Speech alone never cuts a keyframe over an unchanged screen: cues must show
     // something new (checked during selection), and pauses never cut at all.
     for word in &transcript.words {
+        // Its gesture already has a candidate, of the very thing it speaks of.
+        if gestures.iter().any(|g| g.said_at == Some(word.t0)) {
+            continue;
+        }
         let Some((cue, score, strong)) = spoken_cue(&word.text) else {
             continue;
         };
@@ -632,6 +692,7 @@ pub fn select_keyframes(
             score,
             reason: KeyframeReason::Speech,
             marks: Vec::new(),
+            gesture: None,
             event,
         });
     }
@@ -644,6 +705,7 @@ pub fn select_keyframes(
             score: 0.0,
             reason: KeyframeReason::Initial,
             marks: Vec::new(),
+            gesture: None,
             event: "initial view".into(),
         });
     }
@@ -655,6 +717,7 @@ pub fn select_keyframes(
         a.marks
             .is_empty()
             .cmp(&b.marks.is_empty())
+            .then_with(|| b.deliberate().cmp(&a.deliberate()))
             .then_with(|| a_unsnapped_speech.cmp(&b_unsnapped_speech))
             .then_with(|| b.score.total_cmp(&a.score))
             .then_with(|| frames[a.frame].t_ms.cmp(&frames[b.frame].t_ms))
@@ -666,14 +729,20 @@ pub fn select_keyframes(
         // Too close to a chosen frame, or among the marks drawn into one, whose screen it repeats.
         let t = frames[candidate.frame].t_ms;
         if selected.iter().any(|other| {
-            frames[other.frame].t_ms.abs_diff(t) < FRAME_GAP_MS
-                || (other.marks.len() > 1 && other.span.0 <= t && t <= other.span.1)
+            // What was clicked and what the click opened are moments apart and both worth seeing.
+            (candidate.gesture.is_none()
+                && other.gesture.is_none()
+                && frames[other.frame].t_ms.abs_diff(t) < FRAME_GAP_MS)
+                || (!candidate.deliberate()
+                    && other.marks.len() > 1
+                    && other.span.0 <= t
+                    && t <= other.span.1)
         }) {
             return false;
         }
-        !matches!(
+        matches!(
             candidate.reason,
-            KeyframeReason::Speech | KeyframeReason::SceneChange
+            KeyframeReason::Initial | KeyframeReason::Mark
         ) || selected.iter().all(|other| {
             scene_transition_diff(&thumbnails[other.frame], &thumbnails[candidate.frame])
                 >= CUE_NOVELTY
@@ -682,10 +751,12 @@ pub fn select_keyframes(
     let mut pending: Vec<Option<Candidate>> = candidates.into_iter().map(Some).collect();
     let mut selected: Vec<Candidate> = Vec::new();
     for slot in pending.iter_mut() {
-        if selected.len() == max_keyframes || slot.as_ref().is_none_or(|c| c.marks.is_empty()) {
+        if selected.len() == max_keyframes || slot.as_ref().is_none_or(|c| !c.deliberate()) {
             break;
         }
-        selected.extend(slot.take());
+        if let Some(candidate) = slot.take_if(|c| admissible(c, &selected)) {
+            selected.push(candidate);
+        }
     }
     cover_long_stretches(
         &mut selected,
@@ -723,6 +794,7 @@ pub fn select_keyframes(
         }
     }
     selected.sort_by_key(|candidate| frames[candidate.frame].t_ms);
+    show_gestures(gestures, &gesture_frames, &selected, &frames, &thumbnails);
     let anchors: Vec<u64> = selected
         .iter()
         .map(|c| c.span.0.min(frames[c.frame].t_ms))
@@ -745,11 +817,64 @@ pub fn select_keyframes(
                 event: candidate.event,
                 said: None,
                 mark_id,
+                detail: None,
             }
         })
         .collect();
     align_transcript(&mut out, &anchors, transcript);
     out
+}
+
+/// What was on screen for a gesture: never the frame after a click, which may show what the click
+/// did instead of what was clicked.
+fn gesture_frame(frames: &[&RgbaFrame], gesture: &Gesture) -> usize {
+    let t = frame_time(gesture);
+    if gesture.kind == GestureKind::Click {
+        return frames
+            .partition_point(|frame| frame.t_ms <= t)
+            .saturating_sub(1);
+    }
+    nearest_frame(frames, t)
+}
+
+/// Gives each gesture the keyframe that shows it: its own, else the closest in time of those with
+/// the same screen. A rest nobody spoke over is only worth its own.
+fn show_gestures(
+    gestures: &mut [Gesture],
+    at: &[usize],
+    selected: &[Candidate],
+    frames: &[&RgbaFrame],
+    thumbnails: &[[f32; THUMB_PIXELS]],
+) {
+    let file = |k: usize| format!("frames/frame-{:02}.png", k + 1);
+    let mut shown = vec![0_usize; selected.len()];
+    for (k, candidate) in selected.iter().enumerate() {
+        if let Some(i) = candidate.gesture {
+            gestures[i].frame = Some(file(k));
+            shown[k] += 1;
+        }
+    }
+    for (gesture, &frame) in gestures.iter_mut().zip(at) {
+        if gesture.frame.is_some() || (gesture.kind == GestureKind::Rest && gesture.said.is_none())
+        {
+            continue;
+        }
+        let t = frames[frame].t_ms;
+        let best = selected
+            .iter()
+            .enumerate()
+            .filter(|&(k, candidate)| {
+                shown[k] < MAX_FRAME_GESTURES
+                    && frames[candidate.frame].t_ms.abs_diff(t) <= GROUP_MS
+                    && scene_transition_diff(&thumbnails[candidate.frame], &thumbnails[frame])
+                        < CUE_NOVELTY
+            })
+            .min_by_key(|(_, candidate)| frames[candidate.frame].t_ms.abs_diff(t));
+        if let Some((k, _)) = best {
+            gesture.frame = Some(file(k));
+            shown[k] += 1;
+        }
+    }
 }
 
 /// Splits stretches a keyframe owns that hold more than `COVERAGE_WORDS` or `COVERAGE_MS`, with a
@@ -888,6 +1013,7 @@ fn scene_candidate(frame: usize, span: (u64, u64), diff: f32) -> Candidate {
         score: 40.0 + 40.0 * diff,
         reason: KeyframeReason::SceneChange,
         marks: Vec::new(),
+        gesture: None,
         event: "scene changed".into(),
     }
 }
@@ -937,7 +1063,7 @@ mod tests {
             frame(2200, 255),
         ];
         let mut marks = vec![mark("m1", 2000), mark("m2", 2200), mark("m3", 2200)];
-        let selected = select_keyframes(&frames, &mut marks, &Transcript::default(), 2);
+        let selected = select_keyframes(&frames, &mut marks, &mut [], &Transcript::default(), 2);
         // The change to the marked screen shows nothing the marks' keyframe doesn't.
         assert_eq!(selected.len(), 1);
         let grouped = &selected[0];
@@ -962,7 +1088,7 @@ mod tests {
         let mut marks: Vec<_> = (0..8)
             .map(|i| mark(&format!("m{}", i + 1), i * 2_000 + 1_000))
             .collect();
-        let selected = select_keyframes(&frames, &mut marks, &Transcript::default(), 7);
+        let selected = select_keyframes(&frames, &mut marks, &mut [], &Transcript::default(), 7);
         assert_eq!(selected.len(), 7);
         assert!(marks.iter().all(|m| m.frame.is_some()));
         // The two alike screens were merged, onto the later one.
@@ -976,7 +1102,13 @@ mod tests {
             .enumerate()
             .map(|(i, &t)| mark(&format!("m{}", i + 1), t))
             .collect();
-        let selected = select_keyframes(&frames, &mut marks, &Transcript::default(), MAX_KEYFRAMES);
+        let selected = select_keyframes(
+            &frames,
+            &mut marks,
+            &mut [],
+            &Transcript::default(),
+            MAX_KEYFRAMES,
+        );
         assert_eq!(times(&selected), [20_000, 40_000]);
         assert!(marks.iter().all(|m| m.frame.is_some()));
     }
@@ -990,7 +1122,13 @@ mod tests {
             frame(1500, 255),
             frame(1750, 255),
         ];
-        let selected = select_keyframes(&frames, &mut [], &Transcript::default(), MAX_KEYFRAMES);
+        let selected = select_keyframes(
+            &frames,
+            &mut [],
+            &mut [],
+            &Transcript::default(),
+            MAX_KEYFRAMES,
+        );
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0].reason, KeyframeReason::SceneChange);
         assert_eq!(selected[0].t, 1500);
@@ -1035,7 +1173,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        let selected = select_keyframes(&frames, &mut marks, &transcript, MAX_KEYFRAMES);
+        let selected = select_keyframes(&frames, &mut marks, &mut [], &transcript, MAX_KEYFRAMES);
         assert_eq!(selected[0].said.as_deref(), Some("Make this smaller,"));
         assert_eq!(selected[1].said.as_deref(), Some("and move that."));
     }
@@ -1059,14 +1197,14 @@ mod tests {
             ],
             ..Default::default()
         };
-        let selected = select_keyframes(&frames, &mut marks, &transcript, MAX_KEYFRAMES);
+        let selected = select_keyframes(&frames, &mut marks, &mut [], &transcript, MAX_KEYFRAMES);
         assert_eq!(selected.len(), 2);
         assert_eq!(selected[0].said.as_deref(), Some("First thought."));
         assert_eq!(selected[1].said.as_deref(), Some("Second thought."));
 
         // Speech alone over a static screen should not cut extra keyframes.
         let still = vec![frame(1000, 0), frame(5000, 0)];
-        let static_speech = select_keyframes(&still, &mut [], &transcript, MAX_KEYFRAMES);
+        let static_speech = select_keyframes(&still, &mut [], &mut [], &transcript, MAX_KEYFRAMES);
         assert_eq!(static_speech.len(), 1);
         assert_eq!(static_speech[0].reason, KeyframeReason::Initial);
         // Words spoken during a long mark span stay attached to that mark even when
@@ -1099,6 +1237,7 @@ mod tests {
         let span_selected = select_keyframes(
             &span_frames,
             &mut long_marks,
+            &mut [],
             &span_transcript,
             MAX_KEYFRAMES,
         );
@@ -1123,7 +1262,7 @@ mod tests {
             ]),
             ..Default::default()
         };
-        let selected = select_keyframes(&frames, &mut [], &transcript, MAX_KEYFRAMES);
+        let selected = select_keyframes(&frames, &mut [], &mut [], &transcript, MAX_KEYFRAMES);
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0].reason, KeyframeReason::Speech);
         assert_eq!(
@@ -1142,7 +1281,13 @@ mod tests {
             words: words(&[(3_500, "Look"), (3_700, "here.")]),
             ..Default::default()
         };
-        let selected2 = select_keyframes(&changing, &mut [], &cue_after_change, MAX_KEYFRAMES);
+        let selected2 = select_keyframes(
+            &changing,
+            &mut [],
+            &mut [],
+            &cue_after_change,
+            MAX_KEYFRAMES,
+        );
         assert_eq!(selected2.len(), 1);
         assert_eq!(selected2[0].reason, KeyframeReason::SceneChange);
     }
@@ -1182,7 +1327,13 @@ mod tests {
             words: words(cue),
             ..Default::default()
         };
-        select_keyframes(&frames, &mut [mark("m1", 500)], &transcript, MAX_KEYFRAMES)
+        select_keyframes(
+            &frames,
+            &mut [mark("m1", 500)],
+            &mut [],
+            &transcript,
+            MAX_KEYFRAMES,
+        )
     }
 
     #[test]
@@ -1273,7 +1424,7 @@ mod tests {
             words: words(&talk),
             ..Default::default()
         };
-        let selected = select_keyframes(&frames, &mut [], &transcript, 4);
+        let selected = select_keyframes(&frames, &mut [], &mut [], &transcript, 4);
         let at = times(&selected);
         assert_eq!(at.len(), 4, "{at:?}");
         assert!(at[0] <= 30_000 && at[1] <= 60_000, "{at:?}");
@@ -1287,7 +1438,7 @@ mod tests {
         // The same talk over an unchanged screen stays one frame.
         let still: Vec<_> = (0..=240).map(|i| frame(i * 500, 90)).collect();
         assert_eq!(
-            select_keyframes(&still, &mut [], &transcript, MAX_KEYFRAMES).len(),
+            select_keyframes(&still, &mut [], &mut [], &transcript, MAX_KEYFRAMES).len(),
             1
         );
     }
@@ -1304,7 +1455,7 @@ mod tests {
             _ => 210,
         };
         let frames: Vec<_> = (0..=300).map(|i| frame(i * 500, gray(i * 500))).collect();
-        let selected = select_keyframes(&frames, &mut [], &Transcript::default(), 2);
+        let selected = select_keyframes(&frames, &mut [], &mut [], &Transcript::default(), 2);
         assert_eq!(times(&selected), [70_000, 138_000]);
     }
 
@@ -1316,7 +1467,13 @@ mod tests {
             ..mark(id, t)
         };
         let mut marks = vec![heavy("m1", 2_000), heavy("m2", 4_000), heavy("m3", 6_000)];
-        select_keyframes(&frames, &mut marks, &Transcript::default(), MAX_KEYFRAMES);
+        select_keyframes(
+            &frames,
+            &mut marks,
+            &mut [],
+            &Transcript::default(),
+            MAX_KEYFRAMES,
+        );
         assert_eq!(marks[0].frame, marks[1].frame);
         assert_ne!(marks[1].frame, marks[2].frame);
     }
@@ -1328,7 +1485,7 @@ mod tests {
         let mut marks: Vec<_> = (0..6)
             .map(|i| mark(&format!("m{}", i + 1), 1_000 + i * 21_000))
             .collect();
-        select_keyframes(&frames, &mut marks, &Transcript::default(), 3);
+        select_keyframes(&frames, &mut marks, &mut [], &Transcript::default(), 3);
         let frames_of: Vec<_> = marks.iter().map(|m| m.frame.clone().unwrap()).collect();
         assert_eq!(frames_of[0], frames_of[1]);
         assert_eq!(frames_of[2], frames_of[3]);
@@ -1340,12 +1497,21 @@ mod tests {
     #[test]
     fn fallback_and_empty_inputs() {
         let frames = vec![frame(0, 0), frame(1000, 0), frame(2000, 0)];
-        let selected = select_keyframes(&frames, &mut [], &Transcript::default(), MAX_KEYFRAMES);
+        let selected = select_keyframes(
+            &frames,
+            &mut [],
+            &mut [],
+            &Transcript::default(),
+            MAX_KEYFRAMES,
+        );
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0].reason, KeyframeReason::Initial);
         assert_eq!(selected[0].t, 1000);
-        assert!(select_keyframes(&frames, &mut [], &Transcript::default(), 0).is_empty());
-        assert!(select_keyframes(&[], &mut [], &Transcript::default(), MAX_KEYFRAMES).is_empty());
+        assert!(select_keyframes(&frames, &mut [], &mut [], &Transcript::default(), 0).is_empty());
+        assert!(
+            select_keyframes(&[], &mut [], &mut [], &Transcript::default(), MAX_KEYFRAMES)
+                .is_empty()
+        );
     }
 
     #[test]
@@ -1366,6 +1532,102 @@ mod tests {
         assert_eq!(
             said_per_keyframe(&[1_000, 5_000], &[], &transcript),
             [Some("Lots of glitches.".into()), Some("Yeah".into())]
+        );
+    }
+
+    fn click(t: u64, at: [f32; 2], said_at: Option<u64>) -> Gesture {
+        Gesture {
+            id: format!("g{t}"),
+            kind: GestureKind::Click,
+            t0: t,
+            t1: t,
+            at,
+            path: Vec::new(),
+            count: 1,
+            secondary: false,
+            label: None,
+            role: None,
+            said: said_at.map(|_| "this".into()),
+            said_at,
+            description: format!("clicked at {t}"),
+            frame: None,
+        }
+    }
+
+    #[test]
+    fn a_click_is_shown_on_the_screen_it_was_made_on_not_the_one_it_opened() {
+        // The click at 1,050 ms opens another screen.
+        let frames = vec![
+            frame(0, 0),
+            frame(1_000, 0),
+            frame(1_100, 200),
+            frame(3_000, 200),
+        ];
+        let mut gestures = [click(1_050, [0.5, 0.5], None)];
+        let selected = select_keyframes(
+            &frames,
+            &mut [],
+            &mut gestures,
+            &Transcript::default(),
+            MAX_KEYFRAMES,
+        );
+        assert_eq!(times(&selected), [1_000, 1_100]);
+        assert_eq!(selected[0].reason, KeyframeReason::Click);
+        assert_eq!(selected[0].event, "clicked at 1050");
+        assert_eq!(gestures[0].frame.as_deref(), Some("frames/frame-01.png"));
+    }
+
+    #[test]
+    fn gestures_on_one_screen_share_a_keyframe_and_the_spoken_one_picks_it() {
+        let frames: Vec<_> = (0..40).map(|i| frame(i * 250, 128)).collect();
+        let transcript = Transcript {
+            words: vec![Word {
+                t0: 4_900,
+                t1: 5_000,
+                text: "this".into(),
+            }],
+            ..Default::default()
+        };
+        let mut gestures = [
+            click(1_000, [0.1, 0.1], None),
+            click(5_000, [0.5, 0.5], Some(4_900)),
+            click(8_000, [0.9, 0.9], None),
+        ];
+        let selected =
+            select_keyframes(&frames, &mut [], &mut gestures, &transcript, MAX_KEYFRAMES);
+        // The word itself cuts no second frame.
+        assert_eq!(times(&selected), [5_000]);
+        assert_eq!(selected[0].said.as_deref(), Some("this"));
+        assert!(gestures.iter().all(|g| g.frame.is_some()));
+    }
+
+    #[test]
+    fn pointing_ranks_with_marks_and_may_go_past_the_base() {
+        let frames: Vec<_> = (0..12).map(|i| frame(i * 2_000, i as u8 * 20)).collect();
+        let mut gestures: Vec<_> = (0..10)
+            .map(|i| {
+                let mut one = click(i * 2_000, [0.5, 0.5], None);
+                one.kind = GestureKind::Point;
+                one.t1 = one.t0 + 500;
+                one
+            })
+            .collect();
+        let mut marks = [mark("m1", 22_000)];
+        let selected = select_keyframes(
+            &frames,
+            &mut marks,
+            &mut gestures,
+            &Transcript::default(),
+            9,
+        );
+        assert_eq!(selected.len(), 9);
+        assert!(marks[0].frame.is_some());
+        assert_eq!(
+            selected
+                .iter()
+                .filter(|k| k.reason == KeyframeReason::Point)
+                .count(),
+            8
         );
     }
 }

@@ -5,6 +5,7 @@ import type {
   Status,
   Stopped,
   TranscriptInput,
+  VideoImport,
 } from "@anlg/plugin-annotate";
 
 export type AnnotatePhase =
@@ -22,6 +23,8 @@ export type AnnotateDeps = {
     requestScreenRecording: () => Promise<boolean>;
     /** Without `narrate` the microphone stays closed. */
     start: (narrate: boolean) => Promise<Started>;
+    /** Reads a ready video as a stopped recording. */
+    importVideo: (video: VideoImport) => Promise<Stopped>;
     stop: () => Promise<Stopped>;
     finalize: (
       id: string,
@@ -64,6 +67,8 @@ export type AnnotateDeps = {
     /** The narration waits for another recording's local transcription. */
     transcriptionWaiting: () => void;
     nothingToPaste: () => void;
+    /** A video can't be read while an annotation is under way. */
+    busy: () => void;
     /** Paste last waited for the annotation being prepared and gave up. */
     stillPreparing: () => void;
     error: (error: unknown) => void;
@@ -227,6 +232,24 @@ export function createAnnotateFlow(deps: AnnotateDeps) {
       stopWhenStarted = false;
       await stop();
     }
+  }
+
+  /** Makes an annotation of a ready video, as if it had just been recorded. */
+  async function importVideo(video: VideoImport) {
+    if (phase !== "idle") return deps.notify.busy();
+    set("finishing");
+    beginPreparing();
+    stoppedAt = performance.now();
+    holdModel();
+    let stopped: Stopped;
+    try {
+      stopped = await deps.plugin.importVideo(video);
+    } catch (error) {
+      if (messageOf(error) !== CANCELLED) deps.notify.error(error);
+      // Something else may be recording that this flow lost track of.
+      return recover();
+    }
+    await finish(stopped);
   }
 
   async function transcribe(stopped: Stopped) {
@@ -456,6 +479,7 @@ export function createAnnotateFlow(deps: AnnotateDeps) {
   return {
     start,
     stop,
+    importVideo,
     recover,
     onEvent,
     onShortcut,

@@ -24,6 +24,7 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `list_annotations`              | List the user's screen annotations (screen recording, red ink, narration), newest first.                                   |
 | `get_annotation`                | Read one annotation, the newest without `id`: its summary, transcript, contact sheet image and file paths.                 |
 | `get_annotation_frame`          | Read one key `frame` at full size, or a `region` of it, as an image, to look closer than the contact sheet.                |
+| `request_annotation`            | Ask the user to record their screen for you (`message`), and wait for it. They may decline.                                |
 | `get_agent_profile`             | Read the user's profile: priorities, people, projects, glossary and preferences, written from their meetings.              |
 | `search_knowledge_base`         | Search topic pages of facts kept from the user's meetings, each fact with its meeting.                                     |
 
@@ -47,7 +48,9 @@ Prefer tools when the workflow needs structured JSON. Use resources when the cli
 
 ## Annotations
 
-When the user says they recorded or annotated their screen for you, call `get_annotation` without `id` and read its `summary` beside the contact sheet image: each numbered frame shows what they marked in red and what they said then. The `key_frames` are full-size files to open when a detail is too small; `video` and `audio` are only there until retention removes them.
+When the user says they recorded or annotated their screen for you, call `get_annotation` without `id` and read its `summary` beside the contact sheet image: each numbered frame shows what they drew, clicked (blue rings) or pointed at (blue trail and halo) and what they said then. `gestures` has the names of the buttons and links they clicked, `details` are close-ups of small marks, and `not_captured` says what is missing. The `key_frames` are full-size files to open when a detail is too small; `video` and `audio` are only there until retention removes them.
+
+When seeing the problem would settle what words don't, such as a visual bug or steps you can't reproduce, `request_annotation` with a short `message` asks the user to record one. They start it or decline; it never records by itself. If it returns `asked`, `recording` or `preparing`, call it again with its `request_id`. After `declined` or `expired`, go on without it and don't ask again.
 
 ## Recording import
 

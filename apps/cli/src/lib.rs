@@ -142,7 +142,7 @@ pub async fn run(mut args: Args) -> Result<u8> {
         }
         cli::Command::Vocabulary { command } => vocabulary(&args, command, json).await?,
         cli::Command::Settings { command } => app_settings(&args, command, json).await?,
-        cli::Command::Annotations { command } => annotations_command(&args, command, json)?,
+        cli::Command::Annotations { command } => annotations_command(&args, command, json).await?,
         cli::Command::Transcribe {
             file,
             language,
@@ -241,7 +241,11 @@ async fn vocabulary(args: &Args, command: cli::VocabularyCommand, json: bool) ->
     Ok(())
 }
 
-fn annotations_command(args: &Args, command: cli::AnnotationCommand, json: bool) -> Result<()> {
+async fn annotations_command(
+    args: &Args,
+    command: cli::AnnotationCommand,
+    json: bool,
+) -> Result<()> {
     let root = annotations::root_for(&db::resolve_path(args)?);
     let failed = |error: annotations::Error| match error {
         annotations::Error::None | annotations::Error::NotFound(_) => {
@@ -308,6 +312,37 @@ fn annotations_command(args: &Args, command: cli::AnnotationCommand, json: bool)
                     frame.event,
                     out.display()
                 )
+            });
+        }
+        cli::AnnotationCommand::Request {
+            message,
+            from,
+            wait,
+        } => {
+            let (mut status, id) = annotations::request(
+                &local_api::connect(args)?,
+                Some(&message),
+                from.as_deref(),
+                None,
+                std::time::Duration::from_secs(wait),
+            )
+            .await?;
+            if let Some(id) = id {
+                status.annotation = Some(annotations::get(&root, Some(&id)).map_err(failed)?.0);
+            }
+            output::emit(&if json {
+                output::json("annotations.request", &status, None)?
+            } else if let Some(detail) = &status.annotation {
+                format!(
+                    "{}\n\nContact sheet: {}",
+                    detail.summary.trim_end(),
+                    detail.contact_sheet
+                )
+            } else {
+                match &status.message {
+                    Some(message) => format!("{}: {message}", status.state),
+                    None => status.state.clone(),
+                }
             });
         }
         cli::AnnotationCommand::Bundle { id, out, force } => {

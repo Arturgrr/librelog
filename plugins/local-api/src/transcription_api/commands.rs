@@ -1,8 +1,9 @@
 use tauri::Manager;
 
 use super::{
-    DictationControlOutcome, MeetingStatus, TranscriptionApi, TranscriptionApiConfig,
-    TranscriptionApiJobOutcome, TranscriptionApiModel, TranscriptionApiStatus, token,
+    AnnotationRequestState, DictationControlOutcome, MeetingStatus, TranscriptionApi,
+    TranscriptionApiConfig, TranscriptionApiJobOutcome, TranscriptionApiModel,
+    TranscriptionApiStatus, token,
 };
 
 /// The folder that holds the app's database, which the CLI already knows how
@@ -97,4 +98,16 @@ pub async fn set_meeting_status(
 ) -> Result<(), String> {
     api.set_meeting(status);
     Ok(())
+}
+
+/// Tells the agent that asked for an annotation where it stands. False when
+/// nobody follows that request any more.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_annotation_request(
+    api: tauri::State<'_, TranscriptionApi>,
+    id: String,
+    state: AnnotationRequestState,
+) -> Result<bool, String> {
+    Ok(api.bridge.set_annotation_request(&id, state))
 }

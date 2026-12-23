@@ -58,7 +58,7 @@ final class AnnotateReplyTests: XCTestCase {
       Set(object.keys),
       [
         "video_path", "started_host_ticks", "started_host_ns", "started_wall_ms", "duration_ms",
-        "video_offset_ms", "display", "front_app", "candidates", "strokes", "ended_by",
+        "video_offset_ms", "display", "front_app", "candidates", "strokes", "pointer", "ended_by",
         "warnings",
       ])
     XCTAssertEqual(object["started_wall_ms"] as? Int64, 1_763_030_400_000)
@@ -100,5 +100,23 @@ final class AnnotateReplyTests: XCTestCase {
     let year: UInt64 = 24_000_000 * 31_536_000
     XCTAssertEqual(timebase.nanoseconds(year), 31_536_000 * 1_000_000_000)
     XCTAssertEqual(AnnotateTimebase(numer: 1, denom: 1).milliseconds(from: 0, to: 2_500_000), 2)
+  }
+
+  func testAMovieFromElsewhereIsSampledEvenlyAndNeverTooOften() {
+    XCTAssertEqual(AnnotateFiles.sampleTimes(durationMs: 1000), [0, 250, 500, 750])
+    XCTAssertEqual(AnnotateFiles.sampleTimes(durationMs: 0), [])
+    let long = AnnotateFiles.sampleTimes(durationMs: 3_600_000)
+    XCTAssertEqual(long.count, 600)
+    XCTAssertEqual(long[1], 6000)
+  }
+
+  func testAStartRequestReadsThePointersOptionsAndTheInksColor() throws {
+    let json =
+      ##"{"dir":"/a","ink_color":"#ffcc00","pointer":{"clicks":false,"pointing":true}}"##
+    let request = try AnnotateReply.decode(AnnotateStartRequest.self, from: json).get()
+    XCTAssertEqual(request.inkColor, "#ffcc00")
+    XCTAssertEqual(request.pointer, AnnotatePointerOptions(clicks: false, pointing: true))
+    let plain = try AnnotateReply.decode(AnnotateStartRequest.self, from: #"{"dir":"/a"}"#).get()
+    XCTAssertNil(plain.pointer)
   }
 }

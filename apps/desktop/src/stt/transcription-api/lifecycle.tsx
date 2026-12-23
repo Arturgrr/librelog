@@ -14,6 +14,7 @@ import { apiModel, runTranscriptionApiJob } from "./job";
 import { createMeetingStatusTracker } from "./meeting-status";
 
 import { useDictationCleanupModel } from "~/ai/hooks/useLLMConnection";
+import { AnnotationRequests } from "~/annotate/lifecycle";
 import { rankStoredDictationKeywords } from "~/dictation/learning";
 import {
   refineOutcome,
@@ -99,6 +100,7 @@ function TranscriptionApiServer() {
       <TranscriptionApiJobs />
       <DictationControl />
       <MeetingStatusReport />
+      <AnnotationRequests />
     </>
   );
 }
