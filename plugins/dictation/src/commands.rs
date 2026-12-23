@@ -140,6 +140,59 @@ pub(crate) async fn read_dictation_field(
     crate::insertion::read_field(request).await
 }
 
+/// The app or website in front and its window, to remember where something was captured or sent;
+/// `None` for one the exclusions keep out of context, and while they can't be read.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn place_in_front(
+    exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
+) -> Option<crate::front_place::FrontPlace> {
+    crate::front_place::read(exclusions).await
+}
+
+/// Pastes texts one after the other into a window `place_in_front` told of, brought back to the
+/// front; fails without pasting when it is gone or can't come back.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn paste_into_place(
+    texts: Vec<String>,
+    place: crate::front_place::FrontPlace,
+) -> Result<(), String> {
+    for text in &texts {
+        insertable(text)?;
+    }
+    crate::front_place::paste(texts, place).await
+}
+
+/// Whether the text of a window's picture can be read here.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ScreenTextSupport {
+    Ready,
+    /// macOS' Screen Recording permission is missing.
+    NeedsPermission,
+    /// Nothing here reads text from pictures; the message says what to install.
+    Unavailable {
+        message: String,
+    },
+}
+
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn screen_text_support() -> ScreenTextSupport {
+    tauri::async_runtime::spawn_blocking(|| match anlg_screen_ocr::available() {
+        Err(error) => ScreenTextSupport::Unavailable {
+            message: error.to_string(),
+        },
+        Ok(()) if !anlg_screen_ocr::window::allowed() => ScreenTextSupport::NeedsPermission,
+        Ok(()) => ScreenTextSupport::Ready,
+    })
+    .await
+    .unwrap_or(ScreenTextSupport::Unavailable {
+        message: String::new(),
+    })
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn hud<R: tauri::Runtime>(

@@ -16,6 +16,7 @@ pub mod field;
 #[cfg(target_os = "linux")]
 mod linux;
 mod output;
+mod screen;
 #[cfg(target_os = "linux")]
 pub use linux::{
     copy_file, finish_live_typing, focused_field, set_data_dir, type_live, x11_activate,
@@ -319,7 +320,7 @@ async fn native_edit_key(_key: EditKey, _count: usize) -> Result<(), String> {
 /// The focused field as a dictation starts, read only as far as `request` and the privacy
 /// decision allow.
 pub async fn read_field(request: field::FieldRequest) -> field::DictationField {
-    field::read(&source().await, &request).await
+    field::read(&source().await, &screen::Front, &request).await
 }
 
 #[cfg(target_os = "macos")]

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-place-in-front"
+description = "Enables the place_in_front command without any pre-configured scope."
+commands.allow = ["place_in_front"]
+
+[[permission]]
+identifier = "deny-place-in-front"
+description = "Denies the place_in_front command without any pre-configured scope."
+commands.deny = ["place_in_front"]

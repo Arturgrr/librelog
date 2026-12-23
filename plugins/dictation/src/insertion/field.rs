@@ -82,6 +82,13 @@ pub struct FieldRequest {
     /// The person's opt-in to giving cleanup the selected text the dictation replaces.
     #[serde(default)]
     pub selected_text: bool,
+    /// The person's opt-in to reading the window's text from its picture, on this device, when
+    /// accessibility gives none.
+    #[serde(default)]
+    pub ocr: bool,
+    /// The languages that picture's text may be in.
+    #[serde(default)]
+    pub languages: Vec<String>,
 }
 
 /// The focused field as a dictation starts. Empty where it may not be read.
@@ -101,7 +108,58 @@ pub struct DictationField {
     pub selected_text: Option<String>,
 }
 
-pub async fn read(source: &impl FieldSource, request: &FieldRequest) -> DictationField {
+/// The text of the window in front, read from its picture.
+pub trait Screen {
+    /// Text and the facts it was read under, or `None` when `exclusions` or the window's
+    /// privacy deny it. `secure_field` is what accessibility says of the focused field.
+    fn text(
+        &self,
+        secure_field: Option<bool>,
+        exclusions: Option<&ContextExclusions>,
+        languages: &[String],
+    ) -> impl Future<Output = Option<(WindowFacts, String)>> + Send;
+}
+
+/// Fewer characters than this from accessibility are a window's title and buttons, not its text.
+const READABLE_CHARS: usize = 40;
+
+pub async fn read(
+    source: &impl FieldSource,
+    screen: &impl Screen,
+    request: &FieldRequest,
+) -> DictationField {
+    let mut field = read_accessible(source, request).await;
+    let readable = |context: &ContextSnapshot| {
+        context
+            .screen
+            .as_deref()
+            .and_then(|screen| screen.split_once("\n\n"))
+            .is_some_and(|(_, text)| text.chars().count() >= READABLE_CHARS)
+    };
+    if !request.context || !request.ocr || field.context.as_ref().is_some_and(readable) {
+        return field;
+    }
+    let secure = source.facts().await.and_then(|facts| facts.secure_field);
+    let seen = screen
+        .text(secure, request.exclusions.as_ref(), &request.languages)
+        .await;
+    if let Some((facts, text)) = seen {
+        let before = field.text.as_ref().map(|text| text.before.as_str());
+        let snapshot = ContextSnapshot::collect(
+            &request.operation_id,
+            now_ms(),
+            &ContextAccess::Allowed,
+            &facts,
+            before,
+            Some(&text),
+            ordinary_words(),
+        );
+        field.context = snapshot.or(field.context);
+    }
+    field
+}
+
+async fn read_accessible(source: &impl FieldSource, request: &FieldRequest) -> DictationField {
     let exclusions = request.exclusions.as_ref();
     let Some(facts) = source.facts().await else {
         return DictationField::default();
@@ -269,6 +327,25 @@ mod tests {
         }
     }
 
+    /// A window accessibility can't read, whose picture has text.
+    #[derive(Default)]
+    struct Picture(Mutex<Vec<Option<bool>>>);
+
+    impl Screen for Picture {
+        async fn text(
+            &self,
+            secure_field: Option<bool>,
+            _exclusions: Option<&ContextExclusions>,
+            _languages: &[String],
+        ) -> Option<(WindowFacts, String)> {
+            self.0.lock().unwrap().push(secure_field);
+            Some((
+                notes(),
+                "Mina Okafor reviewed the Kubernetes rollout".into(),
+            ))
+        }
+    }
+
     fn request(exclusions: ContextExclusions) -> FieldRequest {
         FieldRequest {
             operation_id: "op".into(),
@@ -276,6 +353,8 @@ mod tests {
             selection: true,
             exclusions: Some(exclusions),
             selected_text: true,
+            ocr: false,
+            languages: Vec::new(),
         }
     }
 
@@ -293,7 +372,8 @@ mod tests {
             apps: vec!["notes".into()],
             websites: Vec::new(),
         };
-        let denied = read(&excluded, &request(exclusions)).await;
+        let screen = Picture::default();
+        let denied = read(&excluded, &screen, &request(exclusions)).await;
         assert!(denied.text.is_none() && denied.selection.is_none() && denied.context.is_none());
         assert!(denied.selected_text.is_none());
         assert!(excluded.reads.lock().unwrap().is_empty());
@@ -306,7 +386,7 @@ mod tests {
             }),
             ..Fake::default()
         };
-        read(&browser, &request(ContextExclusions::default())).await;
+        read(&browser, &screen, &request(ContextExclusions::default())).await;
         assert!(browser.reads.lock().unwrap().is_empty());
 
         let allowed = Fake {
@@ -315,10 +395,36 @@ mod tests {
             window: Some("Mina Okafor reviewed the Kubernetes rollout".into()),
             ..Fake::default()
         };
-        let read = read(&allowed, &request(ContextExclusions::default())).await;
+        let read = read(&allowed, &screen, &request(ContextExclusions::default())).await;
         assert_eq!(read.selection.as_deref(), Some("Kubernetes"));
         assert_eq!(read.selected_text.as_deref(), Some("Kubernetes"));
         assert!(read.context.is_some_and(|context| context.screen.is_some()));
+        assert!(screen.0.lock().unwrap().is_empty(), "off until asked for");
+    }
+
+    #[tokio::test]
+    async fn the_picture_is_read_only_when_accessibility_gives_no_text() {
+        let request = FieldRequest {
+            ocr: true,
+            ..request(ContextExclusions::default())
+        };
+        let screen = Picture::default();
+        let readable = Fake {
+            facts: Some(notes()),
+            read: Some(field("", "")),
+            window: Some("Everything the window says, read by accessibility".into()),
+            ..Fake::default()
+        };
+        read(&readable, &screen, &request).await;
+        assert!(screen.0.lock().unwrap().is_empty());
+
+        let canvas = Fake {
+            facts: Some(notes()),
+            ..Fake::default()
+        };
+        let seen = read(&canvas, &screen, &request).await.context.unwrap();
+        assert!(seen.screen.unwrap().contains("Mina Okafor"));
+        assert_eq!(*screen.0.lock().unwrap(), [Some(false)]);
     }
 
     #[tokio::test]
@@ -330,6 +436,7 @@ mod tests {
         };
         let fingerprint = read(
             &source,
+            &Picture::default(),
             &FieldRequest {
                 context: false,
                 ..request(ContextExclusions::default())
