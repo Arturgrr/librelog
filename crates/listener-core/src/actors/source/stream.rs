@@ -268,6 +268,10 @@ async fn handle_capture_item(
                 .cast(SourceMsg::ChannelFailed(channel, error.to_string()));
             StreamResult::Continue
         }
+        Some(Ok(CaptureEvent::SpeakerSourceChanged { missing })) => {
+            let _ = ctx.actor.cast(SourceMsg::SpeakerSourceChanged(missing));
+            StreamResult::Continue
+        }
         Some(Ok(event @ (CaptureEvent::Frame(_) | CaptureEvent::Gap(_)))) => {
             let captured = matches!(event, CaptureEvent::Frame(_));
             let (CaptureEvent::Frame(frame) | CaptureEvent::Gap(frame)) = event else {

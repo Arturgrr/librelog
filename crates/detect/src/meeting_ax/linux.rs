@@ -69,7 +69,7 @@ fn atspi_worker() -> &'static mpsc::Sender<AtspiJob> {
     })
 }
 
-fn block_on_atspi<T>(future: impl Future<Output = T> + Send + 'static) -> T
+pub(super) fn block_on_atspi<T>(future: impl Future<Output = T> + Send + 'static) -> T
 where
     T: Send + 'static,
 {
@@ -150,7 +150,7 @@ async fn registry_root(connection: &AccessibilityConnection) -> Option<Accessibl
         .ok()
 }
 
-async fn proxy_from_ref<'a>(
+pub(super) async fn proxy_from_ref<'a>(
     connection: &'a AccessibilityConnection,
     object: ObjectRef,
 ) -> Option<AccessibleProxy<'a>> {
@@ -399,7 +399,7 @@ async fn collect_nodes(
     ancestors.pop();
 }
 
-async fn application_windows<'a>(
+pub(super) async fn application_windows<'a>(
     connection: &'a AccessibilityConnection,
     app: &AccessibleProxy<'a>,
 ) -> Vec<AccessibleProxy<'a>> {
@@ -421,7 +421,7 @@ async fn application_windows<'a>(
     windows
 }
 
-async fn find_application_for_pid<'a>(
+pub(super) async fn find_application_for_pid<'a>(
     connection: &'a AccessibilityConnection,
     pid: i32,
     app_name: &str,

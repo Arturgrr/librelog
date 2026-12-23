@@ -33,15 +33,17 @@ mod source;
 pub use source::*;
 
 /// The output devices and playing apps a meeting can take its audio from.
-/// Empty where the platform has no choice to offer.
 pub fn list_speaker_sources() -> Vec<SpeakerSourceOption> {
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    {
-        PlatformSpeakerInput::list_sources()
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-    {
-        Vec::new()
+    PlatformSpeakerInput::list_sources()
+}
+
+/// What `source` is right now: the connected device, or the streams or
+/// processes the app plays through. None while it cannot be recorded, because
+/// the device is unplugged or the app is not running (on Linux, not playing).
+pub(crate) fn speaker_source_identity(source: &SpeakerSource) -> Option<String> {
+    match source {
+        SpeakerSource::System => Some(String::new()),
+        source => PlatformSpeakerInput::source_identity(source),
     }
 }
 
@@ -54,6 +56,8 @@ type InnerStream = mock::MockInnerStream;
 // https://github.com/floneum/floneum/blob/50afe10/interfaces/kalosm-sound/src/source/mic.rs#L41
 pub struct SpeakerInput {
     inner: PlatformSpeakerInput,
+    identity: Option<String>,
+    missing: Option<SpeakerSource>,
 }
 
 #[cfg(all(target_os = "macos", not(test)))]
@@ -61,8 +65,30 @@ pub type SpeakerStream = macos::SpeakerStream;
 
 impl SpeakerInput {
     pub fn new() -> Result<Self> {
-        let inner = PlatformSpeakerInput::new()?;
-        Ok(Self { inner })
+        let mut config = speaker_config();
+        let mut missing = None;
+        let identity = speaker_source_identity(&config.source);
+        // Recording everything beats recording nothing.
+        if identity.is_none() {
+            tracing::warn!("speaker_source_missing_recording_all_audio");
+            missing = Some(std::mem::take(&mut config.source));
+        }
+        let inner = PlatformSpeakerInput::new(config)?;
+        Ok(Self {
+            inner,
+            identity,
+            missing,
+        })
+    }
+
+    /// The chosen source, when it could not be found and all of the
+    /// computer's audio is recorded in its place.
+    pub fn missing_source(&self) -> Option<&SpeakerSource> {
+        self.missing.as_ref()
+    }
+
+    pub(crate) fn source_identity(&self) -> Option<&str> {
+        self.identity.as_deref()
     }
 
     pub fn sample_rate(&self) -> u32 {

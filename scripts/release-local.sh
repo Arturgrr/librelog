@@ -75,12 +75,16 @@ build() {
   export TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
 
   cd "$root"
+  while IFS= read -r line; do
+    export "$line"
+  done < <("$root/scripts/build-microphone-driver.sh")
   pnpm -F @anlg/ui build
   TAURI_ENV_TARGET_TRIPLE=$target cargo xtask prepare-binaries
 
   jq --arg build "$build_number" '
     .bundle.externalBin = ((.bundle.externalBin // []) + ["binaries/librelog-chrome-native-host", "binaries/check-permissions", "binaries/librelog-llama-server", "resources/cli/librelog-cli"] | unique)
     | .bundle.macOS.bundleVersion = $build
+    | .bundle.macOS.files["Library/LibrelogMicrophone.driver"] = "resources/microphone-driver/LibrelogMicrophone.driver"
   ' "$config" > "$config.tmp"
   mv "$config.tmp" "$config"
 
@@ -91,6 +95,10 @@ build() {
   codesign --verify --deep --strict --verbose=2 "$app"
   requirement="$(codesign --display --requirements - "$app" 2>&1)"
   echo "$requirement"
+  codesign --verify --deep --strict \
+    -R="identifier \"com.arturgrr.librelog.microphone.driver\" and cdhash H\"$LIBRELOG_MICROPHONE_DRIVER_CDHASH\"" \
+    "$app/Contents/Library/LibrelogMicrophone.driver" ||
+    fail "the bundled microphone driver isn't the one the app expects."
   leaf="$(tr '[:upper:]' '[:lower:]' <<< "$APPLE_SIGNING_IDENTITY")"
   [[ "$requirement" == *"$leaf"* ]] || fail "the app is not signed with the release certificate."
 
@@ -118,10 +126,12 @@ publish() {
   # The same names, manifest and checksums as the workflow's publish job.
   assets="$(mktemp -d)"
   # Expanded now: the EXIT trap runs after this function's locals are gone.
-  trap "rm -rf \"$assets\" \"$assets.sums\"" EXIT
+  trap "rm -rf \"$assets\" \"$assets.sums\" \"$assets.extension\"" EXIT
   cp "$bundle/dmg/Librelog_${version}_aarch64.dmg" "$assets/"
   cp "$bundle/macos/Librelog.app.tar.gz" "$assets/Librelog_${version}_aarch64.app.tar.gz"
   cp "$bundle/macos/Librelog.app.tar.gz.sig" "$assets/Librelog_${version}_aarch64.app.tar.gz.sig"
+  node "$root/browser-extension/build.mjs" "$version" "$assets.extension" > /dev/null
+  cp "$assets.extension"/Librelog-extension-* "$assets/"
   GITHUB_REPOSITORY="$repo" node "$root/scripts/release.mjs" updater-manifest "$version" "$assets" > "$assets/latest.json"
   (cd "$assets" && shasum -a 256 -- * > "$assets.sums")
   mv "$assets.sums" "$assets/SHA256SUMS.txt"

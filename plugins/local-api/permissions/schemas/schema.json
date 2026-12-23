@@ -295,16 +295,16 @@
       "type": "string",
       "oneOf": [
         {
-          "description": "Enables the complete_app_control command without any pre-configured scope.",
+          "description": "Enables the browser_meeting_status command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-complete-app-control",
-          "markdownDescription": "Enables the complete_app_control command without any pre-configured scope."
+          "const": "allow-browser-meeting-status",
+          "markdownDescription": "Enables the browser_meeting_status command without any pre-configured scope."
         },
         {
-          "description": "Denies the complete_app_control command without any pre-configured scope.",
+          "description": "Denies the browser_meeting_status command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-complete-app-control",
-          "markdownDescription": "Denies the complete_app_control command without any pre-configured scope."
+          "const": "deny-browser-meeting-status",
+          "markdownDescription": "Denies the browser_meeting_status command without any pre-configured scope."
         },
         {
           "description": "Enables the complete_dictation_control command without any pre-configured scope.",
@@ -451,6 +451,18 @@
           "markdownDescription": "Denies the regenerate_transcription_api_token command without any pre-configured scope."
         },
         {
+          "description": "Enables the send_browser_meeting_event command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-send-browser-meeting-event",
+          "markdownDescription": "Enables the send_browser_meeting_event command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the send_browser_meeting_event command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-send-browser-meeting-event",
+          "markdownDescription": "Denies the send_browser_meeting_event command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_annotation_request command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-annotation-request",
@@ -499,16 +511,16 @@
           "markdownDescription": "Denies the set_webhook_active command without any pre-configured scope."
         },
         {
-          "description": "Enables the start_mcp_server command without any pre-configured scope.",
+          "description": "Enables the start_browser_meeting_bridge command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-start-mcp-server",
-          "markdownDescription": "Enables the start_mcp_server command without any pre-configured scope."
+          "const": "allow-start-browser-meeting-bridge",
+          "markdownDescription": "Enables the start_browser_meeting_bridge command without any pre-configured scope."
         },
         {
-          "description": "Denies the start_mcp_server command without any pre-configured scope.",
+          "description": "Denies the start_browser_meeting_bridge command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-start-mcp-server",
-          "markdownDescription": "Denies the start_mcp_server command without any pre-configured scope."
+          "const": "deny-start-browser-meeting-bridge",
+          "markdownDescription": "Denies the start_browser_meeting_bridge command without any pre-configured scope."
         },
         {
           "description": "Enables the start_transcription_api command without any pre-configured scope.",
@@ -523,16 +535,16 @@
           "markdownDescription": "Denies the start_transcription_api command without any pre-configured scope."
         },
         {
-          "description": "Enables the stop_mcp_server command without any pre-configured scope.",
+          "description": "Enables the stop_browser_meeting_bridge command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-stop-mcp-server",
-          "markdownDescription": "Enables the stop_mcp_server command without any pre-configured scope."
+          "const": "allow-stop-browser-meeting-bridge",
+          "markdownDescription": "Enables the stop_browser_meeting_bridge command without any pre-configured scope."
         },
         {
-          "description": "Denies the stop_mcp_server command without any pre-configured scope.",
+          "description": "Denies the stop_browser_meeting_bridge command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-stop-mcp-server",
-          "markdownDescription": "Denies the stop_mcp_server command without any pre-configured scope."
+          "const": "deny-stop-browser-meeting-bridge",
+          "markdownDescription": "Denies the stop_browser_meeting_bridge command without any pre-configured scope."
         },
         {
           "description": "Enables the stop_transcription_api command without any pre-configured scope.",
@@ -583,22 +595,10 @@
           "markdownDescription": "Denies the transcription_api_token command without any pre-configured scope."
         },
         {
-          "description": "Enables the write_mcp_bundle command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-write-mcp-bundle",
-          "markdownDescription": "Enables the write_mcp_bundle command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the write_mcp_bundle command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-write-mcp-bundle",
-          "markdownDescription": "Denies the write_mcp_bundle command without any pre-configured scope."
-        },
-        {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-webhooks`\n- `allow-create-webhook`\n- `allow-delete-webhook`\n- `allow-set-webhook-active`\n- `allow-test-webhook`\n- `allow-dispatch-event`\n- `allow-export-meeting-markdown`\n- `allow-meeting-markdown-frontmatter`\n- `allow-start-transcription-api`\n- `allow-stop-transcription-api`\n- `allow-transcription-api-status`\n- `allow-transcription-api-token`\n- `allow-regenerate-transcription-api-token`\n- `allow-set-transcription-api-model`\n- `allow-complete-transcription-api-job`\n- `allow-complete-dictation-control`\n- `allow-complete-app-control`\n- `allow-start-mcp-server`\n- `allow-stop-mcp-server`\n- `allow-mcp-server-status`\n- `allow-mcp-server-token`\n- `allow-regenerate-mcp-server-token`\n- `allow-write-mcp-bundle`\n- `allow-set-meeting-status`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-webhooks`\n- `allow-create-webhook`\n- `allow-delete-webhook`\n- `allow-set-webhook-active`\n- `allow-test-webhook`\n- `allow-dispatch-event`\n- `allow-export-meeting-markdown`\n- `allow-meeting-markdown-frontmatter`\n- `allow-start-transcription-api`\n- `allow-stop-transcription-api`\n- `allow-transcription-api-status`\n- `allow-transcription-api-token`\n- `allow-regenerate-transcription-api-token`\n- `allow-set-transcription-api-model`\n- `allow-complete-transcription-api-job`\n- `allow-complete-dictation-control`\n- `allow-set-meeting-status`\n- `allow-set-annotation-request`\n- `allow-start-browser-meeting-bridge`\n- `allow-stop-browser-meeting-bridge`\n- `allow-browser-meeting-status`\n- `allow-send-browser-meeting-event`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-webhooks`\n- `allow-create-webhook`\n- `allow-delete-webhook`\n- `allow-set-webhook-active`\n- `allow-test-webhook`\n- `allow-dispatch-event`\n- `allow-export-meeting-markdown`\n- `allow-meeting-markdown-frontmatter`\n- `allow-start-transcription-api`\n- `allow-stop-transcription-api`\n- `allow-transcription-api-status`\n- `allow-transcription-api-token`\n- `allow-regenerate-transcription-api-token`\n- `allow-set-transcription-api-model`\n- `allow-complete-transcription-api-job`\n- `allow-complete-dictation-control`\n- `allow-complete-app-control`\n- `allow-start-mcp-server`\n- `allow-stop-mcp-server`\n- `allow-mcp-server-status`\n- `allow-mcp-server-token`\n- `allow-regenerate-mcp-server-token`\n- `allow-write-mcp-bundle`\n- `allow-set-meeting-status`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-list-webhooks`\n- `allow-create-webhook`\n- `allow-delete-webhook`\n- `allow-set-webhook-active`\n- `allow-test-webhook`\n- `allow-dispatch-event`\n- `allow-export-meeting-markdown`\n- `allow-meeting-markdown-frontmatter`\n- `allow-start-transcription-api`\n- `allow-stop-transcription-api`\n- `allow-transcription-api-status`\n- `allow-transcription-api-token`\n- `allow-regenerate-transcription-api-token`\n- `allow-set-transcription-api-model`\n- `allow-complete-transcription-api-job`\n- `allow-complete-dictation-control`\n- `allow-set-meeting-status`\n- `allow-set-annotation-request`\n- `allow-start-browser-meeting-bridge`\n- `allow-stop-browser-meeting-bridge`\n- `allow-browser-meeting-status`\n- `allow-send-browser-meeting-event`"
         }
       ]
     }

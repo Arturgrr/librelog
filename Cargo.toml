@@ -110,6 +110,7 @@ anlg-transcription-core = { path = "crates/transcription-core", package = "trans
 anlg-user-error = { path = "crates/user-error", package = "user-error" }
 anlg-vad = { path = "crates/vad", package = "vad" }
 anlg-vad-masking = { path = "crates/vad-masking", package = "vad-masking" }
+anlg-virtual-mic = { path = "crates/virtual-mic", package = "virtual-mic" }
 anlg-voiceprint = { path = "crates/voiceprint", package = "voiceprint" }
 anlg-whisper = { path = "crates/whisper", package = "whisper" }
 anlg-whisper-local-model = { path = "crates/whisper-local-model", package = "whisper-local-model" }

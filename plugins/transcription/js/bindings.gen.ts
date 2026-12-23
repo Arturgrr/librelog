@@ -51,6 +51,51 @@ async previewVoiceFilter(mode: string, device: string | null) : Promise<Result<n
     else return { status: "error", error: e  as any };
 }
 },
+async configureVirtualMicrophone(config: VirtualMicrophoneConfig) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|configure_virtual_microphone", { config }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async virtualMicrophoneStatus() : Promise<Result<VirtualMicrophoneStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|virtual_microphone_status") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * While you dictate, call apps hear the filter instead of your voice.
+ */
+async setVirtualMicrophoneDictating(dictating: boolean) : Promise<void> {
+    await TAURI_INVOKE("plugin:transcription|set_virtual_microphone_dictating", { dictating });
+},
+/**
+ * Installs the macOS driver, after macOS asks for an administrator. False
+ * when that was cancelled.
+ */
+async installVirtualMicrophone() : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|install_virtual_microphone") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Removes the macOS driver, after macOS asks for an administrator.
+ */
+async uninstallVirtualMicrophone() : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|uninstall_virtual_microphone") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getCurrentMicrophoneDevice() : Promise<Result<string | null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|get_current_microphone_device") };
@@ -68,12 +113,24 @@ async listMeetingAudioSources() : Promise<Result<MeetingAudioSource[], string>> 
 }
 },
 /**
- * Where the next meeting takes the computer's audio from: empty for all of
- * it, or a value from `list_meeting_audio_sources`.
+ * Where meetings take the computer's audio from, the running one included:
+ * empty for all of it, or a value from `list_meeting_audio_sources`.
  */
 async setMeetingAudioSource(source: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|set_meeting_audio_source", { source }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * How macOS captures the computer's audio: `core-audio` or
+ * `screen-capture-kit`. A running meeting switches to it.
+ */
+async setSystemAudioBackend(backend: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|set_system_audio_backend", { backend }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -619,6 +676,11 @@ export type BatchRunMode = "direct" | "streamed"
 export type BatchStreamEvent = { type: "progress"; percentage: number; partial_text?: string | null } | { type: "segment"; response: StreamResponse; percentage: number } | { type: "terminal"; request_id: string; created: string; duration: number; channels: number } | { type: "result"; response: BatchResponse } | { type: "error"; error_code: number | null; error_message: string; provider: string }
 export type BatchTranscriptPromotion = { scope: "preserve_existing" } | { scope: "whole_session" } | { scope: "current_capture"; audio_offset_ms: number; replace_transcript_id?: string | null; started_at: number }
 export type BatchWord = { word: string; start: number; end: number; confidence: number; channel?: number; speaker: number | null; punctuated_word: string | null }
+/**
+ * Someone else on the call and when the call app showed them speaking, in
+ * the time of the recording: Unix milliseconds with pauses taken out.
+ */
+export type CallSpeaker = { name: string; spans?: ([number, number])[] }
 export type CaptureAudioGap = { start_ms: number; end_ms: number }
 export type CaptureAudioGaps = { capture_started_at_ms: number; gaps: CaptureAudioGap[]; open_gap_started_at_ms?: number | null; awaiting_connection: boolean; storage_failed: boolean; confirmed_through_ms?: number | null }
 export type CaptureConfigUpdate = { session_id: string; languages: string[]; participant_human_ids?: string[]; self_human_id?: string | null; speaker_assignments?: IdentityAssignment[]; channel_languages?: ChannelLanguages | null }
@@ -760,9 +822,17 @@ export type SoundOutputCheck = { systemAudio: SystemAudioCheck;
  */
 echo: boolean; microphoneAvailable: boolean }
 export type SpeakerClusterReconciliationRequest = { source: BatchRefinementSource; words: StoredTranscriptWord[]; hints: StoredSpeakerHint[] }
-export type SpeakerContext = { intervals: SpeakerContextInterval[] }
+export type SpeakerContext = { intervals: SpeakerContextInterval[]; 
+/**
+ * The other people the call app or the browser extension showed.
+ */
+call_speakers?: CallSpeaker[] }
 export type SpeakerContextInterval = { start_ms: number; end_ms: number; active_call: boolean; calendar_call: boolean; mic_isolated: boolean | null; shared_microphone: boolean; title: string; self_names: string[]; participants: RenderTranscriptHuman[] }
-export type SpeakerResolutionReason = "personal_microphone" | "virtual_meeting_microphone" | "sole_remote_participant" | "one_on_one_title"
+export type SpeakerResolutionReason = "personal_microphone" | "virtual_meeting_microphone" | "sole_remote_participant" | "one_on_one_title" | 
+/**
+ * The call app showed this person speaking.
+ */
+"call_app"
 export type StoppedCapture = { session_id: string; stopped_at_ms: number; duration_seconds: number; chunked_audio: boolean; audio_path: string | null; requested_live_transcription: boolean; live_transcription_active: boolean; error: string | null }
 export type StorageUsage = { 
 /**
@@ -803,6 +873,21 @@ export type TranscriptionEvent = { type: "started"; session_id: string } | { typ
 export type TranscriptionMode = "live" | "batch"
 export type TranscriptionParams = { session_id: string; provider: BatchProvider; file_path: string; model?: string | null; base_url: string; api_key: string; languages?: string[]; keywords?: string[]; keyword_boost?: KeywordBoost; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; resume_context?: string | null; diarize_words?: BatchWord[] }
 export type TranscriptionSession = { session_id: string; file_path: string; provider: BatchProvider | null; model: string | null; started_at_ms: number; resume_context: string | null; completed: boolean }
+export type VirtualMicrophoneConfig = { enabled: boolean; mode: string; 
+/**
+ * The real microphone, or the default one.
+ */
+device: string | null }
+export type VirtualMicrophoneDriver = "notNeeded" | "unavailable" | "notInstalled" | "installed" | "outdated"
+export type VirtualMicrophoneStatus = { 
+/**
+ * False on Windows, which has no way to add one without a kernel driver.
+ */
+supported: boolean; driver: VirtualMicrophoneDriver; 
+/**
+ * A call app is using it now.
+ */
+inUse: boolean; problem: string | null }
 /**
  * A Dictionary term and the spellings a transcript may show instead of it.
  */

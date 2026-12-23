@@ -190,7 +190,14 @@ fn parse_speaker_context(value: &Value) -> Option<SpeakerContext> {
         })
         .filter(|interval| interval.start_ms < interval.end_ms)
         .collect::<Vec<_>>();
-    (!intervals.is_empty()).then_some(SpeakerContext { intervals })
+    let call_speakers = value
+        .get("call_speakers")
+        .and_then(|seen| serde_json::from_value(seen.clone()).ok())
+        .unwrap_or_default();
+    (!intervals.is_empty()).then_some(SpeakerContext {
+        intervals,
+        call_speakers,
+    })
 }
 
 pub(crate) fn normalize_transcript(transcript: &Transcript) -> Option<RenderTranscriptInput> {

@@ -8,9 +8,15 @@ Default permissions for the plugin
 - `allow-check-microphone`
 - `allow-check-sound-output`
 - `allow-preview-voice-filter`
+- `allow-configure-virtual-microphone`
+- `allow-virtual-microphone-status`
+- `allow-set-virtual-microphone-dictating`
+- `allow-install-virtual-microphone`
+- `allow-uninstall-virtual-microphone`
 - `allow-get-current-microphone-device`
 - `allow-list-meeting-audio-sources`
 - `allow-set-meeting-audio-source`
+- `allow-set-system-audio-backend`
 - `allow-start-capture`
 - `allow-retry-audio-capture`
 - `allow-flush-live-transcript`
@@ -311,6 +317,32 @@ Enables the clear_session_transcript command without any pre-configured scope.
 <td>
 
 Denies the clear_session_transcript command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-configure-virtual-microphone`
+
+</td>
+<td>
+
+Enables the configure_virtual_microphone command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-configure-virtual-microphone`
+
+</td>
+<td>
+
+Denies the configure_virtual_microphone command without any pre-configured scope.
 
 </td>
 </tr>
@@ -753,6 +785,32 @@ Enables the get_stopped_capture command without any pre-configured scope.
 <td>
 
 Denies the get_stopped_capture command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-install-virtual-microphone`
+
+</td>
+<td>
+
+Enables the install_virtual_microphone command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-install-virtual-microphone`
+
+</td>
+<td>
+
+Denies the install_virtual_microphone command without any pre-configured scope.
 
 </td>
 </tr>
@@ -1514,6 +1572,58 @@ Denies the set_mic_muted command without any pre-configured scope.
 <tr>
 <td>
 
+`transcription:allow-set-system-audio-backend`
+
+</td>
+<td>
+
+Enables the set_system_audio_backend command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-set-system-audio-backend`
+
+</td>
+<td>
+
+Denies the set_system_audio_backend command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-set-virtual-microphone-dictating`
+
+</td>
+<td>
+
+Enables the set_virtual_microphone_dictating command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-set-virtual-microphone-dictating`
+
+</td>
+<td>
+
+Denies the set_virtual_microphone_dictating command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `transcription:allow-spell-meeting-text`
 
 </td>
@@ -1767,6 +1877,58 @@ Enables the suggest_providers_for_languages_live command without any pre-configu
 <td>
 
 Denies the suggest_providers_for_languages_live command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-uninstall-virtual-microphone`
+
+</td>
+<td>
+
+Enables the uninstall_virtual_microphone command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-uninstall-virtual-microphone`
+
+</td>
+<td>
+
+Denies the uninstall_virtual_microphone command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-virtual-microphone-status`
+
+</td>
+<td>
+
+Enables the virtual_microphone_status command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-virtual-microphone-status`
+
+</td>
+<td>
+
+Denies the virtual_microphone_status command without any pre-configured scope.
 
 </td>
 </tr>

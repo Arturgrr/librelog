@@ -1,11 +1,16 @@
 use std::collections::{HashMap, HashSet};
 
+use crate::call_speakers::CallPeople;
 use crate::label::SELF_SPEAKER_LABEL;
 use crate::{ChannelProfile, RenderTranscriptHuman, RenderedTranscriptSegment};
 
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize, specta::Type)]
 pub struct SpeakerContext {
     pub intervals: Vec<SpeakerContextInterval>,
+    /// The other people the call app or the browser extension showed.
+    // In this order: specta takes the last one for whether it's optional.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub call_speakers: Vec<crate::CallSpeaker>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -28,6 +33,8 @@ pub enum SpeakerResolutionReason {
     VirtualMeetingMicrophone,
     SoleRemoteParticipant,
     OneOnOneTitle,
+    /// The call app showed this person speaking.
+    CallApp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -122,6 +129,7 @@ impl SpeakerContext {
             }
         }
 
+        let people = CallPeople::new(&self.call_speakers);
         let mut result = Vec::new();
         for segment in segments {
             // Context boundaries only affect inferred names, not explicit assignments.
@@ -147,39 +155,43 @@ impl SpeakerContext {
                     groups.push((interval, vec![word.clone()]));
                 }
             }
+            let groups = groups
+                .into_iter()
+                .flat_map(|(interval, words)| {
+                    people
+                        .runs(
+                            segment.key.channel,
+                            segment.key.speaker_index.is_some(),
+                            words,
+                            started_at,
+                        )
+                        .into_iter()
+                        .map(move |(name, words)| (interval, name, words))
+                })
+                .collect::<Vec<_>>();
             let split = groups.len() > 1;
-            for (interval, words) in groups {
-                let mut part = RenderedTranscriptSegment {
-                    id: segment.id.clone(),
-                    key: segment.key.clone(),
-                    speaker_label: segment.speaker_label.clone(),
-                    provisional_speaker: None,
-                    start_ms: words[0].start_ms,
-                    end_ms: words.last().unwrap().end_ms,
-                    text: String::new(),
-                    words: Vec::new(),
-                };
-                if split {
-                    part.id = format!("{}:{}", part.id, part.start_ms);
-                }
-                part.text = words
-                    .iter()
-                    .map(|word| word.text.as_str())
-                    .collect::<String>()
-                    .trim()
-                    .to_owned();
-                part.words = words;
-                part.provisional_speaker = None;
-                if part.key.speaker_human_id.is_none()
-                    && let Some(index) = interval
-                {
-                    part.provisional_speaker = resolve_speaker(
-                        &self.intervals[index],
-                        part.key.channel,
-                        is_owner_voice(&local_voices[index], part.key.speaker_index),
-                        self_human_id,
-                    );
-                }
+            for (interval, call_name, words) in groups {
+                let mut part = segment_part(&segment, words, split);
+                let interval = interval.map(|index| (index, &self.intervals[index]));
+                // Contacts and titles only name the far side as a whole, which
+                // is wrong once the call is seen to have several people there.
+                let inferred = interval
+                    .filter(|_| {
+                        part.key.channel != ChannelProfile::RemoteParty || people.count() < 2
+                    })
+                    .and_then(|(index, context)| {
+                        resolve_speaker(
+                            context,
+                            part.key.channel,
+                            is_owner_voice(&local_voices[index], part.key.speaker_index),
+                            self_human_id,
+                        )
+                    });
+                part.provisional_speaker = inferred.or_else(|| {
+                    call_name.map(|name| {
+                        call_label(name, interval.map(|(_, context)| context), self_human_id)
+                    })
+                });
                 if let Some(label) = &part.provisional_speaker {
                     part.speaker_label = label.name.clone();
                 }
@@ -199,6 +211,103 @@ impl SpeakerContext {
             }
         }
         result
+    }
+}
+
+/// Names the remote segments nobody assigned from what the call app showed,
+/// for renderers that keep their own rules for the rest.
+pub fn name_call_speakers(
+    context: &SpeakerContext,
+    segments: Vec<RenderedTranscriptSegment>,
+    started_at: i64,
+    self_human_id: Option<&str>,
+) -> Vec<RenderedTranscriptSegment> {
+    let people = CallPeople::new(&context.call_speakers);
+    if people.count() == 0 {
+        return segments;
+    }
+    segments
+        .into_iter()
+        .flat_map(|segment| {
+            if segment.key.speaker_human_id.is_some() || segment.provisional_speaker.is_some() {
+                return vec![segment];
+            }
+            let runs = people.runs(
+                segment.key.channel,
+                segment.key.speaker_index.is_some(),
+                segment.words.clone(),
+                started_at,
+            );
+            let split = runs.len() > 1;
+            runs.into_iter()
+                .map(|(name, words)| {
+                    let mut part = segment_part(&segment, words, split);
+                    if let Some(name) = name {
+                        let at = started_at.saturating_add(part.start_ms);
+                        let interval = context
+                            .intervals
+                            .iter()
+                            .find(|interval| interval.start_ms <= at && at < interval.end_ms);
+                        let label = call_label(name, interval, self_human_id);
+                        part.speaker_label = label.name.clone();
+                        part.provisional_speaker = Some(label);
+                    }
+                    part
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn segment_part(
+    segment: &RenderedTranscriptSegment,
+    words: Vec<crate::SegmentWord>,
+    split: bool,
+) -> RenderedTranscriptSegment {
+    let start_ms = words.first().map_or(segment.start_ms, |word| word.start_ms);
+    RenderedTranscriptSegment {
+        id: if split {
+            format!("{}:{start_ms}", segment.id)
+        } else {
+            segment.id.clone()
+        },
+        key: segment.key.clone(),
+        speaker_label: segment.speaker_label.clone(),
+        provisional_speaker: None,
+        start_ms,
+        end_ms: words.last().map_or(segment.end_ms, |word| word.end_ms),
+        text: words
+            .iter()
+            .map(|word| word.text.as_str())
+            .collect::<String>()
+            .trim()
+            .to_owned(),
+        words,
+    }
+}
+
+/// A name the call showed, tied to the invited person of the same name.
+fn call_label(
+    name: String,
+    context: Option<&SpeakerContextInterval>,
+    self_human_id: Option<&str>,
+) -> ProvisionalSpeakerLabel {
+    let lower = name.to_lowercase();
+    let mut same = context
+        .into_iter()
+        .flat_map(|context| &context.participants)
+        .filter(|person| {
+            Some(person.human_id.as_str()) != self_human_id
+                && person.name.trim().to_lowercase() == lower
+        });
+    let human_id = same
+        .next()
+        .filter(|_| same.next().is_none())
+        .map(|person| person.human_id.clone());
+    ProvisionalSpeakerLabel {
+        name,
+        human_id,
+        reason: SpeakerResolutionReason::CallApp,
     }
 }
 

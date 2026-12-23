@@ -104,6 +104,19 @@ pub(crate) async fn capture_meeting_chat_messages<R: tauri::Runtime>(
         .await
 }
 
+/// Who the call app shows on the call, and who it marks as speaking.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn read_call_speakers<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    app_id: String,
+    platform: anlg_detect::MeetingPlatform,
+) -> Result<anlg_detect::CallSpeakerReading, String> {
+    app.state::<AxWorker>()
+        .run(move || anlg_detect::read_call_speakers(&app_id, &platform))
+        .await
+}
+
 #[derive(Debug, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct MeetingScreenShareCapture {

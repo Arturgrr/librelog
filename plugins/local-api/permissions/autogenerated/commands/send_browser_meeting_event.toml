@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-send-browser-meeting-event"
+description = "Enables the send_browser_meeting_event command without any pre-configured scope."
+commands.allow = ["send_browser_meeting_event"]
+
+[[permission]]
+identifier = "deny-send-browser-meeting-event"
+description = "Denies the send_browser_meeting_event command without any pre-configured scope."
+commands.deny = ["send_browser_meeting_event"]

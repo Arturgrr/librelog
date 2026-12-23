@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-read-call-speakers"
+description = "Enables the read_call_speakers command without any pre-configured scope."
+commands.allow = ["read_call_speakers"]
+
+[[permission]]
+identifier = "deny-read-call-speakers"
+description = "Denies the read_call_speakers command without any pre-configured scope."
+commands.deny = ["read_call_speakers"]

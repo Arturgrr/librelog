@@ -185,6 +185,7 @@ vi.mock("@anlg/plugin-transcription", () => ({
   commands: {
     getCaptureState: mocks.getCaptureState,
     setMicExcludedForDictation: async () => ({ status: "ok", data: null }),
+    setVirtualMicrophoneDictating: async () => null,
   },
 }));
 vi.mock("@anlg/plugin-sfx", () => ({ commands: { playCue: mocks.play } }));

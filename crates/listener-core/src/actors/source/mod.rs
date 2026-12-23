@@ -38,6 +38,7 @@ pub enum SourceMsg {
     CaptureUnavailable,
     ChannelReady(CaptureChannel, Option<String>),
     ChannelFailed(CaptureChannel, String),
+    SpeakerSourceChanged(Option<String>),
     RetryCapture(Option<String>),
     InputChanged,
     OutputChanged,
@@ -498,6 +499,15 @@ impl Actor for SourceActor {
                                 CaptureChannel::Speaker => "audio_speaker_unavailable",
                             }
                         ),
+                    );
+                }
+                SourceMsg::SpeakerSourceChanged(missing) => {
+                    emit_channel_status(
+                        st,
+                        match missing {
+                            Some(source) => format!("audio_source_missing: {source}"),
+                            None => "audio_source_ready".into(),
+                        },
                     );
                 }
                 SourceMsg::CaptureFramesReady => {

@@ -193,6 +193,11 @@ export const SETTINGS_INDEX = {
     title: msg`Voice filter for calls (experimental)`,
     keywords: msg`voice filter virtual microphone call muffle mute robot dictating`,
   },
+  "virtual-microphone": {
+    tab: "dictation",
+    title: msg`Librelog Microphone`,
+    keywords: msg`virtual microphone driver install remove call app`,
+  },
   "voice-filter-mode": {
     tab: "dictation",
     title: msg`Filter`,
@@ -657,6 +662,26 @@ export const SETTINGS_INDEX = {
     tab: "meetings",
     title: msg`Meeting audio`,
     keywords: msg`system audio app output device source speaker record only one app`,
+  },
+  "macos-system-audio": {
+    tab: "meetings",
+    title: msg`System audio capture`,
+    keywords: msg`ScreenCaptureKit Core Audio mute silent system sound mac`,
+  },
+  "meeting-speaker-names": {
+    tab: "meetings",
+    title: msg`Name speakers from the call app`,
+    keywords: msg`speaker names who is speaking slack huddle google meet zoom participants`,
+  },
+  "browser-extension": {
+    tab: "meetings",
+    title: msg`Browser extension`,
+    keywords: msg`chrome firefox edge brave google meet extension record tab`,
+  },
+  "browser-extension-camera": {
+    tab: "meetings",
+    title: msg`Camera in Google Meet`,
+    keywords: msg`webcam camera meet browser extension`,
   },
   "meeting-live-diarization": {
     tab: "meetings",

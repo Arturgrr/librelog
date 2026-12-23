@@ -26,6 +26,7 @@ import { toast } from "@anlg/ui/components/ui/toast";
 import {
   type GeneralState,
   getCaptureWarning,
+  livePausedMs,
   type LiveIntervalId,
   markLiveActive,
   markLiveCaptureStarted,
@@ -54,6 +55,10 @@ import { getSessionResourcePath } from "~/session/resource-path";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { runUserHook } from "~/shared/user-hooks";
 import { fromResult } from "~/stt/fromResult";
+import {
+  finishMeetingAudio,
+  noteMeetingAudioSourceStatus,
+} from "~/stt/meeting-audio-status";
 import { recordDetectedMeetingApps } from "~/stt/meeting-source-apps";
 import {
   startSpeakerContextCapture,
@@ -328,7 +333,7 @@ const createSessionEventHandlers = <T extends LiveStore>(
     if (payload.type === "stopped")
       toast.dismiss(`audio-capture-${targetSessionId}`);
     if (payload.type === "started") {
-      startSpeakerContextCapture(targetSessionId);
+      startSpeakerContextCapture(targetSessionId, pausedClock(get));
       const currentLive = get().live;
 
       if (currentLive.status === "active" && currentLive.intervalId) {
@@ -397,6 +402,7 @@ const createSessionEventHandlers = <T extends LiveStore>(
     clearLiveEventUnlisteners(unlisteners);
     toast.dismiss(`audio-saving-delayed-${targetSessionId}`);
     toast.dismiss(`audio-disk-low-${targetSessionId}`);
+    finishMeetingAudio(targetSessionId);
 
     setLiveState(set, (live) => {
       delete live.eventUnlistenersBySession[targetSessionId];
@@ -556,6 +562,13 @@ const createSessionEventHandlers = <T extends LiveStore>(
     }
 
     if (
+      payload.type === "audio_error" &&
+      noteMeetingAudioSourceStatus(targetSessionId, payload.error)
+    ) {
+      return;
+    }
+
+    if (
       (payload.type === "audio_error" &&
         /^audio_(mic|speaker|capture)_(ready|unavailable)/.test(
           payload.error,
@@ -674,6 +687,13 @@ const createSessionEventHandlers = <T extends LiveStore>(
     }
   },
 });
+
+const pausedClock =
+  <T extends LiveStore>(get: () => T) =>
+  () => {
+    const { live } = get();
+    return live.paused ? null : livePausedMs(live);
+  };
 
 export const startLiveSession = <T extends LiveStore>(
   set: StoreApi<T>["setState"],
@@ -1003,7 +1023,7 @@ function applyCaptureSnapshot<T extends LiveStore>(
     snapshot.state === "active" &&
     snapshot.activeSessionId === targetSessionId
   ) {
-    startSpeakerContextCapture(targetSessionId);
+    startSpeakerContextCapture(targetSessionId, pausedClock(get));
     const currentLive = get().live;
     if (currentLive.sessionId !== targetSessionId) {
       clearLiveInterval(currentLive.intervalId);

@@ -27,6 +27,7 @@
           "annotate",
           "capture",
           "automatic-capture",
+          "browser-extension",
           "import-recordings",
           "notes",
           "chat",

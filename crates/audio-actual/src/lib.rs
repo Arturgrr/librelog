@@ -329,6 +329,10 @@ impl AudioProvider for ActualAudio {
         set_speaker_source(SpeakerSource::parse(source));
     }
 
+    fn set_system_audio_backend(&self, backend: &str) {
+        set_system_audio_backend(SystemAudioBackend::parse(backend));
+    }
+
     fn mic_channels(&self, device: Option<String>) -> Result<(String, u16), Error> {
         let input = MicInput::new(device)?;
         Ok((input.device_name(), input.channels()))

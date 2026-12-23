@@ -26,4 +26,8 @@ permissions = [
   "allow-write-mcp-bundle",
   "allow-set-meeting-status",
   "allow-set-annotation-request",
+  "allow-start-browser-meeting-bridge",
+  "allow-stop-browser-meeting-bridge",
+  "allow-browser-meeting-status",
+  "allow-send-browser-meeting-event",
 ]

@@ -29,7 +29,8 @@ ebur128 = "0.1.10"
 ringbuf = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-cidre = { workspace = true, features = ["av"] }
+anlg-bundle = { workspace = true }
+cidre = { workspace = true, features = ["av", "sc"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 sysinfo = { workspace = true }

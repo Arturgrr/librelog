@@ -24,6 +24,10 @@ const COMMANDS: &[&str] = &[
     "write_mcp_bundle",
     "set_meeting_status",
     "set_annotation_request",
+    "start_browser_meeting_bridge",
+    "stop_browser_meeting_bridge",
+    "browser_meeting_status",
+    "send_browser_meeting_event",
 ];
 
 fn main() {

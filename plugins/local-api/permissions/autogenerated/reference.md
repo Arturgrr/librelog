@@ -29,6 +29,10 @@ Default permissions for the plugin
 - `allow-write-mcp-bundle`
 - `allow-set-meeting-status`
 - `allow-set-annotation-request`
+- `allow-start-browser-meeting-bridge`
+- `allow-stop-browser-meeting-bridge`
+- `allow-browser-meeting-status`
+- `allow-send-browser-meeting-event`
 
 ## Permission Table
 
@@ -43,11 +47,13 @@ Default permissions for the plugin
 <td>
 
 `local-api:allow-complete-app-control`
+`local-api:allow-browser-meeting-status`
 
 </td>
 <td>
 
 Enables the complete_app_control command without any pre-configured scope.
+Enables the browser_meeting_status command without any pre-configured scope.
 
 </td>
 </tr>
@@ -56,11 +62,13 @@ Enables the complete_app_control command without any pre-configured scope.
 <td>
 
 `local-api:deny-complete-app-control`
+`local-api:deny-browser-meeting-status`
 
 </td>
 <td>
 
 Denies the complete_app_control command without any pre-configured scope.
+Denies the browser_meeting_status command without any pre-configured scope.
 
 </td>
 </tr>
@@ -380,6 +388,32 @@ Denies the regenerate_transcription_api_token command without any pre-configured
 <tr>
 <td>
 
+`local-api:allow-send-browser-meeting-event`
+
+</td>
+<td>
+
+Enables the send_browser_meeting_event command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`local-api:deny-send-browser-meeting-event`
+
+</td>
+<td>
+
+Denies the send_browser_meeting_event command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `local-api:allow-set-annotation-request`
 
 </td>
@@ -485,11 +519,13 @@ Denies the set_webhook_active command without any pre-configured scope.
 <td>
 
 `local-api:allow-start-mcp-server`
+`local-api:allow-start-browser-meeting-bridge`
 
 </td>
 <td>
 
 Enables the start_mcp_server command without any pre-configured scope.
+Enables the start_browser_meeting_bridge command without any pre-configured scope.
 
 </td>
 </tr>
@@ -498,11 +534,13 @@ Enables the start_mcp_server command without any pre-configured scope.
 <td>
 
 `local-api:deny-start-mcp-server`
+`local-api:deny-start-browser-meeting-bridge`
 
 </td>
 <td>
 
 Denies the start_mcp_server command without any pre-configured scope.
+Denies the start_browser_meeting_bridge command without any pre-configured scope.
 
 </td>
 </tr>
@@ -537,11 +575,13 @@ Denies the start_transcription_api command without any pre-configured scope.
 <td>
 
 `local-api:allow-stop-mcp-server`
+`local-api:allow-stop-browser-meeting-bridge`
 
 </td>
 <td>
 
 Enables the stop_mcp_server command without any pre-configured scope.
+Enables the stop_browser_meeting_bridge command without any pre-configured scope.
 
 </td>
 </tr>
@@ -550,11 +590,13 @@ Enables the stop_mcp_server command without any pre-configured scope.
 <td>
 
 `local-api:deny-stop-mcp-server`
+`local-api:deny-stop-browser-meeting-bridge`
 
 </td>
 <td>
 
 Denies the stop_mcp_server command without any pre-configured scope.
+Denies the stop_browser_meeting_bridge command without any pre-configured scope.
 
 </td>
 </tr>

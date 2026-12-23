@@ -90,6 +90,17 @@ async captureMeetingChatMessages() : Promise<Result<MeetingChatCaptureResult, st
 }
 },
 /**
+ * Who the call app shows on the call, and who it marks as speaking.
+ */
+async readCallSpeakers(appId: string, platform: MeetingPlatform) : Promise<Result<CallSpeakerReading, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:detect|read_call_speakers", { appId, platform }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Samples the meeting window while someone else is sharing their screen and
  * returns a JPEG only when a new, settled frame appears.
  */
@@ -142,6 +153,20 @@ detectEvent: "plugin:detect:detect-event"
 
 /** user-defined types **/
 
+export type CallPerson = { 
+/**
+ * As the app shows it, not cleaned. Empty when it showed no name.
+ */
+name: string; isSelf: boolean }
+export type CallSpeakerReading = { 
+/**
+ * The app's participants could be found at all.
+ */
+seen: boolean; people: CallPerson[]; 
+/**
+ * Index in `people` of the one person marked as speaking.
+ */
+speaking: number | null; elapsedMs: number }
 export type DetectEvent = { type: "micDetected"; key: string; apps: InstalledApp[]; duration_secs: number } | { type: "micStopped"; apps: InstalledApp[] } | { type: "micMuted"; value: boolean } | { type: "sleepStateChanged"; value: boolean }
 export type InstalledApp = { id: string; name: string }
 export type MeetingAccessibilityInspection = { activeCall: boolean; app: MeetingApp; pid: number; platform: MeetingPlatform; surface: MeetingSurface; accessibilityTrusted: boolean; windowTitle: string | null; remoteScreenShare: boolean; warnings: string[] }

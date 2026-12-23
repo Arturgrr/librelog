@@ -21,12 +21,12 @@ use super::{
     validated_chat_capture_scope,
 };
 
-struct ComGuard {
+pub(super) struct ComGuard {
     initialized: bool,
 }
 
 impl ComGuard {
-    fn initialize() -> Result<Self, String> {
+    pub(super) fn initialize() -> Result<Self, String> {
         let result = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         if result == RPC_E_CHANGED_MODE {
             return Ok(Self { initialized: false });
@@ -65,7 +65,9 @@ unsafe extern "system" fn collect_window(hwnd: HWND, state_ptr: LPARAM) -> BOOL 
     true.into()
 }
 
-fn visible_windows(process_ids: impl IntoIterator<Item = u32>) -> Result<Vec<(HWND, u32)>, String> {
+pub(super) fn visible_windows(
+    process_ids: impl IntoIterator<Item = u32>,
+) -> Result<Vec<(HWND, u32)>, String> {
     let mut state = WindowEnumState {
         process_ids: process_ids.into_iter().collect(),
         windows: Vec::new(),
