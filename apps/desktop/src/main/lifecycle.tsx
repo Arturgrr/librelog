@@ -33,6 +33,7 @@ import { TrashPurge } from "~/session/trash-purge";
 import { McpServerLifecycle } from "~/settings/developers/mcp-server";
 import { NetworkProxyLifecycle } from "~/settings/general/network-proxy";
 import { AgentNotices } from "~/settings/servers/agent-notices";
+import { AgentPrivacySync } from "~/settings/servers/agent-privacy-sync";
 import { MeetingUploads } from "~/settings/servers/meeting-uploads";
 import { useConfigValue } from "~/shared/config";
 import { useDesktopTabLifecycle } from "~/shared/desktop-tab-lifecycle";
@@ -120,6 +121,7 @@ export function ClassicMainServices() {
       <TranscriptionApiLifecycle />
       <McpServerLifecycle />
       <AgentNotices />
+      <AgentPrivacySync />
       <BrowserMeetingLifecycle />
       <VirtualMicrophoneLifecycle />
       <AutomationsLifecycle />

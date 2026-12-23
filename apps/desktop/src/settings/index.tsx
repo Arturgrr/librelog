@@ -27,6 +27,7 @@ import { SettingsNoteTypes } from "~/settings/note-types";
 import { SettingsPrivacy } from "~/settings/privacy";
 import { SettingsRecovery } from "~/settings/recovery";
 import { SettingsReleaseNotes } from "~/settings/release-notes";
+import { SettingsScreenMemory } from "~/settings/screen-memory";
 import {
   SettingsAgents,
   SettingsCloud,
@@ -36,7 +37,6 @@ import {
   SettingsServers,
   SettingsSpaces,
 } from "~/settings/servers/pages";
-import { SettingsScreenMemory } from "~/settings/screen-memory";
 import { SettingsInsights } from "~/settings/stats";
 import { SettingsTrash } from "~/settings/trash";
 import { StandardContentWrapper } from "~/shared/main";

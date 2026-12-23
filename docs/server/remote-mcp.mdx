@@ -3,7 +3,7 @@ title: "Remote MCP"
 description: "Let agents on other computers read your meetings and annotations through your Librelog server."
 ---
 
-A Librelog server serves MCP at `/mcp` over Streamable HTTP. Agents such as Claude, ChatGPT or an editor connect to it from any computer, even when your own computer is off. The app's local MCP keeps working alongside it, with the same tools, for agents on the same computer.
+A Librelog server serves MCP at `/mcp` over Streamable HTTP. Agents such as Claude, ChatGPT or an editor connect to it from any computer, even when your own computer is off. The app's local MCP keeps working alongside it, for agents on the same computer. Both share the tools that read and edit notes; following a live meeting and controlling the recording need the app, so only the local one has them.
 
 ## Connect an agent
 
@@ -16,6 +16,10 @@ A Librelog server serves MCP at `/mcp` over Streamable HTTP. Agents such as Clau
 Agents register themselves (OAuth dynamic client registration) and use PKCE, so there is nothing to copy by hand. From the same page you can change what an agent reads, turn it off and on, or revoke it.
 
 On your own network or Tailscale, a paired device can also call `/mcp` with its own token when the owner allows it. A personal token with the `mcp` scope works from anywhere. Both appear on the same page and read nothing until you choose what they may read.
+
+## Private data
+
+Agents read labels such as `[CPF 1]` instead of the [private data you hide](/data-and-privacy#hide-private-data-from-online-services), as over the local MCP. The app tells the server what you chose. A label an agent writes to a note becomes the real value again. The server keeps the labels in memory only, for 12 hours after the agent's last call; after that the agent reads the text again. Pictures and videos are returned as they are.
 
 ## History and undo
 
@@ -31,7 +35,7 @@ Every call an agent makes is kept in its history: what it read and what it chang
 | `get_meeting`, `get_meeting_transcript`, `export_meeting` | A meeting's note, summaries, participants, next steps and transcript |
 | `get_context` | Everything about a person or project: their meetings, summaries and open next steps |
 | `list_next_steps`, `complete_next_step` | Next steps from meetings; marking one done needs the permission to edit notes |
-| `create_note`, `append_to_note` | Write notes in the agent's folders, with the permission to edit notes |
+| `create_note`, `append_to_note`, `rename_note`, `move_note` | Write and organize notes in the agent's folders, with the permission to edit notes |
 | `list_annotations`, `get_annotation`, `get_annotation_frame` | Screen annotations: the summary, the key frames as images, and links to the video |
 | `resolve_annotation`, `reply_to_annotation` | Answer an annotation, with a link such as a pull request, and mark it resolved |
 | `list_jobs`, `get_job_transcript` | Transcriptions made through the server's API, for agents that read all meetings |
