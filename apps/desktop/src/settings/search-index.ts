@@ -784,6 +784,11 @@ export const SETTINGS_INDEX = {
     title: msg`Summarize automatically`,
     keywords: msg`summary automatic generate meeting ends`,
   },
+  "auto-model-per-language": {
+    tab: "transcription",
+    title: msg`Best model for each language`,
+    keywords: msg`automatic local speech model language pick choose`,
+  },
   "summary-fallback-model": {
     tab: "notes",
     section: "models",

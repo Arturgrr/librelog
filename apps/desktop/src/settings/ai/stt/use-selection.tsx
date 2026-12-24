@@ -73,6 +73,8 @@ export function useSttSelection(
     setSelection({
       [STT_FEATURE_KEYS[feature].provider]: provider,
       [STT_FEATURE_KEYS[feature].model]: model,
+      // Otherwise the automatic choice would take this one's place right away.
+      ...(provider === "gguf" ? { stt_auto_model_per_language: false } : {}),
     });
   };
 

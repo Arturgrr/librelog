@@ -45,6 +45,7 @@ import { PrivacyModeLifecycle } from "~/shared/privacy-mode";
 import { ShortcutsAppLifecycle } from "~/shared/shortcuts-app";
 import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
 import { useTabs } from "~/store/zustand/tabs";
+import { AutoSttModelLifecycle } from "~/stt/auto-model";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { BrowserMeetingLifecycle } from "~/stt/browser-meeting/lifecycle";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
@@ -121,6 +122,7 @@ export function ClassicMainServices() {
       <MeetingShortcutLifecycle />
       <MeetingModelPrewarm />
       <MeetingAudioSourceSync />
+      <AutoSttModelLifecycle />
       <DictationPresetLifecycle />
       <ActionShortcutsLifecycle />
       <RecentDictationsTray />
