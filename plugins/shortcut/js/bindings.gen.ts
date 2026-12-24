@@ -542,7 +542,12 @@ export type ShortcutEvent =
  * A dictation starts; `source` is the position of the shortcut that
  * started it in the configured list.
  */
-{ type: "pressed"; source: number } | { type: "released" } | { type: "cancelled" } | { type: "discarded" } | 
+{ type: "pressed"; source: number } | { type: "released" } | 
+/**
+ * The shortcut's keys were down when Return was pressed: the
+ * dictation ends as with `Released`, and Return follows its text.
+ */
+{ type: "releasedToSend" } | { type: "cancelled" } | { type: "discarded" } | 
 /**
  * A long dictation's cancel shortcut was pressed once: it keeps
  * recording until a second press within a few seconds discards it.

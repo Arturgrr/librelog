@@ -145,16 +145,21 @@ fn walk(seed: u64, steps: usize) -> Vec<(Event, Vec<Effect>)> {
     let mut unanswered: Vec<Effect> = Vec::new();
     let mut accepted = Vec::new();
     let mut finished = Vec::new();
+    let mut held = false;
     let mut steps_taken = Vec::new();
     let mut take = |state: &mut State, unanswered: &mut Vec<Effect>, event: Event| {
+        if let Event::HandsFree = &event {
+            held = false;
+        }
         let (next, effects) = reduce(std::mem::take(state), event.clone());
         *state = next;
         for effect in &effects {
             match effect {
                 Effect::Stop { job, .. } => accepted.push(job.clone()),
+                Effect::Start { press } => held = !press.hands_free,
                 Effect::Finish { dictation } => finished.push(dictation.id.clone()),
                 Effect::Insert { .. } => assert!(
-                    state.status().capture.is_none(),
+                    state.status().capture.is_none() || !held,
                     "typed while a capture was held"
                 ),
                 _ => {}
@@ -220,7 +225,8 @@ fn the_vectors_other_front_ends_test_against_are_current() {
     let walks: usize = std::env::var("VECTOR_WALKS")
         .ok()
         .and_then(|walks| walks.parse().ok())
-        .unwrap_or(10);
+        // The 32nd inserts one dictation while the next records.
+        .unwrap_or(32);
     let mut vectors = String::new();
     for seed in 1..=walks as u64 {
         let steps = walk(seed, 30);

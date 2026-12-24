@@ -418,7 +418,7 @@ export const SETTING_DEFINITIONS = {
     default: "" as string,
   },
   // Brings the app a dictation started in back to the front before inserting
-  // when another app came forward meanwhile; it changes nothing otherwise.
+  // when another app is in front by then; it changes nothing otherwise.
   dictation_return_to_app: {
     type: "boolean",
     path: ["dictation", "return_to_app"],

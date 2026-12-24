@@ -204,7 +204,15 @@ export class DictationController<Context, Request = never> {
     });
   }
 
-  release() {
+  /** `mark` is given the request of the capture this ends, if one did. */
+  release(mark?: (request: Request) => void) {
+    if (mark) {
+      const captures = [...this.entries.values()].filter(
+        (entry) => !entry.accepted,
+      );
+      const capture = captures.find((entry) => entry.started) ?? captures.pop();
+      if (capture?.request !== undefined) mark(capture.request);
+    }
     void this.send({ type: "release" });
   }
 

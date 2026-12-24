@@ -463,7 +463,7 @@ fn a_new_dictation_starts_while_the_last_transcribes_and_both_go_in_as_they_were
     assert_eq!(run.press("b"), ["starting 1", "start b"]);
     run.started("b");
     run.transcribed("a", "First.");
-    // The earlier text waits for the capture in progress to end.
+    // The earlier text waits while the shortcut is held.
     assert!(run.refined("a", "First.").is_empty());
     assert_eq!(
         run.on(Event::Release),
@@ -483,6 +483,37 @@ fn a_new_dictation_starts_while_the_last_transcribes_and_both_go_in_as_they_were
             "idle 0"
         ]
     );
+}
+
+/// A finished text waited for the whole of the next dictation, though no key was held.
+#[test]
+fn a_ready_text_goes_in_while_the_next_dictation_records_hands_free() {
+    let mut run = Run::default();
+    run.dictate("a");
+    run.on(Event::Press {
+        press: Press {
+            hands_free: true,
+            ..press("b")
+        },
+    });
+    run.transcribed("a", "First.");
+    assert!(
+        run.refined("a", "First.").is_empty(),
+        "the start still reads the app in front"
+    );
+    assert_eq!(run.started("b"), ["recording 1", "insert a: First."]);
+    run.inserted("a");
+    run.finished("a", true);
+    assert_eq!(run.state.status().phase, DictationPhase::Recording);
+
+    // One locked by its double tap holds no key either.
+    let mut run = Run::default();
+    run.dictate("a");
+    run.press("b");
+    run.started("b");
+    run.transcribed("a", "First.");
+    assert!(run.refined("a", "First.").is_empty());
+    assert_eq!(run.on(Event::HandsFree), ["insert a: First."]);
 }
 
 #[test]

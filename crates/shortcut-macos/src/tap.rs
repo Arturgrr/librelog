@@ -108,6 +108,8 @@ struct TapContext {
     callback: UserCallback,
     tap_port: AtomicPtr<c_void>,
     fn_pressed: AtomicBool,
+    /// Keys this process posts, such as a dictation's paste, are no one's shortcut.
+    own_pid: i64,
     /// Only this tap's thread uses it: its run loop calls the tap back too.
     modifiers: Mutex<ModifierWatch>,
 }
@@ -147,6 +149,7 @@ fn run_tap_thread(
         callback,
         tap_port: AtomicPtr::new(ptr::null_mut()),
         fn_pressed: AtomicBool::new(false),
+        own_pid: std::process::id().into(),
         modifiers: Mutex::default(),
     });
     let ctx_ptr = Box::into_raw(ctx);
@@ -244,7 +247,13 @@ extern "C" fn tap_callback(
                 event
             };
         }
-        KCG_EVENT_KEY_DOWN | KCG_EVENT_KEY_UP | KCG_EVENT_FLAGS_CHANGED => {}
+        KCG_EVENT_KEY_DOWN | KCG_EVENT_KEY_UP | KCG_EVENT_FLAGS_CHANGED => {
+            let pid =
+                unsafe { CGEventGetIntegerValueField(event, KCG_EVENT_SOURCE_UNIX_PROCESS_ID) };
+            if pid == ctx.own_pid {
+                return event;
+            }
+        }
         _ => return event,
     }
 
@@ -359,6 +368,7 @@ const KCG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
 const KCG_MOUSE_EVENT_BUTTON_NUMBER: u32 = 3;
 const KCG_KEYBOARD_EVENT_AUTOREPEAT: u32 = 8;
 const KCG_KEYBOARD_EVENT_KEYCODE: u32 = 9;
+const KCG_EVENT_SOURCE_UNIX_PROCESS_ID: u32 = 41;
 
 const KCG_HID_EVENT_TAP: u32 = 0;
 const KCG_HEAD_INSERT_EVENT_TAP: u32 = 0;
@@ -448,6 +458,7 @@ mod tests {
             callback: Arc::new(|_| true),
             tap_port: AtomicPtr::new(ptr::null_mut()),
             fn_pressed: AtomicBool::new(false),
+            own_pid: -1,
             modifiers: Mutex::default(),
         };
         let event = unsafe { CGEventCreateKeyboardEvent(ptr::null(), 0, false) };
