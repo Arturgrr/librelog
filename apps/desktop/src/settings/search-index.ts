@@ -752,7 +752,25 @@ export const SETTINGS_INDEX = {
     tab: "notes",
     section: "files",
     title: msg`Import from other apps`,
-    keywords: msg`import granola otter fireflies word pdf docx txt markdown subtitles migrate transcripts`,
+    keywords: msg`import granola otter fireflies notion macwhisper word pdf docx html json txt markdown subtitles migrate transcripts`,
+  },
+  "import-apple-notes": {
+    tab: "notes",
+    section: "files",
+    title: msg`Apple Notes`,
+    keywords: msg`import notes mac migrate`,
+  },
+  "import-dictations": {
+    tab: "notes",
+    section: "files",
+    title: msg`Dictations from other apps`,
+    keywords: msg`import wispr flow superwhisper voiceink history csv migrate`,
+  },
+  "import-text-replacements": {
+    tab: "notes",
+    section: "files",
+    title: msg`Text replacements from macOS`,
+    keywords: msg`import keyboard shortcuts snippets dictionary migrate`,
   },
   "stop-when-meeting-ends": {
     tab: "notes",

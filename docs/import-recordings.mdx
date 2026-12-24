@@ -41,7 +41,7 @@ Librelog adds the timed text to the note and generates a summary when an Intelli
 
 ## Import from other apps
 
-Bring many notes and transcripts at once from files, Otter, Granola or Fireflies.
+Bring many notes and transcripts at once from files, Otter, Granola, Fireflies, Notion, MacWhisper or Apple Notes.
 
 1. Open **Settings → AI notes** and find **Import from other apps**.
 2. Choose **Files…** or **Folder…**, or paste an API key for Granola or Fireflies and choose **Import…**.
@@ -59,6 +59,8 @@ No recordings are imported, only text. A meeting without a summary can be summar
 | `.txt`, `.docx`, `.pdf` | A transcript with its speakers and times when it is laid out as one: a line with a name and a time (`Ana Lima  1:02`) before what was said, as Otter writes it, or `[00:01:02] Ana Lima: text`. Otherwise, a note. |
 | `.md` | A note. A header (frontmatter) with `title`, `date`, `folder` and `participants` is used, such as the one in Librelog's own exports. |
 | `.srt`, `.vtt` | A transcript, with the speakers named in it. |
+| `.html` | A note, without its pictures. |
+| `.json` | A transcript, when it is one of MacWhisper's. Other JSON files are left out. |
 | `.zip` | The files above inside it. Its folders become folders. |
 
 The date is the one in the document, or else the file's own. Times in a transcript count from the start of the meeting. A scanned PDF has no text to import. Text in any language is accepted, including files saved by older Windows programs.
@@ -67,12 +69,35 @@ The date is the one in the document, or else the file's own. Times in a transcri
 
 Export your conversations as **TXT** with speaker names and timestamps. Otter emails a ZIP file when you export many at once: choose that file as it is. A summary in it joins its transcript in one note. Otter's text files don't say when a conversation took place, so check the dates the list shows.
 
+### Import from Notion
+
+In Notion, export your pages as **Markdown & CSV** or **HTML**, with subpages, and choose the ZIP file as it is. Each page becomes a note and the pages above it become its folders. Databases, pictures and attachments stay out. Exporting and importing again adds only the pages that are new.
+
+### Import from MacWhisper
+
+Export your transcripts from MacWhisper as JSON, which keeps speakers and times, or as subtitles or text, and choose the files or their folder.
+
+### Import from Apple Notes
+
+On a Mac, choose **Import…** next to **Apple Notes**. macOS asks whether Librelog may control Notes; you can change the answer in **System Settings → Privacy & Security → Automation**. Folders come along; pictures, attachments and locked notes do not. Reading many notes takes a while, and notes in the trash can show in the list when macOS isn't in English: leave them unchecked.
+
 ### Import from Granola or Fireflies
 
 - **Granola**: create a key in Granola's desktop app under **Connect → Personal API keys**. It needs a paid plan; on Enterprise, an administrator has to allow it. Granola gives only notes that have a summary. Their folders, participants, your own notes, the summary and the transcript come along.
 - **Fireflies**: copy the API key from Fireflies under **Settings → Agents and integrations**. The channels become folders, and participants, the summary with its action items, and the transcript come along. Fireflies limits how many requests a plan makes in a day; if the import stops there, import again the next day to add the rest.
 
 The key is kept in your operating system's secure credential store until you choose **Remove key**, and is only sent to that service.
+
+## Import dictations and text replacements
+
+**Dictations from other apps**, in the same place, adds the text of your dictations to the dictation history, without their audio:
+
+- **Wispr Flow** and **Superwhisper** are read from this computer. Librelog only reads their files. An update of either app can change how it stores them.
+- **VoiceInk**: select dictations in its history, choose **Export**, and pick the CSV file.
+
+Before anything is added, Librelog shows how many it found, how many are new, and how many your history has no room for: dictations older than **Keep dictations for**, past the number it keeps, or from apps you keep out of it. Importing again adds nothing twice. Their vocabulary is not imported; a word list in a CSV file can be imported in **Settings → Dictionary**.
+
+On a Mac, **Text replacements from macOS** adds the ones in **System Settings → Keyboard** to the Dictionary's replacements. One that is already there keeps its text.
 
 ## If an import does not start
 

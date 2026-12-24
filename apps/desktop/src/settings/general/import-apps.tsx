@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Channel } from "@tauri-apps/api/core";
 import { downloadDir } from "@tauri-apps/api/path";
 import { open as selectFiles } from "@tauri-apps/plugin-dialog";
+import { platform } from "@tauri-apps/plugin-os";
 import { useState } from "react";
 
 import {
@@ -17,6 +18,10 @@ import { Button } from "@anlg/ui/components/ui/button";
 import { Input } from "@anlg/ui/components/ui/input";
 
 import { ImportAppsDialog } from "./import-apps-dialog";
+import {
+  ImportDictationsRow,
+  ImportTextReplacementsRow,
+} from "./import-dictations";
 import { JobProgress } from "./job-progress";
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
@@ -31,6 +36,8 @@ const EXTENSIONS = [
   "pdf",
   "srt",
   "vtt",
+  "html",
+  "json",
   "zip",
 ];
 const SECRET_SCOPE = "import-api-keys";
@@ -87,8 +94,17 @@ export function ImportAppsSettings() {
         apiKey,
       ),
   });
-  const busy = chooseFiles.isPending || connect.isPending;
-  const error = chooseFiles.error ?? connect.error;
+  const readNotes = useMutation({
+    mutationFn: () => read(() => libraryCommands.previewAppleNotes(), null),
+  });
+  const busy =
+    chooseFiles.isPending || connect.isPending || readNotes.isPending;
+  const error = chooseFiles.error ?? connect.error ?? readNotes.error;
+  const reset = () => {
+    chooseFiles.reset();
+    connect.reset();
+    readNotes.reset();
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -97,9 +113,10 @@ export function ImportAppsSettings() {
         title={<Trans>Import from other apps</Trans>}
         description={
           <Trans>
-            Text, Markdown, Word, PDF and subtitle files, or the ZIP file Otter
-            sends when you export everything. You choose what to import from a
-            list, and importing the same file twice adds nothing.
+            Text, Markdown, HTML, Word, PDF and subtitle files, the ZIP file
+            Otter or Notion sends when you export everything, or the JSON files
+            of MacWhisper. You choose what to import from a list, and importing
+            the same file twice adds nothing.
           </Trans>
         }
       >
@@ -111,7 +128,7 @@ export function ImportAppsSettings() {
               className="h-9 flex-1 justify-center"
               disabled={busy}
               onClick={() => {
-                connect.reset();
+                reset();
                 chooseFiles.mutate(false);
               }}
             >
@@ -123,7 +140,7 @@ export function ImportAppsSettings() {
               className="h-9 flex-1 justify-center"
               disabled={busy}
               onClick={() => {
-                connect.reset();
+                reset();
                 chooseFiles.mutate(true);
               }}
             >
@@ -143,7 +160,7 @@ export function ImportAppsSettings() {
         }
         busy={busy}
         onImport={(apiKey) => {
-          chooseFiles.reset();
+          reset();
           connect.mutate({ service: "granola", apiKey });
         }}
       />
@@ -158,16 +175,47 @@ export function ImportAppsSettings() {
         }
         busy={busy}
         onImport={(apiKey) => {
-          chooseFiles.reset();
+          reset();
           connect.mutate({ service: "fireflies", apiKey });
         }}
       />
+      {platform() === "macos" && (
+        <SettingRow
+          id="import-apple-notes"
+          title={<Trans>Apple Notes</Trans>}
+          description={
+            <Trans>
+              Reads the notes in the Notes app, without their pictures and
+              attachments. Locked notes stay out. macOS asks for permission
+              first.
+            </Trans>
+          }
+        >
+          {() => (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full justify-center"
+              disabled={busy}
+              onClick={() => {
+                reset();
+                readNotes.mutate();
+              }}
+            >
+              <Trans>Import…</Trans>
+            </Button>
+          )}
+        </SettingRow>
+      )}
       {progress && (
         <JobProgress
           label={
-            progress.total > 0
-              ? t`Reading ${progress.done} of ${progress.total}…`
-              : t`Looking for meetings: ${progress.done} found…`
+            readNotes.isPending
+              ? t`Reading your notes…`
+              : progress.total > 0
+                ? t`Reading ${progress.done} of ${progress.total}…`
+                : t`Looking for meetings: ${progress.done} found…`
           }
           done={progress.done}
           total={progress.total}
@@ -178,6 +226,8 @@ export function ImportAppsSettings() {
           {localizeExternalMessage(error.message)}
         </p>
       )}
+      <ImportDictationsRow />
+      {platform() === "macos" && <ImportTextReplacementsRow />}
       <ImportAppsDialog found={preview} onClose={() => setPreview(null)} />
     </div>
   );

@@ -60,6 +60,17 @@ pub(crate) fn markdown(content: &str, meeting: &mut ImportedMeeting) {
     meeting.note = body.to_owned();
 }
 
+/// The text of a page, with its headings, lists, links and tables. Pictures
+/// stay behind: a note can't hold one from outside.
+pub(crate) fn html(content: &str, meeting: &mut ImportedMeeting) -> Result<()> {
+    let text = htmd::HtmlToMarkdown::builder()
+        .skip_tags(vec!["head", "script", "style", "img", "svg"])
+        .build()
+        .convert(content)?;
+    markdown(&text, meeting);
+    Ok(())
+}
+
 /// `Ana Lima <ana@acme.com>`, a name, or an email.
 pub(crate) fn person_from(text: &str) -> ImportedPerson {
     let text = text.trim();

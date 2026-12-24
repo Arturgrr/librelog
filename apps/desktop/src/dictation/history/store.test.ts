@@ -45,7 +45,9 @@ vi.mock("@anlg/plugin-dictation", () => ({
 
 import {
   deleteDictations,
+  importDictations,
   latestDictation,
+  previewDictationImport,
   purgeExpiredDictations,
   recentDictations,
   recordDictation,
@@ -251,6 +253,47 @@ describe("dictation history store", () => {
     await recordDictation(dictation("note"));
 
     expect(rows().map((row) => row.id)).toEqual(["note"]);
+  });
+
+  it("imports another app's dictations once, and only what the history keeps", async () => {
+    mocks.settings = {
+      dictation_history_retention: "week",
+      dictation_history_max_count: 2,
+      dictation_history_excluded_apps: JSON.stringify(["com.apple.mail"]),
+    };
+    const now = Date.now();
+    const outside = (id: string, days: number, appName: string | null) => ({
+      id,
+      createdAt: now - days * DAY_MS,
+      rawText: `um ${id}`,
+      finalText: `${id}.`,
+      appName,
+      language: null,
+    });
+    const found = [
+      outside("old", 30, null),
+      outside("secret", 1, "com.apple.mail"),
+      outside("third", 3, null),
+      outside("second", 2, null),
+      outside("first", 1, "com.apple.Notes"),
+    ];
+    const plan = await previewDictationImport(found, now);
+    expect(plan.fresh.map((entry) => entry.id)).toEqual(["first", "second"]);
+    expect(plan).toMatchObject({ tooOld: 1, excluded: 1, overLimit: 1 });
+    expect(rows()).toEqual([]);
+
+    await expect(importDictations(found, "Wispr Flow", now)).resolves.toBe(2);
+    await expect(importDictations(found, "Wispr Flow", now)).resolves.toBe(0);
+    await purgeExpiredDictations(now);
+    expect(rows()).toMatchObject([
+      { id: "second", model: "Wispr Flow" },
+      { id: "first", raw_text: "um first", final_text: "first." },
+    ]);
+
+    mocks.settings = { privacy_mode: true };
+    await expect(
+      importDictations([outside("private", 0, null)], "Wispr Flow", now),
+    ).resolves.toBe(0);
   });
 
   it("saves no dictation, or its audio, while Privacy Mode is on", async () => {
