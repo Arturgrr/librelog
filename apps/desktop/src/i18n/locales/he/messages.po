@@ -7324,12 +7324,12 @@ msgstr ""
 msgid "Icons"
 msgstr ""
 
-#: src/settings/dictation-output.tsx
-msgid "If another app comes to the front while you speak, Librelog switches back before inserting. When it can't, the text goes where the focus is."
-msgstr ""
-
 #: src/settings/general/roll-back.tsx
 msgid "If this version gives you trouble, reinstall {version}, the one it replaced."
+msgstr ""
+
+#: src/settings/dictation-output.tsx
+msgid "If you move to another app before the text is ready, Librelog switches back before inserting. When it can't, the text goes where the focus is."
 msgstr ""
 
 #: src/stt/meeting-apps.ts
@@ -16717,6 +16717,10 @@ msgstr ""
 #: src/chat/components/message/tool/drafts.tsx
 #: src/chat/scope/scope-bar.tsx
 msgid "To"
+msgstr ""
+
+#: src/settings/dictation-send.tsx
+msgid "To send only some dictations, turn this off and press Return with your shortcut to finish them, when the shortcut is a modifier key alone."
 msgstr ""
 
 #: src/settings/capture.tsx

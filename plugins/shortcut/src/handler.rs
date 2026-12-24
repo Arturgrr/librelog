@@ -86,17 +86,22 @@ mod macos {
             let asker = app.clone();
             let raw_app = app.clone();
             let mut chords = Chords::new(chords);
+            let mut return_taken = false;
             *listener = Some(
                 sm::Listener::start(
                     &triggers,
                     active,
                     move || crate::global::tap_cancels(&asker),
-                    move |event| raw(&raw_app, &mut chords, caps_lock.as_ref(), event),
+                    move |event| {
+                        takes_return(&raw_app, &mut return_taken, event)
+                            || raw(&raw_app, &mut chords, caps_lock.as_ref(), event)
+                    },
                     move |index, out| {
                         let input = match out {
                             sm::Output::StartRecording => Input::Press,
                             sm::Output::StopRecording => Input::Release,
                             sm::Output::Discard => Input::Discard,
+                            sm::Output::Joined => Input::Join,
                             sm::Output::Cancel => return crate::press::cancel(&app),
                         };
                         crate::press::input(&app, sources[index], input);
@@ -126,6 +131,27 @@ mod macos {
                 caps.set_light(recording);
             }
         }
+    }
+
+    /// Whether the event is the Return that ends and sends a dictation, or that press repeating:
+    /// neither the focused app nor the chords hear it.
+    fn takes_return<R: Runtime>(app: &AppHandle<R>, taken: &mut bool, event: sm::TapEvent) -> bool {
+        const RETURN: u16 = 0x24;
+        const KEYPAD_ENTER: u16 = 0x4C;
+        let sm::TapEvent::Key(key) = event else {
+            return false;
+        };
+        let is_return = |code: Option<u16>| matches!(code, Some(RETURN | KEYPAD_ENTER));
+        if is_return(key.released) {
+            return std::mem::take(taken);
+        }
+        if !is_return(key.key) {
+            return false;
+        }
+        if !key.repeat {
+            *taken = crate::press::return_pressed(app);
+        }
+        *taken
     }
 
     /// One event tap event for the chords and Caps Lock: whether it is kept

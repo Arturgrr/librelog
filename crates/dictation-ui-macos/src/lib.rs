@@ -12,6 +12,8 @@ swift!(fn _press_dictation_return() -> SRString);
 swift!(fn _press_dictation_shift_return() -> SRString);
 swift!(fn _press_dictation_command_return() -> SRString);
 swift!(fn _press_dictation_key(code: isize, command: Bool, count: isize) -> SRString);
+swift!(fn _dictation_front_window(pid: isize) -> isize);
+swift!(fn _dictation_bring_forward(pid: isize, window: isize));
 swift!(fn _set_dictation_insertion(json: &SRString));
 swift!(fn _dictation_field_facts() -> SRString);
 swift!(fn _dictation_field_read(window: isize, deep: Bool) -> SRString);
@@ -64,6 +66,21 @@ pub fn press_key(code: u16, command: bool, count: usize) -> Result<(), String> {
 /// How [`insert_text`] puts text in from now on, as JSON (`method`, `typeInTerminals`).
 pub fn set_insertion_options(json: &str) {
     unsafe { _set_dictation_insertion(&SRString::from(json)) }
+}
+
+/// A number for the focused window of the app `pid`, the same one for as long as that window is
+/// known; `None` when it has none or can't be asked.
+pub fn front_window(pid: i32) -> Option<isize> {
+    let window = swift_rs::autoreleasepool!({ unsafe { _dictation_front_window(pid as isize) } });
+    (window != 0).then_some(window)
+}
+
+/// Asks through Accessibility for the app `pid` to come to the front, with `window`, one
+/// [`front_window`] told, over its others.
+pub fn bring_forward(pid: i32, window: Option<isize>) {
+    swift_rs::autoreleasepool!({
+        unsafe { _dictation_bring_forward(pid as isize, window.unwrap_or(0)) }
+    })
 }
 
 /// Waits up to `timeout` for the app to read the text the last

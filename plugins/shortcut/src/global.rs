@@ -1178,9 +1178,12 @@ pub async fn configure(
     cancel: Vec<String>,
 ) -> Result<(), String> {
     let global_available = app.try_state::<GlobalShortcut>().is_some();
-    let modes: Vec<ShortcutMode> = shortcuts
+    let readings: Vec<press::Reading> = shortcuts
         .iter()
-        .map(|entry| effective_mode(&entry.shortcut, entry.mode))
+        .map(|entry| press::Reading {
+            mode: effective_mode(&entry.shortcut, entry.mode),
+            ends_on_release: ends_on_release(&entry.shortcut),
+        })
         .collect();
     let shortcuts: Vec<String> = shortcuts.into_iter().map(|entry| entry.shortcut).collect();
     let plan = plan(&shortcuts, global_available)?;
@@ -1193,7 +1196,7 @@ pub async fn configure(
     let mut guard = state.registration.lock().await;
     let registration = &mut *guard;
     state.active.store(false, Ordering::SeqCst);
-    app.state::<press::Presses>().configure(modes);
+    app.state::<press::Presses>().configure(readings);
     unregister(&app, &state, registration)?;
     *state.cancel_code.lock().unwrap_or_else(|e| e.into_inner()) =
         Some(cancel.iter().map(|key| key.key).collect());
@@ -2305,6 +2308,17 @@ fn effective_mode(shortcut: &str, mode: ShortcutMode) -> ShortcutMode {
         ShortcutMode::Hold | ShortcutMode::HoldOrDoubleTap => ShortcutMode::Hold,
         ShortcutMode::Tap | ShortcutMode::DoubleTap => ShortcutMode::Tap,
     }
+}
+
+/// Whether the shortcut is modifiers alone, heard by macOS's event tap, which
+/// tells their presses apart from another app's shortcut. Elsewhere the press
+/// ends a hands-free dictation, as some desktops report no more than that.
+fn ends_on_release(shortcut: &str) -> bool {
+    cfg!(target_os = "macos")
+        && (shortcut == "Fn"
+            || shortcut == "RightCommand"
+            || shortcut.starts_with(DOUBLE_TAP_PREFIX)
+            || matches!(chord::parse(shortcut), Some(Ok(chord)) if chord.is_modifier_only()))
 }
 
 /// The cancel shortcut: Escape or a function key alone, or any key with

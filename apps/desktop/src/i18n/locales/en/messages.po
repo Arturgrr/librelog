@@ -7340,13 +7340,13 @@ msgstr "IBM's 3-billion-parameter model, which fits longer meetings into less me
 msgid "Icons"
 msgstr "Icons"
 
-#: src/settings/dictation-output.tsx
-msgid "If another app comes to the front while you speak, Librelog switches back before inserting. When it can't, the text goes where the focus is."
-msgstr "If another app comes to the front while you speak, Librelog switches back before inserting. When it can't, the text goes where the focus is."
-
 #: src/settings/general/roll-back.tsx
 msgid "If this version gives you trouble, reinstall {version}, the one it replaced."
 msgstr "If this version gives you trouble, reinstall {version}, the one it replaced."
+
+#: src/settings/dictation-output.tsx
+msgid "If you move to another app before the text is ready, Librelog switches back before inserting. When it can't, the text goes where the focus is."
+msgstr "If you move to another app before the text is ready, Librelog switches back before inserting. When it can't, the text goes where the focus is."
 
 #: src/stt/meeting-apps.ts
 msgid "Ignore {firstName} and {secondName}?"
@@ -16734,6 +16734,10 @@ msgstr "tldr"
 #: src/chat/scope/scope-bar.tsx
 msgid "To"
 msgstr "To"
+
+#: src/settings/dictation-send.tsx
+msgid "To send only some dictations, turn this off and press Return with your shortcut to finish them, when the shortcut is a modifier key alone."
+msgstr "To send only some dictations, turn this off and press Return with your shortcut to finish them, when the shortcut is a modifier key alone."
 
 #: src/settings/capture.tsx
 msgid "To stop a recording, press its shortcut again, choose Record Screen in Librelog's menu in the top bar, or stop sharing from your desktop's screen-sharing indicator. Recordings have no sound yet."

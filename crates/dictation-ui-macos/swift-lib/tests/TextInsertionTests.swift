@@ -93,6 +93,26 @@ final class TextInsertionTests: XCTestCase {
     XCTAssertEqual(end, units.count)
   }
 
+  /// The Command that a paste's V carried stayed in the flags with no key down, and the next
+  /// dictation failed after waiting two seconds for it to come up.
+  func testAModifierNoKeyHoldsDoesNotKeepTheNextInsertionWaiting() {
+    let start = Date()
+    let at = { (seconds: TimeInterval) in start.addingTimeInterval(seconds) }
+    var left = ModifierRelease()
+    XCTAssertFalse(left.isReleased(flags: .maskCommand, keyDown: false, at: start))
+    XCTAssertFalse(left.isReleased(flags: .maskCommand, keyDown: false, at: at(0.1)))
+    XCTAssertTrue(left.isReleased(flags: .maskCommand, keyDown: false, at: at(0.2)))
+
+    var held = ModifierRelease()
+    for second in 0..<5 {
+      XCTAssertFalse(
+        held.isReleased(flags: .maskCommand, keyDown: true, at: at(TimeInterval(second))))
+    }
+    XCTAssertFalse(held.isReleased(flags: .maskSecondaryFn, keyDown: false, at: at(9)))
+    XCTAssertFalse(held.isReleased(flags: .maskSecondaryFn, keyDown: false, at: at(10)))
+    XCTAssertTrue(held.isReleased(flags: [], keyDown: false, at: at(10)))
+  }
+
   /// A fixed wait after Command-V let the next insertion replace the clipboard before a slow app
   /// read it. The next one now waits until the app asks the paste's provider for the text.
   func testAPasteCountsAsReadOnlyOnceAnAppAsksForTheText() {

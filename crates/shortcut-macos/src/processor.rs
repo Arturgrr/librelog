@@ -51,6 +51,9 @@ pub enum Output {
     StopRecording,
     Cancel,
     Discard,
+    /// Another key, modifier or click joined the held keys too late to discard: they are on
+    /// their way to another app's shortcut.
+    Joined,
 }
 
 pub struct HotKeyProcessor {
@@ -167,7 +170,7 @@ impl HotKeyProcessor {
                     self.last_tap_at = None;
                     Some(Output::Discard)
                 } else {
-                    None
+                    Some(Output::Joined)
                 }
             }
             State::DoubleTapLock => None,
@@ -249,7 +252,7 @@ impl HotKeyProcessor {
                             self.last_tap_at = None;
                             Some(Output::Discard)
                         } else {
-                            None
+                            Some(Output::Joined)
                         }
                     } else if elapsed < CANCEL_WINDOW {
                         self.dirty = true;

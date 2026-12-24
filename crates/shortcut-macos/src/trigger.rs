@@ -14,6 +14,16 @@ pub enum Trigger {
     DoubleTap(ModifierKey),
 }
 
+impl From<DoubleTapOutput> for Output {
+    fn from(output: DoubleTapOutput) -> Self {
+        match output {
+            DoubleTapOutput::Pressed => Self::StartRecording,
+            DoubleTapOutput::Released => Self::StopRecording,
+            DoubleTapOutput::Joined => Self::Joined,
+        }
+    }
+}
+
 enum Detector {
     HotKey(HotKeyProcessor),
     DoubleTap(DoubleTapDetector),
@@ -80,7 +90,7 @@ impl TriggerSet {
             let output = match (detector, event) {
                 (Detector::HotKey(processor), TapEvent::Key(key)) => {
                     let output = processor.process_key(key);
-                    consume |= output.is_some()
+                    consume |= output.is_some_and(|output| output != Output::Joined)
                         && processor.hotkey().is_modifier_only()
                         && key.key.is_none();
                     output
@@ -88,15 +98,11 @@ impl TriggerSet {
                 (Detector::HotKey(processor), event) if event.is_click() => {
                     processor.process_mouse_click()
                 }
-                (Detector::DoubleTap(detector), TapEvent::Key(key)) => detector
-                    .process_key(key, active)
-                    .map(|output| match output {
-                        DoubleTapOutput::Pressed => Output::StartRecording,
-                        DoubleTapOutput::Released => Output::StopRecording,
-                    }),
+                (Detector::DoubleTap(detector), TapEvent::Key(key)) => {
+                    detector.process_key(key, active).map(Output::from)
+                }
                 (Detector::DoubleTap(detector), event) if event.is_click() => {
-                    detector.process_mouse_click();
-                    None
+                    detector.process_mouse_click().map(Output::from)
                 }
                 (_, TapEvent::Mouse { .. } | TapEvent::CapsLock { .. }) => None,
             };

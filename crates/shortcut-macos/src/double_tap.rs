@@ -55,6 +55,8 @@ impl ModifierKey {
 pub enum DoubleTapOutput {
     Pressed,
     Released,
+    /// Another key, modifier or click joined a press already reported.
+    Joined,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -121,26 +123,20 @@ impl DoubleTapDetector {
                 None
             }
             Some(ModifierChange::Up(_)) => None,
-            Some(ModifierChange::Down(_)) => {
-                self.interrupt();
-                None
-            }
-            None if event.key.is_some() => {
-                self.interrupt();
-                None
-            }
+            Some(ModifierChange::Down(_)) => self.interrupt(),
+            None if event.key.is_some() => self.interrupt(),
             None => None,
         }
     }
 
-    pub fn process_mouse_click(&mut self) {
-        self.last_tap = None;
+    pub fn process_mouse_click(&mut self) -> Option<DoubleTapOutput> {
+        self.interrupt()
     }
 
-    fn interrupt(&mut self) {
+    fn interrupt(&mut self) -> Option<DoubleTapOutput> {
         self.last_tap = None;
-        if let Some(hold) = &mut self.hold {
-            hold.alone = false;
-        }
+        let hold = self.hold.as_mut()?;
+        let was_alone = std::mem::replace(&mut hold.alone, false);
+        (was_alone && hold.reported).then_some(DoubleTapOutput::Joined)
     }
 }

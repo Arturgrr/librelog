@@ -36,12 +36,24 @@ export function DictationSendSettings() {
         id="send-after-pasting"
         title={<Trans>Send after pasting</Trans>}
         description={
-          <Trans>
-            Presses Return after your dictation is inserted, so chats and coding
-            agents send it. Only when the whole dictation went into the field
-            that still has focus; never in password fields or after editing a
-            selection by voice.
-          </Trans>
+          <>
+            <Trans>
+              Presses Return after your dictation is inserted, so chats and
+              coding agents send it. Only when the whole dictation went into the
+              field that still has focus; never in password fields or after
+              editing a selection by voice.
+            </Trans>
+            {platform() === "macos" && (
+              <>
+                {" "}
+                <Trans>
+                  To send only some dictations, turn this off and press Return
+                  with your shortcut to finish them, when the shortcut is a
+                  modifier key alone.
+                </Trans>
+              </>
+            )}
+          </>
         }
       >
         {(labelProps) => (
