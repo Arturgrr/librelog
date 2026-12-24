@@ -497,6 +497,9 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
             menu.append(&TrayCaptureArea::build(app)?)?;
             menu.append(&TrayRecordScreen::build(app)?)?;
         }
+        if let Some(recent) = crate::menu_items::tray_recent_captures::build(app)? {
+            menu.append(&recent)?;
+        }
         for item in crate::menu_items::tray_screen_history::build(app)? {
             menu.append(&item)?;
         }
@@ -737,6 +740,13 @@ impl<'a, M: tauri::Manager<tauri::Wry>> Tray<'a, tauri::Wry, M> {
 
     pub fn set_recent_dictations(&self, recent: Option<crate::TrayRecentDictations>) -> Result<()> {
         if !crate::menu_items::tray_recent_dictations::set(recent) {
+            return Ok(());
+        }
+        Self::rebuild_menu(self.manager.app_handle())
+    }
+
+    pub fn set_recent_captures(&self, recent: Option<crate::TrayRecentCaptures>) -> Result<()> {
+        if !crate::menu_items::tray_recent_captures::set(recent) {
             return Ok(());
         }
         Self::rebuild_menu(self.manager.app_handle())

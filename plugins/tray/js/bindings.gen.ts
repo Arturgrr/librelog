@@ -92,6 +92,18 @@ async setTrayRecentDictations(recent: TrayRecentDictations | null) : Promise<Res
 }
 },
 /**
+ * Shows the latest captures in a submenu of the tray menu, to open one;
+ * with none it says so, disabled, and `null` hides it.
+ */
+async setTrayRecentCaptures(recent: TrayRecentCaptures | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:anlg-tray|set_tray_recent_captures", { recent }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Checks "Privacy Mode" in the tray menu while it is on, and says so on
  * hover.
  */
@@ -147,11 +159,13 @@ async trayIconShownByDesktop() : Promise<Result<boolean, string>> {
 export const events = __makeEvents__<{
 addToDictionaryEvent: AddToDictionaryEvent,
 copyRecentDictationEvent: CopyRecentDictationEvent,
+openRecentCaptureEvent: OpenRecentCaptureEvent,
 privacyModeEvent: PrivacyModeEvent,
 wakeWordOffEvent: WakeWordOffEvent
 }>({
 addToDictionaryEvent: "plugin:anlg-tray:add-to-dictionary-event",
 copyRecentDictationEvent: "plugin:anlg-tray:copy-recent-dictation-event",
+openRecentCaptureEvent: "plugin:anlg-tray:open-recent-capture-event",
 privacyModeEvent: "plugin:anlg-tray:privacy-mode-event",
 wakeWordOffEvent: "plugin:anlg-tray:wake-word-off-event"
 })
@@ -171,6 +185,10 @@ export type AddToDictionaryEvent = Record<string, never>
  * A recent dictation was chosen in the tray menu: copy its text.
  */
 export type CopyRecentDictationEvent = { id: string }
+/**
+ * A recent capture was chosen in the tray menu: open it.
+ */
+export type OpenRecentCaptureEvent = { id: string }
 /**
  * "Privacy Mode" was chosen: the frontend turns it `on` or off, and says so
  * back with `set_tray_privacy_mode`.
@@ -214,6 +232,16 @@ downloadFailedMessage: string; noUpdatesMessage: string; updateCheckFailedTitle:
  * Contains `{error}`.
  */
 checkFailedMessage: string }
+export type TrayRecentCapture = { 
+/**
+ * The capture's id, sent back when it is chosen.
+ */
+id: string; label: string }
+/**
+ * The latest captures the tray menu offers to open, with labels in the app
+ * language. With no items the submenu holds `empty`, disabled.
+ */
+export type TrayRecentCaptures = { title: string; empty: string; items: TrayRecentCapture[] }
 export type TrayRecentDictation = { 
 /**
  * The history entry's id, sent back when it is chosen.

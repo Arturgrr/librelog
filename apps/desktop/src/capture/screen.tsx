@@ -17,11 +17,8 @@ import {
 import { Button } from "@anlg/ui/components/ui/button";
 import { toast } from "@anlg/ui/components/ui/toast";
 
-import {
-  type CaptureLibraryItem,
-  CAPTURES_QUERY_KEY,
-  useCaptureLibrary,
-} from "./library";
+import { CAPTURES_QUERY_KEY } from "./keys";
+import { type CaptureLibraryItem, useCaptureLibrary } from "./library";
 import { openCaptureEditor, revealCapture, unwrap } from "./lifecycle";
 import { captureOnLinux } from "./system";
 

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-tray-recent-captures"
+description = "Enables the set_tray_recent_captures command without any pre-configured scope."
+commands.allow = ["set_tray_recent_captures"]
+
+[[permission]]
+identifier = "deny-set-tray-recent-captures"
+description = "Denies the set_tray_recent_captures command without any pre-configured scope."
+commands.deny = ["set_tray_recent_captures"]

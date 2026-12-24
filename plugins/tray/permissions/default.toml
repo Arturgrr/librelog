@@ -8,6 +8,7 @@ permissions = [
     "allow-set-tray-screen-history",
     "allow-set-tray-dictation-presets",
     "allow-set-tray-recent-dictations",
+    "allow-set-tray-recent-captures",
     "allow-set-tray-recording-title",
     "allow-take-pending-tray-start",
     "allow-tray-icon-shown-by-desktop",

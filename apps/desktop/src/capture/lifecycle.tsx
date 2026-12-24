@@ -18,6 +18,7 @@ import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { type CaptureSettings, createCaptureFlow } from "./flow";
+import { RecentCapturesTray } from "./recent-tray";
 import { chainRegistration } from "./registration";
 import { captureRuns, useCaptureStatus } from "./state";
 import {
@@ -302,9 +303,13 @@ function ActiveCapture() {
     return () => void show(false);
   });
 
-  if (!ready || released) return null;
   const key = Object.values(map).join("|");
-  return <CaptureShortcuts key={key} shortcuts={map} />;
+  return (
+    <>
+      <RecentCapturesTray />
+      {ready && !released && <CaptureShortcuts key={key} shortcuts={map} />}
+    </>
+  );
 }
 
 // Registered again when any shortcut changes, and released while a shortcut

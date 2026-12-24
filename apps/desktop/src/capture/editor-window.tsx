@@ -11,14 +11,12 @@ import { commands as opener } from "@anlg/plugin-opener2";
 import { Button } from "@anlg/ui/components/ui/button";
 
 import { CaptureEditor, imageFromBlob } from "./editor";
+import { CAPTURE_EDITED_EVENT } from "./keys";
 import { captureOnLinux } from "./system";
 import { VideoEditor } from "./video";
 
 import { localizeExternalMessage } from "~/i18n/external-messages";
-import { useConfigValues } from "~/shared/config";
-
-/** Sent to every window after the editor rewrote a capture's file. */
-export const CAPTURE_EDITED_EVENT = "capture-edited";
+import { useConfigValue, useConfigValues } from "~/shared/config";
 
 function unwrap<T>(
   result: { status: "ok"; data: T } | { status: "error"; error: string },
