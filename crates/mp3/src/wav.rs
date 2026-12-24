@@ -316,6 +316,41 @@ mod tests {
     }
 
     #[test]
+    fn encode_wav_keeps_the_last_moment_of_the_recording() -> Result<(), Error> {
+        let dir = tempdir()?;
+        let wav = dir.path().join("in.wav");
+        let mp3 = dir.path().join("out.mp3");
+        let decoded = dir.path().join("decoded.wav");
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: 16_000,
+            bits_per_sample: 32,
+            sample_format: SampleFormat::Float,
+        };
+        let frames = 16_000 + 700;
+        let mut writer = hound::WavWriter::create(&wav, spec)?;
+        for frame in 0..frames {
+            // Only the last 100 ms has sound.
+            let level = if frame >= frames - 1_600 { 0.5 } else { 0.0 };
+            let sample = level * (frame as f32 * 0.17).sin();
+            writer.write_sample(sample)?;
+            writer.write_sample(sample)?;
+        }
+        writer.finalize()?;
+
+        encode_wav(&wav, &mp3)?;
+        decode_to_wav(&mp3, &decoded)?;
+
+        let samples = hound::WavReader::open(&decoded)?
+            .samples::<f32>()
+            .collect::<Result<Vec<_>, _>>()?;
+        assert!(samples.len() / 2 >= frames, "{} frames", samples.len() / 2);
+        let sounding = samples.iter().filter(|sample| sample.abs() > 0.05).count() / 2;
+        assert!(sounding >= 1_400, "{sounding} sounding frames");
+        Ok(())
+    }
+
+    #[test]
     fn concat_files_joins_bytes_in_order() -> Result<(), Error> {
         let dir = tempdir()?;
         let first = dir.path().join("a.mp3");

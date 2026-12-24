@@ -9,6 +9,9 @@ use super::{FINALIZE_STREAM_TIMEOUT, ListenerMsg};
 
 const PROVIDER_RESPONSE_ACK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
 const FINALIZE_HANDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
+/// How long the other channel of a multichannel stream gets to answer after the first one did.
+/// Providers skip the answer for a channel with nothing left to transcribe.
+const FINALIZE_CHANNEL_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
 const MAX_FINAL_RESPONSES: usize = 64;
 const TRANSCRIPT_PROGRESS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 const MIN_ACTIVE_AUDIO_SAMPLES: usize = crate::actors::SAMPLE_RATE as usize * 5;
@@ -243,19 +246,27 @@ where
 
     let expected_count = handle.expected_finalize_count();
     let mut responses = initial_response.into_iter().collect::<Vec<_>>();
-    let mut finalize_count = responses
-        .iter()
-        .filter(|response| is_from_finalize(response))
-        .count();
+    let mut finalized = FinalizedChannels::default();
+    for response in &responses {
+        finalized.observe(response);
+    }
 
-    if expected_count > 0 && finalize_count >= expected_count {
+    if expected_count > 0 && finalized.complete(expected_count) {
         return responses;
     }
 
     let finalize_timeout = tokio::time::sleep(FINALIZE_STREAM_TIMEOUT);
     tokio::pin!(finalize_timeout);
+    let finalize_deadline = finalize_timeout.deadline();
+    let mut waiting_for_channel = false;
 
     loop {
+        if expected_count == 1 && !waiting_for_channel && !finalized.channels.is_empty() {
+            waiting_for_channel = true;
+            finalize_timeout
+                .as_mut()
+                .reset(finalize_deadline.min(tokio::time::Instant::now() + FINALIZE_CHANNEL_GRACE));
+        }
         tokio::select! {
             _ = &mut finalize_timeout => {
                 tracing::warn!(anarlog.timeout.reached = true, "break_timeout");
@@ -264,15 +275,13 @@ where
             result = listen_stream.next() => {
                 match result {
                     Some(Ok(mut response)) => {
-                        if is_from_finalize(&response) {
-                            finalize_count += 1;
-                        }
+                        finalized.observe(&response);
                         response.apply_offset(offset_secs);
                         response.set_extra(extra);
                         responses.push(response);
 
-                        if expected_count > 0 && finalize_count >= expected_count {
-                            tracing::info!(finalize_count, expected_count, "break_from_finalize");
+                        if expected_count > 0 && finalized.complete(expected_count) {
+                            tracing::info!(expected_count, "break_from_finalize");
                             break;
                         }
                         if responses.len() >= MAX_FINAL_RESPONSES {
@@ -300,14 +309,32 @@ where
     responses
 }
 
-fn is_from_finalize(response: &StreamResponse) -> bool {
-    matches!(
-        response,
-        StreamResponse::TranscriptResponse {
+/// The channels that answered the finalize. One channel can answer more than once, so counting
+/// answers would stop before the other side of the call is done.
+#[derive(Default)]
+struct FinalizedChannels {
+    channels: std::collections::BTreeSet<i32>,
+    total: usize,
+}
+
+impl FinalizedChannels {
+    fn observe(&mut self, response: &StreamResponse) {
+        if let StreamResponse::TranscriptResponse {
             from_finalize: true,
+            channel_index,
             ..
+        } = response
+        {
+            self.channels
+                .insert(channel_index.first().copied().unwrap_or(0));
+            let total = channel_index.get(1).copied().unwrap_or(1);
+            self.total = self.total.max(usize::try_from(total).unwrap_or(1));
         }
-    )
+    }
+
+    fn complete(&self, expected: usize) -> bool {
+        self.channels.len() >= expected.max(self.total)
+    }
 }
 
 #[cfg(test)]
@@ -816,6 +843,48 @@ mod tests {
             .await
             .expect("stuck listener should be terminated after the response timeout")
             .unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn two_finalize_answers_from_one_channel_do_not_drop_the_other_channel() {
+        struct DualFinalizeHandle(usize);
+
+        impl FinalizeHandle for DualFinalizeHandle {
+            async fn finalize(&self) {}
+
+            fn expected_finalize_count(&self) -> usize {
+                self.0
+            }
+        }
+
+        let finalized = |channel: i32| {
+            let mut response = transcript_response(true);
+            if let StreamResponse::TranscriptResponse {
+                from_finalize,
+                channel_index,
+                ..
+            } = &mut response
+            {
+                *from_finalize = true;
+                *channel_index = vec![channel, 2];
+            }
+            Ok::<_, ()>(response)
+        };
+
+        for expected in [1, 2] {
+            let responses = futures_util::stream::iter([finalized(0), finalized(0), finalized(1)])
+                .chain(futures_util::stream::pending());
+            tokio::pin!(responses);
+            let collected = collect_final_responses(
+                responses,
+                &DualFinalizeHandle(expected),
+                0.0,
+                &extra(),
+                None,
+            )
+            .await;
+            assert_eq!(collected.len(), 3);
+        }
     }
 
     #[tokio::test]
