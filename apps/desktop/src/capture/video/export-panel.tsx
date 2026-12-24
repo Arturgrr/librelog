@@ -25,6 +25,8 @@ export type ExportActions = {
   cancel: () => Promise<void>;
   show: (path: string) => Promise<void>;
   showLabel: string;
+  /** The export is on the clipboard, and the edit saved. */
+  copied: () => Promise<void>;
 };
 
 function Options({
@@ -81,7 +83,7 @@ export function ExportPanel({
   const run = useMutation({
     mutationFn: async () => {
       editor.pause();
-      return actions.run({
+      const made = await actions.run({
         edit,
         output,
         ...pixels,
@@ -91,6 +93,11 @@ export function ExportPanel({
         gifMaxWidth: defaults.gifMaxWidth,
         copy,
       });
+      if (made && copy) {
+        await editor.flush();
+        await actions.copied();
+      }
+      return made;
     },
   });
   const progress = useQuery({

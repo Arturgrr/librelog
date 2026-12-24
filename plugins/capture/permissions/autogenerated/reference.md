@@ -15,6 +15,7 @@ Default permissions for the plugin
 - `allow-save-capture-as`
 - `allow-save-edited`
 - `allow-show-card`
+- `allow-close-card`
 - `allow-close-cards`
 - `allow-system-shortcuts`
 - `allow-replace-system-shortcuts`
@@ -219,6 +220,32 @@ Enables the card_stack command without any pre-configured scope.
 <td>
 
 Denies the card_stack command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:allow-close-card`
+
+</td>
+<td>
+
+Enables the close_card command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:deny-close-card`
+
+</td>
+<td>
+
+Denies the close_card command without any pre-configured scope.
 
 </td>
 </tr>

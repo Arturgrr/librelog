@@ -1101,6 +1101,11 @@ export const SETTING_DEFINITIONS = {
     path: ["capture", "image_format"],
     default: "png" as string,
   },
+  capture_close_after_copy: {
+    type: "boolean",
+    path: ["capture", "close_after_copy"],
+    default: true as boolean,
+  },
   capture_show_cursor: {
     type: "boolean",
     path: ["capture", "show_cursor"],

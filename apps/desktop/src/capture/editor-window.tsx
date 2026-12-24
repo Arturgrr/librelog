@@ -44,6 +44,7 @@ const close = () => void getCurrentWindow().close();
 
 export function CaptureEditorWindow({ id }: { id: string }) {
   const { t } = useLingui();
+  const closeAfterCopy = useConfigValue("capture_close_after_copy");
   const loaded = useQuery({
     queryKey: ["capture-editor", id],
     queryFn: async () => {
@@ -99,8 +100,19 @@ export function CaptureEditorWindow({ id }: { id: string }) {
       <CaptureEditor
         image={image}
         scale={entry.scale || 1}
-        onCopy={async (png) => {
+        closeAfterCopy={closeAfterCopy}
+        onCopy={async (png, edited) => {
           await writeImage(new Uint8Array(await png.arrayBuffer()));
+          if (!closeAfterCopy) return;
+          // The editor goes, and its marks with it: what was copied is kept
+          // beside the capture, which stays as it was.
+          if (edited) {
+            const kept = unwrap(
+              await capture.saveEdited(id, await asDataUrl(png), false, false),
+            );
+            await emit(CAPTURE_EDITED_EVENT, kept.id);
+          }
+          unwrap(await capture.closeCard(id));
         }}
         onSave={async (png) => {
           unwrap(
@@ -134,6 +146,7 @@ export function CaptureEditorWindow({ id }: { id: string }) {
 
 function VideoEditorWindow({ entry }: { entry: CaptureEntry }) {
   const { t } = useLingui();
+  const closeAfterCopy = useConfigValue("capture_close_after_copy");
   const values = useConfigValues([
     "capture_record_fps",
     "capture_record_codec",
@@ -185,6 +198,11 @@ function VideoEditorWindow({ entry }: { entry: CaptureEntry }) {
             unwrap(await opener.revealItemInDir(path));
           },
           showLabel: t`Show in Finder`,
+          copied: async () => {
+            if (!closeAfterCopy) return;
+            unwrap(await capture.closeCard(entry.id));
+            close();
+          },
         }}
       />
     </div>

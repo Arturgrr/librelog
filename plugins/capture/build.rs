@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "save_capture_as",
     "save_edited",
     "show_card",
+    "close_card",
     "close_cards",
     "system_shortcuts",
     "replace_system_shortcuts",

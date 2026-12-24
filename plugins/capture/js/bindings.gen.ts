@@ -176,6 +176,20 @@ export const commands = {
       else return { status: "error", error: e as any };
     }
   },
+  /**
+   * Closes a capture's card, if it has one up.
+   */
+  async closeCard(id: string): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:capture|close_card", { id }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
   async closeCards(): Promise<Result<null, string>> {
     try {
       return {

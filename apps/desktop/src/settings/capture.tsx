@@ -30,6 +30,7 @@ import { setSettingValue, useSetSettingValue } from "~/settings/queries";
 import { ReplaySettings } from "~/settings/replay";
 import type { SettingKey } from "~/settings/schema";
 import { ScreenMemorySettings } from "~/settings/screen-memory";
+import type { SettingId } from "~/settings/search-index";
 import {
   SETTING_CONTROL_CLASS,
   SettingRow,
@@ -204,16 +205,19 @@ function GeneralCaptureSettings({
 function Switch({
   setting,
   title,
+  id,
   description,
 }: {
   setting: Extract<
     SettingKey,
+  id?: SettingId;
     | "capture_copy_to_clipboard"
     | "capture_save_to_folder"
     | "capture_show_card"
     | "capture_open_editor"
     | "capture_show_cursor"
     | "capture_record_cursor"
+    | "capture_close_after_copy"
     | "capture_record_microphone"
     | "capture_record_system_audio"
     | "capture_record_camera"
@@ -229,6 +233,7 @@ function Switch({
       title={title}
       description={description}
       checked={checked}
+      id={id}
       onChange={set}
     />
   );
@@ -321,6 +326,16 @@ function AfterCapturing() {
     </SettingsSection>
   );
 }
+      <Switch
+        id="capture-close-after-copy"
+        setting="capture_close_after_copy"
+        title={<Trans>Close the editor after copying</Trans>}
+        description={
+          <Trans>
+            Its card goes too. What you changed is kept as a new capture.
+          </Trans>
+        }
+      />
 
 function useCaptureFolder() {
   const folder = useConfigValue("capture_folder");
