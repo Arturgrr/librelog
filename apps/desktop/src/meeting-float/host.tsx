@@ -190,6 +190,8 @@ function FloatingMeetingWindowSync({
     // The bar repeats what the main window already shows, so it steps aside
     // while that window is in front.
     let mainWindowFocused = false;
+    // The transcript opened by the pointer closes with the bar.
+    let peek = false;
     const windowSynchronizer = createFloatingMeetingWindowSynchronizer();
     let unsubscribeMeetingData: (() => Promise<void>) | null = null;
     const unlisteners: Array<() => void> = [];
@@ -226,9 +228,11 @@ function FloatingMeetingWindowSync({
               transcriptBubbles,
               speakerLabeler.labels,
               sttProviderRef.current,
+              peek,
             )
           : null,
       );
+      if (!routeState) peek = false;
     };
     const resolveSpeakerLabels = () => {
       const state = listenerStore.getState();
@@ -285,6 +289,21 @@ function FloatingMeetingWindowSync({
         const state = listenerStore.getState();
         if (!enabledRef.current || state.live.status !== "active") return;
         state.setMicMutedByYou(payload.muted);
+      })
+      .then((unlisten) => {
+        if (cancelled) {
+          unlisten();
+          return;
+        }
+
+        unlisteners.push(unlisten);
+      });
+
+    windowsEvents.floatingBarPeek
+      .listen(({ payload }) => {
+        if (!routeState || peek === payload.open) return;
+        peek = payload.open;
+        refreshCurrentRouteState();
       })
       .then((unlisten) => {
         if (cancelled) {
@@ -420,9 +439,11 @@ function getCurrentFloatingRouteState(
   transcriptBubbles?: FloatingRouteState["transcriptBubbles"],
   speakerLabels?: FloatingSpeakerLabels,
   sttProvider?: string | null,
+  liveCaptionPeek = false,
 ): FloatingRouteState | null {
   return getFloatingRouteState(state, {
     sttProvider,
+    liveCaptionPeek,
     colorScheme: getCurrentFloatingBarColorScheme(),
     settings,
     liveCaptionToggleVisible,

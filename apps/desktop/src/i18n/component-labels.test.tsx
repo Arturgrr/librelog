@@ -57,7 +57,8 @@ describe("pt-BR rendering", () => {
             onStop={() => {}}
             onSetPaused={() => {}}
             onSetMicMuted={() => {}}
-            onToggleExpanded={() => {}}
+            onPeek={() => {}}
+            onTogglePinned={() => {}}
             onHide={() => {}}
           />
         </ComponentLabelsProvider>
@@ -67,7 +68,7 @@ describe("pt-BR rendering", () => {
     for (const [english, descriptor] of [
       ["Close", msg`Close`],
       ["Stop listening", msg`Stop listening`],
-      ["Expand live transcript", msg`Expand live transcript`],
+      ["Keep live transcript open", msg`Keep live transcript open`],
       ["Hide floating bar", msg`Hide floating bar`],
     ] as const) {
       const translated = i18n._(descriptor);

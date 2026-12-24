@@ -3,7 +3,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FloatingBarState } from "@anlg/plugin-windows";
 
-import { FloatingBarOverlay } from "./bar";
+import {
+  FloatingBarOverlay,
+  PEEK_CLOSE_DELAY_MS,
+  PEEK_OPEN_DELAY_MS,
+} from "./bar";
 
 vi.mock("@anlg/ui/components/ui/dancing-sticks", () => ({
   DancingSticks: ({ amplitude }: { amplitude: number }) => (
@@ -60,7 +64,8 @@ describe("FloatingBarOverlay", () => {
           onStop={onStop}
           onSetPaused={vi.fn()}
           onSetMicMuted={vi.fn()}
-          onToggleExpanded={vi.fn()}
+          onPeek={vi.fn()}
+          onTogglePinned={vi.fn()}
           onHide={vi.fn()}
         />,
       );
@@ -71,8 +76,8 @@ describe("FloatingBarOverlay", () => {
     },
   );
 
-  it("expands to the live transcript and can collapse again", () => {
-    const onToggleExpanded = vi.fn();
+  it("pins the live transcript open and unpins it", () => {
+    const onTogglePinned = vi.fn();
 
     const view = render(
       <FloatingBarOverlay
@@ -80,16 +85,17 @@ describe("FloatingBarOverlay", () => {
         onStop={vi.fn()}
         onSetPaused={vi.fn()}
         onSetMicMuted={vi.fn()}
-        onToggleExpanded={onToggleExpanded}
+        onPeek={vi.fn()}
+        onTogglePinned={onTogglePinned}
         onHide={vi.fn()}
       />,
     );
 
     const toggle = screen.getByRole("button", {
-      name: "Expand live transcript",
+      name: "Keep live transcript open",
     });
     fireEvent.click(toggle);
-    expect(onToggleExpanded).toHaveBeenCalledWith(true);
+    expect(onTogglePinned).toHaveBeenCalledWith(true);
 
     view.rerender(
       <FloatingBarOverlay
@@ -97,18 +103,96 @@ describe("FloatingBarOverlay", () => {
         onStop={vi.fn()}
         onSetPaused={vi.fn()}
         onSetMicMuted={vi.fn()}
-        onToggleExpanded={onToggleExpanded}
+        onPeek={vi.fn()}
+        onTogglePinned={onTogglePinned}
         onHide={vi.fn()}
       />,
     );
 
-    screen.getByRole("button", { name: "Collapse live transcript" });
+    screen.getByRole("button", { name: "Unpin live transcript" });
     expect(screen.getByText("Let's start.")).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Collapse live transcript" }),
+      screen.getByRole("button", { name: "Unpin live transcript" }),
     );
-    expect(onToggleExpanded).toHaveBeenCalledWith(false);
+    expect(onTogglePinned).toHaveBeenCalledWith(false);
+  });
+
+  it("opens the transcript while the pointer rests on the bar", () => {
+    vi.useFakeTimers();
+    try {
+      const onPeek = vi.fn();
+      const props = {
+        onStop: vi.fn(),
+        onSetPaused: vi.fn(),
+        onSetMicMuted: vi.fn(),
+        onPeek,
+        onTogglePinned: vi.fn(),
+        onHide: vi.fn(),
+      };
+      const view = render(<FloatingBarOverlay state={state()} {...props} />);
+      const bar = view.container.firstElementChild!;
+
+      // Only crossing it opens nothing.
+      fireEvent.mouseEnter(bar);
+      vi.advanceTimersByTime(PEEK_OPEN_DELAY_MS - 50);
+      fireEvent.mouseLeave(bar);
+      vi.advanceTimersByTime(1000);
+      expect(onPeek).not.toHaveBeenCalled();
+
+      fireEvent.mouseEnter(bar);
+      vi.advanceTimersByTime(PEEK_OPEN_DELAY_MS);
+      expect(onPeek.mock.calls).toEqual([[true]]);
+
+      view.rerender(
+        <FloatingBarOverlay
+          state={state({ liveCaptionPeek: true })}
+          {...props}
+        />,
+      );
+      expect(screen.getByText("Let's start.")).toBeTruthy();
+      expect(
+        screen
+          .getByRole("button", { name: "Keep live transcript open" })
+          .getAttribute("aria-pressed"),
+      ).toBe("false");
+
+      // A slip off the edge does not close it.
+      fireEvent.mouseLeave(bar);
+      vi.advanceTimersByTime(PEEK_CLOSE_DELAY_MS - 50);
+      fireEvent.mouseEnter(bar);
+      vi.advanceTimersByTime(1000);
+      expect(onPeek).toHaveBeenCalledOnce();
+
+      fireEvent.mouseLeave(bar);
+      vi.advanceTimersByTime(PEEK_CLOSE_DELAY_MS);
+      expect(onPeek).toHaveBeenLastCalledWith(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens nothing without a live transcript", () => {
+    vi.useFakeTimers();
+    try {
+      const onPeek = vi.fn();
+      const view = render(
+        <FloatingBarOverlay
+          state={state({ liveCaptionToggleVisible: false })}
+          onStop={vi.fn()}
+          onSetPaused={vi.fn()}
+          onSetMicMuted={vi.fn()}
+          onPeek={onPeek}
+          onTogglePinned={vi.fn()}
+          onHide={vi.fn()}
+        />,
+      );
+      fireEvent.mouseEnter(view.container.firstElementChild!);
+      vi.advanceTimersByTime(1000);
+      expect(onPeek).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("turns itself off without stopping the recording", () => {
@@ -121,7 +205,8 @@ describe("FloatingBarOverlay", () => {
         onStop={onStop}
         onSetPaused={vi.fn()}
         onSetMicMuted={vi.fn()}
-        onToggleExpanded={vi.fn()}
+        onPeek={vi.fn()}
+        onTogglePinned={vi.fn()}
         onHide={onHide}
       />,
     );
@@ -139,7 +224,8 @@ describe("FloatingBarOverlay", () => {
       onStop: vi.fn(),
       onSetPaused,
       onSetMicMuted,
-      onToggleExpanded: vi.fn(),
+      onPeek: vi.fn(),
+      onTogglePinned: vi.fn(),
       onHide: vi.fn(),
     };
     const view = render(<FloatingBarOverlay state={state()} {...props} />);
