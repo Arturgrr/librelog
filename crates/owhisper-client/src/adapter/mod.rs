@@ -40,6 +40,7 @@ mod pyannote;
 mod revai;
 mod sarvam;
 mod scaleway;
+mod silent_tail;
 mod siliconflow;
 pub(crate) mod smallestai;
 pub(crate) mod soniox;
