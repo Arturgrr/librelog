@@ -123,7 +123,7 @@ export function useIntelligenceSetup(): ModelSetupStatus {
     "current_llm_provider",
     "current_llm_model",
   ] as const);
-  const health = useLlmConnectionHealth();
+  const health = useLlmConnectionHealth(null, false);
   const provider = LLM_PROVIDERS.find(({ id }) => id === current_llm_provider);
   const setup = useCurrentProviderSetup("llm", provider);
   const describe = useDescribeSetup();

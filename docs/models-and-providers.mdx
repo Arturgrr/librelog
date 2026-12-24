@@ -14,7 +14,7 @@ Open **Settings → Transcription** and **Settings → Intelligence** to see the
 
 | Stage | Input | Output | Controlled by |
 | --- | --- | --- | --- |
-| Capture | Microphone and computer audio | A local recording | **Settings → Meetings** |
+| Capture | Microphone and computer audio | A local recording | **Settings → AI notes** |
 | Transcription | Meeting audio | Live or after-recording transcript | **Settings → Transcription** |
 | Intelligence | Transcript, memo, meeting details, and your instructions | Summary, title, or chat response | **Settings → Intelligence** |
 
@@ -151,7 +151,7 @@ During the meeting, Parakeet Streaming and Apple Speech label words only by wher
 - **On a call.** The voices heard through your computer are separated when the meeting lists no participants besides you, or two or more. With exactly one other participant, the far end stays one speaker named after that person. Your microphone stays yours.
 - The transcript shows **Separating speakers...** while it runs, and the summary is written from the result. If you stop it, start another recording, or it fails, the live transcript stays as it was.
 
-The new transcript replaces the live one for that recording. Speakers you named during the meeting keep their names where the words line up. Turn this off under **Settings → Meetings → Separate speakers after meetings** if you prefer not to spend the extra processing after each meeting.
+The new transcript replaces the live one for that recording. Speakers you named during the meeting keep their names where the words line up. Turn this off under **Settings → AI notes → Separate speakers after meetings** if you prefer not to spend the extra processing after each meeting.
 
 For a note recorded before this worked, right-click **Transcript** and choose **Separate speakers**. It labels the existing transcript from the kept recording with the bundled speaker model, without transcribing again or downloading anything, and changes nothing if it finds only one voice. It is offered for a note with a single recording. **Re-transcribe** also separates an in-person recording, with any model that transcribes your microphone and your computer's audio separately: Parakeet Batch, Apple Speech and the on-device GGUF models do.
 
@@ -192,7 +192,7 @@ Most providers need only the API key. The base URL under **Advanced** is the pro
 
 Librelog supports dedicated provider integrations and OpenAI-compatible endpoints. Intelligence model lists are loaded from the provider when its API supports discovery, so **Settings → Intelligence** is the current source of truth for available model IDs.
 
-You can also connect a subscription for Intelligence instead of an API key: **Claude**, **ChatGPT**, **Grok**, **GitHub Copilot**, or **Kimi Code**. Open **Settings → Intelligence → Configure Providers** and use **Connect**. Librelog signs in with that provider directly. A Google AI subscription works through Google's own Antigravity command-line tool instead; see [Google AI subscription](/ai-setup#google-ai-subscription).
+You can also connect a subscription for Intelligence instead of an API key: **Claude**, **ChatGPT**, **Grok**, **GitHub Copilot**, or **Kimi Code**. Open **Settings → Intelligence** and use **Connect**. Librelog signs in with that provider directly. A Google AI subscription works through Google's own Antigravity command-line tool instead; see [Google AI subscription](/ai-setup#google-ai-subscription).
 
 Recent bring-your-own Intelligence providers include **Venice**, configured with a Venice API key, and **Meta Muse** (`muse-spark-1.3` and the other `muse-spark` models), configured with a Meta Model API key.
 

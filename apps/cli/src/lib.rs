@@ -271,7 +271,7 @@ async fn vocabulary(args: &Args, command: cli::VocabularyCommand, json: bool) ->
     let mut text = vocabulary::render(&result, replacements_only);
     if live == Some(false) {
         text.push_str(
-            "\n\nSaved. Librelog uses it the next time it reads its settings: restart it, or turn on Settings > Developers > Local transcription API so changes apply at once.",
+            "\n\nSaved. Librelog uses it the next time it reads its settings: restart it, or turn on Settings > Agents and integrations > Local transcription API so changes apply at once.",
         );
     }
     output::emit(&text);
@@ -452,7 +452,7 @@ async fn app_settings(args: &Args, command: cli::SettingCommand, json: bool) -> 
             let mut text = app_settings::render(std::slice::from_ref(&written));
             if !live {
                 text.push_str(
-                    "\n\nSaved. Librelog uses it the next time it reads its settings: restart it, or turn on Settings > Developers > Local transcription API so changes apply at once.",
+                    "\n\nSaved. Librelog uses it the next time it reads its settings: restart it, or turn on Settings > Agents and integrations > Local transcription API so changes apply at once.",
                 );
             }
             output::emit(&text);
@@ -490,7 +490,7 @@ async fn notes(args: &Args, command: cli::NoteCommand, json: bool) -> Result<()>
     let mut text = commands::notes::render(&written);
     if !live {
         text.push_str(
-            "\n\nSaved. Librelog shows it the next time it loads the list: restart it, or turn on Settings > Developers > Local transcription API so changes show at once.",
+            "\n\nSaved. Librelog shows it the next time it loads the list: restart it, or turn on Settings > Agents and integrations > Local transcription API so changes show at once.",
         );
     }
     output::emit(&text);

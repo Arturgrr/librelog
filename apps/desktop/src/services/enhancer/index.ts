@@ -27,6 +27,7 @@ import {
   type TasksActions,
 } from "~/store/zustand/ai-task/tasks";
 import { listenerStore } from "~/store/zustand/listener/instance";
+import { loadDefaultTemplateId } from "~/templates/default-template";
 import { getTemplateById } from "~/templates/queries";
 
 type EnhanceResult =
@@ -126,6 +127,13 @@ async function resolveTemplateId(
     }
   } catch (error) {
     console.error("[enhancer] failed to read automation template", error);
+  }
+
+  try {
+    const defaultTemplateId = await loadDefaultTemplateId(sessionId);
+    if (defaultTemplateId) return defaultTemplateId;
+  } catch (error) {
+    console.error("[enhancer] failed to read the note's own template", error);
   }
 
   return getSelectedTemplateId();

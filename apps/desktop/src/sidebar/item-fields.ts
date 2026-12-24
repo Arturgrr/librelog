@@ -50,9 +50,10 @@ export function resolveSidebarItemMeta({
       showFolder && groupBy !== "folder"
         ? (normalizeFolderPath(folderId ?? "") ?? "")
         : "",
-    tags: showTags
-      ? [...new Set((tags ?? []).map((tag) => tag.trim()).filter(Boolean))]
-      : [],
+    tags:
+      showTags && groupBy !== "tag"
+        ? [...new Set((tags ?? []).map((tag) => tag.trim()).filter(Boolean))]
+        : [],
   };
 }
 

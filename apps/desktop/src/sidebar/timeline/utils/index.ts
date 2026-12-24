@@ -14,8 +14,9 @@ import {
   folderPathMatchesFilter,
   normalizeFolderPath,
 } from "~/session/folders";
+import { hasTag } from "~/tags/names";
 
-export type TimelineGroupBy = "date" | "folder";
+export type TimelineGroupBy = "date" | "folder" | "tag";
 export type TimelineSortOrder = "newest" | "oldest";
 
 function toTZ(date: Date, timezone?: string): Date {
@@ -221,6 +222,28 @@ export function filterTimelineSessionsByFolder(
   );
 }
 
+/** `query` finds words of the title, and tags when it starts with `#`. */
+export function filterTimelineSessionsBySearch(
+  timelineSessionsTable: TimelineSessionsTable,
+  { tag, query }: { tag: string | null; query: string },
+): TimelineSessionsTable {
+  const wanted = query.trim().toLocaleLowerCase();
+  if ((!tag && !wanted) || !timelineSessionsTable) {
+    return timelineSessionsTable;
+  }
+
+  return Object.fromEntries(
+    Object.entries(timelineSessionsTable).filter(([, row]) => {
+      if (tag && !hasTag(row.tags, tag)) return false;
+      const text = [
+        ...(wanted.startsWith("#") ? [] : [row.title ?? ""]),
+        ...(row.tags ?? []).map((name) => `#${name}`),
+      ];
+      return text.some((part) => part.toLocaleLowerCase().includes(wanted));
+    }),
+  );
+}
+
 type DatedTimelineItem = { item: TimelineItem; time: number };
 
 // Each date is parsed once here rather than in every comparison and bucket
@@ -293,6 +316,24 @@ function buildFolderBuckets(items: TimelineItem[]): TimelineBucket[] {
       items: bucketItems,
       precision: "date" as const,
     }));
+}
+
+/** A note with several tags is listed under each of them. */
+function buildTagBuckets(items: TimelineItem[]): TimelineBucket[] {
+  const untagged = items.filter((item) => !item.data.tags?.length);
+  const tags = [...new Set(items.flatMap((item) => item.data.tags ?? []))];
+  return [
+    ...tags
+      .sort((left, right) => left.localeCompare(right))
+      .map((tag) => ({
+        label: `#${tag}`,
+        items: items.filter((item) => item.data.tags?.includes(tag)),
+        precision: "date" as const,
+      })),
+    ...(untagged.length
+      ? [{ label: t`No tag`, items: untagged, precision: "date" as const }]
+      : []),
+  ];
 }
 
 /**
@@ -379,6 +420,10 @@ export function buildTimelineBuckets({
 
   if (groupBy === "folder") {
     return buildFolderBuckets(items.map(({ item }) => item));
+  }
+
+  if (groupBy === "tag") {
+    return buildTagBuckets(items.map(({ item }) => item));
   }
 
   return buildDateBuckets({ items, sortOrder, timezone });

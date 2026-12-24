@@ -238,14 +238,20 @@ fn is_tag_only_line(line: &str) -> bool {
 fn hashtag_regex() -> &'static Regex {
     static REGEX: OnceLock<Regex> = OnceLock::new();
     REGEX.get_or_init(|| {
-        Regex::new(r"(^|[^\p{L}\p{N}_/#])#([\p{L}_][\p{L}\p{N}_-]*)")
-            .expect("hashtag regex is valid")
+        // `/` nests a tag under another, like `project/checkout`.
+        Regex::new(
+            r"(^|[^\p{L}\p{N}_/#])#([\p{L}_][\p{L}\p{N}_-]*(?:/[\p{L}\p{N}_][\p{L}\p{N}_-]*)*)",
+        )
+        .expect("hashtag regex is valid")
     })
 }
 
 fn tag_name_regex() -> &'static Regex {
     static REGEX: OnceLock<Regex> = OnceLock::new();
-    REGEX.get_or_init(|| Regex::new(r"^[\p{L}_][\p{L}\p{N}_-]*$").expect("tag name regex is valid"))
+    REGEX.get_or_init(|| {
+        Regex::new(r"^[\p{L}_][\p{L}\p{N}_-]*(?:/[\p{L}\p{N}_][\p{L}\p{N}_-]*)*$")
+            .expect("tag name regex is valid")
+    })
 }
 
 fn collapse_js_whitespace(text: &str) -> String {
@@ -437,6 +443,12 @@ mod tests {
             Some("Use #owners"),
         ]);
         assert_eq!(tags, ["launch", "prep", "follow-up", "customer", "owners"]);
+    }
+
+    #[test]
+    fn keeps_the_path_of_a_nested_tag() {
+        let tags = extract_tag_names(&[Some("About #Projeto/Checkout/2024, not #a/ or a//b.")]);
+        assert_eq!(tags, ["projeto/checkout/2024", "a"]);
     }
 
     #[test]

@@ -1,213 +1,328 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useForm } from "@tanstack/react-form";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { create } from "zustand";
 
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@anlg/ui/components/ui/select";
+import { ListChecks, Plus, Waveform } from "@anlg/ui/components/icons";
+import { Button } from "@anlg/ui/components/ui/button";
+import { Input } from "@anlg/ui/components/ui/input";
+import { toast } from "@anlg/ui/components/ui/toast";
+import { focusRingClassName } from "@anlg/ui/lib/focus-ring";
 import { cn } from "@anlg/utils";
 
 import {
   type ActionItem,
   type ActionItemFilter,
-  dueGroup,
-  type DueGroup,
+  type ActionItemGroupBy,
+  addActionItem,
   filterActionItems,
+  groupActionItems,
+  localIsoDate,
   useActionItems,
 } from "./queries";
 import { TaskRow } from "./task-row";
 
-import { SettingsPageTitle } from "~/settings/page-title";
-import { StandardContentWrapper } from "~/shared/main";
+import {
+  FilterBar,
+  FilterChip,
+  FilterDivider,
+} from "~/settings/ai/shared/filter-chips";
+import { useCurrentDay } from "~/shared/hooks/useCurrentDay";
+import { useDateTimeText } from "~/shared/hooks/useDateTimeText";
 import { useLocalUserId } from "~/shared/owner-user";
+import { EmptyState, Page, PageHeader } from "~/shared/ui/page";
+import { Segments } from "~/shared/ui/segments";
+import { useNewNoteAndListen } from "~/shared/useNewNote";
+import { useTimelineSessionsTable } from "~/sidebar/timeline/queries";
+import { useTabs } from "~/store/zustand/tabs";
+import { TagName } from "~/tags/tag";
 
-const ALL_MEETINGS = "all";
-const DUE_GROUPS: DueGroup[] = ["overdue", "today", "upcoming", "none"];
+const RECENT_NOTES = 4;
+
+// Kept while the app runs, so a visit to a note doesn't reset the screen.
+const useTasksView = create<{ groupBy: ActionItemGroupBy; mine: boolean }>(
+  () => ({ groupBy: "due", mine: false }),
+);
 
 export function TabContentTasks() {
-  return (
-    <StandardContentWrapper>
-      <div className="h-full overflow-y-auto">
-        <TasksPage />
-      </div>
-    </StandardContentWrapper>
-  );
-}
-
-function TasksPage() {
   const { t } = useLingui();
+  useCurrentDay();
   const items = useActionItems();
   const selfHumanId = useLocalUserId();
-  const [filter, setFilter] = useState<ActionItemFilter>({
-    status: "open",
-    mine: false,
-    sessionId: null,
-  });
-  const visible = filterActionItems(items, filter, selfHumanId);
-  const meetings = [
-    ...new Map(
-      items.map((item) => [item.sessionId, item.sessionTitle]),
-    ).entries(),
-  ];
+  const { groupBy, mine } = useTasksView();
+  const [status, setStatus] = useState<ActionItemFilter["status"]>("open");
+  const record = useNewNoteAndListen();
+  const visible = filterActionItems(items, { status, mine }, selfHumanId);
+  const groups = groupActionItems(visible, groupBy, localIsoDate(new Date()));
+  const groupings = [
+    { value: "due", label: t`Due date` },
+    { value: "folder", label: t`Folder` },
+    { value: "tag", label: t`Tag` },
+    { value: "note", label: t`Note` },
+  ] as const;
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-8">
-      <div className="flex flex-col gap-1">
-        <SettingsPageTitle title={<Trans>Tasks</Trans>} />
-        <p className="text-muted-foreground text-sm">
-          <Trans>
-            Action items from your meeting summaries. They update when a summary
-            is generated again.
-          </Trans>
-        </p>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="bg-muted flex rounded-md p-0.5" role="group">
-          {(
-            [
-              ["open", t({ message: "Open", context: "task status" })],
-              ["done", t({ message: "Done", context: "task status" })],
-            ] as const
-          ).map(([status, label]) => (
-            <button
-              key={status}
-              type="button"
-              aria-pressed={filter.status === status}
-              onClick={() => setFilter({ ...filter, status })}
-              className={cn([
-                "rounded px-3 py-1 text-sm",
-                filter.status === status
-                  ? ["bg-background shadow-sm"]
-                  : ["text-muted-foreground"],
-              ])}
+    <Page wide>
+      <PageHeader title={<Trans>Tasks</Trans>}>
+        <Segments
+          label={t`Status`}
+          items={[
+            {
+              value: "open",
+              label: t({ message: "Open", context: "task status" }),
+            },
+            {
+              value: "done",
+              label: t({ message: "Done", context: "task status" }),
+            },
+          ]}
+          value={status}
+          onChange={setStatus}
+        />
+      </PageHeader>
+      <div className="grid gap-x-10 gap-y-8 @3xl:grid-cols-[minmax(0,1fr)_248px]">
+        <div className="flex min-w-0 flex-col gap-5">
+          <AddTaskForm
+            selfHumanId={selfHumanId}
+            onAdded={() => setStatus("open")}
+          />
+          <FilterBar label={t`Filter tasks`}>
+            <FilterChip
+              pressed={mine}
+              onClick={() => useTasksView.setState({ mine: !mine })}
             >
-              {label}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          aria-pressed={filter.mine}
-          onClick={() => setFilter({ ...filter, mine: !filter.mine })}
-          className={cn([
-            "rounded-md border px-3 py-1 text-sm",
-            filter.mine
-              ? ["border-ring bg-muted"]
-              : ["border-border text-muted-foreground"],
-          ])}
-        >
-          <Trans>Mine</Trans>
-        </button>
-        <Select
-          value={filter.sessionId ?? ALL_MEETINGS}
-          onValueChange={(value) =>
-            setFilter({
-              ...filter,
-              sessionId: value === ALL_MEETINGS ? null : value,
-            })
-          }
-        >
-          <SelectTrigger className="h-8 w-56" aria-label={t`Meeting`}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_MEETINGS}>
-              <Trans>All meetings</Trans>
-            </SelectItem>
-            {meetings.map(([id, title]) => (
-              <SelectItem key={id} value={id}>
-                {title || t`Untitled`}
-              </SelectItem>
+              <Trans>Only mine</Trans>
+            </FilterChip>
+            <FilterDivider />
+            <span className="text-muted-foreground text-xs">
+              <Trans>Group by</Trans>
+            </span>
+            {groupings.map(({ value, label }) => (
+              <FilterChip
+                key={value}
+                pressed={groupBy === value}
+                onClick={() => useTasksView.setState({ groupBy: value })}
+              >
+                {label}
+              </FilterChip>
             ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {visible.length === 0 ? (
-        <p className="text-muted-foreground py-12 text-center text-sm">
-          {items.length === 0 ? (
-            <Trans>
-              No action items yet. They appear here after a meeting summary is
-              generated.
-            </Trans>
+          </FilterBar>
+          {groups.length ? (
+            groups.map((group) => (
+              <section key={group.key} className="flex flex-col gap-1">
+                <h3
+                  className={cn([
+                    "px-2 text-xs font-medium",
+                    status === "open" && group.key === "overdue"
+                      ? "text-danger"
+                      : "text-muted-foreground",
+                  ])}
+                >
+                  <GroupTitle by={groupBy} groupKey={group.key} items={items} />{" "}
+                  <span className="text-faint font-normal">
+                    {group.items.length}
+                  </span>
+                </h3>
+                <ul className="flex flex-col">
+                  {group.items.map((item) => (
+                    <TaskRow
+                      key={item.id}
+                      item={item}
+                      selfHumanId={selfHumanId}
+                      showFolder={groupBy !== "folder"}
+                      showNote={groupBy !== "note"}
+                      showTags={groupBy !== "tag"}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))
+          ) : items.length > 0 && (mine || status === "done") ? (
+            <EmptyState
+              icon={ListChecks}
+              title={
+                status === "done"
+                  ? t`Nothing done yet`
+                  : t`Nothing with your name`
+              }
+            />
           ) : (
-            <Trans>No tasks match these filters.</Trans>
+            <EmptyState
+              icon={ListChecks}
+              title={t`No open tasks`}
+              description={t`Tasks from your meetings appear here on their own. You can also write one above.`}
+            >
+              <Button variant="outline" onClick={record}>
+                <Waveform size={14} />
+                <Trans>Record a meeting</Trans>
+              </Button>
+            </EmptyState>
           )}
-        </p>
-      ) : filter.status === "open" ? (
-        <OpenTasks items={visible} selfHumanId={selfHumanId} />
-      ) : (
-        <TaskList items={visible} selfHumanId={selfHumanId} />
-      )}
-    </div>
+        </div>
+        <RecentNotes items={items} />
+      </div>
+    </Page>
   );
 }
 
-function OpenTasks({
+function GroupTitle({
+  by,
+  groupKey,
   items,
-  selfHumanId,
 }: {
+  by: ActionItemGroupBy;
+  groupKey: string;
   items: ActionItem[];
+}) {
+  switch (by) {
+    case "due":
+      return groupKey === "overdue" ? (
+        <Trans>Overdue</Trans>
+      ) : groupKey === "today" ? (
+        <Trans>Due today</Trans>
+      ) : groupKey === "upcoming" ? (
+        <Trans>Upcoming</Trans>
+      ) : (
+        <Trans>No due date</Trans>
+      );
+    case "folder":
+      return groupKey ? (
+        groupKey.split("/").join(" / ")
+      ) : (
+        <Trans>No folder</Trans>
+      );
+    case "tag":
+      return groupKey ? <TagName tag={groupKey} /> : <Trans>No tag</Trans>;
+    case "note":
+      return groupKey ? (
+        items.find((item) => item.sessionId === groupKey)?.sessionTitle || (
+          <Trans>Untitled</Trans>
+        )
+      ) : (
+        <Trans>No note</Trans>
+      );
+  }
+}
+
+function AddTaskForm({
+  selfHumanId,
+  onAdded,
+}: {
   selfHumanId: string | null;
+  onAdded: () => void;
 }) {
   const { t } = useLingui();
-  const today = localIsoDate(new Date());
-  const labels: Record<DueGroup, string> = {
-    overdue: t`Overdue`,
-    today: t`Due today`,
-    upcoming: t`Upcoming`,
-    none: t`No due date`,
-  };
+  const add = useMutation({
+    mutationFn: (text: string) =>
+      addActionItem(text, {
+        dueAt: localIsoDate(new Date()),
+        ownerHumanId: selfHumanId ?? "",
+      }),
+    onSuccess: () => {
+      form.reset();
+      onAdded();
+    },
+    onError: () => toast.error(t`Could not save the task.`),
+  });
+  const form = useForm({
+    defaultValues: { text: "" },
+    onSubmit: ({ value }) => {
+      const text = value.text.trim();
+      if (text) add.mutate(text);
+    },
+  });
 
   return (
-    <div className="flex flex-col gap-6">
-      {DUE_GROUPS.map((group) => {
-        const groupItems = items.filter(
-          (item) => dueGroup(item.dueAt, today) === group,
-        );
-        if (groupItems.length === 0) return null;
-        return (
-          <section key={group} className="flex flex-col gap-2">
-            <h3
+    <form
+      className="flex gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void form.handleSubmit();
+      }}
+    >
+      <form.Field name="text">
+        {(field) => (
+          <>
+            <Input
+              aria-label={t`New task`}
+              value={field.state.value}
+              placeholder={t`Add a task for today...`}
+              onChange={(event) => field.handleChange(event.target.value)}
+            />
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={!field.state.value.trim() || add.isPending}
+            >
+              <Plus size={14} />
+              <Trans>Add</Trans>
+            </Button>
+          </>
+        )}
+      </form.Field>
+    </form>
+  );
+}
+
+function RecentNotes({ items }: { items: ActionItem[] }) {
+  const { t } = useLingui();
+  const dateText = useDateTimeText();
+  const openNew = useTabs((state) => state.openNew);
+  const recent = Object.entries(useTimelineSessionsTable() ?? {})
+    .sort(([, left], [, right]) =>
+      String(right.created_at).localeCompare(String(left.created_at)),
+    )
+    .slice(0, RECENT_NOTES);
+
+  return (
+    <aside className="flex flex-col gap-2" aria-label={t`Recent notes`}>
+      <h3 className="text-muted-foreground px-2 text-xs font-medium">
+        <Trans>Recent notes</Trans>
+      </h3>
+      <div className="flex flex-col">
+        {recent.map(([id, session]) => {
+          const open = items.filter(
+            (item) => item.sessionId === id && !item.done,
+          ).length;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => openNew({ type: "sessions", id })}
               className={cn([
-                "text-xs font-medium tracking-wide uppercase",
-                group === "overdue"
-                  ? ["text-destructive"]
-                  : ["text-muted-foreground"],
+                "hover:bg-hover rounded-md px-2 py-2 text-left",
+                focusRingClassName,
               ])}
             >
-              {labels[group]}
-            </h3>
-            <TaskList items={groupItems} selfHumanId={selfHumanId} />
-          </section>
-        );
-      })}
-    </div>
+              <span className="font-ui-medium block truncate text-sm">
+                {session.title || t`Untitled`}
+              </span>
+              <span className="text-muted-foreground text-xs">
+                {dateText(String(session.created_at))}
+                {open ? (
+                  <>
+                    {" · "}
+                    <Trans>Open tasks: {open}</Trans>
+                  </>
+                ) : null}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {recent.length ? null : (
+        <p className="text-muted-foreground px-2 text-sm">
+          <Trans>No notes yet.</Trans>
+        </p>
+      )}
+      <Button
+        variant="ghost"
+        className="self-start"
+        onClick={() => openNew({ type: "notes" })}
+      >
+        <Trans>See all notes</Trans>
+      </Button>
+    </aside>
   );
-}
-
-function TaskList({
-  items,
-  selfHumanId,
-}: {
-  items: ActionItem[];
-  selfHumanId: string | null;
-}) {
-  return (
-    <ul className="flex flex-col gap-1">
-      {items.map((item) => (
-        <TaskRow key={item.id} item={item} selfHumanId={selfHumanId} />
-      ))}
-    </ul>
-  );
-}
-
-function localIsoDate(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
 }

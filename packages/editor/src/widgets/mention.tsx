@@ -38,6 +38,15 @@ export type MentionConfig = {
   handleSearch: (query: string) => Promise<MentionItem[]>;
 };
 
+export type HashtagConfig = {
+  handleSearch: (query: string) => Promise<MentionItem[]>;
+  /** A hashtag the person finished writing or picked. */
+  onCommit?: (tag: string) => void;
+  onOpen?: (tag: string) => void;
+  /** A line under the suggestions. */
+  hint?: string;
+};
+
 // ---------------------------------------------------------------------------
 // Derive mention state from EditorState (no plugin needed)
 // ---------------------------------------------------------------------------
@@ -52,7 +61,7 @@ export function findMention(
   triggers: string | readonly string[],
 ): MentionState | null {
   const { $from } = state.selection;
-  if (!state.selection.empty) return null;
+  if (!state.selection.empty || $from.parent.type.spec.code) return null;
 
   const textBefore = $from.parent.textBetween(
     0,
@@ -127,7 +136,28 @@ export function useMentionSearch(
 // ---------------------------------------------------------------------------
 // Mention popup
 // ---------------------------------------------------------------------------
-export function MentionSuggestion({ config }: { config: MentionConfig }) {
+const HASHTAG_TRIGGER = "#";
+
+/** Tags that match what is being typed after `#`; the pick stays as text. */
+export function HashtagSuggestion({ config }: { config: HashtagConfig }) {
+  return (
+    <MentionSuggestion
+      config={{ trigger: HASHTAG_TRIGGER, handleSearch: config.handleSearch }}
+      asText
+      hint={config.hint}
+    />
+  );
+}
+
+export function MentionSuggestion({
+  config,
+  asText = false,
+  hint,
+}: {
+  config: MentionConfig;
+  asText?: boolean;
+  hint?: string;
+}) {
   const [dismissedFrom, setDismissedFrom] = useState<number | null>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -158,11 +188,13 @@ export function MentionSuggestion({ config }: { config: MentionConfig }) {
     if (!view || !mentionState) return;
 
     const { schema } = view.state;
-    const mentionNode = schema.nodes["mention-@"].create({
-      id: item.id,
-      type: item.type,
-      label: item.label,
-    });
+    const mentionNode = asText
+      ? schema.text(`${HASHTAG_TRIGGER}${item.label}`)
+      : schema.nodes["mention-@"].create({
+          id: item.id,
+          type: item.type,
+          label: item.label,
+        });
     const space = schema.text(" ");
 
     const tr = view.state.tr.replaceWith(mentionState.from, mentionState.to, [
@@ -265,10 +297,13 @@ export function MentionSuggestion({ config }: { config: MentionConfig }) {
             <Buildings className="mention-type-icon mention-type-organization" />
           ) : item.type === "folder" ? (
             <Folder className="mention-type-icon mention-type-folder" />
+          ) : item.type === "tag" ? (
+            <span className="mention-type-icon mention-type-tag">#</span>
           ) : null}
           <span className="mention-label">{item.label}</span>
         </button>
       ))}
+      {hint ? <p className="mention-hint">{hint}</p> : null}
     </div>,
     document.body,
   );

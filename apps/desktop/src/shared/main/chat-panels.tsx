@@ -19,18 +19,23 @@ import {
 import { ChatPanelFrame, ChatSessionHost } from "~/chat/components/chat-panel";
 import { PersistentChatPanel } from "~/chat/components/persistent-chat";
 import { useShell } from "~/contexts/shell";
+import {
+  PRIMARY_SIDEBAR_RAIL_WIDTH_PX,
+  PRIMARY_SIDEBAR_WIDTH_PX,
+} from "~/shared/main/layout-widths";
 import { readZoomFactor } from "~/shared/zoom";
-import { hasCustomSidebarTab } from "~/sidebar/use-custom-sidebar";
 import { type Tab, useTabs } from "~/store/zustand/tabs";
 
 const RIGHT_CHAT_PANEL_MIN_WIDTH_PX = 320;
-const LEFT_SIDEBAR_MIN_WIDTH_PX = 200;
+// What the primary sidebar gives back when it collapses into its rail.
+const LEFT_SIDEBAR_MIN_WIDTH_PX =
+  PRIMARY_SIDEBAR_WIDTH_PX - PRIMARY_SIDEBAR_RAIL_WIDTH_PX;
 
 export function MainChatPanels({
   autoSaveId = "main-chat",
   children,
   leftSidebarAvailable = true,
-  noteSurfaceMinWidth = NOTE_SURFACE_MIN_WIDTH_PX,
+  noteSurfaceMinWidth: noteMinWidth = NOTE_SURFACE_MIN_WIDTH_PX,
 }: {
   autoSaveId?: string;
   children: React.ReactNode;
@@ -38,6 +43,8 @@ export function MainChatPanels({
   noteSurfaceMinWidth?: number;
 }) {
   const { chat, leftsidebar } = useShell();
+  const noteSurfaceMinWidth =
+    noteMinWidth + (leftSidebarAvailable ? PRIMARY_SIDEBAR_RAIL_WIDTH_PX : 0);
   const currentTab = useTabs((state) => state.currentTab);
   const bodyPanelContainerRef = useRef<HTMLDivElement>(null);
   const isAutomationsTab = currentTab?.type === "automations";
@@ -66,7 +73,7 @@ export function MainChatPanels({
   useNoteSurfaceWindowWidthGuard({
     bodyPanelContainerRef,
     enabled: reserveNoteSurfaceMinWidth,
-    preserveCollapseWhenDisabled: hasCustomSidebarTab(currentTab),
+    preserveCollapseWhenDisabled: currentTab?.type === "settings",
     leftPanelOpen: leftSidebarExpanded,
     collapseLeftPanel: collapseLeftSidebar,
     restoreLeftPanel: restoreLeftSidebar,
@@ -445,10 +452,12 @@ function getLeftSidebarWidth(bodyPanel: HTMLElement, leftPanelOpen: boolean) {
     return 0;
   }
 
-  const leftSidebar = bodyPanel.querySelector<HTMLElement>(
-    "[data-left-sidebar-chrome], [data-left-sidebar-panel-content]",
+  const sidebar = bodyPanel.querySelector<HTMLElement>(
+    "[data-primary-sidebar]",
   );
-  const measuredWidth = leftSidebar?.getBoundingClientRect().width ?? 0;
+  const measuredWidth =
+    (sidebar?.getBoundingClientRect().width ?? 0) -
+    PRIMARY_SIDEBAR_RAIL_WIDTH_PX;
 
   return measuredWidth > 0 ? measuredWidth : LEFT_SIDEBAR_MIN_WIDTH_PX;
 }

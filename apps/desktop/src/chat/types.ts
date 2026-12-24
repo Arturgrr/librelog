@@ -43,6 +43,7 @@ const messageMetadataSchema = z.object({
     .object({
       meetings: z.array(z.object({ id: z.string(), title: z.string() })),
       folders: z.array(z.string()),
+      tags: z.array(z.string()).default([]),
       range: z.object({ from: z.string(), to: z.string() }).nullable(),
     })
     .optional(),

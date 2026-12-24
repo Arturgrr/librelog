@@ -22,9 +22,10 @@ import {
 } from "~/ai/hooks/useLLMConnection";
 import { llmRunsOnThisComputer } from "~/settings/ai/llm/browse";
 import { builtinQueries } from "~/settings/ai/shared/list-builtin";
-import { shortcutKeys, useKeyLabel } from "~/settings/dictation-shortcut";
 import { useSettingsReady } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
+import { useShortcutKeys } from "~/shortcuts/bindings";
+import { shortcutKeys, useKeyLabel } from "~/shortcuts/keys";
 import { useListener } from "~/stt/contexts";
 
 /** The built-in server stops when nobody has used it for a while. */
@@ -99,11 +100,11 @@ export function waitForAutocompleteKeyCleanup() {
   return keys;
 }
 
-function configureKey(shortcut: string | null, showing: boolean) {
+function configureKey(accept: string[], showing: boolean) {
   keys = keys
-    .then(() => shortcuts.configureAutocomplete(shortcut, showing))
+    .then(() => shortcuts.configureAutocomplete(accept, showing))
     .then((result) => {
-      if (shortcut)
+      if (accept.length > 0)
         useAutocompleteStatus.setState({
           keyError: result.status === "error" ? result.error : null,
         });
@@ -153,7 +154,7 @@ function EnabledAutocomplete() {
   const choice = useAutocompleteChoice();
   const exclusions = useConfigValue("dictation_context_exclusions");
   const windowText = useConfigValue("autocomplete_window_text");
-  const shortcut = useConfigValue("autocomplete_shortcut") || "Tab";
+  const accept = useShortcutKeys("autocomplete_shortcut");
   const label = useKeyLabel();
   const meeting = useListener(
     (state) => state.live.status !== "inactive" || state.live.loading,
@@ -178,8 +179,10 @@ function EnabledAutocomplete() {
     choice,
     exclusions,
     windowText,
-    shortcut,
-    keyLabel: shortcutKeys(shortcut).map(label).join(" "),
+    accept,
+    keyLabel: shortcutKeys(accept[0] ?? "")
+      .map(label)
+      .join(" "),
   };
   return <AutocompleteRun key={JSON.stringify(run)} {...run} />;
 }
@@ -196,13 +199,13 @@ function AutocompleteRun({
   choice,
   exclusions,
   windowText,
-  shortcut,
+  accept,
   keyLabel,
 }: {
   choice: AutocompleteChoice;
   exclusions: ContextExclusions;
   windowText: boolean;
-  shortcut: string;
+  accept: string[];
   keyLabel: string;
 }) {
   useMountEffect(() => {
@@ -216,7 +219,7 @@ function AutocompleteRun({
     const failed = (message: string) => {
       if (!mounted) return;
       set({ type: "failed", message });
-      configureKey(shortcut, false);
+      configureKey(accept, false);
       clearTimeout(restart);
       restart = setTimeout(start, wait);
       wait = Math.min(wait * 2, RESTART_AT_MOST_AFTER_MS);
@@ -232,7 +235,7 @@ function AutocompleteRun({
             if (!mounted) return;
             if (update.type === "failed") return failed(update.message);
             if (update.showing) wait = RESTART_AFTER_MS;
-            configureKey(shortcut, update.showing);
+            configureKey(accept, update.showing);
           };
           const result = await dictation.startAutocomplete(
             { model, exclusions, windowText, keyLabel },
@@ -245,7 +248,7 @@ function AutocompleteRun({
         }
       });
     set({ type: "starting" });
-    configureKey(shortcut, false);
+    configureKey(accept, false);
     start();
     void events.autocompleteShortcutEvent
       .listen(() => {
@@ -262,7 +265,7 @@ function AutocompleteRun({
       mounted = false;
       clearTimeout(restart);
       unlisten?.();
-      configureKey(null, false);
+      configureKey([], false);
       useAutocompleteStatus.setState({
         state: { type: "off" },
         keyError: null,

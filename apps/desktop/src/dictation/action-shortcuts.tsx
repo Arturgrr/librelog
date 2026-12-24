@@ -63,6 +63,7 @@ import {
   useConfigValue,
   useDictionaryEntries,
 } from "~/shared/config";
+import { useAlternativeShortcuts, useShortcutKeys } from "~/shortcuts/bindings";
 
 export const useActionShortcutsStatus = create<{ error: string | null }>(
   () => ({ error: null }),
@@ -99,27 +100,29 @@ function describe(error: unknown) {
 export function actionShortcuts({
   pasteRaw,
   repeat,
-  scratchpad = "",
-  undo = "",
-  codingTask = "",
-  voiceChat = "",
+  scratchpad = [],
+  undo = [],
+  codingTask = [],
+  voiceChat = [],
   prompts,
 }: {
-  pasteRaw: string;
-  repeat: string;
-  scratchpad?: string;
-  undo?: string;
-  codingTask?: string;
-  voiceChat?: string;
+  pasteRaw: readonly string[];
+  repeat: readonly string[];
+  scratchpad?: readonly string[];
+  undo?: readonly string[];
+  codingTask?: readonly string[];
+  voiceChat?: readonly string[];
   prompts: readonly CleanupPrompt[];
 }): ActionShortcut[] {
+  const each = (id: string, keys: readonly string[]) =>
+    keys.map((shortcut) => ({ id, shortcut }));
   return [
-    { id: PASTE_RAW, shortcut: pasteRaw },
-    { id: REPEAT, shortcut: repeat },
-    { id: SCRATCHPAD, shortcut: scratchpad },
-    { id: UNDO, shortcut: undo },
-    { id: CODING_TASK, shortcut: codingTask },
-    { id: VOICE_CHAT, shortcut: voiceChat },
+    ...each(PASTE_RAW, pasteRaw),
+    ...each(REPEAT, repeat),
+    ...each(SCRATCHPAD, scratchpad),
+    ...each(UNDO, undo),
+    ...each(CODING_TASK, codingTask),
+    ...each(VOICE_CHAT, voiceChat),
     ...prompts.map((prompt) => ({
       id: `${PROMPT}${prompt.id}`,
       shortcut: prompt.shortcut,
@@ -127,14 +130,14 @@ export function actionShortcuts({
   ].filter((entry) => entry.shortcut);
 }
 
-export function useActionShortcuts() {
+function useActionShortcuts() {
   return actionShortcuts({
-    pasteRaw: useConfigValue("dictation_paste_raw_shortcut"),
-    repeat: useConfigValue("dictation_repeat_shortcut"),
-    scratchpad: useConfigValue("dictation_scratchpad_shortcut"),
-    undo: useConfigValue("dictation_undo_shortcut"),
-    codingTask: useConfigValue("coding_task_shortcut"),
-    voiceChat: useConfigValue("voice_chat_shortcut"),
+    pasteRaw: useShortcutKeys("dictation_paste_raw_shortcut"),
+    repeat: useShortcutKeys("dictation_repeat_shortcut"),
+    scratchpad: useShortcutKeys("dictation_scratchpad_shortcut"),
+    undo: useShortcutKeys("dictation_undo_shortcut"),
+    codingTask: useShortcutKeys("coding_task_shortcut"),
+    voiceChat: useShortcutKeys("voice_chat_shortcut"),
     prompts: useCleanupPrompts(),
   });
 }
@@ -254,10 +257,14 @@ async function readFrontmostApp() {
 export function ActionShortcutsLifecycle() {
   const settingsReady = useSettingsReady();
   const dictationEnabled = useConfigValue("dictation_enabled");
+  const alternatives = useAlternativeShortcuts();
   // Voice chat is the only one that works without dictation.
-  const list = useActionShortcuts().filter(
-    ({ id }) => dictationEnabled || id === VOICE_CHAT,
-  );
+  const list = [
+    ...useActionShortcuts().filter(
+      ({ id }) => dictationEnabled || id === VOICE_CHAT,
+    ),
+    ...alternatives,
+  ];
   const released = useDictationStatus(shortcutsReleased);
 
   if (!settingsReady || list.length === 0) return null;

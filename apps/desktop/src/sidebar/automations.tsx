@@ -5,7 +5,7 @@ import { Lightning, MagnifyingGlass, Plus, X } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import { cn } from "@anlg/utils";
 
-import { CustomSidebarHeader } from "./custom-sidebar-header";
+import { ListHeader } from "./list-header";
 
 import {
   useDeleteChatAutomation,
@@ -91,7 +91,7 @@ export function AutomationsNav() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden pb-2">
-      <CustomSidebarHeader>
+      <ListHeader title={t`Automations`}>
         <Button
           type="button"
           size="icon"
@@ -107,7 +107,7 @@ export function AutomationsNav() {
         >
           <Plus size={16} />
         </Button>
-      </CustomSidebarHeader>
+      </ListHeader>
 
       <div className="pb-2">
         <div

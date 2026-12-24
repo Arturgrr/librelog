@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import {
   buildTimelineBuckets,
   filterTimelineSessionsByFolder,
+  filterTimelineSessionsBySearch,
   getItemTimestamp,
   type TimelineBucket,
   type TimelineGroupBy,
@@ -74,20 +75,28 @@ function isFutureBucketLabel(label: string) {
 
 export function useTimelineData({
   folderFilter = null,
+  tagFilter = null,
+  query = "",
   groupBy = "date",
   sortOrder = "newest",
   timelineSessionsTable,
   timezone,
 }: {
   folderFilter?: string | null;
+  tagFilter?: string | null;
+  query?: string;
   groupBy?: TimelineGroupBy;
   sortOrder?: TimelineSortOrder;
   timelineSessionsTable: TimelineSessionsTable;
   timezone?: string;
 }): TimelineBucket[] {
-  const folderScopedSessions = useMemo(
-    () => filterTimelineSessionsByFolder(timelineSessionsTable, folderFilter),
-    [folderFilter, timelineSessionsTable],
+  const listedSessions = useMemo(
+    () =>
+      filterTimelineSessionsBySearch(
+        filterTimelineSessionsByFolder(timelineSessionsTable, folderFilter),
+        { tag: tagFilter, query },
+      ),
+    [folderFilter, query, tagFilter, timelineSessionsTable],
   );
   // Date bucket labels are relative to today, so rebuild them when the day changes.
   const currentDay = useCurrentDay(timezone);
@@ -97,9 +106,9 @@ export function useTimelineData({
       buildTimelineBuckets({
         groupBy,
         sortOrder,
-        timelineSessionsTable: folderScopedSessions,
+        timelineSessionsTable: listedSessions,
         timezone,
       }),
-    [groupBy, sortOrder, folderScopedSessions, currentDay, timezone],
+    [groupBy, sortOrder, listedSessions, currentDay, timezone],
   );
 }

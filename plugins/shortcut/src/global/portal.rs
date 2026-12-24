@@ -314,7 +314,7 @@ impl Handler {
                         state.active.load(Ordering::SeqCst),
                         state.annotate_escape.load(Ordering::SeqCst),
                         tauri_plugin_global_shortcut::Code::Escape,
-                        tauri_plugin_global_shortcut::Code::Escape,
+                        &[tauri_plugin_global_shortcut::Code::Escape],
                     );
                     if dictation {
                         press::cancel_pressed(app);

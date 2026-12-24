@@ -10,17 +10,24 @@ import {
   getVisibleModelSelection,
 } from "~/settings/ai/shared/selection";
 import { useSetSettingValues } from "~/settings/queries";
-import { useConfigValues } from "~/shared/config";
 import { usePendingSttSelection } from "~/store/zustand/pending-stt-selection";
 import { isConfiguredSttModel } from "~/stt/capabilities";
+import {
+  STT_FEATURE_KEYS,
+  type SttFeature,
+  useSttFeatureSelection,
+} from "~/stt/features";
 import { getDefaultSttModel } from "~/stt/model-selection";
 
-export function useSttSelection(catalog: ReturnType<typeof useSttCatalog>) {
-  const { current_stt_provider, current_stt_model } = useConfigValues([
-    "current_stt_provider",
-    "current_stt_model",
-  ] as const);
-  const pendingSelection = usePendingSttSelection((state) => state.selection);
+export function useSttSelection(
+  catalog: ReturnType<typeof useSttCatalog>,
+  feature: SttFeature = "notes",
+) {
+  const { provider: current_stt_provider, model: current_stt_model } =
+    useSttFeatureSelection(feature);
+  const pending = usePendingSttSelection((state) => state.selection);
+  const pendingSelection =
+    (pending?.feature ?? "notes") === feature ? pending : null;
   const setSelection = useSetSettingValues();
 
   const selectedSttModel = isConfiguredSttModel(
@@ -43,7 +50,7 @@ export function useSttSelection(catalog: ReturnType<typeof useSttCatalog>) {
       : false,
   );
   const defaultSelection =
-    catalog.isReady && !visibleSelection.model
+    feature === "notes" && catalog.isReady && !visibleSelection.model
       ? getDefaultSttSelection(
           getConfiguredProviderIds(
             PROVIDERS.filter(({ disabled }) => !disabled),
@@ -64,8 +71,8 @@ export function useSttSelection(catalog: ReturnType<typeof useSttCatalog>) {
     lastUsedModelsRef.current[provider] = model;
     usePendingSttSelection.setState({ selection: null });
     setSelection({
-      current_stt_provider: provider,
-      current_stt_model: model,
+      [STT_FEATURE_KEYS[feature].provider]: provider,
+      [STT_FEATURE_KEYS[feature].model]: model,
     });
   };
 

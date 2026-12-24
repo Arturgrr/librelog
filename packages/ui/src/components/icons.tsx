@@ -84,6 +84,7 @@ import {
   Heading01Icon,
   Heading02Icon,
   Heading03Icon,
+  HashtagIcon,
   HeadphonesIcon,
   HeadsetIcon,
   HeartIcon,
@@ -93,6 +94,7 @@ import {
   Image01Icon,
   InfoIcon,
   KanbanIcon,
+  KeyboardIcon,
   Key01Icon,
   LaptopPhoneSyncIcon,
   Leaf01Icon,
@@ -567,6 +569,7 @@ export const GraduationCap = /* @__PURE__ */ createIcon(
 export const Hammer = /* @__PURE__ */ createIcon(HammerIcon, "Hammer");
 export const Handshake = /* @__PURE__ */ createIcon(HandshakeIcon, "Handshake");
 export const HardDrive = /* @__PURE__ */ createIcon(HardDriveIcon, "HardDrive");
+export const Hash = /* @__PURE__ */ createIcon(HashtagIcon, "Hash");
 export const Headphones = /* @__PURE__ */ createIcon(
   HeadphonesIcon,
   "Headphones",
@@ -581,6 +584,7 @@ export const House = /* @__PURE__ */ createIcon(House01Icon, "House");
 export const Image = /* @__PURE__ */ createIcon(Image01Icon, "Image");
 export const Info = /* @__PURE__ */ createIcon(InfoIcon, "Info");
 export const Kanban = /* @__PURE__ */ createIcon(KanbanIcon, "Kanban");
+export const Keyboard = /* @__PURE__ */ createIcon(KeyboardIcon, "Keyboard");
 export const Key = /* @__PURE__ */ createIcon(Key01Icon, "Key");
 export const Leaf = /* @__PURE__ */ createIcon(Leaf01Icon, "Leaf");
 export const Lightbulb = /* @__PURE__ */ createIcon(LightbulbIcon, "Lightbulb");

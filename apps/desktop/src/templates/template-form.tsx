@@ -28,6 +28,8 @@ import { TemplateIconPicker } from "./template-icon-picker";
 
 import { useSetSettingValue } from "~/settings/queries";
 import { useConfigValue } from "~/shared/config";
+import { addItemTags, removeItemTag, useItemTags } from "~/tags/queries";
+import { TagRow } from "~/tags/tag-picker";
 
 function parseTargets(value: string) {
   return value
@@ -103,7 +105,7 @@ function TemplateTargetsInput({
           onClick={() => setIsAddingTag(true)}
         >
           <Plus className="h-3 w-3" />
-          <Trans>Add tag</Trans>
+          <Trans>Add audience</Trans>
         </button>
       ) : (
         <input
@@ -139,6 +141,28 @@ function TemplateTargetsInput({
           }}
         />
       )}
+    </div>
+  );
+}
+
+/** The tags whose notes start with this template, when no folder says otherwise. */
+function TemplateTags({ templateId }: { templateId: string }) {
+  const { t } = useLingui();
+  const tags = useItemTags("template").get(templateId) ?? [];
+  return (
+    <div className="mt-4 flex flex-col gap-1.5">
+      <h4 className="text-xs font-semibold">
+        <Trans>Use for notes with these tags</Trans>
+      </h4>
+      <TagRow
+        label={t`Tags that use this template`}
+        tags={tags}
+        onAdd={(tag) => void addItemTags("template", templateId, [tag])}
+        onRemove={(tag) => void removeItemTag("template", templateId, tag)}
+      />
+      <p className="text-muted-foreground text-xs">
+        <Trans>Their subtags count too.</Trans>
+      </p>
     </div>
   );
 }
@@ -338,6 +362,8 @@ export function TemplateForm({
               )}
             </form.Field>
           </div>
+
+          <TemplateTags templateId={id} />
 
           <form.Field name="sections">
             {(field) => (

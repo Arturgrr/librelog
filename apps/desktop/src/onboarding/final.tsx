@@ -42,10 +42,13 @@ export function FinalStep({
   onBack,
   onChangeModel,
   onFinish,
+  onDone,
 }: {
   onBack: () => void;
   onChangeModel: () => void;
   onFinish: (sessionId: string) => void;
+  /** Ends a setup gone through again, which makes no welcome note. */
+  onDone?: () => void;
 }) {
   return (
     <SttSettingsProvider selectOnDownload>
@@ -53,6 +56,7 @@ export function FinalStep({
         onBack={onBack}
         onChangeModel={onChangeModel}
         onFinish={onFinish}
+        onDone={onDone}
       />
     </SttSettingsProvider>
   );
@@ -62,10 +66,13 @@ function FinalStepContent({
   onBack,
   onChangeModel,
   onFinish,
+  onDone,
 }: {
   onBack: () => void;
   onChangeModel: () => void;
   onFinish: (sessionId: string) => void;
+  /** Ends a setup gone through again, which makes no welcome note. */
+  onDone?: () => void;
 }) {
   const installs = useModelInstalls();
   const installing = installs.length > 0;
@@ -79,13 +86,22 @@ function FinalStepContent({
       status="active"
       skippable={false}
       onBack={onBack}
-      onNext={installing ? undefined : () => void finishOnboarding(onFinish)}
+      onNext={
+        onDone ??
+        (installing ? undefined : () => void finishOnboarding(onFinish))
+      }
     >
       <div className="flex flex-col items-start gap-5">
         {installing ? (
           <ModelInstallList installs={installs} onChangeModel={onChangeModel} />
         ) : null}
-        <FinalSection onContinue={onFinish} waitingForInstall={installing} />
+        {onDone ? (
+          <OnboardingButton className="px-6 py-2 text-sm" onClick={onDone}>
+            <Trans>Back to Librelog</Trans>
+          </OnboardingButton>
+        ) : (
+          <FinalSection onContinue={onFinish} waitingForInstall={installing} />
+        )}
       </div>
     </OnboardingSection>
   );

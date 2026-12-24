@@ -13,6 +13,7 @@ import { AudioDropTarget } from "../audio-drop-target";
 import { useNoteFileHandlerConfig } from "../file-handler";
 
 import { AppLinkView } from "~/editor-bridge/app-link-view";
+import { useHashtagConfig } from "~/editor-bridge/hashtag-config";
 import { useMentionConfig } from "~/editor-bridge/mention-config";
 import { openEditorLink } from "~/editor-bridge/open-editor-link";
 import { sessionMentionDropConfig } from "~/editor-bridge/session-mention-drop";
@@ -135,6 +136,7 @@ const EnhancedEditorInner = forwardRef<
     );
 
     const mentionConfig = useMentionConfig();
+    const hashtagConfig = useHashtagConfig(sessionId);
     // Stable identity: NoteEditor keys whole-document memos off this.
     const taskSource = useMemo(
       () =>
@@ -161,6 +163,7 @@ const EnhancedEditorInner = forwardRef<
               handleChange={persistChanges ? handleChange : undefined}
               placeholderComponent={documentTitlePlaceholder}
               mentionConfig={mentionConfig}
+              hashtagConfig={hashtagConfig}
               sessionMentionDropConfig={sessionMentionDropConfig}
               onNavigateToTitle={onNavigateToTitle}
               onLinkOpen={openEditorLink}

@@ -82,7 +82,7 @@ librelog --base /path/to/librelog-data --json meetings list
 
 ### Dictation, transcription and vocabulary
 
-Dictation and vocabulary changes need the desktop app open with **Settings → Developers → Local transcription API** turned on; the CLI finds its address and token in the `transcription-api.json` file beside `app.db`. Without it they fail with `local_api_unavailable` (exit 5). `transcribe` and `summarize` fall back to the on-device model when the app isn't reachable. Only start, stop or cancel a dictation, or transcribe or summarize a file, when the user asks: a dictation records the microphone, and `summarize` sends the transcript to the AI provider.
+Dictation and vocabulary changes need the desktop app open with **Settings → Agents and integrations → Local transcription API** turned on; the CLI finds its address and token in the `transcription-api.json` file beside `app.db`. Without it they fail with `local_api_unavailable` (exit 5). `transcribe` and `summarize` fall back to the on-device model when the app isn't reachable. Only start, stop or cancel a dictation, or transcribe or summarize a file, when the user asks: a dictation records the microphone, and `summarize` sends the transcript to the AI provider.
 
 ```bash
 librelog --json dictation status

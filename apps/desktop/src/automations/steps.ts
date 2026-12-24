@@ -57,7 +57,8 @@ export function automationPlan(
 ): AutomationPlan {
   return {
     id: workflow.id,
-    conditional: workflow.conditions.noteTypeId !== null,
+    conditional:
+      workflow.conditions.noteTypeId !== null || workflow.trigger === "tagged",
     schedule: workflow.schedule,
     steps: workflow.steps
       .filter((step) => isRunnableStep(step, workflow.trigger))

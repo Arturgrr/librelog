@@ -2,36 +2,31 @@ import { useEffect, useRef } from "react";
 
 import { cn } from "@anlg/utils";
 
-import {
-  SettingsApp,
-  SettingsMeetings,
-  SettingsNotifications,
-  SettingsPermissions,
-} from "./general";
-import { SettingsTodo } from "./todo";
+import { SettingsApp } from "./general";
+import { NotificationSettingsView } from "./general/notification";
 
-import { SettingsDictationHistory } from "~/dictation/history/page";
 import { LlmModelPicker } from "~/settings/ai/llm";
 import { SttModelPicker } from "~/settings/ai/stt";
 import { SettingsAnnotate } from "~/settings/annotate";
 import { SettingsAppearance } from "~/settings/appearance";
 import { SettingsAssistant } from "~/settings/assistant";
 import { SettingsCapture } from "~/settings/capture";
-import { SettingsDevelopers } from "~/settings/developers";
+import { SettingsIntegrations } from "~/settings/developers";
 import { SettingsDiagnostics } from "~/settings/diagnostics";
 import { SettingsDictation } from "~/settings/dictation";
 import { SettingsDictionary } from "~/settings/dictionary";
 import { SettingsHydrationBoundary } from "~/settings/hydration-boundary";
 import { revealSetting, useSettingTarget } from "~/settings/links";
-import { SettingsNoteTypes } from "~/settings/note-types";
+import { SettingsNotes } from "~/settings/notes";
+import { SettingsOtherModels } from "~/settings/other-models";
 import { SettingsPrivacy } from "~/settings/privacy";
-import { SettingsRecovery } from "~/settings/recovery";
-import { SettingsReleaseNotes } from "~/settings/release-notes";
-import { SettingsScreenMemory } from "~/settings/screen-memory";
-import { SettingsInsights } from "~/settings/stats";
-import { SettingsTrash } from "~/settings/trash";
 import { StandardContentWrapper } from "~/shared/main";
-import { type Tab } from "~/store/zustand/tabs";
+import { SettingsShortcuts } from "~/shortcuts/page";
+import {
+  settingsPlace,
+  type SettingsTab,
+  type Tab,
+} from "~/store/zustand/tabs";
 
 export function TabContentSettings({
   tab,
@@ -48,13 +43,7 @@ export function TabContentSettings({
 }
 
 function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
-  const requestedTab = tab.state.tab as string | undefined;
-  const activeTab =
-    requestedTab === "personalization"
-      ? "dictionary"
-      : requestedTab === "audio"
-        ? "meetings"
-        : (tab.state.tab ?? "app");
+  const { tab: activeTab, section } = settingsPlace(tab.state);
   const scrollRef = useRef<HTMLDivElement>(null);
   const target = useSettingTarget((state) => state.target);
   const record = useSettingTarget((state) => state.record);
@@ -62,8 +51,6 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
   useEffect(() => {
     const container = scrollRef.current;
     if (!target || !container) return;
-    let highlighted: Element | null = null;
-    let clearHighlight: ReturnType<typeof setTimeout> | undefined;
     // A page's rows can appear after its settings load, so look for a while.
     const started = Date.now();
     const find = setInterval(() => {
@@ -76,7 +63,6 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
       if (!row) return;
       row.scrollIntoView({ block: "center", behavior: "smooth" });
       row.setAttribute("data-setting-highlighted", "");
-      highlighted = row;
       // A shortcut row marks its recorder's button; any other row offers its
       // first control.
       if (record)
@@ -84,76 +70,21 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
           row.querySelector<HTMLElement>("[data-shortcut-record]") ??
           row.querySelector<HTMLElement>("button:not(:disabled)")
         )?.click();
-      clearHighlight = setTimeout(
-        () => row.removeAttribute("data-setting-highlighted"),
-        2_000,
-      );
+      // Outlives this effect, which ends as the target is cleared above.
+      setTimeout(() => row.removeAttribute("data-setting-highlighted"), 2_000);
     }, 100);
-    return () => {
-      clearInterval(find);
-      clearTimeout(clearHighlight);
-      highlighted?.removeAttribute("data-setting-highlighted");
-    };
-  }, [target, record, activeTab]);
+    return () => clearInterval(find);
+  }, [target, record, activeTab, section]);
 
-  const renderContent = () => {
-    switch (activeTab) {
-      case "stats":
-      case "insights":
-        return <SettingsInsights />;
-      case "app":
-        return <SettingsApp />;
-      case "meetings":
-        return <SettingsMeetings />;
-      case "appearance":
-        return <SettingsAppearance />;
-      case "notifications":
-        return <SettingsNotifications />;
-      case "permissions":
-        return <SettingsPermissions />;
-      case "privacy":
-        return <SettingsPrivacy />;
-      case "developers":
-        return <SettingsDevelopers />;
-      case "dictionary":
-        return <SettingsDictionary />;
-      case "dictation":
-        return <SettingsDictation />;
-      case "dictation-history":
-        return <SettingsDictationHistory />;
-      case "annotate":
-        return <SettingsAnnotate />;
-      case "capture":
-        return <SettingsCapture />;
-      case "screen-memory":
-        return <SettingsScreenMemory />;
-      case "note-types":
-        return <SettingsNoteTypes />;
-      case "transcription":
-        return <SttModelPicker variant="page" />;
-      case "intelligence":
-        return <LlmModelPicker variant="page" />;
-      case "assistant":
-        return <SettingsAssistant />;
-      case "release-notes":
-        return <SettingsReleaseNotes />;
-      case "recovery":
-        return <SettingsRecovery />;
-      case "trash":
-        return <SettingsTrash />;
-      case "diagnostics":
-        return <SettingsDiagnostics />;
-      case "todo":
-        return <SettingsTodo />;
-      default:
-        return <SettingsApp />;
-    }
-  };
+  // Each page and part of a page opens at its top.
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [activeTab, section]);
 
   return (
     <div
       data-settings-content
-      className="bg-card dark:bg-accent flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden"
+      className="bg-card flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden"
     >
       <div className="relative min-h-0 w-full min-w-0 flex-1 overflow-hidden">
         <div
@@ -162,9 +93,46 @@ function SettingsView({ tab }: { tab: Extract<Tab, { type: "settings" }> }) {
             "scroll-fade-y scrollbar-hide h-full min-h-0 w-full min-w-0 overflow-x-hidden overflow-y-auto px-6 pt-6 pb-10",
           ])}
         >
-          {renderContent()}
+          <SettingsPageContent tab={activeTab} />
         </div>
       </div>
     </div>
   );
+}
+
+function SettingsPageContent({ tab }: { tab: SettingsTab }) {
+  switch (tab) {
+    case "app":
+      return <SettingsApp />;
+    case "appearance":
+      return <SettingsAppearance />;
+    case "notifications":
+      return <NotificationSettingsView />;
+    case "shortcuts":
+      return <SettingsShortcuts />;
+    case "transcription":
+      return <SttModelPicker variant="page" />;
+    case "intelligence":
+      return <LlmModelPicker variant="page" />;
+    case "other-models":
+      return <SettingsOtherModels />;
+    case "notes":
+      return <SettingsNotes />;
+    case "dictation":
+      return <SettingsDictation />;
+    case "annotate":
+      return <SettingsAnnotate />;
+    case "capture":
+      return <SettingsCapture />;
+    case "assistant":
+      return <SettingsAssistant />;
+    case "dictionary":
+      return <SettingsDictionary />;
+    case "integrations":
+      return <SettingsIntegrations />;
+    case "privacy":
+      return <SettingsPrivacy />;
+    case "diagnostics":
+      return <SettingsDiagnostics />;
+  }
 }

@@ -25,11 +25,11 @@ async unregisterHotkey() : Promise<Result<null, string>> {
 /**
  * Registers every shortcut in `shortcuts`; any of them starts and stops
  * dictation, as its mode says. An empty list unregisters them all. If one
- * cannot be registered, none stay registered. `cancel` cancels the
+ * cannot be registered, none stay registered. Any of `cancel` cancels the
  * dictation recording, and is taken from other apps only while one does;
- * none is Escape. The Wayland portal binds its own cancel shortcut for good.
+ * with none, no key cancels it. The Wayland portal binds its own cancel shortcut for good.
  */
-async configure(shortcuts: DictationShortcut[], cancel: string | null) : Promise<Result<null, string>> {
+async configure(shortcuts: DictationShortcut[], cancel: string[]) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|configure", { shortcuts, cancel }) };
 } catch (e) {
@@ -113,7 +113,7 @@ async validatePasteLast(shortcut: string, dictation: string[], annotate: string[
  * Wayland portal binds its shortcuts once, for good, so there the pen is
  * left to the capsule.
  */
-async configureAnnotate(shortcut: string | null, paste: string | null, pen: string | null) : Promise<Result<null, string>> {
+async configureAnnotate(shortcut: string | null, paste: string | null, pen: string[]) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|configure_annotate", { shortcut, paste, pen }) };
 } catch (e) {
@@ -268,7 +268,8 @@ async validateMeeting(shortcut: string, taken: string[]) : Promise<Result<null, 
  * Registers the action shortcuts, replacing the previous ones; an empty
  * list unregisters them. Each needs a key with modifiers, gives way to every
  * other Librelog shortcut, and fires once released, as
- * [`ActionShortcutEvent`] with its `id`. One that can't be registered is left
+ * [`ActionShortcutEvent`] with its `id`. An id of [`alternative`]'s is one
+ * more shortcut for what it names, and works as the main one does. One that can't be registered is left
  * out, and the error says why.
  */
 async configureActions(shortcuts: ActionShortcut[]) : Promise<Result<null, string>> {
@@ -292,15 +293,15 @@ async validateAction(shortcut: string, taken: string[]) : Promise<Result<null, s
 }
 },
 /**
- * Sets the key that mutes a dictation while held, or turns it off
- * (`None`). It is taken from other apps only while a dictation records,
+ * Sets the keys that mute a dictation while held, or turns it off (none).
+ * They are taken from other apps only while a dictation records,
  * so it types as usual the rest of the time, and while held it emits
  * [`MuteShortcutEvent`] as it goes down and up. Not on Wayland, whose
  * portal binds its shortcuts for good.
  */
-async configureMute(shortcut: string | null) : Promise<Result<null, string>> {
+async configureMute(shortcuts: string[]) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|configure_mute", { shortcut }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|configure_mute", { shortcuts }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -319,15 +320,15 @@ async validateMute(shortcut: string, taken: string[]) : Promise<Result<null, str
 }
 },
 /**
- * Sets the key that takes the autocomplete suggestion, or turns it off
- * (`None`); pressed and let go it emits [`AutocompleteShortcutEvent`]. It is
+ * Sets the keys that take the autocomplete suggestion, or turns it off
+ * (none); pressed and let go it emits [`AutocompleteShortcutEvent`]. It is
  * taken from other apps only while a suggestion is `showing`. Wayland's
  * portal binds its shortcuts for good, so there it is held all along and
  * needs a modifier.
  */
-async configureAutocomplete(shortcut: string | null, showing: boolean) : Promise<Result<null, string>> {
+async configureAutocomplete(shortcuts: string[], showing: boolean) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|configure_autocomplete", { shortcut, showing }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|configure_autocomplete", { shortcuts, showing }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };

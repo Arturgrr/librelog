@@ -1,12 +1,10 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { appDataDir, downloadDir, homeDir } from "@tauri-apps/api/path";
+import { downloadDir, homeDir } from "@tauri-apps/api/path";
 import { open as selectFolder } from "@tauri-apps/plugin-dialog";
 import type { ReactNode } from "react";
 
-import { commands as annotate } from "@anlg/plugin-annotate";
 import { commands as capture } from "@anlg/plugin-capture";
-import { commands as opener } from "@anlg/plugin-opener2";
 import { FolderSimple } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 import {
@@ -17,73 +15,116 @@ import {
   SelectValue,
 } from "@anlg/ui/components/ui/select";
 
-import { RecentCaptures } from "./capture-recent";
-import {
-  CaptureShortcutRows,
-  ReplaceSystemShortcuts,
-} from "./capture-shortcuts";
+import { ReplaceSystemShortcuts } from "./capture-shortcuts";
 import { displayPath } from "./general/storage/path-utils";
+import { ScreenRecordingPermission } from "./screen-recording";
 
-import { openScreenRecordingSettings } from "~/annotate/system";
 import { unwrap } from "~/capture/lifecycle";
 import { useCaptureStatus } from "~/capture/state";
-import {
-  CAPTURE_ACTIONS,
-  captureAvailable,
-  captureOnLinux,
-} from "~/capture/system";
+import { captureAvailable, captureOnLinux } from "~/capture/system";
 import { useSystemShortcuts } from "~/capture/system-shortcuts";
 import { localizeExternalMessage } from "~/i18n/external-messages";
-import { SettingsPageTitle } from "~/settings/page-title";
+import { screenHistoryAvailable } from "~/screen-history/system";
+import { SettingsPage, SettingsSection } from "~/settings/page";
 import { setSettingValue, useSetSettingValue } from "~/settings/queries";
+import { ReplaySettings } from "~/settings/replay";
 import type { SettingKey } from "~/settings/schema";
+import { ScreenMemorySettings } from "~/settings/screen-memory";
 import {
   SETTING_CONTROL_CLASS,
   SettingRow,
   SettingSwitchRow,
 } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
+import { ShortcutGroup } from "~/shortcuts/group";
+import { useTabs } from "~/store/zustand/tabs";
+
+const CAPTURE_SHORTCUTS = [
+  "capture_shortcut_area",
+  "capture_shortcut_fullscreen",
+  "capture_shortcut_window",
+  "capture_shortcut_record",
+  "capture_shortcut_gif",
+] as const;
 
 export function SettingsCapture() {
-  if (!captureAvailable()) {
-    return (
-      <div className="flex flex-col gap-8">
-        <SettingsPageTitle title={<Trans>Screenshots</Trans>} />
-        <p className="text-muted-foreground text-sm">
-          <Trans>
-            Screenshots and screen recordings are available in the macOS and
-            Linux apps downloaded from the website.
-          </Trans>
-        </p>
-      </div>
-    );
-  }
-  return <CapturePage />;
-}
-
-function Section({
-  title,
-  children,
-}: {
-  title: ReactNode;
-  children: ReactNode;
-}) {
+  const { t } = useLingui();
+  const openNew = useTabs((state) => state.openNew);
+  const available = captureAvailable();
+  const history = screenHistoryAvailable();
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="font-sans text-lg font-semibold">{title}</h2>
-      {children}
-    </section>
+    <SettingsPage
+      title={<Trans>Captures</Trans>}
+      sections={[
+        {
+          id: "general",
+          label: t`General`,
+          content: available ? (
+            <GeneralCaptureSettings
+              onOpenCaptures={() => openNew({ type: "captures" })}
+            />
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              <Trans>
+                Screenshots and screen recordings are available in the macOS and
+                Linux apps downloaded from the website.
+              </Trans>
+            </p>
+          ),
+        },
+        ...(available
+          ? [
+              {
+                id: "images",
+                label: t`Images`,
+                content: (
+                  <SettingsSection title={<Trans>Screenshots</Trans>}>
+                    <ScreenshotSettings />
+                  </SettingsSection>
+                ),
+              },
+              {
+                id: "recordings",
+                label: t`Recordings`,
+                content: (
+                  <SettingsSection title={<Trans>Recordings</Trans>}>
+                    <RecordingSettings />
+                  </SettingsSection>
+                ),
+              },
+            ]
+          : []),
+        ...(history
+          ? [
+              {
+                id: "replay",
+                label: t`Replay`,
+                content: <ReplaySettings />,
+              },
+              {
+                id: "memory",
+                label: t`Screen memory`,
+                content: <ScreenMemorySettings />,
+              },
+            ]
+          : []),
+      ]}
+    />
   );
 }
 
-function CapturePage() {
+function GeneralCaptureSettings({
+  onOpenCaptures,
+}: {
+  onOpenCaptures: () => void;
+}) {
+  const { t } = useLingui();
   const enabled = useConfigValue("capture_enabled");
   const registrationError = useCaptureStatus((state) => state.error);
   const system = useSystemShortcuts();
 
   return (
-    <div className="flex flex-col gap-8">
-      <SettingsPageTitle title={<Trans>Screenshots</Trans>} />
+    <>
       <div className="flex flex-col gap-6">
         <SettingSwitchRow
           id="enable-screenshots"
@@ -124,85 +165,39 @@ function CapturePage() {
             </Trans>
           </p>
         ) : (
-          <ScreenRecordingPermission />
+          <ScreenRecordingPermission
+            notAsked={t`Not asked yet. macOS asks the first time you capture.`}
+          />
         )}
       </div>
       {enabled && (
         <>
-          <Section title={<Trans>Shortcuts</Trans>}>
-            <CaptureShortcutRows actions={CAPTURE_ACTIONS} />
-            <ReplaceSystemShortcuts />
-          </Section>
+          <ShortcutGroup group="capture" keys={CAPTURE_SHORTCUTS} />
+          <ReplaceSystemShortcuts />
           <AfterCapturing />
-          <Section title={<Trans>Screenshots</Trans>}>
-            <ScreenshotSettings />
-          </Section>
-          <Section title={<Trans>Recordings</Trans>}>
-            <RecordingSettings />
-          </Section>
         </>
       )}
-      <Section title={<Trans>Recent captures</Trans>}>
-        <RecentCapturesWithFolder />
-      </Section>
-      <p className="text-muted-foreground text-xs">
-        {captureOnLinux() ? (
-          <Trans>
-            Captures stay on your computer, in the folder you choose or in
-            Librelog's data folder. Nothing leaves it until you paste or share a
-            capture: then it goes wherever you paste it.
-          </Trans>
-        ) : (
-          <Trans>
-            Captures stay on this Mac, in the folder you choose or in Librelog's
-            data folder. Nothing leaves it until you paste or share a capture:
-            then it goes wherever you paste it.
-          </Trans>
-        )}
-      </p>
-    </div>
-  );
-}
-
-function ScreenRecordingPermission() {
-  const { t } = useLingui();
-  // Probed only on this page: the check can fall back to a capture that
-  // macOS may answer with its prompt.
-  const access = useQuery({
-    queryKey: ["annotate-screen-recording"],
-    queryFn: async () => unwrap(await annotate.screenRecording()),
-    refetchOnWindowFocus: true,
-  });
-  const open = useMutation({ mutationFn: openScreenRecordingSettings });
-  const labels: Record<string, string> = {
-    granted: t`Allowed`,
-    denied: t`Not allowed`,
-    not_determined: t`Not asked yet. macOS asks the first time you capture.`,
-    needs_restart: t`Allowed. Quit and reopen Librelog to use it.`,
-  };
-
-  return (
-    <SettingRow
-      title={<Trans>Screen Recording</Trans>}
-      description={
-        access.data
-          ? (labels[access.data] ?? access.data)
-          : access.isError
-            ? localizeExternalMessage(access.error.message)
-            : t`Checking…`
-      }
-      controlWidth="content"
-    >
-      {() => (
-        <Button
-          variant="outline"
-          disabled={open.isPending}
-          onClick={() => open.mutate()}
-        >
-          <Trans>Open System Settings</Trans>
+      <div className="flex flex-col items-start gap-3">
+        <Button variant="outline" onClick={onOpenCaptures}>
+          <Trans>Open captures</Trans>
         </Button>
-      )}
-    </SettingRow>
+        <p className="text-muted-foreground text-xs">
+          {captureOnLinux() ? (
+            <Trans>
+              Captures stay on your computer, in the folder you choose or in
+              Librelog's data folder. Nothing leaves it until you paste or share
+              a capture: then it goes wherever you paste it.
+            </Trans>
+          ) : (
+            <Trans>
+              Captures stay on this Mac, in the folder you choose or in
+              Librelog's data folder. Nothing leaves it until you paste or share
+              a capture: then it goes wherever you paste it.
+            </Trans>
+          )}
+        </p>
+      </div>
+    </>
   );
 }
 
@@ -285,7 +280,7 @@ function Choice<K extends SettingKey>({
 function AfterCapturing() {
   const saveToFolder = useConfigValue("capture_save_to_folder");
   return (
-    <Section title={<Trans>After capturing</Trans>}>
+    <SettingsSection title={<Trans>After capturing</Trans>}>
       <Switch
         setting="capture_copy_to_clipboard"
         title={<Trans>Copy to the clipboard</Trans>}
@@ -295,8 +290,8 @@ function AfterCapturing() {
         title={<Trans>Save to a folder</Trans>}
         description={
           <Trans>
-            When this is off, captures are kept in Librelog's data folder and
-            listed below.
+            When this is off, captures are kept in Librelog's data folder. They
+            are listed in Captures either way.
           </Trans>
         }
       />
@@ -323,7 +318,7 @@ function AfterCapturing() {
         title={<Trans>Open the editor right away</Trans>}
         description={<Trans>For screenshots.</Trans>}
       />
-    </Section>
+    </SettingsSection>
   );
 }
 
@@ -594,29 +589,5 @@ function ForgetScreenChoice() {
         </Button>
       )}
     </SettingRow>
-  );
-}
-
-function RecentCapturesWithFolder() {
-  const saveToFolder = useConfigValue("capture_save_to_folder");
-  const { path } = useCaptureFolder();
-  const show = useMutation({
-    mutationFn: async () => {
-      const dir = saveToFolder
-        ? path
-        : `${(await appDataDir()).replace(/\/$/u, "")}/captures/files`;
-      if (!dir) return;
-      unwrap(await opener.openPath(dir, null));
-    },
-  });
-  return (
-    <>
-      <RecentCaptures onShowFolder={() => show.mutate()} />
-      {show.isError && (
-        <p role="alert" className="text-destructive text-sm">
-          {localizeExternalMessage(show.error.message)}
-        </p>
-      )}
-    </>
   );
 }

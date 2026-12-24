@@ -32,7 +32,7 @@ import {
 import { SettingsPageTitle } from "~/settings/page-title";
 import { DestructiveConfirmationDialog } from "~/shared/ui/destructive-confirmation-dialog";
 
-export function SettingsNoteTypes() {
+export function NoteTypesPage() {
   const noteTypes = useNoteTypes();
   const types = noteTypes.filter((type) => type.parentId === null);
   const [pendingDelete, setPendingDelete] = useState<NoteType | null>(null);
@@ -42,7 +42,7 @@ export function SettingsNoteTypes() {
   });
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="mx-auto flex h-full max-w-3xl flex-col gap-8 overflow-y-auto px-5 pt-10 pb-10">
       <div className="flex flex-col gap-2">
         <SettingsPageTitle title={<Trans>Note types</Trans>} />
         <p className="text-muted-foreground text-sm">

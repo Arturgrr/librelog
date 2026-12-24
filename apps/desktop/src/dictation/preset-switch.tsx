@@ -38,6 +38,11 @@ import {
 } from "~/settings/queries";
 import { resolveConfigValues, useConfigValue } from "~/shared/config";
 import { listenerStore } from "~/store/zustand/listener/instance";
+import {
+  STT_SELECTION_KEYS,
+  sttSelection,
+  useSttFeatureSelection,
+} from "~/stt/features";
 import { holdLocalModel } from "~/stt/local-model-hold";
 
 // Long enough for the next dictation to find the model loaded.
@@ -89,8 +94,8 @@ function meetingRecording() {
 
 async function apply(preset: DictationPreset) {
   await setSettingValues({
-    current_stt_provider: preset.provider,
-    current_stt_model: preset.model,
+    dictation_stt_provider: preset.provider,
+    dictation_stt_model: preset.model,
     dictation_preset_active: preset.id,
   });
   releaseHold();
@@ -107,8 +112,7 @@ function queueSwitch(
         [
           "dictation_presets",
           "dictation_preset_active",
-          "current_stt_provider",
-          "current_stt_model",
+          ...STT_SELECTION_KEYS,
         ] as const,
         await getStoredSettingValues(),
       );
@@ -116,10 +120,11 @@ function queueSwitch(
       if (presets.length < 2) return;
       const from =
         deferred ??
-        activePresetIndex(presets, values.dictation_preset_active, {
-          provider: values.current_stt_provider,
-          model: values.current_stt_model,
-        });
+        activePresetIndex(
+          presets,
+          values.dictation_preset_active,
+          sttSelection("dictation", values),
+        );
       const index = pick(presets, from);
       const preset = index === null ? undefined : presets[index];
       if (index === null || !preset) return;
@@ -175,19 +180,19 @@ export function switchModelForDictation(
         "dictation_presets",
         "dictation_preset_active",
         "dictation_mode_restore",
-        "current_stt_provider",
-        "current_stt_model",
+        ...STT_SELECTION_KEYS,
       ] as const,
       await getStoredSettingValues(),
     );
     const presets = parseDictationPresets(values.dictation_presets);
     const stored = parseModeRestore(values.dictation_mode_restore);
+    const selected = sttSelection("dictation", values);
     const decision = modelSwitchAtStart({
       mode,
       presets,
       selection: {
-        provider: values.current_stt_provider ?? "",
-        model: values.current_stt_model ?? "",
+        provider: selected.provider ?? "",
+        model: selected.model ?? "",
         presetId: values.dictation_preset_active,
       },
       restore: stored,
@@ -204,8 +209,8 @@ export function switchModelForDictation(
     deferred = null;
     cancelKeyboardSwitch();
     await setSettingValues({
-      current_stt_provider: to.provider,
-      current_stt_model: to.model,
+      dictation_stt_provider: to.provider,
+      dictation_stt_model: to.model,
       dictation_preset_active: to.presetId,
       dictation_mode_restore: restore,
     });
@@ -357,8 +362,7 @@ function KeyboardLayoutWatch({
 function PresetTray() {
   const presets = parseDictationPresets(useConfigValue("dictation_presets"));
   const activeId = useConfigValue("dictation_preset_active");
-  const provider = useConfigValue("current_stt_provider");
-  const model = useConfigValue("current_stt_model");
+  const { provider, model } = useSttFeatureSelection("dictation");
   const index = activePresetIndex(presets, activeId, { provider, model });
   const menu = {
     title: t`Dictation preset`,

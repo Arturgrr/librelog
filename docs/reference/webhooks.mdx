@@ -3,7 +3,7 @@ title: "Webhooks reference"
 description: "Signed meeting events Librelog delivers to an endpoint you configure."
 ---
 
-Webhooks let Librelog push meeting events to your own endpoint. They are built into the desktop app and sent directly from your computer to the endpoint. Configure them under **Settings → Developers → Webhooks**.
+Webhooks let Librelog push meeting events to your own endpoint. They are built into the desktop app and sent directly from your computer to the endpoint. Configure them under **Settings → Agents and integrations → Webhooks**.
 
 <Warning>
   Meeting events include the note, summaries, participants, action items, and full transcript text. Only add an endpoint you trust.
@@ -15,7 +15,7 @@ To read meeting data instead of receiving it, use the [CLI](/reference/cli) or t
 
 ## Add an endpoint
 
-1. Open **Settings → Developers → Webhooks**.
+1. Open **Settings → Agents and integrations → Webhooks**.
 2. Enter an `http://` or `https://` URL and click **Add webhook**.
 3. Copy the signing secret (`whsec_...`). It is shown once.
 4. Click **Test** to send one `webhook.test` delivery and confirm your endpoint responds.

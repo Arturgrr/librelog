@@ -5,10 +5,11 @@ import { motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { commands as sfxCommands } from "@anlg/plugin-sfx";
-import { SpeakerHigh, SpeakerX } from "@anlg/ui/components/icons";
+import { SpeakerHigh, SpeakerX, X } from "@anlg/ui/components/icons";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { cn } from "@anlg/utils";
 
+import { AnnotateStep } from "./annotate";
 import { CaptureStep, useSkipCapture } from "./capture";
 import {
   getInitialStep,
@@ -24,6 +25,7 @@ import {
 import { DictationStep } from "./dictation";
 import { FinalStep } from "./final";
 import { WelcomeLanguagePicker } from "./language-picker";
+import { MeetingsStep } from "./meetings";
 import {
   IntelligenceStep,
   IntelligenceSummary,
@@ -36,6 +38,7 @@ import { OnboardingSection } from "./shared";
 import { captureOnLinux } from "~/capture/system";
 import { NotificationProvider } from "~/contexts/notifications";
 import { DictationLifecycle } from "~/dictation/lifecycle";
+import { openSettingsPage } from "~/settings/links";
 import { useSettingsReady } from "~/settings/queries";
 import { useConfigValues } from "~/shared/config";
 import { StandaloneWindowShell } from "~/shared/window-shell";
@@ -43,31 +46,25 @@ import { usePendingSttSelection } from "~/store/zustand/pending-stt-selection";
 import { type Tab, useTabs } from "~/store/zustand/tabs";
 import { isConfiguredSttModel } from "~/stt/capabilities";
 
+/** The setup gone through again, from Settings: it can be left at any step. */
 export function TabContentOnboarding({
-  tab: _tab,
+  tab,
 }: {
   tab: Extract<Tab, { type: "onboarding" }>;
 }) {
-  const openCurrent = useTabs((state) => state.openCurrent);
+  const leave = (open: () => void) => {
+    saveOnboardingStep(null);
+    open();
+    useTabs.getState().close(tab);
+  };
 
-  const handleFinish = useCallback(
-    (sessionId: string) => {
-      openCurrent({ type: "sessions", id: sessionId });
-    },
-    [openCurrent],
-  );
-
-  return <OnboardingScreen onFinish={handleFinish} />;
-}
-
-function OnboardingScreen({
-  onFinish,
-}: {
-  onFinish: (sessionId: string) => void;
-}) {
   return (
     <OnboardingScreenContent
-      onFinish={onFinish}
+      again={{
+        onDone: () =>
+          leave(() => useTabs.getState().openNew({ type: "empty" })),
+        onLeave: () => leave(() => openSettingsPage("app")),
+      }}
       headerClassName="px-12 pt-4 pb-8"
       headerDragRegion
     />
@@ -97,11 +94,14 @@ export function StandaloneOnboardingScreen({
 
 function OnboardingScreenContent({
   onFinish,
+  again,
   headerClassName,
   headerDragRegion = false,
   runsDictation = false,
 }: {
-  onFinish: (sessionId: string) => void;
+  onFinish?: (sessionId: string) => void;
+  /** A setup done before ends without a welcome note, or is left midway. */
+  again?: { onDone: () => void; onLeave: () => void };
   headerClassName: string;
   headerDragRegion?: boolean;
   /** Without the main window's services, dictation runs here to practice. */
@@ -165,7 +165,7 @@ function OnboardingScreenContent({
   const handleFinish = useCallback(
     (sessionId: string) => {
       void queryClient.invalidateQueries({ queryKey: ["onboarding-needed"] });
-      onFinish(sessionId);
+      onFinish?.(sessionId);
     },
     [onFinish, queryClient],
   );
@@ -221,6 +221,17 @@ function OnboardingScreenContent({
             <SpeakerHigh size={16} className="text-muted-foreground" />
           )}
         </button>
+        {again ? (
+          <button
+            type="button"
+            onClick={again.onLeave}
+            data-tauri-drag-region="false"
+            className="hover:bg-hover active:bg-pressed rounded-md p-1.5"
+            aria-label={t`Leave the setup`}
+          >
+            <X size={16} className="text-muted-foreground" />
+          </button>
+        ) : null}
       </div>
 
       <div
@@ -244,8 +255,8 @@ function OnboardingScreenContent({
               currentPlatform === "macos" ? (
                 <Trans>
                   Librelog needs microphone and system audio to transcribe your
-                  meetings, plus Accessibility to read meeting controls, visible
-                  chat.
+                  meetings, plus Accessibility to read meeting controls and to
+                  type what you dictate.
                 </Trans>
               ) : (
                 <Trans>
@@ -268,8 +279,9 @@ function OnboardingScreenContent({
             completedTitle={<TranscriptionSummary />}
             description={
               <Trans>
-                Install a model on this computer or connect a cloud provider.
-                It’s the same list as Settings › Transcription.
+                Install a model on this computer or connect a cloud provider. It
+                works for notes, dictation and Annotate; each can have its own
+                later.
               </Trans>
             }
             status={getStepStatus("transcription", currentStep)}
@@ -307,6 +319,23 @@ function OnboardingScreenContent({
               onContinue={goNext}
               continuedWithoutTranscription={withoutTranscription}
             />
+          </OnboardingSection>
+
+          <OnboardingSection
+            eyebrow={<Trans>Optional</Trans>}
+            title={<Trans>Your meetings</Trans>}
+            completedTitle={<Trans>Meetings</Trans>}
+            description={
+              <Trans>
+                What Librelog does when a meeting starts and when it ends.
+              </Trans>
+            }
+            status={getStepStatus("meetings", currentStep)}
+            onBack={goBack}
+            onNext={goNext}
+            onEdit={() => goTo("meetings")}
+          >
+            <MeetingsStep onContinue={goNext} />
           </OnboardingSection>
 
           <OnboardingSection
@@ -359,11 +388,30 @@ function OnboardingScreenContent({
             <CaptureStep onContinue={goNext} />
           </OnboardingSection>
 
+          <OnboardingSection
+            eyebrow={<Trans>Optional</Trans>}
+            title={<Trans>Annotate your screen</Trans>}
+            completedTitle={<Trans>Annotate</Trans>}
+            description={
+              <Trans>
+                Record your screen while you draw and talk, to show something to
+                a person or a coding agent.
+              </Trans>
+            }
+            status={getStepStatus("annotate", currentStep)}
+            onBack={goBack}
+            onNext={goNext}
+            onEdit={() => goTo("annotate")}
+          >
+            <AnnotateStep onContinue={goNext} />
+          </OnboardingSection>
+
           {currentStep === "final" ? (
             <FinalStep
               onBack={goBack}
               onChangeModel={() => goTo("transcription")}
               onFinish={handleFinish}
+              onDone={again?.onDone}
             />
           ) : null}
         </div>

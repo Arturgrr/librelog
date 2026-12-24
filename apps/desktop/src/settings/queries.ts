@@ -36,6 +36,12 @@ import {
   isOnDeviceSttModel,
 } from "~/stt/capabilities";
 import {
+  STT_FEATURE_KEYS,
+  STT_SELECTION_KEYS,
+  sttSelection,
+  type SttFeature,
+} from "~/stt/features";
+import {
   getDefaultSttModel,
   normalizeStoredSttModel,
 } from "~/stt/model-selection";
@@ -273,21 +279,23 @@ export function reloadSettingsWrittenElsewhere(keys: string[]): Promise<void> {
 export function setDownloadedSttSelection(selection: {
   provider: string;
   model: LocalModel;
+  feature?: SttFeature;
 }): Promise<void> {
   return enqueueDatabaseWrite("app-settings", async () => {
     if (usePendingSttSelection.getState().selection !== selection) return;
+    const keys = STT_FEATURE_KEYS[selection.feature ?? "notes"];
     await persistSettingValues({
-      current_stt_provider: selection.provider,
-      current_stt_model: selection.model,
+      [keys.provider]: selection.provider,
+      [keys.model]: selection.model,
     });
   });
 }
 
 function cancelPendingSttSelection(values: SettingValues): void {
-  if (
-    values.current_stt_provider !== undefined ||
-    values.current_stt_model !== undefined
-  ) {
+  const pending = usePendingSttSelection.getState().selection;
+  if (!pending) return;
+  const keys = STT_FEATURE_KEYS[pending.feature ?? "notes"];
+  if (values[keys.provider] !== undefined || values[keys.model] !== undefined) {
     usePendingSttSelection.setState({ selection: null });
   }
 }
@@ -564,9 +572,8 @@ function applySettingSideEffects(values: SettingValues): void {
       .catch(console.error);
   }
   if (
-    values.current_stt_provider !== undefined ||
-    values.current_stt_model !== undefined ||
-    values.local_stt_model_path !== undefined
+    values.local_stt_model_path !== undefined ||
+    STT_SELECTION_KEYS.some((key) => values[key] !== undefined)
   ) {
     void syncLocalSttServer().catch(console.error);
   }
@@ -579,6 +586,30 @@ const PREWARM_HOLD_MS = 60_000;
 // for an on-device model. A local file starts lazily from its connection.
 export async function syncLocalSttServer(): Promise<void> {
   const { values } = await getStoredSettingValues();
+  await syncMainSttServer(values);
+  for (const feature of ["dictation", "annotate"] as const) {
+    const { provider, model, own } = sttSelection(feature, values);
+    // One server is enough for a model the notes use too.
+    if (
+      own &&
+      model !== values.current_stt_model &&
+      isOnDeviceSttModel(provider, model)
+    ) {
+      const started = await localSttCommands.startFeatureServer(feature, model);
+      if (started.status === "error")
+        console.warn(
+          `[stt] the ${feature} model could not start`,
+          started.error,
+        );
+    } else {
+      await localSttCommands.stopServer(feature);
+    }
+  }
+}
+
+async function syncMainSttServer(
+  values: Awaited<ReturnType<typeof getStoredSettingValues>>["values"],
+): Promise<void> {
   const provider = values.current_stt_provider;
   let model = values.current_stt_model;
   const localModelPath = values.local_stt_model_path?.trim();
@@ -605,7 +636,7 @@ export async function syncLocalSttServer(): Promise<void> {
 
   if (provider === "local_file") {
     if (model !== "local-file" || !localModelPath) {
-      await localSttCommands.stopServer(null);
+      await localSttCommands.stopServer("internal");
     }
     return;
   }
@@ -616,7 +647,7 @@ export async function syncLocalSttServer(): Promise<void> {
       await localSttCommands.holdModel(model, PREWARM_HOLD_MS);
     }
   } else {
-    await localSttCommands.stopServer(null);
+    await localSttCommands.stopServer("internal");
   }
 }
 
@@ -624,10 +655,10 @@ export async function syncLocalSttServer(): Promise<void> {
 // loads a model, so the selected engine has to load again for a change to apply.
 export async function restartLocalSttEngine(): Promise<void> {
   const { values } = await getStoredSettingValues();
-  if (
-    values.current_stt_provider !== "gguf" &&
-    values.current_stt_provider !== "local_file"
-  ) {
+  const providers = (["notes", "dictation", "annotate"] as const).map(
+    (feature) => sttSelection(feature, values).provider,
+  );
+  if (!providers.some((name) => name === "gguf" || name === "local_file")) {
     return;
   }
 

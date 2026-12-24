@@ -10,10 +10,7 @@ import {
 import { updateAgentProfile } from "./agent-profile";
 import { runDigestStep } from "./digest-step";
 import { parseKnowledgeTopics, updateKnowledgeBase } from "./knowledge-base";
-import {
-  hasSpeakersNamedWorkflowRun,
-  markSpeakersNamedWorkflowRun,
-} from "./speakers-named";
+import { hasWorkflowRun, markWorkflowRun } from "./runs";
 import {
   automationPlan,
   isSensitive,
@@ -32,6 +29,8 @@ import {
 
 import { getSessionNoteType } from "~/note-types/queries";
 import { getStoredSettingValues } from "~/settings/queries";
+import { isUnderTag } from "~/tags/names";
+import { loadSessionTags } from "~/tags/queries";
 
 const RETRY_MS = 1000;
 
@@ -140,19 +139,16 @@ export function startAutomationExecutor(
         return {
           type: "noteChecked",
           run,
-          matches: workflowMatchesNote(
-            find(triggered, effect.workflow).conditions,
-            await getSessionNoteType(effect.session),
+          matches: await matchesNote(
+            find(triggered, effect.workflow),
+            effect.session,
           ),
         };
-      case "checkSpeakersRun":
+      case "checkRan":
         return {
-          type: "speakersRunChecked",
+          type: "ranChecked",
           run,
-          ran: await hasSpeakersNamedWorkflowRun(
-            effect.session,
-            effect.workflow,
-          ),
+          ran: await hasWorkflowRun(effect.session, effect.workflow),
         };
       case "checkSensitive":
         return {
@@ -173,8 +169,8 @@ export function startAutomationExecutor(
         };
       }
       case "markProcessed":
-        if (effect.speakers) {
-          await markSpeakersNamedWorkflowRun(effect.session, effect.workflow);
+        if (effect.forever) {
+          await markWorkflowRun(effect.session, effect.workflow);
         }
         await saveProcessedSession(effect.workflow, effect.session);
         return { type: "markedProcessed", run };
@@ -252,6 +248,24 @@ export function startAutomationExecutor(
     clearTimeout(retry);
     listening.then((unlisten) => unlisten()).catch(() => {});
   };
+}
+
+async function matchesNote(
+  workflow: AutomationWorkflow,
+  sessionId: string,
+): Promise<boolean> {
+  if (
+    workflow.trigger === "tagged" &&
+    !(await loadSessionTags(sessionId)).some((tag) =>
+      isUnderTag(tag, workflow.tag),
+    )
+  ) {
+    return false;
+  }
+  return workflowMatchesNote(
+    workflow.conditions,
+    await getSessionNoteType(sessionId),
+  );
 }
 
 function find<T extends { id: string }>(items: T[], id: string): T {

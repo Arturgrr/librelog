@@ -19,10 +19,21 @@ type WindowsSupportedWindowTabInput = Exclude<
 export type SupportedWindowTabInput = WindowsSupportedWindowTabInput;
 
 export type TabInput =
-  | SupportedWindowTabInput
+  | Exclude<SupportedWindowTabInput, { type: "settings" }>
+  | {
+      type: "settings";
+      state?: { tab: string | null; section?: string | null } | null;
+    }
   | { type: "automations" }
   | { type: "folders" }
   | { type: "tasks" }
+  | { type: "notes" }
+  | { type: "tag"; id: string }
+  | { type: "dictations" }
+  | { type: "captures" }
+  | { type: "screen_memory" }
+  | { type: "insights" }
+  | { type: "trash" }
   | { type: "coding_agent" };
 
 export const isTabInputSupported = (
@@ -35,71 +46,57 @@ export const isTabInputSupported = (
   );
 };
 
-export type SettingsTab =
-  | "stats"
-  | "insights"
-  | "app"
-  | "meetings"
-  | "audio"
-  | "appearance"
-  | "notifications"
-  | "developers"
-  | "privacy"
-  | "permissions"
-  | "dictionary"
-  | "dictation"
-  | "dictation-history"
-  | "annotate"
-  | "capture"
-  | "screen-memory"
-  | "note-types"
-  | "transcription"
-  | "intelligence"
-  | "assistant"
-  | "release-notes"
-  | "recovery"
-  | "trash"
-  | "diagnostics"
-  | "todo";
+const SETTINGS_TABS = [
+  "app",
+  "appearance",
+  "notifications",
+  "shortcuts",
+  "transcription",
+  "intelligence",
+  "other-models",
+  "notes",
+  "dictation",
+  "annotate",
+  "capture",
+  "assistant",
+  "dictionary",
+  "integrations",
+  "privacy",
+  "diagnostics",
+] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
-const normalizeSettingsTab = (tab: string | null | undefined): SettingsTab => {
-  switch (tab) {
-    case "stats":
-    case "insights":
-    case "app":
-    case "meetings":
-    case "appearance":
-    case "notifications":
-    case "developers":
-    case "privacy":
-    case "permissions":
-    case "dictionary":
-    case "dictation":
-    case "dictation-history":
-    case "annotate":
-    case "capture":
-    case "screen-memory":
-    case "note-types":
-    case "transcription":
-    case "intelligence":
-    case "assistant":
-    case "release-notes":
-    case "recovery":
-    case "trash":
-    case "diagnostics":
-    case "todo":
-      return tab;
-    case "audio":
-      return "meetings";
-    case "personalization":
-      return "dictionary";
-    default:
-      return "app";
-  }
+export type SettingsPlace = { tab: SettingsTab; section?: string | null };
+
+/** Where the settings that had a page of their own live now. */
+const MOVED_SETTINGS_TABS: Record<string, SettingsPlace> = {
+  meetings: { tab: "notes" },
+  audio: { tab: "notes", section: "recording" },
+  personalization: { tab: "dictionary" },
+  developers: { tab: "integrations" },
+  permissions: { tab: "privacy", section: "permissions" },
+  "dictation-history": { tab: "dictation", section: "history" },
+  "screen-memory": { tab: "capture", section: "memory" },
+  recovery: { tab: "diagnostics", section: "recovery" },
 };
+
+export function settingsPlace(
+  state: { tab?: string | null; section?: string | null } | null | undefined,
+): {
+  tab: SettingsTab;
+  section: string | null;
+} {
+  const tab = state?.tab;
+  const place = (SETTINGS_TABS as readonly unknown[]).includes(tab)
+    ? { tab: tab as SettingsTab, section: state?.section }
+    : ((tab ? MOVED_SETTINGS_TABS[tab] : undefined) ?? { tab: "app" as const });
+  return { tab: place.tab, section: place.section ?? null };
+}
 
 type SettingsState = {
   tab: SettingsTab | null;
+  /** The part of the page shown; its first one when null. */
+  section?: string | null;
 };
 
 type DailySummaryState = {
@@ -131,6 +128,13 @@ export type Tab =
   | (BaseTab & { type: "automations" })
   | (BaseTab & { type: "folders" })
   | (BaseTab & { type: "tasks" })
+  | (BaseTab & { type: "notes" })
+  | (BaseTab & { type: "tag"; id: string })
+  | (BaseTab & { type: "dictations" })
+  | (BaseTab & { type: "captures" })
+  | (BaseTab & { type: "screen_memory" })
+  | (BaseTab & { type: "insights" })
+  | (BaseTab & { type: "trash" })
   | (BaseTab & { type: "coding_agent" })
   | (BaseTab & {
       type: "humans";
@@ -187,7 +191,15 @@ export const getDefaultState = (tab: TabInput): Tab => {
     case "folders":
       return { ...base, type: "folders" };
     case "tasks":
-      return { ...base, type: "tasks" };
+    case "notes":
+    case "dictations":
+    case "captures":
+    case "screen_memory":
+    case "insights":
+    case "trash":
+      return { ...base, type: tab.type };
+    case "tag":
+      return { ...base, type: "tag", id: tab.id };
     case "coding_agent":
       return { ...base, type: "coding_agent" };
     case "humans":
@@ -210,12 +222,16 @@ export const getDefaultState = (tab: TabInput): Tab => {
       if (subtab === "folders") {
         return { ...base, type: "folders" };
       }
+      if (subtab === "note-types") {
+        return { ...base, type: "templates", state: {} } as Tab;
+      }
+      if (subtab === "trash" || subtab === "insights") {
+        return { ...base, type: subtab };
+      }
       return {
         ...base,
         type: "settings",
-        state: {
-          tab: normalizeSettingsTab(subtab),
-        },
+        state: settingsPlace(tab.state),
       };
     }
     case "onboarding":
@@ -245,7 +261,15 @@ export const uniqueIdfromTab = (tab: Tab): string => {
     case "folders":
       return `folders`;
     case "tasks":
-      return `tasks`;
+    case "notes":
+    case "dictations":
+    case "captures":
+    case "screen_memory":
+    case "insights":
+    case "trash":
+      return tab.type;
+    case "tag":
+      return `tag-${tab.id}`;
     case "coding_agent":
       return `coding_agent`;
     case "empty":

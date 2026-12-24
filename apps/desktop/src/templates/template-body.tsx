@@ -2,8 +2,9 @@ import { useCallback } from "react";
 
 import { TemplateDetailsColumn } from "./details";
 import { getTemplateCopyTitle, type UserTemplateDraft } from "./queries";
-import { AUTO_TEMPLATE_ID, useTemplateTab } from "./utils";
+import { AUTO_TEMPLATE_ID, NOTE_TYPES_ID, useTemplateTab } from "./utils";
 
+import { NoteTypesPage } from "~/settings/note-types";
 import { type Tab } from "~/store/zustand/tabs";
 
 export function TemplateView({
@@ -56,6 +57,8 @@ export function TemplateView({
 
   const selectedMineTemplate =
     userTemplates.find((template) => template.id === selectedMineId) ?? null;
+
+  if (selectedMineId === NOTE_TYPES_ID) return <NoteTypesPage />;
 
   return (
     <div className="h-full">

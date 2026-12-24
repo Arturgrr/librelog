@@ -61,6 +61,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::find_cached_models::<Wry>,
             commands::use_cached_model::<Wry>,
             commands::start_server_for_path::<Wry>,
+            commands::start_feature_server::<Wry>,
             commands::list_stt_devices::<Wry>,
             commands::forget_stt_gpu_failures::<Wry>,
             commands::hold_model::<Wry>,

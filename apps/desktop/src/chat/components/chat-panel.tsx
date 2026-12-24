@@ -10,7 +10,7 @@ import { ChatToolbarControls } from "./toolbar-controls";
 import { useSessionTab } from "./use-session-tab";
 import { useHasEditableSummary } from "./use-summary-quick-actions";
 
-import { useLanguageModel } from "~/ai/hooks";
+import { useAssistantLanguageModel } from "~/ai/hooks";
 import { useHelpModel } from "~/chat/help/model";
 import { useHelpSession } from "~/chat/help/session";
 import { HelpModelSetup } from "~/chat/help/setup";
@@ -156,7 +156,7 @@ export function ChatPanelFrame({
   const { panelClassName, toolbarSurface } = useChatAppearance();
   const chatGroup = useChatGroup(groupId, chat.scope);
   const isFloating = layout === "floating";
-  const configuredModel = useLanguageModel();
+  const configuredModel = useAssistantLanguageModel();
   const help = useHelpModel();
   const setHelp = useChatContext((state) => state.setHelp);
   const isHelp = chat.scope === "help";

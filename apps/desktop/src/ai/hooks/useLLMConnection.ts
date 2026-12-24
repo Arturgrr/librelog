@@ -273,6 +273,23 @@ export const useChosenLanguageModel = (choice: {
 };
 
 /**
+ * The model the assistant answers with: its own, or the selected AI model when
+ * it has none or its own can't be used now.
+ */
+export const useAssistantLanguageModel = (): LanguageModelV3 | null => {
+  const main = useLanguageModel();
+  const { assistant_llm_provider, assistant_llm_model } = useConfigValues([
+    "assistant_llm_provider",
+    "assistant_llm_model",
+  ] as const);
+  const chosen = useChosenLanguageModel({
+    provider: assistant_llm_provider,
+    model: assistant_llm_model,
+  });
+  return chosen?.model ?? main;
+};
+
+/**
  * Builds the model for a one-off pick, such as regenerating a summary with
  * another model; null when that provider isn't set up.
  */

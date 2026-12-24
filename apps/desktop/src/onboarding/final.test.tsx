@@ -290,5 +290,6 @@ it("offers to resume a download that a restart interrupted", async () => {
   expect(usePendingSttSelection.getState().selection).toEqual({
     provider: "soniqo",
     model: "soniqo-parakeet-batch",
+    feature: "notes",
   });
 });

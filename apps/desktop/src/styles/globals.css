@@ -50,7 +50,8 @@ html[data-rounded-window] #root {
   --animate-wiggle: wiggle 1s ease-in-out infinite;
 
   @keyframes wiggle {
-    0%, 100% {
+    0%,
+    100% {
       transform: rotate(0deg);
     }
     15% {
@@ -68,7 +69,8 @@ html[data-rounded-window] #root {
     60% {
       transform: rotate(2deg);
     }
-    70%, 100% {
+    70%,
+    100% {
       transform: rotate(0deg);
     }
   }
@@ -99,10 +101,12 @@ html[data-rounded-window] #root {
     }
   }
   @keyframes title-hover-scroll {
-    0%, 16% {
+    0%,
+    16% {
       transform: translateX(0);
     }
-    84%, 100% {
+    84%,
+    100% {
       transform: translateX(var(--title-hover-scroll-distance, 0px));
     }
   }

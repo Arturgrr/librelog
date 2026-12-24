@@ -96,7 +96,9 @@ function PreviousMeeting({
                 key={item.id}
                 item={item}
                 selfHumanId={selfHumanId}
-                showMeeting={false}
+                showNote={false}
+                showFolder={false}
+                showTags={false}
               />
             ))}
           </ul>

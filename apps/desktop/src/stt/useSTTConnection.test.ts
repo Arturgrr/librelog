@@ -55,6 +55,7 @@ vi.mock("~/settings/queries", () => ({
 }));
 
 vi.mock("~/shared/config", () => ({
+  useConfigValue: (key: keyof typeof config) => config[key],
   useConfigValues: () => config,
 }));
 

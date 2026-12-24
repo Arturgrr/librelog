@@ -5,6 +5,8 @@ import {
   Check,
   FolderSimple,
   FunnelSimple,
+  Hash,
+  PencilSimple,
   SortAscending,
   SortDescending,
 } from "@anlg/ui/components/icons";
@@ -15,6 +17,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuPortal,
+  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -24,14 +27,25 @@ import { cn } from "@anlg/utils";
 
 import { useSidebarNotes } from "./note-filter";
 
+import { useTagDialog } from "~/tags/dialogs";
+import { useTagTree } from "~/tags/queries";
+import { TagName } from "~/tags/tag";
+
 export function SidebarNoteFilterMenu() {
   const { t } = useLingui();
   const groupBy = useSidebarNotes((state) => state.groupBy);
   const sortOrder = useSidebarNotes((state) => state.sortOrder);
   const setGroupBy = useSidebarNotes((state) => state.setGroupBy);
   const setSortOrder = useSidebarNotes((state) => state.setSortOrder);
-  const isDefaultView = groupBy === "date" && sortOrder === "newest";
-  const groupingLabel = groupBy === "folder" ? t`Folder` : t`Date`;
+  const tagFilter = useSidebarNotes((state) => state.tagFilter);
+  const setTagFilter = useSidebarNotes((state) => state.setTagFilter);
+  const tags = useTagTree();
+  const showTagDialog = useTagDialog((state) => state.show);
+  const isDefaultView =
+    groupBy === "date" && sortOrder === "newest" && tagFilter === null;
+  const groupingLabel = { date: t`Date`, folder: t`Folder`, tag: t`Tag` }[
+    groupBy
+  ];
   const orderingLabel = sortOrder === "oldest" ? t`Oldest` : t`Newest`;
 
   return (
@@ -100,6 +114,21 @@ export function SidebarNoteFilterMenu() {
                       <Check className="size-4" aria-hidden="true" />
                     ) : null}
                   </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => setGroupBy("tag")}
+                    className="cursor-pointer"
+                  >
+                    <Hash
+                      className="size-4 shrink-0 opacity-70"
+                      aria-hidden="true"
+                    />
+                    <span className="flex-1">
+                      <Trans>Tag</Trans>
+                    </span>
+                    {groupBy === "tag" ? (
+                      <Check className="size-4" aria-hidden="true" />
+                    ) : null}
+                  </DropdownMenuItem>
                 </AppFloatingPanel>
               </DropdownMenuSubContent>
             </DropdownMenuPortal>
@@ -151,6 +180,67 @@ export function SidebarNoteFilterMenu() {
               </DropdownMenuSubContent>
             </DropdownMenuPortal>
           </DropdownMenuSub>
+          {tags.length > 0 ? (
+            <>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="cursor-pointer">
+                  <span className="flex-1">
+                    <Trans>With the tag</Trans>
+                  </span>
+                  <span className="text-muted-foreground max-w-24 truncate">
+                    {tagFilter ? `#${tagFilter}` : t`Any`}
+                  </span>
+                </DropdownMenuSubTrigger>
+                <DropdownMenuPortal>
+                  <DropdownMenuSubContent variant="app" className="w-56">
+                    <AppFloatingPanel
+                      className={cn([
+                        appFloatingMenuPanelClassName,
+                        "max-h-72 overflow-y-auto",
+                      ])}
+                    >
+                      <DropdownMenuItem
+                        onSelect={() => setTagFilter(null)}
+                        className="cursor-pointer"
+                      >
+                        <span className="flex-1">
+                          <Trans>Any</Trans>
+                        </span>
+                        {tagFilter === null ? (
+                          <Check className="size-4" aria-hidden="true" />
+                        ) : null}
+                      </DropdownMenuItem>
+                      {tags.map(({ path }) => (
+                        <DropdownMenuItem
+                          key={path}
+                          onSelect={() => setTagFilter(path)}
+                          className="cursor-pointer"
+                        >
+                          <span className="flex min-w-0 flex-1">
+                            <TagName tag={path} />
+                          </span>
+                          {tagFilter === path ? (
+                            <Check className="size-4" aria-hidden="true" />
+                          ) : null}
+                        </DropdownMenuItem>
+                      ))}
+                    </AppFloatingPanel>
+                  </DropdownMenuSubContent>
+                </DropdownMenuPortal>
+              </DropdownMenuSub>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={() => showTagDialog({ kind: "organize" })}
+                className="cursor-pointer"
+              >
+                <PencilSimple
+                  className="size-4 shrink-0 opacity-70"
+                  aria-hidden="true"
+                />
+                <Trans>Organize tags</Trans>
+              </DropdownMenuItem>
+            </>
+          ) : null}
         </AppFloatingPanel>
       </DropdownMenuContent>
     </DropdownMenu>

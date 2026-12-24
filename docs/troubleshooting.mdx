@@ -5,7 +5,7 @@ description: "Fix the most common recording, transcription, and summary problems
 
 ## Run diagnostics
 
-Open **Settings → Diagnostics**, or choose **Run diagnostics** in the [command palette](/quickstart#run-any-command) or under **Settings → General → About**. It checks, in one page:
+Open **Settings → Diagnostics and recovery**, or choose **Run diagnostics** in the [command palette](/quickstart#run-any-command) or under **Settings → General → About**. It checks, in one page:
 
 - **Transcription model**: whether the selected model is there and loads.
 - **Microphone**: whether Librelog may use it and one is connected. **Test the level** listens for a few seconds to check that it hears you.
@@ -18,7 +18,7 @@ Each problem has a button that opens the setting that fixes it.
 
 ## Audio is missing
 
-Open **Settings → Permissions** and confirm:
+Open **Settings → Privacy and permissions** and confirm:
 
 - **Microphone** is allowed so Librelog can hear you.
 - **System Audio** is allowed so Librelog can hear the other people on the call.
@@ -37,7 +37,7 @@ If transcription fails, confirm the provider is configured, the model supports y
 
 ## Find failed or stuck work
 
-**Settings → Recovery** lists the transcriptions and summaries that failed, such as an imported recording that could not be transcribed, and those that made no progress for 10 minutes. Click the note's title to open it, **Try again** to transcribe its saved recording or write its summary again, or **Dismiss** to hide the entry. Dismissing a summary that kept failing also stops Librelog from retrying it in the background.
+**Settings → Diagnostics and recovery** lists the transcriptions and summaries that failed, such as an imported recording that could not be transcribed, and those that made no progress for 10 minutes. Click the note's title to open it, **Try again** to transcribe its saved recording or write its summary again, or **Dismiss** to hide the entry. Dismissing a summary that kept failing also stops Librelog from retrying it in the background.
 
 ## No summary appears
 
@@ -47,7 +47,7 @@ For LM Studio and Ollama, confirm the local server is running. See [Transcriptio
 
 ## A recording disappeared
 
-Open **Settings → Meetings** and check **Audio file retention** under **Audio**. Librelog can delete audio immediately or after a selected period while keeping the note and transcript.
+Open **Settings → AI notes** and check **Audio file retention** under **Audio**. Librelog can delete audio immediately or after a selected period while keeping the note and transcript.
 
 See [Data, privacy, and retention](/data-and-privacy#choose-how-long-audio-is-kept) for every retention option.
 

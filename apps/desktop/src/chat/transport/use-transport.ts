@@ -8,7 +8,7 @@ import { CustomChatTransport } from "./index";
 import type { ResolvedChatContext } from "./index";
 
 import { appendAboutMe, formatAboutMe } from "~/ai/about-me";
-import { useLanguageModel } from "~/ai/hooks";
+import { useAssistantLanguageModel } from "~/ai/hooks";
 import type { ContextRef } from "~/chat/context/entities";
 import { renderFolderContext } from "~/chat/context/folder-context";
 import { hydrateSessionContext } from "~/chat/context/session-context-hydrator";
@@ -103,7 +103,7 @@ export function useTransport(
   const help = questionContext !== undefined;
   const registry = useToolRegistry();
   const mcpTools = useMcpTools();
-  const configuredModel = useLanguageModel();
+  const configuredModel = useAssistantLanguageModel();
   const model = modelOverride ?? configuredModel;
   const language = useConfigValue("ai_language") || "en";
   const { profile_role, profile_about_me, chat_skills } = useConfigValues([

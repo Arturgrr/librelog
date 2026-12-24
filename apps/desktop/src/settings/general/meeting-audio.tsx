@@ -19,6 +19,7 @@ import {
   SettingRow,
   SettingSwitchRow,
 } from "~/settings/setting-row";
+import { SettingToggle } from "~/settings/toggle";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue } from "~/shared/config";
 import { usePermission } from "~/shared/hooks/usePermissions";
@@ -28,18 +29,14 @@ import {
   useMeetingAudioSources,
 } from "~/stt/meeting-audio-source";
 
-export function MeetingAudioSettings() {
+export function PauseMediaSetting() {
   const os = platform();
-  const appStore = isAppStoreBuild();
-  const canPause = dictationAudioBehaviors({ os, appStore }).includes("pause");
+  const canPause = dictationAudioBehaviors({
+    os,
+    appStore: isAppStoreBuild(),
+  }).includes("pause");
   const pauseMedia = useConfigValue("meeting_pause_media");
   const setPauseMedia = useSetSettingValue("meeting_pause_media");
-  const excludeDictation = useConfigValue("meeting_exclude_dictation");
-  const setExcludeDictation = useSetSettingValue("meeting_exclude_dictation");
-  const speakerNames = useConfigValue("meeting_speaker_names");
-  const setSpeakerNames = useSetSettingValue("meeting_speaker_names");
-  const liveDiarization = useConfigValue("meeting_live_diarization");
-  const setLiveDiarization = useSetSettingValue("meeting_live_diarization");
   // macOS asks once per player whether Librelog may pause it; a meeting
   // starting must not wait on that prompt, so it is asked here.
   const playerAccess = useMutation({
@@ -49,86 +46,75 @@ export function MeetingAudioSettings() {
       return result.data;
     },
   });
-
+  if (!canPause) return null;
   return (
-    <>
-      {canPause && (
-        <SettingSwitchRow
-          id="meeting-pause-media"
-          title={<Trans>Pause media while recording</Trans>}
-          description={
-            os === "macos" ? (
-              <Trans>
-                Pauses Music, Spotify, and VLC when a meeting starts recording,
-                and resumes them when it stops.
-              </Trans>
-            ) : (
-              <Trans>
-                Pauses apps and browser tabs that are playing when a meeting
-                starts recording, and resumes them when it stops.
-              </Trans>
-            )
-          }
-          checked={pauseMedia}
-          onChange={(value) => {
-            setPauseMedia(value);
-            if (value && os === "macos") playerAccess.mutate();
-          }}
-        />
-      )}
-      <SettingSwitchRow
-        id="meeting-exclude-dictation"
-        title={<Trans>Leave dictation out of the meeting</Trans>}
-        description={
+    <SettingSwitchRow
+      id="meeting-pause-media"
+      title={<Trans>Pause media while recording</Trans>}
+      description={
+        os === "macos" ? (
           <Trans>
-            While you dictate into another app, your microphone is left out of
-            the meeting recording. The call audio keeps recording.
+            Pauses Music, Spotify, and VLC when a meeting starts recording, and
+            resumes them when it stops.
           </Trans>
-        }
-        checked={excludeDictation}
-        onChange={setExcludeDictation}
-      />
-      <MeetingAudioSourceSetting />
-      {os === "macos" && <SystemAudioCaptureSetting />}
-      <SettingSwitchRow
-        id="meeting-speaker-names"
-        title={<Trans>Name speakers from the call app</Trans>}
-        description={
-          os === "macos" ? (
-            <Trans>
-              While a meeting records, reads in the Slack, Google Meet, or Zoom
-              window who is speaking and puts their name on what they say. Needs
-              the Accessibility permission. Names you set yourself always stay.
-            </Trans>
-          ) : (
-            <Trans>
-              While a meeting records, reads in the Slack, Google Meet, or Zoom
-              window who is speaking and puts their name on what they say. Names
-              you set yourself always stay.
-            </Trans>
-          )
-        }
-        checked={speakerNames}
-        onChange={setSpeakerNames}
-      />
-      <SettingSwitchRow
-        id="meeting-live-diarization"
-        title={<Trans>Separate voices live (experimental)</Trans>}
-        description={
+        ) : (
           <Trans>
-            While a meeting records with an on-device model, tell the people in
-            the call apart as they speak, without knowing how many there are.
-            Uses more of your computer while recording.
+            Pauses apps and browser tabs that are playing when a meeting starts
+            recording, and resumes them when it stops.
           </Trans>
-        }
-        checked={liveDiarization}
-        onChange={setLiveDiarization}
-      />
-    </>
+        )
+      }
+      checked={pauseMedia}
+      onChange={(value) => {
+        setPauseMedia(value);
+        if (value && os === "macos") playerAccess.mutate();
+      }}
+    />
   );
 }
 
-function MeetingAudioSourceSetting() {
+export function ExcludeDictationSetting() {
+  return (
+    <SettingToggle
+      setting="meeting_exclude_dictation"
+      id="meeting-exclude-dictation"
+      title={<Trans>Leave dictation out of the meeting</Trans>}
+      description={
+        <Trans>
+          While you dictate into another app, your microphone is left out of the
+          meeting recording. The call audio keeps recording.
+        </Trans>
+      }
+    />
+  );
+}
+
+export function SpeakerNamesSetting() {
+  return (
+    <SettingToggle
+      setting="meeting_speaker_names"
+      id="meeting-speaker-names"
+      title={<Trans>Name speakers from the call app</Trans>}
+      description={
+        platform() === "macos" ? (
+          <Trans>
+            While a meeting records, reads in the Slack, Google Meet, or Zoom
+            window who is speaking and puts their name on what they say. Needs
+            the Accessibility permission. Names you set yourself always stay.
+          </Trans>
+        ) : (
+          <Trans>
+            While a meeting records, reads in the Slack, Google Meet, or Zoom
+            window who is speaking and puts their name on what they say. Names
+            you set yourself always stay.
+          </Trans>
+        )
+      }
+    />
+  );
+}
+
+export function MeetingAudioSourceSetting() {
   const source = useConfigValue("meeting_audio_source");
   const setSource = useSetSettingValue("meeting_audio_source");
   const sources = useMeetingAudioSources();
@@ -166,7 +152,7 @@ function MeetingAudioSourceSetting() {
   );
 }
 
-function SystemAudioCaptureSetting() {
+export function SystemAudioCaptureSetting() {
   const { t } = useLingui();
   const backend = useConfigValue("macos_system_audio");
   const setBackend = useSetSettingValue("macos_system_audio");

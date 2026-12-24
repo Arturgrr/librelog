@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createRequire } from "node:module";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { SettingsRecovery } from "./recovery";
+import { RecoveryList } from "./recovery";
 
 const { DatabaseSync } = createRequire(import.meta.url)(
   "node:sqlite",
@@ -73,7 +73,7 @@ it("lists failed imports and stuck summaries, and a dismissed summary stops retr
   `);
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <SettingsRecovery />
+      <RecoveryList />
     </QueryClientProvider>,
   );
 
@@ -117,7 +117,7 @@ it("retries an import's failed summary even while automatic summaries are off, t
   `);
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <SettingsRecovery />
+      <RecoveryList />
     </QueryClientProvider>,
   );
 

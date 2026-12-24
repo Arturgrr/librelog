@@ -68,6 +68,7 @@ describe("automation workflows", () => {
     expect(workflows).toEqual([
       {
         id: "wf-1",
+        tag: "",
         title: "Recap",
         enabled: true,
         trigger: "meeting_completed",

@@ -21,7 +21,12 @@ export {
   parseYouTubeUrl,
 } from "./clip-paste";
 export { type FileHandlerConfig, fileHandlerPlugin } from "./file-handler";
-export { findHashtags, hashtagPlugin, hashtagPluginKey } from "./hashtag";
+export {
+  findHashtags,
+  hashtagCommitPlugin,
+  hashtagPlugin,
+  hashtagPluginKey,
+} from "./hashtag";
 export {
   ensureImageTrailingParagraphs,
   imageTrailingParagraphPlugin,

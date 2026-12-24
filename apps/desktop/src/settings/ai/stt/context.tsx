@@ -16,6 +16,7 @@ import { toast } from "@anlg/ui/components/ui/toast";
 import { useNotifications } from "~/contexts/notifications";
 import { setSettingValues } from "~/settings/queries";
 import { usePendingSttSelection } from "~/store/zustand/pending-stt-selection";
+import { STT_FEATURE_KEYS, type SttFeature } from "~/stt/features";
 
 type SttSettingsContextType = {
   startDownload: (model: LocalModel, provider: string) => void;
@@ -29,8 +30,11 @@ const DOWNLOAD_PROGRESS_GRACE_MS = 10_000;
 
 export function SttSettingsProvider({
   selectOnDownload = false,
+  feature = "notes",
   children,
 }: {
+  /** Whose model a finished download becomes. */
+  feature?: SttFeature;
   selectOnDownload?: boolean;
   children: React.ReactNode;
 }) {
@@ -64,8 +68,8 @@ export function SttSettingsProvider({
       // so it has to happen before the pending selection below is set.
       if (selectOnDownload) {
         void setSettingValues({
-          current_stt_provider: provider,
-          current_stt_model: model,
+          [STT_FEATURE_KEYS[feature].provider]: provider,
+          [STT_FEATURE_KEYS[feature].model]: model,
         }).catch((error) => {
           console.error(
             "[settings] failed to select the downloading model",
@@ -73,7 +77,7 @@ export function SttSettingsProvider({
           );
         });
       }
-      const selection = { provider, model };
+      const selection = { provider, model, feature };
       usePendingSttSelection.setState((state) => {
         const { [model]: _, ...failedDownloads } = state.failedDownloads;
         return {
@@ -114,7 +118,7 @@ export function SttSettingsProvider({
         setTimeout(() => dequeue(model), DOWNLOAD_PROGRESS_GRACE_MS);
       })();
     },
-    [dequeue, selectOnDownload],
+    [dequeue, feature, selectOnDownload],
   );
 
   const cancelDownload = useCallback(

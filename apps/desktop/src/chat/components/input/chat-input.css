@@ -103,14 +103,20 @@
 
 [data-chat-input-surface="elevated"] .chat-input-send:disabled {
   border-color: var(--border) !important;
-  color: color-mix(in srgb, var(--muted-foreground) 60%, transparent)
-    !important;
+  color: color-mix(
+    in srgb,
+    var(--muted-foreground) 60%,
+    transparent
+  ) !important;
   cursor: default;
 }
 
 [data-chat-input-surface="elevated"]
   .chat-input-send:disabled
   .chat-input-send-shortcut {
-  color: color-mix(in srgb, var(--muted-foreground) 60%, transparent)
-    !important;
+  color: color-mix(
+    in srgb,
+    var(--muted-foreground) 60%,
+    transparent
+  ) !important;
 }

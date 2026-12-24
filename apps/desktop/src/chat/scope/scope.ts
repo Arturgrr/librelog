@@ -4,13 +4,14 @@ import { create } from "zustand";
 import { liveQueryClient } from "~/db";
 
 /**
- * The meetings a chat question may read: the chosen meetings and folders
+ * The meetings a chat question may read: the chosen meetings, folders and tags
  * (any of them), within the time range when there is one. Sensitive and
  * deleted meetings never count, even when chosen.
  */
 export type QuestionScope = {
   meetings: Array<{ id: string; title: string }>;
   folders: string[];
+  tags: string[];
   /** ISO timestamps; `to` is exclusive. */
   range: { from: string; to: string } | null;
 };
@@ -18,6 +19,7 @@ export type QuestionScope = {
 export const EMPTY_SCOPE: QuestionScope = {
   meetings: [],
   folders: [],
+  tags: [],
   range: null,
 };
 
@@ -26,6 +28,7 @@ export function isScopeEmpty(scope: QuestionScope | undefined | null) {
     !scope ||
     (scope.meetings.length === 0 &&
       scope.folders.length === 0 &&
+      scope.tags.length === 0 &&
       scope.range === null)
   );
 }
@@ -53,12 +56,20 @@ const SCOPE_MEETINGS_SQL = `
   SELECT id FROM sessions
   WHERE deleted_at IS NULL AND sensitive = 0
     AND (
-      (? = 0 AND ? = 0)
+      (? = 0 AND ? = 0 AND ? = 0)
       OR id IN (SELECT value FROM json_each(?))
       OR EXISTS (
         SELECT 1 FROM json_each(?) AS folder
         WHERE sessions.folder_path = folder.value
           OR sessions.folder_path LIKE folder.value || '/%'
+      )
+      OR EXISTS (
+        SELECT 1 FROM session_tags AS link
+        JOIN tags AS tag ON tag.id = link.tag_id AND tag.deleted_at IS NULL
+        JOIN json_each(?) AS wanted
+          ON tag.name = wanted.value
+          OR substr(tag.name, 1, length(wanted.value) + 1) = wanted.value || '/'
+        WHERE link.session_id = sessions.id AND link.deleted_at IS NULL
       )
     )
     AND (? IS NULL OR COALESCE(NULLIF(started_at, ''), created_at) >= ?)
@@ -75,8 +86,10 @@ export async function loadScopeMeetingIds(
     [
       scope.meetings.length,
       scope.folders.length,
+      scope.tags.length,
       JSON.stringify(scope.meetings.map((meeting) => meeting.id)),
       JSON.stringify(scope.folders),
+      JSON.stringify(scope.tags),
       from,
       from,
       to,

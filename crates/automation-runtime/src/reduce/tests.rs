@@ -12,7 +12,7 @@ struct World {
     workflows: Vec<AutomationPlan>,
     /// Workflows whose note type matches, asked only of conditional ones.
     matching: Vec<&'static str>,
-    speakers_ran: Vec<String>,
+    ran: Vec<String>,
     sensitive: bool,
     fails: Vec<&'static str>,
     profile: AutomaticUpdate,
@@ -28,7 +28,7 @@ impl World {
             now: New_York.with_ymd_and_hms(2026, 12, 21, 8, 1, 0).unwrap(),
             workflows,
             matching: Vec::new(),
-            speakers_ran: Vec::new(),
+            ran: Vec::new(),
             sensitive: false,
             fails: Vec::new(),
             profile: AutomaticUpdate::default(),
@@ -66,7 +66,7 @@ impl World {
             F::ExportStarter { session, .. } => format!("starter {session}"),
             F::ReadWorkflows { .. } => "read".into(),
             F::CheckNote { workflow, .. } => format!("type {workflow}"),
-            F::CheckSpeakersRun { workflow, .. } => format!("speakers {workflow}"),
+            F::CheckRan { workflow, .. } => format!("ran {workflow}"),
             F::CheckSensitive { .. } => "sensitive".into(),
             F::RunStep { workflow, step, .. } | F::RunDigest { workflow, step, .. } => {
                 format!("{workflow}/{step}")
@@ -96,11 +96,11 @@ impl World {
                 run,
                 matches: self.matching.contains(&workflow.as_str()),
             },
-            F::CheckSpeakersRun {
+            F::CheckRan {
                 session, workflow, ..
-            } => E::SpeakersRunChecked {
+            } => E::RanChecked {
                 run,
-                ran: self.speakers_ran.contains(&format!("{workflow} {session}")),
+                ran: self.ran.contains(&format!("{workflow} {session}")),
             },
             F::CheckSensitive { .. } => E::SensitiveChecked {
                 run,
@@ -118,11 +118,11 @@ impl World {
             F::MarkProcessed {
                 session,
                 workflow,
-                speakers,
+                forever,
                 ..
             } => {
-                if speakers {
-                    self.speakers_ran.push(format!("{workflow} {session}"));
+                if forever {
+                    self.ran.push(format!("{workflow} {session}"));
                 }
                 E::MarkedProcessed { run }
             }
@@ -254,7 +254,7 @@ fn speakers_named_runs_once_per_note_and_a_run_where_every_step_failed_runs_agai
     world.fails = vec!["a/move", "a/regenerate"];
     let run = [
         "read",
-        "speakers a",
+        "ran a",
         "sensitive",
         "a/move",
         "a/regenerate",
@@ -271,7 +271,7 @@ fn speakers_named_runs_once_per_note_and_a_run_where_every_step_failed_runs_agai
         world.record(),
         (AutomationRunStatus::Error, "no a/move · did a/regenerate")
     );
-    assert_eq!(world.trigger(SpeakersNamed, "s1"), ["read", "speakers a"]);
+    assert_eq!(world.trigger(SpeakersNamed, "s1"), ["read", "ran a"]);
     assert!(
         world
             .trigger(SpeakersNamed, "s2")

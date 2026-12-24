@@ -405,13 +405,13 @@ export type AutomationEffect =
  */
 { type: "readWorkflows"; run: number; trigger: AutomationTrigger; session: string } | 
 /**
- * Whether the note is of the type `workflow` runs for: `noteChecked`.
+ * Whether the note has the type and the tag `workflow` runs for: `noteChecked`.
  */
 { type: "checkNote"; run: number; session: string; workflow: string } | 
 /**
- * Whether `workflow` ever ran for this note's named speakers: `speakersRunChecked`.
+ * Whether `workflow` ever ran for this note: `ranChecked`.
  */
-{ type: "checkSpeakersRun"; run: number; session: string; workflow: string } | 
+{ type: "checkRan"; run: number; session: string; workflow: string } | 
 /**
  * `sensitiveChecked`.
  */
@@ -421,9 +421,9 @@ export type AutomationEffect =
  */
 { type: "runStep"; run: number; session: string; workflow: string; step: string } | 
 /**
- * The workflow has run for this note, for good with `speakers`: `markedProcessed`.
+ * The workflow has run for this note, for good with `forever`: `markedProcessed`.
  */
-{ type: "markProcessed"; run: number; session: string; workflow: string; speakers: boolean } | 
+{ type: "markProcessed"; run: number; session: string; workflow: string; forever: boolean } | 
 /**
  * `runSaved`.
  */
@@ -455,7 +455,7 @@ export type AutomationEvent = { type: "triggered"; trigger: AutomationTrigger; s
 /**
  * An AI model is selected, or none.
  */
-{ type: "modelReady"; ready: boolean } | { type: "starterExported"; run: number } | { type: "workflowsRead"; run: number; workflows: AutomationPlan[] } | { type: "noteChecked"; run: number; matches: boolean } | { type: "speakersRunChecked"; run: number; ran: boolean } | { type: "sensitiveChecked"; run: number; sensitive: boolean } | 
+{ type: "modelReady"; ready: boolean } | { type: "starterExported"; run: number } | { type: "workflowsRead"; run: number; workflows: AutomationPlan[] } | { type: "noteChecked"; run: number; matches: boolean } | { type: "ranChecked"; run: number; ran: boolean } | { type: "sensitiveChecked"; run: number; sensitive: boolean } | 
 /**
  * `detail` says what the step did, in the person's language.
  */
@@ -465,7 +465,7 @@ export type AutomationEvent = { type: "triggered"; trigger: AutomationTrigger; s
  */
 export type AutomationPlan = { id: string; 
 /**
- * It runs only for some types of note.
+ * It runs only for some types of note, or for a tag.
  */
 conditional: boolean; schedule: WorkflowSchedule; 
 /**
@@ -490,7 +490,11 @@ exports: boolean }
 /**
  * What sets an automation off, beside a schedule.
  */
-export type AutomationTrigger = "note_enhanced" | "meeting_completed" | "speakers_named"
+export type AutomationTrigger = "note_enhanced" | "meeting_completed" | "speakers_named" | 
+/**
+ * The note got a tag.
+ */
+"tagged"
 /**
  * Effects wait for the window that carries them out.
  */

@@ -39,8 +39,8 @@ import { createStateUpdaterSlice, type StateBasicActions } from "./state";
 
 import { wrapSliceWithLogging } from "~/store/zustand/shared";
 
-export type { SettingsTab, Tab, TabInput } from "./schema";
-export { isTabInputSupported, uniqueIdfromTab } from "./schema";
+export type { SettingsPlace, SettingsTab, Tab, TabInput } from "./schema";
+export { isTabInputSupported, settingsPlace, uniqueIdfromTab } from "./schema";
 export { RETURN_ORIGIN_TAB_TYPES } from "./basic";
 export { restorePinnedTabsToStore, restoreRecentlyOpenedToStore };
 

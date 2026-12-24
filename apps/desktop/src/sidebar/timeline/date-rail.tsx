@@ -23,12 +23,10 @@ export function TimelineDateRail({
   entries,
   timezone,
   scrollContainerRef,
-  topClassName,
 }: {
   entries: DateRailEntry[];
   timezone?: string;
   scrollContainerRef: RefObject<HTMLDivElement | null>;
-  topClassName: string;
 }) {
   const { t, i18n } = useLingui();
   const rail = useMemo(
@@ -91,10 +89,9 @@ export function TimelineDateRail({
       aria-valuenow={focusedDay}
       aria-valuetext={formatDay(current.date)}
       className={cn([
-        "group/rail absolute right-0 bottom-0 z-30 w-2 cursor-pointer touch-none",
+        "group/rail absolute inset-y-0 right-0 z-30 w-2 cursor-pointer touch-none",
         "focus-visible:ring-ring/50 rounded-full outline-none focus-visible:w-12 focus-visible:ring-2",
         "hover:w-12",
-        topClassName,
       ])}
       onPointerMove={(event) => setHovered(dayFromPointer(event))}
       onPointerLeave={() => setHovered(null)}

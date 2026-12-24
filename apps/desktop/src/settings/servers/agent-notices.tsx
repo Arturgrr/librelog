@@ -62,7 +62,7 @@ function tell(changes: AgentChange[]) {
         onClick: () =>
           useTabs
             .getState()
-            .openNew({ type: "settings", state: { tab: "developers" } }),
+            .openNew({ type: "settings", state: { tab: "integrations" } }),
       },
     },
   );

@@ -1,4 +1,4 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Trans } from "@lingui/react/macro";
 import { useMutation } from "@tanstack/react-query";
 
 import { commands as opener } from "@anlg/plugin-opener2";
@@ -6,22 +6,17 @@ import {
   commands as screenHistory,
   type Hold,
 } from "@anlg/plugin-screen-history";
-import { commands as shortcutCommands } from "@anlg/plugin-shortcut";
 import { Button } from "@anlg/ui/components/ui/button";
-
-import {
-  ShortcutSettingRow,
-  useShortcutsTakenFromActions,
-} from "./dictation-shortcut-extra";
 
 import { annotateOnLinux } from "~/annotate/system";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useScreenHistoryStatus } from "~/screen-history/state";
 import { unwrap, useScreenHistoryExclusions } from "~/screen-history/system";
-import { setSettingValue, useSetSettingValue } from "~/settings/queries";
-import type { SettingId } from "~/settings/search-index";
+import { useSetSettingValue } from "~/settings/queries";
 import { SettingSwitchRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
+import { RowCard } from "~/shared/ui/page";
+import { ShortcutRow } from "~/shortcuts/row";
 
 /** Why nothing is kept for now. */
 export function HoldReason({ hold }: { hold: Hold }) {
@@ -67,7 +62,6 @@ export function HistoryBlocked() {
 
 /** The last 15 seconds of the screen, saved with a shortcut. */
 export function ReplaySettings() {
-  const { t } = useLingui();
   const enabled = useConfigValue("replay_enabled");
   const setEnabled = useSetSettingValue("replay_enabled");
   const status = useScreenHistoryStatus((state) => state.status?.replay);
@@ -122,15 +116,9 @@ export function ReplaySettings() {
               </span>
             )}
           </p>
-          <HistoryShortcut
-            id="replay-shortcut"
-            setting="replay_shortcut"
-            title={<Trans>Save replay shortcut</Trans>}
-            description={
-              <Trans>Saves the last 15 seconds as a video, in any app.</Trans>
-            }
-            captureLabel={t`New Save replay shortcut`}
-          />
+          <RowCard>
+            <ShortcutRow shortcut="replay_shortcut" />
+          </RowCard>
           <Button
             variant="outline"
             size="sm"
@@ -148,43 +136,5 @@ export function ReplaySettings() {
         </div>
       )}
     </div>
-  );
-}
-
-/** An optional shortcut of the replay or the screen memory. */
-export function HistoryShortcut({
-  id,
-  setting,
-  title,
-  description,
-  captureLabel,
-}: {
-  id: SettingId;
-  setting: "replay_shortcut" | "screen_memory_shortcut";
-  title: React.ReactNode;
-  description: React.ReactNode;
-  captureLabel: string;
-}) {
-  const value = useConfigValue(setting);
-  const taken = useShortcutsTakenFromActions(value);
-  const error = useScreenHistoryStatus((state) => state.shortcutError);
-  return (
-    <ShortcutSettingRow
-      id={id}
-      title={title}
-      description={description}
-      value={value}
-      emptyLabel={<Trans>Add shortcut</Trans>}
-      captureLabel={captureLabel}
-      validate={async (next) => {
-        const result = await shortcutCommands.validateCapture(next, taken);
-        return result.status === "error"
-          ? localizeExternalMessage(result.error)
-          : null;
-      }}
-      save={(next) => setSettingValue(setting, next)}
-      reset={value ? { label: <Trans>Remove</Trans>, value: "" } : null}
-      status={value ? error : null}
-    />
   );
 }

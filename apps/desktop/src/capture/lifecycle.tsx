@@ -265,7 +265,7 @@ function ActiveCapture() {
           }),
         microphoneDenied: () =>
           toast.error(
-            t`Enable microphone permission in Settings > Permissions, or turn off recording the microphone for screen recordings.`,
+            t`Enable microphone permission in Settings > Privacy and permissions, or turn off recording the microphone for screen recordings.`,
           ),
         error: (error) => {
           if (!disposed) toast.error(describeError(error));

@@ -26,7 +26,7 @@ export const buildSearchKnowledgeBaseTool = () =>
         return {
           status: "off",
           message:
-            "The knowledge base is off. The user can turn it on in Settings › Automations.",
+            "The knowledge base is off. The user can turn it on in Automations.",
           topics: [],
         };
       }

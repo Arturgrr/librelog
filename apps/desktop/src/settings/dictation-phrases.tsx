@@ -1,11 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useForm } from "@tanstack/react-form";
-import { useMutation } from "@tanstack/react-query";
-import { useId, type ReactNode } from "react";
+import { type ReactNode } from "react";
 
-import { commands as shortcutCommands } from "@anlg/plugin-shortcut";
-import { X } from "@anlg/ui/components/icons";
-import { Button } from "@anlg/ui/components/ui/button";
 import { Input } from "@anlg/ui/components/ui/input";
 import {
   Select,
@@ -15,31 +11,12 @@ import {
   SelectValue,
 } from "@anlg/ui/components/ui/select";
 
-import { DesktopShortcutsNote } from "./desktop-shortcuts";
-import {
-  ShortcutCapture,
-  ShortcutCaptureHint,
-  ShortcutKeys,
-  shortcutKeys,
-  useKeyLabel,
-  useShortcutRecorder,
-} from "./dictation-shortcut";
-
-import { useAnnotateShortcuts } from "~/annotate/system";
-import { useCaptureShortcuts } from "~/capture/system";
 import { MAX_SIGNATURE_LENGTH } from "~/dictation/output";
-import { useDictationPresetShortcut } from "~/dictation/presets";
 import {
   assistantNameProblem,
   voicePromptPhraseProblem,
 } from "~/dictation/refine";
-import {
-  useActionShortcutKeys,
-  useTakenDictationShortcuts,
-} from "~/dictation/shortcut-modes";
-import { typedTextAvailable, useTypedTextStatus } from "~/dictation/typed-text";
-import { localizeExternalMessage } from "~/i18n/external-messages";
-import { setSettingValue, useSetSettingValue } from "~/settings/queries";
+import { useSetSettingValue } from "~/settings/queries";
 import {
   SETTING_CONTROL_CLASS,
   SettingRow,
@@ -324,132 +301,5 @@ export function TextSetting({
         )}
       </form.Field>
     </form>
-  );
-}
-
-/** The shortcut that cleans up text already typed. */
-export function DictationTypedTextSettings() {
-  const { t } = useLingui();
-  const label = useKeyLabel();
-  const hintId = useId();
-  const available = typedTextAvailable();
-  const shortcut = useConfigValue("dictation_typed_text_shortcut");
-  const dictation = useTakenDictationShortcuts();
-  const pasteLastEnabled = useConfigValue("dictation_paste_last_enabled");
-  const pasteLast = useConfigValue("dictation_paste_last_shortcut");
-  const annotate = useAnnotateShortcuts();
-  const capture = useCaptureShortcuts();
-  const preset = useDictationPresetShortcut();
-  const cancel = useConfigValue("dictation_cancel_shortcut");
-  const meeting = useConfigValue("meeting_shortcut");
-  const actions = useActionShortcutKeys();
-  const registrationError = useTypedTextStatus((state) => state.error);
-  const recorder = useShortcutRecorder<"typed-text">({
-    validate: async (value) => {
-      const result = await shortcutCommands.validateTypedText(value, [
-        ...dictation,
-        ...(pasteLastEnabled ? [pasteLast] : []),
-        ...annotate,
-        ...capture,
-        ...(preset ? [preset] : []),
-        ...(cancel ? [cancel] : []),
-        ...(meeting ? [meeting] : []),
-        ...actions,
-      ]);
-      return result.status === "error"
-        ? localizeExternalMessage(result.error)
-        : null;
-    },
-    persist: (value) => setSettingValue("dictation_typed_text_shortcut", value),
-  });
-  const clear = useMutation({
-    mutationFn: () => setSettingValue("dictation_typed_text_shortcut", ""),
-  });
-  const parts = shortcut ? shortcutKeys(shortcut) : [];
-  const keys = parts.map(label).join(" ");
-  const busy = recorder.saving || clear.isPending;
-  const error =
-    recorder.error?.message ?? clear.error?.message ?? registrationError;
-
-  return (
-    <div className="flex flex-col gap-3">
-      <SettingRow
-        id="typed-text-shortcut"
-        title={<Trans>Clean up typed text shortcut</Trans>}
-        description={
-          available ? (
-            <Trans>
-              Select text you typed in any app and press this shortcut: it is
-              cleaned up as a dictation would be, with your AI model,
-              instructions, Dictionary and style, and replaces the selection.
-            </Trans>
-          ) : (
-            <Trans>
-              Cleans up text you selected in any app as a dictation would be.
-              Not available on Windows yet.
-            </Trans>
-          )
-        }
-        controlWidth="content"
-      >
-        {() =>
-          recorder.editing !== null ? (
-            <ShortcutCapture
-              label={t`New clean up typed text shortcut`}
-              doubleTap={false}
-              describedBy={hintId}
-              busy={recorder.saving}
-              onInput={recorder.input}
-              onConfirm={(value) => recorder.save(value, "typed-text")}
-              onCancel={recorder.finish}
-            />
-          ) : (
-            <div className="flex items-center gap-1">
-              <Button
-                type="button"
-                variant="outline"
-                aria-label={
-                  shortcut ? t`Change shortcut ${keys}` : t`Set a shortcut`
-                }
-                disabled={busy || !available}
-                data-shortcut-record
-                onClick={() => {
-                  clear.reset();
-                  recorder.start("typed-text");
-                }}
-              >
-                {shortcut ? (
-                  <ShortcutKeys keys={parts} />
-                ) : (
-                  <span className="text-muted-foreground text-xs">
-                    <Trans>Not set</Trans>
-                  </span>
-                )}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="text-muted-foreground hover:text-foreground"
-                aria-label={t`Clear shortcut`}
-                disabled={busy || !shortcut}
-                onClick={() => clear.mutate()}
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-          )
-        }
-      </SettingRow>
-      {available && shortcut && <DesktopShortcutsNote shortcuts={[shortcut]} />}
-      {recorder.editing !== null && (
-        <ShortcutCaptureHint id={hintId} doubleTap={false} />
-      )}
-      {available && error && (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
-    </div>
   );
 }

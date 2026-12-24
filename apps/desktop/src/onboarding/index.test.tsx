@@ -25,11 +25,16 @@ vi.mock("~/capture/system", () => ({
   captureAvailable: () => false,
   captureOnLinux: () => false,
 }));
+vi.mock("~/annotate/system", () => ({ annotateAvailable: () => false }));
 vi.mock("./capture", () => ({
   CaptureStep: () => null,
   useSkipCapture: (onNext: () => void) => onNext,
 }));
-vi.mock("./final", () => ({ FinalStep: () => <p>Final step</p> }));
+vi.mock("./final", () => ({
+  FinalStep: ({ onDone }: { onDone?: () => void }) => (
+    <button onClick={onDone}>Final step</button>
+  ),
+}));
 vi.mock("./language-picker", () => ({ WelcomeLanguagePicker: () => null }));
 vi.mock("./permissions", () => ({
   PermissionsSection: () => null,
@@ -39,7 +44,7 @@ vi.mock("~/dictation/lifecycle", () => ({
   DictationLifecycle: () => null,
   waitForDictationCleanup: () => Promise.resolve(),
 }));
-vi.mock("~/settings/desktop-shortcuts", () => ({
+vi.mock("~/shortcuts/desktop", () => ({
   DesktopShortcutsNote: () => null,
 }));
 vi.mock("~/shared/window-shell", () => ({
@@ -89,7 +94,10 @@ vi.mock("~/settings/ai/llm/health", () => ({
   useConnectionHealth: () => ({ status: "success" }),
 }));
 
-import { StandaloneOnboardingScreen } from "./index";
+import { saveOnboardingStep } from "./config";
+import { StandaloneOnboardingScreen, TabContentOnboarding } from "./index";
+
+import { useTabs } from "~/store/zustand/tabs";
 
 beforeEach(() => {
   localStorage.clear();
@@ -114,7 +122,7 @@ function renderOnboarding() {
   );
 }
 
-test("going on without a transcription model and skipping dictation reaches the last step, and a restart stays there", async () => {
+test("going on without a transcription model and skipping meetings and dictation reaches the last step, and a restart stays there", async () => {
   renderOnboarding();
 
   fireEvent.click(
@@ -125,9 +133,12 @@ test("going on without a transcription model and skipping dictation reaches the 
       screen.queryByRole("button", { name: "Continue to Intelligence" }),
     ).toBeNull(),
   );
-  const toDictation = screen.getByRole("button", { name: "Continue" });
-  expect((toDictation as HTMLButtonElement).disabled).toBe(false);
-  fireEvent.click(toDictation);
+  const toMeetings = screen.getByRole("button", { name: "Continue" });
+  expect((toMeetings as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(toMeetings);
+
+  expect(await screen.findByText("Your meetings")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Skip" }));
 
   expect(await screen.findByText("Try dictation")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Skip" }));
@@ -136,4 +147,40 @@ test("going on without a transcription model and skipping dictation reaches the 
   cleanup();
   renderOnboarding();
   expect(screen.getByText("Final step")).toBeTruthy();
+});
+
+test("a setup gone through again starts over, and leaving or ending it goes back to the app", async () => {
+  const start = () => {
+    saveOnboardingStep(null);
+    useTabs.getState().openNew({ type: "settings" });
+    useTabs.getState().openNew({ type: "onboarding" });
+    const tab = useTabs.getState().currentTab;
+    if (tab?.type !== "onboarding") throw new Error("not opened");
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <TabContentOnboarding tab={tab} />
+      </QueryClientProvider>,
+    );
+  };
+  const types = () => useTabs.getState().tabs.map(({ type }) => type);
+
+  saveOnboardingStep("final");
+  start();
+  expect(screen.queryByText("Final step")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Leave the setup" }));
+  expect(useTabs.getState().currentTab?.type).toBe("settings");
+  expect(types()).not.toContain("onboarding");
+
+  cleanup();
+  start();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Continue without a model" }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Skip" }));
+  await screen.findByText("Try dictation");
+  fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+  fireEvent.click(await screen.findByText("Final step"));
+  expect(useTabs.getState().currentTab?.type).toBe("empty");
+  expect(types()).not.toContain("onboarding");
 });

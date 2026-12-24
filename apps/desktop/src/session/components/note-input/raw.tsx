@@ -21,6 +21,7 @@ import { MeetingScreenVideoPlayer } from "./meeting-screen-video";
 
 import { useAudioPlayer } from "~/audio-player";
 import { AppLinkView } from "~/editor-bridge/app-link-view";
+import { useHashtagConfig } from "~/editor-bridge/hashtag-config";
 import { useMentionConfig } from "~/editor-bridge/mention-config";
 import { openEditorLink } from "~/editor-bridge/open-editor-link";
 import { sessionMentionDropConfig } from "~/editor-bridge/session-mention-drop";
@@ -256,6 +257,7 @@ export const RawEditor = forwardRef<
     }, []);
 
     const mentionConfig = useMentionConfig();
+    const hashtagConfig = useHashtagConfig(sessionId);
     // Stable identity: NoteEditor keys whole-document memos off this.
     const taskSource = useMemo(
       () =>
@@ -287,6 +289,7 @@ export const RawEditor = forwardRef<
               readOnly={isGenerating}
               scrollBottomInset={80}
               mentionConfig={mentionConfig}
+              hashtagConfig={hashtagConfig}
               sessionMentionDropConfig={sessionMentionDropConfig}
               onNavigateToTitle={onNavigateToTitle}
               onLinkOpen={openEditorLink}

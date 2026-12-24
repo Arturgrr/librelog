@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::SoniqoModel;
+use crate::{SoniqoModel, server::ServerType};
 
 /// The longest a hold lasts: an annotation's 20-minute cap, and preparing it.
 pub const MAX_HOLD: Duration = Duration::from_secs(30 * 60);
@@ -44,9 +44,9 @@ pub(crate) fn set_idle_unload(after: Option<Duration>) {
 /// What a hold keeps loaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Held {
-    /// The internal server's transcribe.cpp model.
+    /// The transcribe.cpp model of one of the internal servers.
     #[cfg_attr(not(feature = "gguf"), allow(dead_code))]
-    Internal,
+    Internal(ServerType),
     Soniqo(SoniqoModel),
 }
 
@@ -170,6 +170,8 @@ impl Applied {
 mod tests {
     use super::*;
 
+    const INTERNAL: Held = Held::Internal(ServerType::Internal);
+
     #[test]
     fn the_unload_setting_reads_minutes_never_and_immediately() {
         assert_eq!(parse_idle_unload("never"), None);
@@ -188,32 +190,30 @@ mod tests {
         let now = Instant::now();
         let mut holds = Holds::default();
         let minute = Duration::from_secs(60);
-        let (dictation, kept) = holds.add(Held::Internal, minute, now).unwrap();
+        let (dictation, kept) = holds.add(INTERNAL, minute, now).unwrap();
         assert_eq!(kept.until, Some(now + minute));
-        let (annotation, kept) = holds
-            .add(Held::Internal, Duration::from_secs(3600), now)
-            .unwrap();
+        let (annotation, kept) = holds.add(INTERNAL, Duration::from_secs(3600), now).unwrap();
         assert_eq!(kept.until, Some(now + MAX_HOLD));
 
         let released = holds.remove(&dictation, now).unwrap();
         assert_eq!(
             (released.held, released.until),
-            (Held::Internal, Some(now + MAX_HOLD))
+            (INTERNAL, Some(now + MAX_HOLD))
         );
         assert_eq!(holds.remove(&dictation, now), None);
-        assert!(holds.is_held(Held::Internal, now));
+        assert!(holds.is_held(INTERNAL, now));
         assert_eq!(holds.remove(&annotation, now).unwrap().until, None);
-        assert!(!holds.is_held(Held::Internal, now));
+        assert!(!holds.is_held(INTERNAL, now));
 
-        holds.add(Held::Internal, minute, now);
-        assert!(!holds.is_held(Held::Internal, now + minute));
+        holds.add(INTERNAL, minute, now);
+        assert!(!holds.is_held(INTERNAL, now + minute));
     }
 
     #[test]
     fn a_hold_delivered_after_its_release_does_not_pin_the_model() {
         let now = Instant::now();
         let mut holds = Holds::default();
-        let (id, hold) = holds.add(Held::Internal, MAX_HOLD, now).unwrap();
+        let (id, hold) = holds.add(INTERNAL, MAX_HOLD, now).unwrap();
         let release = holds.remove(&id, now).unwrap();
 
         let applied = Applied::default();
@@ -228,13 +228,13 @@ mod tests {
         let now = Instant::now();
         let mut holds = Holds::default();
         let minute = Duration::from_secs(60);
-        let (id, _) = holds.add(Held::Internal, minute, now).unwrap();
-        assert!(!holds.start_delete(Held::Internal, now));
+        let (id, _) = holds.add(INTERNAL, minute, now).unwrap();
+        assert!(!holds.start_delete(INTERNAL, now));
         holds.remove(&id, now);
 
-        assert!(holds.start_delete(Held::Internal, now));
-        assert_eq!(holds.add(Held::Internal, minute, now), None);
-        holds.end_delete(Held::Internal);
-        assert!(holds.add(Held::Internal, minute, now).is_some());
+        assert!(holds.start_delete(INTERNAL, now));
+        assert_eq!(holds.add(INTERNAL, minute, now), None);
+        holds.end_delete(INTERNAL);
+        assert!(holds.add(INTERNAL, minute, now).is_some());
     }
 }

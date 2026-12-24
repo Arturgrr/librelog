@@ -1,10 +1,10 @@
-import { t } from "@lingui/core/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 
 import { commands as openerCommands } from "@anlg/plugin-opener2";
 import { ArrowSquareOut } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 
-import { LocalAgentsSection } from "./agents";
+import { LocalAgentHistory, LocalAgentsSection } from "./agents";
 import { CliSettingsSections } from "./cli";
 import { HooksSection } from "./hooks";
 import { McpServerSection } from "./mcp-server";
@@ -12,37 +12,61 @@ import { TranscriptionApiSection } from "./transcription-api";
 import { WebhooksSection } from "./webhooks";
 
 import { CodingAgentSection } from "~/coding-agent/settings";
-import { SettingsPageTitle } from "~/settings/page-title";
+import { SettingsPage } from "~/settings/page";
 import { docsUrl } from "~/shared/links";
-
-export { buildMcpConfiguration, getCliInstallNotification } from "./cli";
 
 const DEVELOPERS_GUIDE_URL = docsUrl("agents/overview");
 
-export function SettingsDevelopers() {
+export function SettingsIntegrations() {
+  const { t } = useLingui();
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex items-center justify-between gap-4">
-        <SettingsPageTitle title={t`Developers`} />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() =>
-            void openerCommands.openUrl(DEVELOPERS_GUIDE_URL, null)
-          }
-        >
-          {t`Guide`}
-          <ArrowSquareOut className="size-3.5" />
-        </Button>
-      </div>
-      <CliSettingsSections />
-      <LocalAgentsSection />
-      <McpServerSection />
-      <CodingAgentSection />
-      <TranscriptionApiSection />
-      <WebhooksSection />
-      <HooksSection />
-    </div>
+    <SettingsPage
+      title={<Trans>Agents and integrations</Trans>}
+      lead={
+        <Trans>What other programs read from Librelog, and hear from it.</Trans>
+      }
+      sections={[
+        {
+          id: "agents",
+          label: t`Agents`,
+          content: (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="self-start"
+                onClick={() =>
+                  void openerCommands.openUrl(DEVELOPERS_GUIDE_URL, null)
+                }
+              >
+                <Trans>Guide</Trans>
+                <ArrowSquareOut className="size-3.5" />
+              </Button>
+              <CliSettingsSections />
+              <LocalAgentsSection />
+              <McpServerSection />
+              <CodingAgentSection />
+            </>
+          ),
+        },
+        { id: "history", label: t`History`, content: <LocalAgentHistory /> },
+        {
+          id: "developers",
+          label: t`Developers`,
+          content: <TranscriptionApiSection />,
+        },
+        {
+          id: "webhooks",
+          label: t`Webhooks and hooks`,
+          content: (
+            <>
+              <WebhooksSection />
+              <HooksSection />
+            </>
+          ),
+        },
+      ]}
+    />
   );
 }

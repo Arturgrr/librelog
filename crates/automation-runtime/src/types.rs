@@ -7,6 +7,15 @@ pub enum AutomationTrigger {
     NoteEnhanced,
     MeetingCompleted,
     SpeakersNamed,
+    /// The note got a tag.
+    Tagged,
+}
+
+impl AutomationTrigger {
+    /// Workflows it sets off run once for each note, for good.
+    pub(crate) fn once_per_note(self) -> bool {
+        matches!(self, Self::SpeakersNamed | Self::Tagged)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -32,7 +41,7 @@ pub struct WorkflowSchedule {
 #[serde(rename_all = "camelCase")]
 pub struct AutomationPlan {
     pub id: String,
-    /// It runs only for some types of note.
+    /// It runs only for some types of note, or for a tag.
     pub conditional: bool,
     pub schedule: WorkflowSchedule,
     /// The steps that may run for its trigger, in order.
@@ -100,7 +109,7 @@ pub enum AutomationEvent {
         run: u32,
         matches: bool,
     },
-    SpeakersRunChecked {
+    RanChecked {
         run: u32,
         ran: bool,
     },
@@ -146,14 +155,14 @@ pub enum AutomationEffect {
         trigger: AutomationTrigger,
         session: String,
     },
-    /// Whether the note is of the type `workflow` runs for: `noteChecked`.
+    /// Whether the note has the type and the tag `workflow` runs for: `noteChecked`.
     CheckNote {
         run: u32,
         session: String,
         workflow: String,
     },
-    /// Whether `workflow` ever ran for this note's named speakers: `speakersRunChecked`.
-    CheckSpeakersRun {
+    /// Whether `workflow` ever ran for this note: `ranChecked`.
+    CheckRan {
         run: u32,
         session: String,
         workflow: String,
@@ -167,12 +176,12 @@ pub enum AutomationEffect {
         workflow: String,
         step: String,
     },
-    /// The workflow has run for this note, for good with `speakers`: `markedProcessed`.
+    /// The workflow has run for this note, for good with `forever`: `markedProcessed`.
     MarkProcessed {
         run: u32,
         session: String,
         workflow: String,
-        speakers: bool,
+        forever: bool,
     },
     /// `runSaved`.
     SaveRun {

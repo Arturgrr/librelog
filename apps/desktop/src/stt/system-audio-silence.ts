@@ -121,10 +121,8 @@ export function useSystemAudioSilenceWarning(store: ListenerStore) {
           action: {
             label: t`Sound check`,
             onClick: () => {
-              void import("~/store/zustand/tabs").then(({ useTabs }) =>
-                useTabs
-                  .getState()
-                  .openNew({ type: "settings", state: { tab: "meetings" } }),
+              void import("~/settings/links").then(({ openSettingsPage }) =>
+                openSettingsPage("notes", "recording"),
               );
             },
           },

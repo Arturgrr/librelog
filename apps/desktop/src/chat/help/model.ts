@@ -4,11 +4,11 @@ import { useMemo } from "react";
 import type { LlmModelEntry } from "@anlg/plugin-local-llm";
 
 import { isCleanupOnlyModel } from "~/ai/cleanup-only-model";
-import { useLanguageModel, useLanguageModelFactory } from "~/ai/hooks";
+import { useAssistantLanguageModel, useLanguageModelFactory } from "~/ai/hooks";
 import { BUILTIN_PROVIDER_ID } from "~/settings/ai/llm/builtin-downloads";
 import { builtinQueries } from "~/settings/ai/shared/list-builtin";
 
-type ChatModel = NonNullable<ReturnType<typeof useLanguageModel>>;
+type ChatModel = NonNullable<ReturnType<typeof useAssistantLanguageModel>>;
 
 export type HelpModel =
   | { status: "ready"; model: ChatModel; builtin: boolean }
@@ -42,7 +42,7 @@ export function pickBuiltinHelpModel(models: LlmModelEntry[]) {
  * else a built-in model running on this computer, which may need a download.
  */
 export function useHelpModel(): HelpModel {
-  const configured = useLanguageModel();
+  const configured = useAssistantLanguageModel();
   const factory = useLanguageModelFactory();
   const runtime = useQuery({
     ...builtinQueries.runtime(),

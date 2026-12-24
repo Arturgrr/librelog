@@ -30,6 +30,7 @@ export function LlmProviderDetail({
   onSelect,
   onConnect,
   onFocusProvider,
+  main = true,
 }: {
   entry: LlmEntry;
   setup: ProviderSetup;
@@ -39,6 +40,8 @@ export function LlmProviderDetail({
   onSelect: (provider: string, model: string) => void;
   onConnect: (providerId: string) => void;
   onFocusProvider: (providerId: string) => void;
+  /** The list chooses the notes' model, which carries the effort setting. */
+  main?: boolean;
 }) {
   const { i18n } = useLingui();
   const { provider } = entry;
@@ -131,10 +134,12 @@ export function LlmProviderDetail({
 
       {checkedModel ? (
         <>
-          <ReasoningEffortControl
-            providerId={provider.id}
-            modelId={checkedModel}
-          />
+          {main ? (
+            <ReasoningEffortControl
+              providerId={provider.id}
+              modelId={checkedModel}
+            />
+          ) : null}
           <ModelParametersControl
             providerId={provider.id}
             modelId={checkedModel}

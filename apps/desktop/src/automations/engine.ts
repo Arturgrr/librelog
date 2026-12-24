@@ -12,12 +12,20 @@ export function runMeetingCompletedAutomations(
   return trigger("meeting_completed", sessionId);
 }
 
-export function runNoteEnhancedAutomations(sessionId: string): Promise<void> {
-  return trigger("note_enhanced", sessionId);
+export async function runNoteEnhancedAutomations(
+  sessionId: string,
+): Promise<void> {
+  await trigger("note_enhanced", sessionId);
+  // The summary's own hashtags became tags of the note.
+  await trigger("tagged", sessionId);
 }
 
 export function runSpeakersNamedAutomations(sessionId: string): Promise<void> {
   return trigger("speakers_named", sessionId);
+}
+
+export function runTaggedAutomations(sessionId: string): Promise<void> {
+  return trigger("tagged", sessionId);
 }
 
 async function trigger(

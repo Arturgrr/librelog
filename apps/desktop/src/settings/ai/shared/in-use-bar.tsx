@@ -13,6 +13,7 @@ export type HealthDisplay = {
 };
 
 export function InUseBar({
+  compact = false,
   icon,
   model,
   provider,
@@ -22,6 +23,8 @@ export function InUseBar({
   notice,
   emptyMessage,
 }: {
+  /** The model is already named above, so only its state shows. */
+  compact?: boolean;
   icon?: ReactNode;
   model?: ReactNode;
   provider?: ReactNode;
@@ -32,6 +35,7 @@ export function InUseBar({
   emptyMessage: ReactNode;
 }) {
   const { t } = useLingui();
+  if (compact && !chips && !details && !health && !notice) return null;
 
   return (
     <section
@@ -39,24 +43,29 @@ export function InUseBar({
       className="bg-layer-1 border-border flex flex-col gap-2 rounded-lg border-[0.5px] px-3.5 py-3"
     >
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <ProviderTile>{icon}</ProviderTile>
-          <div className="flex min-w-0 flex-col">
-            <span className="text-small text-faint">
-              <Trans>In use</Trans>
-            </span>
-            {model ? (
-              <span className="min-w-0 truncate font-medium">
-                {model}
-                {provider ? (
-                  <span className="text-faint font-normal"> · {provider}</span>
-                ) : null}
+        {compact ? null : (
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ProviderTile>{icon}</ProviderTile>
+            <div className="flex min-w-0 flex-col">
+              <span className="text-small text-faint">
+                <Trans>In use</Trans>
               </span>
-            ) : (
-              <span className="text-muted-foreground">{emptyMessage}</span>
-            )}
+              {model ? (
+                <span className="min-w-0 truncate font-medium">
+                  {model}
+                  {provider ? (
+                    <span className="text-faint font-normal">
+                      {" "}
+                      · {provider}
+                    </span>
+                  ) : null}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">{emptyMessage}</span>
+              )}
+            </div>
           </div>
-        </div>
+        )}
         {chips ? <div className="flex flex-wrap gap-1.5">{chips}</div> : null}
         <div className="flex-1" />
         {details}

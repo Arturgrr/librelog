@@ -5,7 +5,7 @@ Query your Librelog meetings from an AI agent. The plugin bundles the Librelog s
 ## Requirements
 
 1. Install the Librelog desktop app from [GitHub Releases](https://github.com/Arturgrr/librelog/releases) and open it once to create its database.
-2. Install the CLI from **Settings → Developers → Install**, or build it from source:
+2. Install the CLI from **Settings → Agents and integrations → Install**, or build it from source:
 
    ```bash
    git clone https://github.com/Arturgrr/librelog.git

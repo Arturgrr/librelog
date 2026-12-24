@@ -56,6 +56,7 @@ describe("SttSettingsProvider", () => {
     expect(usePendingSttSelection.getState().selection).toEqual({
       provider: "soniqo",
       model: "soniqo-parakeet-batch",
+      feature: "notes",
     });
 
     await waitFor(() => {

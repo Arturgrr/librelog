@@ -2,6 +2,7 @@ import { commands } from "@anlg/plugin-session";
 
 import type { SessionChanges } from "./types";
 
+import { addFolderTags } from "~/folders/defaults";
 import { ensureFolderCatalog } from "~/session/folder-catalog";
 import { normalizeFolderPath } from "~/session/folders";
 import { DEFAULT_USER_ID } from "~/shared/utils";
@@ -45,7 +46,12 @@ export async function createSessionReportingFolder(
 
   const folderError = folderPath
     ? await ensureFolderCatalog(folderPath).then(
-        () => null,
+        () => {
+          void addFolderTags(sessionId, folderPath).catch((error) => {
+            console.error("[session] failed to add the folder's tags", error);
+          });
+          return null;
+        },
         (error: unknown) => error,
       )
     : null;

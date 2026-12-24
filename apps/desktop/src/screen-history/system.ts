@@ -6,16 +6,6 @@ export function screenHistoryAvailable() {
   return annotateAvailable();
 }
 
-/** Their bound shortcuts while on, which the others must not reuse. */
-export function useScreenHistoryShortcuts(): string[] {
-  const replayOn = useConfigValue("replay_enabled");
-  const replay = useConfigValue("replay_shortcut");
-  const memoryOn = useConfigValue("screen_memory_enabled");
-  const memory = useConfigValue("screen_memory_shortcut");
-  if (!screenHistoryAvailable()) return [];
-  return [replayOn ? replay : "", memoryOn ? memory : ""].filter(Boolean);
-}
-
 export function unwrap<T>(
   result: { status: "ok"; data: T } | { status: "error"; error: string },
 ): T {

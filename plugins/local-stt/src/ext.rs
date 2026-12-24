@@ -188,13 +188,16 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
             Some(LocalModel::AppleSpeech(_)) => return Ok(None),
             #[cfg(feature = "gguf")]
             model => {
-                let Some(info) = internal_health().await else {
+                let server_type = match &model {
+                    Some(model) => serving(model).await.map(|(server_type, _)| server_type),
+                    None => server_health(ServerType::Internal)
+                        .await
+                        .map(|_| ServerType::Internal),
+                };
+                let Some(server_type) = server_type else {
                     return Ok(None);
                 };
-                if model.is_some() && info.model != model {
-                    return Ok(None);
-                }
-                crate::hold::Held::Internal
+                crate::hold::Held::Internal(server_type)
             }
             #[cfg(not(feature = "gguf"))]
             _ => return Ok(None),
@@ -359,7 +362,7 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
         #[cfg(feature = "gguf")]
         {
             let canonical_path = _model_path.to_string_lossy().into_owned();
-            if let Some(info) = internal_health().await
+            if let Some(info) = server_health(ServerType::Internal).await
                 && !_device_changed
                 && info.custom_model_path.as_deref() == Some(canonical_path.as_str())
             {
@@ -385,11 +388,18 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
             .map_err(|error| crate::Error::ModelLoadFailed(error.to_string()))??;
 
             let supervisor = self.get_supervisor().await?;
-            supervisor::stop_all_stt_servers(&supervisor)
+            supervisor::stop_stt_server(&supervisor, ServerType::Internal)
                 .await
                 .map_err(|error| crate::Error::ServerStopFailed(error.to_string()))?;
 
-            start_internal_server(&supervisor, _model_path, None, Some(Box::new(engine))).await
+            start_internal_server(
+                &supervisor,
+                ServerType::Internal,
+                _model_path,
+                None,
+                Some(Box::new(engine)),
+            )
+            .await
         }
 
         #[cfg(not(feature = "gguf"))]
@@ -406,7 +416,7 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
             }
 
             let supervisor = self.get_supervisor().await?;
-            supervisor::stop_all_stt_servers(&supervisor)
+            supervisor::stop_stt_server(&supervisor, ServerType::Internal)
                 .await
                 .map_err(|e| crate::Error::ServerStopFailed(e.to_string()))?;
 
@@ -421,13 +431,38 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
             }
 
             let supervisor = self.get_supervisor().await?;
-            supervisor::stop_all_stt_servers(&supervisor)
+            supervisor::stop_stt_server(&supervisor, ServerType::Internal)
                 .await
                 .map_err(|e| crate::Error::ServerStopFailed(e.to_string()))?;
 
             return Ok(anlg_transcribe_speechanalyzer::LOCAL_BASE_URL.to_string());
         }
 
+        self.serve_model(ServerType::Internal, model).await
+    }
+
+    /// Serves `model` to one feature, beside the model of the others: the
+    /// engines that are part of the app or the system need no server, so only
+    /// a model file starts one.
+    #[tracing::instrument(skip_all)]
+    pub async fn start_feature_server(
+        &self,
+        server_type: ServerType,
+        model: LocalModel,
+    ) -> Result<(), crate::Error> {
+        Self::ensure_stt_model(&model)?;
+        if matches!(model, LocalModel::Soniqo(_) | LocalModel::AppleSpeech(_)) {
+            self.stop_server(Some(server_type)).await?;
+            return Ok(());
+        }
+        self.serve_model(server_type, model).await.map(|_| ())
+    }
+
+    async fn serve_model(
+        &self,
+        server_type: ServerType,
+        model: LocalModel,
+    ) -> Result<String, crate::Error> {
         // GGUF files, and whisper.cpp files, which transcribe.cpp loads too.
         if !matches!(model, LocalModel::Whisper(_) | LocalModel::Gguf(_)) {
             return Err(crate::Error::UnsupportedModelType);
@@ -441,7 +476,7 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
         let device_changed = self.apply_stored_device_preference().await;
 
         #[cfg(feature = "gguf")]
-        let current_info = internal_health().await;
+        let current_info = server_health(server_type).await;
         #[cfg(not(feature = "gguf"))]
         let current_info: Option<ServerInfo> = None;
 
@@ -460,13 +495,13 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
 
         let supervisor = self.get_supervisor().await?;
 
-        supervisor::stop_all_stt_servers(&supervisor)
+        supervisor::stop_stt_server(&supervisor, server_type)
             .await
             .map_err(|e| crate::Error::ServerStopFailed(e.to_string()))?;
 
         #[cfg(feature = "gguf")]
         {
-            start_internal_server(&supervisor, model_path, Some(model), None).await
+            start_internal_server(&supervisor, server_type, model_path, Some(model), None).await
         }
         #[cfg(not(feature = "gguf"))]
         {
@@ -544,9 +579,7 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
         }
 
         #[cfg(feature = "gguf")]
-        let info = internal_health()
-            .await
-            .filter(|info| info.model.as_ref() == Some(model));
+        let info = serving(model).await.map(|(_, info)| info);
         #[cfg(not(feature = "gguf"))]
         let info = None;
 
@@ -556,12 +589,14 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
     #[tracing::instrument(skip_all)]
     pub async fn get_servers(&self) -> Result<HashMap<ServerType, ServerInfo>, crate::Error> {
         #[cfg(feature = "gguf")]
-        let internal_info = internal_health().await.unwrap_or(ServerInfo {
-            url: None,
-            status: ServerStatus::Unreachable,
-            model: None,
-            custom_model_path: None,
-        });
+        let internal_info = server_health(ServerType::Internal)
+            .await
+            .unwrap_or(ServerInfo {
+                url: None,
+                status: ServerStatus::Unreachable,
+                model: None,
+                custom_model_path: None,
+            });
         #[cfg(not(feature = "gguf"))]
         let internal_info = ServerInfo {
             url: None,
@@ -709,15 +744,12 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
         Self::ensure_stt_model(model)?;
 
         #[cfg(feature = "gguf")]
-        let loaded = internal_health()
-            .await
-            .is_some_and(|info| info.model.as_ref() == Some(model));
+        let loaded = serving(model).await.map(|(server_type, _)| server_type);
         #[cfg(not(feature = "gguf"))]
-        let loaded = false;
+        let loaded = None;
         let held = match model {
             LocalModel::Soniqo(model) => Some(crate::hold::Held::Soniqo(*model)),
-            _ if loaded => Some(crate::hold::Held::Internal),
-            _ => None,
+            _ => loaded.map(crate::hold::Held::Internal),
         };
         if let Some(held) = held {
             let state = self.manager.state::<crate::SharedState>();
@@ -737,7 +769,7 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
     async fn delete_unheld_model(
         &self,
         model: &LocalModel,
-        #[cfg_attr(not(feature = "gguf"), allow(unused_variables))] loaded: bool,
+        #[cfg_attr(not(feature = "gguf"), allow(unused_variables))] loaded: Option<ServerType>,
     ) -> Result<(), crate::Error> {
         if let LocalModel::Soniqo(model) = model {
             self.download_pollers()
@@ -764,8 +796,8 @@ impl<'a, R: Runtime, M: Manager<R>> LocalStt<'a, R, M> {
         // A loaded model file is memory-mapped, and Windows can't delete it
         // while it is.
         #[cfg(feature = "gguf")]
-        if loaded {
-            self.stop_server(Some(ServerType::Internal)).await?;
+        if let Some(server_type) = loaded {
+            self.stop_server(Some(server_type)).await?;
         }
 
         let downloader = {
@@ -1084,12 +1116,14 @@ impl<R: Runtime, T: Manager<R>> LocalSttPluginExt<R> for T {
 #[cfg(feature = "gguf")]
 async fn start_internal_server(
     supervisor: &supervisor::SupervisorRef,
+    server_type: ServerType,
     model_path: PathBuf,
     model: Option<LocalModel>,
     preloaded: Option<anlg_transcribe_gguf_local::BoxedTranscriber>,
 ) -> Result<String, crate::Error> {
     supervisor::start_internal_stt(
         supervisor,
+        server_type,
         internal::InternalSTTArgs {
             model,
             model_path,
@@ -1099,7 +1133,7 @@ async fn start_internal_server(
     .await
     .map_err(|e| crate::Error::ServerStartFailed(e.to_string()))?;
 
-    internal_health()
+    server_health(server_type)
         .await
         .and_then(|info| info.url)
         .ok_or_else(|| crate::Error::ServerStartFailed("empty_health".to_string()))
@@ -1163,9 +1197,11 @@ fn apply_hold(update: crate::hold::HoldUpdate) {
                 });
             });
         }
-        crate::hold::Held::Internal => {
+        crate::hold::Held::Internal(server_type) => {
+            #[cfg(not(feature = "gguf"))]
+            let _ = server_type;
             #[cfg(feature = "gguf")]
-            if let Some(cell) = registry::where_is(internal::InternalSTTActor::name()) {
+            if let Some(cell) = registry::where_is(internal::InternalSTTActor::name(server_type)) {
                 let actor: ActorRef<internal::InternalSTTMessage> = cell.into();
                 if let Err(error) = actor.cast(internal::InternalSTTMessage::Hold {
                     generation: update.generation,
@@ -1178,9 +1214,22 @@ fn apply_hold(update: crate::hold::HoldUpdate) {
     }
 }
 
+/// The server that serves `model`, whichever feature it is for.
 #[cfg(feature = "gguf")]
-async fn internal_health() -> Option<ServerInfo> {
-    match registry::where_is(internal::InternalSTTActor::name()) {
+async fn serving(model: &LocalModel) -> Option<(ServerType, ServerInfo)> {
+    for server_type in ServerType::ALL {
+        if let Some(info) = server_health(server_type).await
+            && info.model.as_ref() == Some(model)
+        {
+            return Some((server_type, info));
+        }
+    }
+    None
+}
+
+#[cfg(feature = "gguf")]
+async fn server_health(server_type: ServerType) -> Option<ServerInfo> {
+    match registry::where_is(internal::InternalSTTActor::name(server_type)) {
         Some(cell) => {
             let actor: ActorRef<internal::InternalSTTMessage> = cell.into();
             call_t!(actor, internal::InternalSTTMessage::GetHealth, 10 * 1000).ok()

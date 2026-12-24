@@ -26,7 +26,7 @@ Run `librelog --json meetings list` to distinguish database access from client c
 
 ## Local API unavailable
 
-`dictation` (except `history`), `transcribe` and live vocabulary updates need the desktop app open with Settings → Developers → Local transcription API on. Ask the user to open Librelog and turn it on. Do not look for or copy the token yourself.
+`dictation` (except `history`), `transcribe` and live vocabulary updates need the desktop app open with Settings → Agents and integrations → Local transcription API on. Ask the user to open Librelog and turn it on. Do not look for or copy the token yourself.
 
 ## App errors
 

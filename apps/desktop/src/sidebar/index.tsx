@@ -1,88 +1,35 @@
-import { type ReactNode } from "react";
-
-import { cn } from "@anlg/utils";
+import type { ReactNode } from "react";
 
 import { AutomationsNav } from "./automations";
+import { CapturesNav } from "./captures";
 import { ContactsNav } from "./contacts";
-import { FolderMaterialsPanel } from "./folder-materials";
-import { FoldersNav } from "./folders";
+import { DictationsNav } from "./dictations";
+import { type ListKind, listKindFor } from "./list-tabs";
+import { NotesNav } from "./notes-list";
 import { SettingsNav } from "./settings";
 import { TemplatesNav } from "./templates";
-import { TimelineView } from "./timeline";
-import { hasOwnSidebarHeaderTab } from "./use-custom-sidebar";
 
-import { usesTitleBarSidebarActions } from "~/shared/hooks/useWindowControlsGutter";
+import { useHomeScreen } from "~/shared/home-screen";
 import { useTabs } from "~/store/zustand/tabs";
 
-export function LeftSidebar({
-  folderFilter = null,
-  timelineHeader,
-}: {
-  folderFilter?: string | null;
-  timelineHeader?: ReactNode;
-} = {}) {
-  const currentTab = useTabs((state) => state.currentTab);
+const LISTS: Record<ListKind, () => ReactNode> = {
+  notes: NotesNav,
+  settings: SettingsNav,
+  contacts: ContactsNav,
+  templates: TemplatesNav,
+  automations: AutomationsNav,
+  dictations: DictationsNav,
+  captures: CapturesNav,
+};
 
-  const isSettingsMode = currentTab?.type === "settings";
-  const isContactsMode = currentTab?.type === "contacts";
-  const isTemplatesMode = currentTab?.type === "templates";
-  const isAutomationsMode = currentTab?.type === "automations";
-  const isFoldersMode = currentTab?.type === "folders";
-  const isSpecialMode =
-    isSettingsMode ||
-    isContactsMode ||
-    isTemplatesMode ||
-    isAutomationsMode ||
-    isFoldersMode;
-  const isTimelineSidebarLayout = !isSpecialMode;
-  // Navs with their own CustomSidebarHeader fill the chrome row themselves; a
-  // top padding here would push the header out of it (and overflow-hidden
-  // would clip a pulled-up header).
-  const needsChromeRowGutter =
-    isSpecialMode && !hasOwnSidebarHeaderTab(currentTab);
+export function LeftSidebar() {
+  const home = useHomeScreen();
+  const kind = useTabs((state) => listKindFor(state.currentTab, home));
+  if (!kind) return null;
+  const List = LISTS[kind];
   return (
-    <div
-      className={cn([
-        "flex h-full w-full shrink-0 flex-col gap-1 overflow-hidden",
-        needsChromeRowGutter ? "pt-11" : "pt-0",
-        !isTimelineSidebarLayout && "pr-1",
-      ])}
-    >
-      <div className="flex flex-1 flex-col gap-1 overflow-hidden">
-        {isTimelineSidebarLayout ? timelineHeader : null}
-        <div className="relative min-h-0 flex-1 overflow-hidden">
-          {isSettingsMode ? (
-            <SettingsNav />
-          ) : isContactsMode ? (
-            <ContactsNav />
-          ) : isTemplatesMode ? (
-            <TemplatesNav />
-          ) : isAutomationsMode ? (
-            <AutomationsNav />
-          ) : isFoldersMode ? (
-            <FoldersNav />
-          ) : (
-            <div className="flex h-full min-h-0 flex-col">
-              {folderFilter ? (
-                <FolderMaterialsPanel folderPath={folderFilter} />
-              ) : null}
-              <div className="relative min-h-0 flex-1">
-                <TimelineView
-                  folderFilter={folderFilter}
-                  topChromeInset={
-                    isTimelineSidebarLayout &&
-                    !timelineHeader &&
-                    !usesTitleBarSidebarActions()
-                  }
-                  topChipsOverlapHeader={
-                    isTimelineSidebarLayout && !!timelineHeader
-                  }
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
+    <div className="h-full w-full min-w-0 overflow-hidden px-1.5">
+      <List />
     </div>
   );
 }

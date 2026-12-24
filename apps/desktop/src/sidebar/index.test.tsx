@@ -1,13 +1,9 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  currentTab: { type: "empty" } as { type: string } | null,
-  platform: "macos",
-}));
-
-vi.mock("@tauri-apps/plugin-os", () => ({
-  platform: () => mocks.platform,
+  currentTab: { type: "empty" } as { type: string },
+  home: "tasks",
 }));
 
 vi.mock("~/store/zustand/tabs", () => ({
@@ -15,81 +11,43 @@ vi.mock("~/store/zustand/tabs", () => ({
     selector: (state: { currentTab: typeof mocks.currentTab }) => unknown,
   ) => selector({ currentTab: mocks.currentTab }),
 }));
-
-vi.mock("~/sidebar/folder-materials", () => ({
-  FolderMaterialsPanel: ({ folderPath }: { folderPath: string }) => (
-    <div data-testid="folder-materials" data-folder-path={folderPath} />
-  ),
-}));
-
-vi.mock("~/sidebar/timeline", () => ({
-  TimelineView: ({ folderFilter = null }: { folderFilter?: string | null }) => (
-    <div data-testid="timeline-view" data-folder-filter={folderFilter ?? ""} />
-  ),
-}));
-
-vi.mock("~/sidebar/automations", () => ({
-  AutomationsNav: () => <div data-testid="automations-nav" />,
-}));
-
-vi.mock("~/sidebar/contacts", () => ({
-  ContactsNav: () => <div data-testid="contacts-nav" />,
-}));
-
-vi.mock("~/sidebar/settings", () => ({
-  SettingsNav: () => <div data-testid="settings-nav" />,
-}));
-
-vi.mock("~/sidebar/templates", () => ({
-  TemplatesNav: () => <div data-testid="templates-nav" />,
-}));
-
-vi.mock("~/sidebar/folders", () => ({
-  FoldersNav: () => <div data-testid="folders-nav" />,
-}));
+vi.mock("~/shared/home-screen", () => ({ useHomeScreen: () => mocks.home }));
+vi.mock("./notes-list", () => ({ NotesNav: () => <p>notes</p> }));
+vi.mock("./settings", () => ({ SettingsNav: () => <p>settings</p> }));
+vi.mock("./contacts", () => ({ ContactsNav: () => <p>contacts</p> }));
+vi.mock("./templates", () => ({ TemplatesNav: () => <p>templates</p> }));
+vi.mock("./automations", () => ({ AutomationsNav: () => <p>automations</p> }));
+vi.mock("./dictations", () => ({ DictationsNav: () => <p>dictations</p> }));
+vi.mock("./captures", () => ({ CapturesNav: () => <p>captures</p> }));
 
 import { LeftSidebar } from "./index";
 
-describe("LeftSidebar", () => {
-  beforeEach(() => {
-    mocks.currentTab = { type: "empty" };
-    mocks.platform = "macos";
-  });
+beforeEach(() => {
+  mocks.home = "tasks";
+});
+afterEach(cleanup);
 
-  afterEach(() => {
-    cleanup();
-  });
+it.each([
+  ["sessions", "notes"],
+  ["tag", "notes"],
+  ["folders", "notes"],
+  ["settings", "settings"],
+  ["contacts", "contacts"],
+  ["templates", "templates"],
+  ["automations", "automations"],
+  ["dictations", "dictations"],
+  ["captures", "captures"],
+])("shows beside %s the list of %s", (type, list) => {
+  mocks.currentTab = { type };
+  const { container } = render(<LeftSidebar />);
+  expect(container.textContent).toBe(list);
+});
 
-  it("keeps the personal timeline when filtering to a folder", () => {
-    render(<LeftSidebar folderFilter="CS 101" />);
-
-    expect(screen.getByTestId("timeline-view")).toBeTruthy();
-    expect(
-      screen.getByTestId("timeline-view").getAttribute("data-folder-filter"),
-    ).toBe("CS 101");
-    expect(
-      screen.getByTestId("folder-materials").getAttribute("data-folder-path"),
-    ).toBe("CS 101");
-  });
-
-  it("hides folder materials when viewing all notes", () => {
-    render(<LeftSidebar />);
-
-    expect(screen.queryByTestId("folder-materials")).toBeNull();
-  });
-
-  it.each([
-    ["settings", "settings-nav"],
-    ["contacts", "contacts-nav"],
-    ["templates", "templates-nav"],
-    ["automations", "automations-nav"],
-    ["folders", "folders-nav"],
-  ])("shows the %s nav instead of the timeline", (type, testId) => {
-    mocks.currentTab = { type };
-
-    render(<LeftSidebar />);
-
-    expect(screen.getByTestId(testId)).toBeTruthy();
-    expect(screen.queryByTestId("timeline-view")).toBeNull();
-  });
+it("shows the notes beside the home only when the notes are the home", () => {
+  mocks.currentTab = { type: "empty" };
+  const { container, rerender } = render(<LeftSidebar />);
+  expect(container.textContent).toBe("");
+  mocks.home = "notes";
+  rerender(<LeftSidebar />);
+  expect(screen.getByText("notes")).toBeTruthy();
 });

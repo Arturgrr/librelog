@@ -48,7 +48,7 @@ import {
   taughtSpelling,
   useTeachPronunciation,
 } from "~/dictation/teach";
-import { SettingsPageTitle } from "~/settings/page-title";
+import { SettingsPage } from "~/settings/page";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import {
@@ -90,8 +90,7 @@ export function SettingsDictionary() {
   };
 
   return (
-    <div className="flex flex-col gap-8">
-      <SettingsPageTitle title={<Trans>Dictionary</Trans>} />
+    <SettingsPage title={<Trans>Dictionary</Trans>}>
       <div className="flex flex-col gap-2">
         <DictionarySettings entries={entries} usage={usage} onSave={save} />
         <TaughtPronunciation entries={entries} onSave={save} />
@@ -136,7 +135,7 @@ export function SettingsDictionary() {
         replacements={replacements}
         onSave={setReplacements}
       />
-    </div>
+    </SettingsPage>
   );
 }
 

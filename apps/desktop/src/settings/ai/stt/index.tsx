@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { usesDeferredProviderAuthentication } from "@anlg/provider-validation";
 import { Check } from "@anlg/ui/components/icons";
+import { Button } from "@anlg/ui/components/ui/button";
 
 import {
   browseSttEntries,
@@ -29,15 +30,17 @@ import {
   useTranscriptionLanguages,
 } from "./language-support";
 import { SttRunOptions } from "./run-options";
-import { PROVIDERS } from "./shared";
+import { displayModelLabel, PROVIDERS } from "./shared";
 import { useSttSelection } from "./use-selection";
 
+import { annotateAvailable } from "~/annotate/system";
 import {
   FilterBar,
   FilterChip,
   FilterDivider,
   FilterGroup,
 } from "~/settings/ai/shared/filter-chips";
+import { ModelFunctionCards } from "~/settings/ai/shared/function-cards";
 import { providerDisplayName } from "~/settings/ai/shared/provider-labels";
 import {
   ProviderList,
@@ -48,22 +51,46 @@ import {
   type ModelPickerVariant,
   ModelSettingsShell,
 } from "~/settings/ai/shared/settings-shell";
-import { useConfigValue } from "~/shared/config";
+import { useSetSettingValues } from "~/settings/queries";
+import { useConfigValue, useConfigValues } from "~/shared/config";
+import {
+  STT_FEATURE_KEYS,
+  STT_SELECTION_KEYS,
+  sttSelection,
+  type SttFeature,
+} from "~/stt/features";
 
 export function SttModelPicker({ variant }: { variant: ModelPickerVariant }) {
   // Onboarding has no working model to keep while a download runs, and saving
   // the choice right away lets it resume the download after a restart.
+  const [feature, setFeature] = useState<SttFeature>("notes");
   return (
-    <SttSettingsProvider selectOnDownload={variant === "embedded"}>
-      <SttPickerBody variant={variant} />
+    <SttSettingsProvider
+      selectOnDownload={variant === "embedded"}
+      feature={feature}
+    >
+      <SttPickerBody
+        key={feature}
+        variant={variant}
+        feature={feature}
+        onFeature={setFeature}
+      />
     </SttSettingsProvider>
   );
 }
 
-function SttPickerBody({ variant }: { variant: ModelPickerVariant }) {
+function SttPickerBody({
+  variant,
+  feature,
+  onFeature,
+}: {
+  variant: ModelPickerVariant;
+  feature: SttFeature;
+  onFeature: (feature: SttFeature) => void;
+}) {
   const { t, i18n } = useLingui();
   const catalog = useSttCatalog();
-  const selection = useSttSelection(catalog);
+  const selection = useSttSelection(catalog, feature);
   const languages = useTranscriptionLanguages();
   const localModelPath = useConfigValue("local_stt_model_path")?.trim() ?? "";
   const [search, setSearch] = useState("");
@@ -71,7 +98,10 @@ function SttPickerBody({ variant }: { variant: ModelPickerVariant }) {
   const [focusedId, setFocusedId] = useState<string | null>(null);
 
   const entries: SttEntry[] = PROVIDERS.filter(
-    (provider) => !catalog.providers[provider.id].unsupportedPlatform,
+    (provider) =>
+      !catalog.providers[provider.id].unsupportedPlatform &&
+      // One file can be picked, and the notes' model is the one that uses it.
+      (feature === "notes" || provider.id !== "local_file"),
   ).map((provider) => {
     const status = catalog.providers[provider.id];
     return {
@@ -157,12 +187,22 @@ function SttPickerBody({ variant }: { variant: ModelPickerVariant }) {
       <ModelSettingsShell
         variant={variant}
         title={<Trans>Transcription</Trans>}
-        subtitle={<Trans>Where and how your meetings become text.</Trans>}
+        subtitle={
+          <Trans>
+            Where and how speech becomes text, for notes, dictation and
+            Annotate.
+          </Trans>
+        }
         search={search}
         onSearchChange={setSearch}
         inUse={
           <>
+            {variant === "page" ? (
+              <SttFunctions active={feature} onChoose={onFeature} />
+            ) : null}
             <SttInUseBar
+              feature={feature}
+              compact={variant === "page"}
               current={current}
               displayName={currentModel?.displayName}
               mode={currentModel?.mode}
@@ -315,6 +355,78 @@ function SttPickerBody({ variant }: { variant: ModelPickerVariant }) {
         }
       />
     </>
+  );
+}
+
+function SttFunctions({
+  active,
+  onChoose,
+}: {
+  active: SttFeature;
+  onChoose: (feature: SttFeature) => void;
+}) {
+  const { t, i18n } = useLingui();
+  const values = useConfigValues(STT_SELECTION_KEYS);
+  const setValues = useSetSettingValues();
+  const card = (id: SttFeature, label: string) => {
+    const { provider, model, own } = sttSelection(id, values);
+    const entry = PROVIDERS.find((candidate) => candidate.id === provider);
+    return {
+      id,
+      label,
+      icon: entry?.icon,
+      model: model ? displayModelLabel(model) : undefined,
+      provider: entry ? providerDisplayName(entry, i18n) : undefined,
+      follows: own ? undefined : t`same as notes`,
+    };
+  };
+  const functions = [
+    card("notes", t`Notes and meetings`),
+    card("dictation", t`Dictation`),
+    ...(annotateAvailable() ? [card("annotate", t`Annotate`)] : []),
+  ];
+  const chosen = sttSelection(active, values);
+  const differs = (["notes", "dictation", "annotate"] as const).some((id) => {
+    const { provider, model } = sttSelection(id, values);
+    return provider !== chosen.provider || model !== chosen.model;
+  });
+  const own = active !== "notes" && chosen.own;
+  return (
+    <div className="flex flex-col gap-2">
+      <ModelFunctionCards
+        functions={functions}
+        active={active}
+        onChoose={onChoose}
+        onUseEverywhere={
+          differs && chosen.provider && chosen.model
+            ? () =>
+                setValues({
+                  current_stt_provider: chosen.provider,
+                  current_stt_model: chosen.model,
+                  dictation_stt_provider: "",
+                  dictation_stt_model: "",
+                  annotate_stt_provider: "",
+                  annotate_stt_model: "",
+                })
+            : undefined
+        }
+      />
+      {own ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="self-start"
+          onClick={() =>
+            setValues({
+              [STT_FEATURE_KEYS[active].provider]: "",
+              [STT_FEATURE_KEYS[active].model]: "",
+            })
+          }
+        >
+          <Trans>Use the same model as notes</Trans>
+        </Button>
+      ) : null}
+    </div>
   );
 }
 

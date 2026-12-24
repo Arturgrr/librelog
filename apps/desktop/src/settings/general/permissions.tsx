@@ -8,6 +8,7 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { cn } from "@anlg/utils";
 
 import { localizeSettingsPane } from "~/i18n/external-messages";
+import { useScreenRecordingAccess } from "~/settings/screen-recording";
 import {
   closePermissionAssistant,
   usePermission,
@@ -171,6 +172,7 @@ function MacOSPermissions() {
   const { t } = useLingui();
   const accessibility = usePermission("accessibility");
   const accessibilityGuidance = usePermissionGuidance("accessibility");
+  const screen = useScreenRecordingAccess();
 
   // Leaving settings while the assistant is up would strand its overlay on top
   // of System Settings with nothing left to dismiss it.
@@ -192,6 +194,25 @@ function MacOSPermissions() {
         onRequest={accessibility.request}
         onOpen={accessibility.open}
         assisted={Boolean(accessibilityGuidance)}
+      />
+
+      <PermissionRow
+        title={t`Screen Recording`}
+        description={
+          screen.access.data === "needs_restart"
+            ? t`Allowed. Quit and reopen Librelog to use it.`
+            : t`Capture your screen, annotate and keep screen memory.`
+        }
+        status={
+          screen.access.data === "granted"
+            ? "authorized"
+            : screen.access.data === "not_determined"
+              ? "neverRequested"
+              : "denied"
+        }
+        isPending={screen.access.isPending || screen.request.isPending}
+        onRequest={() => screen.request.mutate()}
+        onOpen={() => screen.open.mutate()}
       />
     </div>
   );

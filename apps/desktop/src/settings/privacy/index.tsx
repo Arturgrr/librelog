@@ -1,4 +1,4 @@
-import { useLingui } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { platform } from "@tauri-apps/plugin-os";
 
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
@@ -7,8 +7,8 @@ import { PrivateDataSettings } from "./private-data";
 
 import { DEVICE_AUTH_REASON } from "~/lock/auth";
 import { useAppLock } from "~/lock/store";
-import { privacyMessages } from "~/settings/general/app-settings";
-import { SettingsPageTitle } from "~/settings/page-title";
+import { Permissions } from "~/settings/general/permissions";
+import { SettingsPage } from "~/settings/page";
 import {
   useSetSettingValues,
   useStoredSettingValuesQuery,
@@ -17,7 +17,20 @@ import { SettingSwitchRow } from "~/settings/setting-row";
 import { resolveConfigValue } from "~/shared/config";
 
 export function SettingsPrivacy() {
-  const { i18n, t } = useLingui();
+  const { t } = useLingui();
+  return (
+    <SettingsPage
+      title={<Trans>Privacy and permissions</Trans>}
+      sections={[
+        { id: "privacy", label: t`Privacy`, content: <PrivacySettings /> },
+        { id: "permissions", label: t`Permissions`, content: <Permissions /> },
+      ]}
+    />
+  );
+}
+
+function PrivacySettings() {
+  const { t } = useLingui();
   const settingsQuery = useStoredSettingValuesQuery();
   const setSettingValues = useSetSettingValues();
   const available = useAppLock((state) => state.available);
@@ -52,9 +65,7 @@ export function SettingsPrivacy() {
       : t`Require Touch ID or your password when opening Librelog.`;
 
   return (
-    <div className="flex flex-col gap-8">
-      <SettingsPageTitle title={i18n._(privacyMessages.title)} />
-
+    <>
       <section className="flex flex-col gap-4">
         <SettingSwitchRow
           id="privacy-mode"
@@ -101,6 +112,6 @@ export function SettingsPrivacy() {
       <PrivateDataSettings
         value={resolveConfigValue("privacy_redact_kinds", settingsQuery.data)}
       />
-    </div>
+    </>
   );
 }

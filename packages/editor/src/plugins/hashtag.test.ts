@@ -2,7 +2,7 @@ import { EditorState } from "prosemirror-state";
 import { describe, expect, it } from "vitest";
 
 import { schema } from "../note/schema";
-import { hashtagPlugin, hashtagPluginKey } from "./hashtag";
+import { findHashtags, hashtagPlugin, hashtagPluginKey } from "./hashtag";
 
 describe("hashtagPlugin", () => {
   it("updates decorations for the changed block", () => {
@@ -30,6 +30,14 @@ describe("hashtagPlugin", () => {
     state = state.apply(state.tr.insertText("!", state.doc.content.size - 1));
 
     expect(getHashtagDecorationCount(state)).toBe(2);
+  });
+});
+
+describe("findHashtags", () => {
+  it("reads the path of a nested tag and leaves a trailing slash out", () => {
+    expect(
+      findHashtags("#projeto/checkout e #follow-up, #a/").map(({ tag }) => tag),
+    ).toEqual(["projeto/checkout", "follow-up", "a"]);
   });
 });
 

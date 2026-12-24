@@ -1,27 +1,12 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 
 vi.mock("~/settings/hydration-boundary", () => ({
   SettingsHydrationBoundary: ({ children }: { children: React.ReactNode }) =>
     children,
 }));
-
-vi.mock("./general", () => ({
-  SettingsApp: () => null,
-  SettingsMeetings: () => null,
-  SettingsNotifications: () => null,
-  SettingsPermissions: () => null,
-}));
-
-vi.mock("./todo", () => ({ SettingsTodo: () => null }));
-vi.mock("~/settings/ai/llm", () => ({ LlmModelPicker: () => null }));
-vi.mock("~/settings/ai/stt", () => ({ SttModelPicker: () => null }));
-vi.mock("~/settings/appearance", () => ({ SettingsAppearance: () => null }));
-vi.mock("~/settings/developers", () => ({ SettingsDevelopers: () => null }));
-vi.mock("~/settings/dictionary", () => ({ SettingsDictionary: () => null }));
-vi.mock("~/settings/privacy", () => ({ SettingsPrivacy: () => null }));
-vi.mock("~/settings/stats", () => ({
-  SettingsInsights: () => <div>Personal insights</div>,
+vi.mock("./appearance", () => ({
+  SettingsAppearance: () => <p data-setting-id="interface-size">Appearance</p>,
 }));
 vi.mock("~/shared/main", () => ({
   StandardContentWrapper: ({ children }: { children: React.ReactNode }) =>
@@ -29,21 +14,29 @@ vi.mock("~/shared/main", () => ({
 }));
 
 import { TabContentSettings } from "./index";
+import { revealSetting } from "./links";
 
 import { createSettingsTab } from "~/store/zustand/tabs/test-utils";
 
-describe("TabContentSettings", () => {
-  afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
-  it.each([
-    ["insights", "Personal insights"],
-    ["stats", "Personal insights"],
-  ] as const)("opens the %s destination", (destination, heading) => {
-    render(
-      <TabContentSettings
-        tab={createSettingsTab({ state: { tab: destination } })}
-      />,
-    );
-    expect(screen.getByText(heading)).toBeTruthy();
-  });
+it("scrolls to the setting a search or a link chose and highlights it", () => {
+  vi.useFakeTimers();
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal("CSS", { escape: (id: string) => id });
+  render(
+    <TabContentSettings
+      tab={createSettingsTab({ state: { tab: "appearance" } })}
+    />,
+  );
+  act(() => revealSetting("interface-size"));
+  act(() => vi.advanceTimersByTime(200));
+  const row = screen.getByText("Appearance");
+  expect(row.hasAttribute("data-setting-highlighted")).toBe(true);
+  act(() => vi.advanceTimersByTime(2_000));
+  expect(row.hasAttribute("data-setting-highlighted")).toBe(false);
 });

@@ -73,6 +73,7 @@ pub(crate) const LIBRARY_TABLES: &[&str] = &[
     "organizations",
     "humans",
     "tags",
+    "item_tags",
     "templates",
     "daily_notes",
     "chat_groups",

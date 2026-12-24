@@ -21,15 +21,19 @@ import {
 import { useDictationStatus } from "~/dictation/state";
 import { DownloadProgressBar } from "~/settings/ai/stt/model-rows";
 import { formatDownloadProgress } from "~/settings/ai/stt/shared";
-import { DesktopShortcutsNote } from "~/settings/desktop-shortcuts";
+import { TranscriptionModelSetting } from "~/settings/model-select";
+import { setSettingValue } from "~/settings/queries";
+import { SettingRow } from "~/settings/setting-row";
+import { SettingToggle } from "~/settings/toggle";
+import { useConfigValue } from "~/shared/config";
+import { RowCard } from "~/shared/ui/page";
+import { DesktopShortcutsNote } from "~/shortcuts/desktop";
 import {
   isDoubleTapShortcut,
   ShortcutKeys,
   shortcutKeys,
-} from "~/settings/dictation-shortcut";
-import { setSettingValue } from "~/settings/queries";
-import { SettingRow } from "~/settings/setting-row";
-import { useConfigValue } from "~/shared/config";
+} from "~/shortcuts/keys";
+import { ShortcutRow } from "~/shortcuts/row";
 
 // A paste can reach the field a moment after its dictation reports done.
 const LATE_INSERT_MS = 600;
@@ -66,6 +70,23 @@ export function DictationStep({
       {enabled ? (
         <>
           <DictationPermissions />
+          <RowCard>
+            <ShortcutRow shortcut="dictation_shortcuts" />
+          </RowCard>
+          <TranscriptionModelSetting
+            feature="dictation"
+            linked={false}
+            description={
+              <Trans>It can be different from the one for notes.</Trans>
+            }
+          />
+          <SettingToggle
+            setting="dictation_cleanup"
+            title={<Trans>Clean up with AI</Trans>}
+            description={
+              <Trans>Removes hesitations and fixes punctuation.</Trans>
+            }
+          />
           <Practice onChooseModel={onChooseModel} />
         </>
       ) : null}

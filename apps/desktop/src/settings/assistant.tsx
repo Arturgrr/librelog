@@ -16,28 +16,59 @@ import {
   useSavedPrompts,
 } from "~/chat/saved-prompts";
 import { ChatSkills } from "~/settings/chat-skills";
-import { DictationActionShortcut } from "~/settings/dictation-shortcut-extra";
+import { openSettingsPage } from "~/settings/links";
 import { McpServers } from "~/settings/mcp-servers";
-import { SettingsPageTitle } from "~/settings/page-title";
+import { WritingModelSetting } from "~/settings/model-select";
+import { SettingsPage, SettingsSection } from "~/settings/page";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
-import { SearchByMeaning } from "~/settings/search-by-meaning";
 import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValues } from "~/shared/config";
+import { RowCard } from "~/shared/ui/page";
 import { id } from "~/shared/utils";
+import { ShortcutRow } from "~/shortcuts/row";
 
 export function SettingsAssistant() {
   return (
-    <div className="flex flex-col gap-8">
-      <SettingsPageTitle title={<Trans>Assistant</Trans>} />
-      <AboutYou />
+    <SettingsPage title={<Trans>Assistant</Trans>}>
+      <SettingsSection title={<Trans>Model</Trans>}>
+        <WritingModelSetting
+          feature="assistant"
+          title={<Trans>Assistant model</Trans>}
+          description={
+            <Trans>
+              Answers in the chat and by voice. It can be different from the one
+              that writes summaries.
+            </Trans>
+          }
+        />
+        <SettingRow
+          title={<Trans>Search by meaning</Trans>}
+          description={
+            <Trans>
+              Finds meetings by what they were about, with a model on this
+              computer.
+            </Trans>
+          }
+          controlWidth="content"
+        >
+          {() => (
+            <Button
+              variant="outline"
+              onClick={() => openSettingsPage("other-models")}
+            >
+              <Trans>Set up</Trans>
+            </Button>
+          )}
+        </SettingRow>
+      </SettingsSection>
       <VoiceChat />
+      <AboutYou />
       <SavedPrompts />
       <ChatSkills />
       {/* The App Store sandbox can't start other programs. */}
       {isAppStoreBuild() ? null : <McpServers />}
-      <SearchByMeaning />
-    </div>
+    </SettingsPage>
   );
 }
 
@@ -116,7 +147,6 @@ function AboutYou() {
 }
 
 function VoiceChat() {
-  const { t } = useLingui();
   return (
     <section className="flex flex-col gap-4">
       <div>
@@ -132,17 +162,9 @@ function VoiceChat() {
           </Trans>
         </p>
       </div>
-      <DictationActionShortcut
-        setting="voice_chat_shortcut"
-        id="voice-chat-shortcut"
-        title={<Trans>Voice chat shortcut</Trans>}
-        description={
-          <Trans>
-            Opens the chat and starts listening. Press it again to end.
-          </Trans>
-        }
-        captureLabel={t`New shortcut for voice chat`}
-      />
+      <RowCard>
+        <ShortcutRow shortcut="voice_chat_shortcut" />
+      </RowCard>
     </section>
   );
 }

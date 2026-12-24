@@ -43,6 +43,8 @@ vi.mock("~/search/semantic", () => ({
   searchByMeaning: mocks.searchByMeaning,
 }));
 
+vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
+
 vi.mock("~/annotate/system", () => ({
   annotateAvailable: () => false,
 }));

@@ -8,15 +8,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  createNewNote: vi.fn(),
-  openSearch: vi.fn(),
-  toggleLeftSidebar: vi.fn(),
   isTauri: vi.fn(() => true),
   isFullscreen: vi.fn().mockResolvedValue(false),
   platform: "macos" as "linux" | "macos" | "windows",
   startDragging: vi.fn().mockResolvedValue(undefined),
   toggleMaximize: vi.fn().mockResolvedValue(undefined),
-  leftSidebarExpanded: true,
   currentTab: {
     active: true,
     pinned: false,
@@ -69,40 +65,14 @@ vi.mock("~/main/tab-content", () => ({
     ),
 }));
 
-vi.mock("~/sidebar/note-filter-menu", () => ({
-  SidebarNoteFilterMenu: () => <button type="button">Sort notes</button>,
+vi.mock("~/shared/home-screen", () => ({ useHomeScreen: () => "tasks" }));
+
+vi.mock("~/main/primary-sidebar", () => ({
+  PrimarySidebar: () => <div data-testid="main-sidebar" />,
 }));
 
-vi.mock("~/main/shell-sidebar", () => ({
-  ClassicMainSidebar: ({
-    timelineHeader,
-  }: {
-    timelineHeader?: React.ReactNode;
-  }) => (
-    <div data-testid="main-sidebar">
-      {timelineHeader}
-      <div data-sidebar-timeline-scroll />
-    </div>
-  ),
-}));
-
-vi.mock("~/contexts/shell", () => ({
-  useShell: () => ({
-    leftsidebar: {
-      expanded: mocks.leftSidebarExpanded,
-      toggleExpanded: mocks.toggleLeftSidebar,
-    },
-  }),
-}));
-
-vi.mock("~/shared/open-note-dialog", () => ({
-  useOpenNoteDialog: () => ({
-    open: mocks.openSearch,
-  }),
-}));
-
-vi.mock("~/shared/useNewNote", () => ({
-  useNewNote: () => mocks.createNewNote,
+vi.mock("~/main/list-panel", () => ({
+  ListPanel: () => <div data-testid="list-panel" />,
 }));
 
 vi.mock("~/store/zustand/tabs", () => ({
@@ -116,16 +86,12 @@ import { ClassicMainBody } from "~/main/body";
 
 describe("ClassicMainBody", () => {
   beforeEach(() => {
-    mocks.createNewNote.mockClear();
-    mocks.openSearch.mockClear();
-    mocks.toggleLeftSidebar.mockClear();
     mocks.isTauri.mockReturnValue(true);
     mocks.isFullscreen.mockReset();
     mocks.isFullscreen.mockResolvedValue(false);
     mocks.platform = "macos";
     mocks.startDragging.mockClear();
     mocks.toggleMaximize.mockClear();
-    mocks.leftSidebarExpanded = true;
     mocks.currentTab = {
       active: true,
       pinned: false,
@@ -138,35 +104,17 @@ describe("ClassicMainBody", () => {
     cleanup();
   });
 
-  it("renders sidebar timeline chrome and current tab content", () => {
-    render(<ClassicMainBody />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    fireEvent.click(screen.getByRole("button", { name: "New note" }));
-
+  it("shows the list beside a note, and none on the Tasks home", () => {
+    const { rerender } = render(<ClassicMainBody />);
     expect(screen.getByTestId("main-sidebar")).toBeTruthy();
     expect(screen.getByTestId("main-tab-content").textContent).toContain(
       "empty",
     );
-    expect(mocks.openSearch).toHaveBeenCalledTimes(1);
-    expect(mocks.createNewNote).toHaveBeenCalledTimes(1);
-  });
+    expect(screen.queryByTestId("list-panel")).toBeNull();
 
-  it("shows the note filter while the sidebar is expanded", () => {
-    render(<ClassicMainBody />);
-
-    expect(screen.getByRole("button", { name: "Sort notes" })).toBeTruthy();
-  });
-
-  it("toggles the collapsed sidebar and hides the note filter", () => {
-    mocks.leftSidebarExpanded = false;
-
-    render(<ClassicMainBody />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Show sidebar" }));
-
-    expect(mocks.toggleLeftSidebar).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("button", { name: "Sort notes" })).toBeNull();
+    mocks.currentTab = { ...mocks.currentTab!, type: "sessions" };
+    rerender(<ClassicMainBody />);
+    expect(screen.getByTestId("list-panel")).toBeTruthy();
   });
 
   it.each([

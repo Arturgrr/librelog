@@ -20,7 +20,7 @@ namespace Loupedeck.LibrelogPlugin
     /// </summary>
     public sealed class LibrelogApi : IDisposable
     {
-        public const String NotRunning = "Open Librelog and turn on Settings > Developers > Local transcription API.";
+        public const String NotRunning = "Open Librelog and turn on Settings > Agents and integrations > Local transcription API.";
 
         private readonly HttpClient _client = new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
         {

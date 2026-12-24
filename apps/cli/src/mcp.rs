@@ -199,7 +199,7 @@ impl LibrelogMcpServer {
         if !connection.enabled {
             return Err(McpError::invalid_request(
                 format!(
-                    "{} is turned off in Librelog: the person can turn it on again in Settings > Developers.",
+                    "{} is turned off in Librelog: the person can turn it on again in Settings > Agents and integrations.",
                     connection.name
                 ),
                 None,
@@ -209,7 +209,7 @@ impl LibrelogMcpServer {
             self.tell_app_data_changed(&["agent_connections"]).await;
             return Err(McpError::invalid_request(
                 format!(
-                    "{} has no access yet: in the Librelog app, open Settings > Developers, find it under Agents and choose which folders, tags or meetings it may read. Then call this again.",
+                    "{} has no access yet: in the Librelog app, open Settings > Agents and integrations, find it under Agents and choose which folders, tags or meetings it may read. Then call this again.",
                     connection.name
                 ),
                 None,
@@ -1881,19 +1881,19 @@ impl LibrelogMcpServer {
         let scope = connection.scope.clone().unwrap_or_default();
         if ANNOTATION_TOOLS.contains(&tool.as_str()) && !scope.annotations {
             return Err(McpError::invalid_params(
-                "this connection doesn't read annotations; the person can allow it in Librelog, in Settings > Developers",
+                "this connection doesn't read annotations; the person can allow it in Librelog, in Settings > Agents and integrations",
                 None,
             ));
         }
         if NOTE_WRITE_TOOLS.contains(&tool.as_str()) && !scope.write_notes {
             return Err(McpError::invalid_params(
-                "this connection reads only; the person can let it create and edit notes in Librelog, in Settings > Developers",
+                "this connection reads only; the person can let it create and edit notes in Librelog, in Settings > Agents and integrations",
                 None,
             ));
         }
         if RECORDING_TOOLS.contains(&tool.as_str()) && !scope.control_recording {
             return Err(McpError::invalid_params(
-                "this connection may not control the recording; the person can allow it in Librelog, in Settings > Developers",
+                "this connection may not control the recording; the person can allow it in Librelog, in Settings > Agents and integrations",
                 None,
             ));
         }

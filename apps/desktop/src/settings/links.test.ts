@@ -33,7 +33,7 @@ describe("settings links", () => {
     expect(mocks.windowShow).toHaveBeenCalledWith({ type: "main" });
     expect(mocks.openNew).toHaveBeenLastCalledWith({
       type: "settings",
-      state: { tab: "dictation-history" },
+      state: { tab: "dictation", section: "history" },
     });
     expect(useSettingTarget.getState().target).toBe("keep-audio");
 
@@ -44,7 +44,18 @@ describe("settings links", () => {
     await takeSettingsLink();
     expect(mocks.openNew).toHaveBeenLastCalledWith({
       type: "settings",
-      state: { tab: "app" },
+      state: { tab: "app", section: null },
+    });
+
+    // A setting that moved is found where it is now.
+    mocks.takePendingSettingsLink.mockResolvedValueOnce({
+      status: "ok",
+      data: { page: "meetings", setting: "wake-word" },
+    });
+    await takeSettingsLink();
+    expect(mocks.openNew).toHaveBeenLastCalledWith({
+      type: "settings",
+      state: { tab: "dictation", section: "general" },
     });
 
     mocks.takePendingSettingsLink.mockResolvedValueOnce({

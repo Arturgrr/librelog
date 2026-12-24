@@ -1,49 +1,35 @@
 import { useLingui } from "@lingui/react/macro";
 
-import { runs, useScreenHistoryStatus } from "./state";
+import { cn } from "@anlg/utils";
 
-import { LeftSurfaceChromeButton } from "~/main/sidebar-timeline-chrome";
-import { useTabs } from "~/store/zustand/tabs";
+import { runs, useScreenHistoryStatus } from "./state";
 
 /**
  * Says in the main window that the screen memory or the replay runs, for
- * desktops without a tray; opens its settings.
+ * desktops without a tray.
  */
-export function ScreenHistoryIndicator() {
+export function ScreenHistoryIndicator({ of }: { of: "memory" | "replay" }) {
   const { t } = useLingui();
-  const status = useScreenHistoryStatus((state) => state.status);
-  const openNew = useTabs((state) => state.openNew);
-  const memory = runs(status?.memory.phase);
-  const replay = runs(status?.replay.phase);
-  if (!memory && !replay) return null;
-  const holding = memory
-    ? status?.memory.phase === "held"
-    : status?.replay.phase === "held";
-  const label = memory
-    ? holding
-      ? t`Screen memory is paused`
-      : t`Screen memory is on`
-    : holding
-      ? t`Replay is paused`
-      : t`Replay is on`;
+  const phase = useScreenHistoryStatus((state) => state.status?.[of].phase);
+  if (!runs(phase)) return null;
+  const holding = phase === "held";
+  const label =
+    of === "memory"
+      ? holding
+        ? t`Screen memory is paused`
+        : t`Screen memory is on`
+      : holding
+        ? t`Replay is paused`
+        : t`Replay is on`;
   return (
-    <LeftSurfaceChromeButton
-      ariaLabel={label}
-      onClick={() =>
-        openNew({
-          type: "settings",
-          state: { tab: memory ? "screen-memory" : "annotate" },
-        })
-      }
-    >
-      <span
-        title={label}
-        className={
-          holding
-            ? "border-icon-muted size-2 rounded-full border"
-            : "bg-destructive size-2 rounded-full"
-        }
-      />
-    </LeftSurfaceChromeButton>
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={cn([
+        "mr-1 size-2 shrink-0 rounded-full",
+        holding ? "border-icon-muted border" : "bg-destructive",
+      ])}
+    />
   );
 }

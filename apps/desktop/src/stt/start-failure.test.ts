@@ -82,7 +82,7 @@ describe("classifyStartFailure", () => {
 
   test("offers the permissions page for a missing microphone grant", () => {
     expect(describeStartFailure("microphone_permission").action?.tab).toBe(
-      "permissions",
+      "privacy",
     );
   });
 });

@@ -15,7 +15,6 @@ import {
 } from "./utils";
 
 export function TimelineBuckets({
-  bucketHeaderTopClassName,
   buckets,
   emptyTodayLabel,
   getFlatItemKeys,
@@ -30,7 +29,6 @@ export function TimelineBuckets({
   sortOrder = "newest",
   timezone,
 }: {
-  bucketHeaderTopClassName: string;
   buckets: TimelineBucket[];
   emptyTodayLabel: ReactNode;
   getFlatItemKeys: () => string[];
@@ -73,12 +71,10 @@ export function TimelineBuckets({
             <div
               data-sidebar-timeline-bucket-header
               className={cn([
-                "sticky z-20",
-                bucketHeaderTopClassName,
-                "bg-background pt-0 pr-1 pb-1 pl-3",
+                "bg-background sticky top-0 z-20 pt-0 pr-1 pb-1 pl-1.5",
               ])}
             >
-              <div className="text-foreground text-base font-bold">
+              <div className="text-faint text-small font-ui-medium truncate">
                 {bucket.label}
               </div>
             </div>

@@ -26,7 +26,6 @@ import {
   type StartFailureStage,
 } from "./start-failure";
 
-import { useShell } from "~/contexts/shell";
 import { normalizeAudioRetention } from "~/services/audio-retention";
 import { getBaseLanguageDisplayName } from "~/settings/general/language";
 import { useConfigValue } from "~/shared/config";
@@ -95,8 +94,6 @@ export function useStartListeningState(
 
   const start = useListener((state) => state.start);
   const stop = useListener((state) => state.stop);
-  const { leftsidebar } = useShell();
-  const setLeftSidebarExpanded = leftsidebar.setExpanded;
   const openNew = useTabs((state) => state.openNew);
 
   const reportStartFailure = useCallback(
@@ -105,7 +102,8 @@ export function useStartListeningState(
         stage === "recovery_marker" ? null : await getMicrophonePermission();
       showStartFailureToast(
         classifyStartFailure({ stage, error, microphonePermission }),
-        (tab) => openNew({ type: "settings", state: { tab } }),
+        (tab, section) =>
+          openNew({ type: "settings", state: { tab, section } }),
       );
     },
     [openNew],
@@ -283,8 +281,6 @@ export function useStartListeningState(
       });
     }
 
-    setLeftSidebarExpanded(false);
-
     const stopChatCapture = startMeetingChatCapture({
       sessionId,
       isPaused: () => listenerStore.getState().live.paused,
@@ -338,7 +334,6 @@ export function useStartListeningState(
     session,
     sessionId,
     setStopMeetingChatCapture,
-    setLeftSidebarExpanded,
     meetingDisclosureAutoSendChat,
     spokenLanguages,
     languageAuto,

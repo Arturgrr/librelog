@@ -29,7 +29,6 @@ describe("TimelineDateRail", () => {
         }))}
         timezone="UTC"
         scrollContainerRef={ref}
-        topClassName="top-0"
       />,
     );
     const rail = screen.getByRole("slider");

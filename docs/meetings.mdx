@@ -11,13 +11,13 @@ To create the note and start recording in one step, press Command/Ctrl+Shift+N.
 
 To start recording without leaving the app you are in, choose **Start a new meeting** from the Librelog icon in the menu bar or system tray. Librelog creates an untitled note and records it in the background, without opening its window. When you open Librelog, that note is open. If the recording can't start, Librelog opens its window on that note so you can see why.
 
-To start or stop a meeting from any app with one key combination, set **Meeting shortcut** in **Settings → Meetings**. It has no shortcut until you choose one. Pressed while nothing records, it starts a meeting in a new note, as **Start a new meeting** does; pressed while a meeting records, it stops it. Click **Remove** to turn it off again. Librelog doesn't accept a key combination another Librelog shortcut already uses. On Wayland, the desktop asks you to confirm the shortcut, as it does for the others.
+To start or stop a meeting from any app with one key combination, set **Meeting shortcut** in **Settings → Shortcuts**. It has no shortcut until you choose one. Pressed while nothing records, it starts a meeting in a new note, as **Start a new meeting** does; pressed while a meeting records, it stops it. Use its switch to turn it off again. Librelog says when another of its shortcuts uses the same keys. On Wayland, the desktop asks you to confirm the shortcut, as it does for the others.
 
 Librelog records your microphone and system audio. It does not join the meeting as a participant.
 
 ### Check your sound before a call
 
-In **Settings → Meetings → Audio**, click **Check sound**. Say a few words when asked, then stay quiet while Librelog plays a short tone. The check tells you:
+In **Settings → AI notes → Audio**, click **Check sound**. Say a few words when asked, then stay quiet while Librelog plays a short tone. The check tells you:
 
 - whether your microphone hears you, or seems muted or turned down;
 - whether Librelog hears your computer's audio, so the other side of a call is recorded. If it doesn't, check the output device and that sound isn't muted; on macOS, allow Librelog to record system audio in **System Settings → Privacy & Security**;
@@ -27,7 +27,7 @@ The check uses the microphone a meeting would use. It isn't available while a me
 
 ### Choose an order of microphones
 
-Under **Microphone order** in **Settings → Meetings → Audio**, add the microphones you use, most preferred first, and move them with the arrows. Dictation, meetings and Annotate's narration then record from the first one in the list that is connected, ahead of the microphone chosen above it. If the microphone a meeting records from disconnects, the meeting moves to the next one in the list, or to the chosen microphone when none is connected, and Librelog tells you which. A preferred microphone that comes back is used from the next recording, not in the middle of one. A dictation whose microphone disconnects keeps what it heard, and the next dictation uses the next microphone. With no list, Librelog uses the chosen microphone, as before.
+Under **Microphone order** in **Settings → AI notes → Audio**, add the microphones you use, most preferred first, and move them with the arrows. Dictation, meetings and Annotate's narration then record from the first one in the list that is connected, ahead of the microphone chosen above it. If the microphone a meeting records from disconnects, the meeting moves to the next one in the list, or to the chosen microphone when none is connected, and Librelog tells you which. A preferred microphone that comes back is used from the next recording, not in the middle of one. A dictation whose microphone disconnects keeps what it heard, and the next dictation uses the next microphone. With no list, Librelog uses the chosen microphone, as before.
 
 ### Name the note first
 
@@ -63,7 +63,7 @@ If live transcription from a remote provider stalls during speech, Librelog atte
 
 ### Choose what is recorded from your computer
 
-A meeting records your microphone and, by default, everything your computer plays. To leave music and other sounds out, set **Settings → Meetings → Meeting audio** to one app or one output device. To choose for a single meeting, click the speaker button next to **Record** in the note header, before or while it records. That choice ends with the recording.
+A meeting records your microphone and, by default, everything your computer plays. To leave music and other sounds out, set **Settings → AI notes → Meeting audio** to one app or one output device. To choose for a single meeting, click the speaker button next to **Record** in the note header, before or while it records. That choice ends with the recording.
 
 An app has to be playing sound to be in the list. If the app or device you chose goes away, for example because the call app closed or you unplugged the headset, Librelog tells you, records all of your computer's audio so the call isn't lost, and goes back to your choice when it returns.
 
@@ -71,7 +71,7 @@ On macOS, **System audio capture** in the same settings chooses how Librelog hea
 
 ### Name speakers from the call app
 
-Turn on **Settings → Meetings → Name speakers from the call app** to put people's names on what they say. While a meeting records, Librelog reads in the call window who is there and who the app marks as speaking, and matches that with the words. It's off by default.
+Turn on **Settings → AI notes → Name speakers from the call app** to put people's names on what they say. While a meeting records, Librelog reads in the call window who is there and who the app marks as speaking, and matches that with the words. It's off by default.
 
 - It reads Slack huddles and Google Meet on macOS, Windows and Linux. In Zoom it reads the participants, so names appear when only one other person is on the call.
 - On macOS it needs the Accessibility permission.
@@ -102,17 +102,17 @@ The paused time is skipped, not marked: the audio jumps from the moment you paus
 
 ### Pause music while you record
 
-Turn on **Pause media while recording** in **Settings → Meetings** to pause music and other players when a meeting starts recording. They resume when you stop, not while the meeting is paused, and only the players Librelog paused resume. It is off by default. On macOS, browser tabs are left playing, since the call itself may run in the browser; on Windows and Linux, a browser tab that reports what it plays is paused like any other player. Which players it reaches, and the access macOS asks for, are otherwise the same as for [dictation's **Pause media**](/dictation#while-dictating). Librelog from the App Store cannot pause other apps, so the setting isn't shown there.
+Turn on **Pause media while recording** in **Settings → AI notes** to pause music and other players when a meeting starts recording. They resume when you stop, not while the meeting is paused, and only the players Librelog paused resume. It is off by default. On macOS, browser tabs are left playing, since the call itself may run in the browser; on Windows and Linux, a browser tab that reports what it plays is paused like any other player. Which players it reaches, and the access macOS asks for, are otherwise the same as for [dictation's **Pause media**](/dictation#while-dictating). Librelog from the App Store cannot pause other apps, so the setting isn't shown there.
 
 ### Dictate during a meeting
 
-A dictation you make while a meeting records is heard by the meeting's microphone too, so it ends up in the meeting transcript. Turn on **Leave dictation out of the meeting** in **Settings → Meetings** to leave your microphone out of the meeting while you dictate, as if you muted it for that time. The call audio keeps recording. It is off by default.
+A dictation you make while a meeting records is heard by the meeting's microphone too, so it ends up in the meeting transcript. Turn on **Leave dictation out of the meeting** in **Settings → AI notes** to leave your microphone out of the meeting while you dictate, as if you muted it for that time. The call audio keeps recording. It is off by default.
 
 ### Live chapters
 
 Live chapters split a long meeting into topics while you record. Each chapter has a short name, a one-line summary, and the time it starts. They appear at the top of **Transcript** as soon as the first one is found; click one to jump to that point in the transcript, or, after the meeting, to play the recording from there.
 
-Live chapters are off by default. Turn on **Live chapters** in **Settings → Meetings**. The setting is read when a recording starts, and it needs an [Intelligence model](/ai-setup). Nothing runs while AI is turned off or no language model is configured.
+Live chapters are off by default. Turn on **Live chapters** in **Settings → AI notes**. The setting is read when a recording starts, and it needs an [Intelligence model](/ai-setup). Nothing runs while AI is turned off or no language model is configured.
 
 How chapters are found:
 
@@ -129,7 +129,7 @@ Chapters are part of the note. They are included in Markdown exports that includ
 
 ### Describe shared screens
 
-Turn on **Capture shared screens in Memos** and then **Describe shared screens** in **Settings → Meetings** to have an AI model that reads images describe what was shown: the slide's title, the numbers in a chart, the code on screen. Both are off by default.
+Turn on **Capture shared screens in Memos** and then **Describe shared screens** in **Settings → AI notes** to have an AI model that reads images describe what was shown: the slide's title, the numbers in a chart, the code on screen. Both are off by default.
 
 - Choose a model under **Model that reads images**. None is chosen for you, and nothing is described until you choose one. If it runs in the cloud, a picture of every new screen shared is sent to its provider, and Librelog says so under the model. With a local server, choose a model that accepts images.
 - Each description is kept with the picture and its time, and shows under it in the note.
@@ -139,7 +139,7 @@ Turn on **Capture shared screens in Memos** and then **Describe shared screens**
 
 ### Floating bar
 
-The floating bar is a small stop control that stays on screen while Librelog listens, so you can stop without opening the full window. When your model transcribes live, the bar can also expand to show the transcript. It is off by default. To turn it on, enable **Show floating bar** in **Settings → Meetings**, or choose **Show floating bar** from the **•••** menu of the note you are recording. The bar steps aside while the main Librelog window is in front, since that window already shows the recording, and comes back when you switch to another app or window.
+The floating bar is a small stop control that stays on screen while Librelog listens, so you can stop without opening the full window. When your model transcribes live, the bar can also expand to show the transcript. It is off by default. To turn it on, enable **Show floating bar** in **Settings → AI notes**, or choose **Show floating bar** from the **•••** menu of the note you are recording. The bar steps aside while the main Librelog window is in front, since that window already shows the recording, and comes back when you switch to another app or window.
 
 To turn it off during a meeting, click **×** on the bar or choose **Hide floating bar** from the same menu. Recording continues, and the bar stays off for later meetings until you turn it on again.
 
@@ -147,7 +147,7 @@ Without the bar, the Librelog icon in the menu bar or system tray animates while
 
 ### Stop a forgotten meeting
 
-Librelog can stop a meeting you forgot to stop. In **Settings → Meetings**:
+Librelog can stop a meeting you forgot to stop. In **Settings → AI notes**:
 
 - **Stop after silence** stops recording after 10, 20, 30 or 60 minutes in which nothing was heard on your microphone or your computer's audio. A sound has to last a couple of seconds to count, so a click doesn't keep the recording going.
 - **Stop after** stops recording a meeting after 1 to 8 hours.
@@ -158,7 +158,7 @@ Both are off by default. Before stopping, Librelog shows **Still in a meeting?**
 
 Click **Stop listening**. Librelog saves the recording according to your retention setting, finishes the transcript, and creates a summary when an Intelligence model is configured.
 
-To write summaries only when you ask, turn off **Settings → Meetings → Summarize automatically**. Librelog then stops summarizing finished meetings, imported recordings, and re-transcribed notes on its own, and says so when the transcript is ready, with a **Generate summary** button. You can also open the note's **Summary** tab and choose **Generate summary** at any time. Automations with a **Regenerate summary** step still run.
+To write summaries only when you ask, turn off **Settings → AI notes → Summarize automatically**. Librelog then stops summarizing finished meetings, imported recordings, and re-transcribed notes on its own, and says so when the transcript is ready, with a **Generate summary** button. You can also open the note's **Summary** tab and choose **Generate summary** at any time. Automations with a **Regenerate summary** step still run.
 
 You can resume a finished meeting from the same top-right control if the conversation continues.
 

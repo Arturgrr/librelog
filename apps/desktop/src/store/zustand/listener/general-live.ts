@@ -298,9 +298,10 @@ const notifyCaptureWarning = <T extends GeneralState>(
         label: t`Device settings`,
         onClick: () => {
           void import("~/store/zustand/tabs").then(({ useTabs }) =>
-            useTabs
-              .getState()
-              .openNew({ type: "settings", state: { tab: "general" } }),
+            useTabs.getState().openNew({
+              type: "settings",
+              state: { tab: "notes", section: "recording" },
+            }),
           );
         },
       },

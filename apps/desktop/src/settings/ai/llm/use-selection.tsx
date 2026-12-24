@@ -10,6 +10,12 @@ import {
 import { PROVIDERS } from "./shared";
 import type { LlmProviderStatus, useLlmProviderStatuses } from "./status";
 
+import {
+  LLM_FEATURE_KEYS,
+  LLM_SELECTION_KEYS,
+  type LlmFeature,
+  llmSelection,
+} from "~/ai/llm-features";
 import { PersistAiSelection } from "~/settings/ai/shared/persist-selection";
 import {
   getConfiguredProviderIds,
@@ -27,13 +33,14 @@ type PendingSelection = {
 
 export function useLlmSelection(
   statuses: ReturnType<typeof useLlmProviderStatuses>,
+  feature: LlmFeature = "notes",
 ) {
-  const { current_llm_model, current_llm_provider, intelligence_disabled } =
-    useConfigValues([
-      "current_llm_model",
-      "current_llm_provider",
-      "intelligence_disabled",
-    ] as const);
+  const { intelligence_disabled, ...values } = useConfigValues([
+    ...LLM_SELECTION_KEYS,
+    "intelligence_disabled",
+  ] as const);
+  const { provider: current_llm_provider, model: current_llm_model } =
+    llmSelection(feature, values);
   const settingsReady = useSettingsReady() && !intelligence_disabled;
   const [pendingSelection, setPendingSelection] =
     useState<PendingSelection | null>(null);
@@ -79,9 +86,9 @@ export function useLlmSelection(
       ? pendingSelection
       : null;
 
-  const needsDefaultSelection = !(
-    visibleSelection.provider && visibleSelection.model
-  );
+  const needsDefaultSelection =
+    feature === "notes" &&
+    !(visibleSelection.provider && visibleSelection.model);
   const preferredModel =
     current_llm_model ||
     (current_llm_provider
@@ -137,9 +144,11 @@ export function useLlmSelection(
     // Effort support differs per model, so a stale level would break
     // requests against a model that rejects the parameter.
     void setSettingValues({
-      current_llm_provider: provider,
-      current_llm_model: model,
-      current_llm_reasoning_effort: "default",
+      [LLM_FEATURE_KEYS[feature].provider]: provider,
+      [LLM_FEATURE_KEYS[feature].model]: model,
+      ...(feature === "notes"
+        ? { current_llm_reasoning_effort: "default" as const }
+        : {}),
     }).catch((error) => {
       console.error("[settings] failed to update LLM selection", error);
       if (selectionRequestRef.current === requestId) {

@@ -1,17 +1,15 @@
-import { Trans, useLingui } from "@lingui/react/macro";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@anlg/ui/components/ui/button";
 
 import { prepareCodingAgent } from "./terminals";
 
-import { DictationActionShortcut } from "~/settings/dictation-shortcut-extra";
 import { isAppStoreBuild } from "~/shared/app-store";
-import { useConfigValue } from "~/shared/config";
+import { RowCard } from "~/shared/ui/page";
+import { ShortcutRow } from "~/shortcuts/row";
 
 /** Where the coding agent page is opened from, and its spoken task's shortcut. */
 export function CodingAgentSection() {
-  const { t } = useLingui();
-  const dictation = useConfigValue("dictation_enabled");
   // Its sandbox runs no other program.
   if (isAppStoreBuild()) return null;
   return (
@@ -35,24 +33,9 @@ export function CodingAgentSection() {
           <Trans>Open</Trans>
         </Button>
       </div>
-      <DictationActionShortcut
-        setting="coding_task_shortcut"
-        id="coding-task-shortcut"
-        title={<Trans>Speak a task</Trans>}
-        description={
-          dictation ? (
-            <Trans>
-              Press it, say what the agent should do and press it again. You
-              check the text before the agent runs it.
-            </Trans>
-          ) : (
-            <Trans>
-              Speaks a task to the agent. Turn on dictation to use it.
-            </Trans>
-          )
-        }
-        captureLabel={t`New shortcut to speak a task`}
-      />
+      <RowCard>
+        <ShortcutRow shortcut="coding_task_shortcut" />
+      </RowCard>
     </section>
   );
 }
