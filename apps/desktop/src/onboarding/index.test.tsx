@@ -14,6 +14,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "windows" }));
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({
+    isMaximized: () => Promise.resolve(false),
+    onResized: () => Promise.resolve(() => {}),
+  }),
+}));
 vi.mock("@anlg/plugin-sfx", () => ({
   commands: {
     play: () => Promise.resolve(),
@@ -147,6 +153,14 @@ test("going on without a transcription model and skipping meetings and dictation
   cleanup();
   renderOnboarding();
   expect(screen.getByText("Final step")).toBeTruthy();
+});
+
+test("the first setup has the undecorated window's buttons", () => {
+  renderOnboarding();
+
+  for (const name of ["Minimize", "Maximize", "Close"]) {
+    expect(screen.getByRole("button", { name })).toBeTruthy();
+  }
 });
 
 test("a setup gone through again starts over, and leaving or ending it goes back to the app", async () => {
