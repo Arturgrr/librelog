@@ -1709,6 +1709,12 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "auto_summary"],
     default: true as boolean,
   },
+  // Lets a note's text fill the window instead of a centered column.
+  note_full_width: {
+    type: "boolean",
+    path: ["general", "note_full_width"],
+    default: false as boolean,
+  },
   // After a summary of a meeting in no folder, asks the model which of the
   // existing folders fits it and offers to move it there.
   summary_suggest_folder: {

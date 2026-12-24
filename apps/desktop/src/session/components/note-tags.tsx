@@ -37,7 +37,7 @@ export function NoteTags({ sessionId }: { sessionId: string }) {
   });
 
   return (
-    <div className="flex flex-col gap-1.5 px-2 pb-2">
+    <div className="note-column flex flex-col gap-1.5 pb-2 [--note-inset:0.25rem]">
       <TagRow
         label={t`Note tags`}
         tags={tags}

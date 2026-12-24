@@ -44,6 +44,7 @@ import { AppLogDialog, AppLogMenuItem } from "./app-log-dialog";
 import { AssignSpeakersDialog } from "./assign-speakers-dialog";
 import { DeleteNote } from "./delete";
 import { ExportModal } from "./export-modal";
+import { FullWidth } from "./full-width";
 import { Listening } from "./listening";
 import { LockNote } from "./lock-note";
 import { SensitiveNote } from "./sensitive-note";
@@ -447,6 +448,7 @@ export function OverflowButton({
               </DropdownMenuItem>
             )}
             <AlwaysOnTop />
+            <FullWidth />
             <DropdownMenuSeparator />
             <LockNote sessionId={sessionId} />
             <SensitiveNote sessionId={sessionId} />

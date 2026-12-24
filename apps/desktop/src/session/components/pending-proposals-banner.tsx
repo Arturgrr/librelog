@@ -15,7 +15,7 @@ export function PendingProposalsBanner({ sessionId }: { sessionId: string }) {
   }
 
   return (
-    <div className="shrink-0 px-1 pt-1 pb-2">
+    <div className="note-column shrink-0 pt-1 pb-2 [--note-inset:0.25rem]">
       <div className="bg-card shadow-raised flex items-center justify-between gap-3 rounded-lg px-3 py-2">
         <p className="text-foreground text-[13px] font-medium">
           {proposals.length === 1 ? (

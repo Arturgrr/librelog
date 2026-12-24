@@ -48,7 +48,7 @@ export function LiveAgentItems({ sessionId }: { sessionId: string }) {
   };
 
   return (
-    <section className="shrink-0 px-1 pt-1 pb-2">
+    <section className="note-column shrink-0 pt-1 pb-2 [--note-inset:0.25rem]">
       <div className="bg-card shadow-raised flex flex-col gap-1 rounded-lg px-3 py-2">
         <h3 className="text-foreground text-[13px] font-medium">
           <Trans>Proposed by agents</Trans>

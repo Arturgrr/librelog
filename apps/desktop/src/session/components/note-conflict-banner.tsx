@@ -38,7 +38,7 @@ export function NoteConflictBanner({ sessionId }: { sessionId: string }) {
   return (
     <>
       {conflicts.length > 0 && (
-        <div className="shrink-0 px-1 pt-1 pb-2">
+        <div className="note-column shrink-0 pt-1 pb-2 [--note-inset:0.25rem]">
           <div className="bg-layer-2 border-border flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2">
             <div className="flex min-w-0 items-start gap-2.5">
               <Warning

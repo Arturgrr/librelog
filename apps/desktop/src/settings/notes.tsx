@@ -142,6 +142,19 @@ function ModelsAndSummary() {
           }
         />
       </SettingsSection>
+      <SettingsSection title={<Trans>Note text</Trans>}>
+        <SettingToggle
+          setting="note_full_width"
+          id="note-full-width"
+          title={<Trans>Full-width notes</Trans>}
+          description={
+            <Trans>
+              Let the text fill the window. When off, wide windows center it at
+              a comfortable reading width.
+            </Trans>
+          }
+        />
+      </SettingsSection>
     </>
   );
 }

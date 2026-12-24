@@ -814,6 +814,12 @@ export const SETTINGS_INDEX = {
     title: msg`Stop after`,
     keywords: msg`maximum length duration limit hours stop recording`,
   },
+  "note-full-width": {
+    tab: "notes",
+    section: "models",
+    title: msg`Full-width notes`,
+    keywords: msg`wide reading width centered column text margins`,
+  },
   "live-chapters": {
     tab: "notes",
     section: "models",
