@@ -18,6 +18,7 @@ pub mod context;
 pub mod corrections;
 pub mod credits;
 pub mod fuzzy;
+pub mod live_canvas;
 pub mod meeting;
 pub mod modes;
 mod output;
