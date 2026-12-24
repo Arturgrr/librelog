@@ -144,11 +144,20 @@ final class AnnotateInkView: NSView {
       context.stroke(bounds)
       context.restoreGState()
     }
+    Self.draw(scene.strokes, color: color, in: context)
+    drawPointing(in: context)
+  }
+
+  /// Strokes in top-left points, on a context that counts the same way.
+  static func draw(
+    _ strokes: [(points: [CGPoint], alpha: Double)], color ink: AnnotateInkColor,
+    in context: CGContext
+  ) {
     context.setLineCap(.round)
     context.setLineJoin(.round)
     context.setLineWidth(AnnotateInkLook.lineWidth)
-    for stroke in scene.strokes {
-      let color = self.color.cgColor(alpha: stroke.alpha)
+    for stroke in strokes {
+      let color = ink.cgColor(alpha: stroke.alpha)
       guard let first = stroke.points.first else { continue }
       if stroke.points.count == 1 {
         let (radius, side) = (AnnotateInkLook.lineWidth / 2, AnnotateInkLook.lineWidth)
@@ -172,7 +181,6 @@ final class AnnotateInkView: NSView {
       context.addPath(path)
       context.strokePath()
     }
-    drawPointing(in: context)
   }
 
   /// A fading trail and a halo where the pointer is.

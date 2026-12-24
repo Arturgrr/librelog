@@ -123,6 +123,21 @@ describe("shortcut row", () => {
     expect(mocks.save).toHaveBeenCalledTimes(1);
   });
 
+  it("takes only modifiers for drawing on a recording", async () => {
+    setup([], "capture_draw_shortcut");
+    await start();
+    press({ key: "d", code: "KeyD", ctrlKey: true });
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(mocks.save).not.toHaveBeenCalled();
+    press({ key: "Control", code: "ControlRight" });
+    await waitFor(() =>
+      expect(mocks.save).toHaveBeenCalledWith({
+        capture_draw_shortcut: "ControlRight",
+        shortcut_bindings: "{}",
+      }),
+    );
+  });
+
   it("records modifiers let go with nothing else as a chord with their sides", async () => {
     setup();
     await start("Add another shortcut");

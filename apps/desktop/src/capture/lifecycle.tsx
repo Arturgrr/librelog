@@ -33,6 +33,7 @@ import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue, useSettingsReady } from "~/settings/queries";
 import { useConfigValue, useConfigValues } from "~/shared/config";
 import { isAppWindowInactive } from "~/shared/window-activity";
+import { useShortcutKeys } from "~/shortcuts/bindings";
 
 export function unwrap<T>(
   result: { status: "ok"; data: T } | { status: "error"; error: string },
@@ -126,10 +127,12 @@ function useCaptureSettings(): CaptureSettings {
     "capture_record_system_audio",
     "capture_record_countdown",
     "capture_record_camera",
+    "capture_record_keys",
     "capture_adjust_area",
     "capture_gif_fps",
     "capture_gif_max_width",
   ] as const);
+  const drawKeys = useShortcutKeys("capture_draw_shortcut");
   // Linux has no pointer switch for screenshots, no countdown and no audio
   // yet; options left on from a Mac must not ask for the microphone.
   const linux = captureOnLinux();
@@ -153,6 +156,9 @@ function useCaptureSettings(): CaptureSettings {
     gifFps: values.capture_gif_fps,
     gifMaxWidth: values.capture_gif_max_width,
     camera: !linux && values.capture_record_camera,
+    separateTracks: !linux,
+    recordKeys: !linux && values.capture_record_keys,
+    drawKeys: linux ? [] : drawKeys,
     bar: !linux,
     adjustArea: values.capture_adjust_area,
   };

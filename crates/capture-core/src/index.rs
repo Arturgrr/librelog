@@ -1,6 +1,6 @@
 //! The index of recent captures (`index.json`): newest first, at most
 //! [`MAX_ENTRIES`]. Entries whose file is gone are dropped when it is read;
-//! a dropped entry's thumbnail goes with it, and so does its file when that
+//! a dropped entry's thumbnail and parts go with it, and so does its file when that
 //! is in the library. Files in the user's folders are never deleted here.
 
 use std::path::{Path, PathBuf};
@@ -274,12 +274,15 @@ impl Index {
 }
 
 /// Deletes what dropped entries leave behind in Capture's own folders: their
-/// thumbnails, and their files when those are in the library.
+/// thumbnails and parts, and their files when those are in the library.
 pub fn forget(layout: &Layout, dropped: &[Entry]) {
     for entry in dropped {
         let thumbnail = Path::new(&entry.thumbnail_path);
         if layout.in_thumbs(thumbnail) {
             let _ = std::fs::remove_file(thumbnail);
+        }
+        if let Some(parts) = layout.parts_dir(&entry.id) {
+            let _ = std::fs::remove_dir_all(parts);
         }
         let file = Path::new(&entry.path);
         if entry.in_library && layout.in_library(file) {
@@ -328,6 +331,8 @@ mod tests {
 
         let mut index = Index::default();
         let oldest_user = entry(&layout, 0, false, &user);
+        let parts = layout.parts_dir(&oldest_user.id).unwrap();
+        std::fs::create_dir(&parts).unwrap();
         let oldest_library = entry(&layout, 1, true, &user);
         index.add(oldest_user.clone());
         index.add(oldest_library.clone());
@@ -369,6 +374,7 @@ mod tests {
         assert_eq!(index.entries().next().unwrap().created_ms, 1001);
         assert!(index.get(&unplugged.id).is_some() && index.get(&unreadable.id).is_some());
         assert!(Path::new(&oldest_user.path).exists());
+        assert!(!parts.exists());
         assert!(!Path::new(&oldest_library.path).exists());
         assert!(!Path::new(&oldest_user.thumbnail_path).exists());
         assert!(!Path::new(&gone.thumbnail_path).exists());

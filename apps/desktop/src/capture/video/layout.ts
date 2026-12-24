@@ -31,6 +31,11 @@ export function emptyEdit(durationMs: number): VideoEdit {
     backdrop: NO_BACKDROP,
     muted: false,
     aspect: "auto",
+    volumes: { sound: 1, microphone: 1, system: 1 },
+    camera: null,
+    cameraHidden: false,
+    showClicks: false,
+    showKeys: false,
   };
 }
 
@@ -51,7 +56,7 @@ export function videoFrame(video: Size, output: Size, padding: number): Rect {
   };
 }
 
-function ease(value: number) {
+export function ease(value: number) {
   const t = Math.min(Math.max(value, 0), 1);
   return t * t * (3 - 2 * t);
 }

@@ -37,6 +37,12 @@ export type CaptureSettings = {
   gifFps: number;
   gifMaxWidth: number;
   camera?: boolean;
+  /** Keep the camera and the sounds apart too, for the editor. */
+  separateTracks?: boolean;
+  /** Keep the shortcuts used, for the editor to show. */
+  recordKeys?: boolean;
+  /** The modifiers that draw while held during a recording. */
+  drawKeys?: string[];
   /** The selector has the bar that switches between kinds of capture. */
   bar?: boolean;
   /** A screenshot's area stays up to be adjusted before it is taken. */
@@ -127,6 +133,9 @@ export function recordingRequest(
       ? settings.countdown
       : 0,
     camera: settings.camera ?? false,
+    separateTracks: settings.separateTracks ?? false,
+    recordKeys: settings.recordKeys ?? false,
+    drawKeys: settings.drawKeys ?? [],
     bar: settings.bar ?? false,
     gifFps: settings.gifFps,
     gifMaxWidth: settings.gifMaxWidth,

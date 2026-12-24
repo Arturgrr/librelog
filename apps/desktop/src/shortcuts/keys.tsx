@@ -67,6 +67,12 @@ export function lonelyModifier(shortcut: string) {
   );
 }
 
+/** Modifiers that can be told apart while held alone; Fn can't. */
+export function onlyModifiers(shortcut: string) {
+  const parts = shortcut.toLowerCase().split("+");
+  return parts.every((part) => part !== "fn" && MODIFIER_TOKENS.has(part));
+}
+
 export function useKeyLabel() {
   const { t } = useLingui();
   const mac = platform() === "macos";

@@ -51,6 +51,8 @@ struct Recording {
     output: RecordingOutput,
     /// The hidden file in the library the native layer writes the movie to.
     movie: PathBuf,
+    /// Where it keeps the camera and the sounds apart, if it does.
+    parts: Option<PathBuf>,
     dest: PathBuf,
     in_library: bool,
     /// When frames started being written: the capture's time and name.
@@ -196,6 +198,12 @@ fn remove_movie(movie: &Path) {
     }
 }
 
+fn remove_parts(parts: &Option<PathBuf>) {
+    if let Some(parts) = parts {
+        let _ = std::fs::remove_dir_all(parts);
+    }
+}
+
 impl Session {
     pub fn new(
         native: Arc<dyn Native>,
@@ -333,6 +341,17 @@ impl Session {
             return Vec::new();
         }
         let mut recovered = Vec::new();
+        match self.with_index(|index| {
+            Ok(index
+                .entries()
+                .map(|entry| entry.id.clone())
+                .collect::<Vec<_>>())
+        }) {
+            Ok(known) => self
+                .layout
+                .sweep_parts(STALE_TEMPS, |id| known.iter().any(|known| known == id)),
+            Err(error) => tracing::warn!(%error, "capture recovery"),
+        }
         let movies = self.layout.sweep_temps(STALE_TEMPS);
         if !movies.is_empty()
             && let Err(error) = self.layout.ensure()
@@ -557,6 +576,9 @@ impl Session {
     ) -> Result<RecordingStart, Error> {
         let (dest, in_library) = self.destination(request.save_dir.as_deref())?;
         let movie = self.layout.temp_path("mp4");
+        let parts = request
+            .separate_tracks
+            .then(|| self.layout.temp_parts_dir());
         let json = serde_json::json!({
             "mode": request.mode.as_str(),
             "out_path": path_text(&movie),
@@ -578,12 +600,21 @@ impl Session {
                 RecordingOutput::Gif => "gif",
             },
             "bar": request.bar,
+            "parts_dir": parts.as_deref().map(path_text),
+            "keys": request.record_keys,
+            "draw": request.draw_keys,
         })
         .to_string();
         let native = self.native.clone();
-        let reply: RecordStartReply = parse(&blocking(move || native.record_start(&json)).await??)?;
+        let started = blocking(move || native.record_start(&json))
+            .await
+            .and_then(|reply| reply.map_err(Error::from))
+            .and_then(|reply| parse::<RecordStartReply>(&reply))
+            .inspect_err(|_| remove_parts(&parts));
+        let reply = started?;
         if reply.status != "recording" {
             remove_movie(&movie);
+            remove_parts(&parts);
             return Ok(match reply.to {
                 Some(to) if reply.status == "switched" => RecordingStart::Switched { to },
                 _ => RecordingStart::Cancelled,
@@ -611,6 +642,7 @@ impl Session {
         let recording = Box::new(Recording {
             output,
             movie,
+            parts,
             dest,
             in_library,
             created_ms,
@@ -637,6 +669,7 @@ impl Session {
                 tracing::warn!(%error, "capture cancel after start");
             }
             remove_movie(&recording.movie);
+            remove_parts(&recording.parts);
             return Ok(RecordingStart::Cancelled);
         }
         self.ensure_poll();
@@ -684,6 +717,8 @@ impl Session {
         how: Finish,
     ) -> Result<CaptureOutcome, Error> {
         let finished = self.finish_recording_inner(&recording, how).await;
+        // Kept ones are under the capture's id by now.
+        remove_parts(&recording.parts);
         self.set_partial(None);
         self.set_idle();
         finished.map(|entry| CaptureOutcome::Captured { entry })
@@ -823,6 +858,9 @@ impl Session {
         } else {
             String::new()
         };
+        if kind == Kind::Video && !stop.parts.is_empty() {
+            self.keep_parts(recording);
+        }
         let entry = Entry {
             id: recording.id.clone(),
             kind,
@@ -836,7 +874,7 @@ impl Session {
             duration_ms: stop.duration_ms,
             in_library,
             extra: match kind {
-                Kind::Video => crate::edit::extra(stop.clicks),
+                Kind::Video => crate::edit::extra(stop.clicks, stop.camera_moves, stop.keys),
                 _ => Default::default(),
             },
         };
@@ -856,6 +894,17 @@ impl Session {
             self.failed(error.to_string());
         }
         finished
+    }
+
+    /// The movie is whole without them, so losing them is no failure.
+    fn keep_parts(&self, recording: &Recording) {
+        let (Some(from), Some(to)) = (&recording.parts, self.layout.parts_dir(&recording.id))
+        else {
+            return;
+        };
+        if let Err(error) = std::fs::rename(from, to) {
+            tracing::warn!(%error, "capture parts");
+        }
     }
 
     /// Ends the recording, or the selector or countdown before it, and
@@ -898,6 +947,7 @@ impl Session {
             return Ok(());
         };
         remove_movie(&recording.movie);
+        remove_parts(&recording.parts);
         self.set_idle();
         cancelled.map_err(Error::from)
     }

@@ -37,6 +37,7 @@ import {
   SettingSwitchRow,
 } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
+import { usePermission } from "~/shared/hooks/usePermissions";
 import { ShortcutGroup } from "~/shortcuts/group";
 import { useTabs } from "~/store/zustand/tabs";
 
@@ -46,6 +47,7 @@ const CAPTURE_SHORTCUTS = [
   "capture_shortcut_window",
   "capture_shortcut_record",
   "capture_shortcut_gif",
+  "capture_draw_shortcut",
 ] as const;
 
 export function SettingsCapture() {
@@ -203,24 +205,25 @@ function GeneralCaptureSettings({
 }
 
 function Switch({
+  id,
   setting,
   title,
-  id,
   description,
 }: {
+  id?: SettingId;
   setting: Extract<
     SettingKey,
-  id?: SettingId;
     | "capture_copy_to_clipboard"
     | "capture_save_to_folder"
     | "capture_show_card"
     | "capture_open_editor"
+    | "capture_close_after_copy"
     | "capture_show_cursor"
     | "capture_record_cursor"
-    | "capture_close_after_copy"
     | "capture_record_microphone"
     | "capture_record_system_audio"
     | "capture_record_camera"
+    | "capture_record_keys"
     | "capture_adjust_area"
   >;
   title: ReactNode;
@@ -230,10 +233,10 @@ function Switch({
   const set = useSetSettingValue(setting);
   return (
     <SettingSwitchRow
+      id={id}
       title={title}
       description={description}
       checked={checked}
-      id={id}
       onChange={set}
     />
   );
@@ -323,9 +326,6 @@ function AfterCapturing() {
         title={<Trans>Open the editor right away</Trans>}
         description={<Trans>For screenshots.</Trans>}
       />
-    </SettingsSection>
-  );
-}
       <Switch
         id="capture-close-after-copy"
         setting="capture_close_after_copy"
@@ -336,6 +336,9 @@ function AfterCapturing() {
           </Trans>
         }
       />
+    </SettingsSection>
+  );
+}
 
 function useCaptureFolder() {
   const folder = useConfigValue("capture_folder");
@@ -537,10 +540,23 @@ function RecordingSettings() {
               <Trans>
                 Your camera's picture in a bubble over the recording. Drag it
                 anywhere, click it to change its size, and double-click it to
-                change its shape.
+                change its shape. The video editor can still move or hide it.
               </Trans>
             }
           />
+          <Switch
+            id="capture-record-keys"
+            setting="capture_record_keys"
+            title={<Trans>Keep the shortcuts I use</Trans>}
+            description={
+              <Trans>
+                To show them in the video editor. Only shortcuts such as ⌘C and
+                keys such as F5 and the arrows, never what you type, and nothing
+                in password fields.
+              </Trans>
+            }
+          />
+          <KeysPermission />
           <p className="text-muted-foreground -mt-2 text-xs">
             <Trans>
               The bar that opens with a recording has these switches too, and
@@ -572,6 +588,46 @@ function RecordingSettings() {
         ]}
       />
     </>
+  );
+}
+
+/** Shortcuts used in other apps are only seen with Accessibility. */
+function KeysPermission() {
+  const on = useConfigValue("capture_record_keys");
+  return on ? <AccessibilityNeeded /> : null;
+}
+
+function AccessibilityNeeded() {
+  const accessibility = usePermission("accessibility");
+  if (
+    accessibility.status === undefined ||
+    accessibility.status === "authorized"
+  )
+    return null;
+  return (
+    <div className="-mt-2 flex items-center justify-between gap-4">
+      <p className="text-muted-foreground text-xs">
+        <Trans>
+          Allow Librelog under Accessibility in System Settings to keep them.
+        </Trans>
+      </p>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() =>
+          // macOS lists an app there only once it has asked.
+          accessibility.status === "neverRequested"
+            ? accessibility.request()
+            : void accessibility.open()
+        }
+      >
+        {accessibility.status === "neverRequested" ? (
+          <Trans>Allow</Trans>
+        ) : (
+          <Trans>Open System Settings</Trans>
+        )}
+      </Button>
+    </div>
   );
 }
 

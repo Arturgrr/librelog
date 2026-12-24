@@ -1174,6 +1174,12 @@ export const SETTINGS_INDEX = {
     keywords: msg`gif animation recording shortcut`,
     shortcut: true,
   },
+  "capture-draw-shortcut": {
+    tab: "shortcuts",
+    title: msg`Draw while recording`,
+    keywords: msg`draw pen ink annotate screen recording shift shortcut`,
+    shortcut: true,
+  },
 } satisfies Record<
   string,
   {
