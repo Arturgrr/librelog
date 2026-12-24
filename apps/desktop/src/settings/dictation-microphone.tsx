@@ -206,8 +206,8 @@ function InputChannelRow({ device }: { device: string | null }) {
       title={<Trans>Input channel</Trans>}
       description={
         <Trans>
-          {opened.device} has {opened.channels} inputs. Record only the one your
-          microphone is plugged into, instead of all of them mixed.
+          {opened.device} has {opened.channels} inputs. Mixed, the one with your
+          voice counts most. Pick one to record nothing from the others.
         </Trans>
       }
     >

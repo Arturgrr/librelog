@@ -69,6 +69,8 @@ A Bluetooth headset's microphone switches the headset to call audio, so music an
 
 On macOS, turn on **Voice isolation** to record dictation through Apple's voice processing. Then Control Center's **Mic Mode** offers **Voice Isolation** for Librelog, which cuts background noise. It is off by default. macOS may lower other audio while the microphone is open, a Bluetooth headset may switch to call audio, and if voice processing can't start on your microphone, dictation records as usual. Meetings and the level meter always use the microphone as it is.
 
+An audio interface or a microphone array has several inputs. Librelog mixes them and gives the most weight to the one where it hears a voice, so an empty or noisy input does not bury yours. To record only one of them, in dictations and in meetings, pick it under **Input channel**.
+
 On Windows and Linux, turn on **Noise reduction** to cut steady background noise, such as a fan, hum or traffic, from your voice before the dictation is transcribed. It runs on your computer with the RNNoise noise suppressor, and only on dictation: meetings and the level meter use the microphone as it is. It is off by default.
 
 If the microphone hears nothing at all in the first three seconds of a dictation, it is probably muted at its switch or turned all the way down: the dictation indicator says **Your microphone seems muted** for a moment, once per dictation, and the dictation goes on. A quiet room still registers, so speaking softly or waiting a moment to start doesn't trigger it.
