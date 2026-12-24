@@ -2,6 +2,7 @@ import { generateText, type LanguageModel, Output } from "ai";
 import { z } from "zod";
 
 import { digestSource, loadDigestSessionIds } from "./digest";
+import { checkQuote, type QuoteCheck } from "./quote-check";
 
 import { loadSessionContentSnapshot } from "~/session/content-queries";
 import { setSettingValues } from "~/settings/queries";
@@ -11,6 +12,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const FIRST_WINDOW_MS = 30 * DAY_MS;
 /** Meetings per model call, so each call stays within the digest's budget. */
 const MEETINGS_PER_CALL = 5;
+/** Leaves room for the transcript, which the quotes come from. */
+const MAX_MEETING_CHARS = 14_000;
+const MAX_QUOTE_CHARS = 300;
 /** What the base keeps, newest facts first, so the setting stays small. */
 const MAX_TOPICS = 150;
 const MAX_FACTS_PER_TOPIC = 40;
@@ -23,6 +27,11 @@ export type KnowledgeFact = {
   sessionId: string;
   meetingTitle: string;
   date: string;
+  /** What was said or written that it comes from, and if it is really there. */
+  quote?: string;
+  /** Unset for facts kept before quotes were checked. */
+  check?: QuoteCheck;
+  quoteMs?: number;
 };
 
 export type KnowledgeTopic = {
@@ -36,6 +45,7 @@ const SYSTEM_PROMPT = `You keep a knowledge base of what someone learns in their
 For each meeting, write the facts worth remembering later, each under one topic:
 - A fact is one self-contained sentence that makes sense without the meeting: name who, what and when ("Acme's launch moved to May 12; it was April 30.").
 - Reuse a topic from the existing list when it fits, written exactly as listed. Create a topic only for something likely to come up again.
+- With each fact, give its quote: the passage of that meeting's Transcript or Notes that says it, copied word for word, at most 30 words. Never quote the Summary, translate or tidy up the words. When neither the Transcript nor the Notes say it, leave the quote empty.
 - Skip small talk, logistics of the meeting itself and anything already obvious from the topic's name.
 - Use only what the meetings say. Never invent names, numbers or dates.
 - Write in the language of the meeting.
@@ -47,6 +57,7 @@ const extractionSchema = z.object({
       topic: z.string(),
       fact: z.string(),
       meeting: z.number().int(),
+      quote: z.string(),
     }),
   ),
 });
@@ -142,14 +153,17 @@ export async function updateKnowledgeBase({
       prompt: [
         `<existing_topics>\n${merged.map((topic) => topic.title).join("\n")}\n</existing_topics>`,
         "Meetings are numbered from 1 in the order given; name each fact's meeting by its number.",
-        digestSource(batch),
+        digestSource(batch, {
+          maxPerMeeting: MAX_MEETING_CHARS,
+          transcript: true,
+        }),
       ].join("\n\n"),
       output: Output.object({ schema: extractionSchema }),
       maxRetries: 1,
     });
     merged = mergeKnowledge(
       merged,
-      result.output.facts.flatMap(({ topic, fact, meeting }) => {
+      result.output.facts.flatMap(({ topic, fact, meeting, quote }) => {
         const source = batch[meeting - 1];
         return source
           ? [
@@ -159,6 +173,8 @@ export async function updateKnowledgeBase({
                 sessionId: source.sessionId,
                 meetingTitle: source.title,
                 date: source.createdAt,
+                quote: quote.trim().slice(0, MAX_QUOTE_CHARS),
+                ...checkQuote(quote, source),
               },
             ]
           : [];

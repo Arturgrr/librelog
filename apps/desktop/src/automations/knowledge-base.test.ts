@@ -100,8 +100,20 @@ describe("the knowledge base", () => {
                   topic: "Acme launch",
                   fact: "Launch moved to May 12.",
                   meeting: 1,
+                  quote: "Launch moved to May 12",
                 },
-                { topic: "Ghost", fact: "From no meeting.", meeting: 7 },
+                {
+                  topic: "Acme launch",
+                  fact: "The launch party has 80 guests.",
+                  meeting: 1,
+                  quote: "80 guests are coming to the party",
+                },
+                {
+                  topic: "Ghost",
+                  fact: "From no meeting.",
+                  meeting: 7,
+                  quote: "",
+                },
               ],
             }),
           },
@@ -128,10 +140,14 @@ describe("the knowledge base", () => {
     expect(saved.knowledge_base_updated_at).toBe(now.toISOString());
     const topics = JSON.parse(saved.knowledge_base_topics) as KnowledgeTopic[];
     expect(topics.map((topic) => topic.title)).toEqual(["Acme launch"]);
-    expect(topics[0].facts[0]).toMatchObject({
-      text: "Launch moved to May 12.",
-      sessionId: "m9",
-      meetingTitle: "Acme weekly",
-    });
+    expect(topics[0].facts.slice(0, 2)).toMatchObject([
+      { text: "The launch party has 80 guests.", check: "not_found" },
+      {
+        text: "Launch moved to May 12.",
+        sessionId: "m9",
+        meetingTitle: "Acme weekly",
+        check: "found",
+      },
+    ]);
   });
 });

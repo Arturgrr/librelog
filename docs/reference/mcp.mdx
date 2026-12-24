@@ -334,7 +334,7 @@ No parameters. Returns `profile`, Markdown with the user's priorities, the peopl
 
 ### `search_knowledge_base`
 
-Optional parameters: `query`, words a topic's title or facts must all contain, and `limit` (1 to 20, default 8). Returns `topics`, each with its `title`, `updatedAt` and `facts` (newest first, only those that match the query), and each fact with its `text`, the `sessionId` and `meetingTitle` of the meeting it came from, and its `date`. Without a query, the most recently updated topics. The desktop app adds facts from new meetings (sensitive and locked notes left out) once a day with **Knowledge base › Update every day** on, in Automations; `topics` is empty until then.
+Optional parameters: `query`, words a topic's title or facts must all contain, and `limit` (1 to 20, default 8). Returns `topics`, each with its `title`, `updatedAt` and `facts` (newest first, only those that match the query), and each fact with its `text`, the `sessionId` and `meetingTitle` of the meeting it came from, its `date`, the `quote` it comes from and `check`: `found` when the quote is in the transcript or the notes, `summary_only` when only the AI's summary says it, `not_found` otherwise (facts kept before 0.24 have neither). Without a query, the most recently updated topics. The desktop app adds facts from new meetings (sensitive and locked notes left out) once a day with **Knowledge base › Update every day** on, in Automations; `topics` is empty until then.
 
 ## Resources
 

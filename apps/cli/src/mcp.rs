@@ -1590,6 +1590,14 @@ struct KnowledgeFact {
     session_id: String,
     meeting_title: String,
     date: String,
+    /// The words of the meeting it comes from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    quote: Option<String>,
+    /// Whether the quote is in the meeting: `found` in the transcript or the notes,
+    /// `summary_only` when only the AI's summary says it, or `not_found`. Treat a fact without
+    /// `found` as unconfirmed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    check: Option<String>,
 }
 
 /// The topics whose title or facts hold every word of `query`, with only the facts that do,
@@ -2317,6 +2325,8 @@ mod tests {
             session_id: "m1".into(),
             meeting_title: "Sync".into(),
             date: "2026-12-20".into(),
+            quote: None,
+            check: None,
         };
         let topics = vec![
             KnowledgeTopic {
