@@ -280,6 +280,7 @@ vi.mock("./useRunBatch", () => ({
   reconcileRefinedSpeakerClusters: vi.fn(
     async (_source: unknown, _words: unknown, hints: unknown) => hints,
   ),
+  separatedSpeakers: () => false,
   useRunBatch: vi.fn(() => runBatchMock),
 }));
 
@@ -1648,6 +1649,7 @@ describe("useStartListening", () => {
         baseUrl: "",
         apiKey: "",
         diarizeWords: liveWords([0, 1, 1]),
+        voicesHeardLive: false,
       },
     },
     {

@@ -286,7 +286,7 @@ export function shouldRefineSpeakers(
     );
   if (
     remoteSpeechMs <= REMOTE_SILENCE_MAX_MS &&
-    words.some((word) => word.channel === 0)
+    words.some((word) => word.channel !== undefined && word.channel !== 1)
   ) {
     return true;
   }
