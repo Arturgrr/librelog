@@ -40,12 +40,22 @@ fn error(message: &str) -> StepFailure {
 struct Run {
     state: State,
     finished: Vec<FinishedDictation>,
+    /// What the executor last heard of `Effect::Processing`.
+    cancellable: bool,
 }
 
 impl Run {
     fn on(&mut self, event: Event) -> Vec<String> {
         let (state, effects) = reduce(std::mem::take(&mut self.state), event);
         self.state = state;
+        let mut effects = effects;
+        effects.retain(|effect| match effect {
+            Effect::Processing { cancellable } => {
+                self.cancellable = *cancellable;
+                false
+            }
+            _ => true,
+        });
         effects
             .into_iter()
             .map(|effect| match effect {
@@ -76,6 +86,7 @@ impl Run {
                     format!("finish {id}")
                 }
                 Effect::Discard { file_path, .. } => format!("discard {file_path}"),
+                Effect::Processing { .. } => unreachable!("kept apart"),
                 Effect::Answer { changed, .. } => format!("answer {changed}"),
             })
             .collect()
@@ -194,6 +205,7 @@ fn a_dictation_goes_from_its_press_to_the_field_one_step_at_a_time() {
             final_text: " Hello there.".into(),
             inserted: true,
             cancelled: false,
+            keep_audio: false,
             audio_path: Some("/tmp/a.wav".into()),
             error: None,
             raw: false,
@@ -537,6 +549,66 @@ fn cancelling_a_capture_never_touches_an_accepted_dictation() {
     );
     run.inserted("a");
     run.finished("a", true);
+    assert_eq!(run.outcome(), Outcome::Completed);
+}
+
+/// Once the shortcut was released nothing stopped a dictation, however wrong.
+#[test]
+fn the_cancel_shortcut_drops_the_recording_first_then_the_dictations_newest_first() {
+    let mut run = Run::default();
+    let cancel = |run: &mut Run| run.on(Event::CancelLast);
+    assert!(cancel(&mut run).is_empty());
+    run.dictate("a");
+    run.dictate("b");
+    run.press("c");
+    run.started("c");
+    assert_eq!(cancel(&mut run), ["cancel c"]);
+    run.on(Event::CaptureCancelled {
+        capture: "c".into(),
+    });
+    // The one waiting its turn ends in it, and never reaches a model.
+    assert_eq!(cancel(&mut run), ["abort b"]);
+    assert!(run.cancellable);
+    assert_eq!(cancel(&mut run), ["abort a"]);
+    assert!(!run.cancellable, "Escape goes back to other apps");
+    assert!(cancel(&mut run).is_empty());
+    assert_eq!(
+        run.failed("a", error("aborted")),
+        ["finish a"],
+        "a cancel is no error"
+    );
+    assert_eq!(run.finished("a", true), ["transcribing 1", "finish b"]);
+    run.finished("b", true);
+    assert_eq!(run.outcome(), Outcome::Cancelled);
+    assert!(run.finished.iter().all(|job| {
+        job.cancelled && job.keep_audio && !job.inserted && job.audio_path.is_some()
+    }));
+}
+
+#[test]
+fn the_cancel_shortcut_is_free_again_once_the_text_is_on_its_way_in() {
+    let mut run = Run::default();
+    run.press("a");
+    run.started("a");
+    assert!(!run.cancellable);
+    run.on(Event::Release);
+    assert!(run.cancellable);
+    run.recorded("a");
+    run.transcribed("a", "Hello");
+    assert!(run.cancellable);
+    // Cleaned up, but cancelled before its text went in.
+    run.press("b");
+    run.refined("a", "Hello");
+    run.on(Event::CancelLast);
+    assert!(run.cancellable, "that cancelled b, which was starting");
+    run.on(Event::StartFailed {
+        capture: "b".into(),
+        message: "aborted".into(),
+    });
+    assert!(!run.cancellable);
+    assert!(run.on(Event::CancelLast).is_empty());
+    run.inserted("a");
+    assert_eq!(run.finished("a", true), ["idle 0"]);
     assert_eq!(run.outcome(), Outcome::Completed);
 }
 

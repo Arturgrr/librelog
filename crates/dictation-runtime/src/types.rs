@@ -101,6 +101,9 @@ pub enum DictationEvent {
         phrase: Option<StopPhrase>,
     },
     CancelCapture,
+    /// The cancel shortcut: cancels the capture in progress, or without one the last accepted
+    /// dictation whose text is not on its way in yet. Each press cancels one.
+    CancelLast,
     /// Cancels `capture` if it is still in progress, never the dictation it became.
     Abandon {
         capture: String,
@@ -241,6 +244,9 @@ pub struct FinishedDictation {
     pub final_text: String,
     pub inserted: bool,
     pub cancelled: bool,
+    /// It was cancelled after it was recorded, with the cancel shortcut: its audio stays in the
+    /// history, so it can still be transcribed.
+    pub keep_audio: bool,
     pub audio_path: Option<String>,
     pub error: Option<DictationJobError>,
     pub raw: bool,
@@ -273,6 +279,9 @@ pub enum DictationEffect {
     TooManyPending,
     /// Show what `id` failed with.
     ReportError { id: String, message: String },
+    /// Whether an accepted dictation can still be cancelled, so the cancel shortcut is taken for
+    /// it; told whenever it changes.
+    Processing { cancellable: bool },
     /// Stop the step under way, which still answers.
     AbortJob { job: String },
     /// `transcribed` or `stepFailed`.

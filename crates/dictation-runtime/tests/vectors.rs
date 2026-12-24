@@ -111,7 +111,7 @@ fn answer(random: &mut Random, effect: Effect) -> Option<Event> {
 
 fn asked(random: &mut Random, made: &mut u32) -> Event {
     let latest = made.to_string();
-    match random.below(20) {
+    match random.below(22) {
         0..=5 => Event::Press {
             press: press(random, made),
         },
@@ -131,6 +131,7 @@ fn asked(random: &mut Random, made: &mut u32) -> Event {
             phrase: (random.below(2) == 0).then(StopPhrase::default),
         },
         15 => Event::CancelCapture,
+        20 | 21 => Event::CancelLast,
         16 => Event::Abandon { capture: latest },
         17 => Event::CancelAll,
         18 => Event::InsertionsPaused { paused: true },

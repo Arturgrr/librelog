@@ -18,7 +18,7 @@ mod remote;
 mod route;
 mod system;
 
-pub use accessible::{caret_box, focused_field, followed_field};
+pub use accessible::{caret_box, focused_field, followed_field, no_text_field};
 pub use live::{finish as finish_live_typing, update as type_live};
 pub use remote::set_data_dir;
 pub use system::{copy_file, x11_activate, x11_active_window, x11_session};

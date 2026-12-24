@@ -33,6 +33,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             global::validate,
             global::validate_cancel,
             global::set_active,
+            global::set_processing,
             global::configure_paste_last,
             global::validate_paste_last,
             global::configure_annotate,

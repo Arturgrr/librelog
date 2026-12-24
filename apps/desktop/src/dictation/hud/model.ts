@@ -22,6 +22,8 @@ const PROCESSING_MINIMUM = 0.2;
 const COMPLETED_VISIBLE = 0.1;
 /** Long enough to read the notice that the text was only copied. */
 const COPIED_VISIBLE = 1.2;
+/** The longest notice read in that time; a longer one shows as a reason does. */
+const SHORT_LABEL = 24;
 const FAILED_VISIBLE = 0.6;
 /** Long enough to read why a dictation failed. */
 const FAILURE_REASON_VISIBLE = 3;
@@ -42,7 +44,7 @@ export class HudModel {
   private completionPending = false;
   private stage: Stage = "recording";
   private loudness = SILENT;
-  /** The copied notice or the failure's reason, beside the HUD while shown. */
+  /** The copied notice, a hint or the failure's reason, beside the HUD while shown. */
   private label: string | null = null;
   private visible = false;
   /** Since an event, until a step finds everything settled out of sight. */
@@ -91,6 +93,14 @@ export class HudModel {
         }
         this.completionPending = true;
         break;
+      case "hint":
+        this.label = event.text;
+        this.visible = true;
+        this.phase = "cancelled";
+        this.phaseStarted = now;
+        this.completionPending = false;
+        this.loudness = SILENT;
+        break;
       case "failed":
       case "cancelled":
         if (event.type === "failed" && event.reason) {
@@ -128,10 +138,14 @@ export class HudModel {
     const shownFor =
       this.phase === "completed"
         ? this.label
-          ? COPIED_VISIBLE
+          ? this.label.length > SHORT_LABEL
+            ? FAILURE_REASON_VISIBLE
+            : COPIED_VISIBLE
           : COMPLETED_VISIBLE
         : this.phase === "cancelled"
-          ? 0
+          ? this.label
+            ? FAILURE_REASON_VISIBLE
+            : 0
           : this.phase === "failed"
             ? this.label
               ? FAILURE_REASON_VISIBLE
@@ -140,7 +154,8 @@ export class HudModel {
     const finished = shownFor !== null && now - this.phaseStarted >= shownFor;
     const visible = this.phase !== "hidden" && !finished;
     this.visible = visible;
-    if (this.phase === "recording") this.stage = "recording";
+    if (this.phase === "recording" || (this.phase === "cancelled" && visible))
+      this.stage = "recording";
     else if (this.phase === "transcribing") this.stage = "processing";
     else if (this.phase === "completed") this.stage = "done";
     else if (this.phase === "failed") this.stage = "failed";

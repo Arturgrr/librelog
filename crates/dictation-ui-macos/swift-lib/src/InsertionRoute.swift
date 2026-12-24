@@ -29,10 +29,20 @@ enum InsertionRoute: Equatable {
     "org.alacritty",
   ]
 
+  /// Remote desktops that pass on the keys of the keyboard, not typed text, and not a clipboard they
+  /// have not synced yet: Apple's Screen Sharing, Omnissa Horizon Client and the VMware Horizon
+  /// Client it was before.
+  static let remoteDesktopBundleIDs: Set<String> = [
+    "com.apple.ScreenSharing",
+    "com.omnissa.horizon.client.mac",
+    "com.vmware.horizon",
+  ]
+
   /// The route an app takes whatever is focused in it, or nil when the focused element decides.
   /// Chromium, Electron and Gecko accept Accessibility edits they never apply, so they are never
   /// asked; querying them would also build their accessibility trees.
   static func forApp(_ app: AppTraits) -> InsertionRoute? {
+    if app.isRemoteDesktop { return .typeInBlocks(keys: true) }
     if app.chromiumMajorVersions.contains(where: clipboardRaceChromium.contains) { return .type }
     // Librelog would have to answer its own Accessibility requests on the blocked main thread.
     if app.isCurrentProcess || app.embedsChromium || app.embedsGecko || app.isTerminal {
@@ -61,6 +71,24 @@ enum InsertionRoute: Equatable {
     }
   }
 
+  /// The controls whose role alone rules text out. Groups, tables, web areas and windows stay out:
+  /// games, spreadsheets, web editors and remote desktops take keys through them.
+  static let textlessRoles: Set<String> = [
+    kAXButtonRole, kAXCheckBoxRole, kAXDisclosureTriangleRole, kAXImageRole, "AXLink",
+    kAXListRole, kAXMenuBarItemRole, kAXMenuBarRole, kAXMenuButtonRole, kAXMenuItemRole,
+    kAXMenuRole, kAXOutlineRole, kAXPopUpButtonRole, kAXRadioButtonRole, kAXSliderRole,
+    kAXToolbarRole,
+  ]
+
+  /// Whether what has focus surely takes no text. The Finder's icons and desktop have roles of
+  /// their own, but it only takes text in its text fields. A remote desktop may be drawn as an image.
+  static func takesNoText(role: String?, textSettable: Bool, bundleID: String?) -> Bool {
+    guard let role, !textSettable, !FocusedText(role: role).isTextControl,
+      !remoteDesktopBundleIDs.contains(bundleID ?? "")
+    else { return false }
+    return textlessRoles.contains(role) || bundleID == "com.apple.finder"
+  }
+
   /// Accessibility only for an editable native text control. Web content may ignore the edit, or
   /// apply it without telling the page's editor.
   static func forFocus(_ focus: FocusedText?) -> InsertionRoute {
@@ -86,6 +114,10 @@ struct AppTraits {
     guard let bundleID else { return false }
     return InsertionRoute.terminalBundleIDs.contains(bundleID)
       || bundleID.hasPrefix("dev.warp.Warp")
+  }
+
+  var isRemoteDesktop: Bool {
+    bundleID.map(InsertionRoute.remoteDesktopBundleIDs.contains) ?? false
   }
 
   init(bundleID: String?, bundleURL: URL?, isCurrentProcess: Bool) {

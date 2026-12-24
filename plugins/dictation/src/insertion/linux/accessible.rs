@@ -51,6 +51,63 @@ pub async fn focus() -> Focus {
     }
 }
 
+/// Whether AT-SPI says a control that takes no text has focus.
+pub async fn no_text_field() -> bool {
+    let Focus::Other {
+        object: Some(object),
+        app,
+    } = focus().await
+    else {
+        return false;
+    };
+    if super::route::is_remote_desktop(&app) {
+        return false;
+    }
+    let read = async {
+        let connection = AccessibilityConnection::new().await.ok()?;
+        let proxy = object
+            .as_accessible_proxy(connection.connection())
+            .await
+            .ok()?;
+        let editable = proxy.get_state().await.ok()?.contains(State::Editable);
+        Some(!editable && takes_no_text(proxy.get_role().await.ok()?))
+    };
+    with_timeout(read).await.flatten().unwrap_or(false)
+}
+
+/// The controls whose role alone rules text out. Panels, canvases, tables, documents and unknown
+/// roles stay out: games, spreadsheets, terminals and web editors take keys through them.
+fn takes_no_text(role: Role) -> bool {
+    matches!(
+        role,
+        Role::Button
+            | Role::CheckBox
+            | Role::CheckMenuItem
+            | Role::DesktopFrame
+            | Role::DesktopIcon
+            | Role::Icon
+            | Role::Image
+            | Role::Label
+            | Role::Link
+            | Role::List
+            | Role::ListBox
+            | Role::ListItem
+            | Role::Menu
+            | Role::MenuBar
+            | Role::MenuItem
+            | Role::PageTab
+            | Role::PageTabList
+            | Role::RadioButton
+            | Role::RadioMenuItem
+            | Role::ScrollBar
+            | Role::Slider
+            | Role::ToggleButton
+            | Role::ToolBar
+            | Role::Tree
+            | Role::TreeItem
+    )
+}
+
 async fn find_focus() -> Result<Focus, String> {
     let connection = AccessibilityConnection::new()
         .await

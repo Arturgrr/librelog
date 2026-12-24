@@ -15,6 +15,8 @@
 pub mod field;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod mac_live;
 mod output;
 mod screen;
 #[cfg(target_os = "linux")]
@@ -22,6 +24,8 @@ pub use linux::{
     copy_file, finish_live_typing, focused_field, set_data_dir, type_live, x11_activate,
     x11_active_window, x11_session,
 };
+#[cfg(target_os = "macos")]
+pub use mac_live::{finish as finish_live_typing, update as type_live};
 pub use output::{InsertMethod, InsertionOptions, set as set_options};
 #[cfg(any(test, target_os = "windows"))]
 mod terminal;
@@ -40,6 +44,27 @@ use anlg_dictation_core::modes::app_key;
 use crate::return_to_app::ReturnTarget;
 
 static LANE: Mutex<()> = Mutex::const_new(());
+
+/// How a dictation's live typing ended.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveTypingEnd {
+    /// The field holds the finished text, so it needs no other insertion.
+    pub placed: bool,
+    /// Otherwise, how much of it still has to be inserted: all of it, or what follows the words
+    /// left in the field because someone typed or moved on meanwhile.
+    pub rest: Option<String>,
+}
+
+impl LiveTypingEnd {
+    /// Nothing of `text` is in the field.
+    pub fn untouched(text: Option<String>) -> Self {
+        Self {
+            placed: false,
+            rest: text,
+        }
+    }
+}
 
 /// A macOS paste puts the text on the clipboard and posts Command-V, and the
 /// app reads the clipboard a moment later; an insertion holds the lane until
@@ -67,6 +92,7 @@ pub async fn insert_into(text: String, return_to: ReturnTarget) -> Result<(), St
     let turn = Turn {
         send: None,
         return_to: Some(&return_to),
+        needs_field: false,
     };
     prepared_insert_in(&LANE, &Native, turn, std::future::ready(Ok(text)))
         .await
@@ -189,6 +215,17 @@ pub enum InsertMode {
     ReplaceSelection { fingerprint: String },
 }
 
+/// Where a dictation went.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DictationInsertion {
+    /// What was typed; the text as it was when nothing was.
+    pub text: String,
+    /// Nothing that takes text had focus, so nothing was typed: only with
+    /// [`InsertionOptions::copy_without_field`], for text the caller then copies.
+    pub no_field: bool,
+}
+
 /// Inserts a dictation where the focus is when its turn comes; returns what was typed. `send`
 /// presses Return after it, never after a voice edit. `return_to`, the app it started in, comes
 /// back to the front first when another one took it.
@@ -198,7 +235,7 @@ pub async fn insert_dictation(
     exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
     send: Option<SendAfterInsert>,
     return_to: Option<ReturnTarget>,
-) -> Result<String, String> {
+) -> Result<DictationInsertion, String> {
     let target = DictationTarget { send, return_to };
     dictation_in(
         &LANE,
@@ -226,14 +263,16 @@ async fn dictation_in(
     mode: InsertMode,
     exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
     target: DictationTarget,
-) -> Result<String, String> {
+) -> Result<DictationInsertion, String> {
     // A voice edit rewrote a selection: the person reads it before anything is sent.
     let send = target.send.filter(|_| matches!(mode, InsertMode::Fit));
     let turn = Turn {
         send: send.as_ref(),
         return_to: target.return_to.as_ref(),
+        needs_field: matches!(mode, InsertMode::Fit) && output::current().copy_without_field,
     };
-    prepared_insert_in(lane, focus, turn, async move {
+    let unfitted = text.clone();
+    let typed = prepared_insert_in(lane, focus, turn, async move {
         let source = source.await;
         match mode {
             InsertMode::Fit => Ok(field::fit(&source, &text, exclusions.as_ref()).await),
@@ -243,7 +282,11 @@ async fn dictation_in(
             }
         }
     })
-    .await
+    .await?;
+    Ok(DictationInsertion {
+        no_field: typed.is_none(),
+        text: typed.unwrap_or(unfitted),
+    })
 }
 
 /// A key pressed for the person: Backspace to take an undone dictation out, and the keys spoken
@@ -295,6 +338,7 @@ async fn native_edit_key(key: EditKey, count: usize) -> Result<(), String> {
         EditKey::PageUp => (116, false),
         EditKey::Back => (33, true),
     };
+    mac_live::note_insertion();
     tauri::async_runtime::spawn_blocking(move || {
         anlg_dictation_ui_macos::press_key(code, command, count)
     })
@@ -461,6 +505,9 @@ impl field::FieldSource for MacField {
 }
 
 trait Focus {
+    /// Whether what has focus surely takes no text, such as a button or a file list. False when
+    /// that can't be told.
+    fn no_text_field(&self) -> impl Future<Output = bool> + Send;
     /// Reads where text would go and checks it can; returns that target.
     fn capture(&self) -> impl Future<Output = Result<String, String>> + Send;
     fn insert(
@@ -497,6 +544,10 @@ async fn check_in(lane: &Mutex<()>, focus: &impl Focus) -> Result<(), String> {
     let Ok(_turn) = lane.try_lock() else {
         return Ok(());
     };
+    // The dictation can still go to the clipboard, or into a field focused by then.
+    if output::current().copy_without_field && focus.no_text_field().await {
+        return Ok(());
+    }
     focus.capture().await.map(drop)
 }
 
@@ -510,10 +561,13 @@ async fn insert_in(lane: &Mutex<()>, focus: &impl Focus, text: String) -> Result
 struct Turn<'a> {
     send: Option<&'a SendAfterInsert>,
     return_to: Option<&'a ReturnTarget>,
+    /// Inserts nothing where no text field has focus.
+    needs_field: bool,
 }
 
 /// Inserts what `prepare` settles on once the focus is read, inside the insertion's turn, so it
-/// reads the field the text goes into; returns that text. With `return_to`, the app the dictation
+/// reads the field the text goes into; returns that text, or none when it needed a text field and
+/// none had focus. With `return_to`, the app the dictation
 /// started in comes back to the front first where it can; otherwise the text goes where focus
 /// is. With `send`, Return follows
 /// a whole insertion the app took, in its turn, so the next insertion never lands before it. A
@@ -521,9 +575,13 @@ struct Turn<'a> {
 async fn prepared_insert_in(
     lane: &Mutex<()>,
     focus: &impl Focus,
-    Turn { send, return_to }: Turn<'_>,
+    Turn {
+        send,
+        return_to,
+        needs_field,
+    }: Turn<'_>,
     prepare: impl Future<Output = Result<String, String>>,
-) -> Result<String, String> {
+) -> Result<Option<String>, String> {
     let pending = send
         .filter(|send| send.delay_ms > 0)
         .map(|_| PendingSend::new());
@@ -531,10 +589,13 @@ async fn prepared_insert_in(
     if let Some(start) = return_to {
         focus.return_to(start).await;
     }
+    if needs_field && focus.no_text_field().await {
+        return Ok(None);
+    }
     let target = focus.capture().await?;
     let text = prepare.await?;
     if text.is_empty() {
-        return Ok(text);
+        return Ok(Some(text));
     }
     let sends = match send {
         Some(send) => send.allows(focus.app().await.as_ref(), crate::target_app::own_id()),
@@ -568,13 +629,19 @@ async fn prepared_insert_in(
             tracing::info!("the app never read the pasted dictation; Return was not pressed");
         }
     }
-    Ok(text)
+    Ok(Some(text))
 }
 
 struct Native;
 
 #[cfg(target_os = "macos")]
 impl Focus for Native {
+    async fn no_text_field(&self) -> bool {
+        tauri::async_runtime::spawn_blocking(anlg_dictation_ui_macos::no_text_field)
+            .await
+            .unwrap_or(false)
+    }
+
     async fn capture(&self) -> Result<String, String> {
         tauri::async_runtime::spawn_blocking(anlg_dictation_ui_macos::capture_target)
             .await
@@ -582,6 +649,7 @@ impl Focus for Native {
     }
 
     async fn insert(&self, target: String, text: String) -> Result<(), String> {
+        mac_live::note_insertion();
         tauri::async_runtime::spawn_blocking(move || {
             anlg_dictation_ui_macos::insert_text(&target, &text)
         })
@@ -629,6 +697,10 @@ impl Focus for Native {
 
 #[cfg(target_os = "linux")]
 impl Focus for Native {
+    fn no_text_field(&self) -> impl Future<Output = bool> + Send {
+        linux::no_text_field()
+    }
+
     fn capture(&self) -> impl Future<Output = Result<String, String>> + Send {
         linux::capture()
     }
@@ -670,6 +742,10 @@ impl Focus for Native {
 
 #[cfg(target_os = "windows")]
 impl Focus for Native {
+    fn no_text_field(&self) -> impl Future<Output = bool> + Send {
+        windows::no_text_field()
+    }
+
     fn capture(&self) -> impl Future<Output = Result<String, String>> + Send {
         windows::capture()
     }
@@ -736,9 +812,15 @@ mod tests {
         unread: bool,
         /// Focus moves to another field right after the text lands.
         moves: bool,
+        /// A button has focus.
+        no_field: bool,
     }
 
     impl Focus for Fake {
+        async fn no_text_field(&self) -> bool {
+            self.no_field
+        }
+
         async fn capture(&self) -> Result<String, String> {
             let mut token = self.token.lock().unwrap();
             *token += 1;
@@ -919,7 +1001,7 @@ mod tests {
             cancel_send();
         };
         let (inserted, ()) = tokio::join!(dictation, cancel);
-        assert_eq!(inserted.unwrap(), "Ship it.");
+        assert_eq!(inserted.unwrap().text, "Ship it.");
         assert_eq!(*focus.log.lock().unwrap(), ["Ship it."]);
     }
 
@@ -955,7 +1037,7 @@ mod tests {
             read.notify_one();
         };
         let (inserted, ()) = tokio::join!(dictation, cancel);
-        assert_eq!(inserted.unwrap(), "Ship it.");
+        assert_eq!(inserted.unwrap().text, "Ship it.");
         assert_eq!(*focus.log.lock().unwrap(), ["Ship it."]);
     }
 
@@ -983,7 +1065,7 @@ mod tests {
             target,
         )
         .await;
-        assert_eq!(inserted.unwrap(), "Ship it.");
+        assert_eq!(inserted.unwrap().text, "Ship it.");
         assert_eq!(*focus.log.lock().unwrap(), ["Ship it.", "⌘⏎"]);
     }
 
@@ -1021,6 +1103,33 @@ mod tests {
             ..slack()
         };
         assert_eq!(insert(moved).await, (false, vec!["Hi.".into()]));
+
+        // Without a text field the text is only reported back, when that was chosen.
+        let without_field = |copies| async move {
+            set_options(InsertionOptions {
+                copy_without_field: copies,
+                ..InsertionOptions::default()
+            });
+            let button = Fake {
+                no_field: true,
+                ..Fake::default()
+            };
+            let lane = Mutex::new(());
+            let source = async { Field("") };
+            let went = dictation_in(
+                &lane,
+                &button,
+                source,
+                "Hi.".into(),
+                InsertMode::Fit,
+                None,
+                DictationTarget::default(),
+            )
+            .await;
+            (went.unwrap().no_field, button.log.lock().unwrap().len())
+        };
+        assert_eq!(without_field(true).await, (true, 0));
+        assert_eq!(without_field(false).await, (false, 1));
         set_options(InsertionOptions::default());
     }
 

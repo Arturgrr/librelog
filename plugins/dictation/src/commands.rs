@@ -72,7 +72,8 @@ pub(crate) async fn insert_text_into(
 /// the field of an excluded app unread. `send` presses Return once the whole dictation is in,
 /// while the field it went into still has focus. `return_to`, from `dictation_return_target`
 /// as the dictation started, brings that app back first when another one came to the front,
-/// and fails without inserting when it can't.
+/// and fails without inserting when it can't. With `copy_without_field` in the insertion options,
+/// it types nothing where no text field has focus and says so.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn insert_dictation(
@@ -81,23 +82,24 @@ pub(crate) async fn insert_dictation(
     exclusions: Option<anlg_dictation_core::context::ContextExclusions>,
     send: Option<crate::insertion::SendAfterInsert>,
     return_to: Option<crate::return_to_app::ReturnTarget>,
-) -> Result<String, String> {
+) -> Result<crate::insertion::DictationInsertion, String> {
     insertable(&text)?;
     crate::insertion::insert_dictation(text, mode, exclusions, send, return_to).await
 }
 
 /// Types the words a dictation has said so far into the focused field, in
-/// place of what it typed live before (Linux: see `insertion::linux::live`).
+/// place of what it typed live before (see `insertion::linux::live` and, for
+/// editors that hide their text on macOS, `insertion::mac_live`).
 /// `tentative` follows `text` and may still change. `false` once it can't
 /// type live.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn type_dictation_live(token: String, text: String, tentative: String) -> bool {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         crate::insertion::type_live(&token, &text, &tentative).await
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         let _ = (token, text, tentative);
         false
@@ -105,19 +107,32 @@ pub(crate) async fn type_dictation_live(token: String, text: String, tentative: 
 }
 
 /// Ends a dictation's live typing: its finished text replaces what it typed,
-/// or `None` removes it. `true` when the field holds the text, so it needs no
-/// other insertion.
+/// or `None` removes it.
 #[tauri::command]
 #[specta::specta]
-pub(crate) async fn finish_live_typing(token: String, text: Option<String>) -> bool {
+pub(crate) async fn finish_live_typing(
+    token: String,
+    text: Option<String>,
+) -> crate::insertion::LiveTypingEnd {
     #[cfg(target_os = "linux")]
     {
-        crate::insertion::finish_live_typing(&token, text.as_deref()).await
+        if crate::insertion::finish_live_typing(&token, text.as_deref()).await {
+            crate::insertion::LiveTypingEnd {
+                placed: true,
+                rest: None,
+            }
+        } else {
+            crate::insertion::LiveTypingEnd::untouched(text)
+        }
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = (token, text);
-        false
+        crate::insertion::finish_live_typing(&token, text).await
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = token;
+        crate::insertion::LiveTypingEnd::untouched(text)
     }
 }
 

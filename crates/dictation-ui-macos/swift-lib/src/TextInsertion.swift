@@ -530,6 +530,22 @@ private enum FieldReader {
     return element
   }
 
+  /// Whether what has focus surely takes no text. A terminal's always does.
+  static func noTextField() -> Bool {
+    guard AXIsProcessTrusted(), let focus = Focus.current(), !focus.isTerminal, !focus.isSecure,
+      focus.pid != getpid()
+    else { return false }
+    let application = AXUIElementCreateApplication(focus.pid)
+    AXUIElementSetMessagingTimeout(application, 1)
+    guard let element = focus.element ?? application.element(kAXFocusedUIElementAttribute) else {
+      return false
+    }
+    return InsertionRoute.takesNoText(
+      role: element.string(kAXRoleAttribute),
+      textSettable: element.isSettable(kAXSelectedTextAttribute),
+      bundleID: NSRunningApplication(processIdentifier: focus.pid)?.bundleIdentifier)
+  }
+
   static func facts() -> String {
     guard AXIsProcessTrusted(), let focus = Focus.current() else { return "" }
     let running = NSRunningApplication(processIdentifier: focus.pid)
@@ -691,6 +707,11 @@ public func captureDictationTarget() -> SRString {
   SRString(onMain { DictationTarget.shared.capture() })
 }
 
+@_cdecl("_dictation_no_text_field")
+public func dictationNoTextField() -> Bool {
+  onMain { FieldReader.noTextField() }
+}
+
 @_cdecl("_insert_dictation_text")
 public func insertDictationText(target: SRString, text: SRString) -> SRString {
   let token = target.toString()
@@ -762,6 +783,22 @@ public func pressDictationKey(code: Int, command: Bool, count: Int) -> SRString 
       }
       return ""
     })
+}
+
+/// Erases `erase` characters before the caret and types `text`, for a dictation typed while it is
+/// spoken. 0 once done; 1 when a modifier key stayed down for `timeout` seconds and 2 when keys
+/// can't go to the focused app, with nothing pressed either way.
+@_cdecl("_dictation_retype")
+public func dictationRetype(erase: Int, text: SRString, timeout: Double) -> Int {
+  let text = text.toString()
+  guard KeyboardInput.waitForModifierRelease(timeout: timeout) else { return 1 }
+  return onMain { () -> Int in
+    guard AXIsProcessTrusted(), let focus = Focus.current(), !focus.isSecure,
+      let backspaces = KeyboardInput.backspaces(erase)
+    else { return 2 }
+    KeyboardInput.post(backspaces)
+    return KeyboardInput.type(text) ? 0 : 2
+  }
 }
 
 @_cdecl("_press_dictation_command_return")

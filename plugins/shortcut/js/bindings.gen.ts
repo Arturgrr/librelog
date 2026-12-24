@@ -26,7 +26,8 @@ async unregisterHotkey() : Promise<Result<null, string>> {
  * Registers every shortcut in `shortcuts`; any of them starts and stops
  * dictation, as its mode says. An empty list unregisters them all. If one
  * cannot be registered, none stay registered. Any of `cancel` cancels the
- * dictation recording, and is taken from other apps only while one does;
+ * dictation recording or being processed, and is taken from other apps only
+ * while there is one;
  * with none, no key cancels it. The Wayland portal binds its own cancel shortcut for good.
  */
 async configure(shortcuts: DictationShortcut[], cancel: string[]) : Promise<Result<null, string>> {
@@ -72,6 +73,18 @@ async validateCancel(shortcut: string, dictation: string[], others: string[]) : 
 async setActive(active: boolean, byShortcut: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|set_active", { active, byShortcut }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Whether a dictation that no longer records can still be cancelled: the
+ * cancel shortcut is then taken for it too.
+ */
+async setProcessing(processing: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:shortcut|set_processing", { processing }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -548,7 +561,16 @@ export type ShortcutEvent =
  * The shortcut's keys were down when Return was pressed: the
  * dictation ends as with `Released`, and Return follows its text.
  */
-{ type: "releasedToSend" } | { type: "cancelled" } | { type: "discarded" } | 
+{ type: "releasedToSend" } | 
+/**
+ * Cancels the dictation that records, or else the last one still
+ * being transcribed or cleaned up.
+ */
+{ type: "cancelled" } | 
+/**
+ * Lets go of the dictation that records, and no other.
+ */
+{ type: "discarded" } | 
 /**
  * A long dictation's cancel shortcut was pressed once: it keeps
  * recording until a second press within a few seconds discards it.

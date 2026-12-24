@@ -19,6 +19,8 @@ enum HudEvent: Decodable, Equatable {
   /// The dictation failed; a reason shows beside the HUD for a few seconds.
   case failed(reason: String?)
   case cancelled
+  /// The dictation ended with nothing to type; the text says what to do next time.
+  case hint(text: String)
   case preview(stable: String, tentative: String)
   /// Shown in the live text's place for a few seconds while recording.
   case notice(text: String)
@@ -61,6 +63,7 @@ enum HudEvent: Decodable, Equatable {
       let reason = try? container.decodeIfPresent(String.self, forKey: .reason)
       self = .failed(reason: reason.flatMap { $0.isEmpty ? nil : $0 })
     case "cancelled": self = .cancelled
+    case "hint": self = .hint(text: try container.decode(String.self, forKey: .text))
     case "preview":
       self = .preview(
         stable: try container.decode(String.self, forKey: .stable),
@@ -99,6 +102,8 @@ final class HudModel {
   private static let earsCompletedVisible: Double = 0.7
   /// Long enough to read the notice that the text was only copied.
   private static let copiedVisible: Double = 1.2
+  /// The longest notice read in that time; a longer one shows as long as a failure's reason.
+  private static let shortLabel = 24
   private static let failedVisible: Double = 0.6
   /// Long enough to read why a dictation failed.
   private static let failureReasonVisible: Double = 3
@@ -113,7 +118,7 @@ final class HudModel {
   private var completionPending = false
   private var stage = HudStage.recording
   private var loudness = HudModel.silent
-  /// The copied notice or the failure's reason, beside the HUD while shown.
+  /// The copied notice, a hint or the failure's reason, beside the HUD while shown.
   private var label: String?
   private var stageSince: Double = 0
   private var earsOpen = HudSpring(at: 0)
@@ -190,6 +195,13 @@ final class HudModel {
       phase = .cancelled
       phaseStarted = now
       completionPending = false
+    case .hint(let text):
+      label = text
+      shown = true
+      phase = .cancelled
+      phaseStarted = now
+      completionPending = false
+      loudness = Self.silent
     case .preview, .notice:
       break
     }
@@ -212,9 +224,9 @@ final class HudModel {
     let shownFor: Double? =
       switch phase {
       case .completed:
-        label != nil
-          ? Self.copiedVisible : ears ? Self.earsCompletedVisible : Self.completedVisible
-      case .cancelled: 0
+        label.map { $0.count > Self.shortLabel ? Self.failureReasonVisible : Self.copiedVisible }
+          ?? (ears ? Self.earsCompletedVisible : Self.completedVisible)
+      case .cancelled: label != nil ? Self.failureReasonVisible : 0
       case .failed: label != nil ? Self.failureReasonVisible : Self.failedVisible
       case .hidden, .recording, .transcribing: nil
       }
@@ -226,7 +238,8 @@ final class HudModel {
     case .transcribing: stage = .processing
     case .completed: stage = .done
     case .failed: stage = .failed
-    case .hidden, .cancelled: break
+    case .cancelled: if visible { stage = .recording }
+    case .hidden: break
     }
     if stage != previous {
       stageSince = now

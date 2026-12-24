@@ -8,13 +8,26 @@ use windows::Win32::{
 use arboard::SetExtWindows as _;
 
 use super::output::{self, InsertMethod, InsertionOptions};
-use super::terminal::{PasteKeys, paste_keys};
+use super::terminal::{PasteKeys, is_remote_desktop, paste_keys};
 
 struct Com;
 impl Drop for Com {
     fn drop(&mut self) {
         unsafe { CoUninitialize() };
     }
+}
+
+const NO_FIELD: &str = "Focus an editable text field before dictating.";
+
+/// Whether the focused element is one that text never goes into; false for a terminal, and where
+/// UI Automation can't tell.
+pub async fn no_text_field() -> bool {
+    tauri::async_runtime::spawn_blocking(|| {
+        window_target(&output::current()).is_none()
+            && with_focused(|_| Ok(())).is_err_and(|reason| reason == NO_FIELD)
+    })
+    .await
+    .unwrap_or(false)
 }
 
 fn with_focused<T>(
@@ -43,7 +56,7 @@ fn with_focused<T>(
             .map_err(|e| e.to_string())?
             .as_bool()
     {
-        return Err("Focus an editable text field before dictating.".into());
+        return Err(NO_FIELD.into());
     }
     let read_only = unsafe {
         if let Ok(value) = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) {
@@ -57,7 +70,7 @@ fn with_focused<T>(
         }
     }.map_err(|_| "This field does not expose whether it is editable. Copy your last dictation from Settings > Dictation.".to_string())?;
     if read_only {
-        return Err("Focus an editable text field before dictating.".into());
+        return Err(NO_FIELD.into());
     }
     work(element)
 }
@@ -112,7 +125,13 @@ fn window_target(options: &InsertionOptions) -> Option<Result<String, String>> {
             keys,
         })
     };
+    let remote_desktop = || {
+        crate::target_app::frontmost_now()
+            .and_then(|app| app.id)
+            .is_some_and(|executable| is_remote_desktop(&executable))
+    };
     let target = match options.method {
+        InsertMethod::Auto if remote_desktop() => typed(true).map(Typed::target),
         InsertMethod::Auto if options.type_in_terminals => {
             terminal.and_then(|_| typed(false)).map(Typed::target)
         }

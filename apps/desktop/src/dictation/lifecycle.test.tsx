@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   meeting: { status: "inactive", loading: false },
   configure: vi.fn(),
   setActive: vi.fn(),
+  setProcessing: vi.fn(async () => ({ status: "ok", data: null })),
   hud: vi.fn(),
   checkInsertion: vi.fn(),
   frontmostApp: vi.fn(),
@@ -35,6 +36,8 @@ const mocks = vi.hoisted(() => ({
   discardRecording: vi.fn(),
   insertText: vi.fn(),
   insertDictation: vi.fn(),
+  typeDictationLive: vi.fn(),
+  finishLiveTyping: vi.fn(),
   readDictationField: vi.fn(),
   prepareDictationRefinement: vi.fn(),
   resolveDictationRefinement: vi.fn(),
@@ -48,6 +51,9 @@ const mocks = vi.hoisted(() => ({
   getCaptureState: vi.fn(),
   runBatch: vi.fn(),
   play: vi.fn(async () => true),
+  setSettingValue: vi.fn(async (key: string, value: unknown) => {
+    mocks.settings[key] = value;
+  }),
   recordDictation: vi.fn(),
   holdLocalModel: vi.fn(),
   releaseModel: vi.fn(),
@@ -84,6 +90,7 @@ vi.mock("~/ai/hooks/useLLMConnection", () => ({
 vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => mocks.platform }));
 vi.mock("~/settings/queries", () => ({
   useSettingsReady: () => true,
+  setSettingValue: mocks.setSettingValue,
   useStoredSettingValues: () => ({ values: mocks.settings }),
 }));
 vi.mock("~/shared/config", () => ({
@@ -104,7 +111,11 @@ vi.mock("~/stt/local-model-hold", () => ({
   holdLocalModelUntilReleased: mocks.holdLocalModel,
 }));
 vi.mock("@anlg/plugin-shortcut", () => ({
-  commands: { configure: mocks.configure, setActive: mocks.setActive },
+  commands: {
+    configure: mocks.configure,
+    setActive: mocks.setActive,
+    setProcessing: mocks.setProcessing,
+  },
   events: {
     shortcutEvent: {
       listen: vi.fn(async (listener) => {
@@ -173,8 +184,12 @@ vi.mock("@anlg/plugin-dictation", async () => ({
       mocks.insertDictation(text, mode, exclusions);
       mocks.sendAfterInsert(send);
       const result = await mocks.insertText(text);
-      return result.status === "ok" ? { status: "ok", data: text } : result;
+      return result.status === "ok"
+        ? { status: "ok", data: { text, noField: result.data === "noField" } }
+        : result;
     },
+    typeDictationLive: mocks.typeDictationLive,
+    finishLiveTyping: mocks.finishLiveTyping,
     readDictationField: mocks.readDictationField,
     prepareDictationRefinement: mocks.prepareDictationRefinement,
     resolveDictationRefinement: mocks.resolveDictationRefinement,
@@ -286,6 +301,7 @@ describe("dictation access and lifecycle", () => {
     mocks.vocabulary = [];
     mocks.connection = null;
     mocks.settings.dictation_live_preview = false;
+    mocks.settings.dictation_live_typing_canvas = false;
     mocks.settings.dictation_sounds = true;
     mocks.settings.dictation_sound_set = "librelog";
     mocks.settings.dictation_sound_volume = 100;
@@ -1140,6 +1156,36 @@ describe("dictation access and lifecycle", () => {
     ]);
   });
 
+  // Escape did nothing once the shortcut was released.
+  it("cancels a dictation being transcribed with Escape, types nothing and keeps its audio to retry", async () => {
+    const finishFirst = holdFirstTranscription();
+    mocks.recordDictation.mockResolvedValue({ audioKept: true });
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await shortcut("pressed");
+    await shortcut("released");
+    await waitFor(() =>
+      expect(mocks.setProcessing).toHaveBeenLastCalledWith(true),
+    );
+    await shortcut("cancelled");
+    await waitFor(() =>
+      expect(mocks.setProcessing).toHaveBeenLastCalledWith(false),
+    );
+    await finishFirst();
+    await waitFor(() =>
+      expect(useDictationStatus.getState().phase).toBe("idle"),
+    );
+    expect(mocks.insertText).not.toHaveBeenCalled();
+    expect(mocks.recordDictation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cancelled: true,
+        audioPath: "/tmp/dictation.wav",
+      }),
+    );
+    expect(mocks.discardRecording).not.toHaveBeenCalled();
+    expect(mocks.hud).toHaveBeenLastCalledWith({ type: "cancelled" });
+  });
+
   /** A long dictation's first cancel press asks for a second; it must not discard. */
   it("keeps recording and shows the notice when a cancel asks for a second press", async () => {
     render(<DictationLifecycle />);
@@ -1987,6 +2033,119 @@ describe("dictation access and lifecycle", () => {
     expect(mocks.recordDictation).toHaveBeenCalledWith(
       expect.objectContaining({ finalText: "Hello", inserted: true }),
     );
+  });
+
+  // In a canvas editor the words typed live can't be read back: once someone
+  // types among them, inserting the whole text again would say it twice.
+  it.each([
+    { ended: { placed: true, rest: null }, inserted: [] },
+    { ended: { placed: false, rest: " there." }, inserted: [" there."] },
+    {
+      ended: { placed: false, rest: "Hello there." },
+      inserted: ["Hello there."],
+    },
+  ])(
+    "types live on macOS and then inserts only what is missing: $inserted",
+    async ({ ended, inserted }) => {
+      mocks.settings.dictation_live_preview = true;
+      mocks.settings.dictation_live_typing_canvas = true;
+      mocks.connection = {
+        provider: "deepgram",
+        model: "nova-3",
+        apiKey: "test",
+        baseUrl: "https://api.deepgram.com",
+      };
+      mocks.typeDictationLive.mockResolvedValue(true);
+      mocks.finishLiveTyping.mockResolvedValue(ended);
+      mocks.stopRecording.mockImplementation(async () => {
+        endCapture();
+        return {
+          status: "ok",
+          data: {
+            filePath: "/tmp/dictation.wav",
+            durationMs: 1_000,
+            transcript: "Hello there.",
+          },
+        };
+      });
+      render(<DictationLifecycle />);
+      await waitFor(() =>
+        expect(useDictationStatus.getState().ready).toBe(true),
+      );
+      await shortcut("pressed");
+      await act(async () => {
+        mocks.startSystemRecording.mock.lastCall![3].onmessage({
+          type: "transcript",
+          text: "Hello",
+          partial: "the",
+        });
+      });
+      expect(mocks.typeDictationLive).toHaveBeenLastCalledWith(
+        expect.any(String),
+        "Hello",
+        " the",
+      );
+      await shortcut("released");
+      await waitFor(() =>
+        expect(useDictationStatus.getState().lastTranscript).toBe(
+          "Hello there.",
+        ),
+      );
+      expect(mocks.finishLiveTyping).toHaveBeenLastCalledWith(
+        expect.any(String),
+        "Hello there.",
+      );
+      expect(mocks.insertText.mock.calls.flat()).toEqual(inserted);
+    },
+  );
+
+  it("copies a dictation that found no text field and says so beside the indicator", async () => {
+    mocks.runBatch.mockImplementationOnce(hears("Hello."));
+    mocks.insertText.mockResolvedValueOnce({ status: "ok", data: "noField" });
+    render(<DictationLifecycle />);
+    await waitFor(() => expect(useDictationStatus.getState().ready).toBe(true));
+    await shortcut("pressed");
+    await shortcut("released");
+    await waitFor(() =>
+      expect(useDictationStatus.getState().phase).toBe("idle"),
+    );
+    expect(mocks.copyDictation).toHaveBeenCalledWith("Hello.");
+    expect(mocks.hud).toHaveBeenLastCalledWith({
+      type: "copied",
+      label: expect.any(String),
+    });
+  });
+
+  // Someone who tapped a shortcut that must be held saw nothing happen.
+  it("says to hold the shortcut after a short tap that heard nothing, but only a few times", async () => {
+    mocks.settings.dictation_shortcut_modes = ["hold"];
+    mocks.settings.dictation_hold_hints_shown = 2;
+    mocks.stopRecording.mockImplementation(async () => {
+      endCapture();
+      return {
+        status: "ok",
+        data: { filePath: "/tmp/1.wav", durationMs: 90, speech: "none" },
+      };
+    });
+    try {
+      const { rerender } = render(<DictationLifecycle />);
+      await waitFor(() =>
+        expect(useDictationStatus.getState().ready).toBe(true),
+      );
+      for (const last of ["hint", "cancelled"]) {
+        await shortcut("pressed");
+        await shortcut("released");
+        await waitFor(() =>
+          expect(mocks.hud).toHaveBeenLastCalledWith(
+            expect.objectContaining({ type: last }),
+          ),
+        );
+        rerender(<DictationLifecycle />);
+      }
+    } finally {
+      mocks.settings.dictation_shortcut_modes = [];
+      delete mocks.settings.dictation_hold_hints_shown;
+    }
   });
 
   it("quiets other audio after the start cue and plays the stop cue once it is back, but never while a meeting records", async () => {

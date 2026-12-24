@@ -37,6 +37,13 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "live_typing"],
     default: false as boolean,
   },
+  // Labs, macOS: the live preview's words typed into Google Docs, Sheets and
+  // Slides as spoken.
+  dictation_live_typing_canvas: {
+    type: "boolean",
+    path: ["dictation", "live_typing_canvas"],
+    default: false as boolean,
+  },
   dictation_faster_live_text: {
     type: "boolean",
     path: ["dictation", "faster_live_text"],
@@ -53,6 +60,13 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "shortcut"],
     default: DEFAULT_DICTATION_SHORTCUT as string,
+  },
+  // How often the indicator said that a shortcut must be held, after a tap
+  // too short to say anything; it stops after a few times.
+  dictation_hold_hints_shown: {
+    type: "number",
+    path: ["dictation", "hold_hints_shown"],
+    default: 0 as number,
   },
   dictation_shortcuts: {
     type: "string",
@@ -883,6 +897,13 @@ export const SETTING_DEFINITIONS = {
   dictation_type_in_terminals: {
     type: "boolean",
     path: ["dictation", "type_in_terminals"],
+    default: false as boolean,
+  },
+  // Without a text field to receive it, a dictation is copied and the
+  // indicator says so.
+  dictation_copy_without_field: {
+    type: "boolean",
+    path: ["dictation", "copy_without_field"],
     default: false as boolean,
   },
   // JSON string[] of app names or bundle ids whose dictations are never saved
