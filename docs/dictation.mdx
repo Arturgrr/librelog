@@ -238,7 +238,7 @@ Polished, Casual and Notes also drop hesitations, with the same words as **Remov
 
 ## When nothing was said
 
-If you start a dictation and say nothing, it ends quietly: the indicator goes away, nothing is typed, and no error shows. Before anything is transcribed, Librelog checks how loud the recording is and runs the on-device speech detector it also uses for on-device transcription. A recording that is too quiet, or holds only noise such as a key click, a fan or the room, never reaches your transcription model or provider, because models tend to invent text such as "Thank you." for silence. The same happens when a dictation's transcript comes back empty.
+If you start a dictation and say nothing, it ends quietly: the indicator goes away, nothing is typed, and no error shows. Before anything is transcribed, Librelog checks how loud the recording is and runs the on-device speech detector it also uses for on-device transcription. A recording that is too quiet, or holds only noise such as a key click, a fan or the room, never reaches your transcription model or provider, because models tend to invent text such as "Thank you." for silence. When there is steady noise in the room, such as a fan, Librelog listens a second time with that noise removed, so words the detector would miss under it are still transcribed. The same happens when a dictation's transcript comes back empty.
 
 Such a dictation still appears in **Dictations**, in the sidebar. If Librelog took a very quiet voice for silence, and **Keep dictation audio** is on, choose **Transcribe again** there, and speak closer to the microphone next time.
 

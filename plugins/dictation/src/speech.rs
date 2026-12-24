@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anlg_audio_chunking::{Chunker, SpeechChunker, SpeechChunkingConfig};
+use anlg_denoise::Denoiser;
 
 use crate::recorder::SAMPLE_RATE;
 
@@ -24,6 +25,10 @@ const SILENCE_THRESHOLD_DBFS: f32 = -50.0;
 /// How far a window must rise above the clip's own noise floor to count as
 /// speech there.
 const SILENCE_RELATIVE_MARGIN_DB: f32 = 12.0;
+/// The same over a room whose own noise is audible (at or above
+/// [`SILENCE_RELATIVE_FLOOR_DBFS`]): a voice stands out less there, and steady
+/// noise never moves this much.
+const NOISY_RELATIVE_MARGIN_DB: f32 = 6.0;
 /// No window quieter than this counts as speech over the floor, however quiet
 /// the floor is, so a barely moving microphone never passes.
 const SILENCE_RELATIVE_FLOOR_DBFS: f32 = -66.0;
@@ -97,7 +102,13 @@ impl LevelGate {
             .copied()
             .fold(SILENCE_LEVEL_FLOOR_DBFS, f32::max);
         let sustained_run_windows = noise_floor_dbfs(levels)
-            .map(|floor| (floor + SILENCE_RELATIVE_MARGIN_DB).max(SILENCE_RELATIVE_FLOOR_DBFS))
+            .map(|floor| {
+                if floor >= SILENCE_RELATIVE_FLOOR_DBFS {
+                    floor + NOISY_RELATIVE_MARGIN_DB
+                } else {
+                    (floor + SILENCE_RELATIVE_MARGIN_DB).max(SILENCE_RELATIVE_FLOOR_DBFS)
+                }
+            })
             .map_or(0, |threshold| longest_run_windows(levels, threshold));
         Self {
             loudest_dbfs,
@@ -269,15 +280,20 @@ const QUIET_MARGIN_DB: f32 = 4.0;
 /// Below this a frame is quiet whatever the floor.
 const QUIET_MINIMUM_DB: f32 = -70.0;
 const LOWEST_FLOOR_DB: f32 = -90.0;
+/// Noise reduction takes at least this much off a frame of only noise; what it
+/// leaves standing may be a voice no louder than the noise.
+const NOISE_REDUCTION_DB: f32 = 8.0;
 /// About 3 dB per second at 50 frames per second.
 const FLOOR_RISE_DB_PER_FRAME: f32 = 0.06;
 
 /// A dictation with each long pause cut to its first 2.5 s and last 300 ms,
 /// and a trailing pause to its first 2.5 s. Only audio at the noise floor is
-/// pause: speech a few dB over steady noise is never cut.
+/// pause: speech over steady noise is never cut, nor is speech under it that
+/// noise reduction brings out.
 #[derive(Default)]
 pub(crate) struct PauseCut {
     floor_db: Option<f32>,
+    denoiser: Denoiser,
     frame: Vec<f32>,
     /// Quiet samples since the last frame above the noise floor.
     pause: usize,
@@ -315,8 +331,11 @@ impl PauseCut {
     }
 
     fn cut_frame(&mut self, out: &mut Vec<f32>) {
-        if !self.quiet() {
-            self.heard = true;
+        let quiet = self.quiet();
+        self.heard |= !quiet;
+        // Asked of every frame: noise reduction learns the noise as it goes.
+        let hides_voice = self.hides_voice();
+        if !quiet || hides_voice {
             out.extend(self.tail.drain(..));
             self.pause = 0;
             out.append(&mut self.frame);
@@ -334,28 +353,38 @@ impl PauseCut {
     }
 
     /// Whether the frame sits at the noise floor, which starts at the first
-    /// frame, falls at once and rises slowly. Measured around the frame's
-    /// mean, so a DC offset never hides the speech on it.
+    /// frame, falls at once and rises slowly.
     fn quiet(&mut self) -> bool {
-        let count = self.frame.len() as f32;
-        let mean = self.frame.iter().sum::<f32>() / count;
-        let energy = self
-            .frame
-            .iter()
-            .map(|sample| (sample - mean) * (sample - mean))
-            .sum::<f32>()
-            / count;
-        let level_db = if energy.is_finite() {
-            10.0 * energy.max(1e-18).log10()
-        } else {
-            0.0
-        };
+        let level_db = frame_level_db(&self.frame);
         let floor_db = match self.floor_db {
             Some(floor_db) if level_db >= floor_db => floor_db + FLOOR_RISE_DB_PER_FRAME,
             _ => level_db.max(LOWEST_FLOOR_DB),
         };
         self.floor_db = Some(floor_db);
         level_db <= (floor_db + QUIET_MARGIN_DB).max(QUIET_MINIMUM_DB)
+    }
+
+    /// Whether noise reduction leaves something standing in the frame.
+    fn hides_voice(&mut self) -> bool {
+        let level_db = frame_level_db(&self.frame);
+        let clean_db = frame_level_db(&self.denoiser.process(&self.frame));
+        level_db > QUIET_MINIMUM_DB && clean_db > level_db - NOISE_REDUCTION_DB
+    }
+}
+
+/// Around the frame's mean, so a DC offset never hides the speech on it.
+fn frame_level_db(frame: &[f32]) -> f32 {
+    let count = frame.len().max(1) as f32;
+    let mean = frame.iter().sum::<f32>() / count;
+    let energy = frame
+        .iter()
+        .map(|sample| (sample - mean) * (sample - mean))
+        .sum::<f32>()
+        / count;
+    if energy.is_finite() {
+        10.0 * energy.max(1e-18).log10()
+    } else {
+        0.0
     }
 }
 
@@ -465,6 +494,12 @@ mod tests {
         assert_eq!(gate(&quiet).judge(|| Some(true)), Speech::Detected);
         assert_eq!(gate(&quiet).judge(|| Some(false)), Speech::None);
         assert_eq!(gate(&quiet).judge(|| None), Speech::Unconfirmed);
+
+        // Quiet speech close over a fan reaches the detector too.
+        let mut fan = noise(16_000, -59.0, &mut seed);
+        fan.extend(noise(8_000, -51.5, &mut seed));
+        fan.extend(noise(16_000, -59.0, &mut seed));
+        assert_eq!(gate(&fan).judge(|| Some(true)), Speech::Detected);
     }
 
     fn write_wav(path: &Path, samples: &[f32]) {
@@ -524,6 +559,16 @@ mod tests {
         assert_eq!(kept[..56_000], clip[..56_000]);
         let resumed = 56_000 + PAUSE_HEAD + PAUSE_TAIL;
         assert_eq!(kept[resumed..resumed + 16_000], clip[216_000..232_000]);
+
+        // Steady noise is still a pause, once noise reduction has learned it.
+        let mut seed = 9;
+        let mut clip = noise(8_000, -40.0, &mut seed);
+        clip.extend(tone(16_000));
+        clip.extend(noise(160_000, -40.0, &mut seed));
+        clip.extend(tone(16_000));
+        let mut cut = PauseCut::default();
+        cut.feed(&clip, &mut Vec::new());
+        assert!(cut.finish(&mut Vec::new()) > Some(80_000));
 
         // Short pauses only, or nothing over the noise floor: kept whole.
         let mut seed = 5;

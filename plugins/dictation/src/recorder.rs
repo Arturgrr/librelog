@@ -422,7 +422,7 @@ impl Recorder {
             muted: self.muted.clone(),
             denoiser: lock(&self.policy)
                 .noise_reduction
-                .then(crate::denoise::Denoiser::new),
+                .then(anlg_denoise::Denoiser::new),
         };
         self.hold_open(&audio, &microphone_device);
         let source = if voice_turn.is_some_and(|turn| turn.without_echo) {
@@ -742,7 +742,7 @@ struct Shaping {
     /// Muted, the audio is dropped: the recording has no gap of silence, it
     /// goes on from where it was.
     muted: Arc<AtomicBool>,
-    denoiser: Option<crate::denoise::Denoiser>,
+    denoiser: Option<anlg_denoise::Denoiser>,
 }
 
 impl Shaping {
