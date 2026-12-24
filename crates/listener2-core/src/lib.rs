@@ -147,6 +147,7 @@ pub fn suggest_providers_for_languages_live(languages: &[anlg_language::Language
         AdapterKind::GoogleGenerativeAi,
         AdapterKind::ZoomScribe,
         AdapterKind::Corti,
+        AdapterKind::Speechify,
     ];
 
     let mut with_support: Vec<_> = all_providers
@@ -199,6 +200,7 @@ pub fn suggest_providers_for_languages_batch(languages: &[anlg_language::Languag
         AdapterKind::Sarvam,
         AdapterKind::ZoomScribe,
         AdapterKind::Corti,
+        AdapterKind::Speechify,
     ];
 
     let mut with_support: Vec<_> = all_providers

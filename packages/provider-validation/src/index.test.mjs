@@ -770,3 +770,21 @@ test("Corti's client secret is checked for a token, and only at Corti", async ()
       }),
     );
 });
+
+test("a Speechify key limited to dictation is still a valid key", async () => {
+  const speechify = {
+    type: "stt",
+    provider: "speechify",
+    baseUrl: "https://api.speechify.ai",
+    apiKey: "key",
+  };
+  const answer = (status) => async (url) => {
+    assert.equal(url, "https://api.speechify.ai/v1/voices");
+    return Response.json({}, { status });
+  };
+  await verifyProviderCredentials(speechify, answer(403));
+  await assert.rejects(
+    verifyProviderCredentials({ ...speechify, apiKey: "wrong" }, answer(401)),
+    { code: "key_rejected" },
+  );
+});

@@ -174,6 +174,7 @@ describe("getBatchProvider", () => {
     ["sarvam", "saaras:v3", "sarvam"],
     ["zoom_scribe", "zoom-scribe-multilingual", "zoom_scribe"],
     ["corti", "corti-transcribe", "corti"],
+    ["speechify", "homer-1.0", "speechify"],
     ["cloudflare_workers_ai", "nova-3", "deepgram"],
     ["custom", "nova-3", "deepgram"],
     ["soniqo", "soniqo-parakeet-batch", "soniqo"],

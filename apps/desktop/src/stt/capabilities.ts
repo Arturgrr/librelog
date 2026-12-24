@@ -335,7 +335,8 @@ export function getSttModelTranscriptionMode(
     provider === "scaleway" ||
     provider === "tinfoil" ||
     provider === "fishaudio" ||
-    provider === "sarvam"
+    provider === "sarvam" ||
+    provider === "speechify"
   ) {
     return "batch";
   }

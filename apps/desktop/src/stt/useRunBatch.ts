@@ -299,6 +299,7 @@ const DIRECT_BATCH_PROVIDERS: Set<TranscriptionParams["provider"]> = new Set([
   "sarvam",
   "zoom_scribe",
   "corti",
+  "speechify",
 ]);
 
 const STOPPED_TRANSCRIPTION_ERROR_MESSAGE = "Transcription stopped.";

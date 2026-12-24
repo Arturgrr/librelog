@@ -1406,6 +1406,26 @@ const _PROVIDERS = [
   },
   {
     disabled: false,
+    id: "speechify",
+    displayName: "Speechify",
+    badge: AFTER_RECORDING_BADGE,
+    icon: <Waveform />,
+    baseUrl: "https://api.speechify.ai",
+    models: ["homer-1.0"],
+    requirements: [{ kind: "requires_config", fields: ["api_key"] }],
+    links: {
+      models: {
+        label: msg`API documentation`,
+        url: "https://docs.speechify.ai/build/guides/dictation/overview",
+      },
+      setup: {
+        label: msg`API setup`,
+        url: "https://docs.speechify.ai/build/guides/get-started/authentication",
+      },
+    },
+  },
+  {
+    disabled: false,
     id: "openai_compatible",
     displayName: "OpenAI-compatible",
     description: msg`Your own transcription server`,
@@ -1493,6 +1513,7 @@ const PROVIDER_ORDER = [
   "sarvam",
   "zoom_scribe",
   "corti",
+  "speechify",
   "tinfoil",
 ] as const;
 

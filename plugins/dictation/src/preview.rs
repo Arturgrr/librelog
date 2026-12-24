@@ -159,6 +159,7 @@ async fn run(
         "dashscope" => listen::<DashScopeAdapter>(config, receiver, updates).await,
         "wisprflow" => listen::<WisprFlowAdapter>(config, receiver, updates).await,
         "zoom_scribe" => listen::<ZoomScribeAdapter>(config, receiver, updates).await,
+        "speechify" => listen::<SpeechifyAdapter>(config, receiver, updates).await,
         "corti" => listen::<CortiAdapter>(config, receiver, updates).await,
         "smallestai" => listen::<SmallestAIAdapter>(config, receiver, updates).await,
         "fireworks" => listen::<FireworksAdapter>(config, receiver, updates).await,

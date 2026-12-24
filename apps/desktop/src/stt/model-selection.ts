@@ -52,6 +52,7 @@ const DEFAULT_EXTERNAL_STT_MODELS: Record<string, string> = {
   sarvam: "saaras:v3",
   zoom_scribe: "zoom-scribe-multilingual",
   corti: "corti-transcribe",
+  speechify: "homer-1.0",
 };
 
 export function getDefaultSttModel(provider?: string | null) {

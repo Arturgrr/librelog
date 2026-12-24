@@ -78,6 +78,7 @@ pub enum BatchProvider {
     #[strum(serialize = "zoom_scribe")]
     ZoomScribe,
     Corti,
+    Speechify,
     #[serde(rename = "local_diarization")]
     #[strum(serialize = "local_diarization")]
     LocalDiarization,
@@ -120,6 +121,7 @@ impl BatchProvider {
             Self::Sarvam => Some(AdapterKind::Sarvam),
             Self::ZoomScribe => Some(AdapterKind::ZoomScribe),
             Self::Corti => Some(AdapterKind::Corti),
+            Self::Speechify => Some(AdapterKind::Speechify),
             Self::WhisperLocal
             | Self::Soniqo
             | Self::AppleSpeech

@@ -544,9 +544,7 @@ impl Provider {
             Self::AwsTranscribe => "amazon-transcribe",
             Self::AzureSpeech => "fast-transcription",
             Self::GoogleCloud => "latest_long",
-            Self::GoogleGenerativeAi => {
-                crate::adapter::google_generative_ai::DEFAULT_BATCH_MODEL
-            },
+            Self::GoogleGenerativeAi => crate::adapter::google_generative_ai::DEFAULT_BATCH_MODEL,
             Self::Groq => "whisper-large-v3-turbo",
             Self::RevAi => "machine",
             Self::Speechmatics => "enhanced",

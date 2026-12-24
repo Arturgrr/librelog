@@ -217,6 +217,7 @@ pub(super) async fn spawn_rx_task(
         Corti => CortiAdapter,
     }, batch_only: [
         AmazonBedrock,
+        Speechify,
         AquaVoice,
         Pyannote,
         Cohere,
