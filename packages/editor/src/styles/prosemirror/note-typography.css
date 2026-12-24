@@ -413,6 +413,12 @@
   color: inherit;
 }
 
+/* What the chat just changed, until the change is kept or undone. */
+.note-change-highlight {
+  border-radius: 2px;
+  background-color: color-mix(in oklab, var(--primary) 16%, transparent);
+}
+
 .note-typography img {
   border-radius: 6px;
   max-width: 100%;

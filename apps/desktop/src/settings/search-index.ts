@@ -928,6 +928,11 @@ export const SETTINGS_INDEX = {
     title: msg`Transcript retention`,
     keywords: msg`transcript delete keep privacy days`,
   },
+  "chat-review-summary-edits": {
+    tab: "assistant",
+    title: msg`Review changes first`,
+    keywords: msg`chat edit summary diff accept apply undo highlight`,
+  },
   "profile-role": {
     tab: "assistant",
     title: msg`Your role`,

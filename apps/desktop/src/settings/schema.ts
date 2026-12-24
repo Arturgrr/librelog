@@ -1779,6 +1779,13 @@ export const SETTING_DEFINITIONS = {
   },
   // The person's own MCP servers, whose tools the chat can call (JSON list).
   // Starts and ends talking with the chat; empty leaves it off.
+  // Opens a diff to accept before the chat changes a summary, instead of
+  // changing it at once with an undo.
+  chat_review_summary_edits: {
+    type: "boolean",
+    path: ["ai", "chat_review_summary_edits"],
+    default: false as boolean,
+  },
   voice_chat_shortcut: {
     type: "string",
     path: ["chat", "voice_shortcut"],

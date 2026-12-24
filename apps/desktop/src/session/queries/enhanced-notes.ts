@@ -110,6 +110,34 @@ export function useUpdateEnhancedNoteContent(
   );
 }
 
+/** Drops the summary waiting to be generated over a body someone now wrote. */
+export function dropPendingAutoEnhance(
+  enhancedNoteId: string,
+  sessionId: string,
+  content: string,
+) {
+  return {
+    sql: `
+      DELETE FROM app_settings
+      WHERE id = ?
+        AND json_valid(value_json)
+        AND json_extract(
+          CASE WHEN json_valid(value_json) THEN value_json ELSE '{}' END,
+          '$.noteId'
+        ) = ?
+        AND json_extract(
+          CASE WHEN json_valid(value_json) THEN value_json ELSE '{}' END,
+          '$.body'
+        ) <> ?
+    `,
+    params: [
+      `${PENDING_AUTO_ENHANCE_SETTING_PREFIX}${sessionId}`,
+      enhancedNoteId,
+      content,
+    ],
+  };
+}
+
 export function updateEnhancedNoteContent(
   enhancedNoteId: string,
   sessionId: string,
@@ -129,26 +157,7 @@ export function updateEnhancedNoteContent(
         `,
         params: [content, now, enhancedNoteId],
       },
-      {
-        sql: `
-          DELETE FROM app_settings
-          WHERE id = ?
-            AND json_valid(value_json)
-            AND json_extract(
-              CASE WHEN json_valid(value_json) THEN value_json ELSE '{}' END,
-              '$.noteId'
-            ) = ?
-            AND json_extract(
-              CASE WHEN json_valid(value_json) THEN value_json ELSE '{}' END,
-              '$.body'
-            ) <> ?
-        `,
-        params: [
-          `${PENDING_AUTO_ENHANCE_SETTING_PREFIX}${sessionId}`,
-          enhancedNoteId,
-          content,
-        ],
-      },
+      dropPendingAutoEnhance(enhancedNoteId, sessionId, content),
     ];
 
     if (sessionTitle !== undefined) {

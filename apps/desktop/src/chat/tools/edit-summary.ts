@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   resolveActiveEnhancedNoteId,
   resolveCurrentSessionId,
+  resolveTurnStartedAt,
 } from "./current-session";
 import type { ToolDependencies } from "./types";
 
@@ -14,6 +15,8 @@ import {
   declineSessionProposal,
   persistChatSessionProposal,
 } from "~/session/queries";
+import { applySummaryEdit } from "~/session/summary-edits";
+import { getStoredSettingValues } from "~/settings/queries";
 
 type SummaryCandidate = {
   enhancedNoteId: string;
@@ -35,6 +38,11 @@ function listSummaryCandidates(
   }));
 }
 
+async function reviewsSummaryEdits(): Promise<boolean> {
+  const { values } = await getStoredSettingValues();
+  return values.chat_review_summary_edits === true;
+}
+
 export const buildEditSummaryTool = (
   deps: Pick<
     ToolDependencies,
@@ -43,7 +51,7 @@ export const buildEditSummaryTool = (
 ) =>
   tool({
     description:
-      "Propose a complete replacement for an existing session summary and open a diff review where the user can apply or cancel it. Use this for broad rewrites such as refocusing, shortening, or restructuring a summary. The content must be the full replacement markdown, not instructions or a partial patch.",
+      "Replace an existing session summary. The change is written at once, highlighted in the note, and the user can undo it; when they asked to review changes first, or are editing the summary themselves, a diff review opens instead. Use this for broad rewrites such as refocusing, shortening, or restructuring a summary. The content must be the full replacement markdown, not instructions or a partial patch.",
     inputSchema: z.object({
       sessionId: z
         .string()
@@ -128,8 +136,33 @@ export const buildEditSummaryTool = (
         };
       }
 
+      // The person's own typing, or their wish to look first, goes through the
+      // review below.
+      if (!(await reviewsSummaryEdits())) {
+        try {
+          const result = await applySummaryEdit({
+            sessionId,
+            enhancedNoteId,
+            markdown: params.content,
+            turnStartedAt: resolveTurnStartedAt(options),
+          });
+          if (result.type === "applied") {
+            return { status: "applied", editId: result.editId };
+          }
+          if (result.type === "unchanged") return { status: "applied" };
+        } catch (error) {
+          console.error("[edit-summary] failed to apply", error);
+          return {
+            status: "error",
+            message: "Failed to apply the summary edit.",
+          };
+        }
+      }
+
+      const latest = await loadSessionContentSnapshot(sessionId);
       const currentContent =
-        notes.find((note) => note.id === enhancedNoteId)?.markdown ?? "";
+        latest?.enhancedNotes.find((note) => note.id === enhancedNoteId)
+          ?.markdown ?? "";
 
       try {
         await persistChatSessionProposal({

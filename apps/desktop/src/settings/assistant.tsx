@@ -22,6 +22,7 @@ import { WritingModelSetting } from "~/settings/model-select";
 import { SettingsPage, SettingsSection } from "~/settings/page";
 import { useSetSettingValue, useSetSettingValues } from "~/settings/queries";
 import { SETTING_CONTROL_CLASS, SettingRow } from "~/settings/setting-row";
+import { SettingToggle } from "~/settings/toggle";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValues } from "~/shared/config";
 import { RowCard } from "~/shared/ui/page";
@@ -61,6 +62,20 @@ export function SettingsAssistant() {
             </Button>
           )}
         </SettingRow>
+      </SettingsSection>
+      <SettingsSection title={<Trans>Changes to summaries</Trans>}>
+        <SettingToggle
+          setting="chat_review_summary_edits"
+          id="chat-review-summary-edits"
+          title={<Trans>Review changes first</Trans>}
+          description={
+            <Trans>
+              See what the chat would change in a summary and accept it. When
+              off, changes are made at once, highlighted in the note, and can be
+              undone.
+            </Trans>
+          }
+        />
       </SettingsSection>
       <VoiceChat />
       <AboutYou />

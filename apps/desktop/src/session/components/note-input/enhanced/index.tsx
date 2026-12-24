@@ -26,6 +26,8 @@ import { hasStoredNoteContent } from "~/session/components/shared";
 import { shouldShowEmptySummaryConfigError } from "~/session/enhance-config";
 import { useEnhancedNote } from "~/session/queries";
 import { useIsShortMeeting } from "~/session/queries/short-meeting";
+import { useShownSummaryEdit } from "~/session/summary-edits";
+import { SummaryEditNotice } from "~/session/summary-edits/notice";
 import { createTaskId } from "~/store/zustand/ai-task/task-configs";
 
 export const Enhanced = forwardRef<
@@ -55,6 +57,7 @@ export const Enhanced = forwardRef<
     const { status, error, streamedText } = useAITaskTask(taskId, "enhance");
     const enhancedNote = useEnhancedNote(enhancedNoteId);
     const content = enhancedNote?.content;
+    const edit = useShownSummaryEdit(enhancedNoteId);
 
     const hasContent = hasStoredNoteContent(content);
     const isAwaitingPersistedContent =
@@ -109,12 +112,14 @@ export const Enhanced = forwardRef<
           sessionId={sessionId}
           enhancedNoteId={enhancedNoteId}
         />
+        {edit && <SummaryEditNotice editId={edit.id} />}
         <EnhancedEditor
           ref={ref}
           sessionId={sessionId}
           sessionTitle={sessionTitle}
           enhancedNoteId={enhancedNoteId}
           content={enhancedNote.content}
+          change={edit}
           onNavigateToTitle={onNavigateToTitle}
           onViewReady={onViewReady}
           onViewDisposed={onViewDisposed}

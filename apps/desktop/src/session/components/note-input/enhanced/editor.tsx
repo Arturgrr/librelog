@@ -1,5 +1,12 @@
 import type { EditorView } from "prosemirror-view";
-import { forwardRef, memo, useCallback, useMemo } from "react";
+import {
+  forwardRef,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 
 import { parseJsonContent } from "@anlg/editor/markdown";
 import {
@@ -8,6 +15,7 @@ import {
   type NoteEditorRef,
   normalizePortableAttachmentUrls,
 } from "@anlg/editor/note";
+import { setChangeHighlights } from "@anlg/editor/plugins";
 
 import { AudioDropTarget } from "../audio-drop-target";
 import { useNoteFileHandlerConfig } from "../file-handler";
@@ -73,6 +81,7 @@ const EnhancedEditorInner = forwardRef<
     enhancedNoteId: string;
     content: string;
     contentOverride?: JSONContent;
+    change?: { before: JSONContent; after: JSONContent } | null;
     onNavigateToTitle?: (pixelWidth?: number) => void;
     onViewReady?: (view: EditorView) => void;
     onViewDisposed?: (view: EditorView) => void;
@@ -85,6 +94,7 @@ const EnhancedEditorInner = forwardRef<
       enhancedNoteId,
       content,
       contentOverride,
+      change = null,
       onNavigateToTitle,
       onViewReady,
       onViewDisposed,
@@ -135,6 +145,29 @@ const EnhancedEditorInner = forwardRef<
       [content, sessionTitle, updateContent],
     );
 
+    const viewRef = useRef<EditorView | null>(null);
+    const changeRef = useRef(change);
+    changeRef.current = change;
+    const handleViewReady = useCallback(
+      (view: EditorView) => {
+        viewRef.current = view;
+        setChangeHighlights(view, changeRef.current);
+        onViewReady?.(view);
+      },
+      [onViewReady],
+    );
+    const handleViewDisposed = useCallback(
+      (view: EditorView) => {
+        if (viewRef.current === view) viewRef.current = null;
+        onViewDisposed?.(view);
+      },
+      [onViewDisposed],
+    );
+    // Runs after the editor took in the new content.
+    useEffect(() => {
+      if (viewRef.current) setChangeHighlights(viewRef.current, change);
+    }, [change, initialContent]);
+
     const mentionConfig = useMentionConfig();
     const hashtagConfig = useHashtagConfig(sessionId);
     // Stable identity: NoteEditor keys whole-document memos off this.
@@ -170,8 +203,8 @@ const EnhancedEditorInner = forwardRef<
               fileHandlerConfig={fileHandlerConfig}
               taskSource={taskSource}
               extraNodeViews={extraNodeViews}
-              onViewReady={onViewReady}
-              onViewDisposed={onViewDisposed}
+              onViewReady={handleViewReady}
+              onViewDisposed={handleViewDisposed}
               syncContentWhenFocused={!persistChanges}
             />
           </SourceRefSessionContext.Provider>
