@@ -78,11 +78,13 @@ impl PendingPositions {
     }
 }
 
+type WindowExpansion = (f64, f64, f64);
+
 #[derive(Default)]
-pub struct WindowExpansions(pub Mutex<HashMap<String, Vec<(f64, f64, f64)>>>);
+pub struct WindowExpansions(pub Mutex<HashMap<String, Vec<WindowExpansion>>>);
 
 impl WindowExpansions {
-    fn pop(&self, label: &str) -> Option<(f64, f64, f64)> {
+    fn pop(&self, label: &str) -> Option<WindowExpansion> {
         let mut expansions = self.0.lock().unwrap();
         let entry = expansions.get_mut(label).and_then(Vec::pop);
 
@@ -98,7 +100,7 @@ impl WindowExpansions {
     }
 
     #[cfg(target_os = "macos")]
-    fn take(&self, label: &str) -> Vec<(f64, f64, f64)> {
+    fn take(&self, label: &str) -> Vec<WindowExpansion> {
         self.0.lock().unwrap().remove(label).unwrap_or_default()
     }
 }
@@ -187,10 +189,13 @@ pub struct WindowReadyState {
     pending: Mutex<HashMap<String, (u64, oneshot::Sender<()>)>>,
 }
 
+type PendingHealthCheck = (u64, String, oneshot::Sender<()>);
+
 #[derive(Default)]
 struct WebviewHealthState {
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     next_registration_id: AtomicU64,
-    pending: Mutex<HashMap<String, (u64, String, oneshot::Sender<()>)>>,
+    pending: Mutex<HashMap<String, PendingHealthCheck>>,
     recovering: Mutex<HashMap<String, u8>>,
     rebuilt: Mutex<std::collections::HashSet<String>>,
 }
@@ -224,6 +229,7 @@ fn take_main_window_show_requested() -> bool {
 }
 
 impl WebviewHealthState {
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn register(&self, label: String) -> Option<(u64, String, oneshot::Receiver<()>)> {
         let mut pending = self.pending.lock().unwrap();
         if pending.contains_key(&label) {
@@ -254,6 +260,7 @@ impl WebviewHealthState {
         true
     }
 
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn unregister(&self, label: &str, registration_id: u64) -> bool {
         let mut pending = self.pending.lock().unwrap();
         let is_match = pending
@@ -266,6 +273,7 @@ impl WebviewHealthState {
         is_match
     }
 
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn retry_recovery(&self, label: &str) -> u8 {
         let mut recovering = self.recovering.lock().unwrap();
         let attempt = recovering.entry(label.to_string()).or_insert(0);
@@ -275,6 +283,7 @@ impl WebviewHealthState {
         attempt
     }
 
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn resume_recovery(&self, label: &str) -> u8 {
         let attempt = *self
             .recovering
@@ -474,6 +483,27 @@ pub fn extend_builder(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tau
     }
 }
 
+pub fn hide_floating_bar() -> Result<(), Error> {
+    window::floating_bar::hide()
+}
+
+pub fn floating_bar_session_id() -> Option<String> {
+    window::floating_bar::session_id()
+}
+
+static BUILDING_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn building_hidden() -> bool {
+    BUILDING_HIDDEN.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+pub(crate) fn with_hidden_build<T>(build: impl FnOnce() -> T) -> T {
+    BUILDING_HIDDEN.store(true, std::sync::atomic::Ordering::SeqCst);
+    let result = build();
+    BUILDING_HIDDEN.store(false, std::sync::atomic::Ordering::SeqCst);
+    result
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -586,25 +616,4 @@ mod test {
         let content = std::fs::read_to_string(OUTPUT_FILE).unwrap();
         std::fs::write(OUTPUT_FILE, format!("// @ts-nocheck\n{content}")).unwrap();
     }
-}
-
-pub fn hide_floating_bar() -> Result<(), Error> {
-    window::floating_bar::hide()
-}
-
-pub fn floating_bar_session_id() -> Option<String> {
-    window::floating_bar::session_id()
-}
-
-static BUILDING_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-pub(crate) fn building_hidden() -> bool {
-    BUILDING_HIDDEN.load(std::sync::atomic::Ordering::SeqCst)
-}
-
-pub(crate) fn with_hidden_build<T>(build: impl FnOnce() -> T) -> T {
-    BUILDING_HIDDEN.store(true, std::sync::atomic::Ordering::SeqCst);
-    let result = build();
-    BUILDING_HIDDEN.store(false, std::sync::atomic::Ordering::SeqCst);
-    result
 }
