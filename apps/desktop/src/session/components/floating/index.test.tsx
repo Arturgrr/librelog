@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FloatingActionButton } from "./index";
@@ -17,6 +23,9 @@ vi.mock("~/shared/chat-cta", () => ({
     </button>
   ),
 }));
+
+const pointerMove = (screenX: number) =>
+  new MouseEvent("pointermove", { bubbles: true, screenX });
 
 describe("FloatingActionButton", () => {
   const tab = {
@@ -53,6 +62,42 @@ describe("FloatingActionButton", () => {
     expect(
       screen.getByRole("button", { name: "Ask Librelog anything" }),
     ).not.toBeNull();
+  });
+
+  it("hides while the note is being typed in and comes back on a pause or a mouse move", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <div data-chat-floating-anchor>
+          <div data-session-surface>
+            <div contentEditable="true" data-testid="editor" />
+          </div>
+          <FloatingActionButton
+            currentView={{ type: "raw" } as EditorView}
+            tab={tab}
+          />
+        </div>,
+      );
+      const editor = screen.getByTestId("editor");
+      const bar = screen.getByRole("button").closest(".peer\\/session-fab")!;
+      const isHidden = () => bar.classList.contains("opacity-0");
+
+      fireEvent.keyDown(editor, { key: "s", metaKey: true });
+      expect(isHidden()).toBe(false);
+
+      fireEvent.keyDown(editor, { key: "a" });
+      expect(isHidden()).toBe(true);
+      act(() => void vi.advanceTimersByTime(1_500));
+      expect(isHidden()).toBe(false);
+
+      fireEvent.keyDown(editor, { key: "b" });
+      fireEvent(editor, pointerMove(10));
+      expect(isHidden()).toBe(true);
+      fireEvent(editor, pointerMove(11));
+      expect(isHidden()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps chat for states that used to show other FAB actions", () => {
