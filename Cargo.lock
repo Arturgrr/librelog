@@ -15763,6 +15763,7 @@ dependencies = [
  "data",
  "futures-util",
  "hound",
+ "libc",
  "owhisper-interface",
  "reqwest 0.13.2",
  "rodio",

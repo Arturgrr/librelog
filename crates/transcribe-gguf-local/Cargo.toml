@@ -24,6 +24,9 @@ tokio = { workspace = true, features = ["fs", "io-util", "rt", "sync", "time"] }
 tower = { workspace = true }
 tracing = { workspace = true }
 
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 anlg-data = { workspace = true }
 reqwest = { workspace = true, features = ["json"] }
