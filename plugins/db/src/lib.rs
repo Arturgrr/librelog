@@ -186,6 +186,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             agents::list_agent_connections,
             agents::update_agent_connection,
             agents::delete_agent_connection,
+            agents::connect_agent_to_meeting,
             agents::list_agent_activity,
             agents::undo_agent_activity,
             agents::decide_live_item,

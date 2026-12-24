@@ -18,6 +18,7 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `list_meeting_speakers`         | List who spoke in a meeting, most words first, with `status` `confirmed`, `proposed`, `suggested` or `unnamed`.             |
 | `propose_speaker_name`          | Propose who a speaker is (`name` or `human_id`). A person confirms or discards it; never claim the name is confirmed.       |
 | `propose_summary_edit`          | Stage a complete summary replacement. Pass `target_id` when multiple summaries exist.                                       |
+| `propose_first_summary`         | Stage the first summary of a meeting that has none. It never replaces one, and the user adds or declines it.                |
 | `propose_memo_edit`             | Stage a complete memo replacement.                                                                                          |
 | `list_proposals`                | List staged proposals. Defaults to `status: pending`.                                                                       |
 | `get_proposal`                  | Read one proposal and its unified `diff`.                                                                                   |
@@ -42,6 +43,8 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `whats_new`                     | Read what changed since this connection last asked, or `since` a time.                                                      |
 | `resolve_annotation`            | Mark an annotation resolved when its task is done, with a `comment` and a `link`.                                           |
 | `reply_to_annotation`           | Reply on an annotation without resolving it.                                                                                |
+
+A connection may be given a single meeting. Then `list_meetings` returns only that one, and every tool that reaches further is refused: work with that meeting and don't ask for others.
 
 The user chooses in the app which folders, tags or meetings each connection reads. When a tool answers that the connection has no access, is turned off or may not write, tell the user to change it in Settings > Agents and integrations and stop: do not read the same data through the CLI or the database instead.
 

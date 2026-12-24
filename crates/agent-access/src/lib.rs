@@ -51,7 +51,7 @@ mod connections;
 pub use connections::{
     AgentActivity, AgentActivityKind, AgentConnection, AgentScope, AgentUndo, AnnotationReview,
     AnnotationReviewReply, EARLIER_AGENTS, ListAgentActivityInput, REVIEW_FILE,
-    UpdateAgentConnection, add_annotation_reply, annotation_folder, connection_id,
+    UpdateAgentConnection, add_annotation_reply, annotation_folder, connect_meeting, connection_id,
     delete_connection, get_connection, inherit_earlier_access, list_activity, list_connections,
     log_activity, next_step_done, note_snapshot, open_connection, prune_activity, read_review,
     set_annotation_resolved, set_last_checked, undo_activity, undo_of_addition, update_connection,

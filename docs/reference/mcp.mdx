@@ -22,6 +22,8 @@ See [MCP for agents](/agents/mcp) for setup details.
 
 Every connection reads only what you chose for it in **Settings → Agents and integrations → Agents**. See [Choose what each agent reads](/agents/mcp#choose-what-each-agent-reads).
 
+A connection [given a single meeting](/agents/mcp#give-an-agent-one-meeting) may call only `get_meeting`, `get_meeting_transcript`, `export_meeting`, `list_meeting_speakers`, `get_meeting_screens`, `list_next_steps`, `list_proposals`, `get_proposal`, `propose_first_summary`, `list_meetings` (which lists that meeting alone), and `get_live_meeting` and `get_live_transcript` while that meeting records. Every other tool is refused, any other meeting is not found, and only that meeting is listed as a resource.
+
 Meetings [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) in the desktop app are left out of every tool and resource: they are never listed, and asking for one by ID returns not found, as do proposals on it.
 
 ## Over HTTP
@@ -185,6 +187,15 @@ Saves a guess of who the speaker is and returns the meeting's speakers again. Th
 | `target_id` | string | — | Summary document ID. Required when the meeting has multiple summaries. |
 
 The result is a pending proposal. It does not change the meeting until a human applies it in the desktop app.
+
+### `propose_first_summary`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `meeting_id` | string | required | A meeting without a summary. |
+| `content` | string | required | The complete summary in markdown. |
+
+Proposes a summary for a meeting that has none yet. It stays pending until a human adds it to the note in the desktop app, and a newer one takes the place of one still waiting. It never replaces a summary: if the meeting has one by then, neither the tool nor the app writes over it.
 
 ### `propose_memo_edit`
 

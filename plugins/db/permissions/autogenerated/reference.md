@@ -29,6 +29,7 @@ Default permissions for the plugin
 - `allow-list-agent-connections`
 - `allow-update-agent-connection`
 - `allow-delete-agent-connection`
+- `allow-connect-agent-to-meeting`
 - `allow-list-agent-activity`
 - `allow-undo-agent-activity`
 - `allow-decide-live-item`
@@ -172,6 +173,32 @@ Enables the cleanup_recording_imports command without any pre-configured scope.
 <td>
 
 Denies the cleanup_recording_imports command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:allow-connect-agent-to-meeting`
+
+</td>
+<td>
+
+Enables the connect_agent_to_meeting command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`db:deny-connect-agent-to-meeting`
+
+</td>
+<td>
+
+Denies the connect_agent_to_meeting command without any pre-configured scope.
 
 </td>
 </tr>

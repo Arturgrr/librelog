@@ -37,15 +37,26 @@ async function copyText(
 }
 
 export function buildMcpConfiguration(command: string) {
+  return mcpConfiguration("librelog", command, ["mcp", "--choose-access"]);
+}
+
+/**
+ * Reaches Librelog as one connection. It has its own server name, so that it
+ * sits beside others in the same agent instead of replacing them.
+ */
+export function buildConnectionMcpSetup(command: string, connection: string) {
+  const server = `librelog-${connection.slice(0, "meeting-".length + 8)}`;
+  const args = ["mcp", "--connection", connection];
+  const program = /\s/u.test(command) ? `"${command}"` : command;
+  return {
+    configuration: mcpConfiguration(server, command, args),
+    claudeCode: `claude mcp add ${server} -- ${program} ${args.join(" ")}`,
+  };
+}
+
+function mcpConfiguration(server: string, command: string, args: string[]) {
   return JSON.stringify(
-    {
-      mcpServers: {
-        librelog: {
-          command,
-          args: ["mcp", "--choose-access"],
-        },
-      },
-    },
+    { mcpServers: { [server]: { command, args } } },
     null,
     2,
   );
@@ -65,7 +76,7 @@ export function getCliInstallNotification(status: EmbeddedCliStatus) {
   };
 }
 
-export function CliSettingsSections() {
+export function useEmbeddedCli() {
   const queryClient = useQueryClient();
   const statusQuery = useQuery({
     queryKey: CLI_STATUS_QUERY_KEY,
@@ -90,7 +101,11 @@ export function CliSettingsSections() {
     },
     onError: (error) => toast.error(error.message),
   });
+  return { statusQuery, installMutation };
+}
 
+export function CliSettingsSections() {
+  const { statusQuery, installMutation } = useEmbeddedCli();
   const status = statusQuery.data;
 
   return (

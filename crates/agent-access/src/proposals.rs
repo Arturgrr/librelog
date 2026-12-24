@@ -10,6 +10,8 @@ pub const MAX_PROPOSAL_LIST_LIMIT: u32 = MAX_LIST_LIMIT;
 
 const KIND_MEMO: &str = "memo_replace";
 const KIND_SUMMARY: &str = "summary_replace";
+/// The first summary of a meeting that has none: it never replaces one.
+const KIND_FIRST_SUMMARY: &str = "summary_create";
 const STATUS_PENDING: &str = "pending";
 const STATUS_DECLINED: &str = "declined";
 
@@ -18,7 +20,7 @@ const STATUS_DECLINED: &str = "declined";
 pub struct CreateProposalInput {
     #[schemars(description = "Librelog meeting id")]
     pub meeting_id: String,
-    #[schemars(description = "summary_replace or memo_replace")]
+    #[schemars(description = "summary_replace, summary_create or memo_replace")]
     pub kind: String,
     #[schemars(description = "Summary document id. Required when multiple summaries exist.")]
     pub target_id: Option<String>,
@@ -89,6 +91,10 @@ pub async fn create_proposal(pool: &SqlitePool, input: CreateProposalInput) -> R
     let source = normalize_source(input.source.as_deref());
     let session = crate::visible_session(pool, &input.meeting_id).await?;
 
+    if kind == KIND_FIRST_SUMMARY {
+        return propose_first_summary(pool, &session, &content, &source).await;
+    }
+
     let target = resolve_target(pool, &session.id, kind, input.target_id.as_deref()).await?;
     let id = uuid::Uuid::new_v4().to_string();
     let row = anlg_db_app::insert_session_proposal(
@@ -112,6 +118,68 @@ pub async fn create_proposal(pool: &SqlitePool, input: CreateProposalInput) -> R
     })?;
 
     Ok(Proposal::from(row))
+}
+
+/// A newer first summary takes the place of one still waiting, so the person
+/// has a single one to look at.
+async fn propose_first_summary(
+    pool: &SqlitePool,
+    session: &anlg_db_app::SessionRow,
+    content: &str,
+    source: &str,
+) -> Result<Proposal> {
+    let meeting = crate::get_meeting(
+        pool,
+        crate::GetMeetingInput {
+            meeting_id: session.id.clone(),
+        },
+    )
+    .await?;
+    if meeting
+        .summaries
+        .iter()
+        .map(|summary| summary.markdown.trim())
+        // The app may keep one with nothing but the meeting's title.
+        .any(|text| !text.is_empty() && text != format!("# {}", session.title.trim()))
+    {
+        return Err(Error::Invalid(
+            "the meeting already has a summary, which this never replaces".into(),
+        ));
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    let failed = |source| Error::Database {
+        action: "create proposal",
+        source,
+    };
+    crate::notes::in_transaction(pool, async |conn| {
+        sqlx::query(
+            "UPDATE session_proposals
+             SET status = 'declined', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+             WHERE session_id = ? AND kind = ? AND status = 'pending'",
+        )
+        .bind(&session.id)
+        .bind(KIND_FIRST_SUMMARY)
+        .execute(&mut *conn)
+        .await
+        .map_err(failed)?;
+        sqlx::query(
+            "INSERT INTO session_proposals
+               (id, workspace_id, session_id, kind, proposed_markdown, status, source)
+             VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+        )
+        .bind(&id)
+        .bind(&session.workspace_id)
+        .bind(&session.id)
+        .bind(KIND_FIRST_SUMMARY)
+        .bind(content)
+        .bind(source)
+        .execute(&mut *conn)
+        .await
+        .map_err(failed)?;
+        Ok(())
+    })
+    .await?;
+    load_proposal(pool, &id).await
 }
 
 pub async fn list_proposals(pool: &SqlitePool, input: ListProposalsInput) -> Result<ProposalPage> {
@@ -323,6 +391,7 @@ async fn load_proposal(pool: &SqlitePool, proposal_id: &str) -> Result<Proposal>
 fn normalize_kind(kind: &str) -> Result<&'static str> {
     match kind.trim() {
         "summary" | KIND_SUMMARY => Ok(KIND_SUMMARY),
+        KIND_FIRST_SUMMARY => Ok(KIND_FIRST_SUMMARY),
         "memo" | "note" | KIND_MEMO => Ok(KIND_MEMO),
         other => Err(Error::Invalid(format!(
             "unsupported proposal kind '{other}'"
@@ -464,6 +533,39 @@ mod tests {
         .await
         .unwrap_err();
         assert!(matches!(conflict, Error::Conflict(_)));
+    }
+
+    #[tokio::test]
+    async fn a_first_summary_never_replaces_one_and_the_newest_waits_alone() {
+        let db = test_db().await;
+        seed_meeting(&db).await;
+        let propose = |content: &str| {
+            create_proposal(
+                db.pool(),
+                CreateProposalInput {
+                    meeting_id: "meeting-1".to_string(),
+                    kind: KIND_FIRST_SUMMARY.to_string(),
+                    target_id: None,
+                    content: content.to_string(),
+                    source: Some("mcp".to_string()),
+                },
+            )
+        };
+        assert!(matches!(propose("Mine").await, Err(Error::Invalid(_))));
+
+        // The app keeps an empty summary while it waits to write one.
+        sqlx::query("UPDATE session_documents SET body = '' WHERE id = 'summary-1'")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        propose("First").await.unwrap();
+        let second = propose("Second").await.unwrap();
+        let waiting = list_proposals(db.pool(), ListProposalsInput::default())
+            .await
+            .unwrap()
+            .proposals;
+        assert_eq!(waiting, [second]);
+        assert_eq!(waiting[0].proposed_markdown, "Second");
     }
 
     #[tokio::test]

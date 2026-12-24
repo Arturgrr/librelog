@@ -98,6 +98,18 @@ pub(crate) async fn delete_agent_connection(
         .map_err(text)
 }
 
+/// The connection that reads only this meeting, for the person to hand to an agent.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn connect_agent_to_meeting(
+    state: tauri::State<'_, ManagedState>,
+    meeting_id: String,
+) -> Result<AgentConnection, String> {
+    anlg_agent_access::connect_meeting(state.pool(), &meeting_id)
+        .await
+        .map_err(text)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn list_agent_activity(

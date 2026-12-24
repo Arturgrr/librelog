@@ -19,6 +19,7 @@ import {
   MusicNote,
   PictureInPicture,
   Code,
+  Cpu,
   UsersThree,
   Waveform,
 } from "@anlg/ui/components/icons";
@@ -39,6 +40,7 @@ import {
 import { toast } from "@anlg/ui/components/ui/toast";
 
 import { MetadataPanelContent } from "../metadata";
+import { AgentAccessDialog } from "./agent-access-dialog";
 import { AlwaysOnTop } from "./always-on-top";
 import { AppLogDialog, AppLogMenuItem } from "./app-log-dialog";
 import { AssignSpeakersDialog } from "./assign-speakers-dialog";
@@ -155,6 +157,13 @@ export function OverflowButton({
     setOpen(false);
     setAppLogOpenCount((count) => count + 1);
     requestAnimationFrame(() => setIsAppLogOpen(true));
+  };
+  const [agentAccessOpenCount, setAgentAccessOpenCount] = useState(0);
+  const [isAgentAccessOpen, setIsAgentAccessOpen] = useState(false);
+  const openAgentAccess = () => {
+    setOpen(false);
+    setAgentAccessOpenCount((count) => count + 1);
+    requestAnimationFrame(() => setIsAgentAccessOpen(true));
   };
   const openTrim = () => {
     setOpen(false);
@@ -420,6 +429,18 @@ export function OverflowButton({
                 </span>
               </DropdownMenuItem>
             )}
+            {!isAppStoreBuild() && (
+              <DropdownMenuItem
+                onClick={openAgentAccess}
+                disabled={session == null || session.sensitive === true}
+                className="cursor-pointer"
+              >
+                <Cpu />
+                <span>
+                  <Trans>Give an agent access…</Trans>
+                </span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             {!standaloneWindow && (
               <DropdownMenuItem
@@ -479,6 +500,14 @@ export function OverflowButton({
           sessionId={sessionId}
           open={isTrimOpen}
           onOpenChange={setIsTrimOpen}
+        />
+      )}
+      {agentAccessOpenCount > 0 && (
+        <AgentAccessDialog
+          key={`agent-access-${agentAccessOpenCount}`}
+          sessionId={sessionId}
+          open={isAgentAccessOpen}
+          onOpenChange={setIsAgentAccessOpen}
         />
       )}
       {appLogOpenCount > 0 && (

@@ -605,6 +605,48 @@ describe("session SQLite operations", () => {
     });
   });
 
+  it("adds a first summary, but never over one written since", async () => {
+    const proposal = {
+      id: "proposal-1",
+      session_id: "session-1",
+      kind: "summary_create",
+      target_id: "",
+      base_updated_at: "",
+      current_markdown: "",
+      proposed_markdown: "Proposed",
+      status: "pending",
+      source: "mcp",
+      created_at: "2026-08-26T00:00:00Z",
+      updated_at: "2026-08-26T00:00:00Z",
+    };
+    const summary = { id: "summary-1", body: "", session_title: "Planning" };
+
+    mocks.execute
+      .mockResolvedValueOnce([proposal])
+      .mockResolvedValueOnce([{ ...summary, body: "Written by hand" }]);
+    await expect(applySessionProposal("proposal-1")).rejects.toThrow(
+      "This meeting already has a summary.",
+    );
+    expect(mocks.executeTransaction).not.toHaveBeenCalled();
+    expect(mocks.setSessionProposalStatus).not.toHaveBeenCalled();
+
+    mocks.execute
+      .mockResolvedValueOnce([proposal])
+      .mockResolvedValueOnce([summary]);
+    await applySessionProposal("proposal-1");
+    const [write] = mocks.executeTransaction.mock.calls[0][0] as Array<{
+      sql: string;
+      params: unknown[];
+    }>;
+    expect(write.params[0]).toContain("Proposed");
+    // Only while the document is still the empty one it read.
+    expect(write.params.slice(2)).toEqual(["summary-1", ""]);
+    expect(mocks.setSessionProposalStatus).toHaveBeenCalledWith({
+      proposal_id: "proposal-1",
+      status: "applied",
+    });
+  });
+
   it("rejects a stale proposal instead of writing the meeting", async () => {
     mocks.execute
       .mockResolvedValueOnce([

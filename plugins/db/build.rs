@@ -24,6 +24,7 @@ const COMMANDS: &[&str] = &[
     "list_agent_connections",
     "update_agent_connection",
     "delete_agent_connection",
+    "connect_agent_to_meeting",
     "list_agent_activity",
     "undo_agent_activity",
     "decide_live_item",

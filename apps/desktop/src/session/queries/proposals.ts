@@ -6,13 +6,17 @@ import { commands } from "@anlg/plugin-session";
 
 import { liveQueryClient } from "~/db";
 import { enqueueDatabaseWrite } from "~/db/write-queue";
-import { updateEnhancedNoteContent } from "~/session/queries/enhanced-notes";
+import {
+  addFirstSummary,
+  updateEnhancedNoteContent,
+} from "~/session/queries/enhanced-notes";
 import { updateSession } from "~/session/queries/sessions";
 
 export type SessionProposalRecord = {
   id: string;
   sessionId: string;
-  kind: "summary_replace" | "memo_replace" | string;
+  /** `summary_create` is the first summary of a meeting that has none. */
+  kind: "summary_replace" | "summary_create" | "memo_replace" | string;
   targetId: string;
   baseUpdatedAt: string;
   currentMarkdown: string;
@@ -134,6 +138,13 @@ export async function applySessionProposal(proposalId: string): Promise<void> {
     throw new Error(`Proposal is ${proposal.status}`);
   }
 
+  const json = JSON.stringify(md2json(proposal.proposedMarkdown));
+  if (proposal.kind === "summary_create") {
+    await addFirstSummary(proposal.sessionId, json);
+    await setProposalStatus(proposal.id, proposal.sessionId, "applied");
+    return;
+  }
+
   const currentUpdatedAt = await loadTargetUpdatedAt(proposal);
   if (currentUpdatedAt && currentUpdatedAt !== proposal.baseUpdatedAt) {
     throw new Error(
@@ -141,7 +152,6 @@ export async function applySessionProposal(proposalId: string): Promise<void> {
     );
   }
 
-  const json = JSON.stringify(md2json(proposal.proposedMarkdown));
   if (proposal.kind === "memo_replace") {
     await updateSession(proposal.sessionId, { raw_md: json });
   } else {

@@ -19,10 +19,15 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::MeetingScreensInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
+        let live = input.meeting_id.is_none();
         let screens = access::meeting_screens(self.db.pool(), input)
             .await
             .map_err(command_error)?;
-        self.require_meeting(&screens.meeting_id).await?;
+        if live {
+            self.require_live(&screens.meeting_id).await?;
+        } else {
+            self.require_meeting(&screens.meeting_id).await?;
+        }
         structured(&screens)
     }
 }

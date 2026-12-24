@@ -1,11 +1,15 @@
+import { t } from "@lingui/core/macro";
 import { useCallback } from "react";
 
 import { md2json } from "@anlg/editor/markdown";
-import { visibleSummaryDocuments } from "@anlg/utils/session";
+import {
+  hasSummaryContent,
+  visibleSummaryDocuments,
+} from "@anlg/utils/session";
 
 import type { EnhancedNoteRecord } from "./types";
 
-import { executeTransaction, useLiveQuery } from "~/db";
+import { executeTransaction, liveQueryClient, useLiveQuery } from "~/db";
 import { enqueueDatabaseWrite } from "~/db/write-queue";
 
 type EnhancedNoteSqlRow = {
@@ -172,6 +176,81 @@ export function updateEnhancedNoteContent(
     }
 
     await executeTransaction(statements);
+  });
+}
+
+/** Adds the summary of a meeting that has none; it never writes over one. */
+export function addFirstSummary(
+  sessionId: string,
+  content: string,
+): Promise<void> {
+  return enqueueDatabaseWrite(`session:${sessionId}`, async () => {
+    const existing = await liveQueryClient.execute<{
+      id: string;
+      body: string;
+      session_title: string;
+    }>(
+      `
+        SELECT document.id, document.body, session.title AS session_title
+        FROM session_documents AS document
+        JOIN sessions AS session ON session.id = document.session_id
+        WHERE document.session_id = ?
+          AND document.kind IN ('summary', 'template_output')
+          AND document.deleted_at IS NULL
+        ORDER BY document.sort_order, document.id
+      `,
+      [sessionId],
+    );
+    if (
+      existing.some(({ body, session_title }) =>
+        hasSummaryContent(body, session_title),
+      )
+    ) {
+      throw new Error(t`This meeting already has a summary.`);
+    }
+
+    const now = new Date().toISOString();
+    // The app keeps an empty summary while it waits to write one.
+    const empty = existing[0];
+    if (empty) {
+      await executeTransaction([
+        {
+          sql: `
+            UPDATE session_documents
+            SET body = ?, body_format = 'prosemirror_json', updated_at = ?
+            WHERE id = ? AND body = ? AND deleted_at IS NULL
+          `,
+          params: [content, now, empty.id, empty.body],
+          expectedRowsAffected: 1,
+        },
+        dropPendingAutoEnhance(empty.id, sessionId, content),
+      ]);
+      return;
+    }
+    await executeTransaction([
+      {
+        sql: `
+          INSERT INTO session_documents (
+            id, workspace_id, session_id, kind, template_id, title,
+            body_format, body, sort_order, created_by, updated_by,
+            created_at, updated_at, deleted_at
+          )
+          SELECT
+            ?, workspace_id, id, 'summary', '', 'Summary', 'prosemirror_json',
+            ?, 1, owner_user_id, owner_user_id, ?, ?, NULL
+          FROM sessions
+          WHERE id = ? AND deleted_at IS NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM session_documents
+              WHERE session_id = ?
+                AND kind IN ('summary', 'template_output')
+                AND deleted_at IS NULL
+            )
+        `,
+        params: [crypto.randomUUID(), content, now, now, sessionId, sessionId],
+        expectedRowsAffected: 1,
+      },
+    ]);
   });
 }
 
