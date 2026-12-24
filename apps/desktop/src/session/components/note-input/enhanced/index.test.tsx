@@ -81,6 +81,10 @@ vi.mock("~/session/queries", () => ({
     hoisted.noteExists ? { content: hoisted.content } : null,
 }));
 
+vi.mock("~/session/queries/short-meeting", () => ({
+  useIsShortMeeting: () => false,
+}));
+
 vi.mock("../regenerate-summary", () => ({
   useRegenerateSummary: () => ({
     transcriptChanged: false,

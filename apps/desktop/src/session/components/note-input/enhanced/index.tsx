@@ -25,6 +25,7 @@ import { acknowledgeTranscriptChange } from "~/services/enhancer/generation-reco
 import { hasStoredNoteContent } from "~/session/components/shared";
 import { shouldShowEmptySummaryConfigError } from "~/session/enhance-config";
 import { useEnhancedNote } from "~/session/queries";
+import { useIsShortMeeting } from "~/session/queries/short-meeting";
 import { createTaskId } from "~/store/zustand/ai-task/task-configs";
 
 export const Enhanced = forwardRef<
@@ -103,6 +104,7 @@ export const Enhanced = forwardRef<
 
     return (
       <>
+        {!hasContent && <ShortMeetingNotice sessionId={sessionId} />}
         <TranscriptChangedNotice
           sessionId={sessionId}
           enhancedNoteId={enhancedNoteId}
@@ -192,27 +194,78 @@ function TranscriptChangedBanner({
   );
 }
 
-function EmptySummary({ sessionId }: { sessionId: string }) {
+function useGenerateSummary(sessionId: string, { short }: { short: boolean }) {
   const { t } = useLingui();
-  const generate = useMutation({
+  return useMutation({
     mutationFn: async () => {
       if (!isMainAITaskHostWindow()) {
-        await requestMainEnhance(sessionId);
+        await requestMainEnhance(sessionId, short ? { short } : undefined);
         return;
       }
       const service = getEnhancerService();
       if (!service) throw new Error(t`Summary generation is not ready yet.`);
-      const result = await service.enhance(sessionId);
+      const result = await service.enhance(
+        sessionId,
+        short ? { short } : undefined,
+      );
       if (result.type === "no_model")
         throw new Error(t`Set up AI summaries first.`);
       if (result.type === "too_short")
         throw new Error(t`Not enough transcript recorded to summarize.`);
     },
   });
+}
+
+function ShortMeetingNotice({ sessionId }: { sessionId: string }) {
+  return useIsShortMeeting(sessionId) ? (
+    <ShortMeetingBanner sessionId={sessionId} />
+  ) : null;
+}
+
+function ShortMeetingBanner({ sessionId }: { sessionId: string }) {
+  const generate = useGenerateSummary(sessionId, { short: true });
+  return (
+    <div
+      role="status"
+      className="text-muted-foreground mb-2 flex items-center gap-2 text-xs"
+    >
+      <span className="min-w-0 flex-1">
+        {generate.error ? (
+          generate.error.message
+        ) : (
+          <Trans>This meeting is too short for the automatic summary.</Trans>
+        )}
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="h-6 px-2 text-xs"
+        disabled={generate.isPending}
+        onClick={() => generate.mutate()}
+      >
+        <Trans>Summarize anyway</Trans>
+      </Button>
+    </div>
+  );
+}
+
+function EmptySummary({ sessionId }: { sessionId: string }) {
+  const short = useIsShortMeeting(sessionId);
+  const generate = useGenerateSummary(sessionId, { short });
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 px-6">
+      {short && (
+        <p className="text-muted-foreground max-w-md text-center text-sm">
+          <Trans>This meeting is too short for the automatic summary.</Trans>
+        </p>
+      )}
       <Button onClick={() => generate.mutate()} disabled={generate.isPending}>
-        <Trans>Generate summary</Trans>
+        {short ? (
+          <Trans>Summarize anyway</Trans>
+        ) : (
+          <Trans>Generate summary</Trans>
+        )}
       </Button>
       {generate.error && <p role="alert">{generate.error.message}</p>}
     </div>

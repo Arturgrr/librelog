@@ -54,6 +54,9 @@ type EnhanceOpts = {
   templateTitle?: string;
   instruction?: string;
   model?: LlmChoice;
+  // Writes a brief summary of a meeting too short for the usual one, which
+  // is otherwise refused.
+  short?: boolean;
 };
 
 type EnhancerEvent =
@@ -62,6 +65,7 @@ type EnhancerEvent =
       sessionId: string;
       reason: string;
       reasonCode: EnhanceEligibilitySkipCode | "error";
+      wordCount?: number;
     }
   | { type: "auto-enhance-started"; sessionId: string; noteId: string }
   | { type: "auto-enhance-no-model"; sessionId: string }
@@ -402,6 +406,7 @@ export class EnhancerService {
         sessionId,
         reason: eligibility.reason,
         reasonCode: eligibility.code,
+        wordCount: eligibility.wordCount,
       });
       return;
     }
@@ -537,12 +542,16 @@ export class EnhancerService {
 
     const snapshot = await this.loadSession(sessionId);
     const eligibility = getEligibility(snapshot.transcripts);
-    if (!eligibility.eligible && eligibility.code === "transcript_too_short") {
+    const tooShort =
+      !eligibility.eligible && eligibility.code === "transcript_too_short";
+    const brief = opts?.short === true && tooShort && eligibility.wordCount > 0;
+    if (tooShort && !brief) {
       this.emit({
         type: "auto-enhance-skipped",
         sessionId,
         reason: eligibility.reason,
         reasonCode: eligibility.code,
+        wordCount: eligibility.wordCount,
       });
       return { type: "too_short" };
     }
@@ -560,7 +569,7 @@ export class EnhancerService {
       ? getSessionEnhancedNote(snapshot, opts.targetNoteId)
       : undefined;
     const autoNote =
-      !targetNote && !pendingAutoEnhanceNote && opts?.isAuto
+      !targetNote && !pendingAutoEnhanceNote && (opts?.isAuto || brief)
         ? getAutoEnhancedNote(snapshot, templateId)
         : undefined;
     if (pendingAutoEnhanceNote || autoNote) {
@@ -615,6 +624,7 @@ export class EnhancerService {
           ...(opts?.instruction?.trim()
             ? { instruction: opts.instruction.trim() }
             : {}),
+          ...(brief ? { brief } : {}),
           ...(opts?.model ? { llm: opts.model } : {}),
           ...(opts?.pendingAutoEnhance
             ? {

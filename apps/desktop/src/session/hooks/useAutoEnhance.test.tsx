@@ -4,16 +4,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   listener: undefined as ((event: any) => void) | undefined,
   on: vi.fn(),
-  toastWarning: vi.fn(),
+  toastInfo: vi.fn(),
+  enhance: vi.fn(),
   tabsGetState: vi.fn(),
 }));
 
 vi.mock("@anlg/ui/components/ui/toast", () => ({
-  toast: { warning: mocks.toastWarning },
+  toast: { info: mocks.toastInfo },
 }));
 
 vi.mock("~/services/enhancer", () => ({
-  getEnhancerService: () => ({ on: mocks.on }),
+  getEnhancerService: () => ({ on: mocks.on, enhance: mocks.enhance }),
 }));
 
 vi.mock("~/store/zustand/tabs", () => ({
@@ -32,7 +33,7 @@ describe("useAutoEnhance", () => {
     });
   });
 
-  it("shows why an automatic summary was skipped for a short transcript", () => {
+  it("offers a brief summary when the automatic one was skipped for a short transcript", () => {
     renderHook(() =>
       useAutoEnhance({ type: "sessions", id: "session-1" } as any),
     );
@@ -44,17 +45,13 @@ describe("useAutoEnhance", () => {
         reason:
           "Transcript too short to summarize (120/160 characters minimum)",
         reasonCode: "transcript_too_short",
+        wordCount: 20,
       });
     });
 
-    expect(mocks.toastWarning).toHaveBeenCalledWith(
-      "Summary wasn't generated",
-      {
-        id: "auto-summary-too-short-session-1",
-        description:
-          "Transcript too short to summarize (120/160 characters minimum)",
-      },
-    );
+    mocks.enhance.mockResolvedValue({ type: "no_op" });
+    mocks.toastInfo.mock.calls[0]?.[1].action.onClick();
+    expect(mocks.enhance).toHaveBeenCalledWith("session-1", { short: true });
   });
 
   it.each([

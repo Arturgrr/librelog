@@ -32,6 +32,8 @@ export interface TaskArgsMap {
     templateId?: string;
     // A one-off request for this generation only, such as "shorter".
     instruction?: string;
+    // A few sentences without a template, for a very short meeting.
+    brief?: boolean;
     // The model picked for this generation; the configured one when unset.
     llm?: { provider: string; model: string };
     pendingAutoEnhance?: {
@@ -56,6 +58,7 @@ export interface TaskArgsMapTransformed {
       meetingSpelling?: MeetingSpelling | null;
       aboutMe: string;
       instruction: string;
+      brief?: boolean;
       transcriptSignature: string;
       llm?: { provider: string; model: string } | null;
       modelParameters?: ModelParameters;
