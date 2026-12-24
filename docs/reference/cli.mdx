@@ -158,7 +158,9 @@ These commands need the app open with its [local transcription API](/reference/t
 | `record start` | `--note ID`, or `--title TEXT` and `--folder PATH` | Records a meeting into that note, or into a new one. Fails while another recording runs. |
 | `record pause` | — | Pauses the recording. |
 | `record resume` | — | Resumes it. |
-| `record stop` | — | Stops it. `changed` is false when nothing was recording. |
+| `record mute` | — | Leaves your microphone out of the recording. Everyone else is still recorded, and the call app is not changed. |
+| `record unmute` | — | Records your microphone again, unless it is also muted in the call app. |
+| `record stop` | — | Stops it. `changed` is false when there was nothing to do, such as muting what is muted. |
 
 ### Annotations
 

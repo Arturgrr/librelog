@@ -127,7 +127,7 @@ pub enum Command {
         #[arg(long, requires = "http", hide = true)]
         until_stdin_closes: bool,
     },
-    /// Ask the running app to record a meeting, or to pause, resume or stop it
+    /// Ask the running app to record a meeting, mute your microphone, pause, resume or stop
     Record {
         #[command(subcommand)]
         command: RecordCommand,
@@ -413,6 +413,10 @@ pub enum RecordCommand {
     Pause,
     /// Go on with a paused recording
     Resume,
+    /// Leave your microphone out of the recording; everyone else is still recorded
+    Mute,
+    /// Record your microphone again
+    Unmute,
     /// Stop the recording
     Stop,
 }

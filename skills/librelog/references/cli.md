@@ -136,10 +136,12 @@ librelog --json annotations request "Show me how the menu jumps" --from "Claude 
 librelog --json record start --title "Weekly sync" --folder "Clients/ACME"
 librelog --json record pause
 librelog --json record resume
+librelog --json record mute
+librelog --json record unmute
 librelog --json record stop
 ```
 
-Control the recording only when the user asks. It needs the app open with its local transcription API on.
+`mute` and `unmute` change only the user's own microphone in the recording: the rest of the meeting is still recorded, and the call app is not changed. Control the recording only when the user asks. It needs the app open with its local transcription API on.
 
 ### Settings
 

@@ -1269,7 +1269,7 @@ expression: canonicalize_json(contract)
       "synopsis": "librelog mcp [--connection] [--choose-access] [--bundle] [--http] [--port] [--token] [-h]"
     },
     {
-      "about": "Ask the running app to record a meeting, or to pause, resume or stop it",
+      "about": "Ask the running app to record a meeting, mute your microphone, pause, resume or stop",
       "name": "librelog record",
       "options": [
         {
@@ -1339,6 +1339,32 @@ expression: canonicalize_json(contract)
             }
           ],
           "synopsis": "librelog record resume [-h]"
+        },
+        {
+          "about": "Leave your microphone out of the recording; everyone else is still recorded",
+          "name": "librelog record mute",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog record mute [-h]"
+        },
+        {
+          "about": "Record your microphone again",
+          "name": "librelog record unmute",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog record unmute [-h]"
         },
         {
           "about": "Stop the recording",

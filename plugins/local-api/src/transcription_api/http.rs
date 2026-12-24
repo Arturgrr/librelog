@@ -755,6 +755,8 @@ async fn meeting_control(
         "resume" => AppControlAction::MeetingResume,
         "toggle-pause" => AppControlAction::MeetingTogglePause,
         "toggle-mute" => AppControlAction::MeetingToggleMute,
+        "mute" => AppControlAction::MeetingMute,
+        "unmute" => AppControlAction::MeetingUnmute,
         _ => {
             return Err(ApiError::new(
                 StatusCode::NOT_FOUND,
@@ -1678,6 +1680,13 @@ mod tests {
             ),
             (
                 "/v1/meeting/stop",
+                r#"{"session_id":"m-1"}"#,
+                400,
+                "/error/param",
+                "session_id",
+            ),
+            (
+                "/v1/meeting/mute",
                 r#"{"session_id":"m-1"}"#,
                 400,
                 "/error/param",

@@ -68,7 +68,7 @@ The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share
 | `GET /v1/meeting/events` | The same status as server-sent events, one each time it changes. |
 | `POST /v1/annotations/requests` | Asks the person to record an [annotation](/annotate). |
 | `GET /v1/annotations/requests/{id}` | Says where that request stands. |
-| `POST /v1/meeting/start`, `/stop`, `/toggle`, `/pause`, `/resume`, `/toggle-pause`, `/toggle-mute` | Drive the meeting recorder. See [Control the app](#control-the-app). |
+| `POST /v1/meeting/start`, `/stop`, `/toggle`, `/pause`, `/resume`, `/toggle-pause`, `/mute`, `/unmute`, `/toggle-mute` | Drive the meeting recorder. See [Control the app](#control-the-app). |
 | `POST /v1/app/show`, `/new-note`, `/annotate` | Bring the app forward, open a new note, or start and stop an annotation. |
 | `POST /v1/settings/changed` | Tells the app to read settings another program changed in its database. |
 

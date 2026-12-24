@@ -4581,11 +4581,25 @@ expression: "canonicalize_json(serde_json::json!({\n    \"protocol_version\": in
         "$defs": {
           "KnowledgeFact": {
             "properties": {
+              "check": {
+                "description": "Whether the quote is in the meeting: `found` in the transcript or the notes,\n`summary_only` when only the AI's summary says it, or `not_found`. Treat a fact without\n`found` as unconfirmed.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "date": {
                 "type": "string"
               },
               "meetingTitle": {
                 "type": "string"
+              },
+              "quote": {
+                "description": "The words of the meeting it comes from.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "sessionId": {
                 "description": "The meeting it came from, for get_meeting.",

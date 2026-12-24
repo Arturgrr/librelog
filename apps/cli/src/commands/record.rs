@@ -24,7 +24,7 @@ pub async fn phase(api: &LocalApi) -> Result<(String, Option<String>, serde_json
     ))
 }
 
-/// Asks the app for `start`, `pause`, `resume` or `stop`.
+/// Asks the app for `start`, `pause`, `resume`, `mute`, `unmute` or `stop`.
 pub async fn ask(
     api: &LocalApi,
     action: &str,
@@ -95,6 +95,8 @@ pub async fn run(args: &Args, command: RecordCommand, json: bool) -> Result<()> 
         }
         RecordCommand::Pause => ("record.pause", ask(&api, "pause", None, None).await?),
         RecordCommand::Resume => ("record.resume", ask(&api, "resume", None, None).await?),
+        RecordCommand::Mute => ("record.mute", ask(&api, "mute", None, None).await?),
+        RecordCommand::Unmute => ("record.unmute", ask(&api, "unmute", None, None).await?),
         RecordCommand::Stop => ("record.stop", ask(&api, "stop", None, None).await?),
     };
     output::emit(&if json {
@@ -106,6 +108,8 @@ pub async fn run(args: &Args, command: RecordCommand, json: bool) -> Result<()> 
             ("record.start", _) => format!("Recording {note}."),
             ("record.pause", _) => "Recording paused.".into(),
             ("record.resume", _) => "Recording again.".into(),
+            ("record.mute", _) => "Your microphone is muted in the recording.".into(),
+            ("record.unmute", _) => "Your microphone is recorded again.".into(),
             _ => "Recording stopped.".to_string(),
         }
     });
