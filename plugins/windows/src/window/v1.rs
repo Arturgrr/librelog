@@ -266,13 +266,6 @@ impl AppWindow {
             builder = builder.decorations(!matches!(self, Self::Main));
         }
 
-        #[cfg(target_os = "linux")]
-        {
-            if matches!(self, Self::Main) {
-                builder = builder.transparent(true);
-            }
-        }
-
         builder
     }
 }

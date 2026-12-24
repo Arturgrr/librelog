@@ -20,6 +20,12 @@ html[data-rounded-window] #root {
   border: 1px solid var(--border);
 }
 
+html[data-software-rendered] :is(.scroll-fade-x, .scroll-fade-y) {
+  -webkit-mask-image: none;
+  mask-image: none;
+  animation: none;
+}
+
 .undo-delete-toast-gauge {
   animation: undo-delete-toast-gauge var(--undo-delete-duration) linear
     forwards;
