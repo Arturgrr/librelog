@@ -784,6 +784,12 @@ export const SETTINGS_INDEX = {
     title: msg`Summarize automatically`,
     keywords: msg`summary automatic generate meeting ends`,
   },
+  "summary-fallback-model": {
+    tab: "notes",
+    section: "models",
+    title: msg`Fallback summary model`,
+    keywords: msg`backup second model summary title fails error retry`,
+  },
   "suggest-folder": {
     tab: "notes",
     section: "folders-and-tags",

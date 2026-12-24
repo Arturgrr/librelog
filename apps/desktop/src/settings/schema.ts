@@ -1915,6 +1915,18 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "stt_fallback_model"],
     default: "" as string,
   },
+  // The model a failed summary or title is written with instead; empty for
+  // none.
+  summary_fallback_provider: {
+    type: "string",
+    path: ["ai", "summary_fallback_provider"],
+    default: "" as string,
+  },
+  summary_fallback_model: {
+    type: "string",
+    path: ["ai", "summary_fallback_model"],
+    default: "" as string,
+  },
   timezone: {
     type: "string",
     path: ["general", "timezone"],

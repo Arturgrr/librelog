@@ -28,7 +28,11 @@ describe("summaryFreshness", () => {
         sessionTitle: "Q3 planning",
         transcriptSignature: "t1:v1",
       }),
-    ).toEqual({ edited: false, transcriptChanged: false });
+    ).toEqual({
+      edited: false,
+      transcriptChanged: false,
+      fallbackModel: null,
+    });
 
     expect(
       summaryFreshness({
@@ -37,7 +41,11 @@ describe("summaryFreshness", () => {
         sessionTitle: "Planning",
         transcriptSignature: "t1:v2",
       }),
-    ).toEqual({ edited: true, transcriptChanged: true });
+    ).toEqual({
+      edited: true,
+      transcriptChanged: true,
+      fallbackModel: null,
+    });
   });
 
   it("does not flag summaries generated before their sources were recorded", () => {
@@ -48,6 +56,10 @@ describe("summaryFreshness", () => {
         sessionTitle: "Planning",
         transcriptSignature: "t1:v2",
       }),
-    ).toEqual({ edited: false, transcriptChanged: false });
+    ).toEqual({
+      edited: false,
+      transcriptChanged: false,
+      fallbackModel: null,
+    });
   });
 });

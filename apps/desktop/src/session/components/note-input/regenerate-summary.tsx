@@ -122,6 +122,7 @@ export function useRegenerateSummary({
   return {
     ...actions,
     transcriptChanged: freshness.transcriptChanged,
+    fallbackModel: freshness.fallbackModel,
     regenerate,
     regenerateWithOptions,
     selectTemplate,

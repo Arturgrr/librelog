@@ -24,6 +24,7 @@ import {
 import { createTaskId } from "~/store/zustand/ai-task/task-configs";
 import {
   isRetryableAIError,
+  type TaskFallbackModel,
   type TasksActions,
 } from "~/store/zustand/ai-task/tasks";
 import { listenerStore } from "~/store/zustand/listener/instance";
@@ -73,6 +74,7 @@ type EnhancerDeps = {
   };
   getModel: () => LanguageModel | null;
   getModelFor?: (choice: LlmChoice) => LanguageModel | null;
+  getFallbackModel?: () => TaskFallbackModel | null;
   getSelectedTemplateId: () => string | undefined;
   isAutoSummaryOn?: () => boolean;
 };
@@ -607,6 +609,7 @@ export class EnhancerService {
       .getState()
       .generate(enhanceTaskId, {
         model,
+        fallback: this.deps.getFallbackModel?.() ?? null,
         taskType: "enhance",
         args: {
           sessionId,

@@ -46,7 +46,11 @@ import { MicrophonePrioritySetting } from "./general/microphone-priority";
 import { SampleMeetingsSetting } from "./general/sample-meetings";
 import { SoundCheckSetting } from "./general/sound-check";
 import { WatchedFolderSettings } from "./general/watched-folder";
-import { TranscriptionModelSetting, WritingModelSetting } from "./model-select";
+import {
+  SummaryFallbackSetting,
+  TranscriptionModelSetting,
+  WritingModelSetting,
+} from "./model-select";
 import { SettingsPage, SettingsSection } from "./page";
 import { SettingToggle } from "./toggle";
 
@@ -114,6 +118,7 @@ function ModelsAndSummary() {
             <Trans>Writes summaries, titles, chapters and suggestions.</Trans>
           }
         />
+        <SummaryFallbackSetting id="summary-fallback-model" />
       </SettingsSection>
       <SettingsSection title={<Trans>Summary</Trans>}>
         <SettingToggle

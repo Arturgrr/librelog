@@ -159,6 +159,8 @@ For a note recorded before this worked, right-click **Transcript** and choose **
 
 **Settings → Transcription → Fallback model** picks a second model for when a transcription fails, for example because a provider is down or a key expired. Librelog then tries the recording again with it once, shows **Trying your fallback model**, and saves what it transcribes. It applies to dictation, meetings transcribed after recording, re-transcription and imports; live captions during a meeting do not switch. A recording with no speech, or a transcription you stopped, is not tried again. You can choose the on-device models you downloaded or the default model of a provider you set up with a key. **None** (the default) turns it off.
 
+**Settings → AI notes → Fallback summary model**, also on **Settings → Intelligence**, does the same for writing: when the summary model fails, the chosen model writes the summary and the title, and the note says which one wrote it. A summary you stopped is not tried again.
+
 ## Advanced model settings
 
 In **Settings → Intelligence**, open the provider of the model you use and expand **Advanced** below it to set, for that model:
