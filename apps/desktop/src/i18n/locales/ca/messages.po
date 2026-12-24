@@ -2341,6 +2341,10 @@ msgstr ""
 msgid "Back to chat"
 msgstr ""
 
+#: src/onboarding/final.tsx
+msgid "Back to Librelog"
+msgstr ""
+
 #: src/shortcuts/row.tsx
 msgid "Back to the default"
 msgstr ""
@@ -6492,6 +6496,11 @@ msgstr ""
 msgid "Finishing…"
 msgstr ""
 
+#: src/settings/general/set-up-again.tsx
+#: src/settings/search-index.ts
+msgid "First setup"
+msgstr ""
+
 #: src/settings/ai/llm/builtin.tsx
 msgid "Fits"
 msgstr ""
@@ -6921,6 +6930,10 @@ msgstr ""
 
 #: src/sidebar/timeline/index.tsx
 msgid "Go back to now"
+msgstr ""
+
+#: src/settings/general/set-up-again.tsx
+msgid "Go through the first setup again. Your notes and settings stay as they are, except what you change there."
 msgstr ""
 
 #: src/shared/open-note-dialog.tsx
@@ -8207,6 +8220,10 @@ msgstr ""
 
 #: src/coding-agent/index.tsx
 msgid "Leave the meeting out"
+msgstr ""
+
+#: src/onboarding/index.tsx
+msgid "Leave the setup"
 msgstr ""
 
 #: src/meeting-float/overlay/bar.tsx
@@ -10758,6 +10775,10 @@ msgstr ""
 #: src/screen-history/state-line.tsx
 #: src/settings/replay.tsx
 msgid "On. Librelog's menu shows it while it runs."
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "onboarding welcome start again redo restart setup permissions tutorial"
 msgstr ""
 
 #: src/settings/dictation-insertion.tsx
@@ -13941,6 +13962,10 @@ msgstr ""
 msgid "Set up"
 msgstr ""
 
+#: src/settings/general/set-up-again.tsx
+msgid "Set up again"
+msgstr ""
+
 #: src/session/components/note-input/enhanced/config-error.tsx
 msgid "Set up AI"
 msgstr ""
@@ -14919,6 +14944,10 @@ msgstr ""
 
 #: src/stt/start-failure.ts
 msgid "Stop the current recording, or wait for it to finish saving, then try again."
+msgstr ""
+
+#: src/settings/general/set-up-again.tsx
+msgid "Stop the recording first."
 msgstr ""
 
 #: src/session/components/note-input/transcript/screens/empty.tsx

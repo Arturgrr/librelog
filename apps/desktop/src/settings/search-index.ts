@@ -113,6 +113,11 @@ export const SETTINGS_INDEX = {
     title: msg`Network proxy`,
     keywords: msg`proxy direct connection firewall vpn corporate network download`,
   },
+  "set-up-again": {
+    tab: "app",
+    title: msg`First setup`,
+    keywords: msg`onboarding welcome start again redo restart setup permissions tutorial`,
+  },
   "interface-size": {
     tab: "appearance",
     title: msg`Interface size`,

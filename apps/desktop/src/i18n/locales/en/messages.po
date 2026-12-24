@@ -2357,6 +2357,10 @@ msgstr "Back"
 msgid "Back to chat"
 msgstr "Back to chat"
 
+#: src/onboarding/final.tsx
+msgid "Back to Librelog"
+msgstr "Back to Librelog"
+
 #: src/shortcuts/row.tsx
 msgid "Back to the default"
 msgstr "Back to the default"
@@ -6508,6 +6512,11 @@ msgstr "Finishing the annotation…"
 msgid "Finishing…"
 msgstr "Finishing…"
 
+#: src/settings/general/set-up-again.tsx
+#: src/settings/search-index.ts
+msgid "First setup"
+msgstr "First setup"
+
 #: src/settings/ai/llm/builtin.tsx
 msgid "Fits"
 msgstr "Fits"
@@ -6938,6 +6947,10 @@ msgstr "Go back to {version}"
 #: src/sidebar/timeline/index.tsx
 msgid "Go back to now"
 msgstr "Go back to now"
+
+#: src/settings/general/set-up-again.tsx
+msgid "Go through the first setup again. Your notes and settings stay as they are, except what you change there."
+msgstr "Go through the first setup again. Your notes and settings stay as they are, except what you change there."
 
 #: src/shared/open-note-dialog.tsx
 msgid "Go to"
@@ -8224,6 +8237,10 @@ msgstr "Leave out these websites"
 #: src/coding-agent/index.tsx
 msgid "Leave the meeting out"
 msgstr "Leave the meeting out"
+
+#: src/onboarding/index.tsx
+msgid "Leave the setup"
+msgstr "Leave the setup"
 
 #: src/meeting-float/overlay/bar.tsx
 #: src/session/components/outer-header/index.tsx
@@ -10775,6 +10792,10 @@ msgstr "On: reading the field you type in."
 #: src/settings/replay.tsx
 msgid "On. Librelog's menu shows it while it runs."
 msgstr "On. Librelog's menu shows it while it runs."
+
+#: src/settings/search-index.ts
+msgid "onboarding welcome start again redo restart setup permissions tutorial"
+msgstr "onboarding welcome start again redo restart setup permissions tutorial"
 
 #: src/settings/dictation-insertion.tsx
 #: src/settings/dictation-modes.tsx
@@ -13957,6 +13978,10 @@ msgstr "set aside after a failure"
 msgid "Set up"
 msgstr "Set up"
 
+#: src/settings/general/set-up-again.tsx
+msgid "Set up again"
+msgstr "Set up again"
+
 #: src/session/components/note-input/enhanced/config-error.tsx
 msgid "Set up AI"
 msgstr "Set up AI"
@@ -14936,6 +14961,10 @@ msgstr "Stop the answer and listen"
 #: src/stt/start-failure.ts
 msgid "Stop the current recording, or wait for it to finish saving, then try again."
 msgstr "Stop the current recording, or wait for it to finish saving, then try again."
+
+#: src/settings/general/set-up-again.tsx
+msgid "Stop the recording first."
+msgstr "Stop the recording first."
 
 #: src/session/components/note-input/transcript/screens/empty.tsx
 msgid "Stop transcription"

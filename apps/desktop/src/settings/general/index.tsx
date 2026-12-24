@@ -21,6 +21,7 @@ import {
 } from "./language";
 import { MainLanguageView } from "./main-language";
 import { NetworkProxySetting } from "./network-proxy";
+import { SetUpAgainSetting } from "./set-up-again";
 import { SpokenLanguagesView } from "./spoken-languages";
 import { StorageSettingsRows } from "./storage";
 import { TimezoneSelector } from "./timezone";
@@ -103,6 +104,7 @@ export function SettingsApp() {
         <NetworkProxySetting />
       </SettingsSection>
       <AboutSettingsView />
+      <SetUpAgainSetting />
     </SettingsPage>
   );
 }

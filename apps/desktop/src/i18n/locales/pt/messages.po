@@ -2357,6 +2357,10 @@ msgstr "Voltar"
 msgid "Back to chat"
 msgstr "Voltar ao chat"
 
+#: src/onboarding/final.tsx
+msgid "Back to Librelog"
+msgstr "Voltar ao Librelog"
+
 #: src/shortcuts/row.tsx
 msgid "Back to the default"
 msgstr "Voltar ao padrão"
@@ -6508,6 +6512,11 @@ msgstr "Finalizando a anotação…"
 msgid "Finishing…"
 msgstr "Finalizando…"
 
+#: src/settings/general/set-up-again.tsx
+#: src/settings/search-index.ts
+msgid "First setup"
+msgstr "Configuração inicial"
+
 #: src/settings/ai/llm/builtin.tsx
 msgid "Fits"
 msgstr "Cabe"
@@ -6938,6 +6947,10 @@ msgstr "Voltar para a {version}"
 #: src/sidebar/timeline/index.tsx
 msgid "Go back to now"
 msgstr "Voltar para agora"
+
+#: src/settings/general/set-up-again.tsx
+msgid "Go through the first setup again. Your notes and settings stay as they are, except what you change there."
+msgstr "Passe pela configuração inicial de novo. Suas notas e configurações continuam como estão, exceto o que você mudar lá."
 
 #: src/shared/open-note-dialog.tsx
 msgid "Go to"
@@ -8224,6 +8237,10 @@ msgstr "Deixar estes sites de fora"
 #: src/coding-agent/index.tsx
 msgid "Leave the meeting out"
 msgstr "Deixar a reunião de fora"
+
+#: src/onboarding/index.tsx
+msgid "Leave the setup"
+msgstr "Sair da configuração"
 
 #: src/meeting-float/overlay/bar.tsx
 #: src/session/components/outer-header/index.tsx
@@ -10775,6 +10792,10 @@ msgstr "Ligado: lendo o campo em que você digita."
 #: src/settings/replay.tsx
 msgid "On. Librelog's menu shows it while it runs."
 msgstr "Ligado. O menu do Librelog mostra enquanto estiver rodando."
+
+#: src/settings/search-index.ts
+msgid "onboarding welcome start again redo restart setup permissions tutorial"
+msgstr "onboarding boas-vindas começar de novo refazer reiniciar configuração inicial permissões tutorial"
 
 #: src/settings/dictation-insertion.tsx
 #: src/settings/dictation-modes.tsx
@@ -13957,6 +13978,10 @@ msgstr "deixada de lado após uma falha"
 msgid "Set up"
 msgstr "Configurar"
 
+#: src/settings/general/set-up-again.tsx
+msgid "Set up again"
+msgstr "Refazer"
+
 #: src/session/components/note-input/enhanced/config-error.tsx
 msgid "Set up AI"
 msgstr "Configurar IA"
@@ -14936,6 +14961,10 @@ msgstr "Parar a resposta e ouvir"
 #: src/stt/start-failure.ts
 msgid "Stop the current recording, or wait for it to finish saving, then try again."
 msgstr "Pare a gravação atual ou aguarde até que ela termine de ser salva e tente novamente."
+
+#: src/settings/general/set-up-again.tsx
+msgid "Stop the recording first."
+msgstr "Pare a gravação primeiro."
 
 #: src/session/components/note-input/transcript/screens/empty.tsx
 msgid "Stop transcription"

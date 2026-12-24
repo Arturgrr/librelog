@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { commands as sfxCommands } from "@anlg/plugin-sfx";
-import { SpeakerHigh, SpeakerX } from "@anlg/ui/components/icons";
+import { SpeakerHigh, SpeakerX, X } from "@anlg/ui/components/icons";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { cn } from "@anlg/utils";
 
@@ -38,6 +38,7 @@ import { OnboardingSection } from "./shared";
 import { captureOnLinux } from "~/capture/system";
 import { NotificationProvider } from "~/contexts/notifications";
 import { DictationLifecycle } from "~/dictation/lifecycle";
+import { openSettingsPage } from "~/settings/links";
 import { useSettingsReady } from "~/settings/queries";
 import { useConfigValues } from "~/shared/config";
 import { StandaloneWindowShell } from "~/shared/window-shell";
@@ -45,31 +46,25 @@ import { usePendingSttSelection } from "~/store/zustand/pending-stt-selection";
 import { type Tab, useTabs } from "~/store/zustand/tabs";
 import { isConfiguredSttModel } from "~/stt/capabilities";
 
+/** The setup gone through again, from Settings: it can be left at any step. */
 export function TabContentOnboarding({
-  tab: _tab,
+  tab,
 }: {
   tab: Extract<Tab, { type: "onboarding" }>;
 }) {
-  const openCurrent = useTabs((state) => state.openCurrent);
+  const leave = (open: () => void) => {
+    saveOnboardingStep(null);
+    open();
+    useTabs.getState().close(tab);
+  };
 
-  const handleFinish = useCallback(
-    (sessionId: string) => {
-      openCurrent({ type: "sessions", id: sessionId });
-    },
-    [openCurrent],
-  );
-
-  return <OnboardingScreen onFinish={handleFinish} />;
-}
-
-function OnboardingScreen({
-  onFinish,
-}: {
-  onFinish: (sessionId: string) => void;
-}) {
   return (
     <OnboardingScreenContent
-      onFinish={onFinish}
+      again={{
+        onDone: () =>
+          leave(() => useTabs.getState().openNew({ type: "empty" })),
+        onLeave: () => leave(() => openSettingsPage("app")),
+      }}
       headerClassName="px-12 pt-4 pb-8"
       headerDragRegion
     />
@@ -99,11 +94,14 @@ export function StandaloneOnboardingScreen({
 
 function OnboardingScreenContent({
   onFinish,
+  again,
   headerClassName,
   headerDragRegion = false,
   runsDictation = false,
 }: {
-  onFinish: (sessionId: string) => void;
+  onFinish?: (sessionId: string) => void;
+  /** A setup done before ends without a welcome note, or is left midway. */
+  again?: { onDone: () => void; onLeave: () => void };
   headerClassName: string;
   headerDragRegion?: boolean;
   /** Without the main window's services, dictation runs here to practice. */
@@ -167,7 +165,7 @@ function OnboardingScreenContent({
   const handleFinish = useCallback(
     (sessionId: string) => {
       void queryClient.invalidateQueries({ queryKey: ["onboarding-needed"] });
-      onFinish(sessionId);
+      onFinish?.(sessionId);
     },
     [onFinish, queryClient],
   );
@@ -223,6 +221,17 @@ function OnboardingScreenContent({
             <SpeakerHigh size={16} className="text-muted-foreground" />
           )}
         </button>
+        {again ? (
+          <button
+            type="button"
+            onClick={again.onLeave}
+            data-tauri-drag-region="false"
+            className="hover:bg-hover active:bg-pressed rounded-md p-1.5"
+            aria-label={t`Leave the setup`}
+          >
+            <X size={16} className="text-muted-foreground" />
+          </button>
+        ) : null}
       </div>
 
       <div
@@ -402,6 +411,7 @@ function OnboardingScreenContent({
               onBack={goBack}
               onChangeModel={() => goTo("transcription")}
               onFinish={handleFinish}
+              onDone={again?.onDone}
             />
           ) : null}
         </div>
