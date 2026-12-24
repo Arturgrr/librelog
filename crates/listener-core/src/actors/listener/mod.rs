@@ -23,6 +23,7 @@ use adapters::spawn_rx_task;
 
 pub(super) const LISTEN_STREAM_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 pub(super) const FINALIZE_STREAM_TIMEOUT: Duration = Duration::from_secs(5);
+const DIARIZER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
 const STREAM_TASK_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(7);
 
 pub enum ListenerMsg {
@@ -30,6 +31,7 @@ pub enum ListenerMsg {
     AudioDual(Bytes, Bytes, RpcReplyPort<ListenerAudioResult>),
     UpdateConfig(ListenerConfigUpdate),
     StreamResponse(StreamResponse, RpcReplyPort<()>),
+    ResponsesLabeled,
     StreamError(String),
     StreamEnded,
     StreamTimeout(Elapsed),
@@ -76,6 +78,7 @@ pub struct ListenerArgs {
     /// and the mic was not swapped away from the user's Bluetooth headset.
     pub mic_isolated: bool,
     pub live_diarization: bool,
+    pub live_voices: crate::SharedLiveVoices,
 }
 
 pub struct ListenerState {
@@ -85,7 +88,7 @@ pub struct ListenerState {
     rx_task: tokio::task::JoinHandle<Vec<StreamResponse>>,
     shutdown_tx: Option<tokio::sync::oneshot::Sender<()>>,
     progress: Option<stream::StreamProgress>,
-    diarizer: Option<crate::LiveDiarizer>,
+    diarizer: Option<crate::DiarizerThread>,
 }
 
 pub(super) enum ChannelSender {
@@ -152,8 +155,12 @@ impl Actor for ListenerActor {
     async fn pre_start(
         &self,
         myself: ActorRef<Self::Msg>,
-        args: Self::Arguments,
+        mut args: Self::Arguments,
     ) -> Result<Self::State, ActorProcessingErr> {
+        // Fixed here so the voices are looked for at the times the words carry.
+        let stream_offset_secs = *args
+            .stream_offset_secs
+            .get_or_insert_with(|| args.session_started_at.elapsed().as_secs_f64());
         let session_id = args.session_id.clone();
         let span = session_span(&session_id);
 
@@ -164,7 +171,7 @@ impl Actor for ListenerActor {
                 });
 
             let (tx, rx_task, shutdown_tx, adapter_name) =
-                spawn_rx_task(args.clone(), myself).await?;
+                spawn_rx_task(args.clone(), myself.clone()).await?;
 
             args.runtime.emit_progress(SessionProgressEvent::Connected {
                 session_id: session_id.clone(),
@@ -172,12 +179,22 @@ impl Actor for ListenerActor {
             });
 
             let transcript = resume_transcript(&args, &adapter_name);
-            // Only a two-channel stream has call audio of its own to tell voices apart in.
+            // A one-channel stream mixes the call with the microphone.
             let diarizer = (args.live_diarization
                 && args.mode == crate::actors::ChannelMode::MicAndSpeaker)
                 .then(|| args.runtime.live_speaker_embedder())
                 .flatten()
-                .map(crate::LiveDiarizer::new);
+                .and_then(|embedder| {
+                    let diarizer = crate::LiveDiarizer::new(
+                        embedder,
+                        args.live_voices.clone(),
+                        stream_offset_secs,
+                        args.mic_isolated,
+                    );
+                    crate::DiarizerThread::spawn(diarizer, move || {
+                        let _ = myself.cast(ListenerMsg::ResponsesLabeled);
+                    })
+                });
 
             let state = ListenerState {
                 args,
@@ -210,6 +227,11 @@ impl Actor for ListenerActor {
 
         for response in final_responses {
             let _ = process_stream_response(state, response);
+        }
+        if let Some(diarizer) = state.diarizer.take() {
+            for labeled in diarizer.finish(DIARIZER_SHUTDOWN_TIMEOUT).await {
+                transcribe_labeled(state, &labeled);
+            }
         }
 
         if let Some(update) = state.transcript.checkpoint() {
@@ -282,7 +304,7 @@ impl Actor for ListenerActor {
 
             ListenerMsg::AudioDual(mic, spk, reply) => {
                 // `Bytes` clones share the buffer.
-                let remote = state.diarizer.is_some().then(|| spk.clone());
+                let heard = state.diarizer.is_some().then(|| (mic.clone(), spk.clone()));
                 let active_samples =
                     stream::active_audio_samples(&mic).max(stream::active_audio_samples(&spk));
                 let result = match &state.tx {
@@ -299,8 +321,8 @@ impl Actor for ListenerActor {
                 };
                 let _ = reply.send(result);
                 if result == ListenerAudioResult::Accepted {
-                    if let (Some(diarizer), Some(remote)) = (&mut state.diarizer, &remote) {
-                        diarizer.push_remote(remote);
+                    if let (Some(diarizer), Some((mic, remote))) = (&state.diarizer, heard) {
+                        diarizer.push(mic, remote);
                     }
                     stop_if_stalled(&myself, state, active_samples);
                 }
@@ -344,6 +366,16 @@ impl Actor for ListenerActor {
                 let _ = reply.send(());
                 if let Some(degraded) = degraded {
                     stop_with_degraded_error(&myself, degraded);
+                }
+            }
+
+            ListenerMsg::ResponsesLabeled => {
+                while let Some(labeled) = state
+                    .diarizer
+                    .as_mut()
+                    .and_then(crate::DiarizerThread::try_next)
+                {
+                    transcribe_labeled(state, &labeled);
                 }
             }
 
@@ -543,11 +575,23 @@ fn process_stream_response(
         crate::actors::ChannelMode::SpeakerOnly => response.remap_channel_index(1, 2),
         crate::actors::ChannelMode::MicAndSpeaker => {}
     }
-    if let Some(diarizer) = &mut state.diarizer {
-        diarizer.label(&mut response);
-    }
+    let response = match &state.diarizer {
+        Some(diarizer) => diarizer.submit(response)?,
+        None => response,
+    };
+    transcribe(state, &response);
+    None
+}
 
-    if let Some(update) = state.transcript.process(&response) {
+fn transcribe_labeled(state: &mut ListenerState, labeled: &crate::Labeled) {
+    if labeled.mic_voices {
+        state.transcript.share_mic();
+    }
+    transcribe(state, &labeled.response);
+}
+
+fn transcribe(state: &mut ListenerState, response: &StreamResponse) {
+    if let Some(update) = state.transcript.process(response) {
         if let Some(progress) = &mut state.progress {
             progress.observe_delta(&update.transcript_delta, Instant::now());
         }
@@ -568,8 +612,6 @@ fn process_stream_response(
                 });
         }
     }
-
-    None
 }
 
 fn classify_provider_error(

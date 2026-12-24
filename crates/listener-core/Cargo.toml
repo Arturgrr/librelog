@@ -14,6 +14,7 @@ anlg-audio = { workspace = true }
 anlg-audio-device = { workspace = true }
 anlg-audio-utils = { workspace = true }
 anlg-denoise = { workspace = true }
+anlg-voiceprint = { workspace = true }
 anlg-device-monitor = { workspace = true }
 anlg-language = { workspace = true }
 anlg-storage = { workspace = true }

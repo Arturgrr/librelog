@@ -23,6 +23,7 @@ tokio-tungstenite = { workspace = true }
 anlg-audio = { workspace = true }
 anlg-audio-chunking = { workspace = true }
 anlg-denoise = { workspace = true }
+anlg-voiceprint = { workspace = true }
 anlg-audio-device = { workspace = true }
 anlg-dictation-core = { workspace = true }
 anlg-dictation-runtime = { workspace = true }

@@ -24,6 +24,7 @@ import { cn } from "@anlg/utils";
 import { parseInputChannels } from "~/dictation/input-channels";
 import { restartMacAudio } from "~/dictation/restart-audio";
 import { AudioDeviceRow } from "~/settings/general/audio-settings";
+import { OwnVoiceSetting } from "~/settings/own-voice";
 import { useSetSettingValue } from "~/settings/queries";
 import {
   SETTING_CONTROL_CLASS,
@@ -155,6 +156,18 @@ export function DictationMicrophoneSettings() {
           onChange={setNoiseReduction}
         />
       )}
+      <OwnVoiceSetting
+        setting="dictation_own_voice_only"
+        id="own-voice-only"
+        title={<Trans>Keep only my voice (experimental)</Trans>}
+        description={
+          <Trans>
+            Compares what the microphone hears with your voiceprint and silences
+            stretches where someone else talks. People talking over you stay,
+            and so does anything it isn't sure about. Runs on this device.
+          </Trans>
+        }
+      />
     </div>
   );
 }

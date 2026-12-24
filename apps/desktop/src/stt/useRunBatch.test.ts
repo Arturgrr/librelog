@@ -474,7 +474,7 @@ describe("useRunBatch", () => {
       },
       { id: "w2", text: " there", start_ms: 400, end_ms: 900, channel: 0 },
     ];
-    const separate = async () => {
+    const separate = async (voicesHeardLive = false) => {
       const { result } = renderHook(() => useRunBatch("session-1"));
       let outcome: Awaited<ReturnType<typeof result.current>> | undefined;
       await act(async () => {
@@ -484,6 +484,7 @@ describe("useRunBatch", () => {
           baseUrl: "",
           apiKey: "",
           diarizeWords: liveWords,
+          voicesHeardLive,
           promotion: {
             scope: "current_capture",
             audioOffsetMs: 60_000,
@@ -539,6 +540,13 @@ describe("useRunBatch", () => {
       expect(await separate()).toMatchObject({ separated: false });
       expect(saveBatchTranscriptMock).not.toHaveBeenCalled();
       expect(notifyBatchCompletedMock).not.toHaveBeenCalled();
+    });
+
+    test("takes back voices split live when the recording holds only one", async () => {
+      diarized([0, 0, 0]);
+
+      expect(await separate(true)).toMatchObject({ separated: true });
+      expect(saveBatchTranscriptMock).toHaveBeenCalledOnce();
     });
 
     test("keeps each live word's id, text and timing when voices were separated", async () => {

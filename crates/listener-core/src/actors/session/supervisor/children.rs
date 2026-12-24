@@ -4,8 +4,8 @@ use ractor::{Actor, ActorCell, ActorRef};
 
 use crate::actors::session::types::SessionContext;
 use crate::actors::{
-    ChannelMode, ListenerActor, ListenerArgs, RecArgs, RecMsg, RecorderActor, SourceActor,
-    SourceArgs, SourceMsg,
+    ChannelMode, HearingOptions, ListenerActor, ListenerArgs, RecArgs, RecMsg, RecorderActor,
+    SourceActor, SourceArgs, SourceMsg,
 };
 
 use super::SessionState;
@@ -89,6 +89,10 @@ pub(super) async fn spawn_source(
             session_id: ctx.params.session_id.clone(),
             listener_routing,
             recorder,
+            hearing: HearingOptions {
+                noise_cleanup: ctx.params.noise_cleanup,
+                own_voice_only: ctx.params.own_voice_only,
+            },
         },
         supervisor_cell,
     )
@@ -156,6 +160,7 @@ pub(super) async fn spawn_listener(
             live_transcript: ctx.live_transcript.clone(),
             mic_isolated,
             live_diarization: ctx.params.live_diarization,
+            live_voices: ctx.live_voices.clone(),
         },
         supervisor_cell,
     )

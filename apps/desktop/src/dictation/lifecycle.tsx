@@ -131,6 +131,7 @@ import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSettingsReady } from "~/settings/queries";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
+import { useLocalUserId } from "~/shared/owner-user";
 import { runUserHook } from "~/shared/user-hooks";
 import { useShortcutKeys } from "~/shortcuts/bindings";
 import { useListener } from "~/stt/contexts";
@@ -294,17 +295,23 @@ function setMicrophoneOptions(
   keepOpenSeconds: number,
   voiceIsolation: boolean,
   noiseReduction: boolean,
+  /** Whose voice dictation keeps to; none keeps everyone. */
+  ownVoiceOf: string | null,
 ) {
   microphoneOptions = microphoneOptions
-    .then(async () =>
+    .then(async () => {
+      const ownVoiceOnly =
+        ownVoiceOf !== null &&
+        unwrap(await transcription.loadOwnVoice(ownVoiceOf));
       unwrap(
         await dictation.setMicrophoneOptions(
           keepOpenSeconds,
           voiceIsolation,
           noiseReduction,
+          ownVoiceOnly,
         ),
-      ),
-    )
+      );
+    })
     .catch((error: unknown) => {
       console.warn("[dictation] the microphone options did not apply", error);
     });
@@ -313,7 +320,7 @@ function setMicrophoneOptions(
 /**
  * How long the microphone stays open after a dictation, and whether it
  * records through voice processing (macOS) or noise reduction (Linux and
- * Windows).
+ * Windows), and keeps only your voice.
  */
 function MicrophoneOptions() {
   const keepOpen = useConfigValue("dictation_keep_microphone_open_seconds");
@@ -321,15 +328,18 @@ function MicrophoneOptions() {
     useConfigValue("dictation_voice_isolation") && platform() === "macos";
   const noiseReduction =
     useConfigValue("dictation_noise_reduction") && platform() !== "macos";
+  const userId = useLocalUserId();
+  const ownVoiceOf = useConfigValue("dictation_own_voice_only") ? userId : null;
   // Dictation turned off: nothing keeps the microphone open. Only then, so
   // a change of options reopens the microphone once, not twice.
-  useMountEffect(() => () => setMicrophoneOptions(0, false, false));
+  useMountEffect(() => () => setMicrophoneOptions(0, false, false, null));
   return (
     <ApplyMicrophoneOptions
-      key={`${keepOpen}:${voiceIsolation}:${noiseReduction}`}
+      key={`${keepOpen}:${voiceIsolation}:${noiseReduction}:${ownVoiceOf}`}
       keepOpenSeconds={Math.max(0, Math.round(keepOpen))}
       voiceIsolation={voiceIsolation}
       noiseReduction={noiseReduction}
+      ownVoiceOf={ownVoiceOf}
     />
   );
 }
@@ -338,13 +348,20 @@ function ApplyMicrophoneOptions({
   keepOpenSeconds,
   voiceIsolation,
   noiseReduction,
+  ownVoiceOf,
 }: {
   keepOpenSeconds: number;
   voiceIsolation: boolean;
   noiseReduction: boolean;
+  ownVoiceOf: string | null;
 }) {
   useMountEffect(() => {
-    setMicrophoneOptions(keepOpenSeconds, voiceIsolation, noiseReduction);
+    setMicrophoneOptions(
+      keepOpenSeconds,
+      voiceIsolation,
+      noiseReduction,
+      ownVoiceOf,
+    );
   });
   return null;
 }

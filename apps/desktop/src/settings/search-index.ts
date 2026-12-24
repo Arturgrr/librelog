@@ -193,6 +193,12 @@ export const SETTINGS_INDEX = {
     title: msg`Noise reduction`,
     keywords: msg`noise background fan hum denoise suppression`,
   },
+  "own-voice-only": {
+    tab: "dictation",
+    section: "sound",
+    title: msg`Keep only my voice (experimental)`,
+    keywords: msg`own voice other people background speakers voiceprint isolate`,
+  },
   "language-suggestions": {
     tab: "dictation",
     section: "general",
@@ -837,6 +843,18 @@ export const SETTINGS_INDEX = {
     section: "recording",
     title: msg`Leave dictation out of the meeting`,
     keywords: msg`dictation microphone transcript exclude`,
+  },
+  "meeting-noise-cleanup": {
+    tab: "notes",
+    section: "recording",
+    title: msg`Reduce noise before transcribing`,
+    keywords: msg`noise reduction denoise fan hum background transcription`,
+  },
+  "meeting-own-voice-only": {
+    tab: "notes",
+    section: "recording",
+    title: msg`Keep only my voice on the microphone (experimental)`,
+    keywords: msg`own voice other people background speakers voiceprint isolate`,
   },
   "meeting-word-radar": {
     tab: "notes",

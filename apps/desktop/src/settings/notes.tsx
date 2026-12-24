@@ -32,6 +32,8 @@ import { MeetingAppLogSetting } from "./general/meeting-app-log";
 import {
   ExcludeDictationSetting,
   MeetingAudioSourceSetting,
+  MeetingOwnVoiceSetting,
+  NoiseCleanupSetting,
   PauseMediaSetting,
   SpeakerNamesSetting,
   SystemAudioCaptureSetting,
@@ -373,6 +375,8 @@ function Recording() {
         <SoundCheckSetting />
         <PauseMediaSetting />
         <ExcludeDictationSetting />
+        <NoiseCleanupSetting />
+        <MeetingOwnVoiceSetting />
       </SettingsSection>
       <SettingsSection title={<Trans>While recording</Trans>}>
         <SettingToggle
@@ -446,9 +450,10 @@ function Voices() {
           title={<Trans>Separate voices live (experimental)</Trans>}
           description={
             <Trans>
-              While a meeting records with an on-device model, tell the people
-              in the call apart as they speak, without knowing how many there
-              are. Uses more of your computer while recording.
+              While a meeting records with an on-device model, tell apart the
+              people in the call, or around your microphone when there is no
+              call, as they speak. Uses more of your computer, and stops on its
+              own if it can't keep up.
             </Trans>
           }
         />

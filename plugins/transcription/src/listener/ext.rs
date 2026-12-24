@@ -203,7 +203,12 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener<'a, R, M> {
     #[tracing::instrument(skip_all)]
     pub async fn start_capture(&self, params: CaptureParams) -> Result<(), crate::Error> {
         let pause_media = params.pause_media.unwrap_or(false);
-        let params: SessionParams = params.into();
+        let own_voice_of = params.own_voice_of.clone();
+        let mut params: SessionParams = params.into();
+        if let Some(human_id) = own_voice_of {
+            params.own_voice_only =
+                crate::voiceprint::load_owner(self.manager.app_handle(), &human_id).await;
+        }
         let session_id = params.session_id.clone();
         if let Some(cell) = registry::where_is(RootActor::name()) {
             let actor: ActorRef<RootMsg> = cell.into();

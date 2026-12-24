@@ -7318,6 +7318,7 @@ dependencies = [
  "transcript",
  "uuid",
  "vad-masking",
+ "voiceprint",
 ]
 
 [[package]]
@@ -13909,6 +13910,7 @@ dependencies = [
  "tracing",
  "url",
  "vad",
+ "voiceprint",
  "wayland-input",
  "windows 0.62.2",
  "x11rb",
