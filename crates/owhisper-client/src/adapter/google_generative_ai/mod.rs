@@ -5,8 +5,12 @@ mod live;
 use crate::adapter::LanguageSupport;
 use crate::providers;
 
-pub const DEFAULT_LIVE_MODEL: &str = "gemini-3.5-transcribe-live";
-pub const DEFAULT_BATCH_MODEL: &str = "gemini-3.5-transcribe";
+pub const DEFAULT_LIVE_MODEL: &str = "gemini-transcribe-live-1";
+pub const DEFAULT_BATCH_MODEL: &str = "gemini-transcribe-1";
+// Google still serves the previous pair, and a chosen one stays in its own
+// generation when a meeting needs the other half of the pair.
+const PREVIOUS_LIVE_MODEL: &str = "gemini-3.5-transcribe-live";
+const PREVIOUS_BATCH_MODEL: &str = "gemini-3.5-transcribe";
 pub const WS_PATH: &str =
     "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
 
@@ -36,6 +40,7 @@ impl GoogleGenerativeAiAdapter {
                 DEFAULT_LIVE_MODEL.to_string()
             }
             Some(model) if Self::is_live_model(model) => model_id(model).to_string(),
+            Some(model) if is_previous_generation(model) => PREVIOUS_LIVE_MODEL.to_string(),
             _ => DEFAULT_LIVE_MODEL.to_string(),
         }
     }
@@ -44,6 +49,9 @@ impl GoogleGenerativeAiAdapter {
         match model {
             Some(model) if providers::is_meta_model(model) || model.is_empty() => {
                 DEFAULT_BATCH_MODEL.to_string()
+            }
+            Some(model) if Self::is_live_model(model) && is_previous_generation(model) => {
+                PREVIOUS_BATCH_MODEL.to_string()
             }
             Some(model) if Self::is_live_model(model) => DEFAULT_BATCH_MODEL.to_string(),
             Some(model) => model_id(model).to_string(),
@@ -68,6 +76,10 @@ impl GoogleGenerativeAiAdapter {
             .filter(|code| !code.is_empty())
             .collect()
     }
+}
+
+fn is_previous_generation(model: &str) -> bool {
+    model_id(model).starts_with("gemini-3.5-")
 }
 
 fn model_id(model: &str) -> &str {
@@ -109,7 +121,10 @@ mod tests {
     #[test]
     fn classifies_live_and_batch_model_ids() {
         assert!(GoogleGenerativeAiAdapter::is_live_model(
-            "gemini-3.5-transcribe-live"
+            "gemini-transcribe-live-1"
+        ));
+        assert!(!GoogleGenerativeAiAdapter::is_live_model(
+            "gemini-transcribe-1"
         ));
         assert!(GoogleGenerativeAiAdapter::is_live_model(
             "models/gemini-3.5-transcribe-live-preview"
@@ -123,28 +138,25 @@ mod tests {
     }
 
     #[test]
-    fn maps_live_selection_to_file_model_for_batch() {
-        assert_eq!(
-            GoogleGenerativeAiAdapter::resolve_batch_model(Some("gemini-3.5-transcribe-live")),
-            DEFAULT_BATCH_MODEL
-        );
+    fn pairs_live_and_file_models_within_a_generation() {
+        for (live, batch) in [
+            ("gemini-transcribe-live-1", "gemini-transcribe-1"),
+            ("gemini-3.5-transcribe-live", "gemini-3.5-transcribe"),
+        ] {
+            for selected in [live, batch] {
+                assert_eq!(
+                    GoogleGenerativeAiAdapter::resolve_live_model(Some(selected)),
+                    live
+                );
+                assert_eq!(
+                    GoogleGenerativeAiAdapter::resolve_batch_model(Some(selected)),
+                    batch
+                );
+            }
+        }
         assert_eq!(
             GoogleGenerativeAiAdapter::resolve_batch_model(Some("gemini-3.5-transcribe-preview")),
             "gemini-3.5-transcribe-preview"
-        );
-    }
-
-    #[test]
-    fn maps_file_selection_to_live_model_for_streaming() {
-        assert_eq!(
-            GoogleGenerativeAiAdapter::resolve_live_model(Some("gemini-3.5-transcribe")),
-            DEFAULT_LIVE_MODEL
-        );
-        assert_eq!(
-            GoogleGenerativeAiAdapter::resolve_live_model(Some(
-                "gemini-3.5-transcribe-live-preview"
-            )),
-            "gemini-3.5-transcribe-live-preview"
         );
     }
 

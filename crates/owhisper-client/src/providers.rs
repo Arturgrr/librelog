@@ -490,7 +490,7 @@ impl Provider {
             Self::AwsTranscribe => "amazon-transcribe",
             Self::AzureSpeech => "fast-transcription",
             Self::GoogleCloud => "latest_long",
-            Self::GoogleGenerativeAi => "gemini-3.5-transcribe-live",
+            Self::GoogleGenerativeAi => crate::adapter::google_generative_ai::DEFAULT_LIVE_MODEL,
             Self::Groq => "whisper-large-v3-turbo",
             Self::RevAi => "machine",
             Self::Speechmatics => "enhanced",
@@ -544,7 +544,9 @@ impl Provider {
             Self::AwsTranscribe => "amazon-transcribe",
             Self::AzureSpeech => "fast-transcription",
             Self::GoogleCloud => "latest_long",
-            Self::GoogleGenerativeAi => "gemini-3.5-transcribe",
+            Self::GoogleGenerativeAi => {
+                crate::adapter::google_generative_ai::DEFAULT_BATCH_MODEL
+            },
             Self::Groq => "whisper-large-v3-turbo",
             Self::RevAi => "machine",
             Self::Speechmatics => "enhanced",

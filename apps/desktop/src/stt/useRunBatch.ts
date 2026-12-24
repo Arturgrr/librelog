@@ -320,6 +320,8 @@ export function getBatchProvider(
 ): TranscriptionParams["provider"] | null {
   if (provider === "amazon_bedrock") return "openai";
 
+  if (provider === "litellm") return "openai_compatible";
+
   if (provider === "custom" || provider === "cloudflare_workers_ai") {
     return "deepgram";
   }

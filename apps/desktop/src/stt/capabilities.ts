@@ -318,6 +318,7 @@ export function getSttModelTranscriptionMode(
   if (
     provider === "groq" ||
     provider === "openai_compatible" ||
+    provider === "litellm" ||
     provider === "openrouter" ||
     provider === "siliconflow" ||
     provider === "together" ||
@@ -423,6 +424,8 @@ function languageSupportProvider(provider: string) {
   if (provider === "custom" || provider === "cloudflare_workers_ai") {
     return "deepgram";
   }
+
+  if (provider === "litellm") return "openai_compatible";
 
   return provider === "apple_speech" ? "apple-speech" : provider;
 }

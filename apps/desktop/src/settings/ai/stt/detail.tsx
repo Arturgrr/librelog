@@ -155,6 +155,26 @@ export function SttProviderDetail({
               />
             ))}
           </ModelOptionList>
+        ) : provider.id === "litellm" && selectable ? (
+          <p className="text-muted-foreground text-xs">
+            <Trans>
+              The proxy listed no transcription models. Set their mode to
+              audio_transcription, or enter a model ID.
+            </Trans>
+          </p>
+        ) : null}
+        {provider.id === "litellm" && selectable ? (
+          <FreeformModel
+            key={freeformModel}
+            initialModel={
+              models.some(({ id }) => id === freeformModel) ? "" : freeformModel
+            }
+            disabled={false}
+            isCurrent={
+              isCurrentProvider && !models.some(({ id }) => id === checkedModel)
+            }
+            onCommit={(model) => onSelect(provider.id, model)}
+          />
         ) : null}
         {models.some(
           (model) => model.timestamps && model.timestamps !== "word",

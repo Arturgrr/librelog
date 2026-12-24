@@ -677,7 +677,8 @@ impl AdapterKind {
                 OPENAI_COMPATIBLE_MAX_UPLOAD_BYTES,
                 OPENAI_COMPATIBLE_MAX_DURATION,
             ),
-            Self::GoogleGenerativeAi => (20 * 1024 * 1024, Duration::from_secs(15 * 60)),
+            // Transcribe 1 labels speakers in recordings under 15 minutes.
+            Self::GoogleGenerativeAi => (20 * 1024 * 1024, Duration::from_secs(14 * 60)),
             Self::Zai => (OPENAI_COMPATIBLE_MAX_UPLOAD_BYTES, Duration::from_secs(25)),
             Self::SiliconFlow => (50 * 1024 * 1024, Duration::from_secs(50 * 60)),
             // Fish Audio accepts at most 60 minutes per request.

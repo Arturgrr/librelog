@@ -32,6 +32,7 @@ export const LLM_PROVIDER_CONTEXT: Partial<
   unsloth: msg`- Ensure the Unsloth server is **running.** (Default port is 8888)
 - Paste the API key from Unsloth. It starts with \`sk-unsloth-\`.
 - Only models **loaded** in Unsloth show up in the list.`,
+  litellm: msg`One [LiteLLM proxy](https://docs.litellm.ai/docs/simple_proxy) for chat, summaries and transcription. Enter its address, for example \`http://localhost:4000/v1\`, and a key under Advanced if it asks for one. Transcription uses the same address and key.`,
   custom: msg`We only support **OpenAI-compatible** endpoints for now.`,
   openrouter: msg`Librelog hides models without **tool support** or text input. Turn on **Show ignored models** to see them.`,
   openai: msg`Paste an **API key** to pay as you go.`,
