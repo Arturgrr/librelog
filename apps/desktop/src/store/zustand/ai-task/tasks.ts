@@ -3,6 +3,8 @@ import { APICallError, type LanguageModel } from "ai";
 import { create as mutate } from "mutative";
 import type { StoreApi } from "zustand";
 
+import { toast } from "@anlg/ui/components/ui/toast";
+
 import {
   type AIErrorSource,
   attributeAIError,
@@ -14,14 +16,22 @@ import { applyTransforms } from "./shared/transform_infra";
 import {
   TASK_CONFIGS,
   type TaskArgsMap,
+  type TaskArgsMapTransformed,
   type TaskId,
   type TaskType,
 } from "./task-configs";
 
+import { displayLlmModelId } from "~/settings/ai/shared/model-display";
 import { getStoredSettingValues } from "~/settings/queries";
 
 export type TasksState = {
   tasks: Record<string, TaskState>;
+};
+
+/** The model a failed summary or title is written with instead. */
+export type TaskFallbackModel = {
+  model: LanguageModel;
+  llm: { provider: string; model: string };
 };
 
 export type TasksActions = {
@@ -29,6 +39,7 @@ export type TasksActions = {
     taskId: TaskId<T>,
     config: {
       model: LanguageModel;
+      fallback?: TaskFallbackModel | null;
       taskType: T;
       args: TaskArgsMap[T];
       onComplete?: (text: string) => void;
@@ -103,6 +114,17 @@ const LOCAL_MODEL_PROVIDERS = new Set([
   "ollama",
   "unsloth",
 ]);
+
+function languageModelId(model: LanguageModel) {
+  return typeof model === "string" ? model : model.modelId;
+}
+
+function sameModel(a: LanguageModel, b: LanguageModel) {
+  return (
+    languageModelId(a) === languageModelId(b) &&
+    getModelProviderId(a) === getModelProviderId(b)
+  );
+}
 
 export function isLocalModelProviderId(providerId: string) {
   return LOCAL_MODEL_PROVIDERS.has(providerId);
@@ -296,6 +318,7 @@ export const createTasksSlice = <T extends TasksState & TasksActions>(
     taskId: TaskId<Task>,
     config: {
       model: LanguageModel;
+      fallback?: TaskFallbackModel | null;
       taskType: Task;
       args: TaskArgsMap[Task];
       onComplete?: (text: string) => void;
@@ -308,6 +331,7 @@ export const createTasksSlice = <T extends TasksState & TasksActions>(
 
     const abortController = new AbortController();
     const taskConfig = TASK_CONFIGS[config.taskType];
+    let model = config.model;
 
     try {
       set((state) =>
@@ -327,13 +351,6 @@ export const createTasksSlice = <T extends TasksState & TasksActions>(
         getStoredSettingValues,
         abortController.signal,
       );
-      const enrichedArgs = await withDatabaseLockRetry(
-        () => taskConfig.transformArgs(config.args, settingsValues),
-        abortController.signal,
-      );
-      let fullText = "";
-      let reasoningActive = false;
-
       const checkAbort = () => {
         throwIfAborted(abortController.signal);
       };
@@ -349,94 +366,157 @@ export const createTasksSlice = <T extends TasksState & TasksActions>(
         );
       };
 
-      const workflowAbortController = new AbortController();
-      const abortWorkflow = () => workflowAbortController.abort();
-      abortController.signal.addEventListener("abort", abortWorkflow, {
-        once: true,
-      });
-      let workflowCompleted = false;
+      const runModel = async (
+        model: LanguageModel,
+        args: TaskArgsMapTransformed[Task],
+      ) => {
+        let fullText = "";
+        let reasoningActive = false;
 
-      try {
-        const workflowStream = taskConfig.executeWorkflow({
-          model: config.model,
-          args: enrichedArgs,
-          onProgress,
-          signal: workflowAbortController.signal,
+        const workflowAbortController = new AbortController();
+        const abortWorkflow = () => workflowAbortController.abort();
+        abortController.signal.addEventListener("abort", abortWorkflow, {
+          once: true,
         });
+        let workflowCompleted = false;
 
-        const transforms = taskConfig.transforms ?? [];
-        const transformedStream = applyTransforms(workflowStream, transforms, {
-          stopStream: abortWorkflow,
-        });
-        const iterator = transformedStream[Symbol.asyncIterator]();
+        try {
+          const workflowStream = taskConfig.executeWorkflow({
+            model,
+            args,
+            onProgress,
+            signal: workflowAbortController.signal,
+          });
 
-        while (true) {
-          const result = await readStreamChunkWithTimeout(
-            iterator,
-            fullText.trim()
-              ? TASK_STREAM_IDLE_TIMEOUT_MS
-              : getTaskStreamStartTimeoutMs(config.model),
+          const transforms = taskConfig.transforms ?? [];
+          const transformedStream = applyTransforms(
+            workflowStream,
+            transforms,
+            {
+              stopStream: abortWorkflow,
+            },
           );
-          checkAbort();
+          const iterator = transformedStream[Symbol.asyncIterator]();
 
-          if (result === STREAM_TIMEOUT) {
-            workflowAbortController.abort();
-            throw withAIErrorSource(
-              new Error(
-                fullText.trim()
-                  ? t`The AI model stopped responding before it finished.`
-                  : t`AI generation did not return any text.`,
-              ),
-              streamStallSource(getModelProviderId(config.model)),
+          while (true) {
+            const result = await readStreamChunkWithTimeout(
+              iterator,
+              fullText.trim()
+                ? TASK_STREAM_IDLE_TIMEOUT_MS
+                : getTaskStreamStartTimeoutMs(model),
             );
-          }
+            checkAbort();
 
-          if (result.done) {
-            workflowCompleted = true;
-            break;
-          }
-
-          const chunk = result.value;
-
-          if (chunk.type === "error") {
-            throw chunk.error;
-          } else if (
-            (chunk.type === "reasoning-start" ||
-              chunk.type === "reasoning-delta") &&
-            !reasoningActive &&
-            !fullText
-          ) {
-            reasoningActive = true;
-            onProgress({ type: "reasoning" });
-          } else if (chunk.type === "text-delta") {
-            if (reasoningActive) {
-              reasoningActive = false;
-              onProgress({ type: "generating" });
-            }
-            if (
-              fullText.length + chunk.text.length >
-              MAX_AI_TASK_STREAM_CHARACTERS
-            ) {
+            if (result === STREAM_TIMEOUT) {
               workflowAbortController.abort();
-              throw new Error(t`AI generation exceeded the safe output limit.`);
+              throw withAIErrorSource(
+                new Error(
+                  fullText.trim()
+                    ? t`The AI model stopped responding before it finished.`
+                    : t`AI generation did not return any text.`,
+                ),
+                streamStallSource(getModelProviderId(model)),
+              );
             }
-            fullText += chunk.text;
 
-            set((state) =>
-              mutate(state, (draft) => {
-                const currentState = draft.tasks[taskId];
-                if (currentState) {
-                  currentState.streamedText = fullText;
-                }
-              }),
-            );
+            if (result.done) {
+              workflowCompleted = true;
+              break;
+            }
+
+            const chunk = result.value;
+
+            if (chunk.type === "error") {
+              throw chunk.error;
+            } else if (
+              (chunk.type === "reasoning-start" ||
+                chunk.type === "reasoning-delta") &&
+              !reasoningActive &&
+              !fullText
+            ) {
+              reasoningActive = true;
+              onProgress({ type: "reasoning" });
+            } else if (chunk.type === "text-delta") {
+              if (reasoningActive) {
+                reasoningActive = false;
+                onProgress({ type: "generating" });
+              }
+              if (
+                fullText.length + chunk.text.length >
+                MAX_AI_TASK_STREAM_CHARACTERS
+              ) {
+                workflowAbortController.abort();
+                throw new Error(
+                  t`AI generation exceeded the safe output limit.`,
+                );
+              }
+              fullText += chunk.text;
+
+              set((state) =>
+                mutate(state, (draft) => {
+                  const currentState = draft.tasks[taskId];
+                  if (currentState) {
+                    currentState.streamedText = fullText;
+                  }
+                }),
+              );
+            }
           }
+        } finally {
+          if (!workflowCompleted) {
+            workflowAbortController.abort();
+          }
+          abortController.signal.removeEventListener("abort", abortWorkflow);
         }
-      } finally {
-        if (!workflowCompleted) {
-          workflowAbortController.abort();
+        return fullText;
+      };
+      const prepareArgs = (args: TaskArgsMap[Task]) =>
+        withDatabaseLockRetry(
+          () => taskConfig.transformArgs(args, settingsValues),
+          abortController.signal,
+        );
+
+      let usedFallback: TaskFallbackModel["llm"] | null = null;
+      let enrichedArgs = await prepareArgs(config.args);
+      let fullText: string;
+      try {
+        fullText = await runModel(model, enrichedArgs);
+      } catch (error) {
+        const { fallback } = config;
+        if (
+          !fallback ||
+          abortController.signal.aborted ||
+          sameModel(fallback.model, config.model)
+        ) {
+          throw error;
         }
-        abortController.signal.removeEventListener("abort", abortWorkflow);
+        console.warn("[ai-task] trying the fallback model", error);
+        const failedLabel = displayLlmModelId(languageModelId(config.model));
+        const fallbackLabel = displayLlmModelId(fallback.llm.model);
+        toast.warning(t`Trying your fallback model`, {
+          id: `llm-fallback-${taskId}`,
+          description:
+            config.taskType === "title"
+              ? t`${failedLabel} could not write the title. Trying ${fallbackLabel} instead.`
+              : t`${failedLabel} could not write the summary. Trying ${fallbackLabel} instead.`,
+        });
+        set((state) =>
+          mutate(state, (draft) => {
+            const currentState = draft.tasks[taskId];
+            if (currentState) {
+              currentState.streamedText = "";
+              currentState.currentStep = undefined;
+            }
+          }),
+        );
+        model = fallback.model;
+        usedFallback = fallback.llm;
+        // The model decides how much fits and whether images are sent.
+        enrichedArgs = await prepareArgs({
+          ...config.args,
+          ...(config.taskType === "enhance" ? { llm: fallback.llm } : {}),
+        });
+        fullText = await runModel(model, enrichedArgs);
       }
 
       const onSuccess = taskConfig.onSuccess;
@@ -447,12 +527,16 @@ export const createTasksSlice = <T extends TasksState & TasksActions>(
               onSuccess({
                 taskId,
                 text: fullText,
-                model: config.model,
+                model,
+                fallback: usedFallback,
                 args: config.args,
                 transformedArgs: enrichedArgs,
                 signal: abortController.signal,
                 startTask: (nextTaskId, nextConfig) =>
-                  get().generate(nextTaskId, nextConfig),
+                  get().generate(nextTaskId, {
+                    fallback: usedFallback ? null : config.fallback,
+                    ...nextConfig,
+                  }),
                 getTaskState: (nextTaskId) =>
                   getTaskState(get().tasks, nextTaskId),
               }),
@@ -505,10 +589,7 @@ export const createTasksSlice = <T extends TasksState & TasksActions>(
           }),
         );
       } else {
-        const error = extractUnderlyingError(
-          err,
-          getModelProviderId(config.model),
-        );
+        const error = extractUnderlyingError(err, getModelProviderId(model));
         set((state) =>
           mutate(state, (draft) => {
             draft.tasks[taskId] = {

@@ -205,6 +205,28 @@ export function rankModelsForLanguages(
   };
 }
 
+/**
+ * The model to use among the `downloaded` ones: the best pick for the
+ * languages, else `current` while it covers them, else any that does.
+ */
+export function pickModelForLanguages(
+  downloaded: readonly LanguageModelCandidate[],
+  languages: readonly string[],
+  { cpu = false, current }: { cpu?: boolean; current?: string } = {},
+) {
+  const { recommended, order } = rankModelsForLanguages(downloaded, languages, {
+    cpu,
+  });
+  if (recommended) return recommended;
+  const covering = order.filter((id) =>
+    downloaded.some(
+      (model) =>
+        model.id === id && modelCoversLanguages(model.languages, languages),
+    ),
+  );
+  return covering.find((id) => id === current) ?? covering[0] ?? null;
+}
+
 export type SttDeviceCandidate = { kind: "gpu" | "cpu"; failed: boolean };
 
 /// Whether on-device transcription runs on the CPU: it was chosen, there is

@@ -118,6 +118,64 @@ describe("createTasksSlice", () => {
     );
   });
 
+  it("writes with the fallback model after a failure, never after a cancel", async () => {
+    let state: ReturnType<typeof createTasksSlice>;
+    const set = (updater: any) => {
+      state =
+        typeof updater === "function"
+          ? updater(state)
+          : { ...state, ...updater };
+    };
+    const get = () => state;
+    state = createTasksSlice(set, get);
+
+    const main = { provider: "openai.chat", modelId: "main" } as any;
+    const fallback = {
+      model: { provider: "ollama.chat", modelId: "backup" } as any,
+      llm: { provider: "ollama", model: "backup" },
+    };
+    const used: string[] = [];
+    let cancelFirst = false;
+    TASK_CONFIGS.enhance.transforms = [];
+    TASK_CONFIGS.enhance.transformArgs = vi.fn(async (args) => args as any);
+    TASK_CONFIGS.enhance.executeWorkflow = vi.fn(async function* ({ model }) {
+      used.push((model as any).modelId);
+      if (model === main) {
+        yield { type: "text-delta", text: "Half a summ" } as any;
+        if (cancelFirst) state.cancel("note-2-enhance");
+        throw new Error("model gone");
+      }
+      yield { type: "text-delta", text: "Whole summary" } as any;
+    });
+    const onSuccess = vi.fn();
+    TASK_CONFIGS.enhance.onSuccess = onSuccess;
+    const run = (noteId: string) =>
+      state.generate(`${noteId}-enhance`, {
+        model: main,
+        fallback,
+        taskType: "enhance",
+        args: { sessionId: "session-1", enhancedNoteId: noteId },
+      });
+
+    await run("note-1");
+    expect(state.tasks["note-1-enhance"]).toMatchObject({
+      status: "success",
+      streamedText: "Whole summary",
+    });
+    expect(onSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fallback: fallback.llm,
+        transformedArgs: expect.objectContaining({ llm: fallback.llm }),
+      }),
+    );
+
+    used.length = 0;
+    cancelFirst = true;
+    await run("note-2");
+    expect(used).toEqual(["main"]);
+    expect(state.tasks["note-2-enhance"]?.status).toBe("idle");
+  });
+
   it("keeps a task generating until onSuccess finishes", async () => {
     let state: ReturnType<typeof createTasksSlice>;
     const set = (updater: any) => {

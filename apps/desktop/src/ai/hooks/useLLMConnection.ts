@@ -335,6 +335,25 @@ export const useLanguageModelFactory = () => {
   );
 };
 
+/**
+ * What a summary or title is written with when its model fails, or null when
+ * none is chosen or it can't be used now.
+ */
+export const useSummaryFallbackModel = () => {
+  const create = useLanguageModelFactory();
+  const { summary_fallback_provider: provider, summary_fallback_model: id } =
+    useConfigValues([
+      "summary_fallback_provider",
+      "summary_fallback_model",
+    ] as const);
+  return useMemo(() => {
+    if (!provider || !id) return null;
+    const llm = { provider, model: id };
+    const model = create(llm);
+    return model ? { model, llm } : null;
+  }, [create, provider, id]);
+};
+
 export const useLLMConnection = (): LLMConnectionResult => {
   const settingsReady = useSettingsReady();
 

@@ -22,6 +22,7 @@ export const TRANSCRIPT_SIGNATURE_SQL = `
 type GenerationRecord = {
   summaryTextHash?: unknown;
   transcriptSignature?: unknown;
+  fallbackModel?: unknown;
 };
 
 export async function loadTranscriptSignature(
@@ -74,6 +75,13 @@ function fnv1a(text: string): string {
   return `${text.length}:${(hash >>> 0).toString(16)}`;
 }
 
+export type SummaryFreshness = {
+  edited: boolean;
+  transcriptChanged: boolean;
+  /** The model that wrote it because the chosen one failed. */
+  fallbackModel: string | null;
+};
+
 /**
  * Whether a summary was edited since it was generated, and whether its
  * transcript changed since. Both are false for summaries generated before
@@ -89,7 +97,7 @@ export function summaryFreshness({
   document: JSONContent;
   sessionTitle: string;
   transcriptSignature: string;
-}): { edited: boolean; transcriptChanged: boolean } {
+}): SummaryFreshness {
   let record: GenerationRecord = {};
   try {
     const parsed = JSON.parse(metadataJson) as unknown;
@@ -104,6 +112,10 @@ export function summaryFreshness({
     transcriptChanged:
       typeof record.transcriptSignature === "string" &&
       record.transcriptSignature !== transcriptSignature,
+    fallbackModel:
+      typeof record.fallbackModel === "string" && record.fallbackModel
+        ? record.fallbackModel
+        : null,
   };
 }
 
@@ -132,15 +144,37 @@ export function acknowledgeTranscriptChange(
   });
 }
 
+/** Stops telling that the fallback model wrote a summary. */
+export function dismissFallbackModel(
+  sessionId: string,
+  noteId: string,
+): Promise<void> {
+  return enqueueDatabaseWrite(`session:${sessionId}`, async () => {
+    await executeTransaction([
+      {
+        sql: `
+          UPDATE session_documents
+          SET generation_metadata_json =
+            json_remove(generation_metadata_json, '$.fallbackModel')
+          WHERE id = ? AND json_valid(generation_metadata_json)
+        `,
+        params: [noteId],
+      },
+    ]);
+  });
+}
+
 /** Remembers what a just-saved summary says and which transcript it read. */
 export function recordSummaryGeneration({
   sessionId,
   noteId,
   transcriptSignature,
+  fallbackModel = null,
 }: {
   sessionId: string;
   noteId: string;
   transcriptSignature: string;
+  fallbackModel?: { provider: string; model: string } | null;
 }): Promise<void> {
   return enqueueDatabaseWrite(`session:${sessionId}`, async () => {
     const [row] = await liveQueryClient.execute<{
@@ -169,11 +203,17 @@ export function recordSummaryGeneration({
             CASE WHEN json_valid(generation_metadata_json)
               THEN generation_metadata_json ELSE '{}' END,
             '$.summaryTextHash', ?,
-            '$.transcriptSignature', ?
+            '$.transcriptSignature', ?,
+            '$.fallbackModel', ?
           )
           WHERE id = ? AND deleted_at IS NULL
         `,
-        params: [hash, transcriptSignature, noteId],
+        params: [
+          hash,
+          transcriptSignature,
+          fallbackModel?.model ?? null,
+          noteId,
+        ],
       },
     ]);
   });

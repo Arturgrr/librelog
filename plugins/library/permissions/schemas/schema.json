@@ -319,6 +319,18 @@
           "markdownDescription": "Denies the import_previewed command without any pre-configured scope."
         },
         {
+          "description": "Enables the preview_apple_notes command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-apple-notes",
+          "markdownDescription": "Enables the preview_apple_notes command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_apple_notes command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-apple-notes",
+          "markdownDescription": "Denies the preview_apple_notes command without any pre-configured scope."
+        },
+        {
           "description": "Enables the preview_backup command without any pre-configured scope.",
           "type": "string",
           "const": "allow-preview-backup",
@@ -355,6 +367,30 @@
           "markdownDescription": "Denies the preview_import_service command without any pre-configured scope."
         },
         {
+          "description": "Enables the read_app_dictations command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-read-app-dictations",
+          "markdownDescription": "Enables the read_app_dictations command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the read_app_dictations command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-read-app-dictations",
+          "markdownDescription": "Denies the read_app_dictations command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the read_text_replacements command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-read-text-replacements",
+          "markdownDescription": "Enables the read_text_replacements command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the read_text_replacements command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-read-text-replacements",
+          "markdownDescription": "Denies the read_text_replacements command without any pre-configured scope."
+        },
+        {
           "description": "Enables the restore_backup command without any pre-configured scope.",
           "type": "string",
           "const": "allow-restore-backup",
@@ -379,10 +415,10 @@
           "markdownDescription": "Denies the stop command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-backup`\n- `allow-preview-backup`\n- `allow-restore-backup`\n- `allow-stop`\n- `allow-preview-import-files`\n- `allow-preview-import-service`\n- `allow-import-previewed`",
+          "description": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-backup`\n- `allow-preview-backup`\n- `allow-restore-backup`\n- `allow-stop`\n- `allow-preview-import-files`\n- `allow-preview-import-service`\n- `allow-preview-apple-notes`\n- `allow-import-previewed`\n- `allow-read-app-dictations`\n- `allow-read-text-replacements`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-backup`\n- `allow-preview-backup`\n- `allow-restore-backup`\n- `allow-stop`\n- `allow-preview-import-files`\n- `allow-preview-import-service`\n- `allow-import-previewed`"
+          "markdownDescription": "Default permissions for the plugin\n#### This default permission set includes:\n\n- `allow-create-backup`\n- `allow-preview-backup`\n- `allow-restore-backup`\n- `allow-stop`\n- `allow-preview-import-files`\n- `allow-preview-import-service`\n- `allow-preview-apple-notes`\n- `allow-import-previewed`\n- `allow-read-app-dictations`\n- `allow-read-text-replacements`"
         }
       ]
     }

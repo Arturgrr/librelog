@@ -44,6 +44,9 @@ import { STT_FEATURE_KEYS } from "~/stt/features";
 
 type ProviderType = "stt" | "llm";
 
+// One server for both kinds of model, so its address and key are entered once.
+const SHARED_CONNECTIONS = new Set(["litellm"]);
+
 type ConnectionProvider = {
   id: string;
   displayName: string;
@@ -88,6 +91,10 @@ export function ProviderConnectionForm({
     verifyCredentials: requiresKeyVerification(config),
     defaultBaseUrl: config.baseUrl,
   });
+  const otherProviderMutation = useSetAiProvider(
+    providerType === "llm" ? "stt" : "llm",
+    config.id,
+  );
   const clearProvider = useClearAiProvider(providerType, config.id);
 
   const requiredFields = getRequiredConfigFields(config.requirements);
@@ -115,6 +122,12 @@ export function ProviderConnectionForm({
       let saved;
       try {
         saved = await providerMutation.mutateAsync(value);
+        if (SHARED_CONNECTIONS.has(config.id)) {
+          await otherProviderMutation.mutateAsync({
+            base_url: value.base_url,
+            api_key: value.api_key,
+          });
+        }
       } catch {
         return;
       }

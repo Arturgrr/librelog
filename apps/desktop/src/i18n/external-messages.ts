@@ -32,6 +32,8 @@ export function localizeExternalMessage(message: string): string {
       return t`This file is too large.`;
     case "This kind of file can't be imported.":
       return t`This kind of file can't be imported.`;
+    case "Librelog isn't allowed to read Notes. Allow it in System Settings > Privacy & Security > Automation.":
+      return t`Librelog isn't allowed to read Notes. Allow it in System Settings > Privacy & Security > Automation.`;
     case "The replay is off. Turn it on in Settings first.":
       return t`The replay is off. Turn it on in Settings first.`;
     case "The replay is still starting, or it stopped.":
@@ -358,6 +360,19 @@ function localizeCaptureMessage(text: string): string | null {
   if (match) {
     const [, needed, free] = match;
     return t`There is not enough free space: ${needed} needed, ${free} free.`;
+  }
+  match = /^Nothing from (.*?) was found on this computer\.$/su.exec(text);
+  if (match) {
+    const [, app] = match;
+    return t`Nothing from ${app} was found on this computer.`;
+  }
+  match =
+    /^This version of (.*?) keeps its history in a way Librelog can't read yet\.$/su.exec(
+      text,
+    );
+  if (match) {
+    const [, app] = match;
+    return t`This version of ${app} keeps its history in a way Librelog can't read yet.`;
   }
   match = /^(Granola|Fireflies) did not accept the API key\.$/su.exec(text);
   if (match) {

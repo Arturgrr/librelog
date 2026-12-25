@@ -1,7 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useMutation } from "@tanstack/react-query";
 import type { EditorView } from "prosemirror-view";
-import { forwardRef } from "react";
+import { forwardRef, type ReactNode } from "react";
 
 import type { NoteEditorRef } from "@anlg/editor/note";
 import { ArrowClockwise, X } from "@anlg/ui/components/icons";
@@ -21,13 +21,17 @@ import {
   requestMainEnhance,
 } from "~/ai/task-window-sync";
 import { getEnhancerService } from "~/services/enhancer";
-import { acknowledgeTranscriptChange } from "~/services/enhancer/generation-record";
+import {
+  acknowledgeTranscriptChange,
+  dismissFallbackModel,
+} from "~/services/enhancer/generation-record";
 import { hasStoredNoteContent } from "~/session/components/shared";
 import { shouldShowEmptySummaryConfigError } from "~/session/enhance-config";
 import { useEnhancedNote } from "~/session/queries";
 import { useIsShortMeeting } from "~/session/queries/short-meeting";
 import { useShownSummaryEdit } from "~/session/summary-edits";
 import { SummaryEditNotice } from "~/session/summary-edits/notice";
+import { displayLlmModelId } from "~/settings/ai/shared/model-display";
 import { createTaskId } from "~/store/zustand/ai-task/task-configs";
 
 export const Enhanced = forwardRef<
@@ -108,10 +112,7 @@ export const Enhanced = forwardRef<
     return (
       <>
         {!hasContent && <ShortMeetingNotice sessionId={sessionId} />}
-        <TranscriptChangedNotice
-          sessionId={sessionId}
-          enhancedNoteId={enhancedNoteId}
-        />
+        <SummaryNotices sessionId={sessionId} enhancedNoteId={enhancedNoteId} />
         {edit && <SummaryEditNotice editId={edit.id} />}
         <EnhancedEditor
           ref={ref}
@@ -129,37 +130,57 @@ export const Enhanced = forwardRef<
   },
 );
 
-function TranscriptChangedNotice({
+function SummaryNotices({
   sessionId,
   enhancedNoteId,
 }: {
   sessionId: string;
   enhancedNoteId: string;
 }) {
-  const { transcriptChanged, isGenerating, regenerate, dialog } =
+  const { transcriptChanged, fallbackModel, isGenerating, regenerate, dialog } =
     useRegenerateSummary({ sessionId, enhancedNoteId });
+  const { t } = useLingui();
+  const model = fallbackModel ? displayLlmModelId(fallbackModel) : "";
 
   return (
     <>
+      {fallbackModel && !isGenerating && (
+        <SummaryBanner
+          keepLabel={t`Dismiss`}
+          onRegenerate={regenerate}
+          onKeep={() => dismissFallbackModel(sessionId, enhancedNoteId)}
+        >
+          <Trans>
+            Written with {model}, your fallback model, because the summary model
+            failed.
+          </Trans>
+        </SummaryBanner>
+      )}
       {transcriptChanged && !isGenerating && (
-        <TranscriptChangedBanner
+        <SummaryBanner
+          keepLabel={t`Keep this summary`}
           onRegenerate={regenerate}
           onKeep={() => acknowledgeTranscriptChange(sessionId, enhancedNoteId)}
-        />
+        >
+          <Trans>The transcript changed after this summary was written.</Trans>
+        </SummaryBanner>
       )}
       {dialog}
     </>
   );
 }
 
-function TranscriptChangedBanner({
+function SummaryBanner({
+  children,
+  keepLabel,
   onRegenerate,
   onKeep,
 }: {
+  children: ReactNode;
+  keepLabel: string;
   onRegenerate: () => void;
   onKeep: () => Promise<void>;
 }) {
-  const { t } = useLingui();
   const keep = useMutation({
     mutationFn: onKeep,
     onError: (error) => {
@@ -172,9 +193,7 @@ function TranscriptChangedBanner({
       role="status"
       className="text-muted-foreground mb-2 flex items-center gap-2 text-xs"
     >
-      <span className="min-w-0 flex-1">
-        <Trans>The transcript changed after this summary was written.</Trans>
-      </span>
+      <span className="min-w-0 flex-1">{children}</span>
       <Button
         type="button"
         variant="ghost"
@@ -187,8 +206,8 @@ function TranscriptChangedBanner({
       </Button>
       <button
         type="button"
-        aria-label={t`Keep this summary`}
-        title={t`Keep this summary`}
+        aria-label={keepLabel}
+        title={keepLabel}
         disabled={keep.isPending}
         onClick={() => keep.mutate()}
         className="hover:bg-hover hover:text-foreground rounded-xs p-1"

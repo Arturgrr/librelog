@@ -1,5 +1,6 @@
 import { useLiveQuery } from "~/db";
 import {
+  type SummaryFreshness,
   summaryDocument,
   summaryFreshness,
   TRANSCRIPT_SIGNATURE_SQL,
@@ -13,13 +14,17 @@ type SummaryFreshnessRow = {
   transcript_signature: string;
 };
 
-const NOT_STALE = { edited: false, transcriptChanged: false };
+const NOT_STALE: SummaryFreshness = {
+  edited: false,
+  transcriptChanged: false,
+  fallbackModel: null,
+};
 
 /** Whether a summary was edited, or its transcript changed, since it was generated. */
 export function useSummaryFreshness(sessionId: string, enhancedNoteId: string) {
   const { data = NOT_STALE } = useLiveQuery<
     SummaryFreshnessRow,
-    { edited: boolean; transcriptChanged: boolean }
+    SummaryFreshness
   >({
     sql: `
       SELECT

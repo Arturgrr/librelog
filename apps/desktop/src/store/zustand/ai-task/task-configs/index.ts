@@ -91,6 +91,8 @@ export interface TaskConfig<T extends TaskType = TaskType> {
     taskId: TaskId<T>;
     text: string;
     model: LanguageModel;
+    /** Set when `model` is the fallback, written in place of a failed one. */
+    fallback?: { provider: string; model: string } | null;
     args: TaskArgsMap[T];
     transformedArgs: TaskArgsMapTransformed[T];
     signal: AbortSignal;

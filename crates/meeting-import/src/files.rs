@@ -1,19 +1,21 @@
 //! Files, folders and ZIP files, each document or transcript a meeting.
 
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Cursor, Read, Seek};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use sha2::{Digest, Sha256};
 
 use crate::{
-    Error, ImportedMeeting, Result, Stop, document, folder_path, language_of, spoken, subtitle,
-    text,
+    Error, ImportedMeeting, Result, Stop, document, folder_path, language_of, macwhisper, spoken,
+    subtitle, text,
 };
 
 /// What the file picker offers.
-pub const EXTENSIONS: &[&str] = &["txt", "md", "markdown", "docx", "pdf", "srt", "vtt", "zip"];
+pub const EXTENSIONS: &[&str] = &[
+    "txt", "md", "markdown", "docx", "pdf", "srt", "vtt", "html", "json", "zip",
+];
 
 const MAX_FILE_BYTES: u64 = 100 * 1024 * 1024;
 const MAX_TOTAL_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -137,9 +139,21 @@ impl Reader<'_> {
     }
 
     fn zip(&mut self, path: &Path, folder: &str) -> Result<()> {
+        let file = std::io::BufReader::new(std::fs::File::open(path)?);
+        self.archive(file, &path.to_string_lossy(), folder, true)
+    }
+
+    /// `outer` for one not inside another: Notion splits a large export into
+    /// ZIP files inside the one it sends.
+    fn archive(
+        &mut self,
+        file: impl Read + Seek,
+        path: &str,
+        folder: &str,
+        outer: bool,
+    ) -> Result<()> {
         let damaged = |error: zip::result::ZipError| Error::Damaged(error.to_string());
-        let mut archive = zip::ZipArchive::new(std::io::BufReader::new(std::fs::File::open(path)?))
-            .map_err(damaged)?;
+        let mut archive = zip::ZipArchive::new(file).map_err(damaged)?;
         if archive.len() > MAX_ZIP_ENTRIES {
             return Err(Error::TooLarge);
         }
@@ -148,7 +162,7 @@ impl Reader<'_> {
             let entry = match archive.by_index(index) {
                 Ok(entry) => entry,
                 Err(error) => {
-                    self.fail(&path.to_string_lossy(), &damaged(error));
+                    self.fail(path, &damaged(error));
                     continue;
                 }
             };
@@ -163,7 +177,7 @@ impl Reader<'_> {
                 continue;
             }
             let kind = extension(&name);
-            if kind == "zip" || !EXTENSIONS.contains(&kind.as_str()) {
+            if (kind == "zip" && !outer) || !EXTENSIONS.contains(&kind.as_str()) {
                 self.found.skipped += 1;
                 continue;
             }
@@ -181,9 +195,26 @@ impl Reader<'_> {
                     )?,
                 )
             });
-            let place = format!("{}/{}", path.to_string_lossy(), parts.join("/"));
-            let folder = folder_path(folder.split('/').chain(parts.iter().copied()));
+            let place = format!("{path}/{}", parts.join("/"));
+            // Notion puts everything in a folder of its own.
+            let own = usize::from(
+                parts
+                    .first()
+                    .is_some_and(|part| part.starts_with("Export-")),
+            );
+            let folder = folder_path(
+                folder
+                    .split('/')
+                    .chain(parts.iter().skip(own).map(|part| notion_name(part).0)),
+            );
             match self.bytes(entry) {
+                Ok(bytes) if kind == "zip" => {
+                    match self.archive(Cursor::new(bytes), &place, &folder, false) {
+                        Err(Error::Cancelled) => return Err(Error::Cancelled),
+                        Err(error) => self.fail(&name, &error),
+                        Ok(()) => {}
+                    }
+                }
                 Ok(bytes) => self.document(&name, &place, &folder, modified, &bytes),
                 Err(error) => self.fail(&name, &error),
             }
@@ -211,6 +242,7 @@ impl Reader<'_> {
         bytes: &[u8],
     ) {
         let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+        let (stem, notion_id) = notion_name(stem);
         let mut meeting = ImportedMeeting {
             source: "file".into(),
             started_at: modified,
@@ -231,6 +263,15 @@ impl Reader<'_> {
                 } else {
                     Err(Error::NoText)
                 }
+            }
+            "html" => document::html(&text::decode(bytes), &mut meeting),
+            "json" => {
+                // Other apps keep their settings and lists in files like it.
+                if !macwhisper::read(bytes, &mut meeting) {
+                    self.found.skipped += 1;
+                    return;
+                }
+                Ok(())
             }
             "docx" => document::docx(bytes, &mut meeting),
             "pdf" => document::pdf(bytes, &mut meeting),
@@ -257,7 +298,13 @@ impl Reader<'_> {
         } else {
             spoken(&meeting)
         });
-        meeting.source_id = digest(&meeting);
+        meeting.source_id = match notion_id {
+            Some(id) => {
+                meeting.source = "notion".into();
+                id.to_owned()
+            }
+            None => digest(&meeting),
+        };
         let pair = (place.to_owned(), title.to_lowercase());
         match part {
             Some(Part::Summary) => {
@@ -319,6 +366,19 @@ impl Part {
     }
 }
 
+/// A name without the id Notion's exports end it with, and the id.
+fn notion_name(name: &str) -> (&str, Option<&str>) {
+    name.len()
+        .checked_sub(32)
+        .and_then(|at| name.split_at_checked(at))
+        .filter(|(_, id)| {
+            id.bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        })
+        .and_then(|(title, id)| Some((title.strip_suffix([' ', '_'])?, Some(id))))
+        .unwrap_or((name, None))
+}
+
 fn extension(name: &str) -> String {
     Path::new(name)
         .extension()
@@ -349,6 +409,55 @@ mod tests {
     use std::io::Write;
 
     use super::*;
+
+    #[test]
+    fn notions_export_keeps_its_folders_and_names_pages_by_their_id() {
+        const PAGE: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
+        const CHILD: &str = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
+        let archive = |files: &[(String, Vec<u8>)]| {
+            let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            for (name, content) in files {
+                zip.start_file(name.as_str(), zip::write::SimpleFileOptions::default())
+                    .unwrap();
+                zip.write_all(content).unwrap();
+            }
+            zip.finish().unwrap().into_inner()
+        };
+        let part = archive(&[
+            (
+                format!("Export-1/Project plan {PAGE}.md"),
+                b"# Project plan\n\nShip it.".to_vec(),
+            ),
+            (
+                format!("Export-1/Project plan {PAGE}/Ideas {CHILD}.html"),
+                b"<html><head><title>Ideas</title><style>p{}</style></head><body><h1>Ideas</h1><ul><li>One</li></ul></body></html>".to_vec(),
+            ),
+            (format!("Export-1/Tasks {CHILD}.csv"), b"Name".to_vec()),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("notion.zip");
+        std::fs::write(&path, archive(&[("Export-1-Part-1.zip".into(), part)])).unwrap();
+
+        let found = read_files(&[path], &Stop::default(), |_, _| {}).unwrap();
+        let seen: Vec<_> = found
+            .meetings
+            .iter()
+            .map(|m| (m.key(), m.title.as_str(), m.folders.join("+")))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                (format!("notion:{PAGE}"), "Project plan", String::new()),
+                (
+                    format!("notion:{CHILD}"),
+                    "Ideas",
+                    "Project plan".to_owned()
+                ),
+            ]
+        );
+        assert!(found.meetings[1].note.contains("One"));
+        assert_eq!((found.skipped, found.failures.len()), (1, 0));
+    }
 
     #[test]
     fn otters_zip_and_a_folder_of_files_become_meetings() {

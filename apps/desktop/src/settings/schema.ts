@@ -1933,6 +1933,13 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "local_llm_speculative"],
     default: false as boolean,
   },
+  // Selects the best downloaded local model for the languages spoken, while a
+  // local model is in use.
+  stt_auto_model_per_language: {
+    type: "boolean",
+    path: ["ai", "stt_auto_model_per_language"],
+    default: false as boolean,
+  },
   // The model a failed transcription is tried again with; empty for none.
   stt_fallback_provider: {
     type: "string",
@@ -1942,6 +1949,18 @@ export const SETTING_DEFINITIONS = {
   stt_fallback_model: {
     type: "string",
     path: ["ai", "stt_fallback_model"],
+    default: "" as string,
+  },
+  // The model a failed summary or title is written with instead; empty for
+  // none.
+  summary_fallback_provider: {
+    type: "string",
+    path: ["ai", "summary_fallback_provider"],
+    default: "" as string,
+  },
+  summary_fallback_model: {
+    type: "string",
+    path: ["ai", "summary_fallback_model"],
     default: "" as string,
   },
   timezone: {

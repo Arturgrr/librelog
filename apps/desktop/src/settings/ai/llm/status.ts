@@ -27,6 +27,7 @@ import {
   removeNonStreamingModels,
 } from "~/settings/ai/shared/list-common";
 import { listGoogleModels } from "~/settings/ai/shared/list-google";
+import { listLiteLlmModels } from "~/settings/ai/shared/list-litellm";
 import { listLMStudioModels } from "~/settings/ai/shared/list-lmstudio";
 import { listMistralModels } from "~/settings/ai/shared/list-mistral";
 import { listOllamaModels } from "~/settings/ai/shared/list-ollama";
@@ -159,6 +160,9 @@ export function getLlmProviderStatus({
       break;
     case "venice":
       listModelsFunc = () => listVeniceModels(baseUrl, apiKey);
+      break;
+    case "litellm":
+      listModelsFunc = () => listLiteLlmModels(baseUrl, apiKey);
       break;
     case "custom":
       listModelsFunc = () => listGenericModels(baseUrl, apiKey);

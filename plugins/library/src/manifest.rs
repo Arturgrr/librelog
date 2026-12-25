@@ -9,5 +9,8 @@ pub(crate) const COMMANDS: &[&str] = &[
     "stop",
     "preview_import_files",
     "preview_import_service",
+    "preview_apple_notes",
     "import_previewed",
+    "read_app_dictations",
+    "read_text_replacements",
 ];

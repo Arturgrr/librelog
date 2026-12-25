@@ -299,6 +299,7 @@ const DIRECT_BATCH_PROVIDERS: Set<TranscriptionParams["provider"]> = new Set([
   "sarvam",
   "zoom_scribe",
   "corti",
+  "speechify",
 ]);
 
 const STOPPED_TRANSCRIPTION_ERROR_MESSAGE = "Transcription stopped.";
@@ -319,6 +320,8 @@ export function getBatchProvider(
   model: string,
 ): TranscriptionParams["provider"] | null {
   if (provider === "amazon_bedrock") return "openai";
+
+  if (provider === "litellm") return "openai_compatible";
 
   if (provider === "custom" || provider === "cloudflare_workers_ai") {
     return "deepgram";

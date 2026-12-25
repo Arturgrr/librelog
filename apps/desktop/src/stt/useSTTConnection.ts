@@ -17,7 +17,7 @@ import { type SttFeature, useSttFeatureSelection } from "~/stt/features";
 import { localSttQueries } from "~/stt/useLocalSttModel";
 
 // Self-hosted servers often take no key.
-const KEYLESS_PROVIDERS = new Set(["nvidia", "openai_compatible"]);
+const KEYLESS_PROVIDERS = new Set(["nvidia", "openai_compatible", "litellm"]);
 const ROUTED_PROVIDERS = new Set([
   "inworld",
   "gradium",
