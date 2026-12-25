@@ -14,6 +14,7 @@ import { SettingSwitchRow } from "~/settings/setting-row";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue } from "~/shared/config";
 import { docsUrl } from "~/shared/links";
+import { managedValue } from "~/shared/managed-policy";
 
 const HOOKS_GUIDE_URL = docsUrl("agents/hooks");
 
@@ -51,6 +52,7 @@ export function HooksSection() {
       <SettingSwitchRow
         title={t`Run commands before and after meetings and dictations`}
         description={t`Each command runs in your system shell. A command that runs longer than the time limit is stopped, with everything it started.`}
+        managed={managedValue("external_hooks_enabled") !== undefined}
         checked={enabled}
         onChange={setEnabled}
       />

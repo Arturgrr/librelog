@@ -63,6 +63,11 @@ export const SETTINGS_INDEX = {
     title: msg`Automatically install updates`,
     keywords: msg`update version upgrade`,
   },
+  "restart-to-update": {
+    tab: "app",
+    title: msg`Restart by itself to update`,
+    keywords: msg`update restart relaunch automatic countdown`,
+  },
   "show-in-dock": {
     tab: "app",
     title: msg`Show app in Dock`,
@@ -112,6 +117,11 @@ export const SETTINGS_INDEX = {
     tab: "app",
     title: msg`Network proxy`,
     keywords: msg`proxy direct connection firewall vpn corporate network download`,
+  },
+  "setup-checklist": {
+    tab: "app",
+    title: msg`Show what's left on the home screen`,
+    keywords: msg`setup checklist configure missing start guide`,
   },
   "set-up-again": {
     tab: "app",

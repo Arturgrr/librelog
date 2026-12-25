@@ -39,7 +39,7 @@ describe("settings links", () => {
 
     mocks.takePendingSettingsLink.mockResolvedValueOnce({
       status: "ok",
-      data: { page: "labs", setting: null },
+      data: { page: "unknown", setting: null },
     });
     await takeSettingsLink();
     expect(mocks.openNew).toHaveBeenLastCalledWith({

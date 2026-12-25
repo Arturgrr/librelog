@@ -33,11 +33,13 @@ import {
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSetSettingValue } from "~/settings/queries";
 import {
+  ManagedNote,
   SETTING_CONTROL_CLASS,
   SettingRow,
   SettingSwitchRow,
 } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
+import { isManaged } from "~/shared/managed-policy";
 import { ShortcutGroup } from "~/shortcuts/group";
 
 const RETENTIONS = ["week", "month", "forever"] as const;
@@ -83,6 +85,14 @@ export function SettingsAnnotate() {
       if (typeof path === "string") await annotateVideo({ path, clicks: [] });
     },
   });
+
+  if (isManaged("annotate")) {
+    return (
+      <SettingsPage title={<Trans>Annotate</Trans>}>
+        <ManagedNote />
+      </SettingsPage>
+    );
+  }
 
   if (!available) {
     return (

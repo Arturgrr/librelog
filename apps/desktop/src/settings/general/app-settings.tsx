@@ -6,6 +6,7 @@ import { PortableCopySettings } from "./portable-copy";
 import { SettingToggle } from "~/settings/toggle";
 import { useConfigValue } from "~/shared/config";
 import { portableDataFolder } from "~/shared/portable";
+import { canSelfUpdate } from "~/shared/self-update";
 
 /** How Librelog opens and where it stays while it runs. */
 export function AppSettingsView({
@@ -92,17 +93,34 @@ export function AutomaticUpdatesSetting({
 }: {
   appStoreBuild: boolean;
 }) {
+  const automatic = useConfigValue("automatic_updates");
   if (appStoreBuild || portableDataFolder()) return null;
   return (
-    <SettingToggle
-      setting="automatic_updates"
-      id="auto-update"
-      title={<Trans>Automatically install updates</Trans>}
-      description={
-        <Trans>
-          Stay current with updates installed the next time Librelog opens.
-        </Trans>
-      }
-    />
+    <>
+      <SettingToggle
+        setting="automatic_updates"
+        id="auto-update"
+        title={<Trans>Automatically install updates</Trans>}
+        description={
+          <Trans>
+            Stay current with updates installed the next time Librelog opens.
+          </Trans>
+        }
+      />
+      {automatic && canSelfUpdate() && (
+        <SettingToggle
+          setting="restart_to_update"
+          id="restart-to-update"
+          title={<Trans>Restart by itself to update</Trans>}
+          description={
+            <Trans>
+              When an update is ready, Librelog restarts to install it after a
+              30-second countdown you can stop. It waits for recordings and
+              dictations to finish.
+            </Trans>
+          }
+        />
+      )}
+    </>
   );
 }

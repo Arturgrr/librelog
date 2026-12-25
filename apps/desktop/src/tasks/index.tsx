@@ -28,6 +28,7 @@ import {
   FilterChip,
   FilterDivider,
 } from "~/settings/ai/shared/filter-chips";
+import { SetupCard } from "~/setup/card";
 import { useCurrentDay } from "~/shared/hooks/useCurrentDay";
 import { useDateTimeText } from "~/shared/hooks/useDateTimeText";
 import { useLocalUserId } from "~/shared/owner-user";
@@ -160,7 +161,10 @@ export function TabContentTasks() {
             </EmptyState>
           )}
         </div>
-        <RecentNotes items={items} />
+        <aside className="flex flex-col gap-6">
+          <SetupCard />
+          <RecentNotes items={items} />
+        </aside>
       </div>
     </Page>
   );
@@ -276,7 +280,7 @@ function RecentNotes({ items }: { items: ActionItem[] }) {
     .slice(0, RECENT_NOTES);
 
   return (
-    <aside className="flex flex-col gap-2" aria-label={t`Recent notes`}>
+    <section className="flex flex-col gap-2" aria-label={t`Recent notes`}>
       <h3 className="text-muted-foreground px-2 text-xs font-medium">
         <Trans>Recent notes</Trans>
       </h3>
@@ -323,6 +327,6 @@ function RecentNotes({ items }: { items: ActionItem[] }) {
       >
         <Trans>See all notes</Trans>
       </Button>
-    </aside>
+    </section>
   );
 }

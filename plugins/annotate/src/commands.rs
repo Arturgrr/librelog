@@ -71,6 +71,8 @@ pub(crate) async fn start<R: tauri::Runtime>(
     labels: Option<CapsuleLabels>,
     options: Option<StartOptions>,
 ) -> Result<Started> {
+    anlg_managed_policy::check(anlg_managed_policy::Feature::Annotate)
+        .map_err(|error| format!("Annotate was {error}."))?;
     let microphone = narrate.unwrap_or(true).then(|| {
         let audio = app
             .state::<Arc<dyn anlg_audio::AudioProvider>>()
@@ -96,6 +98,8 @@ pub(crate) async fn import_video<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     video: VideoImport,
 ) -> Result<Stopped> {
+    anlg_managed_policy::check(anlg_managed_policy::Feature::Annotate)
+        .map_err(|error| format!("Annotate was {error}."))?;
     session(&app).import(video).await.map_err(text)
 }
 

@@ -54,6 +54,9 @@ pub fn run(text: String, scripts: &[DictationScript], context: &ScriptContext) -
         failures: Vec::new(),
         logs: Vec::new(),
     };
+    if anlg_managed_policy::disables(anlg_managed_policy::Feature::Transformations) {
+        return outcome;
+    }
     for script in scripts {
         let network = script.approved.as_deref()
             == Some(anlg_script_transform::access(&script.source).hash.as_str());

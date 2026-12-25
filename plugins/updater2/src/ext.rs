@@ -42,6 +42,9 @@ pub struct Updater2<'a, R: tauri::Runtime, M: tauri::Manager<R>> {
 
 impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Updater2<'a, R, M> {
     pub fn automatic_updates_enabled(&self) -> Result<bool, crate::Error> {
+        if anlg_managed_policy::disables(anlg_managed_policy::Feature::Updates) {
+            return Ok(false);
+        }
         let store = self.manager.store2().scoped_store(crate::PLUGIN_NAME)?;
         let enabled = store
             .get(crate::StoreKey::AutomaticUpdatesEnabled)?
@@ -148,7 +151,9 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Updater2<'a, R, M> {
     /// The version this one replaced, when this installation can go back to
     /// it in place.
     pub fn previous_version(&self) -> Result<Option<PreviousVersion>, crate::Error> {
-        if !self_update_supported() {
+        if !self_update_supported()
+            || anlg_managed_policy::disables(anlg_managed_policy::Feature::Updates)
+        {
             return Ok(None);
         }
         let store = self.manager.store2().scoped_store(crate::PLUGIN_NAME)?;
@@ -248,6 +253,9 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Updater2<'a, R, M> {
     }
 
     pub async fn check(&self) -> Result<Option<String>, crate::Error> {
+        if anlg_managed_policy::disables(anlg_managed_policy::Feature::Updates) {
+            return Ok(None);
+        }
         let updater = self.manager.updater()?;
         let update = updater.check().await?;
         let version = update.map(|u| u.version);
@@ -283,6 +291,7 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Updater2<'a, R, M> {
     }
 
     pub async fn download(&self, version: &str) -> Result<(), crate::Error> {
+        anlg_managed_policy::check(anlg_managed_policy::Feature::Updates)?;
         if semver::Version::parse(version).is_err() {
             return Err(crate::Error::InvalidVersion(version.to_string()));
         }
@@ -396,6 +405,7 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Updater2<'a, R, M> {
     // is what prevents an install/relaunch loop, since the installed artifact
     // stays cached until check() prunes it.
     pub async fn install_and_relaunch(&self, version: &str) -> Result<(), crate::Error> {
+        anlg_managed_policy::check(anlg_managed_policy::Feature::Updates)?;
         if !self_update_supported() {
             return Err(crate::Error::SelfUpdateUnsupported);
         }

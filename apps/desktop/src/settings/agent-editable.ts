@@ -1,6 +1,8 @@
 import editable from "./agent-editable.json";
 import type { SettingKey } from "./schema";
 
+import { managedValue } from "~/shared/managed-policy";
+
 /**
  * A setting the chat and the CLI (`librelog settings`) may change. The same
  * JSON is compiled into the CLI, so both validate a value the same way.
@@ -51,6 +53,12 @@ export function checkAgentSettingValue(
     return {
       ok: false,
       message: `"${key}" can't be changed from the chat. Settings that can: ${AGENT_EDITABLE_SETTINGS.map((entry) => entry.key).join(", ")}.`,
+    };
+  }
+  if (managedValue(setting.key) !== undefined) {
+    return {
+      ok: false,
+      message: `"${key}" is managed by the person's organization and can't be changed.`,
     };
   }
   const text = typeof raw === "string" ? raw.trim() : null;

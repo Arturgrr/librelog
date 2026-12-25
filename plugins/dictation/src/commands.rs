@@ -949,8 +949,12 @@ pub(crate) async fn strip_dictation_send_phrase(
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn prepare_dictation_refinement(
-    request: anlg_dictation_core::RefineRequest,
+    mut request: anlg_dictation_core::RefineRequest,
 ) -> anlg_dictation_core::RefinePlan {
+    // Without a model, the words are typed as they were said.
+    if anlg_managed_policy::disables(anlg_managed_policy::Feature::AiRewriting) {
+        request.model_ready = false;
+    }
     anlg_dictation_core::prepare_refinement(request)
 }
 

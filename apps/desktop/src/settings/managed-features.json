@@ -1,0 +1,89 @@
+{
+  "updates": {
+    "settings": { "automatic_updates": false, "restart_to_update": false },
+    "rows": ["auto-update", "restart-to-update"]
+  },
+  "meetings": {
+    "settings": {
+      "auto_record_meeting_apps": "[]",
+      "forgot_to_record_autostart": false,
+      "notification_detect": false,
+      "camera_meeting_detect": false,
+      "meeting_screen_video": false
+    },
+    "rows": [
+      "always-record-apps",
+      "forgot-to-record",
+      "microphone-detection",
+      "camera-detection",
+      "meeting-screen-video",
+      "meeting-shortcut"
+    ]
+  },
+  "ai_rewriting": {
+    "settings": {
+      "dictation_cleanup": false,
+      "dictation_neutral_voice": false,
+      "dictation_voice_prompt": false,
+      "dictation_voice_edit": false,
+      "dictation_translate_to": "",
+      "dictation_audio_model_provider": "",
+      "dictation_audio_model": ""
+    },
+    "rows": [
+      "clean-up-with-ai",
+      "neutral-voice",
+      "rewrite-by-voice",
+      "edit-selection-by-voice",
+      "translate-dictation",
+      "audio-model-dictation",
+      "cleanup-dictation-shortcut",
+      "typed-text-shortcut"
+    ]
+  },
+  "transformations": {
+    "settings": {
+      "dictation_scripts": "[]",
+      "external_hooks_enabled": false
+    },
+    "rows": ["dictation-scripts"]
+  },
+  "labs": {
+    "settings": {
+      "dictation_live_typing": false,
+      "dictation_live_typing_canvas": false,
+      "dictation_own_voice_only": false,
+      "voice_filter_enabled": false,
+      "autocomplete_enabled": false,
+      "dictation_answer_panel": false,
+      "dictation_spoken_disfluencies": false,
+      "meeting_live_diarization": false,
+      "meeting_own_voice_only": false,
+      "meeting_screen_video": false,
+      "screen_memory_enabled": false,
+      "local_llm_speculative": false
+    },
+    "rows": [
+      "live-typing",
+      "live-typing-canvas",
+      "own-voice-only",
+      "voice-filter",
+      "autocomplete",
+      "answer-panel",
+      "spoken-disfluencies",
+      "meeting-live-diarization",
+      "meeting-own-voice-only",
+      "meeting-screen-video",
+      "enable-screen-memory"
+    ]
+  },
+  "annotate": {
+    "settings": { "annotate_enabled": false },
+    "rows": [
+      "enable-annotate",
+      "annotate-shortcut",
+      "annotate-paste-shortcut",
+      "annotate-pen-shortcut"
+    ]
+  }
+}

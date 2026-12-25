@@ -49,6 +49,7 @@ vi.mock("./main-language", () => ({
 vi.mock("./network-proxy", () => ({ NetworkProxySetting: () => null }));
 vi.mock("./set-up-again", () => ({ SetUpAgainSetting: () => null }));
 vi.mock("./spoken-languages", () => ({ SpokenLanguagesView: () => null }));
+vi.mock("~/setup/card", () => ({ SetupList: () => null }));
 vi.mock("./storage", () => ({ StorageSettingsRows: () => null }));
 vi.mock("./timezone", () => ({ TimezoneSelector: () => null }));
 vi.mock("./week-start", () => ({ WeekStartSelector: () => null }));

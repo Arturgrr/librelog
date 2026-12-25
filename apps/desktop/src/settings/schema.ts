@@ -1251,6 +1251,18 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "automatic_updates"],
     default: true as boolean,
   },
+  // Restarts into a downloaded update once nothing records, after a countdown.
+  restart_to_update: {
+    type: "boolean",
+    path: ["general", "restart_to_update"],
+    default: false as boolean,
+  },
+  // The list of what is left to set up, closed on the home screen.
+  setup_checklist_hidden: {
+    type: "boolean",
+    path: ["general", "setup_checklist_hidden"],
+    default: false as boolean,
+  },
   auto_stop_meetings: {
     type: "boolean",
     path: ["general", "auto_stop_meetings"],

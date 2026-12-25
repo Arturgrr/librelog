@@ -29,6 +29,7 @@ import {
 import { normalizeAudioRetention } from "~/services/audio-retention";
 import { getBaseLanguageDisplayName } from "~/settings/general/language";
 import { useConfigValue } from "~/shared/config";
+import { isManaged } from "~/shared/managed-policy";
 import { listenerStore } from "~/store/zustand/listener/instance";
 import { useTabs } from "~/store/zustand/tabs";
 import {
@@ -112,6 +113,10 @@ export function useStartListeningState(
   );
 
   const startListening = useCallback(async () => {
+    if (isManaged("meetings")) {
+      toast.error(t`Your organization turned off recording meetings.`);
+      return;
+    }
     if (!canStartLiveSession(sessionId)) {
       return;
     }

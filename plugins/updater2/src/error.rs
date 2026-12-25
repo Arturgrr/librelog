@@ -24,6 +24,8 @@ pub enum Error {
     CachePathUnavailable,
     #[error("cached update not found")]
     CachedUpdateNotFound,
+    #[error("updates were {0}")]
+    Managed(#[from] anlg_managed_policy::Managed),
     #[error("invalid update version {0:?}")]
     InvalidVersion(String),
     #[error("update not available")]

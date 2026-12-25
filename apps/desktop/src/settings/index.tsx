@@ -16,6 +16,7 @@ import { SettingsDiagnostics } from "~/settings/diagnostics";
 import { SettingsDictation } from "~/settings/dictation";
 import { SettingsDictionary } from "~/settings/dictionary";
 import { SettingsHydrationBoundary } from "~/settings/hydration-boundary";
+import { SettingsLabs } from "~/settings/labs";
 import { revealSetting, useSettingTarget } from "~/settings/links";
 import { SettingsNotes } from "~/settings/notes";
 import { SettingsOtherModels } from "~/settings/other-models";
@@ -130,6 +131,8 @@ function SettingsPageContent({ tab }: { tab: SettingsTab }) {
       return <SettingsDictionary />;
     case "integrations":
       return <SettingsIntegrations />;
+    case "labs":
+      return <SettingsLabs />;
     case "privacy":
       return <SettingsPrivacy />;
     case "diagnostics":

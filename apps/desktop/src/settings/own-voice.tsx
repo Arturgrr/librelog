@@ -12,6 +12,13 @@ import { SettingRow, SettingSwitchRow } from "~/settings/setting-row";
 import { useConfigValue } from "~/shared/config";
 import { useLocalUserId } from "~/shared/owner-user";
 
+/** Whether meetings taught Librelog the person's voiceprint. */
+export function useKnowsMyVoice(): boolean {
+  const userId = useLocalUserId();
+  const { data: voices } = useQuery(KNOWN_VOICES_QUERY);
+  return voices?.people.some((person) => person.humanId === userId) ?? false;
+}
+
 /**
  * "Keep only my voice", for dictation or for meetings. It needs your
  * voiceprint, which meetings learn, so without one the row says how to get it.

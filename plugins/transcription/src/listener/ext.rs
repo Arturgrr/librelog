@@ -202,6 +202,7 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener<'a, R, M> {
 
     #[tracing::instrument(skip_all)]
     pub async fn start_capture(&self, params: CaptureParams) -> Result<(), crate::Error> {
+        anlg_managed_policy::check(anlg_managed_policy::Feature::Meetings)?;
         let pause_media = params.pause_media.unwrap_or(false);
         let own_voice_of = params.own_voice_of.clone();
         let mut params: SessionParams = params.into();
