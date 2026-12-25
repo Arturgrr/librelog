@@ -10,10 +10,11 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  platform: "windows",
   config: {} as Record<string, unknown>,
 }));
 
-vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "windows" }));
+vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => mocks.platform }));
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
     isMaximized: () => Promise.resolve(false),
@@ -106,6 +107,7 @@ import { StandaloneOnboardingScreen, TabContentOnboarding } from "./index";
 import { useTabs } from "~/store/zustand/tabs";
 
 beforeEach(() => {
+  mocks.platform = "windows";
   localStorage.clear();
   Element.prototype.scrollIntoView = vi.fn();
   mocks.config = {
@@ -153,6 +155,19 @@ test("going on without a transcription model and skipping meetings and dictation
   cleanup();
   renderOnboarding();
   expect(screen.getByText("Final step")).toBeTruthy();
+});
+
+test("Linux setup shows the landscape without playing a video", () => {
+  mocks.platform = "linux";
+  const { container } = renderOnboarding();
+
+  expect(
+    container.querySelector('img[src="/assets/onboarding-poster.jpg"]'),
+  ).toBeTruthy();
+  expect(container.querySelector("video")).toBeNull();
+  for (const name of ["Minimize", "Maximize", "Close"]) {
+    expect(screen.getByRole("button", { name })).toBeTruthy();
+  }
 });
 
 test("the first setup has the undecorated window's buttons", () => {

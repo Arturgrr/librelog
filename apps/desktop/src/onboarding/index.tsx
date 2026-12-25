@@ -180,7 +180,13 @@ function OnboardingScreenContent({
     <div className="bg-card relative flex h-full min-h-0 flex-col overflow-hidden">
       {/* On Linux the page is drawn on the CPU, and a looping video under two
           blurs leaves too few frames to scroll with. */}
-      {currentPlatform === "linux" ? null : (
+      {currentPlatform === "linux" ? (
+        <img
+          src="/assets/onboarding-poster.jpg"
+          alt=""
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-bottom opacity-20 grayscale"
+        />
+      ) : (
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <motion.div
             className="absolute inset-0"
