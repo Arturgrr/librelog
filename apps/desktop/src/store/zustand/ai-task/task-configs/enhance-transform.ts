@@ -67,7 +67,8 @@ async function transformArgs(
   args: TaskArgsMap["enhance"],
   settingsValues: SettingValues,
 ): Promise<TaskArgsMapTransformed["enhance"]> {
-  const { sessionId, templateId } = args;
+  const { sessionId } = args;
+  const templateId = args.brief ? undefined : args.templateId;
   const transcriptSignature = await loadTranscriptSignature(sessionId);
   const snapshot = await loadSessionContentSnapshot(sessionId, {
     includeTranscriptWords: false,
@@ -102,7 +103,7 @@ async function transformArgs(
       ? snapshot.rawAppliedTemplate
       : null;
   const memoTemplateSections =
-    templateId === snapshot.rawTemplateId
+    !args.brief && templateId === snapshot.rawTemplateId
       ? getMemoTemplateSections(snapshot, templateRecord?.sections ?? [], {
           preferTemplate,
           appliedSnapshot,
@@ -123,7 +124,9 @@ async function transformArgs(
       sections: memoTemplateSections,
     };
   }
-  const formatOverride = getFormatOverride(settingsValues, templateId);
+  const formatOverride = args.brief
+    ? ""
+    : getFormatOverride(settingsValues, templateId);
   const segments = await getTranscriptSegments(snapshot);
   const transcripts = formatTranscripts(
     segments,
@@ -167,9 +170,9 @@ async function transformArgs(
     preMeetingMemo: sessionContext.preMeetingMemo,
     postMeetingMemo: sessionContext.postMeetingMemo,
     transcripts,
-    previousMeeting: previous?.meeting ?? null,
+    previousMeeting: args.brief ? null : (previous?.meeting ?? null),
     imageContext,
-    lengthPolicy: policyResult.data,
+    lengthPolicy: args.brief ? null : policyResult.data,
     dictionaryTerms: parseDictionaryEntries(
       settingsValues.personalization_dictionary_terms,
       settingsValues.personalization_dictionary_sounds_like,
@@ -180,6 +183,7 @@ async function transformArgs(
       aboutMe: settingsValues.profile_about_me,
     }),
     instruction: args.instruction?.trim() ?? "",
+    ...(args.brief ? { brief: true } : {}),
     transcriptSignature,
     llm,
     modelParameters: getModelParameters(settingsValues, llm),

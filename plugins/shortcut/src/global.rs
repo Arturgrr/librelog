@@ -26,7 +26,7 @@ const NEEDS_MODIFIER: &str = "Choose a shortcut with Control, Alt, Shift, or Com
 const TAKEN_BY_DICTATION: &str = "This shortcut already starts dictation. Choose another one.";
 const TAKEN_BY_PASTE_LAST: &str =
     "This shortcut already pastes the last dictation. Choose another one.";
-const TAKEN_BY_ANNOTATE: &str = "This shortcut is already used by Annotate. Choose another one.";
+const TAKEN_BY_ANNOTATE: &str = "This shortcut is already used by Show. Choose another one.";
 const TAKEN_BY_CAPTURE: &str = "This shortcut is already used by Screenshots. Choose another one.";
 const TAKEN_BY_PRESET: &str =
     "This shortcut already switches the dictation preset. Choose another one.";
@@ -39,6 +39,8 @@ pub struct GlobalState {
     registration: tokio::sync::Mutex<Registration>,
     /// A capture records, so the cancel shortcut cancels it.
     active: Arc<AtomicBool>,
+    /// A recorded dictation can still be cancelled, by the same shortcut.
+    processing: Arc<AtomicBool>,
     /// The cancel shortcuts' keys; none until they are configured, for Escape.
     cancel_code: Arc<std::sync::Mutex<Option<Vec<Code>>>>,
     /// Escape turns Annotate's ink off while this is set.
@@ -195,8 +197,11 @@ struct Keys {
     /// The keys held for dictation's cancel and Annotate's ink's Escape:
     /// one handler serves both, so a key either still wants stays.
     escape: Vec<Shortcut>,
-    /// Dictation records and takes its cancel shortcut.
+    /// Dictation records, or is transcribed or cleaned up, and takes its
+    /// cancel shortcut.
     cancel_wanted: bool,
+    /// Dictation records, so the mute keys are taken too.
+    mute_wanted: bool,
     /// The cancel shortcuts Settings chose; none until it does, for Escape.
     cancel: Option<Vec<Shortcut>>,
     /// Annotate's ink is on and takes Escape to turn it off.
@@ -367,11 +372,20 @@ impl Keys {
     /// modifiers, which may still be held.
     fn add_cancel(&mut self, backend: &impl Backend) -> Result<(), String> {
         self.cancel_wanted = true;
+        self.mute_wanted = true;
+        self.sync_escape(backend)
+    }
+
+    /// As [`Self::add_cancel`], for a dictation that no longer records.
+    fn add_processing_cancel(&mut self, backend: &impl Backend) -> Result<(), String> {
+        self.cancel_wanted = true;
+        self.mute_wanted = false;
         self.sync_escape(backend)
     }
 
     fn remove_cancel(&mut self, backend: &impl Backend) -> Result<(), String> {
         self.cancel_wanted = false;
+        self.mute_wanted = false;
         self.sync_escape(backend)
     }
 
@@ -478,7 +492,7 @@ impl Keys {
     /// the dictation shortcuts, which may still be held. A key the cancel
     /// shortcut or another Librelog shortcut holds stays theirs.
     fn wanted_mute(&self) -> Vec<Shortcut> {
-        if !self.cancel_wanted {
+        if !self.mute_wanted {
             return Vec::new();
         }
         let escape = self.wanted_escape();
@@ -619,9 +633,7 @@ impl Keys {
             self.yield_preset(backend, key)?;
             self.yield_pen(backend, key)?;
             backend.register(key, action).map_err(|e| {
-                format!(
-                    "Could not register the Annotate shortcut. It may be used by another app: {e}"
-                )
+                format!("Could not register the Show shortcut. It may be used by another app: {e}")
             })?;
             match action {
                 Action::Annotate => self.annotate = Some(key),
@@ -699,7 +711,7 @@ impl Keys {
         for key in wanted {
             backend.register(key, Action::AnnotatePen).map_err(|e| {
                 format!(
-                    "Could not register the Annotate pen shortcut. It may be used by another app: {e}"
+                    "Could not register the Show pen shortcut. It may be used by another app: {e}"
                 )
             })?;
             self.annotate_pen_held.push(key);
@@ -1013,16 +1025,28 @@ pub(crate) fn escape_reaches(
 struct Global<'a> {
     shortcuts: &'a GlobalShortcut,
     active: &'a Arc<AtomicBool>,
+    processing: &'a Arc<AtomicBool>,
     annotate_escape: &'a Arc<AtomicBool>,
     cancel_code: &'a Arc<std::sync::Mutex<Option<Vec<Code>>>>,
     action_ids: &'a Arc<std::sync::Mutex<Vec<String>>>,
     muted: &'a Arc<AtomicBool>,
 }
 
+/// Dictation's own keys are pressed while it types live, and must not pass for the person typing.
+fn note_own_press(state: ShortcutState) {
+    #[cfg(target_os = "macos")]
+    if state == ShortcutState::Pressed {
+        anlg_shortcut_macos::own_presses::note();
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = state;
+}
+
 impl Backend for Global<'_> {
     fn register(&self, key: Shortcut, action: Action) -> Result<(), String> {
         let registered = match action {
             Action::Dictate(source) => self.shortcuts.on_shortcut(key, move |app, _, event| {
+                note_own_press(event.state);
                 let input = if event.state == ShortcutState::Pressed {
                     press::Input::Press
                 } else {
@@ -1031,17 +1055,19 @@ impl Backend for Global<'_> {
                 press::input(app, source, input);
             }),
             Action::Cancel => {
-                let enabled = self.active.clone();
+                let recording = self.active.clone();
+                let processing = self.processing.clone();
                 let annotate = self.annotate_escape.clone();
                 let cancel = self.cancel_code.clone();
                 self.shortcuts
                     .on_shortcut(key, move |app, shortcut, event| {
+                        note_own_press(event.state);
                         if event.state != ShortcutState::Pressed {
                             return;
                         }
                         let cancel = cancel.lock().unwrap_or_else(|e| e.into_inner());
                         let (dictation, ink) = escape_reaches(
-                            enabled.load(Ordering::SeqCst),
+                            recording.load(Ordering::SeqCst) || processing.load(Ordering::SeqCst),
                             annotate.load(Ordering::SeqCst),
                             shortcut.key,
                             cancel.as_deref().unwrap_or(&[Code::Escape]),
@@ -1108,6 +1134,7 @@ impl Backend for Global<'_> {
             Action::Mute => {
                 let muted = self.muted.clone();
                 self.shortcuts.on_shortcut(key, move |app, _, event| {
+                    note_own_press(event.state);
                     let down = event.state == ShortcutState::Pressed;
                     if muted.swap(down, Ordering::SeqCst) != down {
                         let _ = MuteShortcutEvent { muted: down }.emit(app);
@@ -1141,6 +1168,7 @@ fn global<'a>(app: &'a tauri::AppHandle, state: &'a GlobalState) -> Option<Globa
     app.try_state::<GlobalShortcut>().map(|shortcuts| Global {
         shortcuts: shortcuts.inner(),
         active: &state.active,
+        processing: &state.processing,
         annotate_escape: &state.annotate_escape,
         cancel_code: &state.cancel_code,
         action_ids: &state.action_ids,
@@ -1168,7 +1196,8 @@ type GlobalShortcut = tauri_plugin_global_shortcut::GlobalShortcut<tauri::Wry>;
 /// Registers every shortcut in `shortcuts`; any of them starts and stops
 /// dictation, as its mode says. An empty list unregisters them all. If one
 /// cannot be registered, none stay registered. Any of `cancel` cancels the
-/// dictation recording, and is taken from other apps only while one does;
+/// dictation recording or being processed, and is taken from other apps only
+/// while there is one;
 /// with none, no key cancels it. The Wayland portal binds its own cancel shortcut for good.
 #[tauri::command]
 #[specta::specta]
@@ -1250,6 +1279,11 @@ pub async fn configure(
     })();
     if result.is_err() {
         let _ = unregister(&app, &state, registration);
+    } else if state.processing.load(Ordering::SeqCst)
+        && let Some(global) = global(&app, &state)
+    {
+        // A dictation still being processed outlives a change of shortcuts.
+        registration.keys.add_processing_cancel(&global)?;
     }
     result
 }
@@ -1335,8 +1369,19 @@ pub async fn set_active(
     sync_cancel(&app, &state, &mut registration)
 }
 
-/// Takes the cancel shortcut while a capture records, and lets it go
-/// otherwise, so it reaches other apps.
+/// Whether a dictation that no longer records can still be cancelled: the
+/// cancel shortcut is then taken for it too.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_processing(app: tauri::AppHandle, processing: bool) -> Result<(), String> {
+    let state = app.state::<GlobalState>();
+    let mut registration = state.registration.lock().await;
+    state.processing.store(processing, Ordering::SeqCst);
+    sync_cancel(&app, &state, &mut registration)
+}
+
+/// Takes the cancel shortcut while there is something to cancel, and lets it
+/// go otherwise, so it reaches other apps.
 fn sync_cancel(
     app: &tauri::AppHandle,
     state: &GlobalState,
@@ -1356,6 +1401,8 @@ fn sync_cancel(
     };
     if armed {
         registration.keys.add_cancel(&global)
+    } else if state.processing.load(Ordering::SeqCst) {
+        registration.keys.add_processing_cancel(&global)
     } else {
         registration.keys.remove_cancel(&global)
     }
@@ -2816,6 +2863,13 @@ mod registration_tests {
         keys.remove_cancel(&os).unwrap();
         assert!(!os.0.borrow().contains(&space));
         assert!(!os.0.borrow().contains(&key("Alt+Space")));
+
+        // A dictation being transcribed can be cancelled, but no longer muted.
+        keys.add_cancel(&os).unwrap();
+        keys.add_processing_cancel(&os).unwrap();
+        assert!(!os.0.borrow().contains(&space));
+        assert!(os.0.borrow().contains(&mute_key("Escape").unwrap()));
+        keys.remove_cancel(&os).unwrap();
 
         // The cancel key stays the cancel key.
         keys.set_mute(&os, Some(mute_key("Escape").unwrap()))

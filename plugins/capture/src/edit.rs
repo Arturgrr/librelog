@@ -1,5 +1,5 @@
-//! The video editor's side: a recording's clicks and its edit, kept in its
-//! index entry (so they go when it goes), and the export, which writes a new
+//! The video editor's side: a recording's clicks, shortcuts, camera moves and
+//! edit, kept in its index entry (so they go when it goes), and the export, which writes a new
 //! capture beside the recording and never touches it. These block; run them
 //! on a worker.
 
@@ -20,8 +20,15 @@ use crate::types::{CaptureEntry, RecordingOutput, VideoCodec};
 
 const CLICKS: &str = "clicks";
 const EDIT: &str = "edit";
+const CAMERA: &str = "camera";
+const KEYS: &str = "keys";
 /// Enough for any recording worth zooming by hand; the index is one file.
 const MAX_CLICKS: usize = 1000;
+const MAX_KEYS: usize = 1000;
+const MAX_CAMERA_MOVES: usize = 600;
+/// Keys that type nothing, the only ones kept without Command or Control;
+/// besides these, `F1` to `F20`.
+const MOVING_KEYS: [&str; 9] = ["←", "→", "↓", "↑", "↖", "↘", "⇞", "⇟", "esc"];
 
 /// A mouse click during a recording: when, in the movie's time, and where,
 /// 0 to 1 from the picture's top-left corner.
@@ -32,6 +39,70 @@ pub struct VideoClick {
     pub t_ms: u32,
     pub x: f64,
     pub y: f64,
+}
+
+/// A shortcut used during a recording, in the movie's time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoKeyPress {
+    #[serde(alias = "t_ms")]
+    pub t_ms: u32,
+    /// As a Mac writes them: `⌃`, `⌥`, `⇧`, `⌘`, then the key.
+    pub keys: Vec<String>,
+}
+
+impl VideoKeyPress {
+    /// Whether this can only be a shortcut. The recorder already keeps
+    /// nothing else; what is typed must not reach the disk even if it erred.
+    fn is_shortcut(&self) -> bool {
+        let Some((key, modifiers)) = self.keys.split_last() else {
+            return false;
+        };
+        let function = key
+            .strip_prefix('F')
+            .and_then(|number| number.parse::<u8>().ok())
+            .is_some_and(|number| (1..=20).contains(&number));
+        modifiers
+            .iter()
+            .all(|key| ["⌃", "⌥", "⇧", "⌘"].contains(&key.as_str()))
+            && if function || MOVING_KEYS.contains(&key.as_str()) {
+                true
+            } else {
+                key.chars().count() == 1 && modifiers.iter().any(|key| key == "⌘" || key == "⌃")
+            }
+    }
+}
+
+/// Where the camera shows on the picture, 0 to 1 from its top-left corner.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CameraPlace {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    /// The corners, as a share of the shorter side.
+    pub radius: f64,
+}
+
+/// The camera's place from `t_ms` of the movie on.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CameraMove {
+    #[serde(alias = "t_ms")]
+    pub t_ms: u32,
+    pub place: CameraPlace,
+}
+
+/// The files kept beside the movie, as absolute paths. The camera has both
+/// its picture and the screen without it, and the sounds come together.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoParts {
+    pub screen: Option<String>,
+    pub camera: Option<String>,
+    pub microphone: Option<String>,
+    pub system: Option<String>,
 }
 
 /// A part of the movie that stays, in its own milliseconds.
@@ -71,6 +142,25 @@ pub struct Backdrop {
     pub shadow: f64,
 }
 
+/// 0 to 1; what a recording with one track uses is `sound`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VideoVolumes {
+    pub sound: f64,
+    pub microphone: f64,
+    pub system: f64,
+}
+
+impl Default for VideoVolumes {
+    fn default() -> Self {
+        Self {
+            sound: 1.0,
+            microphone: 1.0,
+            system: 1.0,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct VideoEdit {
@@ -80,6 +170,13 @@ pub struct VideoEdit {
     pub muted: bool,
     /// The output's shape: `auto` or `16:9`, `1:1`…
     pub aspect: String,
+    pub volumes: VideoVolumes,
+    /// Where the camera goes for the whole movie; null leaves it as it was
+    /// recorded.
+    pub camera: Option<CameraPlace>,
+    pub camera_hidden: bool,
+    pub show_clicks: bool,
+    pub show_keys: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -87,6 +184,9 @@ pub struct VideoEdit {
 pub struct VideoProject {
     pub entry: CaptureEntry,
     pub clicks: Vec<VideoClick>,
+    pub keys: Vec<VideoKeyPress>,
+    pub parts: VideoParts,
+    pub camera_moves: Vec<CameraMove>,
     /// Null until it is edited.
     pub edit: Option<VideoEdit>,
 }
@@ -107,12 +207,28 @@ pub struct VideoExport {
     pub copy: bool,
 }
 
-/// A recording's clicks as its entry keeps them.
-pub(crate) fn extra(clicks: Vec<VideoClick>) -> serde_json::Map<String, serde_json::Value> {
+/// What a recording's entry keeps of it.
+pub(crate) fn extra(
+    clicks: Vec<VideoClick>,
+    camera: Vec<CameraMove>,
+    keys: Vec<VideoKeyPress>,
+) -> serde_json::Map<String, serde_json::Value> {
     let mut extra = serde_json::Map::new();
     if !clicks.is_empty() {
         let clicks = &clicks[..clicks.len().min(MAX_CLICKS)];
         extra.insert(CLICKS.into(), serde_json::json!(clicks));
+    }
+    if !camera.is_empty() {
+        let camera = &camera[..camera.len().min(MAX_CAMERA_MOVES)];
+        extra.insert(CAMERA.into(), serde_json::json!(camera));
+    }
+    let keys: Vec<_> = keys
+        .into_iter()
+        .filter(VideoKeyPress::is_shortcut)
+        .take(MAX_KEYS)
+        .collect();
+    if !keys.is_empty() {
+        extra.insert(KEYS.into(), serde_json::json!(keys));
     }
     extra
 }
@@ -130,10 +246,37 @@ impl Session {
         Ok(entry)
     }
 
+    /// The parts still there: a recording older than them, or one whose
+    /// folder was cleaned, is edited from its movie alone.
+    fn video_parts(&self, id: &str) -> VideoParts {
+        let Some(dir) = self.layout.parts_dir(id) else {
+            return VideoParts::default();
+        };
+        let pair = |one: &str, other: &str| {
+            let (one, other) = (dir.join(one), dir.join(other));
+            if one.is_file() && other.is_file() {
+                (Some(path_text(&one)), Some(path_text(&other)))
+            } else {
+                (None, None)
+            }
+        };
+        let (screen, camera) = pair("screen.mp4", "camera.mp4");
+        let (microphone, system) = pair("microphone.m4a", "system.m4a");
+        VideoParts {
+            screen,
+            camera,
+            microphone,
+            system,
+        }
+    }
+
     pub fn video_project(&self, id: &str) -> Result<VideoProject, Error> {
         let entry = self.video(id)?;
         Ok(VideoProject {
             clicks: kept(&entry, CLICKS).unwrap_or_default(),
+            keys: kept(&entry, KEYS).unwrap_or_default(),
+            camera_moves: kept(&entry, CAMERA).unwrap_or_default(),
+            parts: self.video_parts(&entry.id),
             edit: kept(&entry, EDIT),
             entry: entry.into(),
         })
@@ -183,6 +326,17 @@ impl Session {
         gif: &'a Path,
     ) -> Result<Option<Made<'a>>, Error> {
         let edit = &request.edit;
+        let clicks: Vec<VideoClick> = edit
+            .show_clicks
+            .then(|| kept(source, CLICKS))
+            .flatten()
+            .unwrap_or_default();
+        let keys: Vec<VideoKeyPress> = edit
+            .show_keys
+            .then(|| kept(source, KEYS))
+            .flatten()
+            .unwrap_or_default();
+        let moves: Vec<CameraMove> = kept(source, CAMERA).unwrap_or_default();
         let json = serde_json::json!({
             "video": source.path,
             "out_path": path_text(movie),
@@ -200,6 +354,19 @@ impl Session {
             })).collect::<Vec<_>>(),
             "backdrop": edit.backdrop,
             "muted": edit.muted || request.output == RecordingOutput::Gif,
+            "parts": self.video_parts(&source.id),
+            "volumes": edit.volumes,
+            "camera": edit.camera,
+            "camera_hidden": edit.camera_hidden,
+            "camera_moves": moves.iter().map(|moved| serde_json::json!({
+                "t_ms": moved.t_ms, "place": moved.place,
+            })).collect::<Vec<_>>(),
+            "clicks": clicks.iter().map(|click| serde_json::json!({
+                "t_ms": click.t_ms, "x": click.x, "y": click.y,
+            })).collect::<Vec<_>>(),
+            "keys": keys.iter().map(|press| serde_json::json!({
+                "t_ms": press.t_ms, "keys": press.keys,
+            })).collect::<Vec<_>>(),
         })
         .to_string();
         let exported: ExportReply = match self.native.export(&json) {

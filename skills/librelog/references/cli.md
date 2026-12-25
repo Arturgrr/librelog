@@ -49,6 +49,8 @@ Read the meeting being recorded right now (the last 5 minutes by default), or fo
 librelog --json meetings live --minutes 5
 librelog meetings live --follow
 librelog --json meetings screens MEETING_ID
+librelog --json meetings captures MEETING_ID
+librelog --json meetings doubtful MEETING_ID --clips ./clips
 librelog --json meetings status
 ```
 
@@ -57,6 +59,10 @@ librelog --json meetings status
 `meetings live` exits with `not_found` (exit code 2) when no meeting is being recorded. `meetings dashboard` is an interactive terminal view for people, not agents: suggest it, don't run it. With `--follow --json` it prints one turn per line until the recording stops.
 
 `meetings screens` lists what was on the shared screen, oldest first, with a description when the user turned descriptions on. Without an ID it reads the meeting being recorded now.
+
+`meetings captures` lists the screenshots, recordings, GIFs and annotations the user attached to the meeting, oldest first, with their files on this computer and what was being said around each. Read the files next to the transcript when asked for tasks or a write-up of what was shown. Without an ID it reads the meeting being recorded now.
+
+`meetings doubtful` lists the parts of a transcript its model was unsure of, with the words' confidence. Check them before relying on a name or number there. `--clips DIR` saves each one's audio as an MP3 and needs the app open with its local transcription API on; leave it out when the app is closed. `confidence_available: false` means the model reports none, not that the transcript is right.
 
 JSON success responses contain `schema_version`, `command`, `data`, and optional `pagination`. Continue from `pagination.next_offset` only when more context is necessary.
 
@@ -136,10 +142,12 @@ librelog --json annotations request "Show me how the menu jumps" --from "Claude 
 librelog --json record start --title "Weekly sync" --folder "Clients/ACME"
 librelog --json record pause
 librelog --json record resume
+librelog --json record mute
+librelog --json record unmute
 librelog --json record stop
 ```
 
-Control the recording only when the user asks. It needs the app open with its local transcription API on.
+`mute` and `unmute` change only the user's own microphone in the recording: the rest of the meeting is still recorded, and the call app is not changed. Control the recording only when the user asks. It needs the app open with its local transcription API on.
 
 ### Settings
 

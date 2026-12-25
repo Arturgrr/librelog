@@ -69,12 +69,46 @@ async previewImportService(service: Service, apiKey: string, events: TAURI_CHANN
 }
 },
 /**
+ * Lists the notes of Apple's Notes app, once macOS allows reading them.
+ * `None` when it was stopped.
+ */
+async previewAppleNotes() : Promise<Result<ImportPreview | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:library|preview_apple_notes") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Imports the chosen meetings of the preview, each whole or not at all.
  * `folder` holds them all, with their own folders inside it.
  */
 async importPreviewed(indexes: number[], folder: string | null, apiKey: string | null, events: TAURI_CHANNEL<ImportProgress>) : Promise<Result<ImportReport, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:library|import_previewed", { indexes, folder, apiKey, events }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The dictations another app keeps on this computer.
+ */
+async readAppDictations(app: LocalApp) : Promise<Result<ImportedDictation[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:library|read_app_dictations", { app }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The text replacements of macOS' keyboard settings.
+ */
+async readTextReplacements() : Promise<Result<TextReplacement[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:library|read_text_replacements") };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -126,7 +160,8 @@ export type EarlierImport = "here" | "inTrash"
 export type Failure = { what: string; reason: string }
 export type ImportItem = { index: number; 
 /**
- * `granola`, `fireflies`, `otter` or `file`.
+ * `granola`, `fireflies`, `otter`, `notion`, `macwhisper`, `apple-notes`
+ * or `file`.
  */
 source: string; title: string; 
 /**
@@ -156,6 +191,15 @@ export type ImportReport = { added: number; alreadyHere: number; inTrash: number
  * Stopped before the end; importing again adds the rest.
  */
 stopped: boolean }
+export type ImportedDictation = { 
+/**
+ * The same each time it is read, so importing again adds nothing.
+ */
+id: string; 
+/**
+ * Unix milliseconds.
+ */
+createdAt: number; rawText: string; finalText: string; appName: string | null; language: string | null }
 /**
  * Something the backup leaves out, and how many of it.
  */
@@ -165,6 +209,10 @@ export type LeftOut = {
  * `unreadableFiles`, or a newer build's word.
  */
 what: string; count: number }
+/**
+ * An app read from its own files, with nothing to sign in to.
+ */
+export type LocalApp = "wisprFlow" | "superwhisper"
 export type Phase = 
 /**
  * Reading the database.
@@ -206,6 +254,7 @@ stopped: boolean }
  */
 export type Service = "granola" | "fireflies"
 export type TAURI_CHANNEL<TSend> = null
+export type TextReplacement = { shortcut: string; phrase: string }
 
 /** tauri-specta globals **/
 

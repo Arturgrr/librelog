@@ -38,6 +38,10 @@ export function DictationInsertionSettings() {
   const setMethod = useSetSettingValue("dictation_insert_method");
   const typeInTerminals = useConfigValue("dictation_type_in_terminals");
   const setTypeInTerminals = useSetSettingValue("dictation_type_in_terminals");
+  const copyWithoutField = useConfigValue("dictation_copy_without_field");
+  const setCopyWithoutField = useSetSettingValue(
+    "dictation_copy_without_field",
+  );
   const storedShiftEnter = useConfigValue("dictation_shift_enter");
   const shiftEnter =
     SHIFT_ENTER_MODES.find((mode) => mode === storedShiftEnter) ?? "off";
@@ -121,6 +125,19 @@ export function DictationInsertionSettings() {
           onChange={setTypeInTerminals}
         />
       )}
+      <SettingSwitchRow
+        id="copy-without-field"
+        title={<Trans>Copy when there is no text field</Trans>}
+        description={
+          <Trans>
+            When you finish without a text field selected, puts the dictation on
+            the clipboard and says so beside the indicator. If Librelog can't
+            tell, it inserts the text as usual.
+          </Trans>
+        }
+        checked={copyWithoutField}
+        onChange={setCopyWithoutField}
+      />
       <SettingRow
         id="shift-enter"
         title={<Trans>New lines as Shift+Enter</Trans>}

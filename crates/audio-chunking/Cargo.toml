@@ -9,6 +9,7 @@ default = ["vad"]
 vad = [
   "dep:futures-util",
   "dep:anlg-audio-interface",
+  "dep:anlg-denoise",
   "dep:anlg-onnx",
   "dep:anlg-vad",
   "dep:pin-project",
@@ -28,6 +29,7 @@ required-features = ["vad"]
 
 [dependencies]
 anlg-audio-interface = { workspace = true, optional = true }
+anlg-denoise = { workspace = true, optional = true }
 anlg-onnx = { workspace = true, optional = true }
 anlg-vad = { workspace = true, features = ["silero-onnx"], optional = true }
 

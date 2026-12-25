@@ -62,6 +62,7 @@ pub(crate) const NOTE_TABLES: &[NoteTable] = &[
     note("session_proposals", &[]),
     note("session_app_log", &[]),
     note("live_agent_items", &[]),
+    note("summary_edits", &["before_body", "after_body"]),
     note("action_items", &["metadata_json", "body_json"]),
 ];
 

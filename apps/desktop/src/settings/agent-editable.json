@@ -26,6 +26,12 @@
     "description": "Stop recording when the call ends"
   },
   {
+    "key": "note_full_width",
+    "type": "boolean",
+    "default": false,
+    "description": "Let note text fill the window instead of a centered column"
+  },
+  {
     "key": "meeting_silence_stop_minutes",
     "type": "number",
     "min": 0,

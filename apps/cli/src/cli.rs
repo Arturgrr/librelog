@@ -127,7 +127,7 @@ pub enum Command {
         #[arg(long, requires = "http", hide = true)]
         until_stdin_closes: bool,
     },
-    /// Ask the running app to record a meeting, or to pause, resume or stop it
+    /// Ask the running app to record a meeting, mute your microphone, pause, resume or stop
     Record {
         #[command(subcommand)]
         command: RecordCommand,
@@ -413,6 +413,10 @@ pub enum RecordCommand {
     Pause,
     /// Go on with a paused recording
     Resume,
+    /// Leave your microphone out of the recording; everyone else is still recorded
+    Mute,
+    /// Record your microphone again
+    Unmute,
     /// Stop the recording
     Stop,
 }
@@ -820,6 +824,32 @@ pub enum MeetingCommand {
         limit: u32,
         #[arg(long, default_value_t = 0, help = "Number of screens to skip")]
         offset: u32,
+    },
+    /// Show the screenshots, recordings and annotations attached to the meeting, with their files
+    Captures {
+        /// Meeting id; the meeting being recorded now when omitted
+        id: Option<String>,
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=50), help = "Maximum captures (1-50)")]
+        limit: u32,
+        #[arg(long, default_value_t = 0, help = "Number of captures to skip")]
+        offset: u32,
+    },
+    /// List the parts of a transcript its model was unsure of, and save their audio
+    Doubtful {
+        /// Meeting id
+        id: String,
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..=20), help = "Maximum segments (1-20)")]
+        limit: u32,
+        #[arg(long, default_value_t = 0, help = "Number of segments to skip")]
+        offset: u32,
+        #[arg(
+            long,
+            value_name = "DIR",
+            help = "Save each segment's audio in this folder; Librelog must be open"
+        )]
+        clips: Option<PathBuf>,
+        #[arg(long, requires = "clips", help = "Replace clips already there")]
+        force: bool,
     },
     /// List meetings from the same recurring series
     History {

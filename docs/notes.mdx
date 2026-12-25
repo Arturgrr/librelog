@@ -11,9 +11,11 @@ Every meeting note has up to three views:
 
 You can edit memos and summaries like regular notes. In a transcript, select a speaker label to assign a participant and use **Apply to all** when the same speaker appears again.
 
-When CLI, MCP, or Chat stages a memo or summary replacement, the meeting shows a **pending edit** banner. Open **Review memo** or **Review summary** to inspect the unified diff, then apply or decline it. A proposal does not change the meeting until you apply it.
+When CLI or MCP stages a memo or summary replacement, or Chat a memo replacement, the meeting shows a **pending edit** banner. Open **Review memo** or **Review summary** to inspect the unified diff, then apply or decline it. A proposal does not change the meeting until you apply it.
 
 After applying a memo or summary edit, use the editor's **Undo** command to restore the previous content. Your earlier typing remains in the undo history.
+
+In a wide window the text stays in a centered column at a comfortable reading width. To fill the window instead, choose **Use full width** in the note's **•••** menu, or turn on **Settings → AI notes → Full-width notes**. The controls at the foot of a note step aside while you type, and come back when you pause or move the mouse.
 
 ## Open a note in its own window
 
@@ -51,7 +53,7 @@ Deleting the recording does not delete the memo, summary, or transcript. It only
 
 Librelog records your microphone and your computer's audio as separate channels, so your own words and everyone you hear through the computer are always told apart.
 
-- **Live on-device models** (Parakeet Streaming, Apple Speech) put everyone heard through the computer under one speaker, and everyone in the room under your microphone, while the meeting runs. When the meeting ends and the recording is kept, Librelog separates those voices on this Mac. See [Speakers after a live on-device meeting](/models-and-providers#speakers-after-a-live-on-device-meeting) for what it needs.
+- **Live on-device models** (Parakeet Streaming, Apple Speech) put everyone heard through the computer under one speaker, and everyone in the room under your microphone, while the meeting runs. When the meeting ends and the recording is kept, Librelog separates those voices on this Mac. See [Speakers after a live on-device meeting](/models-and-providers#speakers-after-a-live-on-device-meeting) for what it needs. To tell voices apart during the meeting too, turn on **Separate voices live (experimental)** in **Settings → AI notes**: it numbers the people in the call or, when there is no call, the people around your microphone. It runs on your computer and stops by itself when the computer can't keep up. After the meeting, the pass over the whole recording corrects those voices; each person keeps their number, and the names you gave by hand stay.
 - **After-recording models**, and hosted providers that support it, separate speakers as part of transcription.
 - With exactly one other participant listed, the far end stays one speaker named after that person.
 - Your microphone stays one speaker unless the meeting was in person: when it heard several voices and the computer's audio stayed silent, those voices become numbered speakers after the meeting, whether or not participants are listed. One voice stays yours. For an older in-person note, right-click **Transcript** and choose **Separate speakers**.

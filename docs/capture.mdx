@@ -13,7 +13,7 @@ Screenshots and recordings are available in the macOS and Linux apps downloaded 
 2. Allow Screen Recording. macOS asks the first time you capture. If you allowed it in System Settings while Librelog was open, quit and reopen Librelog. **Screen Recording** in **Settings → Captures** shows whether it is allowed, and **Open System Settings** takes you there.
 3. To record your voice in screen recordings, turn on **Record the microphone** and allow microphone access in **Settings → Privacy and permissions**. The selector's bar asks for it too when you turn the microphone on there, and for the camera.
 
-Keep Librelog running to use the shortcuts in other apps. While it is on, the menu bar icon's menu also has **Capture Area** and **Record Screen**.
+Keep Librelog running to use the shortcuts in other apps. While it is on, the menu bar icon's menu also has **Capture Area** and **Record Screen**, and **Recent captures**, which opens any of your last eight. While Librelog is locked, it lists none.
 
 ## Shortcuts
 
@@ -24,8 +24,9 @@ Keep Librelog running to use the shortcuts in other apps. While it is on, the me
 | **Capture window**      | None                | Starts in window mode: click the window you want.        |
 | **Record screen**       | Option + Shift + 5  | Records a movie. Press it again to stop.                 |
 | **Record GIF**          | Option + Shift + 6  | Records an animated GIF. Press it again to stop.         |
+| **Draw while recording** | Shift              | On a Mac, hold it and drag to draw while a recording runs. |
 
-Click a shortcut in **Settings → Captures** to change it, and press the keys you want; they are saved at once. Click **+** to add alternatives, up to six, and use the switch to turn a shortcut off. A shortcut needs a modifier key, and Librelog says when two of its shortcuts share the same keys. If another app already uses one, Librelog says which one could not be set up; the others still work.
+Click a shortcut in **Settings → Captures** to change it, and press the keys you want; they are saved at once. Click **+** to add alternatives, up to six, and use the switch to turn a shortcut off. **Draw while recording** takes modifiers alone. The others need a modifier key, and Librelog says when two of its shortcuts share the same keys. If another app already uses one, Librelog says which one could not be set up; the others still work.
 
 To use ⌘⇧3, ⌘⇧4 and ⌘⇧5 instead, see [Replace the macOS shortcuts](#replace-the-macos-shortcuts).
 
@@ -62,13 +63,21 @@ Movies are MP4 at 30 or 60 frames per second (**Frame rate**), at most 4096 × 2
 
 A GIF is made from the movie when you stop, and the movie is then removed. Choose its **GIF frame rate** (10, 15 or 20 frames per second) and **GIF width** (480, 720 or 1080 pixels at most; a smaller area keeps its size). Long GIFs use a lower frame rate to stay a reasonable size. GIFs have no sound and loop forever.
 
+### Draw while recording
+
+Hold Shift alone and drag to draw over what you record. The stroke fades by itself, and it is in the movie. Shift works as usual the rest of the time: pressing any other key, or another modifier, stops the drawing until you let go, and a Shift-click without a drag goes to the app below (this needs Accessibility). A Shift-drag draws instead of reaching the app, so change the key or turn it off with **Draw while recording** under **Shortcuts** if you need it.
+
 ### Audio
 
-**Record the microphone** records your voice and **Record system audio** records what the Mac plays. With both on, they are mixed into one track, so every player plays both. Both are off by default.
+**Record the microphone** records your voice and **Record system audio** records what the Mac plays. With both on, they are mixed into one track in the movie, so every player plays both; Librelog also keeps each one apart, for [the editor](#edit-a-recording). Both are off by default.
 
 ### Camera
 
-**Show the camera** puts your picture in a bubble over what you record. Drag it anywhere, click it to change its size and double-click it to change its shape. It is part of the movie: the editor can't move it afterwards.
+**Show the camera** puts your picture in a bubble over what you record. Drag it anywhere, click it to change its size and double-click it to change its shape. It is part of the movie; Librelog also keeps the camera and the screen without it apart, so [the editor](#edit-a-recording) can still move, resize or hide it. This takes about twice the space while the recording is in **Captures**.
+
+### Shortcuts you use
+
+Turn on **Keep the shortcuts I use** under **Recordings** to be able to show them in the video editor. It is off by default and needs Accessibility. Librelog keeps only shortcuts with Command or Control, and keys that type nothing, such as the arrows, Esc and F1 to F20. What you type is never kept, and nothing is while a password field has the focus.
 
 ## After a capture
 
@@ -78,6 +87,7 @@ What happens next is set under **After capturing**:
 - **Save to a folder** (on by default) saves it to Downloads, or to the folder you pick with **Choose…**. **Use Downloads** goes back to Downloads. When this is off, captures are kept in Librelog's data folder and listed in **Captures** all the same.
 - **Show a card** (on by default) shows a preview in the bottom-right corner of the screen for 8 seconds, longer while the pointer is over it. Up to four cards stack there. Hover over a card for **Copy**, **Save** (or **Show in Finder** once the capture is in a folder), **Edit** for screenshots and movies, and **Close**. Click a card to edit it (a GIF opens), or drag it into another app to drop the file there. Cards are never in your captures.
 - **Open the editor right away** opens every new screenshot in the editor.
+- **Close the editor after copying** (on by default): **Copy** in the editor closes it and the capture's card. If you had changed the picture, the copied one is kept as a new capture beside the first.
 
 When cards are off and Librelog is in front, a short message says the capture was saved or copied, with **Show in Finder**.
 
@@ -119,7 +129,8 @@ On a Mac, open a movie from its card or with **Edit** in **Captures**. The recor
 - **Cut**: drag the edges of a part on the timeline to trim it. **Split here** (S) cuts it in two at the playhead, and Delete removes the selected part. What you removed stays on the timeline as a gap, so you can drag an edge back out.
 - **Zoom**: **Zoom here** (Z) adds a zoom at the playhead and **Zoom on my clicks** adds one wherever you clicked while recording. Select a zoom to change its size, and click the picture to choose where it closes in.
 - **Background**: a gradient, a colour or a picture behind the recording, with a margin, rounded corners, a shadow and a shape, as for screenshots.
-- **Sound**: the speaker button leaves the sound out.
+- **Tracks**: the volume of the microphone and of the system sound, each on its own, or muted; the camera's place, size and shape, or no camera; and switches for a ring on your clicks and for the shortcuts you used. Recordings with one sound, and those made before Librelog 0.24, have one volume and no camera to move.
+- **Sound**: the speaker button leaves all the sound out.
 - **Export**: choose MP4 or GIF, the resolution, the frame rate and the compression. You can cancel while it runs.
 
 Space plays and pauses, the arrow keys move one frame (with Shift, one second), and ⌘Z undoes.
@@ -131,7 +142,7 @@ Captures are named by the time you took them:
 - `Librelog Screenshot 2026-11-14 at 14.03.22.png` (or `.jpg`)
 - `Librelog Recording 2026-11-14 at 14.03.22.mp4` (or `.gif`)
 
-If a file with that name exists, Librelog adds ` (2)`, ` (3)` and so on. Librelog keeps a list of the last 200 captures. A capture in Librelog's data folder is deleted when it drops off that list; files saved to your folder are never deleted by Librelog.
+If a file with that name exists, Librelog adds ` (2)`, ` (3)` and so on. Librelog keeps a list of the last 200 captures. What Librelog keeps apart for the video editor stays in its data folder and goes when the capture is deleted or drops off that list. A capture in Librelog's data folder is deleted when it drops off that list; files saved to your folder are never deleted by Librelog.
 
 ## Replace the macOS shortcuts
 
@@ -184,7 +195,7 @@ A screenshot is copied as an image, a GIF or a movie as a file that file manager
 
 - A frozen-screen selector of Librelog's own for screenshots (your desktop's picker is used instead) and **Include the pointer**.
 - The bar that switches between kinds of capture, a countdown, the recording outline and controls (**Pause**, **Start over**, **Discard**).
-- The camera in recordings, and the editor for recordings.
+- The camera in recordings, the editor for recordings with everything it does, and drawing while you record.
 - Sound in recordings (**Record the microphone** and **Record system audio**).
 - Dragging a card into another app.
 - Replacing your desktop's own screenshot shortcuts.
@@ -192,6 +203,18 @@ A screenshot is copied as an image, a GIF or a movie as a file that file manager
 ## During a meeting
 
 You can take screenshots and record the screen while Librelog records a meeting; neither stops the other. Turn off **Record the microphone** and **Record system audio** if the screen recording shouldn't hear the call.
+
+While the meeting records, each capture's card has one more button, a pin: **Attach to the meeting**. Click it to keep that capture with the meeting:
+
+- The capture is saved to your folder, as **Save** does, and copied into the meeting's own folder. Deleting the capture later doesn't delete the meeting's copy, and an edit you save to a screenshot updates it. An edited recording is exported as a new file, so the meeting keeps the one you attached.
+- It shows under **Captures** in the meeting's note, where you can open it, show its file or remove it from the meeting. Removing it leaves the capture itself alone.
+- Agents you let read the meeting get it with [`get_meeting_captures`](/reference/mcp#get_meeting_captures) or `librelog meetings captures`, together with what was being said around that moment. You can ask one to turn the meeting and what you showed into a list of tasks.
+
+An agent that reads several meetings gets attached annotations only if you also let it read your **Annotations**; one given that single meeting gets them all.
+
+Nothing is attached unless you click the pin. The pin stays on the card if the meeting ends while the card is up, and attaches to the meeting the capture was made in. Recordings made with [Show](/annotate#show-during-a-meeting) have the same card and pin.
+
+[Hiding private data](/data-and-privacy#hide-private-data-from-online-services) from agents covers text, not pictures: an agent sees an attached picture as it is.
 
 ## Limits
 
@@ -203,4 +226,4 @@ You can take screenshots and record the screen while Librelog records a meeting;
 
 ## Privacy
 
-Captures stay on your computer, in the folder you chose or in Librelog's data folder. Nothing is uploaded. When you paste or drop a capture somewhere, it goes to that app and wherever that app sends it.
+Captures stay on your computer, in the folder you chose or in Librelog's data folder. Nothing is uploaded. Of the keys you press during a recording, Librelog keeps only shortcuts, and only if you turn that on. When you paste or drop a capture somewhere, it goes to that app and wherever that app sends it.

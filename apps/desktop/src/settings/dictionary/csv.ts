@@ -60,8 +60,11 @@ function utf16(bytes: Uint8Array) {
  * Text of a picked file, without its BOM, within the size limit: UTF-8, the
  * UTF-16 Dragon and Excel export, or Windows-1252, as old word lists use.
  */
-export async function readImportFile(file: Blob): Promise<string> {
-  if (file.size > MAX_IMPORT_BYTES) throw new CsvImportError("tooLarge");
+export async function readImportFile(
+  file: Blob,
+  maxBytes = MAX_IMPORT_BYTES,
+): Promise<string> {
+  if (file.size > maxBytes) throw new CsvImportError("tooLarge");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const wide = utf16(bytes);
   let text: string;

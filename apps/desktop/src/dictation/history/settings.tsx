@@ -75,8 +75,9 @@ export function DictationHistorySettings() {
         title={<Trans>Keep cancelled dictations</Trans>}
         description={
           <Trans>
-            Save the recording of a dictation you cancel here for 24 hours, so
-            you can still transcribe it.
+            Save the recording of a dictation you cancel while it records here
+            for 24 hours, so you can still transcribe it. One you cancel after
+            that, while it is transcribed, is always saved.
           </Trans>
         }
         checked={keepCancelled}

@@ -1,9 +1,9 @@
-import { annotateAvailable } from "~/annotate/system";
+import { annotateSupported } from "~/annotate/system";
 import { useConfigValue } from "~/shared/config";
 
 /** The replay and the screen memory work wherever Annotate does. */
 export function screenHistoryAvailable() {
-  return annotateAvailable();
+  return annotateSupported();
 }
 
 export function unwrap<T>(

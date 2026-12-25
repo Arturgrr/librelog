@@ -15,10 +15,15 @@ vi.mock("~/ai/contexts", () => ({
 
 vi.mock("~/ai/hooks", () => ({
   useLanguageModel: () => mocks.model,
+  useSummaryFallbackModel: () => null,
 }));
 
 vi.mock("~/session/queries", () => ({
   useEnhancedNote: () => ({ templateId: "template-1" }),
+}));
+
+vi.mock("~/session/queries/short-meeting", () => ({
+  useIsShortMeeting: () => false,
 }));
 
 vi.mock("~/store/zustand/ai-task/task-configs", () => ({
@@ -69,6 +74,7 @@ describe("EnhanceError", () => {
 
     expect(mocks.generate).toHaveBeenCalledWith("enhance-task", {
       model: mocks.model,
+      fallback: null,
       taskType: "enhance",
       args: {
         sessionId: "session-1",

@@ -17,9 +17,9 @@ export function AnnotateStep({ onContinue }: { onContinue: () => void }) {
     <div className="flex max-w-xl flex-col gap-5">
       <SettingToggle
         setting="annotate_enabled"
-        title={<Trans>Enable Annotate</Trans>}
+        title={<Trans>Enable Show</Trans>}
         description={
-          <Trans>You can change this later in Settings › Annotate.</Trans>
+          <Trans>You can change this later in Settings › Show.</Trans>
         }
       />
       {enabled ? (
@@ -33,8 +33,8 @@ export function AnnotateStep({ onContinue }: { onContinue: () => void }) {
             linked={false}
             description={
               <Trans>
-                Writes down what you say while you annotate. It can be different
-                from the one for notes.
+                Writes down what you say while you show something. It can be
+                different from the one for notes.
               </Trans>
             }
           />

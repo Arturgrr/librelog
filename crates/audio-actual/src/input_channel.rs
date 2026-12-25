@@ -1,7 +1,8 @@
 //! Which input of a multi-channel microphone Librelog records, by device
 //! name. An audio interface carries a different source on each input (a
 //! microphone on one, an instrument on another), and the mix of all of them
-//! would bury the voice; a device left out records the mix.
+//! would bury the voice; a device left out records the mix, which leans on the
+//! channel with the voice (`channel_mix`).
 
 use std::collections::HashMap;
 use std::sync::RwLock;

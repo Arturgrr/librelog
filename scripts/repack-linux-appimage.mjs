@@ -27,7 +27,7 @@ const hostLibraryPatterns = [
   /^libspa-.*\.so(?:\..*)?$/,
 ];
 
-// linuxdeploy's GTK hook forces X11 by exporting GDK_BACKEND, which every
+// linuxdeploy's GTK hook may force X11 by exporting GDK_BACKEND, which every
 // process the app starts would inherit: a browser opened from Librelog would
 // run through XWayland too. Librelog picks its own backend before GTK starts
 // (apps/desktop/src-tauri/src/startup.rs), so the patch drops the export.
@@ -39,7 +39,8 @@ export function patchGtkHook(source) {
   if (gdkBackendExport.test(source)) {
     return source.replace(gdkBackendExport, ownBackend);
   }
-  if (/GDK_BACKEND/.test(source)) {
+  // Tauri 2.12 leaves the export in as a comment.
+  if (/^(?![ \t]*#).*GDK_BACKEND/m.test(source)) {
     throw new Error("Unrecognized GDK_BACKEND setting in AppImage GTK hook");
   }
   return source;

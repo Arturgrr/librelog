@@ -66,6 +66,7 @@ function routeState(amplitude: number): FloatingRouteState {
     paused: false,
     micMuted: false,
     micMutedByYou: false,
+    liveCaptionPeek: false,
     transcriptBubbles: bubbles,
   };
 }

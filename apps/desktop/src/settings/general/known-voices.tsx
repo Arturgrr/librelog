@@ -1,5 +1,10 @@
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useState } from "react";
 
 import { commands as transcriptionCommands } from "@anlg/plugin-transcription";
@@ -10,20 +15,22 @@ import { useLocalUserId } from "~/shared/owner-user";
 
 const KNOWN_VOICES_KEY = ["known-voices"];
 
+export const KNOWN_VOICES_QUERY = queryOptions({
+  queryKey: KNOWN_VOICES_KEY,
+  queryFn: async () => {
+    const result = await transcriptionCommands.listKnownVoices();
+    if (result.status === "error") throw new Error(result.error);
+    return result.data;
+  },
+});
+
 /** The people whose voices meetings recognize, each forgotten with one click. */
 export function KnownVoices() {
   const { t } = useLingui();
   const queryClient = useQueryClient();
   const localUserId = useLocalUserId();
   const [confirmingAll, setConfirmingAll] = useState(false);
-  const voices = useQuery({
-    queryKey: KNOWN_VOICES_KEY,
-    queryFn: async () => {
-      const result = await transcriptionCommands.listKnownVoices();
-      if (result.status === "error") throw new Error(result.error);
-      return result.data;
-    },
-  });
+  const voices = useQuery(KNOWN_VOICES_QUERY);
   const forget = useMutation({
     mutationFn: async (humanId: string | null) => {
       const result = await transcriptionCommands.forgetKnownVoices(humanId);

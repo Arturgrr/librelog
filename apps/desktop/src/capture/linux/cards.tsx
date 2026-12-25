@@ -14,12 +14,13 @@ import {
   FolderOpen,
   PencilSimple,
   Play,
+  PushPin,
   X,
 } from "@anlg/ui/components/icons";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { cn } from "@anlg/utils";
 
-type Action = "copy" | "save" | "edit" | "open" | "close";
+type Action = "copy" | "save" | "edit" | "open" | "attach" | "close";
 
 async function press(id: string, action: Action) {
   try {
@@ -83,13 +84,28 @@ function Card({
   const thumbnail = card.thumbnailPath
     ? convertFileSrc(card.thumbnailPath)
     : null;
-  const buttons: { action: Action; label: string; icon: typeof Copy }[] = [
+  const buttons: {
+    action: Action;
+    label: string;
+    icon: typeof Copy;
+    pressed?: boolean;
+  }[] = [
     { action: "copy", label: labels.copy, icon: Copy },
     card.saved
       ? { action: "save", label: labels.show, icon: FolderOpen }
       : { action: "save", label: labels.save, icon: DownloadSimple },
     ...(screenshot
       ? [{ action: "edit" as const, label: labels.edit, icon: PencilSimple }]
+      : []),
+    ...(card.attach
+      ? [
+          {
+            action: "attach" as const,
+            label: card.attached ? labels.attached : labels.attach,
+            icon: PushPin,
+            pressed: card.attached,
+          },
+        ]
       : []),
     { action: "close", label: labels.close, icon: X },
   ];
@@ -117,7 +133,7 @@ function Card({
             className="h-full w-full object-contain"
           />
         ) : null}
-        {!screenshot && (
+        {!screenshot && card.kind !== "annotation" && (
           <Play className="absolute size-8 text-white/90 drop-shadow" />
         )}
       </button>
@@ -128,15 +144,18 @@ function Card({
           "opacity-0 transition-opacity group-hover:opacity-100",
         ])}
       >
-        {buttons.map(({ action, label, icon: Icon }) => (
+        {buttons.map(({ action, label, icon: Icon, pressed }) => (
           <button
             key={action}
             type="button"
             title={label}
             aria-label={label}
+            aria-pressed={pressed}
             className={cn([
               "flex size-8 items-center justify-center rounded-md",
-              "bg-white/15 text-white hover:bg-white/30",
+              pressed
+                ? "bg-white text-neutral-900"
+                : "bg-white/15 text-white hover:bg-white/30",
             ])}
             onClick={() => void press(card.id, action)}
           >

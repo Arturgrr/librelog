@@ -58,6 +58,7 @@ struct FloatingBarView: View {
   @ObservedObject var settings: FloatingOverlaySettingsModel
   let panelOrigin: () -> NSPoint?
   let movePanel: (NSPoint) -> Void
+  let hoverChanged: (Bool) -> Void
   @State private var isBarHovered = false
   @State private var isStopHovered = false
   @State private var shouldAutoScrollTranscript = true
@@ -93,7 +94,7 @@ struct FloatingBarView: View {
             .frame(width: width, height: max(0, bodyHeight - FloatingBarLayout.compactHeight))
             .offset(y: expandsUpward ? 0 : FloatingBarLayout.compactHeight)
         }
-        floatingControls(isExpanded: model.isExpanded)
+        floatingControls
           .frame(
             width: FloatingBarLayout.compactControlsWidth(
               showsExpand: model.liveCaptionToggleVisible),
@@ -122,7 +123,10 @@ struct FloatingBarView: View {
     .frame(width: containerSize.width, height: containerSize.height, alignment: .bottom)
     .contentShape(Rectangle())
     .simultaneousGesture(dragClickSuppressor)
-    .onHover { isBarHovered = $0 }
+    .onHover { hovering in
+      isBarHovered = hovering
+      hoverChanged(hovering)
+    }
     .animation(.easeOut(duration: 0.12), value: isBarHovered)
   }
 
@@ -194,8 +198,9 @@ struct FloatingBarView: View {
     }
   }
 
-  private func floatingControls(isExpanded: Bool) -> some View {
-    HStack(spacing: FloatingBarLayout.compactGap) {
+  private var floatingControls: some View {
+    let isPinned = !settings.liveCaptionMinimized
+    return HStack(spacing: FloatingBarLayout.compactGap) {
       audioControl(
         width: model.liveCaptionToggleVisible
           ? FloatingBarLayout.compactStopWidth : FloatingBarLayout.compactSoloStopWidth,
@@ -204,15 +209,15 @@ struct FloatingBarView: View {
 
       if model.liveCaptionToggleVisible {
         FloatingIconButton(
-          systemName: isExpanded
-            ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-          accessibilityLabel: isExpanded
+          systemName: isPinned ? "pin.fill" : "pin",
+          accessibilityLabel: isPinned
             ? model.labels.collapseTranscript : model.labels.expandTranscript,
           color: primaryContentColor,
           hoverFill: controlHoverFill,
           size: FloatingBarLayout.compactIconSize,
-          action: { performClick { setExpanded(!isExpanded) } }
+          action: { performClick { setPinned(!isPinned) } }
         )
+        .help(isPinned ? model.labels.collapseTranscript : model.labels.expandTranscript)
       }
 
       FloatingIconButton(
@@ -394,9 +399,10 @@ struct FloatingBarView: View {
     action()
   }
 
-  private func setExpanded(_ expanded: Bool) {
-    model.isExpanded = expanded
-    settings.setLiveCaptionMinimized(!expanded)
+  /// Unpinned under the pointer, the transcript stays until the pointer leaves.
+  private func setPinned(_ pinned: Bool) {
+    settings.setLiveCaptionMinimized(!pinned)
+    model.isExpanded = pinned || model.isPeeking
   }
 
   private func showsSpeakerLabel(at index: Int) -> Bool {

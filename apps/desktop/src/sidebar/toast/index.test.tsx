@@ -77,6 +77,8 @@ vi.mock("~/main/update-banner", () => ({
   useDesktopUpdateControl: () => ({ ...mocks.update }),
 }));
 
+vi.mock("./restart-to-update", () => ({ useRestartToUpdate: () => false }));
+
 vi.mock("~/shared/config", () => ({
   useConfigValues: () => mocks.config,
 }));

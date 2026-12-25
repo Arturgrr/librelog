@@ -155,6 +155,7 @@ async fn migrations_apply_cleanly() {
             "shared_session_attachment_cache",
             "shared_session_cache",
             "storage_migration_state",
+            "summary_edits",
             "synced_preferences",
             "tags",
             "templates",

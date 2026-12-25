@@ -108,6 +108,8 @@ type Dependencies<Context, Request> = {
     finalText: string;
     inserted: boolean;
     cancelled: boolean;
+    /** Its audio goes to the history though it was cancelled. */
+    keepAudio: boolean;
     audioPath: string | null;
     error: string | null;
     raw: boolean;
@@ -123,9 +125,13 @@ type Dependencies<Context, Request> = {
     /** A shortcut asked for the last capture. */
     byShortcut: boolean,
   ) => void;
+  /** Whether an accepted job can still be cancelled by `cancelLast`. */
+  onProcessing?: (cancellable: boolean) => void;
   onTranscript: (text: string) => void;
   /** A capture ended without a job: cancelled, or it failed to start. */
   onCaptureDropped?: (request: Request | undefined) => void;
+  /** A job ended here because the core can no longer say how it ended. */
+  onJobDropped?: (context: Context) => void;
   onError: (error: unknown) => void;
 };
 
@@ -252,6 +258,14 @@ export class DictationController<Context, Request = never> {
     await Promise.all(captures);
   }
 
+  /**
+   * The cancel shortcut: cancels the capture in progress, or without one
+   * the last accepted job whose text is not on its way in yet.
+   */
+  cancelLast() {
+    void this.send({ type: "cancelLast" });
+  }
+
   /** Cancels the capture in progress and every accepted job. */
   async cancel() {
     const jobs = [...this.entries.values()].map(
@@ -341,11 +355,13 @@ export class DictationController<Context, Request = never> {
     for (const entry of entries) {
       entry.abort.abort();
       this.dependencies.onCaptureDropped?.(entry.request);
+      if (entry.opened) this.dependencies.onJobDropped?.(entry.opened.context);
       entry.captured.resolve();
       entry.finished.resolve();
     }
     for (const answer of this.answers.values()) answer(false);
     this.answers.clear();
+    this.dependencies.onProcessing?.(false);
     if (entries.length > 0)
       this.dependencies.onStatus(
         { phase: "idle", capturing: false, pending: 0 },
@@ -437,6 +453,8 @@ export class DictationController<Context, Request = never> {
         );
       case "reportError":
         return dependencies.onError(this.errorOf(effect));
+      case "processing":
+        return dependencies.onProcessing?.(effect.cancellable);
       case "abortJob":
         return this.entry(effect.job).abort.abort();
       case "transcribe": {

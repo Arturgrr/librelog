@@ -70,6 +70,7 @@ import {
   linkOpenPlugin,
   placeholderPlugin,
   type PersistentPlaceholderFunction,
+  changeHighlightsPlugin,
   searchPlugin,
   searchReplaceAll,
   searchReplaceCurrent,
@@ -819,6 +820,7 @@ export const NoteEditor = forwardRef<NoteEditorRef, NoteEditorProps>(
             ]
           : []),
         imageTrailingParagraphPlugin(),
+        changeHighlightsPlugin(),
         searchPlugin(),
         placeholderPlugin(placeholderComponent, persistentPlaceholderComponent),
         clearMarksOnEnterPlugin(),

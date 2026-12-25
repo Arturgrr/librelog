@@ -15,7 +15,7 @@
     <key>NSLocalNetworkUsageDescription</key>
     <string>Librelog connects to AI and transcription servers you run on your local network.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Librelog pauses Music, Spotify, and VLC while you dictate, if you choose to, and resumes them afterwards.</string>
+    <string>Librelog pauses Music, Spotify, and VLC while you dictate, if you choose to, and resumes them afterwards. It also reads your notes in Notes when you choose to import them.</string>
     <key>CFBundleIconName</key>
     <string>AppIcon</string>
     <key>CFBundleIconFile</key>

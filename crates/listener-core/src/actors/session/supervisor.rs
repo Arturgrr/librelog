@@ -878,12 +878,15 @@ mod tests {
                 self_human_id: None,
                 speaker_assignments: vec![],
                 live_diarization: false,
+                noise_cleanup: false,
+                own_voice_only: false,
                 channel_languages: None,
             },
             app_dir: std::env::temp_dir(),
             started_at_instant: Instant::now(),
             started_at_system: SystemTime::now(),
             live_transcript: Default::default(),
+            live_voices: Default::default(),
         }
     }
 

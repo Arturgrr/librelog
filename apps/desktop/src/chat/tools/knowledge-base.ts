@@ -10,7 +10,7 @@ import { getStoredSettingValues } from "~/settings/queries";
 export const buildSearchKnowledgeBaseTool = () =>
   tool({
     description:
-      "Look up the user's knowledge base: topic pages of facts Librelog kept from their meetings (projects, clients, decisions, processes), each fact with its meeting's ID and date. Use it for questions about what is known on a topic across meetings; follow up with get_meeting for detail.",
+      "Look up the user's knowledge base: topic pages of facts Librelog kept from their meetings (projects, clients, decisions, processes), each fact with its meeting's ID and date and the quote it comes from. A quote_check of `not_found` or `summary_only` means the meeting's transcript and notes do not say it: tell the user it is unconfirmed. Use it for questions about what is known on a topic across meetings; follow up with get_meeting for detail.",
     inputSchema: z.object({
       query: z
         .string()
@@ -48,6 +48,8 @@ export const buildSearchKnowledgeBaseTool = () =>
             meeting_id: fact.sessionId,
             meeting_title: fact.meetingTitle,
             date: fact.date,
+            quote: fact.quote || undefined,
+            quote_check: fact.check,
           })),
         })),
       };

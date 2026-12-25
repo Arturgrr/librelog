@@ -34,14 +34,21 @@ export async function loadDigestSessionIds(since: Date): Promise<string[]> {
 }
 
 /** The meetings as the digest's model reads them, within its budget. */
-export function digestSource(snapshots: SessionContentSnapshot[]): string {
+export function digestSource(
+  snapshots: SessionContentSnapshot[],
+  {
+    maxPerMeeting = MAX_MEETING_CHARS,
+    transcript = false,
+  }: { maxPerMeeting?: number; transcript?: boolean } = {},
+): string {
   const parts: string[] = [];
   let total = 0;
   for (const snapshot of snapshots) {
     const left = MAX_TOTAL_CHARS - total;
     if (left <= 0) break;
     const text = meetingSourceText(snapshot, {
-      max: Math.min(MAX_MEETING_CHARS, left),
+      max: Math.min(maxPerMeeting, left),
+      transcript,
     });
     parts.push(`<meeting>\n${text}\n</meeting>`);
     total += text.length;

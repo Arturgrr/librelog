@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { repackLinuxAppImage } from "./repack-linux-appimage.mjs";
+import { patchGtkHook, repackLinuxAppImage } from "./repack-linux-appimage.mjs";
 
 async function createFixture(t) {
   const directory = await mkdtemp(
@@ -107,6 +107,13 @@ test("the repacked AppImage uses Fedora's PipeWire and Wayland and leaves the GD
     "sign",
     fixture.appImage,
   ]);
+});
+
+test("a GTK hook that no longer picks a backend stays as it is", () => {
+  const hook =
+    'export GTK_THEME="$APPIMAGE_GTK_THEME"\n# export GDK_BACKEND=x11 # Monitor this closely.\n';
+  assert.equal(patchGtkHook(hook), hook);
+  assert.throws(() => patchGtkHook("GDK_BACKEND=x11 exec app\n"));
 });
 
 test("an AppImage repacked without the signing key ships no stale signature", async (t) => {

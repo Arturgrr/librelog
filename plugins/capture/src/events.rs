@@ -12,6 +12,18 @@ pub enum CardActionKind {
     Open,
 }
 
+/// A button on an annotation's card; all of them are the frontend's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum AnnotationCardAction {
+    Copy,
+    /// Show its files.
+    Show,
+    Open,
+    /// Attach it to its meeting.
+    Attach,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum CaptureEvent {
@@ -38,5 +50,16 @@ pub enum CaptureEvent {
     CardAction {
         id: String,
         action: CardActionKind,
+    },
+    /// A card's pin: `entry` goes into `meeting`, a session's id. It is in
+    /// the user's folder by now; `card_attached` tells the card it is done.
+    Attach {
+        entry: CaptureEntry,
+        meeting: String,
+    },
+    AnnotationCard {
+        id: String,
+        action: AnnotationCardAction,
+        meeting: Option<String>,
     },
 }

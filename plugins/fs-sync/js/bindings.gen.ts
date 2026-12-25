@@ -298,6 +298,18 @@ async attachmentImport(sessionId: string, sourcePath: string, filename: string) 
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Copies a file into the session's attachments, such as a capture attached
+ * to the meeting; the source stays where it is.
+ */
+async attachmentCopy(sessionId: string, sourcePath: string, filename: string) : Promise<Result<AttachmentImportResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|attachment_copy", { sessionId, sourcePath, filename }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async attachmentList(sessionId: string) : Promise<Result<AttachmentInfo[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:fs-sync|attachment_list", { sessionId }) };

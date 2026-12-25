@@ -29,6 +29,7 @@ Read transcripts in bounded word pages:
 
 ```bash
 librelog --json meetings transcript MEETING_ID --limit 200 --offset 0
+librelog --json meetings captures MEETING_ID
 ```
 
 JSON success responses contain `schema_version`, `command`, `data`, and optional `pagination`. Continue from `pagination.next_offset` only when more context is necessary.

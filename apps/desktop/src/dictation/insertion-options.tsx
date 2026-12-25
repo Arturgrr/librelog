@@ -33,6 +33,7 @@ export function InsertionOptions() {
   const shiftEnter = useConfigValue("dictation_shift_enter");
   const shiftEnterApps = useConfigValue("dictation_shift_enter_apps");
   const typeInTerminals = useConfigValue("dictation_type_in_terminals");
+  const copyWithoutField = useConfigValue("dictation_copy_without_field");
   const apps =
     shiftEnter === "all"
       ? []
@@ -41,10 +42,11 @@ export function InsertionOptions() {
         : null;
   return (
     <Apply
-      key={JSON.stringify([method, apps, typeInTerminals])}
+      key={JSON.stringify([method, apps, typeInTerminals, copyWithoutField])}
       method={method}
       shiftEnter={apps}
       typeInTerminals={typeInTerminals}
+      copyWithoutField={copyWithoutField}
     />
   );
 }
@@ -53,6 +55,7 @@ function Apply(options: {
   method: InsertMethod;
   shiftEnter: string[] | null;
   typeInTerminals: boolean;
+  copyWithoutField: boolean;
 }) {
   useMountEffect(() => {
     applied = applied

@@ -20,6 +20,7 @@ import { appendPreferredNamesGuidance } from "./preferred-names";
 
 import { appendAboutMe } from "~/ai/about-me";
 import type { ModelParameters } from "~/ai/model-parameters";
+import { briefSummarySystemPrompt } from "~/services/enhancer/brief-summary";
 import {
   formatSummaryDetailGuidance,
   formatSummaryLengthGuidance,
@@ -233,6 +234,13 @@ async function* generatePart(params: {
 }
 
 async function getSystemPrompt(args: TaskArgsMapTransformed["enhance"]) {
+  if (args.brief) {
+    return appendPreferredNamesGuidance(
+      appendAboutMe(briefSummarySystemPrompt(args.language), args.aboutMe),
+      args.dictionaryTerms,
+    );
+  }
+
   const result = await templateCommands.render({
     enhanceSystem: {
       language: args.language,
@@ -311,7 +319,10 @@ async function* generateSummary(params: {
   // A one-off instruction may rename or translate the template's sections.
   const validator = createEnhanceValidator(
     args.instruction ? null : args.template,
-    { overrideTemplateFormatting: Boolean(args.formatOverride.trim()) },
+    {
+      overrideTemplateFormatting:
+        args.brief === true || Boolean(args.formatOverride.trim()),
+    },
   );
 
   yield* withEarlyValidationRetry(

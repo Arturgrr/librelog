@@ -217,6 +217,17 @@ async deleteAgentConnection(id: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * The connection that reads only this meeting, for the person to hand to an agent.
+ */
+async connectAgentToMeeting(meetingId: string) : Promise<Result<AgentConnection, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:db|connect_agent_to_meeting", { meetingId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async listAgentActivity(input: ListAgentActivityInput) : Promise<Result<AgentActivity[], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:db|list_agent_activity", { input }) };
@@ -315,7 +326,12 @@ folders?: string[];
 /**
  * Tag names, compared without case.
  */
-tags?: string[] }) & { 
+tags?: string[]; 
+/**
+ * The id of the one meeting it reads. It wins over everything above, so a
+ * scope that names a meeting never reaches another one.
+ */
+only_meeting?: string | null }) & { 
 /**
  * Reads the screen annotations, and may resolve and answer them.
  */

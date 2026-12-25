@@ -32,6 +32,8 @@ import { MeetingAppLogSetting } from "./general/meeting-app-log";
 import {
   ExcludeDictationSetting,
   MeetingAudioSourceSetting,
+  MeetingOwnVoiceSetting,
+  NoiseCleanupSetting,
   PauseMediaSetting,
   SpeakerNamesSetting,
   SystemAudioCaptureSetting,
@@ -46,7 +48,11 @@ import { MicrophonePrioritySetting } from "./general/microphone-priority";
 import { SampleMeetingsSetting } from "./general/sample-meetings";
 import { SoundCheckSetting } from "./general/sound-check";
 import { WatchedFolderSettings } from "./general/watched-folder";
-import { TranscriptionModelSetting, WritingModelSetting } from "./model-select";
+import {
+  SummaryFallbackSetting,
+  TranscriptionModelSetting,
+  WritingModelSetting,
+} from "./model-select";
 import { SettingsPage, SettingsSection } from "./page";
 import { SettingToggle } from "./toggle";
 
@@ -102,8 +108,8 @@ function ModelsAndSummary() {
           feature="notes"
           description={
             <Trans>
-              Used for meetings and files you transcribe. Dictation and Annotate
-              can have their own.
+              Used for meetings and files you transcribe. Dictation and Show can
+              have their own.
             </Trans>
           }
         />
@@ -114,6 +120,7 @@ function ModelsAndSummary() {
             <Trans>Writes summaries, titles, chapters and suggestions.</Trans>
           }
         />
+        <SummaryFallbackSetting id="summary-fallback-model" />
       </SettingsSection>
       <SettingsSection title={<Trans>Summary</Trans>}>
         <SettingToggle
@@ -138,6 +145,19 @@ function ModelsAndSummary() {
               Split the transcript into topics while you record, using your
               Intelligence model. Sends new transcript to it about every three
               minutes.
+            </Trans>
+          }
+        />
+      </SettingsSection>
+      <SettingsSection title={<Trans>Note text</Trans>}>
+        <SettingToggle
+          setting="note_full_width"
+          id="note-full-width"
+          title={<Trans>Full-width notes</Trans>}
+          description={
+            <Trans>
+              Let the text fill the window. When off, wide windows center it at
+              a comfortable reading width.
             </Trans>
           }
         />
@@ -373,6 +393,8 @@ function Recording() {
         <SoundCheckSetting />
         <PauseMediaSetting />
         <ExcludeDictationSetting />
+        <NoiseCleanupSetting />
+        <MeetingOwnVoiceSetting />
       </SettingsSection>
       <SettingsSection title={<Trans>While recording</Trans>}>
         <SettingToggle
@@ -446,9 +468,10 @@ function Voices() {
           title={<Trans>Separate voices live (experimental)</Trans>}
           description={
             <Trans>
-              While a meeting records with an on-device model, tell the people
-              in the call apart as they speak, without knowing how many there
-              are. Uses more of your computer while recording.
+              While a meeting records with an on-device model, tell apart the
+              people in the call, or around your microphone when there is no
+              call, as they speak. Uses more of your computer, and stops on its
+              own if it can't keep up.
             </Trans>
           }
         />

@@ -23,6 +23,7 @@ type Capture = {
 type Job = {
   press: Press;
   cancelled: boolean;
+  keepAudio: boolean;
   stage:
     | "recording"
     | "queued"
@@ -83,7 +84,11 @@ export class TestDictationCore {
 
   reduce(event: DictationEvent): DictationEffect[] {
     this.effects = [];
+    const processing = this.cancellable() !== undefined;
     this.handle(event);
+    const cancellable = this.cancellable() !== undefined;
+    if (cancellable !== processing)
+      this.effects.push({ type: "processing", cancellable });
     return this.effects;
   }
 
@@ -102,6 +107,15 @@ export class TestDictationCore {
       outcome: this.outcome,
       failure: this.outcome === "failed" ? this.failure : null,
     };
+  }
+
+  private cancellable() {
+    const left = this.jobs.filter(
+      (job) =>
+        !job.cancelled &&
+        !["inserting", "finishing", "discarding"].includes(job.stage),
+    );
+    return left[left.length - 1];
   }
 
   private emit() {
@@ -137,6 +151,15 @@ export class TestDictationCore {
         return this.release();
       case "cancelCapture":
         return this.cancelCapture();
+      case "cancelLast": {
+        if (capture && !capture.cancelled) return this.cancelCapture();
+        const job = this.cancellable();
+        if (!job) return;
+        job.cancelled = true;
+        job.keepAudio = true;
+        this.effects.push({ type: "abortJob", job: job.press.id });
+        return this.advance();
+      }
       case "abandon":
         if (capture?.press.id === event.capture) this.cancelCapture();
         return;
@@ -302,6 +325,7 @@ export class TestDictationCore {
     this.jobs.push({
       press,
       cancelled: false,
+      keepAudio: false,
       stage: "recording",
       stopFailure: null,
       recording: null,
@@ -402,6 +426,7 @@ export class TestDictationCore {
         finalText: job.finalText ?? rawText,
         inserted,
         cancelled: job.cancelled,
+        keepAudio: job.keepAudio,
         audioPath: job.recording?.filePath ?? null,
         error: inserted
           ? null

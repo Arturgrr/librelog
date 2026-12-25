@@ -9,6 +9,9 @@ pub struct Hooks<'a, R: tauri::Runtime, M: tauri::Manager<R>> {
 
 impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Hooks<'a, R, M> {
     pub async fn handle_event(&self, event: HookEvent) -> crate::Result<Vec<HookResult>> {
+        if anlg_managed_policy::disables(anlg_managed_policy::Feature::Transformations) {
+            return Ok(Vec::new());
+        }
         let config = config::load_config(self.manager).await?;
         Ok(run_hooks_for_event(&config, event).await)
     }

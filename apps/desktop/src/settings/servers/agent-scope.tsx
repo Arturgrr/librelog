@@ -27,6 +27,8 @@ export type AgentAccess = {
   writeNotes: boolean;
   /** Only on this computer: a server records nothing. */
   controlRecording?: boolean;
+  /** Given from a note: reads this meeting alone, and is not edited. */
+  onlyMeeting?: string;
 };
 
 export const NO_ACCESS: AgentAccess = {
@@ -51,6 +53,8 @@ export function useAccessSummary() {
   const { t } = useLingui();
   return (access: AgentAccess | null) => {
     if (!access) return t`Reads nothing until you choose its access`;
+    if (access.onlyMeeting)
+      return t`Only this meeting. May propose its first summary`;
     const parts: string[] = [];
     if (access.allMeetings) parts.push(t`All meetings`);
     else {
@@ -141,8 +145,8 @@ export function AgentAccessEditor({
         description={
           <Trans>
             Your screen annotations with their video, frames and narration. It
-            can reply to them and mark them resolved. No other recording is
-            shared with agents.
+            can reply to them and mark them resolved. Screenshots and recordings
+            are shared only when you attach them to a meeting it reads.
           </Trans>
         }
         checked={value.annotations}

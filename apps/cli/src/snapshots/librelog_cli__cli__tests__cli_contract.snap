@@ -547,6 +547,91 @@ expression: canonicalize_json(contract)
           "synopsis": "librelog meetings screens [--limit] [--offset] [-h] [id]"
         },
         {
+          "about": "Show the screenshots, recordings and annotations attached to the meeting, with their files",
+          "arguments": [
+            {
+              "help": "Meeting id; the meeting being recorded now when omitted",
+              "name": "ID",
+              "required": false
+            }
+          ],
+          "name": "librelog meetings captures",
+          "options": [
+            {
+              "default": "50",
+              "flags": "--limit",
+              "help": "Maximum captures (1-50)",
+              "is_flag": false,
+              "required": false,
+              "value_name": "LIMIT"
+            },
+            {
+              "default": "0",
+              "flags": "--offset",
+              "help": "Number of captures to skip",
+              "is_flag": false,
+              "required": false,
+              "value_name": "OFFSET"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog meetings captures [--limit] [--offset] [-h] [id]"
+        },
+        {
+          "about": "List the parts of a transcript its model was unsure of, and save their audio",
+          "arguments": [
+            {
+              "help": "Meeting id",
+              "name": "ID",
+              "required": true
+            }
+          ],
+          "name": "librelog meetings doubtful",
+          "options": [
+            {
+              "default": "20",
+              "flags": "--limit",
+              "help": "Maximum segments (1-20)",
+              "is_flag": false,
+              "required": false,
+              "value_name": "LIMIT"
+            },
+            {
+              "default": "0",
+              "flags": "--offset",
+              "help": "Number of segments to skip",
+              "is_flag": false,
+              "required": false,
+              "value_name": "OFFSET"
+            },
+            {
+              "flags": "--clips",
+              "help": "Save each segment's audio in this folder; Librelog must be open",
+              "is_flag": false,
+              "required": false,
+              "value_name": "DIR"
+            },
+            {
+              "flags": "--force",
+              "help": "Replace clips already there",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog meetings doubtful [--limit] [--offset] [--clips] [--force] [-h] <id>"
+        },
+        {
           "about": "List meetings from the same recurring series",
           "arguments": [
             {
@@ -1269,7 +1354,7 @@ expression: canonicalize_json(contract)
       "synopsis": "librelog mcp [--connection] [--choose-access] [--bundle] [--http] [--port] [--token] [-h]"
     },
     {
-      "about": "Ask the running app to record a meeting, or to pause, resume or stop it",
+      "about": "Ask the running app to record a meeting, mute your microphone, pause, resume or stop",
       "name": "librelog record",
       "options": [
         {
@@ -1339,6 +1424,32 @@ expression: canonicalize_json(contract)
             }
           ],
           "synopsis": "librelog record resume [-h]"
+        },
+        {
+          "about": "Leave your microphone out of the recording; everyone else is still recorded",
+          "name": "librelog record mute",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog record mute [-h]"
+        },
+        {
+          "about": "Record your microphone again",
+          "name": "librelog record unmute",
+          "options": [
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog record unmute [-h]"
         },
         {
           "about": "Stop the recording",

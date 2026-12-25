@@ -18,6 +18,7 @@ import { toast } from "@anlg/ui/components/ui/toast";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { type CaptureSettings, createCaptureFlow } from "./flow";
+import { RecentCapturesTray } from "./recent-tray";
 import { chainRegistration } from "./registration";
 import { captureRuns, useCaptureStatus } from "./state";
 import {
@@ -32,6 +33,7 @@ import { localizeExternalMessage } from "~/i18n/external-messages";
 import { setSettingValue, useSettingsReady } from "~/settings/queries";
 import { useConfigValue, useConfigValues } from "~/shared/config";
 import { isAppWindowInactive } from "~/shared/window-activity";
+import { useShortcutKeys } from "~/shortcuts/bindings";
 
 export function unwrap<T>(
   result: { status: "ok"; data: T } | { status: "error"; error: string },
@@ -67,6 +69,8 @@ export function useCaptureLabels() {
     show: captureOnLinux() ? t`Show in Files` : t`Show in Finder`,
     edit: t`Edit`,
     close: t`Close`,
+    attach: t`Attach to the meeting`,
+    attached: t`Attached to the meeting`,
     // The names `CaptureBarLabels` reads on macOS.
     bar: {
       screenshot: t`Screenshot`,
@@ -125,10 +129,12 @@ function useCaptureSettings(): CaptureSettings {
     "capture_record_system_audio",
     "capture_record_countdown",
     "capture_record_camera",
+    "capture_record_keys",
     "capture_adjust_area",
     "capture_gif_fps",
     "capture_gif_max_width",
   ] as const);
+  const drawKeys = useShortcutKeys("capture_draw_shortcut");
   // Linux has no pointer switch for screenshots, no countdown and no audio
   // yet; options left on from a Mac must not ask for the microphone.
   const linux = captureOnLinux();
@@ -152,6 +158,9 @@ function useCaptureSettings(): CaptureSettings {
     gifFps: values.capture_gif_fps,
     gifMaxWidth: values.capture_gif_max_width,
     camera: !linux && values.capture_record_camera,
+    separateTracks: !linux,
+    recordKeys: !linux && values.capture_record_keys,
+    drawKeys: linux ? [] : drawKeys,
     bar: !linux,
     adjustArea: values.capture_adjust_area,
   };
@@ -302,9 +311,13 @@ function ActiveCapture() {
     return () => void show(false);
   });
 
-  if (!ready || released) return null;
   const key = Object.values(map).join("|");
-  return <CaptureShortcuts key={key} shortcuts={map} />;
+  return (
+    <>
+      <RecentCapturesTray />
+      {ready && !released && <CaptureShortcuts key={key} shortcuts={map} />}
+    </>
+  );
 }
 
 // Registered again when any shortcut changes, and released while a shortcut

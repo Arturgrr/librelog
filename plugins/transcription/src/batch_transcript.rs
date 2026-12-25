@@ -344,6 +344,9 @@ fn materialize_source_row(row: BatchTranscriptRow) -> BatchRefinementSource {
         started_at: row.started_at_ms as f64,
         words,
         speaker_hints,
+        // These engines return no speakers of their own.
+        voices_heard_live: row.source == "live_capture"
+            && matches!(row.provider.as_str(), "soniqo" | "apple_speech"),
     }
 }
 

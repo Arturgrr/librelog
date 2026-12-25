@@ -15,6 +15,10 @@ Default permissions for the plugin
 - `allow-save-capture-as`
 - `allow-save-edited`
 - `allow-show-card`
+- `allow-show-annotation-card`
+- `allow-set-meeting`
+- `allow-card-attached`
+- `allow-close-card`
 - `allow-close-cards`
 - `allow-system-shortcuts`
 - `allow-replace-system-shortcuts`
@@ -148,6 +152,32 @@ Denies the cancel_recording command without any pre-configured scope.
 <tr>
 <td>
 
+`capture:allow-card-attached`
+
+</td>
+<td>
+
+Enables the card_attached command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:deny-card-attached`
+
+</td>
+<td>
+
+Denies the card_attached command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `capture:allow-card-hovered`
 
 </td>
@@ -219,6 +249,32 @@ Enables the card_stack command without any pre-configured scope.
 <td>
 
 Denies the card_stack command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:allow-close-card`
+
+</td>
+<td>
+
+Enables the close_card command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:deny-close-card`
+
+</td>
+<td>
+
+Denies the close_card command without any pre-configured scope.
 
 </td>
 </tr>
@@ -583,6 +639,58 @@ Enables the screenshot command without any pre-configured scope.
 <td>
 
 Denies the screenshot command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:allow-set-meeting`
+
+</td>
+<td>
+
+Enables the set_meeting command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:deny-set-meeting`
+
+</td>
+<td>
+
+Denies the set_meeting command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:allow-show-annotation-card`
+
+</td>
+<td>
+
+Enables the show_annotation_card command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`capture:deny-show-annotation-card`
+
+</td>
+<td>
+
+Denies the show_annotation_card command without any pre-configured scope.
 
 </td>
 </tr>

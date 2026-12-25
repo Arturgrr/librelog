@@ -687,6 +687,11 @@ impl MicInput {
             ) -> Result<cpal::Stream, cpal::BuildStreamError> {
                 let channels = config.channels() as usize;
                 let mut scratch = vec![0.0f32; crate::rt_ring::DEFAULT_SCRATCH_LEN];
+                let mut mix = crate::channel_mix::ChannelMix::microphone(
+                    pick,
+                    channels,
+                    config.sample_rate(),
+                );
                 let waker_for_err = waker.clone();
                 let alive_for_err = alive.clone();
                 device.build_input_stream::<S, _, _>(
@@ -695,7 +700,7 @@ impl MicInput {
                         let stats = crate::rt_ring::push_interleaved_downmix_to_mono_ringbuf(
                             data,
                             channels,
-                            pick,
+                            &mut mix,
                             &mut scratch,
                             &mut producer,
                         );

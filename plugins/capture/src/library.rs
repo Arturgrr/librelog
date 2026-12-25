@@ -15,7 +15,7 @@ use anlg_capture_core::{Entry, ImageFormat, Index, Kind, Stamp, index, names};
 use base64::Engine;
 
 use crate::Error;
-use crate::session::{Session, now_ms};
+use crate::session::{Meta, Session, now_ms};
 use crate::types::CaptureEntry;
 
 /// The largest edited picture `save_edited` takes, decoded.
@@ -86,7 +86,7 @@ impl Session {
         self.copy_entry(&self.entry(id)?)
     }
 
-    /// Removes the entry and its thumbnail. A file in the library is
+    /// Removes the entry, its thumbnail and what was kept beside it. A file in the library is
     /// deleted; one in the user's folder goes to the Trash on macOS and
     /// stays where it is elsewhere.
     pub fn delete_capture(&self, id: &str) -> Result<(), Error> {
@@ -95,6 +95,9 @@ impl Session {
         let thumbnail = Path::new(&entry.thumbnail_path);
         if self.layout.in_thumbs(thumbnail) {
             let _ = std::fs::remove_file(thumbnail);
+        }
+        if let Some(parts) = self.layout.parts_dir(&entry.id) {
+            let _ = std::fs::remove_dir_all(parts);
         }
         let file = Path::new(&entry.path);
         if entry.in_library && self.layout.in_library(file) {
@@ -210,6 +213,10 @@ impl Session {
         } else {
             let mut cards = self.lock_cards();
             if let Some(meta) = cards.meta(&entry.id).cloned() {
+                let meta = Meta {
+                    attached: false,
+                    ..meta
+                };
                 cards.remember(saved.id.clone(), meta);
             }
             drop(cards);
@@ -250,9 +257,19 @@ impl Session {
         if !entry.in_library {
             return self.native.reveal(&file).map_err(Error::from);
         }
+        let moved = self.move_to_folder(&entry)?;
+        // The card follows the file, so dragging it out still works.
+        self.close_card(id);
+        self.show_entry_card(&moved)
+    }
+
+    /// Moves a library capture to the user's folder: the one its request
+    /// named, or Downloads.
+    pub(crate) fn move_to_folder(&self, entry: &Entry) -> Result<Entry, Error> {
+        let file = PathBuf::from(&entry.path);
         let folder = self
             .lock_cards()
-            .meta(id)
+            .meta(&entry.id)
             .and_then(|meta| meta.folder.clone());
         let folder = user_folder(folder.as_deref(), self.downloads.as_deref())?;
         std::fs::create_dir_all(&folder)?;
@@ -263,7 +280,14 @@ impl Session {
             .into_owned();
         // Moved under the index's lock, which would otherwise drop the
         // entry of a file it no longer finds.
-        let moved = self.with_index(|index| {
+        self.with_index(|index| {
+            // A second press may have moved it since `entry` was read.
+            if let Some(moved) = index
+                .entries()
+                .find(|now| now.id == entry.id && !now.in_library)
+            {
+                return Ok(moved.clone());
+            }
             let target = move_to_free_name(&file, &folder, |copy| names::nth_like(&name, copy))?;
             if let Some(leftover) = target.leftover {
                 tracing::warn!(%leftover, "capture leftover in the library");
@@ -271,14 +295,11 @@ impl Session {
             let moved = Entry {
                 path: target.path.to_string_lossy().into_owned(),
                 in_library: false,
-                ..entry
+                ..entry.clone()
             };
             index.update(moved.clone());
             Ok(moved)
-        })?;
-        // The card follows the file, so dragging it out still works.
-        self.close_card(id);
-        self.show_entry_card(&moved)
+        })
     }
 }
 

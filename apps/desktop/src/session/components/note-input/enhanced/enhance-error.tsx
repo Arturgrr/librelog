@@ -4,9 +4,10 @@ import { ArrowsClockwise, WarningCircle } from "@anlg/ui/components/icons";
 import { Button } from "@anlg/ui/components/ui/button";
 
 import { useAITask } from "~/ai/contexts";
-import { useLanguageModel } from "~/ai/hooks";
+import { useLanguageModel, useSummaryFallbackModel } from "~/ai/hooks";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useEnhancedNote } from "~/session/queries";
+import { useIsShortMeeting } from "~/session/queries/short-meeting";
 import { getAIErrorSource } from "~/store/zustand/ai-task/shared/error-source";
 import { createTaskId } from "~/store/zustand/ai-task/task-configs";
 
@@ -20,6 +21,8 @@ export function EnhanceError({
   error: Error | undefined;
 }) {
   const model = useLanguageModel();
+  const fallback = useSummaryFallbackModel();
+  const brief = useIsShortMeeting(sessionId);
   const generate = useAITask((state) => state.generate);
   const templateId = useEnhancedNote(enhancedNoteId)?.templateId || undefined;
 
@@ -29,8 +32,14 @@ export function EnhanceError({
     const taskId = createTaskId(enhancedNoteId, "enhance");
     void generate(taskId, {
       model,
+      fallback,
       taskType: "enhance",
-      args: { sessionId, enhancedNoteId, templateId },
+      args: {
+        sessionId,
+        enhancedNoteId,
+        templateId,
+        ...(brief ? { brief } : {}),
+      },
     });
   };
 

@@ -14,6 +14,7 @@ import {
   GITHUB_STAR_AFTER_MEETINGS,
   GITHUB_STAR_TOAST_ID,
 } from "./registry";
+import { useRestartToUpdate } from "./restart-to-update";
 import type { ToastType } from "./types";
 import { useDismissedToasts } from "./useDismissedToasts";
 import { useRecordedMeetingCount } from "./useRecordedMeetingCount";
@@ -41,7 +42,12 @@ export function ToastNotifications() {
     localSttStatus,
     isLocalSttModel,
   } = useNotifications();
-  const update = useDesktopUpdateControl();
+  const desktopUpdate = useDesktopUpdateControl();
+  const restarting = useRestartToUpdate(desktopUpdate);
+  const update = useMemo(
+    () => (restarting ? { ...desktopUpdate, status: null } : desktopUpdate),
+    [desktopUpdate, restarting],
+  );
   const [observedUpdateStatus, setObservedUpdateStatus] = useState(
     update.status,
   );

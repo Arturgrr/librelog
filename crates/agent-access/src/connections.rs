@@ -46,6 +46,14 @@ impl AgentScope {
             control_recording: true,
         }
     }
+
+    /// One meeting to read, and nothing to write but proposals for it.
+    pub fn one_meeting(meeting_id: &str) -> Self {
+        Self {
+            meetings: MeetingScope::one(meeting_id),
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
@@ -157,6 +165,44 @@ pub async fn open_connection(pool: &SqlitePool, key: &str, name: &str) -> Result
     get_connection(pool, &id).await
 }
 
+/// The connection that reads only `meeting_id`, made the first time it is
+/// asked for. Its id is random, so that nothing an agent calls itself, nor a
+/// meeting's title, ever names it by chance.
+pub async fn connect_meeting(pool: &SqlitePool, meeting_id: &str) -> Result<AgentConnection> {
+    let meeting = crate::visible_session(pool, meeting_id).await?;
+    let existing = list_connections(pool)
+        .await?
+        .into_iter()
+        .find(|connection| connection.meetings().only_meeting.as_deref() == Some(meeting_id));
+    if let Some(connection) = existing {
+        return update_connection(
+            pool,
+            &connection.id,
+            UpdateAgentConnection {
+                enabled: Some(true),
+                ..Default::default()
+            },
+        )
+        .await;
+    }
+    let id = format!("meeting-{}", uuid::Uuid::new_v4());
+    let title = meeting.title.trim();
+    let now = now();
+    sqlx::query(
+        "INSERT INTO agent_connections (id, name, enabled, scope_json, created_at, updated_at)
+         VALUES (?, ?, 1, ?, ?, ?)",
+    )
+    .bind(&id)
+    .bind(if title.is_empty() { "Untitled" } else { title })
+    .bind(serde_json::to_string(&AgentScope::one_meeting(meeting_id)).unwrap_or_default())
+    .bind(&now)
+    .bind(&now)
+    .execute(pool)
+    .await
+    .map_err(database("add the agent"))?;
+    get_connection(pool, &id).await
+}
+
 /// The access of agents set up before connections had a scope, which a
 /// library that already had notes keeps for them. The person sees it among
 /// the agents, and can narrow it, turn it off or remove it.
@@ -218,6 +264,14 @@ pub async fn update_connection(
     update: UpdateAgentConnection,
 ) -> Result<AgentConnection> {
     get_connection(pool, id).await?;
+    if let Some(scope) = &update.scope
+        && scope.meetings.only_meeting.is_some()
+        && *scope != AgentScope::one_meeting(scope.meetings.only_meeting.as_deref().unwrap_or(""))
+    {
+        return Err(Error::Invalid(
+            "access to one meeting comes with nothing else".into(),
+        ));
+    }
     if let Some(scope) = &update.scope
         && scope.meetings.is_empty()
         && !scope.annotations

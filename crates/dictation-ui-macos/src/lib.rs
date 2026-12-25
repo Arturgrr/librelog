@@ -6,12 +6,14 @@ swift!(fn _dictation_hud_prewarm());
 swift!(fn _dictation_hud_event(json: &SRString) -> Bool);
 swift!(fn _dictation_hud_meter(rms: f64));
 swift!(fn _capture_dictation_target() -> SRString);
+swift!(fn _dictation_no_text_field() -> Bool);
 swift!(fn _insert_dictation_text(target: &SRString, text: &SRString) -> SRString);
 swift!(fn _wait_for_dictation_paste_read(timeout: f64) -> Bool);
 swift!(fn _press_dictation_return() -> SRString);
 swift!(fn _press_dictation_shift_return() -> SRString);
 swift!(fn _press_dictation_command_return() -> SRString);
 swift!(fn _press_dictation_key(code: isize, command: Bool, count: isize) -> SRString);
+swift!(fn _dictation_retype(erase: isize, text: &SRString, timeout: f64) -> isize);
 swift!(fn _dictation_front_window(pid: isize) -> isize);
 swift!(fn _dictation_bring_forward(pid: isize, window: isize));
 swift!(fn _set_dictation_insertion(json: &SRString));
@@ -25,6 +27,12 @@ swift!(fn _show_suggestion(text: &SRString, key: &SRString));
 pub fn capture_target() -> Result<String, String> {
     let value = unsafe { _capture_dictation_target() }.to_string();
     value.strip_prefix("ok:").map(str::to_owned).ok_or(value)
+}
+
+/// Whether what has focus surely takes no text, such as a button or a file list; false when that
+/// can't be told.
+pub fn no_text_field() -> bool {
+    swift_rs::autoreleasepool!({ unsafe { _dictation_no_text_field() } })
 }
 
 pub fn insert_text(target: &str, text: &str) -> Result<(), String> {
@@ -61,6 +69,25 @@ pub fn press_shift_return() -> Result<(), String> {
 pub fn press_key(code: u16, command: bool, count: usize) -> Result<(), String> {
     let value = unsafe { _press_dictation_key(code as isize, command, count as isize) }.to_string();
     if value.is_empty() { Ok(()) } else { Err(value) }
+}
+
+/// How [`retype`] went; nothing was pressed unless it is `Done`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Retyped {
+    Done,
+    ModifierHeld,
+    Refused,
+}
+
+/// Presses Backspace `erase` times and types `text` where focus is now, unless it is a secure
+/// field. Waits up to `timeout` for held modifiers to come up, so call it off the main thread.
+pub fn retype(erase: usize, text: &str, timeout: Duration) -> Retyped {
+    let text = SRString::from(text);
+    match unsafe { _dictation_retype(erase as isize, &text, timeout.as_secs_f64()) } {
+        0 => Retyped::Done,
+        1 => Retyped::ModifierHeld,
+        _ => Retyped::Refused,
+    }
 }
 
 /// How [`insert_text`] puts text in from now on, as JSON (`method`, `typeInTerminals`).

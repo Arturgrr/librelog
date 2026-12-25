@@ -70,7 +70,7 @@ function PrivacySettings() {
         <SettingSwitchRow
           id="privacy-mode"
           title={t`Privacy Mode`}
-          description={t`Until you turn it off, dictations stay out of your history and learning, dictation reads nothing on screen, from the clipboard or from earlier dictations, calls are neither recorded automatically nor announced, and Annotate stays off. Dictation itself keeps working.`}
+          description={t`Until you turn it off, dictations stay out of your history and learning, dictation reads nothing on screen, from the clipboard or from earlier dictations, calls are neither recorded automatically nor announced, and Show stays off. Dictation itself keeps working.`}
           checked={privacyMode}
           onChange={(next) => setSettingValues({ privacy_mode: next })}
         />

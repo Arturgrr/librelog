@@ -22,6 +22,8 @@ See [MCP for agents](/agents/mcp) for setup details.
 
 Every connection reads only what you chose for it in **Settings → Agents and integrations → Agents**. See [Choose what each agent reads](/agents/mcp#choose-what-each-agent-reads).
 
+A connection [given a single meeting](/agents/mcp#give-an-agent-one-meeting) may call only `get_meeting`, `get_meeting_transcript`, `get_doubtful_segments`, `export_meeting`, `list_meeting_speakers`, `get_meeting_screens`, `get_meeting_captures`, `list_next_steps`, `list_proposals`, `get_proposal`, `propose_first_summary`, `list_meetings` (which lists that meeting alone), and `get_live_meeting` and `get_live_transcript` while that meeting records. Every other tool is refused, any other meeting is not found, and only that meeting is listed as a resource.
+
 Meetings [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) in the desktop app are left out of every tool and resource: they are never listed, and asking for one by ID returns not found, as do proposals on it.
 
 ## Over HTTP
@@ -124,6 +126,32 @@ Reads the meeting Librelog is recording right now, from what the desktop app has
 
 What others shared on screen in the meeting, oldest first. Each of `screens` has `captured_at` (RFC 3339), `platform`, and `description` with the `model` that wrote it; both are null when [describing shared screens](/meetings#describe-shared-screens) was off. Without `meeting_id` it errors like `get_live_transcript` when no meeting is being recorded. A sensitive meeting is not found.
 
+### `get_meeting_captures`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `meeting_id` | string | the meeting being recorded | The meeting to read. |
+| `limit` | integer | `5` | Clamped to `1..50`. |
+| `offset` | integer | `0` | Captures to skip. |
+| `images` | boolean | `true` | Whether to return the images too. |
+
+What the person [attached to the meeting](/capture#during-a-meeting) from the capture cards, oldest first. Each of `captures` has `id`, `kind` (`screenshot`, `video`, `gif` or `annotation`), `captured_at` (RFC 3339), `offset_ms` (milliseconds into the recording), `duration_ms`, `file`, and `said`: what the meeting was saying from half a minute before it to half a minute after. A video or GIF has a still in `thumbnail_file`. An annotation has its contact sheet in `file`, its recording in `video_file`, its key frames in `frame_files` and a `summary` of what was said and marked. `folder` is the meeting's folder on this computer; a path is null when the file isn't there. Unless the connection reads **Annotations** or was given this one meeting, annotations are left out and counted in `annotations_left_out`.
+
+After the text comes each capture's picture, up to 16 MB in one answer; past that, the text gives the path instead. Without `meeting_id` it errors like `get_live_transcript` when no meeting is being recorded. A sensitive meeting is not found.
+
+### `get_doubtful_segments`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `meeting_id` | string | required | The meeting to read. |
+| `limit` | integer | `5` | Clamped to `1..20`. |
+| `offset` | integer | `0` | Segments to skip. |
+| `audio` | boolean | `true` | Whether to return the audio too. |
+
+The parts of the transcript its model was unsure of, the ones the note underlines, in order. Each of `segments` has `speaker`, `start_ms` and `end_ms` (milliseconds into the recording, at most 20 seconds apart), `text` with a few words around, `doubt` (`low` below 0.5, `unsure` below 0.75) and the doubtful `words` with their `confidence`. Many transcription models give no confidence: then `confidence_available` is false and there are no segments.
+
+After the text comes each segment's audio, as an MP3 the running app cuts from the recording. It needs the [local transcription API](/reference/transcription-api) on. When the app is closed or the recording was deleted, the segments still come and `audio_unavailable` says why there is no audio. While you [hide private data from agents](/data-and-privacy), segments that contain a digit or a hidden value have no audio either, since a recording can't be redacted; a number the model misheard as other words can still be heard in the rest.
+
 ### `add_live_note`
 
 | Parameter | Type | Default | Notes |
@@ -185,6 +213,15 @@ Saves a guess of who the speaker is and returns the meeting's speakers again. Th
 | `target_id` | string | — | Summary document ID. Required when the meeting has multiple summaries. |
 
 The result is a pending proposal. It does not change the meeting until a human applies it in the desktop app.
+
+### `propose_first_summary`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `meeting_id` | string | required | A meeting without a summary. |
+| `content` | string | required | The complete summary in markdown. |
+
+Proposes a summary for a meeting that has none yet. It stays pending until a human adds it to the note in the desktop app, and a newer one takes the place of one still waiting. It never replaces a summary: if the meeting has one by then, neither the tool nor the app writes over it.
 
 ### `propose_memo_edit`
 
@@ -326,7 +363,7 @@ Returns the key frame at full size, or the region of it, as PNG image content, w
 
 Asks the person at this computer to record an annotation. Librelog shows them the message with a **Record** button; nothing records until they start it, and they can decline. Returns `request_id`, `state` (`asked`, `recording`, `preparing`, `done`, `declined`, `expired`, `replaced` or `failed`), what to do `next`, and once it is `done` the `annotation` as `get_annotation` returns it, with the contact sheet image. When it returns while still `asked`, `recording` or `preparing`, call it again with `request_id`.
 
-It needs the Librelog app open with **Settings → Annotate → Enable Annotate** and **Settings → Agents and integrations → Local transcription API** turned on. A new request replaces one nobody answered yet; requests expire after 30 minutes. `librelog annotations request` does the same from a terminal.
+It needs the Librelog app open with **Settings → Show → Enable Show** and **Settings → Agents and integrations → Local transcription API** turned on. A new request replaces one nobody answered yet; requests expire after 30 minutes. `librelog annotations request` does the same from a terminal.
 
 ### `get_agent_profile`
 
@@ -334,7 +371,7 @@ No parameters. Returns `profile`, Markdown with the user's priorities, the peopl
 
 ### `search_knowledge_base`
 
-Optional parameters: `query`, words a topic's title or facts must all contain, and `limit` (1 to 20, default 8). Returns `topics`, each with its `title`, `updatedAt` and `facts` (newest first, only those that match the query), and each fact with its `text`, the `sessionId` and `meetingTitle` of the meeting it came from, and its `date`. Without a query, the most recently updated topics. The desktop app adds facts from new meetings (sensitive and locked notes left out) once a day with **Knowledge base › Update every day** on, in Automations; `topics` is empty until then.
+Optional parameters: `query`, words a topic's title or facts must all contain, and `limit` (1 to 20, default 8). Returns `topics`, each with its `title`, `updatedAt` and `facts` (newest first, only those that match the query), and each fact with its `text`, the `sessionId` and `meetingTitle` of the meeting it came from, its `date`, the `quote` it comes from and `check`: `found` when the quote is in the transcript or the notes, `summary_only` when only the AI's summary says it, `not_found` otherwise (facts kept before 0.24 have neither). Without a query, the most recently updated topics. The desktop app adds facts from new meetings (sensitive and locked notes left out) once a day with **Knowledge base › Update every day** on, in Automations; `topics` is empty until then.
 
 ## Resources
 

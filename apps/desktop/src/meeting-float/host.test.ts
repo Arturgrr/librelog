@@ -90,6 +90,7 @@ describe("getFloatingRouteState", () => {
       paused: false,
       micMuted: false,
       micMutedByYou: false,
+      liveCaptionPeek: false,
       transcriptBubbles: [],
       transcriptNotice: null,
     });

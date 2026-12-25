@@ -7,18 +7,18 @@ import type {
   FloatingTranscriptBubble,
 } from "@anlg/plugin-windows";
 import {
-  ArrowsInSimple,
-  ArrowsOutSimple,
   CaretDown,
   Microphone,
   MicrophoneSlash,
   Pause,
   Play,
+  PushPin,
   Square,
   WarningCircle,
   X,
 } from "@anlg/ui/components/icons";
 import { DancingSticks } from "@anlg/ui/components/ui/dancing-sticks";
+import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 import { cn } from "@anlg/utils";
 
 import {
@@ -43,20 +43,28 @@ export function FloatingBarOverlay({
   onStop,
   onSetPaused,
   onSetMicMuted,
-  onToggleExpanded,
+  onPeek,
+  onTogglePinned,
   onHide,
 }: {
   state: FloatingBarState;
   onStop: () => void;
   onSetPaused: (paused: boolean) => void;
   onSetMicMuted: (muted: boolean) => void;
-  onToggleExpanded: (expanded: boolean) => void;
+  onPeek: (open: boolean) => void;
+  onTogglePinned: (pinned: boolean) => void;
   onHide: () => void;
 }) {
   const [hovered, setHovered] = useState(false);
   const reduceMotion = useReducedMotion();
+  const peek = usePeek({
+    enabled: state.liveCaptionToggleVisible,
+    open: state.liveCaptionPeek ?? false,
+    onPeek,
+  });
   const isExpanded =
-    state.liveCaptionToggleVisible && !state.liveCaptionMinimized;
+    state.liveCaptionToggleVisible &&
+    (!state.liveCaptionMinimized || (state.liveCaptionPeek ?? false));
   const showsHoverHandle = hovered && !isExpanded;
   const colors = barColors(state);
   const controlsWidth = compactControlsWidth(state.liveCaptionToggleVisible);
@@ -65,8 +73,15 @@ export function FloatingBarOverlay({
   return (
     <div
       className="relative h-full w-full"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onMouseEnter={() => {
+        setHovered(true);
+        peek.enter();
+      }}
+      onMouseMove={peek.enter}
+      onMouseLeave={() => {
+        setHovered(false);
+        peek.leave();
+      }}
     >
       {isExpanded && (
         <div
@@ -138,12 +153,11 @@ export function FloatingBarOverlay({
           >
             <FloatingControls
               state={state}
-              isExpanded={isExpanded}
               colors={colors}
               onStop={onStop}
               onSetPaused={onSetPaused}
               onSetMicMuted={onSetMicMuted}
-              onToggleExpanded={onToggleExpanded}
+              onTogglePinned={onTogglePinned}
               onHide={onHide}
             />
           </div>
@@ -153,26 +167,70 @@ export function FloatingBarOverlay({
   );
 }
 
+/** Long enough to cross the bar, or press a button, without opening it. */
+export const PEEK_OPEN_DELAY_MS = 400;
+/** Covers a slip off the edge, and the leave a resizing window can report. */
+export const PEEK_CLOSE_DELAY_MS = 300;
+
+/**
+ * Opens the transcript while the pointer rests on the bar. Moves count as
+ * entering: a window that hides and comes back under the pointer reports no
+ * new enter.
+ */
+function usePeek(options: {
+  enabled: boolean;
+  open: boolean;
+  onPeek: (open: boolean) => void;
+}) {
+  const latest = useRef(options);
+  latest.current = options;
+  const pending = useRef<{ open: boolean; timer: number } | null>(null);
+
+  const cancel = () => {
+    if (pending.current) window.clearTimeout(pending.current.timer);
+    pending.current = null;
+  };
+  const schedule = (open: boolean) => {
+    if (pending.current?.open === open) return;
+    cancel();
+    if (latest.current.open === open) return;
+    pending.current = {
+      open,
+      timer: window.setTimeout(
+        () => {
+          pending.current = null;
+          if (open && !latest.current.enabled) return;
+          latest.current.onPeek(open);
+        },
+        open ? PEEK_OPEN_DELAY_MS : PEEK_CLOSE_DELAY_MS,
+      ),
+    };
+  };
+
+  useMountEffect(() => cancel);
+
+  return { enter: () => schedule(true), leave: () => schedule(false) };
+}
+
 function FloatingControls({
   state,
-  isExpanded,
   colors,
   onStop,
   onSetPaused,
   onSetMicMuted,
-  onToggleExpanded,
+  onTogglePinned,
   onHide,
 }: {
   state: FloatingBarState;
-  isExpanded: boolean;
   colors: BarColors;
   onStop: () => void;
   onSetPaused: (paused: boolean) => void;
   onSetMicMuted: (muted: boolean) => void;
-  onToggleExpanded: (expanded: boolean) => void;
+  onTogglePinned: (pinned: boolean) => void;
   onHide: () => void;
 }) {
   const { t } = useLingui();
+  const pinned = !state.liveCaptionMinimized;
 
   return (
     <div
@@ -244,9 +302,13 @@ function FloatingControls({
           type="button"
           data-tauri-drag-region="false"
           aria-label={
-            isExpanded ? t`Collapse live transcript` : t`Expand live transcript`
+            pinned ? t`Unpin live transcript` : t`Keep live transcript open`
           }
-          onClick={() => onToggleExpanded(!isExpanded)}
+          title={
+            pinned ? t`Unpin live transcript` : t`Keep live transcript open`
+          }
+          aria-pressed={pinned}
+          onClick={() => onTogglePinned(!pinned)}
           className={CONTROL_CLASS_NAME}
           style={{
             width: FLOATING_BAR_COMPACT_ICON_SIZE,
@@ -255,11 +317,11 @@ function FloatingControls({
             color: colors.content,
           }}
         >
-          {isExpanded ? (
-            <ArrowsInSimple size={14} weight="bold" />
-          ) : (
-            <ArrowsOutSimple size={14} weight="bold" />
-          )}
+          <PushPin
+            size={14}
+            weight="bold"
+            className={cn([pinned && "fill-current"])}
+          />
         </button>
       ) : null}
       <button

@@ -5,10 +5,15 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { readLastScreen, saveLastScreen } from "./last-screen";
 
-import { useLanguageModel, useLanguageModelFactory } from "~/ai/hooks";
+import {
+  useLanguageModel,
+  useLanguageModelFactory,
+  useSummaryFallbackModel,
+} from "~/ai/hooks";
 import { AnnotateLifecycle, AnnotateRetention } from "~/annotate/lifecycle";
 import { AutomationsLifecycle } from "~/automations/lifecycle";
 import { CaptureLifecycle } from "~/capture/lifecycle";
+import { MeetingCaptureLifecycle } from "~/capture/meeting-lifecycle";
 import { useSessionTab } from "~/chat/components/use-session-tab";
 import { buildChatTools } from "~/chat/tools";
 import { searchContacts } from "~/contacts/queries";
@@ -41,6 +46,7 @@ import { PrivacyModeLifecycle } from "~/shared/privacy-mode";
 import { ShortcutsAppLifecycle } from "~/shared/shortcuts-app";
 import { folderIdForNewNote, useSidebarNotes } from "~/sidebar/note-filter";
 import { useTabs } from "~/store/zustand/tabs";
+import { AutoSttModelLifecycle } from "~/stt/auto-model";
 import { BatchTranscriptionRecovery } from "~/stt/batch-transcription-recovery";
 import { BrowserMeetingLifecycle } from "~/stt/browser-meeting/lifecycle";
 import { LiveCaptureRecovery } from "~/stt/live-capture-recovery";
@@ -117,6 +123,7 @@ export function ClassicMainServices() {
       <MeetingShortcutLifecycle />
       <MeetingModelPrewarm />
       <MeetingAudioSourceSync />
+      <AutoSttModelLifecycle />
       <DictationPresetLifecycle />
       <ActionShortcutsLifecycle />
       <RecentDictationsTray />
@@ -127,6 +134,7 @@ export function ClassicMainServices() {
       <AnnotateLifecycle />
       <AnnotateRetention />
       <CaptureLifecycle />
+      <MeetingCaptureLifecycle />
       <ScreenHistoryLifecycle />
       <ToolRegistration />
       <EnhancerInit />
@@ -188,6 +196,7 @@ function EnhancerInit() {
 
   const model = useLanguageModel();
   const modelFor = useLanguageModelFactory();
+  const fallbackModel = useSummaryFallbackModel();
   const selectedTemplateId = useConfigValue("selected_template_id");
   const autoSummary = useConfigValue("auto_summary");
 
@@ -195,6 +204,8 @@ function EnhancerInit() {
   modelRef.current = model;
   const modelForRef = useRef(modelFor);
   modelForRef.current = modelFor;
+  const fallbackModelRef = useRef(fallbackModel);
+  fallbackModelRef.current = fallbackModel;
   const autoSummaryRef = useRef(autoSummary);
   autoSummaryRef.current = autoSummary;
   const templateIdRef = useRef(selectedTemplateId);
@@ -207,6 +218,7 @@ function EnhancerInit() {
       aiTaskStore,
       getModel: () => modelRef.current,
       getModelFor: (choice) => modelForRef.current(choice),
+      getFallbackModel: () => fallbackModelRef.current,
       getSelectedTemplateId: () => templateIdRef.current || undefined,
       isAutoSummaryOn: () => autoSummaryRef.current !== false,
     });

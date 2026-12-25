@@ -45,6 +45,7 @@ export const SETTINGS_LINK_PAGES: Record<string, TabInput> = {
   dictionary: settings("dictionary"),
   integrations: settings("integrations"),
   developers: settings("integrations"),
+  labs: settings("labs"),
   privacy: settings("privacy"),
   permissions: settings("privacy", "permissions"),
   diagnostics: settings("diagnostics"),

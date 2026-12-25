@@ -231,9 +231,9 @@ function General() {
           </Trans>
         ) : (
           <Trans>
-            The cancel shortcut cancels only the dictation you're recording;
-            earlier ones still finish. Let go of a held shortcut to finish, or
-            use the indicator to cancel.
+            The cancel shortcut cancels the dictation you're recording, or else
+            the last one still being transcribed. Let go of a held shortcut to
+            finish, or use the indicator to cancel.
           </Trans>
         )}
       </p>
@@ -264,6 +264,20 @@ function General() {
                 compositor such as Hyprland or Sway, or IBus, as GNOME has.
                 Elsewhere it works in GTK apps, and other apps get the text when
                 you finish.
+              </Trans>
+            }
+          />
+        )}
+        {livePreview && platform() === "macos" && (
+          <SettingToggle
+            setting="dictation_live_typing_canvas"
+            id="live-typing-canvas"
+            title={<Trans>Type live into Google Docs, Sheets and Slides</Trans>}
+            description={
+              <Trans>
+                Experimental. Types the preview's words as you speak and
+                corrects them until the finished text replaces them. If you type
+                or click meanwhile, it stops and adds only what is missing.
               </Trans>
             }
           />

@@ -1,0 +1,69 @@
+---
+title: "Managed computers"
+description: "Turn Librelog features off on the computers your organization manages."
+---
+
+An organization can lock parts of Librelog with a configuration profile on macOS or a policy in the Windows registry. Linux has no managed policy yet.
+
+A locked feature doesn't start, wherever it is asked to: the app, a shortcut, a link, the CLI or an agent. Its settings show **Managed by your organization** and can't be changed. What the person had chosen stays saved and comes back when the policy is removed.
+
+Librelog reads the policy when it opens, so a change takes effect the next time it starts.
+
+## What you can lock
+
+Set a value to true (macOS) or to `1` (Windows). Leave it out, or set it to false or `0`, to leave the feature to the person.
+
+| Value | What it turns off |
+| --- | --- |
+| `DisableUpdates` | Looking for, downloading and installing updates, and going back to an earlier version |
+| `DisableMeetings` | Recording and live transcription of meetings, and the reminders to record one |
+| `DisableAIRewriting` | AI cleanup, translation, voice edits and audio models in dictation. Dictation still types what was said |
+| `DisableTransformations` | Dictation scripts and external hooks |
+| `DisableLabs` | Every feature in [Labs](/labs) |
+| `DisableAnnotate` | [Show](/annotate) |
+
+Notes that already exist stay readable in every case.
+
+## macOS
+
+Send a configuration profile with your device management, with a payload for the domain `com.arturgrr.librelog`:
+
+```xml
+<dict>
+  <key>PayloadType</key>
+  <string>com.arturgrr.librelog</string>
+  <key>PayloadIdentifier</key>
+  <string>com.example.librelog.policy</string>
+  <key>PayloadUUID</key>
+  <string>00000000-0000-0000-0000-000000000000</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+  <key>DisableUpdates</key>
+  <true/>
+  <key>DisableLabs</key>
+  <true/>
+</dict>
+```
+
+Give the payload its own `PayloadUUID`, for example from `uuidgen`. Only a value that a profile forces counts: one written with `defaults write` is ignored.
+
+## Windows
+
+Set `REG_DWORD` values in one of these keys, with Group Policy or your device management:
+
+- `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Librelog`, for everyone on the computer
+- `HKEY_CURRENT_USER\SOFTWARE\Policies\Librelog`, for one person
+
+When both set the same value, the computer's wins. For example, in an administrator's Command Prompt:
+
+```bat
+reg add HKLM\SOFTWARE\Policies\Librelog /v DisableUpdates /t REG_DWORD /d 1
+```
+
+## Check it
+
+Open Librelog again and go to **Settings**: the locked rows say **Managed by your organization**. In the CLI, changing one of those settings fails and names the value that locks it.
+
+<Note>
+  Managed policies are new and have not been tried on many managed computers yet. A person with administrator rights can remove them, so treat them as configuration, not as a security boundary.
+</Note>

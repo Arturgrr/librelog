@@ -18,12 +18,13 @@ export { flatten, imageFromBlob, loadImage } from "./flatten";
 export function CaptureEditor(props: {
   image: Source;
   scale: number;
-  onCopy: (png: Blob) => Promise<void>;
+  onCopy: (png: Blob, edited: boolean) => Promise<void>;
   onSave: (png: Blob) => Promise<void>;
   /** Resolves false when the user cancelled choosing where. */
   onSaveAs: (png: Blob) => Promise<void | false>;
   onOpen: (png: Blob) => Promise<void>;
   onClose: () => void;
+  closeAfterCopy?: boolean;
 }) {
   const [client] = useState(() => new QueryClient());
   return (

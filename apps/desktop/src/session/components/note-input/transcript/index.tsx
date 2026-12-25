@@ -79,7 +79,7 @@ function TranscriptContent({
         {incompleteCapture && (
           <div
             role="status"
-            className="border-border bg-layer-2 text-foreground border-b px-4 py-2 text-sm"
+            className="border-border bg-layer-2 text-foreground note-column border-b py-2 text-sm"
           >
             <span className="font-medium">
               {incompleteCapture.audioDeletionFailed ? (

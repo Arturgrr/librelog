@@ -5,6 +5,7 @@ import {
   BookOpen,
   Camera,
   ChatCircle,
+  Flask,
   Gear,
   Highlighter,
   type Icon,
@@ -20,7 +21,7 @@ import {
   Waveform,
 } from "@anlg/ui/components/icons";
 
-import { annotateAvailable } from "~/annotate/system";
+import { annotateSupported } from "~/annotate/system";
 import { captureAvailable } from "~/capture/system";
 import { screenHistoryAvailable } from "~/screen-history/system";
 import type { SettingsTab } from "~/store/zustand/tabs";
@@ -56,8 +57,8 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
       items: [
         { id: "notes", label: t`AI notes`, icon: Note },
         { id: "dictation", label: t`Dictation`, icon: Microphone },
-        ...(annotateAvailable()
-          ? [{ id: "annotate" as const, label: t`Annotate`, icon: Highlighter }]
+        ...(annotateSupported()
+          ? [{ id: "annotate" as const, label: t`Show`, icon: Highlighter }]
           : []),
         ...(captureAvailable() || screenHistoryAvailable()
           ? [{ id: "capture" as const, label: t`Captures`, icon: Camera }]
@@ -89,6 +90,7 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
           label: t`Diagnostics and recovery`,
           icon: Stethoscope,
         },
+        { id: "labs", label: t`Labs`, icon: Flask },
       ],
     },
   ];

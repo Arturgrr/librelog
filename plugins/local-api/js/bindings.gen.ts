@@ -355,6 +355,10 @@ export type AnnotationRequestState =
  */
 export type AppControlAction = "meeting_start" | "meeting_stop" | "meeting_toggle" | "meeting_pause" | "meeting_resume" | "meeting_toggle_pause" | "meeting_toggle_mute" | 
 /**
+ * Leaves the person's own microphone out of the recording.
+ */
+"meeting_mute" | "meeting_unmute" | 
+/**
  * Brings the main window forward.
  */
 "show" | 

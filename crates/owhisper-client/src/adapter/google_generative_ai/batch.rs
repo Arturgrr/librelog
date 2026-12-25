@@ -51,7 +51,7 @@ async fn do_transcribe_file(
         .map_err(|error| Error::AudioProcessing(error.to_string()))?;
     if metadata.len() > INLINE_AUDIO_LIMIT_BYTES {
         return Err(Error::AudioProcessing(
-            "Gemini 3.5 Transcribe accepts inline audio up to 20 MB; longer recordings are split automatically"
+            "Gemini Transcribe accepts inline audio up to 20 MB; longer recordings are split automatically"
                 .to_string(),
         ));
     }
@@ -87,7 +87,8 @@ async fn do_transcribe_file(
 
 fn transcription_config(params: &ListenParams) -> serde_json::Value {
     // Word timestamps require verbatim mode. Google rejects custom vocabulary
-    // when timestamp_granularities is set, so keywords stay on the live path.
+    // with timestamp_granularities on 3.5 Transcribe, and its docs don't yet
+    // say otherwise for Transcribe 1, so keywords stay on the live path.
     let mut config = serde_json::json!({
         "mode": {
             "type": "verbatim",

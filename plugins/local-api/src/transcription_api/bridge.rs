@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use tokio::sync::{oneshot, watch};
 
+use super::clips::{ClipError, ClipRange};
 use super::{
     AnnotationRequest, AnnotationRequestState, AppControlOutcome, AppControlRequest,
     DictationControlAbandoned, DictationControlAction, DictationControlOutcome,
@@ -55,6 +56,13 @@ pub(crate) trait Backend: Send + Sync + 'static {
 
     fn app_control(&self, request: AppControlRequest) -> BoxFuture<AppControlOutcome>;
 
+    /// Parts of a meeting's recording as MP3s, in the order asked.
+    fn meeting_clips(
+        &self,
+        meeting_id: String,
+        ranges: Vec<ClipRange>,
+    ) -> BoxFuture<Result<Vec<Vec<u8>>, ClipError>>;
+
     fn settings_changed(&self, keys: Vec<String>);
 
     fn data_changed(&self, tables: Vec<String>);
@@ -80,6 +88,8 @@ pub(crate) enum BridgeEvent {
     Annotation(AnnotationRequest),
 }
 
+type Clips =
+    Arc<dyn Fn(String, Vec<ClipRange>) -> BoxFuture<Result<Vec<Vec<u8>>, ClipError>> + Send + Sync>;
 type Emit = Arc<dyn Fn(BridgeEvent) + Send + Sync>;
 type Waiters<T> = Arc<Mutex<HashMap<String, oneshot::Sender<T>>>>;
 
@@ -95,6 +105,7 @@ pub(crate) struct Bridge {
     app: Waiters<AppControlOutcome>,
     model: Arc<Mutex<Option<TranscriptionApiModel>>>,
     annotation: Arc<watch::Sender<Option<RequestStatus>>>,
+    clips: Option<Clips>,
 }
 
 impl Bridge {
@@ -106,7 +117,20 @@ impl Bridge {
             app: Arc::default(),
             model: Arc::default(),
             annotation: Arc::new(watch::Sender::new(None)),
+            clips: None,
         }
+    }
+
+    /// How the app cuts parts out of a meeting's recording.
+    pub(crate) fn with_clips<F>(
+        mut self,
+        cut: impl Fn(String, Vec<ClipRange>) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = Result<Vec<Vec<u8>>, ClipError>> + Send + 'static,
+    {
+        self.clips = Some(Arc::new(move |id, ranges| Box::pin(cut(id, ranges))));
+        self
     }
 
     /// Whether `id` is the request being followed; one that is over stays so.
@@ -319,6 +343,17 @@ impl Backend for Bridge {
             )
             .await
         })
+    }
+
+    fn meeting_clips(
+        &self,
+        meeting_id: String,
+        ranges: Vec<ClipRange>,
+    ) -> BoxFuture<Result<Vec<Vec<u8>>, ClipError>> {
+        match &self.clips {
+            Some(cut) => cut(meeting_id, ranges),
+            None => Box::pin(std::future::ready(Err(ClipError::Failed))),
+        }
     }
 
     fn settings_changed(&self, keys: Vec<String>) {

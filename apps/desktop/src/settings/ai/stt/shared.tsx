@@ -26,7 +26,13 @@ import {
 import type { ReactNode } from "react";
 
 import type { LocalModel } from "@anlg/plugin-local-stt";
-import { Cpu, Package, Shuffle, Waveform } from "@anlg/ui/components/icons";
+import {
+  Cpu,
+  Package,
+  Plugs,
+  Shuffle,
+  Waveform,
+} from "@anlg/ui/components/icons";
 
 import { ProviderBrandImage, ProviderLobeIcon } from "~/settings/ai/shared";
 import { type ProviderRequirement } from "~/settings/ai/shared/eligibility";
@@ -275,6 +281,14 @@ const displayModelId = (model: string): string => {
 
   if (model === "pulse-pro") {
     return "Pulse Pro";
+  }
+
+  if (model === "gemini-transcribe-live-1") {
+    return "Transcribe Live 1";
+  }
+
+  if (model === "gemini-transcribe-1") {
+    return "Transcribe 1";
   }
 
   if (
@@ -970,7 +984,12 @@ const _PROVIDERS = [
     badge: null,
     icon: <ProviderLobeIcon icon={Gemini} />,
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
-    models: ["gemini-3.5-transcribe-live", "gemini-3.5-transcribe"],
+    models: [
+      "gemini-transcribe-live-1",
+      "gemini-transcribe-1",
+      "gemini-3.5-transcribe-live",
+      "gemini-3.5-transcribe",
+    ],
     requirements: [{ kind: "requires_config", fields: ["api_key"] }],
     links: {
       models: {
@@ -1387,6 +1406,26 @@ const _PROVIDERS = [
   },
   {
     disabled: false,
+    id: "speechify",
+    displayName: "Speechify",
+    badge: AFTER_RECORDING_BADGE,
+    icon: <Waveform />,
+    baseUrl: "https://api.speechify.ai",
+    models: ["homer-1.0"],
+    requirements: [{ kind: "requires_config", fields: ["api_key"] }],
+    links: {
+      models: {
+        label: msg`API documentation`,
+        url: "https://docs.speechify.ai/build/guides/dictation/overview",
+      },
+      setup: {
+        label: msg`API setup`,
+        url: "https://docs.speechify.ai/build/guides/get-started/authentication",
+      },
+    },
+  },
+  {
+    disabled: false,
     id: "openai_compatible",
     displayName: "OpenAI-compatible",
     description: msg`Your own transcription server`,
@@ -1395,6 +1434,22 @@ const _PROVIDERS = [
     baseUrl: undefined,
     models: [],
     requirements: [{ kind: "requires_config", fields: ["base_url"] }],
+  },
+  {
+    disabled: false,
+    id: "litellm",
+    displayName: "LiteLLM",
+    badge: AFTER_RECORDING_BADGE,
+    icon: <Plugs />,
+    baseUrl: undefined,
+    models: [],
+    requirements: [{ kind: "requires_config", fields: ["base_url"] }],
+    links: {
+      setup: {
+        label: msg`Transcription models`,
+        url: "https://docs.litellm.ai/docs/audio_transcription",
+      },
+    },
   },
   {
     disabled: false,
@@ -1447,6 +1502,7 @@ const PROVIDER_ORDER = [
   "alebex",
   "nvidia",
   "openai_compatible",
+  "litellm",
   "amazon_bedrock",
   "nari",
   "pyannote",
@@ -1457,6 +1513,7 @@ const PROVIDER_ORDER = [
   "sarvam",
   "zoom_scribe",
   "corti",
+  "speechify",
   "tinfoil",
 ] as const;
 

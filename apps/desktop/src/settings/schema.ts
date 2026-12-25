@@ -37,6 +37,13 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "live_typing"],
     default: false as boolean,
   },
+  // Labs, macOS: the live preview's words typed into Google Docs, Sheets and
+  // Slides as spoken.
+  dictation_live_typing_canvas: {
+    type: "boolean",
+    path: ["dictation", "live_typing_canvas"],
+    default: false as boolean,
+  },
   dictation_faster_live_text: {
     type: "boolean",
     path: ["dictation", "faster_live_text"],
@@ -53,6 +60,13 @@ export const SETTING_DEFINITIONS = {
     type: "string",
     path: ["dictation", "shortcut"],
     default: DEFAULT_DICTATION_SHORTCUT as string,
+  },
+  // How often the indicator said that a shortcut must be held, after a tap
+  // too short to say anything; it stops after a few times.
+  dictation_hold_hints_shown: {
+    type: "number",
+    path: ["dictation", "hold_hints_shown"],
+    default: 0 as number,
   },
   dictation_shortcuts: {
     type: "string",
@@ -84,6 +98,12 @@ export const SETTING_DEFINITIONS = {
   dictation_noise_reduction: {
     type: "boolean",
     path: ["dictation", "noise_reduction"],
+    default: false as boolean,
+  },
+  // Leaves other people's voices out of dictations, by the enrolled voiceprint.
+  dictation_own_voice_only: {
+    type: "boolean",
+    path: ["dictation", "own_voice_only"],
     default: false as boolean,
   },
   // On by default, as meetings always do: a Bluetooth headset's microphone
@@ -885,6 +905,13 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "type_in_terminals"],
     default: false as boolean,
   },
+  // Without a text field to receive it, a dictation is copied and the
+  // indicator says so.
+  dictation_copy_without_field: {
+    type: "boolean",
+    path: ["dictation", "copy_without_field"],
+    default: false as boolean,
+  },
   // JSON string[] of app names or bundle ids whose dictations are never saved
   // to the history.
   dictation_history_excluded_apps: {
@@ -1057,6 +1084,12 @@ export const SETTING_DEFINITIONS = {
     path: ["capture", "shortcut_gif"],
     default: "Alt+Shift+Digit6" as string,
   },
+  // Modifiers alone, held while recording the screen to draw on it.
+  capture_draw_shortcut: {
+    type: "string",
+    path: ["capture", "draw_shortcut"],
+    default: "Shift" as string,
+  },
   capture_replace_system_shortcuts: {
     type: "boolean",
     path: ["capture", "replace_system_shortcuts"],
@@ -1094,6 +1127,11 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["capture", "open_editor"],
     default: false as boolean,
+  },
+  capture_close_after_copy: {
+    type: "boolean",
+    path: ["capture", "close_after_copy"],
+    default: true as boolean,
   },
   // "png" | "jpeg"
   capture_image_format: {
@@ -1149,6 +1187,11 @@ export const SETTING_DEFINITIONS = {
   capture_record_camera: {
     type: "boolean",
     path: ["capture", "record_camera"],
+    default: false as boolean,
+  },
+  capture_record_keys: {
+    type: "boolean",
+    path: ["capture", "record_keys"],
     default: false as boolean,
   },
   capture_adjust_area: {
@@ -1207,6 +1250,18 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["general", "automatic_updates"],
     default: true as boolean,
+  },
+  // Restarts into a downloaded update once nothing records, after a countdown.
+  restart_to_update: {
+    type: "boolean",
+    path: ["general", "restart_to_update"],
+    default: false as boolean,
+  },
+  // The list of what is left to set up, closed on the home screen.
+  setup_checklist_hidden: {
+    type: "boolean",
+    path: ["general", "setup_checklist_hidden"],
+    default: false as boolean,
   },
   auto_stop_meetings: {
     type: "boolean",
@@ -1556,6 +1611,20 @@ export const SETTING_DEFINITIONS = {
     path: ["general", "meeting_exclude_dictation"],
     default: false as boolean,
   },
+  // Transcribes a meeting, live and after, with its steady noise cut; the
+  // recording keeps the original audio.
+  meeting_noise_cleanup: {
+    type: "boolean",
+    path: ["general", "meeting_noise_cleanup"],
+    default: false as boolean,
+  },
+  // Transcribes only the enrolled person from the meeting's microphone; the
+  // recording keeps everyone.
+  meeting_own_voice_only: {
+    type: "boolean",
+    path: ["general", "meeting_own_voice_only"],
+    default: false as boolean,
+  },
   // JSON string[] of words or phrases that raise an alert when the other side
   // of a recording meeting says them. Empty turns the radar off.
   // Experimental: labels the call's voices live for engines that return no
@@ -1709,6 +1778,12 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "auto_summary"],
     default: true as boolean,
   },
+  // Lets a note's text fill the window instead of a centered column.
+  note_full_width: {
+    type: "boolean",
+    path: ["general", "note_full_width"],
+    default: false as boolean,
+  },
   // After a summary of a meeting in no folder, asks the model which of the
   // existing folders fits it and offers to move it there.
   summary_suggest_folder: {
@@ -1773,6 +1848,13 @@ export const SETTING_DEFINITIONS = {
   },
   // The person's own MCP servers, whose tools the chat can call (JSON list).
   // Starts and ends talking with the chat; empty leaves it off.
+  // Opens a diff to accept before the chat changes a summary, instead of
+  // changing it at once with an undo.
+  chat_review_summary_edits: {
+    type: "boolean",
+    path: ["ai", "chat_review_summary_edits"],
+    default: false as boolean,
+  },
   voice_chat_shortcut: {
     type: "string",
     path: ["chat", "voice_shortcut"],
@@ -1904,6 +1986,13 @@ export const SETTING_DEFINITIONS = {
     path: ["ai", "local_llm_speculative"],
     default: false as boolean,
   },
+  // Selects the best downloaded local model for the languages spoken, while a
+  // local model is in use.
+  stt_auto_model_per_language: {
+    type: "boolean",
+    path: ["ai", "stt_auto_model_per_language"],
+    default: false as boolean,
+  },
   // The model a failed transcription is tried again with; empty for none.
   stt_fallback_provider: {
     type: "string",
@@ -1913,6 +2002,18 @@ export const SETTING_DEFINITIONS = {
   stt_fallback_model: {
     type: "string",
     path: ["ai", "stt_fallback_model"],
+    default: "" as string,
+  },
+  // The model a failed summary or title is written with instead; empty for
+  // none.
+  summary_fallback_provider: {
+    type: "string",
+    path: ["ai", "summary_fallback_provider"],
+    default: "" as string,
+  },
+  summary_fallback_model: {
+    type: "string",
+    path: ["ai", "summary_fallback_model"],
     default: "" as string,
   },
   timezone: {

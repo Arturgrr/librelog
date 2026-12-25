@@ -18,6 +18,7 @@ use crate::{
 use anlg_audio_utils::f32_to_i16_bytes;
 use anlg_vad_masking::VadMask;
 
+use super::hearing::{Hearing, HearingOptions};
 use super::{ListenerRefreshReplay, ListenerRouting, SourceFrame};
 
 const AUDIO_AMPLITUDE_THROTTLE: Duration = Duration::from_millis(100);
@@ -26,6 +27,7 @@ const REPLAY_HISTORY_SECS: usize = 5;
 const LISTENER_DISPATCH_CAPACITY: usize = 32;
 const LISTENER_AUDIO_ACK_TIMEOUT: Duration = Duration::from_secs(1);
 const LISTENER_BACKPRESSURE_TIMEOUT: Duration = Duration::from_secs(1);
+const LISTENER_FINISH_TIMEOUT: Duration = Duration::from_secs(3);
 const LISTENER_BACKPRESSURE_RETRY_DELAY: Duration = Duration::from_millis(10);
 const MAX_BACKLOG_DISPATCH_PER_FRAME: usize = 2;
 const RECORDER_DISPATCH_CAPACITY: usize = 32;
@@ -68,13 +70,17 @@ pub(in crate::actors) struct Pipeline {
 }
 
 impl Pipeline {
-    pub(super) fn new(runtime: Arc<dyn ListenerRuntime>, session_id: String) -> Self {
+    pub(super) fn new(
+        runtime: Arc<dyn ListenerRuntime>,
+        session_id: String,
+        hearing: HearingOptions,
+    ) -> Self {
         Self {
             amplitude: AmplitudeEmitter::new(runtime.clone(), session_id.clone()),
             dropouts: DropoutMonitor::new(runtime, session_id),
             audio_buffer: AudioBuffer::new(MAX_BUFFER_CHUNKS),
             replay_history: ReplayHistory::new(SAMPLE_RATE as usize * REPLAY_HISTORY_SECS),
-            listener_dispatcher: ListenerDispatcher::new(),
+            listener_dispatcher: ListenerDispatcher::new(Hearing::new(hearing)),
             recorder_dispatcher: RecorderDispatcher::new(),
             vad_mask: VadMask::default(),
         }
@@ -105,6 +111,10 @@ impl Pipeline {
         if let Some(task) = self.recorder_dispatcher.task.take() {
             let _ = task.await;
         }
+    }
+
+    pub(super) async fn finish_listener(&mut self) {
+        self.listener_dispatcher.finish().await;
     }
 
     pub(super) fn on_listener_routing_changed(&mut self, listener_routing: &ListenerRouting) {
@@ -171,7 +181,7 @@ impl Pipeline {
             }
             ListenerRouting::Attached(actor) => {
                 if self.audio_buffer.is_empty() {
-                    if !self.send_to_listener(actor, &item.mic, &item.spk, item.mode) {
+                    if !self.listener_dispatcher.try_send(actor.clone(), &item) {
                         self.audio_buffer.push_item(item);
                     }
                 } else {
@@ -234,22 +244,11 @@ impl Pipeline {
                 break;
             };
 
-            if !self.send_to_listener(actor, &item.mic, &item.spk, item.mode) {
+            if !self.listener_dispatcher.try_send(actor.clone(), &item) {
                 self.audio_buffer.push_front(item);
                 break;
             }
         }
-    }
-
-    fn send_to_listener(
-        &self,
-        actor: &ActorRef<ListenerMsg>,
-        mic: &Arc<[f32]>,
-        spk: &Arc<[f32]>,
-        mode: ChannelMode,
-    ) -> bool {
-        self.listener_dispatcher
-            .try_send(actor.clone(), mic, spk, mode)
     }
 
     fn select_tracks(frame: SourceFrame, mode: ChannelMode) -> (Vec<f32>, Arc<[f32]>) {
@@ -332,14 +331,16 @@ impl Drop for RecorderDispatcher {
 }
 
 struct ListenerDispatcher {
-    tx: tokio::sync::mpsc::Sender<ListenerDispatch>,
+    tx: Option<tokio::sync::mpsc::Sender<ListenerDispatch>>,
     task: tokio::task::JoinHandle<()>,
     generation: Arc<AtomicU64>,
+    /// What the transcription hears trails the recording.
+    holds_audio: bool,
 }
 
 struct ListenerDispatch {
     actor: ActorRef<ListenerMsg>,
-    audio: ListenerAudio,
+    item: BufferedAudio,
     generation: u64,
 }
 
@@ -349,82 +350,214 @@ enum ListenerAudio {
     Dual(bytes::Bytes, bytes::Bytes),
 }
 
+impl ListenerAudio {
+    fn new(mic: &[f32], spk: &[f32], mode: ChannelMode) -> Self {
+        let pcm = |samples: &[f32]| f32_to_i16_bytes(samples.iter().copied());
+        match mode {
+            ChannelMode::MicOnly => Self::Single(pcm(mic)),
+            ChannelMode::SpeakerOnly => Self::Single(pcm(spk)),
+            ChannelMode::MicAndSpeaker => Self::Dual(pcm(mic), pcm(spk)),
+        }
+    }
+}
+
+/// Turns what is dispatched into what the transcription hears. Frames keep
+/// their order and length; judging voices only delivers them later.
+struct Ear {
+    hearing: Option<Hearing>,
+    /// Waiting for their mic audio, with the speaker audio as it will be heard.
+    held: VecDeque<(ListenerDispatch, Vec<f32>)>,
+    mic: VecDeque<f32>,
+    generation: u64,
+}
+
+impl Ear {
+    fn new(hearing: Option<Hearing>) -> Self {
+        Self {
+            hearing,
+            held: VecDeque::new(),
+            mic: VecDeque::new(),
+            generation: 0,
+        }
+    }
+
+    async fn hear(&mut self, dispatch: ListenerDispatch) -> Vec<(ListenerDispatch, ListenerAudio)> {
+        let Some(mut hearing) = self.hearing.take() else {
+            let item = &dispatch.item;
+            let audio = ListenerAudio::new(&item.mic, &item.spk, item.mode);
+            return vec![(dispatch, audio)];
+        };
+        if dispatch.generation != self.generation {
+            // A new stream replays the audio it needs.
+            self.generation = dispatch.generation;
+            self.held.clear();
+            self.mic.clear();
+            hearing.restart();
+        }
+        let (mic, mut spk) = (dispatch.item.mic.to_vec(), dispatch.item.spk.to_vec());
+        let worked = tokio::task::spawn_blocking(move || {
+            let (mut mic, keeps_up) = hearing.process(mic, &mut spk);
+            if !keeps_up {
+                tracing::warn!("meeting_audio_cleanup_too_slow");
+                mic.extend(hearing.finish());
+            }
+            (keeps_up.then_some(hearing), mic, spk)
+        })
+        .await;
+        match worked {
+            Ok((hearing, mic, spk)) => {
+                self.hearing = hearing;
+                self.mic.extend(mic);
+                self.held.push_back((dispatch, spk));
+                self.ready()
+            }
+            Err(error) => {
+                tracing::error!(?error, "meeting_audio_cleanup_failed");
+                let spk = dispatch.item.spk.to_vec();
+                self.held.push_back((dispatch, spk));
+                self.as_recorded()
+            }
+        }
+    }
+
+    /// Everything still held, once no more audio is coming.
+    async fn finish(mut self) -> Vec<(ListenerDispatch, ListenerAudio)> {
+        if let Some(mut hearing) = self.hearing.take()
+            && let Ok(mic) = tokio::task::spawn_blocking(move || hearing.finish()).await
+        {
+            self.mic.extend(mic);
+        }
+        let mut ready = self.ready();
+        ready.extend(self.as_recorded());
+        ready
+    }
+
+    fn ready(&mut self) -> Vec<(ListenerDispatch, ListenerAudio)> {
+        let mut ready = Vec::new();
+        while let Some((dispatch, spk)) = self
+            .held
+            .pop_front_if(|(dispatch, _)| dispatch.item.mic.len() <= self.mic.len())
+        {
+            let mic: Vec<f32> = self.mic.drain(..dispatch.item.mic.len()).collect();
+            let audio = ListenerAudio::new(&mic, &spk, dispatch.item.mode);
+            ready.push((dispatch, audio));
+        }
+        ready
+    }
+
+    fn as_recorded(&mut self) -> Vec<(ListenerDispatch, ListenerAudio)> {
+        self.mic.clear();
+        self.held
+            .drain(..)
+            .map(|(dispatch, spk)| {
+                let audio = ListenerAudio::new(&dispatch.item.mic, &spk, dispatch.item.mode);
+                (dispatch, audio)
+            })
+            .collect()
+    }
+}
+
 impl ListenerDispatcher {
-    fn new() -> Self {
+    fn new(hearing: Option<Hearing>) -> Self {
         let (tx, mut rx) =
             tokio::sync::mpsc::channel::<ListenerDispatch>(LISTENER_DISPATCH_CAPACITY);
         let generation = Arc::new(AtomicU64::new(0));
         let task_generation = generation.clone();
+        let holds_audio = hearing.is_some();
         let task = tokio::spawn(async move {
+            let mut ear = Ear::new(hearing);
             while let Some(dispatch) = rx.recv().await {
-                let started_at = Instant::now();
-                loop {
-                    if dispatch.generation != task_generation.load(Ordering::Acquire) {
-                        break;
-                    }
-
-                    let actor = dispatch.actor.clone();
-                    let result = match &dispatch.audio {
-                        ListenerAudio::Single(audio) => {
-                            let audio = audio.clone();
-                            actor
-                                .call(
-                                    move |reply| ListenerMsg::AudioSingle(audio, reply),
-                                    Some(LISTENER_AUDIO_ACK_TIMEOUT),
-                                )
-                                .await
-                        }
-                        ListenerAudio::Dual(mic, spk) => {
-                            let mic = mic.clone();
-                            let spk = spk.clone();
-                            actor
-                                .call(
-                                    move |reply| ListenerMsg::AudioDual(mic, spk, reply),
-                                    Some(LISTENER_AUDIO_ACK_TIMEOUT),
-                                )
-                                .await
-                        }
-                    };
-
-                    match result {
-                        Ok(CallResult::Success(ListenerAudioResult::Accepted)) => break,
-                        Ok(CallResult::Success(ListenerAudioResult::Backpressured)) => {
-                            if started_at.elapsed() >= LISTENER_BACKPRESSURE_TIMEOUT {
-                                stop_listener(&actor, "listener_audio_backpressure_timed_out");
-                                break;
-                            }
-                            tokio::time::sleep(LISTENER_BACKPRESSURE_RETRY_DELAY).await;
-                        }
-                        Ok(CallResult::Success(ListenerAudioResult::Closed)) => {
-                            stop_listener(&actor, "listener_audio_channel_closed");
-                            break;
-                        }
-                        Ok(CallResult::Success(ListenerAudioResult::ModeMismatch)) => {
-                            stop_listener(&actor, "listener_audio_mode_mismatch");
-                            break;
-                        }
-                        Ok(CallResult::SenderError) => {
-                            tracing::warn!("listener_stopped_before_acknowledging_audio");
-                            break;
-                        }
-                        Ok(CallResult::Timeout) => {
-                            kill_listener(&actor, "listener_audio_ack_timed_out");
-                            break;
-                        }
-                        Err(error) => {
-                            tracing::warn!(error.message = ?error, "listener_audio_send_failed");
-                            actor.kill();
-                            break;
-                        }
-                    }
+                for (dispatch, audio) in ear.hear(dispatch).await {
+                    Self::deliver(&dispatch, &audio, &task_generation).await;
                 }
+            }
+            for (dispatch, audio) in ear.finish().await {
+                Self::deliver(&dispatch, &audio, &task_generation).await;
             }
         });
 
         Self {
-            tx,
+            tx: Some(tx),
             task,
             generation,
+            holds_audio,
+        }
+    }
+
+    /// Delivers what the transcription has not heard yet of a recording that
+    /// ended.
+    async fn finish(&mut self) {
+        self.tx.take();
+        if self.holds_audio
+            && tokio::time::timeout(LISTENER_FINISH_TIMEOUT, &mut self.task)
+                .await
+                .is_err()
+        {
+            tracing::warn!("listener_audio_finish_timed_out");
+        }
+    }
+
+    async fn deliver(dispatch: &ListenerDispatch, audio: &ListenerAudio, generation: &AtomicU64) {
+        let started_at = Instant::now();
+        loop {
+            if dispatch.generation != generation.load(Ordering::Acquire) {
+                break;
+            }
+
+            let actor = dispatch.actor.clone();
+            let result = match audio {
+                ListenerAudio::Single(audio) => {
+                    let audio = audio.clone();
+                    actor
+                        .call(
+                            move |reply| ListenerMsg::AudioSingle(audio, reply),
+                            Some(LISTENER_AUDIO_ACK_TIMEOUT),
+                        )
+                        .await
+                }
+                ListenerAudio::Dual(mic, spk) => {
+                    let mic = mic.clone();
+                    let spk = spk.clone();
+                    actor
+                        .call(
+                            move |reply| ListenerMsg::AudioDual(mic, spk, reply),
+                            Some(LISTENER_AUDIO_ACK_TIMEOUT),
+                        )
+                        .await
+                }
+            };
+
+            match result {
+                Ok(CallResult::Success(ListenerAudioResult::Accepted)) => break,
+                Ok(CallResult::Success(ListenerAudioResult::Backpressured)) => {
+                    if started_at.elapsed() >= LISTENER_BACKPRESSURE_TIMEOUT {
+                        stop_listener(&actor, "listener_audio_backpressure_timed_out");
+                        break;
+                    }
+                    tokio::time::sleep(LISTENER_BACKPRESSURE_RETRY_DELAY).await;
+                }
+                Ok(CallResult::Success(ListenerAudioResult::Closed)) => {
+                    stop_listener(&actor, "listener_audio_channel_closed");
+                    break;
+                }
+                Ok(CallResult::Success(ListenerAudioResult::ModeMismatch)) => {
+                    stop_listener(&actor, "listener_audio_mode_mismatch");
+                    break;
+                }
+                Ok(CallResult::SenderError) => {
+                    tracing::warn!("listener_stopped_before_acknowledging_audio");
+                    break;
+                }
+                Ok(CallResult::Timeout) => {
+                    kill_listener(&actor, "listener_audio_ack_timed_out");
+                    break;
+                }
+                Err(error) => {
+                    tracing::warn!(error.message = ?error, "listener_audio_send_failed");
+                    actor.kill();
+                    break;
+                }
+            }
         }
     }
 
@@ -432,31 +565,13 @@ impl ListenerDispatcher {
         self.generation.fetch_add(1, Ordering::AcqRel);
     }
 
-    fn try_send(
-        &self,
-        actor: ActorRef<ListenerMsg>,
-        mic: &Arc<[f32]>,
-        spk: &Arc<[f32]>,
-        mode: ChannelMode,
-    ) -> bool {
-        let Ok(permit) = self.tx.try_reserve() else {
+    fn try_send(&self, actor: ActorRef<ListenerMsg>, item: &BufferedAudio) -> bool {
+        let Some(Ok(permit)) = self.tx.as_ref().map(|tx| tx.try_reserve()) else {
             return false;
         };
-
-        let audio = match mode {
-            ChannelMode::MicOnly => ListenerAudio::Single(f32_to_i16_bytes(mic.iter().copied())),
-            ChannelMode::SpeakerOnly => {
-                ListenerAudio::Single(f32_to_i16_bytes(spk.iter().copied()))
-            }
-            ChannelMode::MicAndSpeaker => ListenerAudio::Dual(
-                f32_to_i16_bytes(mic.iter().copied()),
-                f32_to_i16_bytes(spk.iter().copied()),
-            ),
-        };
-
         permit.send(ListenerDispatch {
             actor,
-            audio,
+            item: item.clone(),
             generation: self.generation.load(Ordering::Acquire),
         });
         true
@@ -1112,7 +1227,11 @@ mod tests {
     }
 
     fn test_pipeline() -> Pipeline {
-        Pipeline::new(Arc::new(TestRuntime), "session".to_string())
+        Pipeline::new(
+            Arc::new(TestRuntime),
+            "session".to_string(),
+            HearingOptions::default(),
+        )
     }
 
     fn capture_frame() -> CaptureFrame {
@@ -1186,6 +1305,50 @@ mod tests {
         }
         assert!(values[0] < values[1] && values[1] < values[2]);
 
+        handle.abort();
+    }
+
+    struct UnsureEmbedder;
+
+    impl anlg_voiceprint::own_voice::VoiceEmbedder for UnsureEmbedder {
+        fn embed(&mut self, _samples: &[f32]) -> Option<Vec<f32>> {
+            None
+        }
+    }
+
+    #[tokio::test]
+    async fn judging_voices_neither_loses_nor_reorders_the_end_of_a_meeting() {
+        anlg_voiceprint::own_voice::enroll("me", &[vec![1.0]], Box::new(UnsureEmbedder));
+        let mut pipeline = Pipeline::new(
+            Arc::new(TestRuntime),
+            "session".to_string(),
+            HearingOptions {
+                own_voice_only: true,
+                ..HearingOptions::default()
+            },
+        );
+        let (probe_tx, mut probe_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (listener_ref, handle) = Actor::spawn(None, OrderingListenerProbe(probe_tx), ())
+            .await
+            .unwrap();
+        let routing = ListenerRouting::Attached(listener_ref);
+        for value in 1..=25 {
+            let mut frame = source_frame_with_speaker_value(value as f32 / 100.0);
+            let samples = Arc::from(vec![value as f32 / 100.0; SAMPLE_RATE as usize / 10]);
+            frame.capture.raw_speaker = samples;
+            frame.capture.raw_mic = Arc::clone(&frame.capture.raw_speaker);
+            pipeline
+                .dispatch_frame(frame, ChannelMode::SpeakerOnly, &routing, None)
+                .await
+                .unwrap();
+        }
+
+        pipeline.finish_listener().await;
+
+        let heard: Vec<_> = std::iter::from_fn(|| probe_rx.try_recv().ok()).collect();
+        assert_eq!(heard.len(), 25);
+        assert!(heard.is_sorted());
+        anlg_voiceprint::own_voice::forget();
         handle.abort();
     }
 

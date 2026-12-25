@@ -5,6 +5,16 @@ const mocks = vi.hoisted(() => ({
   persistChatSessionProposal: vi.fn(),
   applySessionProposal: vi.fn(),
   declineSessionProposal: vi.fn(),
+  applySummaryEdit: vi.fn(),
+  getStoredSettingValues: vi.fn(),
+}));
+
+vi.mock("~/session/summary-edits", () => ({
+  applySummaryEdit: mocks.applySummaryEdit,
+}));
+
+vi.mock("~/settings/queries", () => ({
+  getStoredSettingValues: mocks.getStoredSettingValues,
 }));
 
 vi.mock("~/session/content-queries", () => ({
@@ -25,6 +35,9 @@ describe("edit summary chat tool", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     usePendingEditStore.setState({ edits: new Map() });
+    mocks.getStoredSettingValues.mockResolvedValue({
+      values: { chat_review_summary_edits: true },
+    });
     mocks.persistChatSessionProposal.mockResolvedValue(undefined);
     mocks.applySessionProposal.mockResolvedValue(undefined);
     mocks.declineSessionProposal.mockResolvedValue(undefined);
@@ -39,6 +52,37 @@ describe("edit summary chat tool", () => {
         },
       ],
     });
+  });
+
+  it("applies at once, and falls back to the review when the person edited the summary meanwhile", async () => {
+    mocks.getStoredSettingValues.mockResolvedValue({ values: {} });
+    const openEditTab = vi.fn((requestId: string) => {
+      usePendingEditStore.getState().resolveEdit(requestId, false);
+    });
+    const editTool = buildEditSummaryTool({
+      getSessionId: () => "session-1",
+      getEnhancedNoteId: () => undefined,
+      openEditTab,
+    });
+    const execute = () =>
+      (editTool as any).execute(
+        { content: "Updated summary" },
+        { toolCallId: "request-1", messages: [] },
+      );
+
+    mocks.applySummaryEdit.mockResolvedValue({
+      type: "applied",
+      editId: "edit-1",
+    });
+    await expect(execute()).resolves.toEqual({
+      status: "applied",
+      editId: "edit-1",
+    });
+    expect(openEditTab).not.toHaveBeenCalled();
+
+    mocks.applySummaryEdit.mockResolvedValue({ type: "needs_review" });
+    await expect(execute()).resolves.toEqual({ status: "declined" });
+    expect(openEditTab).toHaveBeenCalledWith("request-1");
   });
 
   it("persists a proposal and applies it after review", async () => {

@@ -7,8 +7,8 @@ use owhisper_client::{
     GoogleCloudAdapter, GoogleGenerativeAiAdapter, GroqAdapter, MetaAdapter, MistralAdapter,
     OpenAIAdapter, OpenAICompatibleAdapter, OpenRouterAdapter, PyannoteAdapter, RevAiAdapter,
     SarvamAdapter, ScalewayAdapter, SiliconFlowAdapter, SmallestAIAdapter, SonioxAdapter,
-    SpeechmaticsAdapter, TinfoilAdapter, TogetherAdapter, WisprFlowAdapter, XaiAdapter, ZaiAdapter,
-    ZoomScribeAdapter,
+    SpeechifyAdapter, SpeechmaticsAdapter, TinfoilAdapter, TogetherAdapter, WisprFlowAdapter,
+    XaiAdapter, ZaiAdapter, ZoomScribeAdapter,
 };
 use owhisper_interface::batch::{Alternatives, Channel, Response, Results};
 use tracing::Instrument;
@@ -98,6 +98,7 @@ pub(in crate::batch) async fn run_direct_batch_for_adapter_kind(
         Sarvam => SarvamAdapter,
         ZoomScribe => ZoomScribeAdapter,
         Corti => CortiAdapter,
+        Speechify => SpeechifyAdapter,
     }, unsupported: [DashScope, Nari, Inworld, Gradium, Modulate, Alebex, Nvidia])
 }
 

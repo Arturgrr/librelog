@@ -12,6 +12,7 @@ use owhisper_interface::batch_stream::BatchStreamEvent;
 use reqwest::multipart::{Form, Part};
 
 use crate::adapter::http::streaming_file_part;
+use crate::adapter::silent_tail::{self, JudgedSegment};
 use crate::adapter::{
     BatchFuture, BatchSttAdapter, ClientWithMiddleware, MIXED_CAPTURE_CHANNEL, StreamingBatchEvent,
     StreamingBatchStream, append_path_if_missing,
@@ -174,7 +175,7 @@ fn build_transcription_options(
         if options.response_format.is_some() {
             options
                 .timestamp_granularities
-                .push(TimestampGranularity::Word);
+                .extend([TimestampGranularity::Word, TimestampGranularity::Segment]);
         }
     }
 
@@ -465,7 +466,7 @@ fn convert_response(response: CreateTranscriptionResponse) -> BatchResponse {
             convert_text_response(response.text.trim().to_string(), response.usage)
         }
         CreateTranscriptionResponse::Verbose(response) => {
-            let words = response
+            let mut words = response
                 .words
                 .iter()
                 .map(|w| {
@@ -485,9 +486,20 @@ fn convert_response(response: CreateTranscriptionResponse) -> BatchResponse {
                     }
                 })
                 .collect();
+            let mut transcript = response.text.trim().to_string();
+            let judged: Vec<_> = response
+                .segments
+                .iter()
+                .map(|segment| JudgedSegment {
+                    text: &segment.text,
+                    no_speech_prob: segment.no_speech_prob,
+                    avg_logprob: segment.avg_logprob,
+                })
+                .collect();
+            silent_tail::cut(&mut transcript, &mut words, &judged);
 
             build_batch_response(
-                response.text.trim().to_string(),
+                transcript,
                 words,
                 serde_json::json!({
                     "language": response.language,
@@ -659,11 +671,12 @@ mod tests {
         let fields = options
             .multipart_text_fields()
             .expect("serialize multipart");
-        assert!(
-            fields.iter().any(|field| {
-                field.name == "timestamp_granularities[]" && field.value == "word"
-            })
-        );
+        // The segments say how likely each holds no speech.
+        for granularity in ["word", "segment"] {
+            assert!(fields.iter().any(|field| {
+                field.name == "timestamp_granularities[]" && field.value == granularity
+            }));
+        }
 
         let options = build_transcription_options(
             &ListenParams {

@@ -1,3 +1,4 @@
+mod hearing;
 mod pipeline;
 mod stream;
 
@@ -19,6 +20,7 @@ use crate::{
 };
 use anlg_audio::{AudioProvider, CaptureChannel, CaptureFrame};
 
+pub use hearing::HearingOptions;
 use pipeline::Pipeline;
 use stream::start_source_loop;
 
@@ -92,6 +94,7 @@ pub struct SourceArgs {
     pub session_id: String,
     pub listener_routing: ListenerRouting,
     pub recorder: Option<ActorRef<RecMsg>>,
+    pub hearing: HearingOptions,
 }
 
 pub struct SourceState {
@@ -322,7 +325,8 @@ impl Actor for SourceActor {
             let mic_device = args.mic_device;
             tracing::info!(mic_device = ?mic_device);
 
-            let pipeline = Pipeline::new(args.runtime.clone(), args.session_id.clone());
+            let pipeline =
+                Pipeline::new(args.runtime.clone(), args.session_id.clone(), args.hearing);
 
             let mut st = SourceState {
                 runtime: args.runtime,
@@ -604,6 +608,7 @@ impl Actor for SourceActor {
         st.capture_retry.take();
         st.capture_output.take();
         st.pipeline.flush_recorder().await;
+        st.pipeline.finish_listener().await;
         if let Some(task) = st.run_task.take() {
             task.abort();
         }
@@ -807,6 +812,7 @@ mod tests {
                 session_id: "test-session".to_string(),
                 listener_routing: ListenerRouting::Dropped,
                 recorder: None,
+                hearing: HearingOptions::default(),
             },
         )
         .await
@@ -861,6 +867,7 @@ mod tests {
                 session_id: "no-frames".into(),
                 listener_routing: ListenerRouting::Dropped,
                 recorder: None,
+                hearing: HearingOptions::default(),
             },
         )
         .await
@@ -953,6 +960,7 @@ mod tests {
                 session_id: "output-change".into(),
                 listener_routing: ListenerRouting::Dropped,
                 recorder: None,
+                hearing: HearingOptions::default(),
             },
         )
         .await
@@ -1013,6 +1021,7 @@ mod tests {
                 session_id: "finite-stream".to_string(),
                 listener_routing: ListenerRouting::Dropped,
                 recorder: None,
+                hearing: HearingOptions::default(),
             },
         )
         .await
@@ -1096,6 +1105,7 @@ mod tests {
                 session_id: "partial-audio".into(),
                 listener_routing: ListenerRouting::Attached(listener.clone()),
                 recorder: Some(recorder.clone()),
+                hearing: HearingOptions::default(),
             },
         )
         .await
@@ -1266,6 +1276,7 @@ mod tests {
                 session_id: session_id.into(),
                 listener_routing: ListenerRouting::Attached(listener.clone()),
                 recorder: None,
+                hearing: HearingOptions::default(),
             },
         )
         .await
@@ -1379,6 +1390,7 @@ mod tests {
                             session_id: "span-test".to_string(),
                             listener_routing: ListenerRouting::Dropped,
                             recorder: Some(recorder.clone()),
+                            hearing: HearingOptions::default(),
                         },
                     )
                     .await

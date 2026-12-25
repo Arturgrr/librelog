@@ -339,6 +339,11 @@ pub(crate) fn open_single(chunk_stream: ChunkStream, side: CaptureSide) -> Captu
     })
 }
 
+/// How long both channels must deliver nothing before the lost time is filled with silence.
+const STALL_THRESHOLD: std::time::Duration = std::time::Duration::from_millis(500);
+/// How long the audio held up by a stall gets to arrive.
+const STALL_SETTLE: std::time::Duration = std::time::Duration::from_millis(100);
+
 async fn run_dual_loop(
     tx: tokio::sync::mpsc::Sender<Result<CaptureEvent, Error>>,
     cancel_token: CancellationToken,
@@ -361,8 +366,10 @@ async fn run_dual_loop(
 
     let mut mic_ready = false;
     let mut speaker_ready = false;
-    let mut last_frame_at = None;
+    let mut last_frame_at: Option<tokio::time::Instant> = None;
     let mut gap = None;
+    // Set while chunks that follow a stall are held back to be measured.
+    let mut settle_at: Option<tokio::time::Instant> = None;
     let mut clock = tokio::time::interval(std::time::Duration::from_secs_f64(
         chunk_size as f64 / sample_rate as f64,
     ));
@@ -376,10 +383,13 @@ async fn run_dual_loop(
                 }
                 continue;
             },
-            item = chunks.recv() => item,
-        };
-        let Some(item) = item else {
-            return;
+            _ = tokio::time::sleep_until(settle_at.unwrap_or_else(tokio::time::Instant::now)), if settle_at.is_some() => None,
+            item = chunks.recv() => {
+                if item.is_none() {
+                    return;
+                }
+                item
+            },
         };
         let updated_aec = aec_enabled.load(Ordering::Acquire);
         if updated_aec != enable_aec {
@@ -389,11 +399,24 @@ async fn run_dual_loop(
             aec_reference = aec.as_ref().map(|_| AecReferenceAligner::new(sample_rate));
         }
         match item {
-            ChannelItem::Ready(channel, device) => {
-                if let Some(mut gap) = gap.take()
-                    && !emit_gap(&tx, &cancel_token, sample_rate, chunk_size, &mut gap).await
-                {
-                    return;
+            None => {
+                settle_at = None;
+                if let Some(at) = last_frame_at {
+                    let lost =
+                        samples_since(at, sample_rate).saturating_sub(joiner.queued_samples());
+                    if !emit_silence(&tx, &cancel_token, lost, chunk_size.max(lost / 16)).await {
+                        return;
+                    }
+                    // Filled, even when only one side has come back so far.
+                    last_frame_at = Some(tokio::time::Instant::now());
+                }
+            }
+            Some(ChannelItem::Ready(channel, device)) => {
+                if let Some(mut gap) = gap.take() {
+                    if !emit_gap(&tx, &cancel_token, sample_rate, chunk_size, &mut gap).await {
+                        return;
+                    }
+                    last_frame_at = Some(tokio::time::Instant::now());
                 }
                 match channel {
                     CaptureChannel::Mic => mic_ready = true,
@@ -420,7 +443,7 @@ async fn run_dual_loop(
                     }
                 }
             }
-            ChannelItem::Failed(channel, error) => {
+            Some(ChannelItem::Failed(channel, error)) => {
                 match channel {
                     CaptureChannel::Mic => {
                         mic_ready = false;
@@ -433,6 +456,7 @@ async fn run_dual_loop(
                 }
                 if !mic_ready && !speaker_ready && gap.is_none() {
                     gap = last_frame_at.map(|at| (at, 0));
+                    settle_at = None;
                 }
                 if let Some(aec) = aec.as_mut() {
                     aec.reset();
@@ -447,10 +471,23 @@ async fn run_dual_loop(
                     return;
                 }
             }
-            ChannelItem::Chunk(channel, data) => match channel {
-                CaptureChannel::Mic => joiner.push_mic(data),
-                CaptureChannel::Speaker => joiner.push_speaker(data),
-            },
+            Some(ChannelItem::Chunk(channel, data)) => {
+                // Both sides went quiet without failing. What arrives now may be fresh audio or
+                // the audio held up by the stall, so wait for all of it before filling the rest.
+                if settle_at.is_none()
+                    && gap.is_none()
+                    && last_frame_at.is_some_and(|at| at.elapsed() >= STALL_THRESHOLD)
+                {
+                    settle_at = Some(tokio::time::Instant::now() + STALL_SETTLE);
+                }
+                match channel {
+                    CaptureChannel::Mic => joiner.push_mic(data, settle_at.is_some()),
+                    CaptureChannel::Speaker => joiner.push_speaker(data, settle_at.is_some()),
+                }
+            }
+        }
+        if settle_at.is_some() {
+            continue;
         }
         while let Some((raw_mic, raw_speaker)) = joiner.pop_available_pair(mic_ready, speaker_ready)
         {
@@ -503,9 +540,23 @@ async fn emit_gap(
     chunk_size: usize,
     gap: &mut (tokio::time::Instant, usize),
 ) -> bool {
-    let elapsed_samples = (gap.0.elapsed().as_secs_f64() * sample_rate as f64) as usize;
-    while gap.1 < elapsed_samples {
-        let count = (elapsed_samples - gap.1).min(chunk_size);
+    let missing = samples_since(gap.0, sample_rate).saturating_sub(gap.1);
+    gap.1 += missing;
+    emit_silence(tx, cancel, missing, chunk_size).await
+}
+
+fn samples_since(at: tokio::time::Instant, sample_rate: u32) -> usize {
+    (at.elapsed().as_secs_f64() * sample_rate as f64) as usize
+}
+
+async fn emit_silence(
+    tx: &tokio::sync::mpsc::Sender<Result<CaptureEvent, Error>>,
+    cancel: &CancellationToken,
+    mut samples: usize,
+    frame_size: usize,
+) -> bool {
+    while samples > 0 {
+        let count = samples.min(frame_size);
         let silence = Arc::<[f32]>::from(vec![0.0; count]);
         let frame = CaptureFrame {
             raw_mic: silence.clone(),
@@ -518,7 +569,7 @@ async fn emit_gap(
                 if result.is_err() { return false; }
             }
         }
-        gap.1 += count;
+        samples -= count;
     }
     true
 }
@@ -1105,6 +1156,104 @@ mod tests {
         }
         cancel.cancel();
         task.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stall_of_both_channels_is_filled_without_the_audio_it_held_back() {
+        let (chunks_tx, chunks_rx) = tokio::sync::mpsc::channel(128);
+        let (tx, mut rx) = tokio::sync::mpsc::channel(256);
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(run_dual_loop(
+            tx,
+            cancel.clone(),
+            1000,
+            10,
+            Arc::new(AtomicBool::new(false)),
+            chunks_rx,
+            Arc::default(),
+        ));
+        let send = async |level: f32, chunks: usize| {
+            for _ in 0..chunks {
+                for channel in [CaptureChannel::Mic, CaptureChannel::Speaker] {
+                    chunks_tx
+                        .send(ChannelItem::Chunk(channel, vec![level; 10]))
+                        .await
+                        .unwrap();
+                }
+            }
+        };
+        for channel in [CaptureChannel::Mic, CaptureChannel::Speaker] {
+            chunks_tx
+                .send(ChannelItem::Ready(channel, None))
+                .await
+                .unwrap();
+        }
+        send(0.5, 1).await;
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        // One of the three seconds was only held up, more than the joiner's usual queue.
+        send(0.25, 100).await;
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        cancel.cancel();
+        task.await.unwrap();
+
+        let (mut silence, mut before, mut after) = (0, 0, 0);
+        while let Ok(event) = rx.try_recv() {
+            match event.unwrap() {
+                CaptureEvent::Gap(frame) => {
+                    assert_eq!(after, 0, "silence belongs before the recovered audio");
+                    silence += frame.raw_mic.len();
+                }
+                CaptureEvent::Frame(frame) if frame.raw_mic[0] == 0.5 => before += 10,
+                CaptureEvent::Frame(_) => after += 10,
+                _ => {}
+            }
+        }
+        assert_eq!((before, after), (10, 1000));
+        assert!((2000..=2110).contains(&silence), "filled {silence} samples");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stall_is_filled_once_when_one_side_comes_back_first() {
+        let (chunks_tx, chunks_rx) = tokio::sync::mpsc::channel(128);
+        let (tx, mut rx) = tokio::sync::mpsc::channel(256);
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(run_dual_loop(
+            tx,
+            cancel.clone(),
+            1000,
+            120,
+            Arc::new(AtomicBool::new(false)),
+            chunks_rx,
+            Arc::default(),
+        ));
+        let send = async |channel, level: f32| {
+            chunks_tx
+                .send(ChannelItem::Chunk(channel, vec![level; 120]))
+                .await
+                .unwrap();
+        };
+        for channel in [CaptureChannel::Mic, CaptureChannel::Speaker] {
+            chunks_tx
+                .send(ChannelItem::Ready(channel, None))
+                .await
+                .unwrap();
+            send(channel, 0.5).await;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        for _ in 0..4 {
+            send(CaptureChannel::Mic, 0.25).await;
+            tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+        }
+        cancel.cancel();
+        task.await.unwrap();
+
+        let mut silence = 0;
+        while let Ok(event) = rx.try_recv() {
+            if let CaptureEvent::Gap(frame) = event.unwrap() {
+                silence += frame.raw_mic.len();
+            }
+        }
+        assert!((2800..=3200).contains(&silence), "filled {silence} samples");
     }
 
     #[test]

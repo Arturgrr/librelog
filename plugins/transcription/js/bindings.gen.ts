@@ -51,6 +51,18 @@ async previewVoiceFilter(mode: string, device: string | null) : Promise<Result<n
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Records a few seconds from `device`, then plays them as they were and as
+ * "Keep only my voice" leaves them.
+ */
+async previewOwnVoice(humanId: string, device: string | null) : Promise<Result<OwnVoicePreview, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|preview_own_voice", { humanId, device }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async configureVirtualMicrophone(config: VirtualMicrophoneConfig) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|configure_virtual_microphone", { config }) };
@@ -602,6 +614,17 @@ async forgetKnownVoices(humanId: string | null) : Promise<Result<number, string>
 }
 },
 /**
+ * Gets "Keep only my voice" ready for dictation. `false` while `human_id` has no voiceprint.
+ */
+async loadOwnVoice(humanId: string) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("plugin:transcription|load_own_voice", { humanId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Deletes local audio right after processing when the retention policy is `none`.
  */
 async deleteProcessedSessionAudio(sessionId: string) : Promise<Result<boolean, string>> {
@@ -666,7 +689,7 @@ transcriptionEvent: "plugin:transcription:transcription-event"
 export type BatchAlternatives = { transcript: string; confidence: number; words?: BatchWord[] }
 export type BatchChannel = { alternatives: BatchAlternatives[] }
 export type BatchErrorCode = "unknown" | "timed_out" | "audio_metadata_join_failed" | "audio_metadata_read_failed" | "batch_capability_unsupported" | "direct_batch_unsupported" | "progressive_batch_unsupported" | "direct_request_failed" | "progressive_actor_spawn_failed" | "progressive_start_cancelled" | "progressive_stopped_without_completion_signal" | "progressive_finished_without_status" | "progressive_start_failed" | "progressive_stream_error" | "progressive_stream_timeout"
-export type BatchProvider = "whispercpp" | "deepgram" | "soniox" | "assemblyai" | "fireworks" | "openai" | "openai_compatible" | "openrouter" | "siliconflow" | "zai" | "gladia" | "elevenlabs" | "pyannote" | "dashscope" | "mistral" | "meta" | "soniqo" | "applespeech" | "aquavoice" | "cartesia" | "cohere" | "aws_transcribe" | "azure_speech" | "google_cloud" | "google_generative_ai" | "groq" | "revai" | "speechmatics" | "together" | "xai" | "smallestai" | "wisprflow" | "scaleway" | "tinfoil" | "fishaudio" | "sarvam" | "zoom_scribe" | "corti" | "local_diarization"
+export type BatchProvider = "whispercpp" | "deepgram" | "soniox" | "assemblyai" | "fireworks" | "openai" | "openai_compatible" | "openrouter" | "siliconflow" | "zai" | "gladia" | "elevenlabs" | "pyannote" | "dashscope" | "mistral" | "meta" | "soniqo" | "applespeech" | "aquavoice" | "cartesia" | "cohere" | "aws_transcribe" | "azure_speech" | "google_cloud" | "google_generative_ai" | "groq" | "revai" | "speechmatics" | "together" | "xai" | "smallestai" | "wisprflow" | "scaleway" | "tinfoil" | "fishaudio" | "sarvam" | "zoom_scribe" | "corti" | "speechify" | "local_diarization"
 export type BatchRefinementOutcome = { status: "ready"; words: StoredTranscriptWord[]; speaker_hints: StoredSpeakerHint[]; replace_session: boolean; replace_transcript_id: string | null; started_at: number | null } | { status: "empty_current_capture" } | { status: "truncated" }
 export type BatchRefinementRequest = { words: StoredTranscriptWord[]; hints: StoredSpeakerHint[]; promotion: BatchTranscriptPromotion; previous_transcripts: BatchRefinementSource[] }
 export type BatchRefinementSource = { id: string; started_at: number; words: StoredTranscriptWord[]; speaker_hints: StoredSpeakerHint[] }
@@ -701,6 +724,16 @@ pause_media?: boolean | null;
  * Labels the call's voices live when the engine does not. Experimental.
  */
 live_diarization?: boolean; 
+/**
+ * Cuts steady noise from what the live transcription hears; the
+ * recording keeps the audio as it was.
+ */
+noise_cleanup?: boolean; 
+/**
+ * Whose voice the live transcription keeps to on the microphone; the
+ * recording keeps everyone.
+ */
+own_voice_of?: string | null; 
 /**
  * What each side of the call speaks when they differ; `languages`
  * covers both.
@@ -793,6 +826,11 @@ export type MicrophoneCheck = {
  * The loudest moment, in dBFS.
  */
 loudestDbfs: number; heard: boolean }
+export type OwnVoicePreview = { 
+/**
+ * Nothing is cut while it is `false`.
+ */
+recognized: boolean; silencedSeconds: number }
 export type PartialWord = { text: string; start_ms: number; end_ms: number; channel: number; speaker_index?: number | null }
 export type ProvisionalSpeakerLabel = { name: string; human_id: string | null; reason: SpeakerResolutionReason }
 export type RecoveryAudioChunk = { id: string; path: string; capture_started_at: number; start_ms: number; audio_start_ms: number; end_ms: number }
@@ -879,7 +917,15 @@ export type SystemAudioCheck = "heard" |
 export type Token = { text: string; start_time: number; end_time: number; speaker: string | null }
 export type TranscriptionEvent = { type: "started"; session_id: string } | { type: "progress"; session_id: string; event: BatchStreamEvent } | { type: "completed"; session_id: string; response: BatchResponse; mode: BatchRunMode } | { type: "stopped"; session_id: string } | { type: "failed"; session_id: string; code: BatchErrorCode; error: string }
 export type TranscriptionMode = "live" | "batch"
-export type TranscriptionParams = { session_id: string; provider: BatchProvider; file_path: string; model?: string | null; base_url: string; api_key: string; languages?: string[]; keywords?: string[]; keyword_boost?: KeywordBoost; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; resume_context?: string | null; diarize_words?: BatchWord[] }
+export type TranscriptionParams = { session_id: string; provider: BatchProvider; file_path: string; model?: string | null; base_url: string; api_key: string; languages?: string[]; keywords?: string[]; keyword_boost?: KeywordBoost; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; resume_context?: string | null; diarize_words?: BatchWord[]; 
+/**
+ * Transcribes a copy with the steady noise cut; the recording stays.
+ */
+noise_cleanup?: boolean; 
+/**
+ * Whose voice the transcription keeps to on the microphone.
+ */
+own_voice_of?: string | null }
 export type TranscriptionSession = { session_id: string; file_path: string; provider: BatchProvider | null; model: string | null; started_at_ms: number; resume_context: string | null; completed: boolean }
 export type VirtualMicrophoneConfig = { enabled: boolean; mode: string; 
 /**

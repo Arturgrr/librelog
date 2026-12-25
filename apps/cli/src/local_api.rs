@@ -14,6 +14,8 @@ const API_VERSION: u64 = 1;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 /// For requests the app answers at once.
 pub const QUICK_TIMEOUT: Duration = Duration::from_secs(30);
+/// The app decodes the recording up to the last clip asked for.
+const CLIPS_TIMEOUT: Duration = Duration::from_secs(180);
 
 const NOT_RUNNING: &str = "Librelog's local API is not running. Open Librelog and turn on Settings > Agents and integrations > Local transcription API";
 
@@ -198,6 +200,48 @@ impl LocalApi {
                 .body(body.to_string());
         }
         read_json(self.send(request, timeout).await?).await
+    }
+
+    /// The parts of a meeting's recording in `ranges` (start and end in
+    /// milliseconds) as base64 MP3s, in the same order; `None` past its end.
+    pub async fn meeting_clips(
+        &self,
+        meeting_id: &str,
+        ranges: &[(i64, i64)],
+    ) -> Result<Vec<Option<String>>> {
+        #[derive(Deserialize)]
+        struct Clip {
+            data: Option<String>,
+        }
+        #[derive(Deserialize)]
+        struct Clips {
+            clips: Vec<Clip>,
+        }
+        let mut path = self.url.clone();
+        path.set_path("");
+        if let Ok(mut segments) = path.path_segments_mut() {
+            segments.extend(["v1", "meetings", meeting_id, "clips"]);
+        }
+        let ranges: Vec<_> = ranges
+            .iter()
+            .map(|(start, end)| serde_json::json!({ "start_ms": start, "end_ms": end }))
+            .collect();
+        let answer = self
+            .post_json(
+                path.path(),
+                Some(serde_json::json!({ "clips": ranges })),
+                Some(CLIPS_TIMEOUT),
+            )
+            .await?;
+        let Clips { clips } = serde_json::from_value(answer)
+            .map_err(|error| Error::operation("read Librelog's answer", error.to_string()))?;
+        if clips.len() != ranges.len() {
+            return Err(Error::operation(
+                "read Librelog's answer",
+                "it has another number of clips",
+            ));
+        }
+        Ok(clips.into_iter().map(|clip| clip.data).collect())
     }
 
     /// Follows a server-sent event stream, handing each event's data to

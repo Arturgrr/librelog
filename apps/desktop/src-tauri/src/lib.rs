@@ -743,6 +743,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::show_devtool::<tauri::Wry>,
             commands::is_app_store_build,
             portable_copy::portable_copy,
+            commands::managed_features,
             commands::complete_app_exit::<tauri::Wry>,
             commands::get_tinybase_values::<tauri::Wry>,
             commands::get_pinned_tabs::<tauri::Wry>,

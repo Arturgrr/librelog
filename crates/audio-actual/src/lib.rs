@@ -1,5 +1,6 @@
 mod async_ring;
 mod capture;
+mod channel_mix;
 mod input_channel;
 mod mic;
 mod norm;

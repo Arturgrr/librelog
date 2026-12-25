@@ -31,7 +31,7 @@ import {
 } from "@lobehub/icons";
 import type { ReactNode } from "react";
 
-import { Cpu, Shuffle } from "@anlg/ui/components/icons";
+import { Cpu, Plugs, Shuffle } from "@anlg/ui/components/icons";
 
 import { ProviderBrandImage, ProviderLobeIcon } from "~/settings/ai/shared";
 import { type ProviderRequirement } from "~/settings/ai/shared/eligibility";
@@ -718,6 +718,20 @@ const _PROVIDERS = [
     },
   },
   {
+    id: "litellm",
+    displayName: "LiteLLM",
+    badge: null,
+    icon: <Plugs />,
+    baseUrl: undefined,
+    requirements: [{ kind: "requires_config", fields: ["base_url"] }],
+    links: {
+      setup: {
+        label: msg`Proxy setup`,
+        url: "https://docs.litellm.ai/docs/simple_proxy",
+      },
+    },
+  },
+  {
     id: "custom",
     displayName: "Custom",
     badge: null,
@@ -765,6 +779,7 @@ const PROVIDER_ORDER = [
   "lmstudio",
   "unsloth",
   "apple_foundation",
+  "litellm",
 ] as const;
 
 export const PROVIDERS: Provider[] = sortProviders(_PROVIDERS, PROVIDER_ORDER);

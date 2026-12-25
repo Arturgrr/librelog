@@ -1,7 +1,10 @@
-//! Noise reduction for a dictation's microphone where the system offers no
-//! voice processing (Linux and Windows): RNNoise, through nnnoiseless, which
-//! works on 48 kHz frames. Dictation records at 16 kHz, so each block is
-//! taken up to 48 kHz for it and back down after.
+//! Cuts steady background noise from 16 kHz speech with RNNoise, through
+//! nnnoiseless, which works on 48 kHz frames: each block is taken up to 48 kHz
+//! for it and back down after. Dictation cleans its microphone with it, a
+//! meeting its audio before it is transcribed, and the speech detector takes a
+//! second listen through it when the room is noisy.
+
+use std::collections::VecDeque;
 
 use nnnoiseless::DenoiseState;
 
@@ -11,7 +14,7 @@ const BLOCK: usize = DenoiseState::FRAME_SIZE / FACTOR;
 /// RNNoise reads samples on the scale of 16-bit PCM.
 const SCALE: f32 = 32_768.0;
 
-pub(crate) struct Denoiser {
+pub struct Denoiser {
     state: Box<DenoiseState<'static>>,
     /// 16 kHz samples short of a whole block, held for the next buffer.
     pending: Vec<f32>,
@@ -21,8 +24,14 @@ pub(crate) struct Denoiser {
     out: Vec<f32>,
 }
 
+impl Default for Denoiser {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Denoiser {
-    pub(crate) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             state: DenoiseState::new(),
             pending: Vec::with_capacity(BLOCK * 2),
@@ -34,7 +43,7 @@ impl Denoiser {
 
     /// `samples` with background noise cut, a block (10 ms) behind: the
     /// rest waits for the next buffer.
-    pub(crate) fn process(&mut self, samples: &[f32]) -> Vec<f32> {
+    pub fn process(&mut self, samples: &[f32]) -> Vec<f32> {
         self.pending.extend_from_slice(samples);
         let whole = self.pending.len() / BLOCK * BLOCK;
         let mut output = Vec::with_capacity(whole);
@@ -56,6 +65,31 @@ impl Denoiser {
         }
         self.pending.drain(..whole);
         output
+    }
+}
+
+/// A [`Denoiser`] for audio that must keep its length, such as one side of a
+/// recording: what comes out is as long as what went in, a block (10 ms) late.
+pub struct StreamDenoiser {
+    denoiser: Denoiser,
+    ready: VecDeque<f32>,
+}
+
+impl Default for StreamDenoiser {
+    fn default() -> Self {
+        Self {
+            denoiser: Denoiser::new(),
+            ready: VecDeque::from(vec![0.0; BLOCK]),
+        }
+    }
+}
+
+impl StreamDenoiser {
+    pub fn process(&mut self, samples: &mut [f32]) {
+        self.ready.extend(self.denoiser.process(samples));
+        for sample in samples {
+            *sample = self.ready.pop_front().unwrap_or(0.0);
+        }
     }
 }
 
@@ -87,5 +121,23 @@ mod tests {
         assert!(output.len() + BLOCK > input.len());
         let tail = 16_000;
         assert!(rms(&output[output.len() - tail..]) < rms(&input[input.len() - tail..]) * 0.3);
+    }
+
+    #[test]
+    fn a_stream_in_uneven_buffers_keeps_its_length_and_never_runs_dry() {
+        let mut stream = StreamDenoiser::default();
+        let mut whole = Denoiser::new();
+        let input: Vec<f32> = (0..16_000)
+            .map(|index| (index as f32 * 0.05).sin() * 0.3)
+            .collect();
+        let expected = whole.process(&input);
+        let mut output = Vec::new();
+        for chunk in input.chunks(97) {
+            let mut chunk = chunk.to_vec();
+            stream.process(&mut chunk);
+            output.extend(chunk);
+        }
+        assert_eq!(output.len(), input.len());
+        assert_eq!(output[BLOCK..], expected[..input.len() - BLOCK]);
     }
 }

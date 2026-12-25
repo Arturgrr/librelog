@@ -200,7 +200,7 @@ pub async fn bind(
             app.state::<annotate::AnnotateGesture>().release_key();
             if !deliberate {
                 tracing::warn!("the desktop closed Librelog's global shortcuts session");
-                press::cancel(&app);
+                press::keys_lost(&app);
                 on_end();
             }
         }
@@ -311,7 +311,8 @@ impl Handler {
                 if pressed {
                     let state = app.state::<super::GlobalState>();
                     let (dictation, ink) = super::escape_reaches(
-                        state.active.load(Ordering::SeqCst),
+                        state.active.load(Ordering::SeqCst)
+                            || state.processing.load(Ordering::SeqCst),
                         state.annotate_escape.load(Ordering::SeqCst),
                         tauri_plugin_global_shortcut::Code::Escape,
                         &[tauri_plugin_global_shortcut::Code::Escape],

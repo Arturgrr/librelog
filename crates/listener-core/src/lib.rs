@@ -6,7 +6,8 @@ mod runtime;
 mod transcription_health;
 
 pub use events::*;
-pub use live_diarization::{LiveDiarizer, SpeakerEmbedder};
+pub(crate) use live_diarization::{DiarizerThread, Labeled};
+pub use live_diarization::{LiveDiarizer, LiveVoices, SharedLiveVoices, SpeakerEmbedder};
 pub use live_transcript::*;
 pub use runtime::*;
 pub use transcription_health::{TranscriptionHealth, TranscriptionHealthEvent};

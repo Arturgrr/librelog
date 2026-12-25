@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "@anlg/ui/components/ui/toast";
 
 import { getEnhancerService } from "~/services/enhancer";
+import { showShortMeetingToast } from "~/services/enhancer/short-meeting-toast";
 import { type Tab, useTabs } from "~/store/zustand/tabs";
 
 function showSummaryView(sessionId: string, noteId: string) {
@@ -27,14 +28,32 @@ export function useAutoEnhance(tab: Extract<Tab, { type: "sessions" }>) {
   useEffect(() => {
     const service = getEnhancerService();
     if (!service) return;
+    const summarize = (opts?: { short: boolean }) => {
+      void service
+        .enhance(sessionId, opts)
+        .then((result) => {
+          if (result.type === "no_model") {
+            toast.error(t`Set up AI summaries first.`);
+          } else if (
+            result.type === "started" ||
+            result.type === "already_active"
+          ) {
+            showSummaryView(sessionId, result.noteId);
+          }
+        })
+        .catch((error: unknown) => {
+          console.error("[enhancer] manual summary failed", error);
+        });
+    };
     return service.on((event) => {
       if (event.sessionId !== sessionId) return;
       if (event.type === "auto-enhance-skipped") {
         setSkipReason(event.reason);
         if (event.reasonCode === "transcript_too_short") {
-          toast.warning(t`Summary wasn't generated`, {
-            id: `auto-summary-too-short-${sessionId}`,
-            description: event.reason,
+          showShortMeetingToast({
+            sessionId,
+            wordCount: event.wordCount ?? 0,
+            onSummarize: () => summarize({ short: true }),
           });
         }
       }
@@ -47,23 +66,7 @@ export function useAutoEnhance(tab: Extract<Tab, { type: "sessions" }>) {
           description: t`Automatic summaries are off.`,
           action: {
             label: t`Generate summary`,
-            onClick: () => {
-              void service
-                .enhance(sessionId)
-                .then((result) => {
-                  if (result.type === "no_model") {
-                    toast.error(t`Set up AI summaries first.`);
-                  } else if (
-                    result.type === "started" ||
-                    result.type === "already_active"
-                  ) {
-                    showSummaryView(sessionId, result.noteId);
-                  }
-                })
-                .catch((error: unknown) => {
-                  console.error("[enhancer] manual summary failed", error);
-                });
-            },
+            onClick: () => summarize(),
           },
         });
       }

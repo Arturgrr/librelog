@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-preview-apple-notes"
+description = "Enables the preview_apple_notes command without any pre-configured scope."
+commands.allow = ["preview_apple_notes"]
+
+[[permission]]
+identifier = "deny-preview-apple-notes"
+description = "Denies the preview_apple_notes command without any pre-configured scope."
+commands.deny = ["preview_apple_notes"]

@@ -217,6 +217,7 @@ pub(super) async fn spawn_rx_task(
         Corti => CortiAdapter,
     }, batch_only: [
         AmazonBedrock,
+        Speechify,
         AquaVoice,
         Pyannote,
         Cohere,
@@ -709,6 +710,7 @@ mod tests {
             live_transcript: Default::default(),
             mic_isolated: false,
             live_diarization: false,
+            live_voices: Default::default(),
         }
     }
 

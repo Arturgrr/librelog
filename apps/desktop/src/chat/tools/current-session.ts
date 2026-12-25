@@ -3,6 +3,8 @@ import type { ToolDependencies } from "./types";
 export type ChatToolContext = {
   currentSessionId: string | undefined;
   mentionedFolderPaths: string[];
+  /** When the model was given the note it may be about to change. */
+  turnStartedAt?: number;
 };
 
 function isChatToolContext(value: unknown): value is ChatToolContext {
@@ -39,6 +41,13 @@ export function resolveCurrentSessionId(
     return context.currentSessionId;
   }
   return deps.getSessionId();
+}
+
+export function resolveTurnStartedAt(
+  options: ToolCallOptions | undefined,
+): number | undefined {
+  const context = options?.experimental_context;
+  return isChatToolContext(context) ? context.turnStartedAt : undefined;
 }
 
 // Folders @-mentioned in the triggering user message scope folder-aware

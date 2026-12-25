@@ -53,6 +53,12 @@ async isAppStoreBuild() : Promise<boolean> {
 async portableCopy() : Promise<PortableCopy | null> {
     return await TAURI_INVOKE("portable_copy");
 },
+/**
+ * The features the organization managing this computer locked, by id.
+ */
+async managedFeatures() : Promise<string[]> {
+    return await TAURI_INVOKE("managed_features");
+},
 async completeAppExit() : Promise<void> {
     await TAURI_INVOKE("complete_app_exit");
 },

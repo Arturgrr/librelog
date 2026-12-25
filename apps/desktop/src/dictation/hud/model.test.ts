@@ -91,6 +91,19 @@ describe("dictation HUD", () => {
     expect(model.active).toBe(false);
   });
 
+  it("holds a hint after an empty dictation long enough to read, without a failure's red", () => {
+    const model = new HudModel();
+    model.handle({ type: "started" }, 0, false);
+    run(model, 0, 0.3);
+    model.handle({ type: "processing" }, 0.3, false);
+    model.handle({ type: "hint", text: "Hold the shortcut" }, 0.4, false);
+    expect(run(model, 0.4, 2.9).fail).toBeLessThan(0.01);
+    expect(model.notice).toBe("Hold the shortcut");
+    run(model, 3.3, 2);
+    expect(model.notice).toBeNull();
+    expect(model.active).toBe(false);
+  });
+
   it("turns red on failure and only fades on cancel", () => {
     const model = new HudModel();
     model.handle({ type: "started" }, 0, false);

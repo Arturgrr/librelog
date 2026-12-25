@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-set-processing"
+description = "Enables the set_processing command without any pre-configured scope."
+commands.allow = ["set_processing"]
+
+[[permission]]
+identifier = "deny-set-processing"
+description = "Denies the set_processing command without any pre-configured scope."
+commands.deny = ["set_processing"]

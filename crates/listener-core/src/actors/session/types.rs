@@ -43,6 +43,14 @@ pub struct SessionParams {
     /// speakers of its own. Experimental: off unless the person turns it on.
     #[serde(default)]
     pub live_diarization: bool,
+    /// Cuts steady noise from what the live transcription hears; the
+    /// recording keeps the audio as it was.
+    #[serde(default)]
+    pub noise_cleanup: bool,
+    /// Leaves out other people heard by the microphone, once a voice is
+    /// enrolled; the recording keeps them.
+    #[serde(default)]
+    pub own_voice_only: bool,
     /// What each side of the call speaks when they differ; `languages`
     /// covers both.
     #[serde(default)]
@@ -166,6 +174,7 @@ pub struct SessionContext {
     /// The live transcript outlives any one listener: a reconnecting listener resumes it so the
     /// audio it replays cannot finalize words twice and segments continue across the gap.
     pub live_transcript: SharedLiveTranscript,
+    pub live_voices: crate::SharedLiveVoices,
 }
 
 pub type SharedLiveTranscript = Arc<Mutex<Option<LiveTranscriptEngine>>>;
@@ -195,6 +204,8 @@ mod tests {
             self_human_id: None,
             speaker_assignments: vec![],
             live_diarization: false,
+            noise_cleanup: false,
+            own_voice_only: false,
             channel_languages: None,
         }
     }

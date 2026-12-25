@@ -68,6 +68,7 @@ export function TabContentEdit({ tab }: { tab: EditTab }) {
   const sessionTitle = session?.title.trim() || null;
   const summaryTitle = summary?.title.trim() || null;
   const isMemo = edit?.target.kind === "memo";
+  const isFirstSummary = !storeEdit && proposal?.kind === "summary_create";
 
   const declineOnUnmount = useCallback(() => {
     const still = usePendingEditStore.getState().edits.get(tab.requestId);
@@ -171,6 +172,8 @@ export function TabContentEdit({ tab }: { tab: EditTab }) {
             >
               {isMemo ? (
                 <Trans>Apply to memo</Trans>
+              ) : isFirstSummary ? (
+                <Trans>Add summary</Trans>
               ) : (
                 <Trans>Apply to summary</Trans>
               )}

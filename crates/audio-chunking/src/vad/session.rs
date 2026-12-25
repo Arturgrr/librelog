@@ -3,6 +3,8 @@ use std::time::Duration;
 use anlg_onnx::ndarray::ArrayView1;
 use anlg_vad::silero_onnx::{CHUNK_SIZE_16KHZ, SileroVad};
 
+use super::noisy_room::SecondListen;
+
 const SAMPLE_RATE: usize = 16000;
 
 #[derive(Debug, Clone)]
@@ -149,6 +151,7 @@ enum VadState {
 
 pub struct VadSession {
     silero: SileroVad,
+    second_listen: SecondListen,
     config: VadChunkerConfig,
     state: VadState,
     retained_audio: Vec<f32>,
@@ -166,6 +169,7 @@ impl VadSession {
             .map_err(|e| crate::Error::SessionCreationFailed(e.to_string()))?;
         Ok(Self {
             silero,
+            second_listen: SecondListen::default(),
             config,
             state: VadState::Silence,
             retained_audio: Vec::new(),
@@ -247,6 +251,15 @@ impl VadSession {
                 .silero
                 .process_chunk(&chunk, 16000)
                 .map_err(|e| crate::Error::ProcessingFailed(e.to_string()))?;
+            // Steady noise hides speech from the detector, so what it would
+            // drop is heard again with that noise removed.
+            let prob = match self
+                .second_listen
+                .probability(&self.retained_audio[chunk_start..chunk_start + CHUNK_SIZE_16KHZ])?
+            {
+                Some(second) => prob.max(second),
+                None => prob,
+            };
             self.last_prob = prob;
             self.cursor_sample += CHUNK_SIZE_16KHZ;
 

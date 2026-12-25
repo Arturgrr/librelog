@@ -432,6 +432,10 @@ pub struct Listed {
     pub narration: String,
     pub summary: String,
     pub contact_sheet: String,
+    /// The recording, while retention keeps it.
+    pub video: Option<String>,
+    /// Its key frames at full size, in order.
+    pub frames: Vec<String>,
 }
 
 /// Every complete bundle in `root`, newest first. A bundle whose summary is
@@ -451,6 +455,19 @@ pub fn list(root: &Path) -> Vec<Listed> {
                 .join(&entry.annotation.contact_sheet)
                 .to_string_lossy()
                 .into_owned(),
+            video: entry
+                .annotation
+                .video
+                .as_ref()
+                .map(|video| entry.dir.join(video))
+                .filter(|video| video.is_file())
+                .map(|video| video.to_string_lossy().into_owned()),
+            frames: entry
+                .annotation
+                .keyframes
+                .iter()
+                .map(|frame| entry.dir.join(&frame.file).to_string_lossy().into_owned())
+                .collect(),
             dir: entry.dir.to_string_lossy().into_owned(),
         })
         .collect()

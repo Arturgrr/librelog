@@ -82,14 +82,17 @@ export function FloatingBarOverlayScreen() {
         onSetMicMuted={(muted) => {
           void windowsEvents.floatingBarSetMicMuted.emit({ muted });
         }}
-        onToggleExpanded={(expanded) => {
+        onPeek={(open) => {
+          void windowsEvents.floatingBarPeek.emit({ open });
+        }}
+        onTogglePinned={(pinned) => {
           void windowsEvents.floatingBarSettingsChange.emit({
             floatingBarOpacity: null,
             liveCaptionOpacity: null,
             liveCaptionWidth: null,
             liveCaptionLineCount: null,
             liveCaptionPosition: null,
-            liveCaptionMinimized: !expanded,
+            liveCaptionMinimized: !pinned,
             showFloatingBar: null,
           });
         }}

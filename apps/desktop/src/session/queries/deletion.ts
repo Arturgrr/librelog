@@ -68,7 +68,7 @@ export async function isSessionEmpty(sessionId: string): Promise<boolean> {
           SELECT COUNT(*)
           FROM session_documents
           WHERE session_id = sessions.id
-            AND kind IN ('meeting_chat', 'meeting_screen')
+            AND kind IN ('meeting_chat', 'meeting_screen', 'meeting_capture')
             AND deleted_at IS NULL
         ) AS meeting_chat_count,
         (

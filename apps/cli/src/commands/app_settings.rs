@@ -2,11 +2,13 @@
 //! list, with each setting's type, range and default, is the JSON the chat's
 //! `change_setting` tool uses too, so both accept the same values.
 
+use anlg_managed_policy::{Feature, Policy};
 use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result};
 
 const EDITABLE: &str = include_str!("../../../desktop/src/settings/agent-editable.json");
+const MANAGED: &str = include_str!("../../../desktop/src/settings/managed-features.json");
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Setting {
@@ -118,10 +120,24 @@ pub fn parse(setting: &Setting, raw: &str) -> Result<serde_json::Value> {
     }
 }
 
+/// The feature that locks `key` and the value it reads as while locked, from
+/// the same list the app uses.
+fn locked(key: &str, policy: &Policy) -> Option<(Feature, serde_json::Value)> {
+    let features: serde_json::Value =
+        serde_json::from_str(MANAGED).expect("managed-features.json is valid");
+    policy.disabled().find_map(|feature| {
+        let value = features[feature.id()]["settings"].get(key)?;
+        Some((feature, value.clone()))
+    })
+}
+
 async fn stored(
     connection: &mut sqlx::SqliteConnection,
     setting: &Setting,
 ) -> Result<serde_json::Value> {
+    if let Some((_, value)) = locked(&setting.key, anlg_managed_policy::current()) {
+        return Ok(value);
+    }
     let sql = if setting.synced {
         "SELECT value_json FROM synced_preferences WHERE id = ?"
     } else {
@@ -162,6 +178,12 @@ pub async fn get(db: &anlg_db_core::Db, key: &str) -> Result<SettingValue> {
 
 pub async fn set(db: &anlg_db_core::Db, key: &str, raw: &str) -> Result<SettingValue> {
     let setting = find(key)?;
+    if let Some((feature, _)) = locked(key, anlg_managed_policy::current()) {
+        return Err(Error::operation(
+            "change settings",
+            format!("`{key}` was {}", anlg_managed_policy::Managed(feature)),
+        ));
+    }
     let value = parse(&setting, raw)?;
     let mut connection = connection(db).await?;
     // The same rows the app writes (`persistSettingValues` in
@@ -248,6 +270,21 @@ mod tests {
         let theme = find("theme").unwrap();
         assert!(parse(&theme, "blue").is_err());
         assert!(find("hook_after_meeting").is_err());
+    }
+
+    #[test]
+    fn an_organizations_policy_locks_the_settings_of_its_features() {
+        let features: serde_json::Value = serde_json::from_str(MANAGED).unwrap();
+        for feature in Feature::ALL {
+            assert!(features[feature.id()]["settings"].is_object());
+        }
+        let policy = Policy::of([Feature::AiRewriting]);
+        assert_eq!(
+            locked("dictation_cleanup", &policy),
+            Some((Feature::AiRewriting, serde_json::json!(false)))
+        );
+        assert_eq!(locked("dictation_enabled", &policy), None);
+        assert_eq!(locked("dictation_cleanup", &Policy::default()), None);
     }
 
     #[tokio::test]

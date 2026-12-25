@@ -187,6 +187,12 @@ vi.mock("~/stt/meeting-chat-records", () => ({
 vi.mock("./meeting-screen-video", () => ({
   MeetingScreenVideoPlayer: () => null,
 }));
+vi.mock("~/capture/meeting-captures", () => ({
+  useMeetingCaptures: () => [],
+}));
+vi.mock("./meeting-captures", () => ({
+  MeetingCaptures: () => null,
+}));
 vi.mock("./meeting-screen-gallery", () => ({
   MeetingScreenGallery: () => null,
 }));

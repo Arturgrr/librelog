@@ -39,12 +39,17 @@ pub struct InsertionOptions {
     /// Types into terminals in short blocks instead of pasting, so a coding agent shows the text
     /// rather than a "[Pasted text]" placeholder. Only with [`InsertMethod::Auto`].
     pub type_in_terminals: bool,
+    /// Inserts no dictation where nothing that takes text has focus, and says so, for it to be
+    /// copied instead.
+    #[serde(default)]
+    pub copy_without_field: bool,
 }
 
 static OPTIONS: RwLock<InsertionOptions> = RwLock::new(InsertionOptions {
     method: InsertMethod::Auto,
     shift_enter: None,
     type_in_terminals: false,
+    copy_without_field: false,
 });
 
 pub fn set(options: InsertionOptions) {

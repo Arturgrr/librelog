@@ -113,6 +113,8 @@ impl Chord {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
     Terminal,
+    /// Passes on the keys it gets, but not a clipboard it has not synced yet.
+    RemoteDesktop,
     /// Chromium, Electron and Gecko accept AT-SPI edits they never apply,
     /// and web content may apply them without telling the page's editor:
     /// they are never asked.
@@ -163,6 +165,15 @@ const TERMINALS: &[&str] = &[
     "yakuake",
 ];
 
+/// Omnissa Horizon Client's launcher and session window, and those of the VMware Horizon Client it
+/// was before.
+const REMOTE_DESKTOPS: &[&str] = &[
+    "horizon-client",
+    "horizon-protocol",
+    "vmware-remotemks",
+    "vmware-view",
+];
+
 /// What Chromium (Electron, CEF) and Gecko report as their AT-SPI toolkit.
 const WEB_TOOLKITS: &[&str] = &["chromium", "chrome", "gecko", "mozilla", "firefox"];
 
@@ -174,7 +185,8 @@ const WEB_ENGINE_FILES: &[&str] = &[
     "libxul.so",
 ];
 
-fn kind(app: &App, own_pid: u32, exists: &impl Fn(&Path) -> bool) -> Kind {
+/// Whether one of the names `app` goes by, whichever the session knows, is in `list`.
+fn named(app: &App, list: &[&str]) -> bool {
     let executable = app
         .executable
         .as_deref()
@@ -188,13 +200,23 @@ fn kind(app: &App, own_pid: u32, exists: &impl Fn(&Path) -> bool) -> Kind {
         .as_deref()
         .and_then(|class| class.rsplit('.').next())
         .map(str::to_lowercase);
-    if executable
+    executable
         .iter()
         .chain([&name])
         .chain(class.iter())
-        .any(|name| TERMINALS.contains(&name.as_str()))
-    {
+        .any(|name| list.contains(&name.as_str()))
+}
+
+pub fn is_remote_desktop(app: &App) -> bool {
+    named(app, REMOTE_DESKTOPS)
+}
+
+fn kind(app: &App, own_pid: u32, exists: &impl Fn(&Path) -> bool) -> Kind {
+    if named(app, TERMINALS) {
         return Kind::Terminal;
+    }
+    if is_remote_desktop(app) {
+        return Kind::RemoteDesktop;
     }
     // Librelog's own editor is web content too.
     if app.pid == Some(own_pid) {
@@ -220,36 +242,37 @@ fn kind(app: &App, own_pid: u32, exists: &impl Fn(&Path) -> bool) -> Kind {
 
 /// The route for what AT-SPI saw; `active` is the active window's app by
 /// other means (KWin, X11), for when AT-SPI knows of none. Only a password field
-/// refuses: everything else that is not an editable native field pastes.
+/// refuses: a remote desktop is typed into, and everything else that is not an editable native
+/// field pastes.
 pub fn target(
     focus: Focus,
     active: impl FnOnce() -> Option<App>,
     own_pid: u32,
     exists: impl Fn(&Path) -> bool,
 ) -> Result<Target, String> {
-    let terminal = |app: &App| kind(app, own_pid, &exists) == Kind::Terminal;
+    let keys = |kind: Kind, app: Option<u32>| match kind {
+        Kind::RemoteDesktop => Target::Type {
+            terminal: false,
+            app,
+        },
+        kind => Target::Paste {
+            terminal: kind == Kind::Terminal,
+            app,
+        },
+    };
     Ok(match focus {
         Focus::Password => return Err(PASSWORD.into()),
         Focus::Editable { object, app } => match kind(&app, own_pid, &exists) {
             Kind::Native => Target::Accessible {
                 object: serde_json::to_string(&object).map_err(|e| e.to_string())?,
             },
-            kind => Target::Paste {
-                terminal: kind == Kind::Terminal,
-                app: app.pid,
-            },
+            kind => keys(kind, app.pid),
         },
-        Focus::Other { app, .. } => Target::Paste {
-            terminal: terminal(&app),
-            app: app.pid,
+        Focus::Other { app, .. } => keys(kind(&app, own_pid, &exists), app.pid),
+        Focus::Unknown { app } => match app.or_else(active) {
+            Some(app) => keys(kind(&app, own_pid, &exists), app.pid),
+            None => keys(Kind::Native, None),
         },
-        Focus::Unknown { app } => {
-            let app = app.or_else(active);
-            Target::Paste {
-                terminal: app.as_ref().is_some_and(terminal),
-                app: app.and_then(|app| app.pid),
-            }
-        }
     })
 }
 
@@ -476,6 +499,39 @@ mod tests {
                 app: Some(10)
             })
         );
+    }
+
+    /// Horizon's window took the paste keys before its clipboard reached the remote computer, which
+    /// pasted what it had, until someone found the typing method.
+    #[test]
+    fn a_remote_desktop_is_typed_into_unless_another_method_is_chosen() {
+        let typed = Target::Type {
+            terminal: false,
+            app: Some(10),
+        };
+        let horizon = || {
+            route(Focus::Other {
+                app: app("Horizon", "/usr/lib/omnissa/horizon/bin/horizon-protocol"),
+                object: None,
+            })
+            .unwrap()
+        };
+        assert_eq!(horizon(), typed);
+        let active = target(
+            Focus::Unknown { app: None },
+            || Some(app("", "/usr/bin/vmware-view")),
+            1,
+            |_| false,
+        );
+        assert_eq!(active, Ok(typed));
+        let options = InsertionOptions {
+            method: InsertMethod::ControlV,
+            ..InsertionOptions::default()
+        };
+        assert!(matches!(
+            horizon().with_method(None, &options),
+            Target::Paste { .. }
+        ));
     }
 
     /// Return after a paste must reach the app that took it: a target that names no app could

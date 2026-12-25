@@ -960,6 +960,22 @@ describe("EnhancerService", () => {
     );
   });
 
+  it("writes a brief summary of a short meeting only when asked", async () => {
+    snapshot = createSnapshot({ wordCount: 5, notes: [createNote()] });
+    const ai = createMockAITaskStore();
+    const service = new EnhancerService(createDeps({ aiTaskStore: ai.store }));
+
+    await expect(
+      service.enhance("session-1", { short: true }),
+    ).resolves.toEqual({ type: "started", noteId: "note-1" });
+    expect(ai.generate).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        args: expect.objectContaining({ brief: true }),
+      }),
+    );
+  });
+
   it("still enhances sessions without any transcript", async () => {
     snapshot = createSnapshot({ notes: [createNote()] });
     const ai = createMockAITaskStore();

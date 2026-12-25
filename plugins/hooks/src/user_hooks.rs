@@ -83,7 +83,9 @@ pub async fn run_hook(
     trigger: HookTrigger,
     context: HookContext,
 ) -> Option<HookResult> {
-    if setting(pool, "external_hooks_enabled").await != Some(serde_json::Value::Bool(true)) {
+    if anlg_managed_policy::disables(anlg_managed_policy::Feature::Transformations)
+        || setting(pool, "external_hooks_enabled").await != Some(serde_json::Value::Bool(true))
+    {
         return None;
     }
     let command = setting(pool, trigger.setting())

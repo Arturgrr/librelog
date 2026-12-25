@@ -18,10 +18,13 @@ import {
   applyProposalReview,
   declineProposalReview,
 } from "~/session/proposal-review";
+import { useSummaryEditStatus } from "~/session/summary-edits";
+import { UndoSummaryEditButton } from "~/session/summary-edits/undo-button";
 
 type EditSummaryOutput = {
   status?: string;
   message?: string;
+  editId?: string;
   candidates?: Array<{
     enhancedNoteId: string;
     title: string;
@@ -74,12 +77,30 @@ function EditActions({
   );
 }
 
+function AppliedEdit({ editId }: { editId: string }) {
+  const status = useSummaryEditStatus(editId);
+  if (status === null) return null;
+
+  return (
+    <div className="border-border/80 text-muted-foreground flex items-center justify-between gap-2 border-t px-3.5 py-2 text-xs">
+      {status === "undone" ? (
+        <Trans>You undid this change.</Trans>
+      ) : (
+        <>
+          <Trans>Highlighted in the note.</Trans>
+          <UndoSummaryEditButton editId={editId} />
+        </>
+      )}
+    </div>
+  );
+}
+
 export const ToolEditSummary = defineTool({
   icon: <Pencil />,
   parseFn: parseEditSummaryOutput,
   isDone: (parsed) => parsed?.status === "applied",
   label: ({ running, failed, parsed }) => {
-    if (running) return t`Edit summary — review tab opened`;
+    if (running) return t`Editing summary`;
     if (failed) return t`Summary edit failed`;
     if (parsed?.status === "applied") return t`Summary updated`;
     if (parsed?.status === "declined") return t`Summary edit declined`;
@@ -110,6 +131,9 @@ export const ToolEditSummary = defineTool({
         ) : null}
       </ToolCardFooters>
       <EditActions toolCallId={toolCallId} target="summary" />
+      {parsed?.status === "applied" && parsed.editId ? (
+        <AppliedEdit editId={parsed.editId} />
+      ) : null}
     </>
   ),
 });

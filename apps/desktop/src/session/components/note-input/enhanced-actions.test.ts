@@ -2,18 +2,22 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  fallback: {
+    model: { id: "fallback" },
+    llm: { provider: "openai", model: "b" },
+  },
   model: null as unknown,
   modelFor: vi.fn(),
   start: vi.fn(),
   toastError: vi.fn(),
-  toastWarning: vi.fn(),
+  toastInfo: vi.fn(),
   isMainWindow: true,
   requestMainEnhance: vi.fn(),
   snapshot: null as unknown,
 }));
 
 vi.mock("@anlg/ui/components/ui/toast", () => ({
-  toast: { error: mocks.toastError, warning: mocks.toastWarning },
+  toast: { error: mocks.toastError, info: mocks.toastInfo },
 }));
 
 vi.mock("~/ai/hooks", () => ({
@@ -26,6 +30,7 @@ vi.mock("~/ai/hooks", () => ({
   }),
   useLanguageModel: () => mocks.model,
   useLanguageModelFactory: () => mocks.modelFor,
+  useSummaryFallbackModel: () => mocks.fallback,
 }));
 
 vi.mock("~/ai/task-window-sync", () => ({
@@ -60,7 +65,7 @@ describe("useEnhancedNoteActions", () => {
     mocks.snapshot = null;
     mocks.start.mockReset();
     mocks.toastError.mockReset();
-    mocks.toastWarning.mockReset();
+    mocks.toastInfo.mockReset();
     mocks.requestMainEnhance.mockReset();
     mocks.modelFor.mockReset();
   });
@@ -85,6 +90,7 @@ describe("useEnhancedNoteActions", () => {
     });
     expect(mocks.start).toHaveBeenCalledWith({
       model: chosen,
+      fallback: mocks.fallback,
       args: {
         sessionId: "session-1",
         enhancedNoteId: "summary-1",
@@ -118,8 +124,8 @@ describe("useEnhancedNoteActions", () => {
 
     await act(() => result.current.onRegenerate(null));
 
-    expect(mocks.toastWarning).toHaveBeenCalledWith(
-      "Summary wasn't generated",
+    expect(mocks.toastInfo).toHaveBeenCalledWith(
+      "This meeting is short",
       expect.objectContaining({ id: "auto-summary-too-short-session-1" }),
     );
     expect(mocks.requestMainEnhance).not.toHaveBeenCalled();
@@ -143,7 +149,7 @@ describe("useEnhancedNoteActions", () => {
 
     await act(() => result.current.onRegenerate(null));
 
-    expect(mocks.toastWarning).not.toHaveBeenCalled();
+    expect(mocks.toastInfo).not.toHaveBeenCalled();
     expect(mocks.requestMainEnhance).toHaveBeenCalledWith("session-1", {
       templateId: "template-1",
       targetNoteId: "summary-1",

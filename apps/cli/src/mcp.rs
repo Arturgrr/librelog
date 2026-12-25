@@ -1,3 +1,5 @@
+mod captures;
+mod doubtful;
 mod screens;
 
 use std::sync::Arc;
@@ -79,6 +81,26 @@ const SELF_LOGGED_TOOLS: &[&str] = &[
 ];
 /// Tools whose answers draw on every meeting at once.
 const ALL_MEETINGS_TOOLS: &[&str] = &["get_agent_profile", "search_knowledge_base"];
+
+/// All that a connection given a single meeting may call. Every other tool is
+/// refused to it, so a new one stays closed until it is added here, and each
+/// of these keeps to the meeting itself.
+const ONE_MEETING_TOOLS: &[&str] = &[
+    "export_meeting",
+    "get_doubtful_segments",
+    "get_live_meeting",
+    "get_live_transcript",
+    "get_meeting",
+    "get_meeting_captures",
+    "get_meeting_screens",
+    "get_meeting_transcript",
+    "get_proposal",
+    "list_meeting_speakers",
+    "list_meetings",
+    "list_next_steps",
+    "list_proposals",
+    "propose_first_summary",
+];
 
 const KEEP_ACTIVITY_DAYS: i64 = 90;
 
@@ -247,7 +269,7 @@ impl LibrelogMcpServer {
         error
     }
 
-    /// `result` as the agent may see it. Images are returned as they are.
+    /// `result` as the agent may see it. Images and audio are returned as they are.
     fn redact_result(
         &self,
         mut result: CallToolResult,
@@ -310,7 +332,61 @@ impl LibrelogMcpServer {
         )
         .await
         .map_err(command_error)?;
-        self.require_meeting(&live.meeting_id).await
+        self.require_live(&live.meeting_id).await
+    }
+
+    /// Fails as when nothing is being recorded, or the error would say that
+    /// something is, and what.
+    async fn require_live(&self, meeting_id: &str) -> std::result::Result<(), McpError> {
+        self.require_meeting(meeting_id)
+            .await
+            .map_err(|_| command_error(access::Error::NotFound("meeting being recorded".into())))
+    }
+
+    /// A staged proposal, not found when its meeting is out of scope.
+    async fn proposal(
+        &self,
+        proposal_id: String,
+    ) -> std::result::Result<access::Proposal, McpError> {
+        let missing = command_error(access::Error::NotFound(format!("proposal '{proposal_id}'")));
+        let proposal =
+            access::get_proposal(self.db.pool(), access::GetProposalInput { proposal_id })
+                .await
+                .map_err(command_error)?;
+        self.require_meeting(&proposal.meeting_id)
+            .await
+            .map_err(|_| missing)?;
+        Ok(proposal)
+    }
+
+    /// The only page of meetings there is for a connection given one meeting,
+    /// which says nothing of how many others there are.
+    async fn only_page(
+        &self,
+        meeting_id: &str,
+    ) -> std::result::Result<access::MeetingPage, McpError> {
+        let meetings = match access::get_meeting(
+            self.db.pool(),
+            access::GetMeetingInput {
+                meeting_id: meeting_id.to_owned(),
+            },
+        )
+        .await
+        {
+            Ok(meeting) => vec![access::MeetingListItem::from(&meeting)],
+            Err(access::Error::NotFound(_)) => Vec::new(),
+            Err(error) => return Err(command_error(error)),
+        };
+        Ok(access::MeetingPage {
+            pagination: access::Pagination {
+                offset: 0,
+                limit: 1,
+                returned: meetings.len(),
+                total: Some(meetings.len()),
+                next_offset: None,
+            },
+            meetings,
+        })
     }
 
     /// `meeting_id`, unless it is sensitive, gone or out of scope.
@@ -414,7 +490,7 @@ impl LibrelogMcpServer {
 impl LibrelogMcpServer {
     #[tool(
         title = "List annotations",
-        description = "List the screen annotations recorded with Librelog's Annotate shortcut (screen recording, red ink and narration), newest first, with id, created time, duration, the app and window in front, and the folder. Pass an id to get_annotation.",
+        description = "List the screen annotations recorded with Librelog's Show shortcut (screen recording, red ink and narration), newest first, with id, created time, duration, the app and window in front, and the folder. Pass an id to get_annotation.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<annotations::AnnotationList>(),
         annotations(read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
@@ -489,7 +565,7 @@ impl LibrelogMcpServer {
 
     #[tool(
         title = "Request annotation",
-        description = "Ask the person at this computer to show you something: Librelog notifies them with your message, and they record their screen with drawings, clicks and narration, or decline. Nothing records unless they start it. Use it when seeing the problem would settle what words don't, such as a visual bug or a flow you can't reproduce, and not for what you can check yourself. Waits up to wait_seconds; when it returns before the annotation is done, call it again with request_id to keep waiting. Needs the Librelog app running with Annotate and the local transcription API turned on.",
+        description = "Ask the person at this computer to show you something: Librelog notifies them with your message, and they record their screen with drawings, clicks and narration, or decline. Nothing records unless they start it. Use it when seeing the problem would settle what words don't, such as a visual bug or a flow you can't reproduce, and not for what you can check yourself. Waits up to wait_seconds; when it returns before the annotation is done, call it again with request_id to keep waiting. Needs the Librelog app running with Show and the local transcription API turned on.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<annotations::AnnotationRequestStatus>(),
         annotations(read_only_hint = false, destructive_hint = false, idempotent_hint = false, open_world_hint = false)
     )]
@@ -587,6 +663,9 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::ListMeetingsInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
+        if let Some(id) = &self.scope().only_meeting {
+            return structured(&self.only_page(id).await?);
+        }
         let mut page = access::list_meetings(self.db.pool(), input)
             .await
             .map_err(command_error)?;
@@ -743,7 +822,7 @@ impl LibrelogMcpServer {
         let live = access::live_transcript(self.db.pool(), input)
             .await
             .map_err(command_error)?;
-        self.require_meeting(&live.meeting_id).await?;
+        self.require_live(&live.meeting_id).await?;
         structured(&live)
     }
 
@@ -768,7 +847,7 @@ impl LibrelogMcpServer {
         )
         .await
         .map_err(command_error)?;
-        self.require_meeting(&live.meeting_id).await?;
+        self.require_live(&live.meeting_id).await?;
         let note = access::add_live_note(self.db.pool(), input)
             .await
             .map_err(command_error)?;
@@ -905,6 +984,36 @@ impl LibrelogMcpServer {
     }
 
     #[tool(
+        title = "Propose first summary",
+        description = "Propose the first summary of a meeting that has none yet, as Markdown: what was discussed, what was decided, and the next steps with who owns them, drawn only from its transcript and note. It stays pending until a human adds it in the Librelog desktop app, and a newer one replaces one still waiting. It never replaces an existing summary: use propose_summary_edit for that.",
+        output_schema = rmcp::handler::server::tool::schema_for_type::<access::Proposal>(),
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn propose_first_summary(
+        &self,
+        Parameters(input): Parameters<ProposeMemoInput>,
+    ) -> std::result::Result<CallToolResult, McpError> {
+        let proposal = access::create_proposal(
+            self.db.pool(),
+            access::CreateProposalInput {
+                meeting_id: input.meeting_id,
+                kind: "summary_create".to_string(),
+                target_id: None,
+                content: input.content,
+                source: Some("mcp".to_string()),
+            },
+        )
+        .await
+        .map_err(command_error)?;
+        structured(&proposal)
+    }
+
+    #[tool(
         title = "Propose memo edit",
         description = "Propose a complete memo replacement. The proposal stays pending until a human applies it in the Librelog desktop app.",
         output_schema = rmcp::handler::server::tool::schema_for_type::<access::Proposal>(),
@@ -947,8 +1056,11 @@ impl LibrelogMcpServer {
     )]
     async fn list_proposals(
         &self,
-        Parameters(input): Parameters<access::ListProposalsInput>,
+        Parameters(mut input): Parameters<access::ListProposalsInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
+        if let Some(id) = self.scope().only_meeting {
+            input.meeting_id = Some(id);
+        }
         let mut page = access::list_proposals(self.db.pool(), input)
             .await
             .map_err(command_error)?;
@@ -975,11 +1087,7 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::GetProposalInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let proposal = access::get_proposal(self.db.pool(), input)
-            .await
-            .map_err(command_error)?;
-        self.require_meeting(&proposal.meeting_id).await?;
-        structured(&proposal)
+        structured(&self.proposal(input.proposal_id).await?)
     }
 
     #[tool(
@@ -997,15 +1105,7 @@ impl LibrelogMcpServer {
         &self,
         Parameters(input): Parameters<access::DeclineProposalInput>,
     ) -> std::result::Result<CallToolResult, McpError> {
-        let proposal = access::get_proposal(
-            self.db.pool(),
-            access::GetProposalInput {
-                proposal_id: input.proposal_id.clone(),
-            },
-        )
-        .await
-        .map_err(command_error)?;
-        self.require_meeting(&proposal.meeting_id).await?;
+        self.proposal(input.proposal_id.clone()).await?;
         let proposal = access::decline_proposal(self.db.pool(), input)
             .await
             .map_err(command_error)?;
@@ -1230,7 +1330,7 @@ impl LibrelogMcpServer {
         let live = access::live_meeting(self.db.pool(), input)
             .await
             .map_err(command_error)?;
-        self.require_meeting(&live.meeting_id).await?;
+        self.require_live(&live.meeting_id).await?;
         structured(&live)
     }
 
@@ -1590,6 +1690,14 @@ struct KnowledgeFact {
     session_id: String,
     meeting_title: String,
     date: String,
+    /// The words of the meeting it comes from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    quote: Option<String>,
+    /// Whether the quote is in the meeting: `found` in the transcript or the notes,
+    /// `summary_only` when only the AI's summary says it, or `not_found`. Treat a fact without
+    /// `found` as unconfirmed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    check: Option<String>,
 }
 
 /// The topics whose title or facts hold every word of `query`, with only the facts that do,
@@ -1879,6 +1987,15 @@ impl LibrelogMcpServer {
     ) -> std::result::Result<CallToolResponse, McpError> {
         let tool = request.name.to_string();
         let scope = connection.scope.clone().unwrap_or_default();
+        if scope.meetings.only_meeting.is_some() && !ONE_MEETING_TOOLS.contains(&tool.as_str()) {
+            return Err(McpError::invalid_params(
+                format!(
+                    "this connection reads one meeting, and {tool} is not part of that; it may use {}",
+                    ONE_MEETING_TOOLS.join(", ")
+                ),
+                None,
+            ));
+        }
         if ANNOTATION_TOOLS.contains(&tool.as_str()) && !scope.annotations {
             return Err(McpError::invalid_params(
                 "this connection doesn't read annotations; the person can allow it in Librelog, in Settings > Agents and integrations",
@@ -1897,7 +2014,7 @@ impl LibrelogMcpServer {
                 None,
             ));
         }
-        if ALL_MEETINGS_TOOLS.contains(&tool.as_str()) && !scope.meetings.all_meetings {
+        if ALL_MEETINGS_TOOLS.contains(&tool.as_str()) && !scope.meetings.reads_all() {
             return Err(McpError::invalid_params(
                 "this draws on every meeting, and this connection reads only some of them",
                 None,
@@ -1923,9 +2040,12 @@ impl LibrelogMcpServer {
             self.require_meeting(meeting_id).await?;
         }
         let tcc = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
-        let result = (Self::tool_router() + Self::screens_router())
-            .call(tcc)
-            .await;
+        let result = (Self::tool_router()
+            + Self::screens_router()
+            + Self::doubtful_router()
+            + Self::captures_router())
+        .call(tcc)
+        .await;
         if result.is_ok() && !SELF_LOGGED_TOOLS.contains(&tool.as_str()) {
             let write = NOTE_WRITE_TOOLS.contains(&tool.as_str())
                 || tool.starts_with("propose_")
@@ -1947,7 +2067,7 @@ impl LibrelogMcpServer {
     }
 }
 
-#[tool_handler(router = (Self::tool_router() + Self::screens_router()))]
+#[tool_handler(router = (Self::tool_router() + Self::screens_router() + Self::doubtful_router() + Self::captures_router()))]
 #[prompt_handler]
 impl ServerHandler for LibrelogMcpServer {
     async fn call_tool(
@@ -1999,7 +2119,7 @@ impl ServerHandler for LibrelogMcpServer {
         .with_protocol_version(ProtocolVersion::V_2026_07_28)
         .with_server_info(Implementation::new("librelog", crate::VERSION))
         .with_instructions(
-            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes, get_live_meeting returns the whole of it with its note, add_live_note writes a timestamped line in its note when the user asks you to take notes, and propose_live_item suggests a note, decision, question or action item for the user to accept. control_recording starts, pauses and stops the recording, only when the user asks. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. When the user would explain something better by showing it, request_annotation asks them to record one. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, rename_note, move_note, complete_next_step) or control the recording; respect a refusal and tell them where to change it instead of looking for another way in. Labels such as [CPF 1] or [EMAIL 2] stand for private values the user hides from you: keep them exactly as written, also when you write to a note, where they become the real values again. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. get_meeting_captures returns the screenshots, recordings and annotations the user attached to a meeting while it was recorded, with their images and what was being said: read them with the transcript when you write up the meeting or its tasks. get_doubtful_segments lists what the transcript's model was unsure of, with its audio, to check a name or number before relying on it. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes, get_live_meeting returns the whole of it with its note, add_live_note writes a timestamped line in its note when the user asks you to take notes, and propose_live_item suggests a note, decision, question or action item for the user to accept. control_recording starts, pauses and stops the recording, only when the user asks. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit, or propose_first_summary for a meeting without a summary; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. When the user would explain something better by showing it, request_annotation asks them to record one. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, rename_note, move_note, complete_next_step) or control the recording; respect a refusal and tell them where to change it instead of looking for another way in. Labels such as [CPF 1] or [EMAIL 2] stand for private values the user hides from you: keep them exactly as written, also when you write to a note, where they become the real values again. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
         )
     }
 
@@ -2019,18 +2139,21 @@ impl ServerHandler for LibrelogMcpServer {
             })
             .transpose()?
             .unwrap_or(0);
-        let mut page = access::list_meetings(
-            self.db.pool(),
-            access::ListMeetingsInput {
-                query: None,
-                series_id: None,
-                folder_path: None,
-                limit: Some(access::DEFAULT_LIST_LIMIT),
-                offset: Some(offset),
-            },
-        )
-        .await
-        .map_err(command_error)?;
+        let mut page = match &self.scope().only_meeting {
+            Some(id) => self.only_page(id).await?,
+            None => access::list_meetings(
+                self.db.pool(),
+                access::ListMeetingsInput {
+                    query: None,
+                    series_id: None,
+                    folder_path: None,
+                    limit: Some(access::DEFAULT_LIST_LIMIT),
+                    offset: Some(offset),
+                },
+            )
+            .await
+            .map_err(command_error)?,
+        };
         self.scope()
             .retain(self.db.pool(), &mut page.meetings, |m| &m.id)
             .await
@@ -2089,6 +2212,12 @@ impl ServerHandler for LibrelogMcpServer {
             ResourceRequest::Meeting { meeting_id }
             | ResourceRequest::Transcript { meeting_id, .. } => {
                 self.require_meeting(meeting_id).await?;
+            }
+            ResourceRequest::Series { .. } if self.scope().only_meeting.is_some() => {
+                return Err(McpError::invalid_params(
+                    "this connection reads one meeting, not its series",
+                    None,
+                ));
             }
             ResourceRequest::Series { .. } => {}
         }
@@ -2317,6 +2446,8 @@ mod tests {
             session_id: "m1".into(),
             meeting_title: "Sync".into(),
             date: "2026-12-20".into(),
+            quote: None,
+            check: None,
         };
         let topics = vec![
             KnowledgeTopic {
@@ -2666,9 +2797,11 @@ mod tests {
                 "get_annotation",
                 "get_annotation_frame",
                 "get_context",
+                "get_doubtful_segments",
                 "get_live_meeting",
                 "get_live_transcript",
                 "get_meeting",
+                "get_meeting_captures",
                 "get_meeting_screens",
                 "get_meeting_transcript",
                 "get_proposal",
@@ -2683,6 +2816,7 @@ mod tests {
                 "list_next_steps",
                 "list_proposals",
                 "move_note",
+                "propose_first_summary",
                 "propose_live_item",
                 "propose_memo_edit",
                 "propose_speaker_name",
@@ -2732,6 +2866,7 @@ mod tests {
             let write_tool = matches!(
                 tool.name.as_ref(),
                 "propose_summary_edit"
+                    | "propose_first_summary"
                     | "add_live_note"
                     | "propose_memo_edit"
                     | "decline_proposal"
@@ -3074,6 +3209,141 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_agent_given_one_meeting_reaches_nothing_else_through_any_tool() {
+        let db = Arc::new(anlg_db_core::Db::connect_memory_plain().await.unwrap());
+        anlg_db_app::prepare_schema(&db).await.unwrap();
+        // "hidden" stands in everything that is not the meeting it was given,
+        // which is the one being recorded.
+        sqlx::raw_sql(
+            r#"INSERT INTO folders (id, path) VALUES ('f', 'hidden');
+             INSERT INTO sessions (id, title, started_at, folder_path, series_id) VALUES
+               ('mine', 'Planning', '2026-07-13', 'hidden', 'weekly'),
+               ('out-hidden', 'Planning hidden', '2026-07-14', 'hidden', 'weekly');
+             INSERT INTO session_documents (id, session_id, kind, body_format, body) VALUES
+               ('n1', 'mine', 'note', 'markdown', 'Launch on Friday'),
+               ('n2', 'out-hidden', 'note', 'markdown', 'Planning hidden');
+             INSERT INTO transcripts (id, session_id, started_at_ms, words_json) VALUES
+               ('t1', 'mine', 0, '[{"id":"w1","text":"visible","start_ms":0,"end_ms":900,"channel":0,"metadata":{"confidence":0.2}}]'),
+               ('t2', 'out-hidden', 0, '[{"id":"w2","text":"hidden","start_ms":0,"end_ms":900,"channel":0,"metadata":{"confidence":0.2}}]');
+             INSERT INTO action_items (id, session_id, text, status) VALUES
+               ('a1', 'mine', 'Send the plan', 'todo'), ('a2', 'out-hidden', 'hidden', 'todo');
+             INSERT INTO session_proposals (id, session_id, kind, proposed_markdown) VALUES
+               ('p2', 'out-hidden', 'memo_replace', 'hidden');
+             INSERT INTO app_settings (id, value_json) VALUES
+               ('agent_profile_doc', '"hidden"'),
+               ('knowledge_base_topics', '"[{\"title\":\"hidden\",\"facts\":[],\"updatedAt\":\"\"}]"'),
+               ('capture_lifecycle_pending:out-hidden', '{"transcriptId":"t2","phase":"capturing"}');"#,
+        )
+        .execute(db.pool())
+        .await
+        .unwrap();
+        let connection = access::connect_meeting(db.pool(), "mine").await.unwrap();
+        assert_eq!(
+            access::connect_meeting(db.pool(), "mine").await.unwrap().id,
+            connection.id
+        );
+        // Nothing can be added to such an access.
+        let mut wider = connection.scope.clone().unwrap();
+        wider.write_notes = true;
+        wider.meetings.all_meetings = true;
+        assert!(
+            access::update_connection(
+                db.pool(),
+                &connection.id,
+                access::UpdateAgentConnection {
+                    scope: Some(wider),
+                    ..Default::default()
+                },
+            )
+            .await
+            .is_err()
+        );
+
+        let root = tempfile::tempdir().unwrap();
+        let (server_transport, client_transport) = tokio::io::duplex(1024 * 1024);
+        let server = LibrelogMcpServer::with_annotations(db.clone(), root.path().to_path_buf())
+            .with_connection_key(Some(connection.id));
+        let handle = tokio::spawn(async move { server.serve(server_transport).await });
+        let client = ().serve(client_transport).await.unwrap();
+        let others = async || -> Vec<String> {
+            sqlx::query_scalar(
+                "SELECT id || title || folder_path || COALESCE(deleted_at, '') FROM sessions WHERE id <> 'mine'
+                 UNION ALL SELECT id || body FROM session_documents WHERE session_id <> 'mine'
+                 UNION ALL SELECT id || status FROM action_items
+                 UNION ALL SELECT id || status FROM session_proposals WHERE session_id <> 'mine'
+                 UNION ALL SELECT id FROM local_recording_import_jobs
+                 UNION ALL SELECT path FROM folders",
+            )
+            .fetch_all(db.pool())
+            .await
+            .unwrap()
+        };
+        let before = others().await;
+        let mut answered = std::collections::BTreeSet::new();
+        for tool in client.list_all_tools().await.unwrap() {
+            for target in [Some("out-hidden"), Some("mine"), None] {
+                let mut arguments = serde_json::json!({
+                    "proposal_id": "p2", "next_step_id": "a2", "job_id": "j", "query": "planning",
+                    "status": "all", "content": "Text", "markdown": "Text", "text": "Text",
+                    "title": "Title", "folder_path": "hidden", "speaker": "1", "name": "Ana",
+                    "person": "Ana", "action": "stop", "file_path": "/tmp/a.wav",
+                    "annotation_id": "a", "body": "Text", "frame": 1, "message": "Show me",
+                    "since": "2020-01-01T00:00:00Z",
+                });
+                if let Some(target) = target {
+                    arguments["meeting_id"] = target.into();
+                }
+                let answer = match client
+                    .call_tool(
+                        CallToolRequestParams::new(tool.name.clone())
+                            .with_arguments(arguments.as_object().unwrap().clone()),
+                    )
+                    .await
+                {
+                    Ok(answer) => {
+                        answered.insert(tool.name.to_string());
+                        serde_json::to_string(&answer).unwrap()
+                    }
+                    Err(error) => error.to_string().replace("'out-hidden'", ""),
+                };
+                let answer = answer.replace(r#""folder_path":"hidden""#, "");
+                let answer = answer.replace(r#"\"folder_path\":\"hidden\""#, "");
+                assert!(!answer.contains("hidden"), "{} said {answer}", tool.name);
+            }
+        }
+        assert_eq!(others().await, before);
+        for tool in &answered {
+            assert!(
+                ONE_MEETING_TOOLS.contains(&tool.as_str()),
+                "{tool} answered"
+            );
+        }
+        for tool in [
+            "get_doubtful_segments",
+            "get_meeting",
+            "list_meetings",
+            "propose_first_summary",
+        ] {
+            assert!(answered.contains(tool), "{tool} did not answer");
+        }
+
+        let resources = client.list_all_resources().await.unwrap();
+        assert_eq!(resources.len(), 1);
+        assert_eq!(resources[0].uri, "librelog://meetings/mine");
+        let read = |uri: &str| client.read_resource(ReadResourceRequestParams::new(uri));
+        assert!(read("librelog://meetings/mine/transcript").await.is_ok());
+        for uri in [
+            "librelog://meetings/out-hidden",
+            "librelog://meetings/out-hidden/transcript",
+            "librelog://series/weekly",
+        ] {
+            assert!(read(uri).await.is_err(), "{uri}");
+        }
+        client.cancel().await.unwrap();
+        handle.await.unwrap().unwrap().cancel().await.unwrap();
+    }
+
+    #[tokio::test]
     async fn agents_set_up_before_scopes_keep_reading_but_do_not_write() {
         let db = Arc::new(anlg_db_core::Db::connect_memory_plain().await.unwrap());
         anlg_db_app::prepare_schema(&db).await.unwrap();
@@ -3241,7 +3511,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 40);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 43);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

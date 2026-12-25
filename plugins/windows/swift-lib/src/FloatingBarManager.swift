@@ -11,6 +11,7 @@ final class FloatingBarManager {
   private let placement = FloatingPanelPositionController()
   private var displayChangeObserver: Any?
   private var isApplyingExternalState = false
+  private var pendingPeek: DispatchWorkItem?
   private var cancellables = Set<AnyCancellable>()
   private var commandCoalescer: FloatingBarCommandCoalescer!
 
@@ -83,7 +84,8 @@ final class FloatingBarManager {
             panel,
             to: origin,
             anchorOffset: self.controlAnchorOffset(for: self.currentLayout))
-        }))
+        },
+        hoverChanged: { [weak self] hovering in self?.schedulePeek(hovering) }))
     hostingView.frame = NSRect(
       x: 0,
       y: 0,
@@ -101,9 +103,13 @@ final class FloatingBarManager {
   private func applyHide() {
     guard let panel else { return }
     stopObservingDisplayChanges()
+    pendingPeek?.cancel()
+    pendingPeek = nil
     FloatingOverlaySettingsPanelManager.shared.hide()
     panel.orderOut(nil)
     self.panel = nil
+    model.isPeeking = false
+    model.isExpanded = isExpanded
     placement.resetActiveScreen()
   }
 
@@ -134,7 +140,6 @@ final class FloatingBarManager {
       model.labels = labels
     }
     settingsModel.apply(floatingBarState: state)
-    let isExpanded = state.liveCaptionToggleVisible && !settingsModel.liveCaptionMinimized
     if model.isExpanded != isExpanded {
       model.isExpanded = isExpanded
     }
@@ -142,6 +147,27 @@ final class FloatingBarManager {
     if let panel {
       resize(panel)
     }
+  }
+
+  /// Pinned, or open while the pointer rests on the bar.
+  private var isExpanded: Bool {
+    model.liveCaptionToggleVisible && (!settingsModel.liveCaptionMinimized || model.isPeeking)
+  }
+
+  /// The delays keep the transcript shut when the pointer only crosses the bar
+  /// or presses a button, and open when it slips off the edge for a moment.
+  private func schedulePeek(_ open: Bool) {
+    pendingPeek?.cancel()
+    let work = DispatchWorkItem { [weak self] in
+      guard let self, self.panel != nil else { return }
+      self.pendingPeek = nil
+      self.model.isPeeking = open
+      if self.model.isExpanded != self.isExpanded {
+        self.model.isExpanded = self.isExpanded
+      }
+    }
+    pendingPeek = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + (open ? 0.4 : 0.3), execute: work)
   }
 
   private func applyAmplitude(_ amplitude: Double) {

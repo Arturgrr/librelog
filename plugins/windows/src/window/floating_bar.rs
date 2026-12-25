@@ -94,6 +94,10 @@ pub struct FloatingBarState {
     /// Muted in Librelog, which stays muted until unmuted there.
     #[serde(default)]
     pub mic_muted_by_you: bool,
+    /// The transcript is open because the pointer is over the bar, not pinned.
+    /// The macOS bar follows the pointer itself.
+    #[serde(default)]
+    pub live_caption_peek: bool,
 }
 
 pub const WINDOW_LABEL: &str = "floating-bar";
@@ -119,7 +123,8 @@ pub(crate) mod layout {
         HOVER_HANDLE_TOP_PADDING + HOVER_HANDLE_HEIGHT + HOVER_HANDLE_GAP;
 
     pub fn is_expanded(state: &FloatingBarState) -> bool {
-        state.live_caption_toggle_visible && !state.live_caption_minimized
+        state.live_caption_toggle_visible
+            && (!state.live_caption_minimized || state.live_caption_peek)
     }
 
     /// Stop, the pause and mute toggles, expand when shown, and hide.

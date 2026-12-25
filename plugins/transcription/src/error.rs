@@ -12,6 +12,8 @@ pub enum Error {
     LocalSttError(#[from] tauri_plugin_local_stt::Error),
     #[error("no session")]
     NoneSession,
+    #[error("recording meetings was {0}")]
+    Managed(#[from] anlg_managed_policy::Managed),
     #[error("session already running")]
     SessionAlreadyRunning,
     #[error("session storage unavailable")]

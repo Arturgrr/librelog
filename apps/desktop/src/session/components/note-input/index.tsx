@@ -355,7 +355,7 @@ const NoteInputContent = forwardRef<
         )}
 
         {showSearchBar && isSearchableTab && (
-          <div className="px-3 pt-1">
+          <div className="note-column pt-1">
             <SearchBar
               editorRef={internalEditorRef}
               allowReplace={isEditableTab}
@@ -369,11 +369,11 @@ const NoteInputContent = forwardRef<
             onMouseDown={handleContainerMouseDown}
             onScroll={onScroll}
             className={cn([
-              "h-full px-3",
-              "pt-2",
+              "h-full pt-2",
+              // The transcript scrolls inside, so it centers its own rows.
               renderedCurrentTab.type === "transcript"
                 ? "overflow-hidden pb-0"
-                : "scroll-pb-20 overflow-x-hidden overflow-y-auto pb-24",
+                : "note-column scroll-pb-20 overflow-x-hidden overflow-y-auto pb-24",
             ])}
           >
             {renderedCurrentTab.type === "enhanced" && (

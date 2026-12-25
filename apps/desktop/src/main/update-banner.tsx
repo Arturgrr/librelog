@@ -12,6 +12,7 @@ import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
 import { isAppStoreBuild } from "~/shared/app-store";
 import { releaseUrl } from "~/shared/links";
+import { isManaged } from "~/shared/managed-policy";
 import { canSelfUpdate } from "~/shared/self-update";
 import { useDevtoolsOtaPreview } from "~/store/zustand/devtools-ota-preview";
 
@@ -98,7 +99,7 @@ const DISABLED_UPDATE_CONTROL: DesktopUpdateControl = {
 };
 
 export function useDesktopUpdateControl(): DesktopUpdateControl {
-  const updaterEnabled = !isAppStoreBuild();
+  const updaterEnabled = !isAppStoreBuild() && !isManaged("updates");
   const queryClient = useQueryClient();
   const [eventState, setEventState] = useState<UpdateEvent | null>(null);
   const [acknowledgedVersion, setAcknowledgedVersion] = useState<string | null>(

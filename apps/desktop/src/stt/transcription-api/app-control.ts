@@ -113,10 +113,17 @@ export async function answerAppControl({
         );
       return done(true, current);
     }
-    case "meeting_toggle_mute":
-      if (!recording) return done(false);
-      setMicMutedByYou(!live.mutedBy.you);
+    case "meeting_mute":
+    case "meeting_unmute":
+    case "meeting_toggle_mute": {
+      const muted =
+        action === "meeting_toggle_mute"
+          ? !live.mutedBy.you
+          : action === "meeting_mute";
+      if (!recording || live.mutedBy.you === muted) return done(false);
+      setMicMutedByYou(muted);
       return done(true, current);
+    }
     case "show":
       await windowsCommands.windowShow({ type: "main" });
       return done(true);
@@ -129,7 +136,7 @@ export async function answerAppControl({
         ? done(true)
         : failed(
             "turned_off",
-            "Annotate is off. Turn it on in Librelog's Settings.",
+            "Show is off. Turn it on in Librelog's Settings.",
           );
   }
 }

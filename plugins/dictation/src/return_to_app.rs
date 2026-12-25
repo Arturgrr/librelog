@@ -124,26 +124,30 @@ pub async fn front() -> Option<ReturnTarget> {
 
 pub struct Native;
 
+/// The app and window in front now, read on the calling thread, which must not be the main one.
+#[cfg(target_os = "macos")]
+pub(crate) fn front_now() -> Option<ReturnTarget> {
+    let pid = objc2::rc::autoreleasepool(|_| {
+        objc2_app_kit::NSWorkspace::sharedWorkspace()
+            .frontmostApplication()
+            .map(|app| app.processIdentifier())
+    })?;
+    let window = anlg_dictation_ui_macos::front_window(pid);
+    Some(ReturnTarget {
+        pid: u32::try_from(pid).ok()?,
+        window: window.map(|window| window.to_string()),
+    })
+}
+
 #[cfg(target_os = "macos")]
 impl Front for Native {
     const WINDOWS: bool = true;
 
     async fn current(&self) -> Option<ReturnTarget> {
-        tauri::async_runtime::spawn_blocking(|| {
-            let pid = objc2::rc::autoreleasepool(|_| {
-                objc2_app_kit::NSWorkspace::sharedWorkspace()
-                    .frontmostApplication()
-                    .map(|app| app.processIdentifier())
-            })?;
-            let window = anlg_dictation_ui_macos::front_window(pid);
-            Some(ReturnTarget {
-                pid: u32::try_from(pid).ok()?,
-                window: window.map(|window| window.to_string()),
-            })
-        })
-        .await
-        .ok()
-        .flatten()
+        tauri::async_runtime::spawn_blocking(front_now)
+            .await
+            .ok()
+            .flatten()
     }
 
     async fn activate(&self, target: &ReturnTarget) -> bool {

@@ -63,6 +63,16 @@ pub fn is_app_store_build() -> bool {
     cfg!(feature = "app-store")
 }
 
+/// The features the organization managing this computer locked, by id.
+#[tauri::command]
+#[specta::specta]
+pub fn managed_features() -> Vec<String> {
+    anlg_managed_policy::current()
+        .disabled()
+        .map(|feature| feature.id().to_string())
+        .collect()
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn complete_app_exit<R: tauri::Runtime>(app: tauri::AppHandle<R>) {

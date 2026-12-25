@@ -7,6 +7,7 @@
 // behind a lock, so polling never waits on the main thread.
 
 import AppKit
+import Carbon.HIToolbox
 import Foundation
 import ScreenCaptureKit
 
@@ -48,6 +49,10 @@ private final class CaptureRecording {
   var recorder: CaptureRecorder?
   var warnings: [String] = []
   var clicks: [CaptureClick] = []
+  var keys: [CaptureKeyPress] = []
+  /// The shortcuts used are kept.
+  var keepsKeys = false
+  var drawing: CaptureDrawing?
   var monitors: [Any] = []
   var muted = false
   /// What records now, in AppKit's global points: a window's moves.
@@ -120,6 +125,8 @@ private struct CaptureFinishing {
 }
 
 final class CaptureSession {
+  /// Enough for any recording; past it no more are kept.
+  private static let maxKeys = 1000
   static let shared = CaptureSession()
 
   private struct Mailbox {
@@ -479,6 +486,10 @@ final class CaptureSession {
         target: target, url: url, size: size, labels: words,
         microphone: options.microphone && !gif, camera: shownCamera)
       current.ownWindows = Self.ownNormalWindows()
+      current.keepsKeys = request.keys == true && !gif
+      current.drawing = CaptureDrawing(
+        keys: (request.draw ?? []).compactMap { CaptureDrawKey($0) }, on: target.screen,
+        region: target.region)
       shownCamera?.place(in: current.region)
       current.outline?.orderFrontRegardless()
       recording = current
@@ -486,6 +497,7 @@ final class CaptureSession {
     }
     guard ready else { return .success(.cancelled) }
     loose = nil
+    let ink = annotateOnMain { recording?.drawing?.ink }
 
     let whole = target.region.size == screen.frame.size
     let recorder = CaptureRecorder()
@@ -497,7 +509,8 @@ final class CaptureSession {
       sourceRect: picked != nil || whole ? nil : target.region, fps: request.frameRate,
       showsCursor: request.cursor, systemAudio: options.systemAudio && !gif,
       microphone: options.microphone && !gif, hevc: request.hevc, url: source,
-      camera: shownCamera.map { camera in { camera.frame() } })
+      camera: shownCamera.map { camera in { camera.frame() } }, ink: ink,
+      parts: gif ? nil : request.partsDir.map { URL(fileURLWithPath: $0, isDirectory: true) })
     if let failure = recorder.start(plan) { return .failure(failure) }
     // The stream runs through the countdown, so nothing is late after it.
     if options.countdown > 0, !runCountdown(options.countdown, on: screen) {
@@ -700,7 +713,8 @@ final class CaptureSession {
           videoPath: outcome.url.path, durationMs: outcome.durationMs,
           widthPx: current.size.width, heightPx: current.size.height,
           endedBy: finishing.endedBy, warnings: current.warnings + outcome.warnings,
-          clicks: current.clicks))
+          clicks: current.clicks, parts: outcome.parts.map { $0.rawValue },
+          cameraMoves: outcome.cameraMoves, keys: current.keys))
     }
     annotateOnMain {
       finish.complete(result)
@@ -828,10 +842,29 @@ final class CaptureSession {
       return event
     }
     if let local { current.monitors.append(local) }
+    if current.keepsKeys { watchKeys(current) }
+    current.drawing?.start { [weak self] in
+      guard let self else { return false }
+      return self.machine.phase == .recording && !self.machine.isPaused
+    }
     let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
     RunLoop.main.add(timer, forMode: .common)
     self.timer = timer
     tick()
+  }
+
+  /// Keys going down in other apps reach a monitor only with
+  /// Accessibility; without it none are kept.
+  private func watchKeys(_ current: CaptureRecording) {
+    let global = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      self?.pressed(event)
+    }
+    if let global { current.monitors.append(global) }
+    let local = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      self?.pressed(event)
+      return event
+    }
+    if let local { current.monitors.append(local) }
   }
 
   private func beginFinishing(endedBy: String) -> Result<FinishStep, AnnotateFailure> {
@@ -895,6 +928,8 @@ final class CaptureSession {
       current.panel.controls.onAction = nil
       current.camera?.close()
       current.camera = nil
+      current.drawing?.close()
+      current.drawing = nil
       for panel in [current.outline, current.panel].compactMap({ $0 }) {
         panel.orderOut(nil)
         panel.close()
@@ -913,6 +948,19 @@ final class CaptureSession {
         tMs: machine.elapsedMs(now: Self.now()),
         x: Double((mouse.x - current.region.minX) / current.region.width),
         y: Double((current.region.maxY - mouse.y) / current.region.height)))
+  }
+
+  /// A key went down: kept only when it is a shortcut, never what is typed.
+  private func pressed(_ event: NSEvent) {
+    guard let current = recording, machine.phase == .recording, !machine.isPaused,
+      current.keys.count < Self.maxKeys,
+      let keys = CaptureShortcutKeys.kept(
+        keyCode: event.keyCode,
+        modifiers: CaptureModifiers(flags: UInt64(event.modifierFlags.rawValue)),
+        characters: event.characters(byApplyingModifiers: []), repeated: event.isARepeat,
+        secure: IsSecureEventInputEnabled())
+    else { return }
+    current.keys.append(CaptureKeyPress(tMs: machine.elapsedMs(now: Self.now()), keys: keys))
   }
 
   private func control(_ control: CaptureControl) {
@@ -944,6 +992,8 @@ final class CaptureSession {
         return
       }
       current.clicks.removeAll()
+      current.keys.removeAll()
+      current.drawing?.clear()
       machine.restarted(now: Self.now())
     }
     showControls(current)
@@ -973,6 +1023,7 @@ final class CaptureSession {
       if let frame = CaptureWindowList.frame(of: window.id) {
         current.region = frame
         current.camera?.follow(frame)
+        current.drawing?.follow(frame)
       }
     } else {
       showOwnWindows(current)

@@ -10,7 +10,10 @@ Default permissions for the plugin
 - `allow-stop`
 - `allow-preview-import-files`
 - `allow-preview-import-service`
+- `allow-preview-apple-notes`
 - `allow-import-previewed`
+- `allow-read-app-dictations`
+- `allow-read-text-replacements`
 
 ## Permission Table
 
@@ -69,6 +72,32 @@ Enables the import_previewed command without any pre-configured scope.
 <td>
 
 Denies the import_previewed command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`library:allow-preview-apple-notes`
+
+</td>
+<td>
+
+Enables the preview_apple_notes command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`library:deny-preview-apple-notes`
+
+</td>
+<td>
+
+Denies the preview_apple_notes command without any pre-configured scope.
 
 </td>
 </tr>
@@ -147,6 +176,58 @@ Enables the preview_import_service command without any pre-configured scope.
 <td>
 
 Denies the preview_import_service command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`library:allow-read-app-dictations`
+
+</td>
+<td>
+
+Enables the read_app_dictations command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`library:deny-read-app-dictations`
+
+</td>
+<td>
+
+Denies the read_app_dictations command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`library:allow-read-text-replacements`
+
+</td>
+<td>
+
+Enables the read_text_replacements command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`library:deny-read-text-replacements`
+
+</td>
+<td>
+
+Denies the read_text_replacements command without any pre-configured scope.
 
 </td>
 </tr>

@@ -59,17 +59,9 @@ struct StoredDescription {
     model: Option<String>,
 }
 
-/// The screens kept of a meeting, oldest first. A sensitive meeting is not found.
-pub async fn meeting_screens(
-    pool: &SqlitePool,
-    input: MeetingScreensInput,
-) -> Result<MeetingScreens> {
-    let limit = input
-        .limit
-        .unwrap_or(DEFAULT_SCREENS_LIMIT)
-        .clamp(1, MAX_SCREENS_LIMIT);
-    let offset = input.offset.unwrap_or(0);
-    let meeting_id = match input.meeting_id {
+/// The meeting asked for, or the one being recorded; a sensitive one is not found.
+pub(crate) async fn find_meeting(pool: &SqlitePool, meeting_id: Option<String>) -> Result<String> {
+    Ok(match meeting_id {
         Some(meeting_id) => anlg_db_app::get_session(pool, &meeting_id)
             .await
             .map_err(|source| Error::Database {
@@ -82,7 +74,20 @@ pub async fn meeting_screens(
         None => crate::live::recording_meeting(pool)
             .await?
             .ok_or_else(|| Error::NotFound("meeting being recorded".to_string()))?,
-    };
+    })
+}
+
+/// The screens kept of a meeting, oldest first. A sensitive meeting is not found.
+pub async fn meeting_screens(
+    pool: &SqlitePool,
+    input: MeetingScreensInput,
+) -> Result<MeetingScreens> {
+    let limit = input
+        .limit
+        .unwrap_or(DEFAULT_SCREENS_LIMIT)
+        .clamp(1, MAX_SCREENS_LIMIT);
+    let offset = input.offset.unwrap_or(0);
+    let meeting_id = find_meeting(pool, input.meeting_id).await?;
     let screens = anlg_db_app::list_session_documents(pool, &meeting_id)
         .await
         .map_err(|source| Error::Database {

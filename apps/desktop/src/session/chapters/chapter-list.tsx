@@ -35,7 +35,7 @@ export function TranscriptChapters({
   return (
     <nav
       aria-label={t`Chapters`}
-      className="border-border/60 border-b px-4 py-2 text-sm"
+      className="note-column border-border/60 border-b py-2 text-sm"
     >
       <button
         type="button"

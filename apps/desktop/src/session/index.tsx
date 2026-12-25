@@ -4,6 +4,7 @@ import React, { useEffect, useRef } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 
 import { commands as fsSyncCommands } from "@anlg/plugin-fs-sync";
+import { cn } from "@anlg/utils";
 import { computeCurrentNoteTab } from "@anlg/utils/session";
 
 import { FloatingActionButton } from "./components/floating";
@@ -36,6 +37,7 @@ import { NoteLockScreen } from "~/lock/screen";
 import { useAppLock } from "~/lock/store";
 import { useSession } from "~/session/queries";
 import { openStandaloneNoteWindow } from "~/session/window";
+import { useConfigValue } from "~/shared/config";
 import { type Tab, useTabs } from "~/store/zustand/tabs";
 import { useListener } from "~/stt/contexts";
 import { SessionAutoStart } from "~/stt/session-auto-start";
@@ -178,6 +180,7 @@ function TabContentNoteInner({
   const session = useSession(sessionId);
   const updateSessionTabState = useTabs((state) => state.updateSessionTabState);
 
+  const fullWidth = useConfigValue("note_full_width");
   const { skipReason } = useAutoEnhance(tab);
   const isTranscribing = shouldShowTranscriptTabSpinner(sessionMode);
   const isLiveSessionActive = sessionMode === "active";
@@ -296,7 +299,12 @@ function TabContentNoteInner({
           )
         }
       >
-        <div className="flex h-full min-h-0 flex-col">
+        <div
+          className={cn([
+            "flex h-full min-h-0 flex-col",
+            fullWidth && "[--note-width:100vw]",
+          ])}
+        >
           {!lockOverlay ? (
             <>
               <NoteConflictBanner sessionId={sessionId} />
@@ -309,7 +317,7 @@ function TabContentNoteInner({
           {showTopAudioPlayer && !lockOverlay ? (
             <div
               data-session-top-audio-player
-              className="shrink-0 px-1 pt-1 pb-2"
+              className="note-column shrink-0 pt-1 pb-2 [--note-inset:0.25rem]"
             >
               <div className="bg-card shadow-raised overflow-hidden rounded-lg">
                 <AudioPlayer.Timeline contentClassName="py-1.5 pr-3 pl-1" />

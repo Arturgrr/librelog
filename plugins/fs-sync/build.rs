@@ -33,6 +33,7 @@ const COMMANDS: &[&str] = &[
     "entity_dir",
     "attachment_save",
     "attachment_import",
+    "attachment_copy",
     "attachment_list",
     "attachment_read",
     "attachment_remove",

@@ -90,7 +90,7 @@ pub async fn bind(
             tracing::warn!("the compositor closed Librelog's shortcuts");
             over.store(true, Ordering::SeqCst);
             app.state::<annotate::AnnotateGesture>().release_key();
-            press::cancel(&app);
+            press::keys_lost(&app);
             if let Some(on_end) = on_end.take() {
                 on_end();
             }

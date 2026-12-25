@@ -61,6 +61,7 @@ const SETTINGS_TABS = [
   "assistant",
   "dictionary",
   "integrations",
+  "labs",
   "privacy",
   "diagnostics",
 ] as const;

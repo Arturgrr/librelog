@@ -12,6 +12,7 @@ import type {
 } from "~/store/zustand/ai-task/task-configs";
 import {
   getTaskState,
+  type TaskFallbackModel,
   type TaskState,
   type TaskStatus,
 } from "~/store/zustand/ai-task/tasks";
@@ -33,6 +34,7 @@ type Options<T extends TaskType> = {
 
 type StartParams<T extends TaskType> = {
   model: LanguageModel;
+  fallback?: TaskFallbackModel | null;
   args: TaskArgsMap[T];
   onComplete?: (text: string) => void;
 };
