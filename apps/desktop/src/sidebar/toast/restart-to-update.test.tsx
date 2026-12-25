@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -70,7 +70,11 @@ beforeEach(() => {
     live: { status: "inactive", loading: false },
   } as never);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  // A hook left mounted would count again in the next test.
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("useRestartToUpdate", () => {
   it("restarts once the countdown ends", async () => {
