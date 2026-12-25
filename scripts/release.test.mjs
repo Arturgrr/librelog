@@ -176,6 +176,43 @@ test("the updater manifest updates Macs and AppImages but leaves RPM and deb ins
   });
 });
 
+test("a release has Windows only when its installer was built", () => {
+  const setup = "Librelog_0.1.0-beta.1_x64-setup.exe";
+  const base = {
+    version: "0.1.0-beta.1",
+    notes: "",
+    pubDate: "",
+    repository: "a/b",
+    tag: "t",
+  };
+  const { platforms } = updaterManifest({
+    ...base,
+    assets: [
+      ...manifestAssets,
+      { name: setup },
+      { name: `${setup}.sig`, content: "setup-signature\n" },
+    ],
+  });
+  const windows = {
+    signature: "setup-signature",
+    url: `https://github.com/a/b/releases/download/t/${setup}`,
+  };
+  assert.deepEqual(platforms["windows-x86_64"], windows);
+  assert.deepEqual(platforms["windows-x86_64-nsis"], windows);
+  assert.throws(
+    () =>
+      updaterManifest({
+        ...base,
+        assets: [...manifestAssets, { name: setup }],
+      }),
+    /signature for Librelog_0\.1\.0-beta\.1_x64-setup/,
+  );
+
+  const notes = { version: "0.1.0-beta.1", repository: "a/b", changelog: "" };
+  assert.match(releaseNotes({ ...notes, windows: true }), /x64-setup\.exe/);
+  assert.doesNotMatch(releaseNotes(notes), /Windows/);
+});
+
 test("the updater manifest refuses to publish without every signed artifact", () => {
   const base = {
     version: "0.1.0-beta.1",

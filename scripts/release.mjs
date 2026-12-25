@@ -101,12 +101,20 @@ function translatedChangelog({ locale, changelog }) {
   ].join("\n");
 }
 
+function windowsInstaller(version) {
+  return `Librelog_${version}_x64-setup.exe`;
+}
+
+// `windows` says whether the release has the Windows installer: a release goes
+// out without it when its build fails.
 export function releaseNotes({
   version,
   repository,
   changelog,
   translations = [],
+  windows = false,
 }) {
+  const setup = windowsInstaller(version);
   const dmg = (arch) => `Librelog_${version}_${arch}.dmg`;
   const rpm = `Librelog-${version}-1.x86_64.rpm`;
   const deb = `Librelog_${version}_amd64.deb`;
@@ -139,6 +147,16 @@ export function releaseNotes({
     "",
     `Read the [Linux install guide](https://github.com/${repository}/blob/main/docs/install-linux.mdx) for requirements and what is not available on Linux yet.`,
     "",
+    ...(windows
+      ? [
+          "### Windows (x86_64)",
+          "",
+          `Download \`${setup}\` and open it. It needs Windows 10 or 11, no administrator, and updates itself from inside the app.`,
+          "",
+          "If Windows says it protected your PC, click **More info**, then **Run anyway**. Windows support is in beta.",
+          "",
+        ]
+      : []),
     "## First launch on macOS",
     "",
     "Librelog is not notarized by Apple yet, so macOS blocks the first launch:",
@@ -161,7 +179,7 @@ export function releaseNotes({
     "",
     "```sh",
     "shasum -a 256 -c SHA256SUMS.txt --ignore-missing # macOS",
-    "sha256sum -c SHA256SUMS.txt --ignore-missing # Linux",
+    `sha256sum -c SHA256SUMS.txt --ignore-missing # Linux${windows ? " or Git Bash on Windows" : ""}`,
     "```",
     "",
     "## Feedback",
@@ -201,6 +219,8 @@ function signedAsset(assets, matches, description) {
 // deb installs look up linux-x86_64-rpm or -deb first, fall back to
 // linux-x86_64 and so learn that a version is out, but the app sends them to
 // the release page instead of installing (plugins/updater2).
+//
+// Windows is there when its installer is: a release does not wait for it.
 export function updaterManifest({
   version,
   notes,
@@ -227,6 +247,10 @@ export function updaterManifest({
       "x86_64 AppImage",
     ),
   );
+  const isSetup = (name) => name === windowsInstaller(version);
+  const windows = assets.some(({ name }) => isSetup(name))
+    ? entry(signedAsset(assets, isSetup, "Windows installer"))
+    : undefined;
   return {
     version,
     notes,
@@ -236,6 +260,10 @@ export function updaterManifest({
       "darwin-aarch64-app": mac,
       "linux-x86_64": appImage,
       "linux-x86_64-appimage": appImage,
+      ...(windows && {
+        "windows-x86_64": windows,
+        "windows-x86_64-nsis": windows,
+      }),
     },
   };
 }
@@ -338,10 +366,13 @@ function main([command, ...args]) {
       return;
     }
     case "notes": {
-      const [version] = args;
+      const [version, assets] = args;
       process.stdout.write(
         releaseNotes({
           version,
+          windows:
+            assets !== undefined &&
+            existsSync(join(assets, windowsInstaller(version))),
           repository: env.GITHUB_REPOSITORY,
           changelog: readFileSync(changelogPath(version), "utf8"),
           translations: changelogTranslations(version),
@@ -386,7 +417,7 @@ function main([command, ...args]) {
     }
     default:
       throw new Error(
-        "Usage: release.mjs version | notes <version> | updater-manifest <version> <dir> | linux-package-version <version> | verify-updater-signature <file> <sig> <tauri.conf.json>",
+        "Usage: release.mjs version | notes <version> [assets dir] | updater-manifest <version> <dir> | linux-package-version <version> | verify-updater-signature <file> <sig> <tauri.conf.json>",
       );
   }
 }

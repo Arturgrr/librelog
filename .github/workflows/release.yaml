@@ -262,12 +262,95 @@ jobs:
               --input "$file" > /dev/null
           done
 
-  # Publishes only when every platform built: a failed build leaves the
-  # release a draft, and re-running the failed jobs finishes it.
+  # Builds the NSIS installer, installs and starts it on the runner, then
+  # uploads it with its updater signature. The app, its programs and the
+  # installer are signed when WINDOWS_CERTIFICATE is set.
+  build-windows:
+    name: Build Windows (x86_64-pc-windows-msvc)
+    needs: draft
+    if: needs.draft.outputs.release_id != ''
+    runs-on: windows-latest
+    timeout-minutes: 180
+    environment: release
+    permissions:
+      contents: write # upload release assets
+    env:
+      # The workspace target directory is the one the Rust cache saves.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      # The bundled CLI reports this version.
+      - env:
+          VERSION: ${{ needs.draft.outputs.version }}
+        run: echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - uses: $/.github/actions/rust_install
+        with:
+          platform: windows
+          cache-key: windows-bundle
+      # For transcribe.cpp's Vulkan backend, as in desktop_ci.yaml's windows_ci.
+      - uses: humbletim/install-vulkan-sdk@30ba978f977e81b72d091fc8888feb1fb26f9aff # v1.2
+        with:
+          version: 1.4.309.0
+          cache: true
+      - run: |
+          vcpkg_root="$(cygpath -u "$VCPKG_INSTALLATION_ROOT")"
+          "$vcpkg_root/vcpkg" install spirv-headers:x64-windows
+          echo "CMAKE_PREFIX_PATH=$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows" >>"$GITHUB_ENV"
+      - uses: $/.github/actions/pnpm_install
+      - run: pnpm -F @anlg/ui build
+
+      - env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]] || { echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set"; exit 1; }
+          scripts/windows-installer.sh build
+      - env:
+          REQUIRE_SIGNATURE: "1"
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+        run: scripts/windows-installer.sh verify
+      - run: scripts/windows-installer.sh smoke
+
+      # A rerun replaces the assets an earlier attempt uploaded.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.draft.outputs.release_id }}
+        run: |
+          release="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          existing="$(gh api --paginate "$release/assets" --jq '.[] | "\(.id) \(.name)"' | tr -d '\r')"
+          files="$(scripts/windows-installer.sh assets)"
+          while read -r file; do
+            name="$(basename "$file")"
+            while read -r id asset; do
+              if [[ "$asset" == "$name" ]]; then
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"
+              fi
+            done <<<"$existing"
+            gh api -X POST -H "Content-Type: application/octet-stream" \
+              "https://uploads.github.com/$release/assets?name=$name" \
+              --input "$(cygpath -m "$file")" > /dev/null
+          done <<<"$files"
+
+  # Publishes only when macOS and Linux built: a failed build leaves the
+  # release a draft, and re-running the failed jobs finishes it. The Windows
+  # installer does not hold a release back: without it the release says nothing
+  # of Windows, and re-running that job adds it.
   publish:
     name: Publish the release
-    needs: [draft, build-macos, build-linux]
-    if: needs.draft.outputs.release_id != ''
+    needs: [draft, build-macos, build-linux, build-windows]
+    if: >-
+      !cancelled() && needs.draft.outputs.release_id != '' &&
+      needs.build-macos.result == 'success' && needs.build-linux.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write # upload release assets
@@ -305,6 +388,9 @@ jobs:
           (cd "$assets" && sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS.txt")
           mv "$RUNNER_TEMP/SHA256SUMS.txt" "$assets/SHA256SUMS.txt"
 
+          # The draft's notes, with the Windows installer when it is there.
+          node scripts/release.mjs notes "$VERSION" "$assets" > "$RUNNER_TEMP/notes.md"
+
           for name in latest.json SHA256SUMS.txt; do
             gh api -X POST -H "Content-Type: application/octet-stream" \
               "https://uploads.github.com/$release/assets?name=$name" \
@@ -315,4 +401,4 @@ jobs:
           # is where installed apps look for updates.
           gh api -X PATCH "$release" -f tag_name="desktop_v$VERSION" \
             -f target_commitish="$GITHUB_SHA" -F draft=false -F prerelease=false \
-            -f make_latest=true > /dev/null
+            -f make_latest=true -F "body=@$RUNNER_TEMP/notes.md" > /dev/null

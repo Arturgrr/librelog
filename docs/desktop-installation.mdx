@@ -1,9 +1,9 @@
 ---
 title: "Install the desktop app"
-description: "Download a macOS or Linux build of Librelog or build it from source."
+description: "Download a macOS, Linux or Windows build of Librelog or build it from source."
 ---
 
-Desktop builds are published on [GitHub Releases](https://github.com/Arturgrr/librelog/releases). Prebuilt packages are available for macOS on Apple silicon and for Linux on x86_64. On Windows and Linux ARM64, [build Librelog from source](#build-from-source).
+Desktop builds are published on [GitHub Releases](https://github.com/Arturgrr/librelog/releases). Prebuilt packages are available for macOS on Apple silicon, and for Linux and Windows on x86_64. On Linux ARM64 and Windows on ARM, [build Librelog from source](#build-from-source).
 
 ## Choose the right build
 
@@ -12,7 +12,8 @@ Desktop builds are published on [GitHub Releases](https://github.com/Arturgrr/li
 | macOS | Apple Silicon DMG | For Macs with an M-series chip. Requires macOS 15 or later. Intel Macs are not supported. |
 | Linux x86_64 | RPM, deb or AppImage | Linux support is in beta. See [Install on Linux](/install-linux). |
 | Linux ARM64 | Build from source | Linux support is in beta. |
-| Windows | Build from source | Windows support is in beta. |
+| Windows x86_64 | Installer (`_x64-setup.exe`) | Windows support is in beta. See [Windows](#windows). |
+| Windows on ARM | Build from source | Not tried yet. |
 
 ## macOS
 
@@ -24,6 +25,8 @@ Desktop builds are published on [GitHub Releases](https://github.com/Arturgrr/li
 2. Open the DMG and move Librelog to **Applications**.
 3. Open Librelog (see below) and follow the setup screen.
 4. Allow microphone and system audio access when you want to use those features.
+
+The Tasks screen lists what is still left to set up, such as a transcription model or the dictation shortcut, with a button for each. Hide the card when you don't need it; **Settings → General → Setup** keeps the list.
 
 ### First launch
 
@@ -43,7 +46,7 @@ Every release also lists SHA-256 checksums in `SHA256SUMS.txt`. To check a downl
 
 ### Updates
 
-Librelog checks GitHub Releases for new versions. With **Settings → General → Automatically install updates** on, it installs them the next time it opens; you can also choose **Check for Updates** from the menu bar icon. Updates install from inside the app, so you only need **Open Anyway** once.
+Librelog checks GitHub Releases for new versions. With **Settings → General → Automatically install updates** on, it installs them the next time it opens; you can also choose **Check for Updates** from the menu bar icon. **Restart to update**, off by default, restarts Librelog by itself once an update is ready and nothing is running: no meeting, dictation, transcription or recording. It counts down 30 seconds first, and **Not now** puts it off. Updates install from inside the app, so you only need **Open Anyway** once.
 
 To see what changed, open **Settings → General → What's new**. It shows the release notes of the version you have installed, in your interface language when they are translated, and its menu lists earlier versions.
 
@@ -58,6 +61,18 @@ Because the builds are not notarized, macOS may ask again for microphone, screen
 3. To delete your notes, recordings, settings, and models as well, export anything you want to keep, then delete `~/Library/Application Support/librelog`. App state, caches, and logs live in `~/Library/Application Support/com.arturgrr.librelog`, `~/Library/Caches/com.arturgrr.librelog`, `~/Library/WebKit/com.arturgrr.librelog`, and `~/Library/Logs/com.arturgrr.librelog`.
 4. Run `tccutil reset All com.arturgrr.librelog` to clear permission grants, and delete the `com.arturgrr.librelog` items in **Keychain Access** to remove saved API keys.
 5. Delete `~/.local/bin/librelog` and `~/.local/bin/.librelog-cli`, where Librelog installs its [CLI](/installation).
+
+## Windows
+
+Needs Windows 10 or 11 on an x86_64 computer.
+
+1. Download the `_x64-setup.exe` file from the [latest release](https://github.com/Arturgrr/librelog/releases/latest). A release whose Windows build failed has no installer: take it from the [release before](https://github.com/Arturgrr/librelog/releases).
+2. Open it. If Windows says it protected your PC, click **More info**, then **Run anyway**: Windows says this about apps it doesn't know yet, and always about an installer without a code signing certificate. **Properties → Digital Signatures** on the file shows whether this one has it.
+3. Follow the installer. It installs only for your Windows account and needs no administrator. It also installs the WebView2 runtime when Windows doesn't have it.
+
+Librelog updates itself from inside the app, like on a Mac. To remove it, open **Settings → Apps → Installed apps** in Windows, click the menu beside Librelog and choose **Uninstall**. Your notes, recordings, settings and models stay in `%APPDATA%\librelog`; delete that folder to remove them too.
+
+The installer has not been tried on many computers yet. If something goes wrong, choose **Help → Report Bug**.
 
 ## Portable version for Windows
 
@@ -130,7 +145,7 @@ Current builds apply the DMA-BUF workaround automatically. Set the variables you
 ## Platform differences
 
 - The Apple Reminders integration is available on macOS.
-- **Local models** and **BYO-model** transcribe on Apple Silicon Macs, Windows x86_64, and Linux x86_64 or ARM64. Windows and Linux ARM64 have no prebuilt packages: there these providers come with a [source build](#build-from-source). Their models are downloaded on request; see [Local models](/models-and-providers#local-models).
+- **Local models** and **BYO-model** transcribe on Apple Silicon Macs, Windows x86_64, and Linux x86_64 or ARM64. Linux ARM64 has no prebuilt package: there these providers come with a [source build](#build-from-source). Their models are downloaded on request; see [Local models](/models-and-providers#local-models).
 - The project has not yet exercised the GPU paths of local models (Metal on Apple Silicon, Vulkan on Windows and Linux) on real hardware, so treat GPU acceleration as untested. **Settings → Transcription → Speech engine** chooses **Auto**, **GPU**, or **CPU**, and Auto falls back to the CPU when a GPU fails.
 - Soniqo and Apple Speech require Apple Silicon. Apple Speech also appears only when a compatible Mac running macOS 26 reports the required system assets. Intel Macs and Windows on ARM have no on-device transcription; configure a local Deepgram-compatible server or a provider with your own API key. See [how to use on-device models](/help#use-on-device-models) and [local models for hour-long calls](/help#local-model-hour-long-calls).
 - Windows and Linux support are in beta. Include your operating system and Librelog version when you report a platform-specific problem.
