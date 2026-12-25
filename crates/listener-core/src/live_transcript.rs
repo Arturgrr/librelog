@@ -74,7 +74,16 @@ pub struct LiveTranscriptEngine {
     /// during a closed era keep it even after headphones disconnect. An open
     /// era runs to `i64::MAX`.
     isolated_ranges: Vec<(i64, i64)>,
+    /// Speakers on mic words come from the live diarizer, whose voice 0 is the
+    /// owner's.
+    mic_shared: bool,
 }
+
+const MIC_CHANNEL: i32 = 0;
+/// Where the settled transcript puts the people around one microphone
+/// (listener2-core's SHARED_MIC_CHANNEL); words left on the mic channel are
+/// always credited to its owner.
+const SHARED_MIC_CHANNEL: i32 = 2;
 
 impl LiveTranscriptEngine {
     pub fn new(
@@ -133,13 +142,36 @@ impl LiveTranscriptEngine {
             ),
             mic_isolated,
             isolated_ranges,
+            mic_shared: false,
+        }
+    }
+
+    /// From here on, speakers on mic words are voices the live diarizer heard.
+    /// The other people move to the channel the settled transcript gives them.
+    pub fn share_mic(&mut self) {
+        self.mic_shared = true;
+    }
+
+    fn separate_mic_voices(&self, delta: &mut TranscriptDelta) {
+        if !self.mic_shared {
+            return;
+        }
+        for word in &mut delta.new_words {
+            if word.channel != MIC_CHANNEL {
+                continue;
+            }
+            match word.speaker_index {
+                Some(0) => word.speaker_index = None,
+                Some(_) => word.channel = SHARED_MIC_CHANNEL,
+                None => {}
+            }
         }
     }
 
     pub fn process(&mut self, response: &StreamResponse) -> Option<LiveTranscriptUpdate> {
         let mut normalized = response.clone();
         self.normalizer.normalize(&mut normalized);
-        let delta = match &normalized {
+        let mut delta = match &normalized {
             StreamResponse::TranscriptResponse {
                 is_final: true,
                 start,
@@ -162,6 +194,7 @@ impl LiveTranscriptEngine {
             }
             _ => self.processor.process(&normalized)?,
         };
+        self.separate_mic_voices(&mut delta);
         let transcript_delta: LiveTranscriptDelta = delta.into();
         let segment_delta = self.rendered_segments.apply_delta(&transcript_delta);
         Some(LiveTranscriptUpdate {
@@ -206,12 +239,14 @@ impl LiveTranscriptEngine {
     /// Finalize pending words for a stream that is about to be replaced. Unlike `flush`, the
     /// delivery position survives, so the replacement stream's replayed audio is not emitted twice.
     pub fn checkpoint(&mut self) -> Option<LiveTranscriptUpdate> {
-        let delta = self.processor.checkpoint();
+        let mut delta = self.processor.checkpoint();
+        self.separate_mic_voices(&mut delta);
         self.update_from(delta.into())
     }
 
     pub fn flush(&mut self) -> Option<LiveTranscriptUpdate> {
-        let delta = self.processor.flush();
+        let mut delta = self.processor.flush();
+        self.separate_mic_voices(&mut delta);
         self.update_from(delta.into())
     }
 

@@ -3,14 +3,16 @@ name = "meeting-import"
 version = "0.1.0"
 edition = "2024"
 license.workspace = true
-description = "Reads meetings from other apps and from transcript and document files"
+description = "Reads meetings, notes and dictations from other apps and from files"
 
 [dependencies]
 anlg-agent-access = { workspace = true }
 anlg-frontmatter = { workspace = true }
 
 chrono = { workspace = true, features = ["clock"] }
+dirs = { workspace = true }
 encoding_rs = "0.8"
+htmd = { workspace = true }
 pdf-extract = "0.12"
 quick-xml = "0.41"
 regex = { workspace = true }
@@ -19,12 +21,13 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 specta = { workspace = true, features = ["derive"] }
+sqlx = { workspace = true, features = ["runtime-tokio", "sqlite"] }
+tempfile = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["rt", "time"] }
+tokio = { workspace = true, features = ["fs", "process", "rt", "time"] }
 whatlang = { workspace = true }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
-tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
 wiremock = { workspace = true }

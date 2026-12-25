@@ -63,6 +63,11 @@ export const SETTINGS_INDEX = {
     title: msg`Automatically install updates`,
     keywords: msg`update version upgrade`,
   },
+  "restart-to-update": {
+    tab: "app",
+    title: msg`Restart by itself to update`,
+    keywords: msg`update restart relaunch automatic countdown`,
+  },
   "show-in-dock": {
     tab: "app",
     title: msg`Show app in Dock`,
@@ -112,6 +117,11 @@ export const SETTINGS_INDEX = {
     tab: "app",
     title: msg`Network proxy`,
     keywords: msg`proxy direct connection firewall vpn corporate network download`,
+  },
+  "setup-checklist": {
+    tab: "app",
+    title: msg`Show what's left on the home screen`,
+    keywords: msg`setup checklist configure missing start guide`,
   },
   "set-up-again": {
     tab: "app",
@@ -193,6 +203,12 @@ export const SETTINGS_INDEX = {
     title: msg`Noise reduction`,
     keywords: msg`noise background fan hum denoise suppression`,
   },
+  "own-voice-only": {
+    tab: "dictation",
+    section: "sound",
+    title: msg`Keep only my voice (experimental)`,
+    keywords: msg`own voice other people background speakers voiceprint isolate`,
+  },
   "language-suggestions": {
     tab: "dictation",
     section: "general",
@@ -234,6 +250,12 @@ export const SETTINGS_INDEX = {
     section: "general",
     title: msg`Type live into the field`,
     keywords: msg`live typing type as you speak wayland linux gtk`,
+  },
+  "live-typing-canvas": {
+    tab: "dictation",
+    section: "general",
+    title: msg`Type live into Google Docs, Sheets and Slides`,
+    keywords: msg`live typing type as you speak canvas browser google mac`,
   },
   "faster-live-text": {
     tab: "dictation",
@@ -425,6 +447,12 @@ export const SETTINGS_INDEX = {
     section: "text",
     title: msg`Type into terminals`,
     keywords: msg`terminal claude code codex agent pasted text lines`,
+  },
+  "copy-without-field": {
+    tab: "dictation",
+    section: "text",
+    title: msg`Copy when there is no text field`,
+    keywords: msg`clipboard copied card no field focus indicator`,
   },
   "shift-enter": {
     tab: "dictation",
@@ -752,7 +780,25 @@ export const SETTINGS_INDEX = {
     tab: "notes",
     section: "files",
     title: msg`Import from other apps`,
-    keywords: msg`import granola otter fireflies word pdf docx txt markdown subtitles migrate transcripts`,
+    keywords: msg`import granola otter fireflies notion macwhisper word pdf docx html json txt markdown subtitles migrate transcripts`,
+  },
+  "import-apple-notes": {
+    tab: "notes",
+    section: "files",
+    title: msg`Apple Notes`,
+    keywords: msg`import notes mac migrate`,
+  },
+  "import-dictations": {
+    tab: "notes",
+    section: "files",
+    title: msg`Dictations from other apps`,
+    keywords: msg`import wispr flow superwhisper voiceink history csv migrate`,
+  },
+  "import-text-replacements": {
+    tab: "notes",
+    section: "files",
+    title: msg`Text replacements from macOS`,
+    keywords: msg`import keyboard shortcuts snippets dictionary migrate`,
   },
   "stop-when-meeting-ends": {
     tab: "notes",
@@ -784,6 +830,17 @@ export const SETTINGS_INDEX = {
     title: msg`Summarize automatically`,
     keywords: msg`summary automatic generate meeting ends`,
   },
+  "auto-model-per-language": {
+    tab: "transcription",
+    title: msg`Best model for each language`,
+    keywords: msg`automatic local speech model language pick choose`,
+  },
+  "summary-fallback-model": {
+    tab: "notes",
+    section: "models",
+    title: msg`Fallback summary model`,
+    keywords: msg`backup second model summary title fails error retry`,
+  },
   "suggest-folder": {
     tab: "notes",
     section: "folders-and-tags",
@@ -814,6 +871,12 @@ export const SETTINGS_INDEX = {
     title: msg`Stop after`,
     keywords: msg`maximum length duration limit hours stop recording`,
   },
+  "note-full-width": {
+    tab: "notes",
+    section: "models",
+    title: msg`Full-width notes`,
+    keywords: msg`wide reading width centered column text margins`,
+  },
   "live-chapters": {
     tab: "notes",
     section: "models",
@@ -837,6 +900,18 @@ export const SETTINGS_INDEX = {
     section: "recording",
     title: msg`Leave dictation out of the meeting`,
     keywords: msg`dictation microphone transcript exclude`,
+  },
+  "meeting-noise-cleanup": {
+    tab: "notes",
+    section: "recording",
+    title: msg`Reduce noise before transcribing`,
+    keywords: msg`noise reduction denoise fan hum background transcription`,
+  },
+  "meeting-own-voice-only": {
+    tab: "notes",
+    section: "recording",
+    title: msg`Keep only my voice on the microphone (experimental)`,
+    keywords: msg`own voice other people background speakers voiceprint isolate`,
   },
   "meeting-word-radar": {
     tab: "notes",
@@ -921,6 +996,11 @@ export const SETTINGS_INDEX = {
     section: "files",
     title: msg`Transcript retention`,
     keywords: msg`transcript delete keep privacy days`,
+  },
+  "chat-review-summary-edits": {
+    tab: "assistant",
+    title: msg`Review changes first`,
+    keywords: msg`chat edit summary diff accept apply undo highlight`,
   },
   "profile-role": {
     tab: "assistant",
@@ -1016,6 +1096,18 @@ export const SETTINGS_INDEX = {
     section: "general",
     title: msg`Enable screenshots and recordings`,
     keywords: msg`screenshot screen recording capture`,
+  },
+  "capture-close-after-copy": {
+    tab: "capture",
+    section: "general",
+    title: msg`Close the editor after copying`,
+    keywords: msg`screenshot editor copy clipboard close card`,
+  },
+  "capture-record-keys": {
+    tab: "capture",
+    section: "recordings",
+    title: msg`Keep the shortcuts I use`,
+    keywords: msg`recording video keystrokes keys pressed show shortcuts clicks`,
   },
   "privacy-mode": {
     tab: "privacy",
@@ -1160,6 +1252,12 @@ export const SETTINGS_INDEX = {
     tab: "shortcuts",
     title: msg`Record GIF`,
     keywords: msg`gif animation recording shortcut`,
+    shortcut: true,
+  },
+  "capture-draw-shortcut": {
+    tab: "shortcuts",
+    title: msg`Draw while recording`,
+    keywords: msg`draw pen ink annotate screen recording shift shortcut`,
     shortcut: true,
   },
 } satisfies Record<

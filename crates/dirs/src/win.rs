@@ -38,7 +38,7 @@ pub fn executable_dir() -> Option<PathBuf> {
     None
 }
 pub fn preference_dir() -> Option<PathBuf> {
-    local()
+    roaming()
 }
 pub fn runtime_dir() -> Option<PathBuf> {
     None

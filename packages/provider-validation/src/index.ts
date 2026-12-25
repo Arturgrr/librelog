@@ -219,16 +219,21 @@ export async function verifyProviderCredentials(
       signal: controller.signal,
       redirect: "error",
     });
-    if (response.status === 401 || response.status === 403) {
+    if (response.status === 403 && request.forbiddenProvesKey) {
       await response.body?.cancel();
-      throw new ProviderCredentialError("key_rejected");
+    } else {
+      if (response.status === 401 || response.status === 403) {
+        await response.body?.cancel();
+        throw new ProviderCredentialError("key_rejected");
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw statusError(response.status);
+      }
+      const body = await readResponse(response, request.plainText);
+      if (!request.accept(body))
+        throw new ProviderCredentialError("unconfirmed");
     }
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw statusError(response.status);
-    }
-    const body = await readResponse(response, request.plainText);
-    if (!request.accept(body)) throw new ProviderCredentialError("unconfirmed");
 
     // A public model catalog cannot prove that credentials work. Gateways must
     // also reject an invalid credential before their model response is trusted.
@@ -279,6 +284,7 @@ function credentialRequest({ provider, baseUrl, apiKey }: ProviderCredential) {
   let body: string | undefined;
   let checkAuthentication = false;
   let plainText = false;
+  let forbiddenProvesKey = false;
   let accept = (value: unknown) => {
     const data = record(value);
     return (
@@ -401,6 +407,13 @@ function credentialRequest({ provider, baseUrl, apiKey }: ProviderCredential) {
       checkAuthentication = true;
       accept = (value) => record(value).status === "warmed";
       break;
+    case "speechify":
+      // A key limited to dictation can't list voices; the 403 it gets already
+      // tells it from a wrong key, which gets a 401.
+      url = `${origin}/v1/voices`;
+      forbiddenProvesKey = true;
+      accept = (value) => Array.isArray(record(value).voices);
+      break;
     case "smallestai":
       url = `${base}/waves/v1/voice-cloning`;
       checkAuthentication = true;
@@ -469,6 +482,7 @@ function credentialRequest({ provider, baseUrl, apiKey }: ProviderCredential) {
     accept,
     checkAuthentication,
     plainText,
+    forbiddenProvesKey,
   };
 }
 

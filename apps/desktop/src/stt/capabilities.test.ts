@@ -126,13 +126,13 @@ describe("getSttModelTranscriptionMode", () => {
     expect(
       getSttModelTranscriptionMode(
         "google_generative_ai",
-        "gemini-3.5-transcribe-live",
+        "gemini-transcribe-live-1",
       ),
     ).toBe("live");
     expect(
       getSttModelTranscriptionMode(
         "google_generative_ai",
-        "gemini-3.5-transcribe",
+        "gemini-transcribe-1",
       ),
     ).toBe("batch");
     expect(

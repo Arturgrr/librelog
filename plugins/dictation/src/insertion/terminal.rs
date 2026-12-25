@@ -1,7 +1,7 @@
 //! The Windows terminals a dictation is pasted into, by executable, and the
 //! keys each pastes with: a terminal reads Control + V as a literal next
 //! character or exposes no editable field to type into, as Linux's terminals
-//! do (`linux/route.rs`).
+//! do (`linux/route.rs`). Also the remote desktops typed into as keys.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PasteKeys {
@@ -50,6 +50,21 @@ const CONTROL_V: &[&str] = &[
 ];
 const SHIFT_INSERT: &[&str] = &["mintty.exe"];
 
+/// Omnissa Horizon Client and its session window, and those of the VMware Horizon Client it was
+/// before. They pass on the keys they get, but not a clipboard they have not synced yet, and expose
+/// no field.
+const REMOTE_DESKTOPS: &[&str] = &[
+    "horizon-client.exe",
+    "horizon-protocol.exe",
+    "vmware-remotemks.exe",
+    "vmware-view.exe",
+];
+
+/// Whether the app whose window runs `executable` shows a remote desktop, typed into as keys.
+pub(crate) fn is_remote_desktop(executable: &str) -> bool {
+    REMOTE_DESKTOPS.contains(&executable.to_ascii_lowercase().as_str())
+}
+
 /// How the terminal whose window runs `executable` (a file name such as
 /// `WindowsTerminal.exe`) pastes, or `None` for an app that isn't one.
 pub(crate) fn paste_keys(executable: &str) -> Option<PasteKeys> {
@@ -84,6 +99,8 @@ mod tests {
         assert_eq!(paste_keys("mintty.exe"), Some(PasteKeys::ShiftInsert));
         assert_eq!(paste_keys("Code.exe"), None);
         assert_eq!(paste_keys("notepad.exe"), None);
+        assert!(is_remote_desktop("Horizon-Protocol.exe"));
+        assert!(!is_remote_desktop("notepad.exe"));
         for keys in [
             PasteKeys::ControlV,
             PasteKeys::ControlShiftV,

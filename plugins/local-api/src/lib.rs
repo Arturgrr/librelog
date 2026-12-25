@@ -98,6 +98,7 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 }
             }));
             let handle = app.app_handle().clone();
+            let recordings = handle.clone();
             app.manage(transcription_api::TranscriptionApi::new(
                 transcription_api::bridge::Bridge::new(move |event| {
                     let emitted = match event {
@@ -130,6 +131,9 @@ pub fn init() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                     if let Err(error) = emitted {
                         tracing::warn!(%error, "transcription_api_event_failed");
                     }
+                })
+                .with_clips(move |meeting_id, ranges| {
+                    transcription_api::clips::cut(recordings.clone(), meeting_id, ranges)
                 }),
             ));
             Ok(())

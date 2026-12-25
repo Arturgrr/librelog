@@ -24,6 +24,7 @@ const KEYWORD_LIMITS: Record<string, number> = {
   nvidia: MAX_HEARD_TERMS,
   revai: MAX_HEARD_TERMS,
   smallestai: 100,
+  speechify: MAX_HEARD_TERMS,
   soniox: MAX_HEARD_TERMS,
   speechmatics: MAX_HEARD_TERMS,
   wisprflow: MAX_HEARD_TERMS,

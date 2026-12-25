@@ -5,6 +5,7 @@ permissions = [
   "allow-validate",
   "allow-validate-cancel",
   "allow-set-active",
+  "allow-set-processing",
   "allow-configure-paste-last",
   "allow-validate-paste-last",
   "allow-configure-annotate",

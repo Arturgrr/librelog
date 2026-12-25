@@ -41,6 +41,7 @@ import { initializeAppStoreBuild, isAppStoreBuild } from "./shared/app-store";
 import { useConfigValue } from "./shared/config";
 import { ErrorComponent, NotFoundComponent } from "./shared/control";
 import { LongLoadGate } from "./shared/long-load-gate";
+import { initializeManagedPolicy } from "./shared/managed-policy";
 import { startInteractionProfiler } from "./shared/perf/interaction-profiler";
 import { initializePortableCopy } from "./shared/portable";
 import { initializeSelfUpdate } from "./shared/self-update";
@@ -156,6 +157,7 @@ async function renderApp() {
   await Promise.all([
     bootstrapThemeFromSettings(),
     initializeAppStoreBuild(),
+    initializeManagedPolicy(),
     initializePortableCopy(),
     initializeSelfUpdate(),
   ]);

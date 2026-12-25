@@ -179,6 +179,7 @@ export async function showFloatingMeetingWindow(
         paused: routeState.paused,
         micMuted: routeState.micMuted,
         micMutedByYou: routeState.micMutedByYou,
+        liveCaptionPeek: routeState.liveCaptionPeek,
         sessionId: routeState.sessionId,
         transcriptBubbles: shouldSendTranscript
           ? routeState.transcriptBubbles

@@ -57,6 +57,7 @@ anlg-db-core = { path = "crates/db-core", package = "db-core" }
 anlg-db-execute = { path = "crates/db-execute", package = "db-execute" }
 anlg-db-migrate = { path = "crates/db-migrate", package = "db-migrate" }
 anlg-db-reactive = { path = "crates/db-reactive", package = "db-reactive" }
+anlg-denoise = { path = "crates/denoise", package = "denoise" }
 anlg-desktop-portal = { path = "crates/desktop-portal", package = "desktop-portal" }
 anlg-detect = { path = "crates/detect", package = "detect" }
 anlg-device-monitor = { path = "crates/device-monitor", package = "device-monitor" }
@@ -81,6 +82,7 @@ anlg-listener2-core = { path = "crates/listener2-core", package = "listener2-cor
 anlg-local-llm = { path = "crates/local-llm", package = "local-llm" }
 anlg-local-model = { path = "crates/local-model", package = "local-model" }
 anlg-local-stt-core = { path = "crates/local-stt-core", package = "local-stt-core" }
+anlg-managed-policy = { path = "crates/managed-policy", package = "managed-policy" }
 anlg-mcp-client = { path = "crates/mcp-client", package = "mcp-client" }
 anlg-meeting-import = { path = "crates/meeting-import", package = "meeting-import" }
 anlg-model-downloader = { path = "crates/model-downloader", package = "model-downloader" }
@@ -135,8 +137,9 @@ owhisper-interface = { path = "crates/owhisper-interface", package = "owhisper-i
 soniox = { path = "crates/soniox", package = "soniox" }
 
 ashpd = { version = "0.13.13", default-features = false }
-tauri = "2.11.5"
-tauri-build = "2.6.3"
+# 2.13 moves to gtk 0.19, which gtk-dependent crates here do not support yet.
+tauri = "~2.12.7"
+tauri-build = "~2.7.6"
 tauri-plugin = "2.5"
 tauri-plugin-autostart = "2.5"
 tauri-plugin-clipboard-manager = "2.3"
@@ -221,7 +224,7 @@ base64 = "0.22.1"
 bytes = "1.11"
 clap = "4"
 codes-iso-639 = "0.1.5"
-dirs = "6.0.0"
+dirs = "7"
 http = "1"
 image = { version = "0.25.10", default-features = false, features = ["webp"] }
 indoc = "2"

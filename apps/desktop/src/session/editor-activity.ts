@@ -31,6 +31,16 @@ export function unregisterCanonicalSessionEditor(
   if (editors.size === 0) mountedCanonicalEditors.delete(sessionId);
 }
 
+/** Whether someone is typing in one of the note's summaries right now. */
+export function isSummaryEditorFocused(sessionId: string): boolean {
+  return [...(mountedCanonicalEditors.get(sessionId)?.keys() ?? [])].some(
+    (view) =>
+      view.hasFocus() &&
+      view.dom.ownerDocument.hasFocus() &&
+      view.dom.classList.contains("enhanced-summary-editor"),
+  );
+}
+
 export async function flushCanonicalSessionEditorChanges(
   sessionId: string,
 ): Promise<void> {

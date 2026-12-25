@@ -40,9 +40,11 @@ mod pyannote;
 mod revai;
 mod sarvam;
 mod scaleway;
+mod silent_tail;
 mod siliconflow;
 pub(crate) mod smallestai;
 pub(crate) mod soniox;
+mod speechify;
 mod speechmatics;
 mod tinfoil;
 mod together;
@@ -88,6 +90,7 @@ pub use scaleway::*;
 pub use siliconflow::*;
 pub use smallestai::*;
 pub use soniox::*;
+pub use speechify::*;
 pub use speechmatics::*;
 pub use tinfoil::*;
 pub use together::*;
@@ -549,6 +552,8 @@ pub enum AdapterKind {
     #[strum(serialize = "zoom_scribe")]
     ZoomScribe,
     Corti,
+    #[strum(serialize = "speechify")]
+    Speechify,
 }
 
 impl AdapterKind {
@@ -640,6 +645,9 @@ impl AdapterKind {
         if CortiAdapter::is_corti_url(base_url) {
             return Self::Corti;
         }
+        if SpeechifyAdapter::is_speechify_url(base_url) {
+            return Self::Speechify;
+        }
 
         if host_matches(base_url, |host| {
             host == "generativelanguage.googleapis.com"
@@ -677,7 +685,8 @@ impl AdapterKind {
                 OPENAI_COMPATIBLE_MAX_UPLOAD_BYTES,
                 OPENAI_COMPATIBLE_MAX_DURATION,
             ),
-            Self::GoogleGenerativeAi => (20 * 1024 * 1024, Duration::from_secs(15 * 60)),
+            // Transcribe 1 labels speakers in recordings under 15 minutes.
+            Self::GoogleGenerativeAi => (20 * 1024 * 1024, Duration::from_secs(14 * 60)),
             Self::Zai => (OPENAI_COMPATIBLE_MAX_UPLOAD_BYTES, Duration::from_secs(25)),
             Self::SiliconFlow => (50 * 1024 * 1024, Duration::from_secs(50 * 60)),
             // Fish Audio accepts at most 60 minutes per request.
@@ -694,6 +703,8 @@ impl AdapterKind {
             Self::Corti => (500 * 1000 * 1000, Duration::from_secs(4 * 60 * 60 - 60)),
             // Six-minute API limit; PCM16 mono at 16 kHz also stays below 25 MB.
             Self::WisprFlow => (u64::MAX, Duration::from_secs(350)),
+            // A session ends at five minutes.
+            Self::Speechify => (u64::MAX, Duration::from_secs(290)),
             // Pre-recorded requests cap at 250 MB and time out after 10 minutes,
             // and the docs recommend splitting anything longer.
             Self::SmallestAI => (250 * 1024 * 1024, Duration::from_secs(10 * 60)),
@@ -729,6 +740,9 @@ impl AdapterKind {
             | Self::Tinfoil
             | Self::FishAudio
             | Self::Sarvam
+            // Homer settles its text only when a session ends, at most five
+            // minutes in, so it shows dictation live but not meetings.
+            | Self::Speechify
             | Self::OpenAICompatible => false,
             Self::Inworld
             | Self::Gradium
@@ -801,6 +815,7 @@ impl AdapterKind {
             | Self::Sarvam => LanguageSupport::NotSupported,
             Self::ZoomScribe => ZoomScribeAdapter::language_support(languages, model),
             Self::Corti => CortiAdapter::language_support(languages),
+            Self::Speechify => SpeechifyAdapter::language_support(languages),
             Self::Xai => XaiAdapter::language_support_live(languages),
             Self::Nari => NariAdapter::language_support_live(languages, model),
             Self::SmallestAI => SmallestAIAdapter::language_support_live(languages, model),
@@ -859,6 +874,7 @@ impl AdapterKind {
             Self::Sarvam => SarvamAdapter::language_support_batch(languages),
             Self::ZoomScribe => ZoomScribeAdapter::language_support(languages, model),
             Self::Corti => CortiAdapter::language_support(languages),
+            Self::Speechify => SpeechifyAdapter::language_support(languages),
         }
     }
 

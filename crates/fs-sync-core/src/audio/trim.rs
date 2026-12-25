@@ -96,6 +96,56 @@ pub fn export_clip(
     written
 }
 
+/// The parts of the session's recording in `ranges` (start and end in
+/// milliseconds), each as an MP3 in the same order, decoding the recording
+/// once however many there are. A part past the end is empty.
+pub fn clips(session_dir: &Path, ranges: &[(u64, u64)]) -> io::Result<Vec<Vec<u8>>> {
+    if ranges.iter().any(|(start, end)| end <= start) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "audio_clip_empty_range",
+        ));
+    }
+    let path = super::path(session_dir)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "audio_path_not_found"))?;
+    let source = anlg_audio_utils::source_from_path(&path).map_err(io::Error::other)?;
+    let channels = usize::from(source.channels().get());
+    let sample_rate = source.sample_rate().get();
+    let sample_at = |ms: u64| (ms as u128 * sample_rate as u128 / 1000) as usize * channels;
+    let ranges: Vec<_> = ranges
+        .iter()
+        .map(|(start, end)| (sample_at(*start), sample_at(*end)))
+        .collect();
+    let first = ranges.iter().map(|range| range.0).min().unwrap_or(0);
+    let last = ranges.iter().map(|range| range.1).max().unwrap_or(0);
+
+    let mut samples = source.into_iter().skip(first).take(last - first);
+    let mut clips = vec![Vec::new(); ranges.len()];
+    let mut pending: Vec<Vec<f32>> = vec![Vec::new(); ranges.len()];
+    let mut block = Vec::with_capacity(BLOCK_FRAMES * channels);
+    let mut at = first;
+    loop {
+        block.clear();
+        block.extend(samples.by_ref().take(BLOCK_FRAMES * channels));
+        let end = at + block.len();
+        for (index, (from, to)) in ranges.iter().enumerate() {
+            let (from, until) = ((*from).max(at), (*to).min(end));
+            if from < until {
+                pending[index].extend_from_slice(&block[from - at..until - at]);
+            }
+            // Encoded as soon as it is whole, so few are held decoded.
+            if (end >= *to || block.is_empty()) && !pending[index].is_empty() {
+                let whole = std::mem::take(&mut pending[index]);
+                encode(whole.into_iter(), channels, sample_rate, &mut clips[index])?;
+            }
+        }
+        if block.is_empty() {
+            return Ok(clips);
+        }
+        at = end;
+    }
+}
+
 /// Keeps the cut: the original is deleted.
 pub fn keep_trim(session_dir: &Path) -> io::Result<()> {
     match untrimmed_path(session_dir) {
@@ -128,17 +178,31 @@ fn write_range(source_path: &Path, target: &Path, start_ms: u64, end_ms: u64) ->
     let sample_rate = source.sample_rate().get();
     let frame_at = |ms: u64| (ms as u128 * sample_rate as u128 / 1000) as usize;
     let (start, end) = (frame_at(start_ms), frame_at(end_ms));
-    let mut samples = source.into_iter().skip(start * channels);
-    let mut remaining = (end - start) * channels;
-
+    let samples = source
+        .into_iter()
+        .skip(start * channels)
+        .take((end - start) * channels);
     let mut file = BufWriter::new(File::create(target)?);
+    encode(samples, channels, sample_rate, &mut file)?;
+    file.into_inner()
+        .map_err(|error| error.into_error())?
+        .sync_all()
+}
+
+/// Writes interleaved `samples` to `file` as an MP3.
+fn encode(
+    mut samples: impl Iterator<Item = f32>,
+    channels: usize,
+    sample_rate: u32,
+    file: &mut impl Write,
+) -> io::Result<()> {
     let mut bytes = Vec::new();
     let mut block = Vec::with_capacity(BLOCK_FRAMES * channels);
     match channels {
         1 => {
             let mut encoder =
                 anlg_mp3::MonoStreamEncoder::new(sample_rate).map_err(io::Error::other)?;
-            while next_block(&mut samples, &mut block, channels, &mut remaining) {
+            while next_block(&mut samples, &mut block, channels) {
                 bytes.clear();
                 encoder
                     .encode_f32(&block, &mut bytes)
@@ -151,7 +215,7 @@ fn write_range(source_path: &Path, target: &Path, start_ms: u64, end_ms: u64) ->
         2 => {
             let mut encoder =
                 anlg_mp3::StereoStreamEncoder::new(sample_rate).map_err(io::Error::other)?;
-            while next_block(&mut samples, &mut block, channels, &mut remaining) {
+            while next_block(&mut samples, &mut block, channels) {
                 let left: Vec<f32> = block.iter().step_by(2).copied().collect();
                 let right: Vec<f32> = block.iter().skip(1).step_by(2).copied().collect();
                 bytes.clear();
@@ -170,25 +234,16 @@ fn write_range(source_path: &Path, target: &Path, start_ms: u64, end_ms: u64) ->
             ));
         }
     }
-    file.write_all(&bytes)?;
-    file.into_inner()
-        .map_err(|error| error.into_error())?
-        .sync_all()
+    file.write_all(&bytes)
 }
 
 fn next_block(
     samples: &mut impl Iterator<Item = f32>,
     block: &mut Vec<f32>,
     channels: usize,
-    remaining: &mut usize,
 ) -> bool {
     block.clear();
-    block.extend(
-        samples
-            .by_ref()
-            .take((BLOCK_FRAMES * channels).min(*remaining)),
-    );
-    *remaining -= block.len();
+    block.extend(samples.by_ref().take(BLOCK_FRAMES * channels));
     !block.is_empty()
 }
 
@@ -290,6 +345,30 @@ mod tests {
         assert!(untrimmed_path(dir.path()).is_none());
         assert!(!out.path().join(".clip.mp3.part").exists());
         assert!(export_clip(dir.path(), 2_000, 2_000, &clip).is_err());
+    }
+
+    #[test]
+    fn several_clips_come_from_one_pass_in_the_order_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        write_stereo_wav(&dir.path().join("audio.wav"), 6);
+
+        let ranges = [(4_000, 5_000), (500, 2_500), (2_000, 2_500), (9_000, 9_500)];
+        let made = clips(dir.path(), &ranges).unwrap();
+
+        for (clip, expected) in made.iter().zip([1.0, 2.0, 0.5]) {
+            let path = dir.path().join("clip.mp3");
+            std::fs::write(&path, clip).unwrap();
+            let seconds = duration_seconds(&path);
+            assert!(
+                (expected - 0.05..expected + 0.2).contains(&seconds),
+                "{seconds}"
+            );
+        }
+        assert!(made[3].is_empty());
+        assert!(clips(dir.path(), &[(5, 5)]).is_err());
+        let empty = tempfile::tempdir().unwrap();
+        let missing = clips(empty.path(), &[(0, 500)]).unwrap_err();
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

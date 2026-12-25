@@ -40,6 +40,7 @@ import {
   SettingRow,
   SettingSwitchRow,
 } from "~/settings/setting-row";
+import { SetupList } from "~/setup/card";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { resolveConfigValues, useConfigValue } from "~/shared/config";
 import { HOME_SCREENS, homeScreen } from "~/shared/home-screen";
@@ -104,7 +105,10 @@ export function SettingsApp() {
         <NetworkProxySetting />
       </SettingsSection>
       <AboutSettingsView />
-      <SetUpAgainSetting />
+      <SettingsSection title={<Trans>Setup</Trans>}>
+        <SetupList />
+        <SetUpAgainSetting />
+      </SettingsSection>
     </SettingsPage>
   );
 }

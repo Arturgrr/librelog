@@ -70,6 +70,7 @@ import {
   FireIcon,
   Flag01Icon,
   FloppyDiskIcon,
+  FlaskConicalIcon,
   Folder01Icon,
   FolderOpenIcon,
   GitBranchIcon,
@@ -535,6 +536,7 @@ export const FloppyDisk = /* @__PURE__ */ createIcon(
   FloppyDiskIcon,
   "FloppyDisk",
 );
+export const Flask = /* @__PURE__ */ createIcon(FlaskConicalIcon, "Flask");
 export const Folder = /* @__PURE__ */ createIcon(Folder01Icon, "Folder");
 export const FolderOpen = /* @__PURE__ */ createIcon(
   FolderOpenIcon,

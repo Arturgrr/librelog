@@ -744,3 +744,116 @@ function parseVersions(json: string): DictationVersion[] {
     ];
   });
 }
+
+export type OutsideDictation = {
+  /** The same each time it is read. */
+  id: string;
+  createdAt: number;
+  rawText: string;
+  finalText: string;
+  appName: string | null;
+  language: string | null;
+};
+
+export type DictationImport = {
+  found: number;
+  /** What would be added, newest first. */
+  fresh: OutsideDictation[];
+  alreadyHere: number;
+  /** Older than the history keeps, so they would go again at once. */
+  tooOld: number;
+  /** From apps kept out of the history. */
+  excluded: number;
+  /** Past how many dictations the history keeps. */
+  overLimit: number;
+  blocked: "off" | "privacy" | null;
+};
+
+// Bundle ids, as Wispr Flow names apps on a Mac.
+const APP_ID = /^[\w-]+(\.[\w-]+){2,}$/u;
+
+function outsideApp(name: string | null) {
+  return name ? { name, id: APP_ID.test(name) ? name : null } : null;
+}
+
+async function planImport(
+  found: OutsideDictation[],
+  now: number,
+): Promise<DictationImport> {
+  const { retention, maxCount, excludedApps, privacy } = await loadSettings();
+  const rows = await liveQueryClient.execute<{ id: string; pinned: number }>(
+    "SELECT id, pinned FROM dictation_history",
+  );
+  const known = new Set(rows.map((row) => row.id));
+  const cutoff = retentionCutoff(retention, now);
+  const oldest = cutoff ? Date.parse(cutoff) : -Infinity;
+  const plan: DictationImport = {
+    found: found.length,
+    fresh: [],
+    alreadyHere: 0,
+    tooOld: 0,
+    excluded: 0,
+    overLimit: 0,
+    blocked: privacy ? "privacy" : retention === "off" ? "off" : null,
+  };
+  for (const entry of [...found].sort((a, b) => b.createdAt - a.createdAt)) {
+    if (known.has(entry.id)) plan.alreadyHere += 1;
+    else if (isExcludedApp(outsideApp(entry.appName), excludedApps))
+      plan.excluded += 1;
+    else if (entry.createdAt < oldest) plan.tooOld += 1;
+    else {
+      known.add(entry.id);
+      plan.fresh.push(entry);
+    }
+  }
+  if (maxCount > 0) {
+    // What is already here never makes room for what comes from outside.
+    const kept = rows.filter((row) => !row.pinned).length;
+    const taken = plan.fresh.splice(Math.max(0, maxCount - kept));
+    plan.overLimit = taken.length;
+  }
+  return plan;
+}
+
+/** What importing these dictations would add, before anything is written. */
+export function previewDictationImport(
+  found: OutsideDictation[],
+  now = Date.now(),
+): Promise<DictationImport> {
+  return enqueueDatabaseWrite(WRITES, () => planImport(found, now));
+}
+
+/** Adds another app's dictations that the history has room for, all or none. */
+export function importDictations(
+  found: OutsideDictation[],
+  source: string,
+  now = Date.now(),
+): Promise<number> {
+  return enqueueDatabaseWrite(WRITES, async () => {
+    const { fresh, blocked } = await planImport(found, now);
+    if (blocked || fresh.length === 0) return 0;
+    await executeTransaction(
+      fresh.map((entry) => {
+        const app = outsideApp(entry.appName);
+        return {
+          // `model` tells the app that wrote it down.
+          sql: `INSERT OR IGNORE INTO dictation_history (
+            id, created_at, target_app_name, target_app_id, model, language,
+            raw_text, final_text, inserted
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+          params: [
+            entry.id,
+            new Date(entry.createdAt).toISOString(),
+            app?.name ?? null,
+            app?.id ?? null,
+            source,
+            entry.language,
+            entry.rawText,
+            entry.finalText,
+          ],
+        };
+      }),
+    );
+    return fresh.length;
+  });
+}

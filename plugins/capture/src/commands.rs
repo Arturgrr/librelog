@@ -156,6 +156,20 @@ pub(crate) async fn show_card<R: tauri::Runtime>(
     on_worker(&app, move |session| session.show_card(&id)).await
 }
 
+/// Closes a capture's card, if it has one up.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn close_card<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+) -> Result<()> {
+    on_worker(&app, move |session| {
+        session.close_card(&id);
+        Ok(())
+    })
+    .await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn close_cards<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<()> {

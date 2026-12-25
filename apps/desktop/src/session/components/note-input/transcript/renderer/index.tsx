@@ -473,6 +473,9 @@ export function TranscriptViewer({
           className={cn([
             "flex min-h-0 min-w-0 flex-1 flex-col gap-8 overflow-x-clip overflow-y-auto",
             "scrollbar-hide",
+            // Rows have their own 0.5rem inset, so their text lines up with
+            // the note's.
+            "note-column [--note-inset:0.25rem] [--note-row-inset:0.5rem]",
             "scroll-pb-[calc(8rem+env(safe-area-inset-bottom))]",
             "pb-[calc(4rem+env(safe-area-inset-bottom))]",
           ])}

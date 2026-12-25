@@ -130,11 +130,13 @@ async setWarmMicrophone(enabled: boolean, microphoneDevice: string | null, avoid
  * closes it as the dictation ends), so a quick next one starts at once, and
  * records dictations through the system's voice processing (Voice Isolation
  * on macOS) with `voice_isolation`, falling back to the microphone as it is.
- * `noise_reduction` cuts background noise from dictations as they record.
+ * `noise_reduction` cuts background noise from dictations as they record, and
+ * `own_voice_only` other people's voices once the transcription plugin loaded
+ * the voice to keep.
  */
-async setMicrophoneOptions(keepOpenSeconds: number, voiceIsolation: boolean, noiseReduction: boolean) : Promise<Result<null, string>> {
+async setMicrophoneOptions(keepOpenSeconds: number, voiceIsolation: boolean, noiseReduction: boolean, ownVoiceOnly: boolean) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|set_microphone_options", { keepOpenSeconds, voiceIsolation, noiseReduction }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|set_microphone_options", { keepOpenSeconds, voiceIsolation, noiseReduction, ownVoiceOnly }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -315,9 +317,10 @@ async insertText(text: string) : Promise<Result<null, string>> {
  * the field of an excluded app unread. `send` presses Return once the whole dictation is in,
  * while the field it went into still has focus. `return_to`, from `dictation_return_target`
  * as the dictation started, brings that app back first when another one came to the front,
- * and fails without inserting when it can't.
+ * and fails without inserting when it can't. With `copy_without_field` in the insertion options,
+ * it types nothing where no text field has focus and says so.
  */
-async insertDictation(text: string, mode: InsertMode, exclusions: ContextExclusions | null, send: SendAfterInsert | null, returnTo: ReturnTarget | null) : Promise<Result<string, string>> {
+async insertDictation(text: string, mode: InsertMode, exclusions: ContextExclusions | null, send: SendAfterInsert | null, returnTo: ReturnTarget | null) : Promise<Result<DictationInsertion, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|insert_dictation", { text, mode, exclusions, send, returnTo }) };
 } catch (e) {
@@ -327,7 +330,8 @@ async insertDictation(text: string, mode: InsertMode, exclusions: ContextExclusi
 },
 /**
  * Types the words a dictation has said so far into the focused field, in
- * place of what it typed live before (Linux: see `insertion::linux::live`).
+ * place of what it typed live before (see `insertion::linux::live` and, for
+ * editors that hide their text on macOS, `insertion::mac_live`).
  * `tentative` follows `text` and may still change. `false` once it can't
  * type live.
  */
@@ -336,10 +340,9 @@ async typeDictationLive(token: string, text: string, tentative: string) : Promis
 },
 /**
  * Ends a dictation's live typing: its finished text replaces what it typed,
- * or `None` removes it. `true` when the field holds the text, so it needs no
- * other insertion.
+ * or `None` removes it.
  */
-async finishLiveTyping(token: string, text: string | null) : Promise<boolean> {
+async finishLiveTyping(token: string, text: string | null) : Promise<LiveTypingEnd> {
     return await TAURI_INVOKE("plugin:dictation|finish_live_typing", { token, text });
 },
 /**
@@ -991,6 +994,11 @@ export type DictationEffect =
  */
 { type: "reportError"; id: string; message: string } | 
 /**
+ * Whether an accepted dictation can still be cancelled, so the cancel shortcut is taken for
+ * it; told whenever it changes.
+ */
+{ type: "processing"; cancellable: boolean } | 
+/**
  * Stop the step under way, which still answers.
  */
 { type: "abortJob"; job: string } | 
@@ -1040,6 +1048,11 @@ export type DictationEvent =
  * ends by it.
  */
 { type: "endHeard"; capture: string; phrase: StopPhrase | null } | { type: "cancelCapture" } | 
+/**
+ * The cancel shortcut: cancels the capture in progress, or without one the last accepted
+ * dictation whose text is not on its way in yet. Each press cancels one.
+ */
+{ type: "cancelLast" } | 
 /**
  * Cancels `capture` if it is still in progress, never the dictation it became.
  */
@@ -1101,6 +1114,19 @@ context: ContextSnapshot | null;
  * The selected text, for cleanup's context, where the window may be read for it.
  */
 selectedText?: string | null }
+/**
+ * Where a dictation went.
+ */
+export type DictationInsertion = { 
+/**
+ * What was typed; the text as it was when nothing was.
+ */
+text: string; 
+/**
+ * Nothing that takes text had focus, so nothing was typed: only with
+ * [`InsertionOptions::copy_without_field`], for text the caller then copies.
+ */
+noField: boolean }
 /**
  * Why a finished dictation has no text in an app.
  */
@@ -1245,7 +1271,12 @@ export type FieldText = { before: string; selected: string; after: string }
 /**
  * A dictation that ended, as the history keeps it.
  */
-export type FinishedDictation = { id: string; createdAt: string; durationMs: number; provider: string | null; model: string | null; language: string | null; rawText: string; finalText: string; inserted: boolean; cancelled: boolean; audioPath: string | null; error: DictationJobError | null; raw: boolean; transcribeMs: number | null; refineMs: number | null }
+export type FinishedDictation = { id: string; createdAt: string; durationMs: number; provider: string | null; model: string | null; language: string | null; rawText: string; finalText: string; inserted: boolean; cancelled: boolean; 
+/**
+ * It was cancelled after it was recorded, with the cancel shortcut: its audio stays in the
+ * history, so it can still be transcribed.
+ */
+keepAudio: boolean; audioPath: string | null; error: DictationJobError | null; raw: boolean; transcribeMs: number | null; refineMs: number | null }
 /**
  * What is in front: the place, and the window to come back to.
  */
@@ -1323,6 +1354,11 @@ export type HudEvent =
  * provider's error text.
  */
 { type: "failed"; reason?: string | null } | { type: "cancelled" } | 
+/**
+ * The dictation ended with nothing to type, and `text` says what to do
+ * next time, beside the HUD for a few seconds.
+ */
+{ type: "hint"; text: string } | 
 /**
  * The live preview's words so far, shown beside the HUD while recording.
  */
@@ -1405,7 +1441,12 @@ shiftEnter: string[] | null;
  * Types into terminals in short blocks instead of pasting, so a coding agent shows the text
  * rather than a "[Pasted text]" placeholder. Only with [`InsertMethod::Auto`].
  */
-typeInTerminals: boolean }
+typeInTerminals: boolean; 
+/**
+ * Inserts no dictation where nothing that takes text has focus, and says so, for it to be
+ * copied instead.
+ */
+copyWithoutField?: boolean }
 /**
  * One keyboard layout the user can switch to.
  */
@@ -1457,6 +1498,19 @@ export type LevelUpdate =
  */
 { type: "ended" }
 export type ListenParams = { model?: string | null; channels?: number; sample_rate?: number; languages?: string[]; keywords?: string[]; keyword_boost?: KeywordBoost; num_speakers?: number | null; min_speakers?: number | null; max_speakers?: number | null; mic_num_speakers?: number | null; channel_languages?: ChannelLanguages | null; custom_query?: Partial<{ [key in string]: string }> | null }
+/**
+ * How a dictation's live typing ended.
+ */
+export type LiveTypingEnd = { 
+/**
+ * The field holds the finished text, so it needs no other insertion.
+ */
+placed: boolean; 
+/**
+ * Otherwise, how much of it still has to be inserted: all of it, or what follows the words
+ * left in the field because someone typed or moved on meanwhile.
+ */
+rest: string | null }
 /**
  * Whether macOS lets this app pause and resume a media player, under
  * Privacy & Security > Automation in System Settings.

@@ -189,6 +189,17 @@ pub struct RecordingRequest {
     /// before it records.
     #[serde(default)]
     pub bar: bool,
+    /// Keep the camera and the two sounds apart too, for the editor (macOS).
+    #[serde(default)]
+    pub separate_tracks: bool,
+    /// Keep the shortcuts used, never what is typed (macOS, with
+    /// Accessibility).
+    #[serde(default)]
+    pub record_keys: bool,
+    /// The modifiers that draw on the screen while held alone, such as
+    /// `Shift` (macOS); none turns drawing off.
+    #[serde(default)]
+    pub draw_keys: Vec<String>,
 }
 
 /// How a movie is compressed. HEVC makes smaller files at the same quality,

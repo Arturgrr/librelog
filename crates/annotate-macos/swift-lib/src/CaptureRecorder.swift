@@ -31,6 +31,11 @@ struct CaptureRecorderPlan {
   /// The camera's last picture and where it goes in the movie, 0 to 1 from
   /// the top-left corner, with its corners' radius as a share of its side.
   var camera: (() -> CaptureCameraFrame?)?
+  /// What is drawn on the screen while it records.
+  var ink: CaptureInk?
+  /// Where the camera and the two sounds are also kept apart; nil for the
+  /// movie alone.
+  var parts: URL?
 }
 
 struct CaptureCameraFrame {
@@ -44,6 +49,9 @@ struct CaptureRecorderOutcome {
   var durationMs: Int
   var warnings: [String]
   var failure: AnnotateFailure?
+  /// What was kept apart, whole.
+  var parts: [CapturePart] = []
+  var cameraMoves: [CaptureCameraMove] = []
 }
 
 final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
@@ -76,6 +84,11 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
   private var timer: DispatchSourceTimer?
   private lazy var images = CIContext(options: [.cacheIntermediates: false])
   private var dropped = 0
+  private var parts: [CapturePart: CapturePartWriter] = [:]
+  private var partWarnings: [String] = []
+  private var cameraTrack = CaptureCameraTrack()
+  /// Ink showed in the last frame: one without it is due.
+  private var inked = false
 
   /// The file being written.
   private struct Movie {
@@ -184,15 +197,53 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
     if plan.systemAudio { sources.insert("system") }
     if plan.microphone { sources.insert("microphone") }
     mixer = CaptureMixer(sources: sources)
+    openParts(plan)
     let now = Self.now()
     clock = CaptureMovieClock(start: now)
     write(at: now)
     return nil
   }
 
-  private static func makeMovie(_ plan: CaptureRecorderPlan) throws -> Movie {
-    let writer = try AVAssetWriter(outputURL: plan.url, fileType: .mov)
-    writer.movieFragmentInterval = CMTime(seconds: 4, preferredTimescale: 600)
+  /// The camera, and the microphone when the system's sound is recorded
+  /// too: with only one of them the movie itself is that sound.
+  private func openParts(_ plan: CaptureRecorderPlan) {
+    parts.values.forEach { $0.cancel() }
+    parts = [:]
+    partWarnings = []
+    cameraTrack = CaptureCameraTrack()
+    guard let dir = plan.parts else { return }
+    if plan.camera != nil {
+      parts[.screen] = CapturePartWriter.video(
+        .screen, in: dir, width: plan.width, height: plan.height, fps: plan.fps, hevc: plan.hevc,
+        format: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
+    }
+    if plan.microphone && plan.systemAudio {
+      parts[.microphone] = CapturePartWriter.sound(.microphone, in: dir)
+      parts[.system] = CapturePartWriter.sound(.system, in: dir)
+    }
+  }
+
+  /// The camera's file, once its first picture says how large it is.
+  private func keepCamera(_ frame: CaptureCameraFrame, at time: Double) {
+    guard let dir = plan?.parts, parts[.screen] != nil else { return }
+    if parts[.camera] == nil {
+      let size = (CVPixelBufferGetWidth(frame.pixels), CVPixelBufferGetHeight(frame.pixels))
+      parts[.camera] = CapturePartWriter.video(
+        .camera, in: dir, width: size.0 & ~1, height: size.1 & ~1, fps: 30, hevc: false,
+        format: CVPixelBufferGetPixelFormatType(frame.pixels))
+      guard parts[.camera] != nil else {
+        // Without the camera the picture alone is no use.
+        parts.removeValue(forKey: .screen)?.cancel()
+        partWarnings.append("the camera could not be kept apart")
+        return
+      }
+    }
+    parts[.camera]?.append(frame.pixels, at: time)
+    cameraTrack.add(
+      CaptureCameraPlace(rect: frame.rect, radius: frame.radius), tMs: Int((time * 1000).rounded()))
+  }
+
+  static func videoSettings(width: Int, height: Int, fps: Int, hevc: Bool) -> [String: Any] {
     let color: [String: Any] = [
       AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
       AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
@@ -200,19 +251,31 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
     ]
     var compression: [String: Any] = [
       AVVideoAverageBitRateKey: CaptureBitrate.video(
-        width: plan.width, height: plan.height, fps: plan.fps, hevc: plan.hevc),
-      AVVideoExpectedSourceFrameRateKey: plan.fps,
+        width: width, height: height, fps: fps, hevc: hevc),
+      AVVideoExpectedSourceFrameRateKey: fps,
       AVVideoMaxKeyFrameIntervalDurationKey: 2,
       AVVideoAllowFrameReorderingKey: false,
     ]
-    if !plan.hevc { compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel }
+    if !hevc { compression[AVVideoProfileLevelKey] = AVVideoProfileLevelH264HighAutoLevel }
+    return [
+      AVVideoCodecKey: hevc ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
+      AVVideoWidthKey: width, AVVideoHeightKey: height,
+      AVVideoColorPropertiesKey: color, AVVideoCompressionPropertiesKey: compression,
+    ]
+  }
+
+  static let soundSettings: [String: Any] = [
+    AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: CaptureMixer.rate,
+    AVNumberOfChannelsKey: CaptureMixer.channels, AVEncoderBitRateKey: 192_000,
+  ]
+
+  private static func makeMovie(_ plan: CaptureRecorderPlan) throws -> Movie {
+    let writer = try AVAssetWriter(outputURL: plan.url, fileType: .mov)
+    writer.movieFragmentInterval = CMTime(seconds: 4, preferredTimescale: 600)
     let video = AVAssetWriterInput(
       mediaType: .video,
-      outputSettings: [
-        AVVideoCodecKey: plan.hevc ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
-        AVVideoWidthKey: plan.width, AVVideoHeightKey: plan.height,
-        AVVideoColorPropertiesKey: color, AVVideoCompressionPropertiesKey: compression,
-      ])
+      outputSettings: videoSettings(
+        width: plan.width, height: plan.height, fps: plan.fps, hevc: plan.hevc))
     video.expectsMediaDataInRealTime = true
     let pixels = AVAssetWriterInputPixelBufferAdaptor(
       assetWriterInput: video,
@@ -226,12 +289,7 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
     writer.add(video)
     var audio: AVAssetWriterInput?
     if plan.systemAudio || plan.microphone {
-      let input = AVAssetWriterInput(
-        mediaType: .audio,
-        outputSettings: [
-          AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: CaptureMixer.rate,
-          AVNumberOfChannelsKey: CaptureMixer.channels, AVEncoderBitRateKey: 192_000,
-        ])
+      let input = AVAssetWriterInput(mediaType: .audio, outputSettings: soundSettings)
       input.expectsMediaDataInRealTime = true
       writer.add(input)
       audio = input
@@ -241,7 +299,9 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
 
   private func startTimer() {
     timer?.cancel()
-    let every = plan?.camera == nil ? Self.repeatEvery : 1 / Double(max(plan?.fps ?? 30, 1))
+    // Ink fades and the camera moves while the screen stands still.
+    let still = plan?.camera == nil && plan?.ink == nil
+    let every = still ? Self.repeatEvery : 1 / Double(max(plan?.fps ?? 30, 1))
     let timer = DispatchSource.makeTimerSource(queue: queue)
     timer.schedule(deadline: .now() + every, repeating: every, leeway: .milliseconds(2))
     timer.setEventHandler { [weak self] in self?.tick(every) }
@@ -276,6 +336,7 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
       timer?.cancel()
       movie?.writer.cancelWriting()
       movie = nil
+      inked = false
       if let failure = open() { return failure }
       startTimer()
       return nil
@@ -303,6 +364,7 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
     var warnings: [String] = []
     var durationMs = 0
     let done = DispatchSemaphore(value: 0)
+    let partsDone = DispatchGroup()
     let writer: AVAssetWriter? = queue.sync {
       stopping = true
       timer?.cancel()
@@ -319,6 +381,10 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
       guard movie.writer.status == .writing else { return movie.writer }
       movie.video.markAsFinished()
       movie.audio?.markAsFinished()
+      for part in parts.values {
+        partsDone.enter()
+        part.finish(at: length) { partsDone.leave() }
+      }
       movie.writer.endSession(atSourceTime: Self.time(length))
       movie.writer.finishWriting { done.signal() }
       return movie.writer
@@ -337,6 +403,7 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
       last = nil
     }
     guard let writer else {
+      dropParts()
       return CaptureRecorderOutcome(
         url: source, durationMs: 0, warnings: warnings,
         failure: AnnotateFailure(.recording, "the recording never began"))
@@ -351,21 +418,51 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
     }
     // A failed writer's fragments still play up to where it stopped.
     guard CaptureMedia.bytes(of: source) > 0 else {
+      dropParts()
       let why = writer.error.map { "\($0)" } ?? "no movie was written"
       return CaptureRecorderOutcome(
         url: source, durationMs: 0, warnings: warnings,
         failure: AnnotateFailure(.recording, why))
     }
+    let partsReady = partsDone.wait(timeout: .now() + Self.finishTimeout) == .success
+    let (kept, moves, partProblems) = queue.sync { wholeParts(partsReady) }
+    warnings.append(contentsOf: partProblems)
     let target = source.deletingPathExtension().appendingPathExtension("mp4")
     if let problem = Self.repack(source, to: target) {
       warnings.append("kept as a QuickTime movie: \(problem)")
       try? FileManager.default.removeItem(at: target)
       return CaptureRecorderOutcome(
-        url: source, durationMs: durationMs, warnings: warnings, failure: nil)
+        url: source, durationMs: durationMs, warnings: warnings, failure: nil, parts: kept,
+        cameraMoves: moves)
     }
     try? FileManager.default.removeItem(at: source)
     return CaptureRecorderOutcome(
-      url: target, durationMs: durationMs, warnings: warnings, failure: nil)
+      url: target, durationMs: durationMs, warnings: warnings, failure: nil, parts: kept,
+      cameraMoves: moves)
+  }
+
+  /// The parts that can stand in for the movie, two by two: the picture is
+  /// no use without the camera, nor one sound without the other. The rest
+  /// go. On `queue`.
+  private func wholeParts(_ ready: Bool) -> ([CapturePart], [CaptureCameraMove], [String]) {
+    var warnings = partWarnings + parts.values.compactMap { $0.warning }
+    if !ready { warnings.append("the parts were not finished in time") }
+    let pairs: [[CapturePart]] = [[.screen, .camera], [.microphone, .system]]
+    let kept = pairs.flatMap { pair -> [CapturePart] in
+      let whole = ready && pair.allSatisfy { parts[$0]?.isWhole == true }
+      if whole { return pair }
+      for part in pair { parts[part]?.cancel() }
+      return []
+    }
+    parts = [:]
+    return (kept, kept.contains(.camera) ? cameraTrack.moves : [], warnings)
+  }
+
+  private func dropParts() {
+    queue.sync {
+      parts.values.forEach { $0.cancel() }
+      parts = [:]
+    }
   }
 
   /// Stops without keeping anything.
@@ -376,6 +473,8 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
       timer = nil
       movie?.writer.cancelWriting()
       movie = nil
+      parts.values.forEach { $0.cancel() }
+      parts = [:]
     }
     abandon()
     if let url = plan?.url { try? FileManager.default.removeItem(at: url) }
@@ -417,7 +516,7 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
 
   // MARK: Writing (queue)
 
-  private static func time(_ seconds: Double) -> CMTime {
+  static func time(_ seconds: Double) -> CMTime {
     CMTime(seconds: seconds, preferredTimescale: 60_000)
   }
 
@@ -425,7 +524,9 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
     guard let clock, !clock.paused, !stopping else { return }
     let now = Self.now()
     let elapsed = clock.elapsed(now)
-    if plan?.camera != nil || elapsed - (movie?.lastTime ?? 0) >= every * 0.9 { write(at: now) }
+    let live = plan?.camera != nil || inked || plan?.ink?.shows == true
+    let since = elapsed - (movie?.lastTime ?? 0)
+    if since >= (live ? every : Self.repeatEvery) * 0.9 { write(at: now) }
     writeAudio(until: elapsed, all: false)
     if let writer = movie?.writer, writer.status == .failed {
       fail("the movie stopped: \(writer.error.map { "\($0)" } ?? "no reason given")")
@@ -448,45 +549,56 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
       dropped += 1
       return
     }
-    let picture = withCamera(last) ?? last
+    let screen = withInk(last) ?? last
+    let camera = plan?.camera?()
+    let picture = camera.flatMap { withCamera($0, over: screen) } ?? screen
     if movie.pixels.append(picture, withPresentationTime: Self.time(max(time, 0))) {
       self.movie?.lastTime = time
+      parts[.screen]?.append(screen, at: max(time, 0))
+      if let camera { keepCamera(camera, at: max(time, 0)) }
     }
   }
 
-  /// `frame` with the camera's picture over it; nil without a camera.
-  private func withCamera(_ frame: CVPixelBuffer) -> CVPixelBuffer? {
-    guard let camera = plan?.camera?(), let pool = movie?.pixels.pixelBufferPool else { return nil }
+  private func newPicture() -> CVPixelBuffer? {
+    guard let pool = movie?.pixels.pixelBufferPool else { return nil }
     var made: CVPixelBuffer?
-    guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess, let made
-    else { return nil }
+    guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess else {
+      return nil
+    }
+    return made
+  }
+
+  /// `frame` with what is drawn on the screen; nil when nothing is.
+  private func withInk(_ frame: CVPixelBuffer) -> CVPixelBuffer? {
+    let ink = plan.flatMap { $0.ink?.picture(width: $0.width, height: $0.height) }
+    inked = ink != nil
+    guard let ink, let made = newPicture() else { return nil }
     let screen = CIImage(cvPixelBuffer: frame)
     let size = screen.extent.size
-    let rect = CGRect(
-      x: camera.rect.minX * size.width, y: (1 - camera.rect.maxY) * size.height,
-      width: camera.rect.width * size.width, height: camera.rect.height * size.height)
-    guard rect.width >= 2, rect.height >= 2 else { return nil }
-    let face = CIImage(cvPixelBuffer: camera.pixels)
-    let fill = max(rect.width / face.extent.width, rect.height / face.extent.height)
-    // Mirrored, as the bubble on the screen shows it.
-    let placed =
-      face
-      .transformed(
-        by: CGAffineTransform(translationX: -face.extent.midX, y: -face.extent.midY)
-          .concatenating(CGAffineTransform(scaleX: -fill, y: fill))
-          .concatenating(CGAffineTransform(translationX: rect.midX, y: rect.midY))
-      )
-      .cropped(to: rect)
-    let mask = CIFilter(
-      name: "CIRoundedRectangleGenerator",
-      parameters: [
-        "inputExtent": CIVector(cgRect: rect),
-        "inputRadius": camera.radius * min(rect.width, rect.height),
-        "inputColor": CIColor.white,
-      ])?.outputImage
-    guard let mask else { return nil }
-    let out = placed.applyingFilter(
-      "CIBlendWithAlphaMask", parameters: ["inputBackgroundImage": screen, "inputMaskImage": mask])
+    let drawn = CIImage(cgImage: ink)
+    guard drawn.extent.width > 0, drawn.extent.height > 0 else { return nil }
+    let out = drawn.transformed(
+      by: CGAffineTransform(
+        scaleX: size.width / drawn.extent.width, y: size.height / drawn.extent.height)
+    ).composited(over: screen)
+    CVBufferPropagateAttachments(frame, made)
+    images.render(
+      out, to: made, bounds: CGRect(origin: .zero, size: size),
+      colorSpace: CGColorSpace(name: CGColorSpace.itur_709))
+    return made
+  }
+
+  /// `frame` with the camera's picture over it.
+  private func withCamera(_ camera: CaptureCameraFrame, over frame: CVPixelBuffer)
+    -> CVPixelBuffer?
+  {
+    let screen = CIImage(cvPixelBuffer: frame)
+    let size = screen.extent.size
+    guard
+      let out = CaptureCameraPicture.draw(
+        CIImage(cvPixelBuffer: camera.pixels), rect: camera.rect, radius: camera.radius,
+        over: screen, in: CGRect(origin: .zero, size: size)), let made = newPicture()
+    else { return nil }
     CVBufferPropagateAttachments(frame, made)
     images.render(
       out, to: made, bounds: CGRect(origin: .zero, size: size),
@@ -495,14 +607,27 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
   }
 
   private func writeAudio(until seconds: Double, all: Bool) {
-    guard let movie, let input = movie.audio, movie.writer.status == .writing,
-      all || input.isReadyForMoreMediaData
-    else { return }
+    parts.values.forEach { $0.writeSound(until: seconds, all: all) }
+    guard let input = movie?.audio, movie?.writer.status == .writing else { return }
+    _ = Self.write(&mixer, to: input, until: seconds, all: all)
+  }
+
+  /// What `mixer` has ready, into `input`; false when nothing was written.
+  static func write(
+    _ mixer: inout CaptureMixer, to input: AVAssetWriterInput, until seconds: Double, all: Bool
+  ) -> Bool {
+    guard all || input.isReadyForMoreMediaData else { return false }
     let now = Int(seconds * Double(CaptureMixer.rate))
-    guard let mixed = mixer.pull(now: now, all: all) else { return }
-    guard input.isReadyForMoreMediaData, let buffer = Self.sound(mixed.samples, at: mixed.frame)
-    else { return }
-    _ = input.append(buffer)
+    guard let mixed = mixer.pull(now: now, all: all),
+      let buffer = sound(mixed.samples, at: mixed.frame)
+    else { return false }
+    // The end has no later chance.
+    var waits = all ? 100 : 0
+    while !input.isReadyForMoreMediaData, waits > 0 {
+      usleep(5_000)
+      waits -= 1
+    }
+    return input.isReadyForMoreMediaData && input.append(buffer)
   }
 
   /// Interleaved stereo floats as a sample buffer at `frame`.
@@ -568,8 +693,8 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
     let first = last == nil
     last = pixels
     if first { firstFrame.signal() }
-    // With the camera on, the timer writes every frame.
-    guard plan?.camera == nil else { return }
+    // With the camera on or ink showing, the timer writes every frame.
+    guard plan?.camera == nil, !inked else { return }
     write(at: CMSampleBufferGetPresentationTimeStamp(buffer).seconds)
   }
 
@@ -581,9 +706,10 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
       return
     }
     // A muted microphone still sends silence, so nothing waits for it.
-    mixer.push(
-      source, at: Int((at * Double(CaptureMixer.rate)).rounded()), samples,
-      gain: microphone && muted ? 0 : 1)
+    let frame = Int((at * Double(CaptureMixer.rate)).rounded())
+    let gain: Float = microphone && muted ? 0 : 1
+    mixer.push(source, at: frame, samples, gain: gain)
+    parts[microphone ? .microphone : .system]?.hear(at: frame, samples, gain: gain)
   }
 
   /// A buffer as 48 kHz interleaved stereo.
@@ -637,5 +763,40 @@ final class CaptureRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
 
   func stream(_ stream: SCStream, didStopWithError error: Error) {
     queue.async { self.fail("the stream stopped: \(error)") }
+  }
+}
+
+/// The camera drawn over a picture, the same while recording and exporting.
+enum CaptureCameraPicture {
+  /// `face` filling `rect` (0 to 1 from the top-left corner of `frame`),
+  /// mirrored as the bubble on the screen shows it.
+  static func draw(
+    _ face: CIImage, rect place: CGRect, radius: CGFloat, over screen: CIImage, in frame: CGRect
+  ) -> CIImage? {
+    let rect = CGRect(
+      x: frame.minX + place.minX * frame.width, y: frame.minY + (1 - place.maxY) * frame.height,
+      width: place.width * frame.width, height: place.height * frame.height)
+    guard rect.width >= 2, rect.height >= 2, face.extent.width > 0, face.extent.height > 0 else {
+      return nil
+    }
+    let fill = max(rect.width / face.extent.width, rect.height / face.extent.height)
+    let placed =
+      face
+      .transformed(
+        by: CGAffineTransform(translationX: -face.extent.midX, y: -face.extent.midY)
+          .concatenating(CGAffineTransform(scaleX: -fill, y: fill))
+          .concatenating(CGAffineTransform(translationX: rect.midX, y: rect.midY))
+      )
+      .cropped(to: rect)
+    let mask = CIFilter(
+      name: "CIRoundedRectangleGenerator",
+      parameters: [
+        "inputExtent": CIVector(cgRect: rect),
+        "inputRadius": radius * min(rect.width, rect.height),
+        "inputColor": CIColor.white,
+      ])?.outputImage
+    guard let mask else { return nil }
+    return placed.applyingFilter(
+      "CIBlendWithAlphaMask", parameters: ["inputBackgroundImage": screen, "inputMaskImage": mask])
   }
 }

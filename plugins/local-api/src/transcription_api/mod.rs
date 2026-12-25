@@ -6,6 +6,7 @@
 //! [`bridge::Bridge`].
 
 pub(crate) mod bridge;
+pub(crate) mod clips;
 pub(crate) mod commands;
 mod format;
 mod http;
@@ -200,6 +201,9 @@ pub enum AppControlAction {
     MeetingResume,
     MeetingTogglePause,
     MeetingToggleMute,
+    /// Leaves the person's own microphone out of the recording.
+    MeetingMute,
+    MeetingUnmute,
     /// Brings the main window forward.
     Show,
     /// Opens a new note.

@@ -51,7 +51,7 @@ mod connections;
 pub use connections::{
     AgentActivity, AgentActivityKind, AgentConnection, AgentScope, AgentUndo, AnnotationReview,
     AnnotationReviewReply, EARLIER_AGENTS, ListAgentActivityInput, REVIEW_FILE,
-    UpdateAgentConnection, add_annotation_reply, annotation_folder, connection_id,
+    UpdateAgentConnection, add_annotation_reply, annotation_folder, connect_meeting, connection_id,
     delete_connection, get_connection, inherit_earlier_access, list_activity, list_connections,
     log_activity, next_step_done, note_snapshot, open_connection, prune_activity, read_review,
     set_annotation_resolved, set_last_checked, undo_activity, undo_of_addition, update_connection,
@@ -59,6 +59,11 @@ pub use connections::{
 };
 mod screens;
 pub use screens::{MeetingScreen, MeetingScreens, MeetingScreensInput, meeting_screens};
+mod doubtful;
+pub use doubtful::{
+    DEFAULT_DOUBTFUL_LIMIT, Doubt, DoubtfulSegment, DoubtfulSegments, DoubtfulSegmentsInput,
+    DoubtfulWord, MAX_DOUBTFUL_LIMIT, MAX_DOUBTFUL_MS, doubtful_segments, doubtful_segments_hiding,
+};
 mod private_data;
 pub use private_data::{private_data_kinds, private_data_redactor, stays_on_this_computer};
 mod transcript_render;

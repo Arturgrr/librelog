@@ -1,22 +1,30 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CaptureEditor } from "./index";
 
 const image = { width: 1600, height: 1000 } as ImageBitmap;
 
-function setup() {
+function setup(props: { closeAfterCopy?: boolean } = {}) {
   const onClose = vi.fn();
+  const onCopy = vi.fn(() => Promise.resolve());
   const resolved = () => Promise.resolve();
   render(
     <CaptureEditor
       image={image}
       scale={2}
-      onCopy={resolved}
+      onCopy={onCopy}
       onSave={resolved}
       onSaveAs={resolved}
       onOpen={resolved}
       onClose={onClose}
+      {...props}
     />,
   );
   const canvas = screen.getByTestId("capture-canvas");
@@ -26,8 +34,10 @@ function setup() {
     fireEvent.pointerMove(canvas, { clientX: 30, clientY: 30, pointerId: 1 });
     fireEvent.pointerUp(canvas, { clientX: 30, clientY: 30, pointerId: 1 });
   };
-  return { onClose, drawRectangle };
+  return { onClose, onCopy, drawRectangle };
 }
+
+vi.mock("./flatten", () => ({ flatten: async () => new Blob(["png"]) }));
 
 describe("CaptureEditor", () => {
   afterEach(cleanup);
@@ -49,6 +59,24 @@ describe("CaptureEditor", () => {
     );
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("closes after a copy, which says when it holds marks no file has", async () => {
+    const { onClose, onCopy, drawRectangle } = setup({ closeAfterCopy: true });
+    drawRectangle();
+    fireEvent.keyDown(window, { key: "c", metaKey: true });
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onCopy).toHaveBeenCalledWith(expect.anything(), true);
+  });
+
+  it("stays open when copying failed, with the marks still unsaved", async () => {
+    const { onClose, onCopy, drawRectangle } = setup({ closeAfterCopy: true });
+    onCopy.mockRejectedValue(new Error("No clipboard"));
+    drawRectangle();
+    fireEvent.keyDown(window, { key: "c", metaKey: true });
+    await screen.findByText("No clipboard");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("asks before closing with unsaved changes", () => {

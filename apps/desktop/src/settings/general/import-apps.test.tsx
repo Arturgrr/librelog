@@ -5,6 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   previewImportFiles: vi.fn(),
   previewImportService: vi.fn(),
+  readAppDictations: vi.fn(),
+  readTextReplacements: vi.fn(),
+  previewDictationImport: vi.fn(),
+  importDictations: vi.fn(),
+  save: vi.fn(),
   importPreviewed: vi.fn(),
   getSecret: vi.fn(),
   setSecret: vi.fn(),
@@ -18,6 +23,12 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 vi.mock("@tauri-apps/api/path", () => ({ downloadDir: async () => "/tmp" }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.open }));
+vi.mock("@tauri-apps/plugin-os", () => ({ platform: () => "macos" }));
+vi.mock("~/dictation/history/store", () => mocks);
+vi.mock("~/shared/config", () => ({
+  useConfigValue: () => [{ from: "omw", to: "On my way" }],
+}));
+vi.mock("~/settings/queries", () => ({ useSetSettingValue: () => mocks.save }));
 vi.mock("@anlg/plugin-library", () => ({ commands: mocks }));
 vi.mock("@anlg/plugin-store2", () => ({ commands: mocks }));
 vi.mock("~/session/queries/folders", () => ({
@@ -106,5 +117,70 @@ describe("ImportAppsSettings", () => {
       "granola",
       "grn_key",
     );
+  });
+
+  it("shows how many dictations a CSV file adds before adding them", async () => {
+    mocks.previewDictationImport.mockImplementation(async (found) => ({
+      found: found.length,
+      fresh: found.slice(0, 1),
+      alreadyHere: 0,
+      tooOld: 1,
+      excluded: 0,
+      overLimit: 0,
+      blocked: null,
+    }));
+    mocks.importDictations.mockResolvedValue(1);
+    renderRows();
+    const csv = [
+      "Original Transcript,Enhanced Transcript,Enhancement Model,Timestamp",
+      '"hi, ana","Hi, Ana.",m,2026-05-01T10:00:00Z',
+      "only heard,,,2026-04-01T10:00:00Z",
+      "no date,,,",
+    ].join("\n");
+    fireEvent.change(await screen.findByTestId("dictations-csv-input"), {
+      target: {
+        files: [
+          // jsdom's File can't be read.
+          Object.assign(new File([csv], "history.csv"), {
+            arrayBuffer: async () => new TextEncoder().encode(csv).buffer,
+          }),
+        ],
+      },
+    });
+    const confirm = await screen.findByRole("button", { name: "Import 1" });
+    expect(mocks.importDictations).not.toHaveBeenCalled();
+    fireEvent.click(confirm);
+    await screen.findByRole("status");
+    const [found, source] = mocks.importDictations.mock.calls[0] ?? [];
+    expect(source).toBe("VoiceInk");
+    expect(found).toMatchObject([
+      {
+        createdAt: Date.UTC(2026, 4, 1, 10),
+        rawText: "hi, ana",
+        finalText: "Hi, Ana.",
+      },
+      { rawText: "only heard", finalText: "only heard" },
+    ]);
+  });
+
+  it("adds macOS text replacements without changing the Dictionary's own", async () => {
+    mocks.readTextReplacements.mockResolvedValue(
+      ok([
+        { shortcut: "OMW", phrase: "On my way!" },
+        { shortcut: "addr", phrase: "1 Main St" },
+      ]),
+    );
+    renderRows();
+    await screen.findByText("Text replacements from macOS");
+    // The last row's.
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Import…" }).slice(-1)[0]!,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Import 1" }));
+    await screen.findByRole("status");
+    expect(JSON.parse(mocks.save.mock.calls[0]?.[0])).toEqual([
+      { from: "omw", to: "On my way" },
+      { from: "addr", to: "1 Main St" },
+    ]);
   });
 });

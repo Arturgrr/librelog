@@ -54,6 +54,7 @@ import {
   type ModelPickerVariant,
   ModelSettingsShell,
 } from "~/settings/ai/shared/settings-shell";
+import { SummaryFallbackSetting } from "~/settings/model-select";
 import { useSetSettingValues } from "~/settings/queries";
 import { useConfigValues } from "~/shared/config";
 
@@ -163,6 +164,9 @@ export function LlmModelPicker({ variant }: { variant: ModelPickerVariant }) {
               }
               showMissingModelWarning={selection.showMissingModelWarning}
             />
+            {variant === "page" && feature === "notes" ? (
+              <SummaryFallbackSetting />
+            ) : null}
           </div>
         }
         filters={

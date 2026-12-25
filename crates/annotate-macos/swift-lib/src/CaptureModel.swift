@@ -259,8 +259,18 @@ struct CaptureRecordRequest: Decodable {
   var what: CaptureWhat?
   /// The selector's bar shows, and a drawn area stays up to be adjusted.
   var bar: Bool?
+  /// Where the camera and the sounds are also kept apart, for the editor.
+  var partsDir: String?
+  /// Keep the shortcuts used; needs Accessibility.
+  var keys: Bool?
+  /// The modifiers that draw on the screen while held alone, such as
+  /// "Shift" or "Control+AltLeft"; none turns drawing off.
+  var draw: [String]?
 
   enum CodingKeys: String, CodingKey {
+    case partsDir = "parts_dir"
+    case keys
+    case draw
     case camera
     case what
     case bar
@@ -303,6 +313,7 @@ struct CaptureRecordRequest: Decodable {
 
   func problem() -> AnnotateFailure? {
     captureAbsolute(outPath, "out_path")
+      ?? partsDir.flatMap { captureAbsolute($0, "parts_dir") }
   }
 }
 
@@ -368,8 +379,15 @@ struct CaptureRecordResult: Codable, Equatable {
   var endedBy: String
   var warnings: [String]
   var clicks: [CaptureClick]? = nil
+  /// The parts kept in `parts_dir`, by `CapturePart`'s names.
+  var parts: [String]? = nil
+  var cameraMoves: [CaptureCameraMove]? = nil
+  var keys: [CaptureKeyPress]? = nil
 
   enum CodingKeys: String, CodingKey {
+    case parts
+    case cameraMoves = "camera_moves"
+    case keys
     case clicks
     case videoPath = "video_path"
     case durationMs = "duration_ms"

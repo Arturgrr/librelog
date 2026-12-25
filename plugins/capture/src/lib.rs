@@ -82,6 +82,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::save_capture_as::<tauri::Wry>,
             commands::save_edited::<tauri::Wry>,
             commands::show_card::<tauri::Wry>,
+            commands::close_card::<tauri::Wry>,
             commands::close_cards::<tauri::Wry>,
             commands::system_shortcuts::<tauri::Wry>,
             commands::replace_system_shortcuts::<tauri::Wry>,

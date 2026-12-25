@@ -246,6 +246,7 @@ describe("system dictation", () => {
       finalText: "",
       inserted: false,
       cancelled: false,
+      keepAudio: false,
       audioPath: "/tmp/dictation-1.wav",
       error: null,
       raw: false,

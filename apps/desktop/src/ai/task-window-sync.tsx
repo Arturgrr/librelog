@@ -50,6 +50,7 @@ type TaskEnhancePayload = {
     templateTitle?: string;
     instruction?: string;
     model?: LlmChoice;
+    short?: boolean;
   };
 };
 

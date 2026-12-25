@@ -3,9 +3,15 @@ import { platform } from "@tauri-apps/plugin-os";
 import { commands as annotate } from "@anlg/plugin-annotate";
 
 import { isAppStoreBuild } from "~/shared/app-store";
+import { isManaged } from "~/shared/managed-policy";
 
-/** Annotate records on macOS, Windows and Linux, not in the App Store build. */
+/** Annotate records where it works, unless the organization turned it off. */
 export function annotateAvailable() {
+  return annotateSupported() && !isManaged("annotate");
+}
+
+/** macOS, Windows and Linux, not in the App Store build. */
+export function annotateSupported() {
   return (
     ["macos", "windows", "linux"].includes(platform()) && !isAppStoreBuild()
   );

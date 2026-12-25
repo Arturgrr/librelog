@@ -1,7 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
+import { useRef } from "react";
 
 import { cn } from "@anlg/utils";
 
+import { useHiddenWhileTyping } from "./hide-while-typing";
 import { setSessionFabSelectionHost } from "./selection-slot";
 
 import { ChatCTA } from "~/shared/chat-cta";
@@ -14,13 +16,24 @@ export function FloatingActionButton(_props: {
   skipReason?: string | null;
   tab: Extract<Tab, { type: "sessions" }>;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const hidden = useHiddenWhileTyping(ref);
   return (
     <div
+      ref={ref}
       className={cn([
         "pointer-events-none absolute bottom-3 left-1/2 z-30 flex w-[min(640px,calc(100cqw_-_2rem))] max-w-[calc(100%-2rem)] -translate-x-1/2 flex-col-reverse items-center",
       ])}
     >
-      <div className="peer/session-fab pointer-events-auto relative h-10 w-[min(640px,calc(100cqw_-_2rem))] max-w-full">
+      <div
+        className={cn([
+          "peer/session-fab relative h-10 w-[min(640px,calc(100cqw_-_2rem))] max-w-full",
+          "transition-opacity duration-200 ease-out focus-within:opacity-100 motion-reduce:transition-none",
+          hidden
+            ? "pointer-events-none opacity-0 focus-within:pointer-events-auto"
+            : "pointer-events-auto",
+        ])}
+      >
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key="chat"

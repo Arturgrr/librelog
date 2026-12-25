@@ -1,7 +1,6 @@
 mod audio_reset;
 mod autocomplete;
 mod commands;
-mod denoise;
 mod environment;
 mod error;
 mod events;

@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-preview-own-voice"
+description = "Enables the preview_own_voice command without any pre-configured scope."
+commands.allow = ["preview_own_voice"]
+
+[[permission]]
+identifier = "deny-preview-own-voice"
+description = "Denies the preview_own_voice command without any pre-configured scope."
+commands.deny = ["preview_own_voice"]

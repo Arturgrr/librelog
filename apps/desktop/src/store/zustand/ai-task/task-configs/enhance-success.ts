@@ -33,6 +33,7 @@ export const runEnhanceSuccess = async ({
   args,
   transformedArgs,
   model,
+  fallback,
   startTask,
   getTaskState,
   signal,
@@ -188,6 +189,7 @@ export const runEnhanceSuccess = async ({
       sessionId: args.sessionId,
       noteId: note.id,
       transcriptSignature: transformedArgs.transcriptSignature,
+      fallbackModel: fallback ?? null,
     }).catch((error) => {
       console.error("[enhance] failed to record the summary's sources", error);
     });

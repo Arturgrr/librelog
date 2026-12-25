@@ -27,6 +27,7 @@ import {
   type SettingValues,
 } from "~/settings/schema";
 import { isAppStoreBuild } from "~/shared/app-store";
+import { managedSettings, managedValue } from "~/shared/managed-policy";
 import { portableDataFolder } from "~/shared/portable";
 import { usePendingSttSelection } from "~/store/zustand/pending-stt-selection";
 import {
@@ -374,10 +375,21 @@ export function parseSettingRows(rows: AppSettingRow[]): StoredSettingValues {
     }
   }
 
+  for (const [key, value] of managedSettings()) {
+    setParsedSetting(values, key, value);
+    hasValues.add(key);
+  }
+
   return { values, hasValues };
 }
 
-async function persistSettingValues(values: SettingValues): Promise<void> {
+async function persistSettingValues(requested: SettingValues): Promise<void> {
+  // A locked setting keeps the person's own choice stored.
+  const values = Object.fromEntries(
+    Object.entries(requested).filter(
+      ([key]) => managedValue(key as SettingKey) === undefined,
+    ),
+  ) as SettingValues;
   const now = new Date().toISOString();
   const statements = Object.entries(values).map(([key, value]) => ({
     sql: SYNCED_SETTING_KEYS.has(key as SettingKey)

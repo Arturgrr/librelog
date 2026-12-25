@@ -25,6 +25,8 @@ Desktop builds are published on [GitHub Releases](https://github.com/Arturgrr/li
 3. Open Librelog (see below) and follow the setup screen.
 4. Allow microphone and system audio access when you want to use those features.
 
+The Tasks screen lists what is still left to set up, such as a transcription model or the dictation shortcut, with a button for each. Hide the card when you don't need it; **Settings → General → Setup** keeps the list.
+
 ### First launch
 
 The macOS builds are not notarized by Apple yet, so macOS blocks the first launch. On macOS 15 and later, right-clicking the app and choosing **Open** no longer bypasses this:
@@ -43,7 +45,7 @@ Every release also lists SHA-256 checksums in `SHA256SUMS.txt`. To check a downl
 
 ### Updates
 
-Librelog checks GitHub Releases for new versions. With **Settings → General → Automatically install updates** on, it installs them the next time it opens; you can also choose **Check for Updates** from the menu bar icon. Updates install from inside the app, so you only need **Open Anyway** once.
+Librelog checks GitHub Releases for new versions. With **Settings → General → Automatically install updates** on, it installs them the next time it opens; you can also choose **Check for Updates** from the menu bar icon. **Restart to update**, off by default, restarts Librelog by itself once an update is ready and nothing is running: no meeting, dictation, transcription or recording. It counts down 30 seconds first, and **Not now** puts it off. Updates install from inside the app, so you only need **Open Anyway** once.
 
 To see what changed, open **Settings → General → What's new**. It shows the release notes of the version you have installed, in your interface language when they are translated, and its menu lists earlier versions.
 

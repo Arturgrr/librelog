@@ -6,14 +6,14 @@ const mocks = vi.hoisted(() => ({
   modelFor: vi.fn(),
   start: vi.fn(),
   toastError: vi.fn(),
-  toastWarning: vi.fn(),
+  toastInfo: vi.fn(),
   isMainWindow: true,
   requestMainEnhance: vi.fn(),
   snapshot: null as unknown,
 }));
 
 vi.mock("@anlg/ui/components/ui/toast", () => ({
-  toast: { error: mocks.toastError, warning: mocks.toastWarning },
+  toast: { error: mocks.toastError, info: mocks.toastInfo },
 }));
 
 vi.mock("~/ai/hooks", () => ({
@@ -60,7 +60,7 @@ describe("useEnhancedNoteActions", () => {
     mocks.snapshot = null;
     mocks.start.mockReset();
     mocks.toastError.mockReset();
-    mocks.toastWarning.mockReset();
+    mocks.toastInfo.mockReset();
     mocks.requestMainEnhance.mockReset();
     mocks.modelFor.mockReset();
   });
@@ -118,8 +118,8 @@ describe("useEnhancedNoteActions", () => {
 
     await act(() => result.current.onRegenerate(null));
 
-    expect(mocks.toastWarning).toHaveBeenCalledWith(
-      "Summary wasn't generated",
+    expect(mocks.toastInfo).toHaveBeenCalledWith(
+      "This meeting is short",
       expect.objectContaining({ id: "auto-summary-too-short-session-1" }),
     );
     expect(mocks.requestMainEnhance).not.toHaveBeenCalled();
@@ -143,7 +143,7 @@ describe("useEnhancedNoteActions", () => {
 
     await act(() => result.current.onRegenerate(null));
 
-    expect(mocks.toastWarning).not.toHaveBeenCalled();
+    expect(mocks.toastInfo).not.toHaveBeenCalled();
     expect(mocks.requestMainEnhance).toHaveBeenCalledWith("session-1", {
       templateId: "template-1",
       targetNoteId: "summary-1",

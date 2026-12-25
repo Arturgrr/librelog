@@ -40,6 +40,7 @@ export const agentCommands = {
   listAgentConnections: commands.listAgentConnections,
   updateAgentConnection: commands.updateAgentConnection,
   deleteAgentConnection: commands.deleteAgentConnection,
+  connectAgentToMeeting: commands.connectAgentToMeeting,
   listAgentActivity: commands.listAgentActivity,
   undoAgentActivity: commands.undoAgentActivity,
   decideLiveItem: commands.decideLiveItem,

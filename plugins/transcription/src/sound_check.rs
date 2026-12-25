@@ -14,6 +14,9 @@ use tokio::time::Instant;
 const SAMPLE_RATE: u32 = 16_000;
 const PLAYBACK_RATE: u32 = 48_000;
 const LISTEN: Duration = Duration::from_secs(3);
+/// Long enough for you and then someone else to talk.
+const LISTEN_OWN_VOICE: Duration = Duration::from_secs(8);
+const BETWEEN_PLAYBACKS: Duration = Duration::from_millis(600);
 const BEFORE_TONE: Duration = Duration::from_millis(500);
 // The tone takes a moment to come back through the capture.
 const AFTER_TONE: Duration = Duration::from_millis(400);
@@ -174,9 +177,61 @@ pub async fn preview_voice_filter<R: tauri::Runtime>(
         .await
         .ok_or_else(|| "The microphone delivered no sound.".to_string())?;
     VoiceFilter::new(mode, SAMPLE_RATE).process(&mut samples, true);
+    play(audio.as_ref(), samples).await;
+    Ok(())
+}
+
+async fn play(audio: &dyn AudioProvider, samples: Vec<f32>) {
     let duration = Duration::from_secs_f64(samples.len() as f64 / f64::from(SAMPLE_RATE));
     let playing = audio.play_samples(samples, SAMPLE_RATE);
     tokio::time::sleep(duration).await;
     drop(playing);
-    Ok(())
+}
+
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnVoicePreview {
+    /// Nothing is cut while it is `false`.
+    pub recognized: bool,
+    pub silenced_seconds: f32,
+}
+
+/// Records a few seconds from `device`, then plays them as they were and as
+/// "Keep only my voice" leaves them.
+#[tauri::command]
+#[specta::specta]
+pub async fn preview_own_voice<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    human_id: String,
+    device: Option<String>,
+) -> Result<OwnVoicePreview, String> {
+    let gate = if crate::voiceprint::load_owner(&app, &human_id).await {
+        anlg_voiceprint::own_voice::gate()
+    } else {
+        None
+    };
+    let mut gate = gate.ok_or_else(|| "Your voice is not known yet.".to_string())?;
+    let audio = audio(&app);
+    let chunk_size = anlg_audio_utils::chunk_size_for_stt(SAMPLE_RATE);
+    let stream = audio
+        .open_mic_capture(device, SAMPLE_RATE, chunk_size)
+        .map_err(|error| error.to_string())?;
+    let end = Instant::now() + LISTEN_OWN_VOICE;
+    let (samples, _) = collect(stream, Side::Mic, end, end)
+        .await
+        .ok_or_else(|| "The microphone delivered no sound.".to_string())?;
+    let (samples, kept, gate) = tauri::async_runtime::spawn_blocking(move || {
+        let mut kept = gate.process(&samples);
+        kept.extend(gate.flush());
+        (samples, kept, gate)
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+    play(audio.as_ref(), samples).await;
+    tokio::time::sleep(BETWEEN_PLAYBACKS).await;
+    play(audio.as_ref(), kept).await;
+    Ok(OwnVoicePreview {
+        recognized: gate.owner_heard(),
+        silenced_seconds: gate.silenced_seconds(),
+    })
 }

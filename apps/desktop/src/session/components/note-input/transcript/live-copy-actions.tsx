@@ -58,7 +58,7 @@ export function LiveTranscriptCopyActions({
   });
 
   return (
-    <div className="flex items-center justify-end gap-1 px-2 pt-2">
+    <div className="note-column flex items-center justify-end gap-1 pt-2">
       <Button
         size="sm"
         variant="ghost"

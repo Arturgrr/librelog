@@ -79,6 +79,7 @@ vi.mock("@anlg/plugin-windows", () => ({
     floatingBarOpenMain: { listen: mocks.listen },
     floatingBarSetPaused: { listen: mocks.listen },
     floatingBarSetMicMuted: { listen: mocks.listen },
+    floatingBarPeek: { listen: mocks.listen },
     floatingBarSettingsChange: {
       listen: vi.fn(async (callback) => {
         mocks.settingsChange = callback;

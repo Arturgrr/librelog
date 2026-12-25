@@ -126,6 +126,14 @@ pub struct CaptureParams {
     /// Labels the call's voices live when the engine does not. Experimental.
     #[serde(default)]
     pub live_diarization: bool,
+    /// Cuts steady noise from what the live transcription hears; the
+    /// recording keeps the audio as it was.
+    #[serde(default)]
+    pub noise_cleanup: bool,
+    /// Whose voice the live transcription keeps to on the microphone; the
+    /// recording keeps everyone.
+    #[serde(default)]
+    pub own_voice_of: Option<String>,
     /// What each side of the call speaks when they differ; `languages`
     /// covers both.
     #[serde(default)]
@@ -265,6 +273,12 @@ pub struct TranscriptionParams {
     pub resume_context: Option<String>,
     #[serde(default)]
     pub diarize_words: Vec<owhisper_interface::batch::Word>,
+    /// Transcribes a copy with the steady noise cut; the recording stays.
+    #[serde(default)]
+    pub noise_cleanup: bool,
+    /// Whose voice the transcription keeps to on the microphone.
+    #[serde(default)]
+    pub own_voice_of: Option<String>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -343,6 +357,8 @@ impl From<CaptureParams> for listener::actors::SessionParams {
             // once the capture is active; a new transcript has none yet.
             speaker_assignments: Vec::new(),
             live_diarization: value.live_diarization,
+            noise_cleanup: value.noise_cleanup,
+            own_voice_only: value.own_voice_of.is_some(),
             channel_languages: value.channel_languages,
         }
     }
@@ -487,6 +503,8 @@ impl From<TranscriptionParams> for listener2::BatchParams {
             max_speakers: value.max_speakers,
             known_speakers: vec![],
             diarize_words: value.diarize_words,
+            noise_cleanup: value.noise_cleanup,
+            own_voice_only: value.own_voice_of.is_some(),
         }
     }
 }
@@ -556,6 +574,8 @@ mod tests {
             self_human_id: None,
             pause_media: None,
             live_diarization: false,
+            noise_cleanup: false,
+            own_voice_of: None,
             channel_languages: None,
         }
     }

@@ -144,6 +144,15 @@ html[data-rounded-window] #root {
   }
 }
 
+/* Centers a note's text at a reading width inside a full-width scroller.
+   `--note-width` goes over the panel's width for text from edge to edge. */
+@utility note-column {
+  padding-inline: max(
+    var(--note-inset, 0.75rem),
+    calc((100% - var(--note-width, 44rem)) / 2 - var(--note-row-inset, 0rem))
+  );
+}
+
 @utility select-text-deep {
   user-select: text !important;
 

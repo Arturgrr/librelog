@@ -36,6 +36,7 @@
           "tasks",
           "contacts",
           "automations",
+          "labs",
           "languages"
         ]
       },
@@ -47,7 +48,8 @@
           "offline",
           "data-and-privacy",
           "backup",
-          "security"
+          "security",
+          "managed-devices"
         ]
       },
       {

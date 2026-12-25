@@ -14,6 +14,7 @@ mod tray_pause_shortcuts;
 pub(crate) mod tray_privacy_mode;
 mod tray_quit;
 mod tray_quit_completely;
+pub(crate) mod tray_recent_captures;
 pub(crate) mod tray_recent_dictations;
 pub(crate) mod tray_screen_history;
 mod tray_settings;
@@ -40,6 +41,7 @@ pub use tray_pause_shortcuts::TrayPauseShortcuts;
 pub use tray_privacy_mode::{PrivacyModeEvent, TrayPrivacyMode};
 pub use tray_quit::TrayQuit;
 pub use tray_quit_completely::{TrayQuitCompletely, quit_completely};
+pub use tray_recent_captures::{OpenRecentCaptureEvent, TrayRecentCapture, TrayRecentCaptures};
 pub use tray_recent_dictations::{
     CopyRecentDictationEvent, TrayRecentDictation, TrayRecentDictations,
 };

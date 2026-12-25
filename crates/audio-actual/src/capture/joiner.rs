@@ -18,20 +18,26 @@ impl Joiner {
         }
     }
 
-    pub(crate) fn push_mic(&mut self, data: Vec<f32>) {
+    pub(crate) fn push_mic(&mut self, data: Vec<f32>, holding: bool) {
         self.mic.push_back(data);
-        if self.mic.len() > Self::MAX_QUEUE_SIZE {
+        if !holding && self.mic.len() > Self::MAX_QUEUE_SIZE {
             tracing::warn!("mic_queue_overflow");
             self.mic.pop_front();
         }
     }
 
-    pub(crate) fn push_speaker(&mut self, data: Vec<f32>) {
+    pub(crate) fn push_speaker(&mut self, data: Vec<f32>, holding: bool) {
         self.speaker.push_back(data);
-        if self.speaker.len() > Self::MAX_QUEUE_SIZE {
+        if !holding && self.speaker.len() > Self::MAX_QUEUE_SIZE {
             tracing::warn!("speaker_queue_overflow");
             self.speaker.pop_front();
         }
+    }
+
+    /// The longer of the two queues.
+    pub(crate) fn queued_samples(&self) -> usize {
+        let samples = |queue: &VecDeque<Vec<f32>>| queue.iter().map(Vec::len).sum::<usize>();
+        samples(&self.mic).max(samples(&self.speaker))
     }
 
     pub(crate) fn clear_mic(&mut self) {
@@ -95,7 +101,7 @@ mod tests {
     fn joiner_emits_silence_filled_pair_after_max_lag() {
         let mut joiner = Joiner::new();
         for _ in 0..=Joiner::MAX_LAG {
-            joiner.push_mic(vec![0.25, -0.25]);
+            joiner.push_mic(vec![0.25, -0.25], false);
         }
 
         let (mic, speaker) = joiner.pop_pair().unwrap();

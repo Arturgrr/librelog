@@ -87,6 +87,9 @@ type RunOptions = {
   // Words of the current capture to label with the on-device diarizer instead
   // of transcribing the recording again.
   diarizeWords?: WordWithId[];
+  // The live pass told voices apart in `diarizeWords`, so hearing only one in
+  // the whole recording is news too.
+  voicesHeardLive?: boolean;
   // Keeps the note's transcript as a version before a whole-session
   // transcription replaces it.
   keepVersion?: boolean;
@@ -208,7 +211,7 @@ function parseWordMetadata(metadata: unknown): Record<string, unknown> {
 
 // Whether the diarizer told at least two voices apart on some channel; one
 // voice per channel changes nothing the transcript shows.
-function separatedSpeakers(hints: SpeakerHintWithId[]) {
+export function separatedSpeakers(hints: SpeakerHintWithId[]) {
   const speakersByChannel = new Map<number, Set<number>>();
   for (const hint of hints) {
     const value = parseWordMetadata(hint.value);
@@ -299,6 +302,7 @@ const DIRECT_BATCH_PROVIDERS: Set<TranscriptionParams["provider"]> = new Set([
   "sarvam",
   "zoom_scribe",
   "corti",
+  "speechify",
 ]);
 
 const STOPPED_TRANSCRIPTION_ERROR_MESSAGE = "Transcription stopped.";
@@ -319,6 +323,8 @@ export function getBatchProvider(
   model: string,
 ): TranscriptionParams["provider"] | null {
   if (provider === "amazon_bedrock") return "openai";
+
+  if (provider === "litellm") return "openai_compatible";
 
   if (provider === "custom" || provider === "cloudflare_workers_ai") {
     return "deepgram";
@@ -503,6 +509,8 @@ export const useRunBatch = (
   // A sensitive meeting keeps no audio once it is transcribed.
   const audioRetention = session?.sensitive ? "none" : configuredRetention;
   const rememberSpeakers = useConfigValue("remember_speakers") === true;
+  const noiseCleanup = useConfigValue("meeting_noise_cleanup");
+  const ownVoiceOnly = useConfigValue("meeting_own_voice_only");
 
   return useCallback(
     async (filePath: string, options?: RunOptions) => {
@@ -720,6 +728,8 @@ export const useRunBatch = (
         min_speakers: options?.minSpeakers,
         max_speakers: options?.maxSpeakers,
         diarize_words: diarizeWords,
+        noise_cleanup: noiseCleanup,
+        own_voice_of: ownVoiceOnly ? session?.user_id || null : null,
         resume_context:
           !handlePersist &&
           !options?.recovery &&
@@ -834,7 +844,7 @@ export const useRunBatch = (
         return used;
       }
       if (options?.diarizeWords) {
-        if (!separatedSpeakers(stagedHints)) {
+        if (!options.voicesHeardLive && !separatedSpeakers(stagedHints)) {
           // Nothing to show for the pass: the live transcript stays as it is.
           await acknowledgeCompletedBatch(jobId);
           return { ...used, separated: false };
@@ -935,6 +945,8 @@ export const useRunBatch = (
       audioRetention,
       dictionaryTerms,
       dictionaryStrength,
+      noiseCleanup,
+      ownVoiceOnly,
       meetingSpelling,
       fallbackModel,
       fallbackProvider,

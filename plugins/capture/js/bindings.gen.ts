@@ -176,6 +176,20 @@ export const commands = {
       else return { status: "error", error: e as any };
     }
   },
+  /**
+   * Closes a capture's card, if it has one up.
+   */
+  async closeCard(id: string): Promise<Result<null, string>> {
+    try {
+      return {
+        status: "ok",
+        data: await TAURI_INVOKE("plugin:capture|close_card", { id }),
+      };
+    } catch (e) {
+      if (e instanceof Error) throw e;
+      else return { status: "error", error: e as any };
+    }
+  },
   async closeCards(): Promise<Result<null, string>> {
     try {
       return {
@@ -499,6 +513,23 @@ export type Backdrop = {
   shadow: number;
 };
 /**
+ * The camera's place from `t_ms` of the movie on.
+ */
+export type CameraMove = { tMs: number; place: CameraPlace };
+/**
+ * Where the camera shows on the picture, 0 to 1 from its top-left corner.
+ */
+export type CameraPlace = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /**
+   * The corners, as a share of the shorter side.
+   */
+  radius: number;
+};
+/**
  * A card in the Linux card window.
  */
 export type CaptureCard = {
@@ -728,6 +759,20 @@ export type RecordingRequest = {
    * before it records.
    */
   bar?: boolean;
+  /**
+   * Keep the camera and the two sounds apart too, for the editor (macOS).
+   */
+  separateTracks?: boolean;
+  /**
+   * Keep the shortcuts used, never what is typed (macOS, with
+   * Accessibility).
+   */
+  recordKeys?: boolean;
+  /**
+   * The modifiers that draw on the screen while held alone, such as
+   * `Shift` (macOS); none turns drawing off.
+   */
+  drawKeys?: string[];
 };
 export type RecordingStart =
   | {
@@ -813,6 +858,15 @@ export type VideoEdit = {
    * The output's shape: `auto` or `16:9`, `1:1`…
    */
   aspect: string;
+  volumes: VideoVolumes;
+  /**
+   * Where the camera goes for the whole movie; null leaves it as it was
+   * recorded.
+   */
+  camera: CameraPlace | null;
+  cameraHidden: boolean;
+  showClicks: boolean;
+  showKeys: boolean;
 };
 export type VideoExport = {
   edit: VideoEdit;
@@ -831,13 +885,44 @@ export type VideoExport = {
    */
   copy: boolean;
 };
+/**
+ * A shortcut used during a recording, in the movie's time.
+ */
+export type VideoKeyPress = {
+  tMs: number;
+  /**
+   * As a Mac writes them: `⌃`, `⌥`, `⇧`, `⌘`, then the key.
+   */
+  keys: string[];
+};
+/**
+ * The files kept beside the movie, as absolute paths. The camera has both
+ * its picture and the screen without it, and the sounds come together.
+ */
+export type VideoParts = {
+  screen: string | null;
+  camera: string | null;
+  microphone: string | null;
+  system: string | null;
+};
 export type VideoProject = {
   entry: CaptureEntry;
   clicks: VideoClick[];
+  keys: VideoKeyPress[];
+  parts: VideoParts;
+  cameraMoves: CameraMove[];
   /**
    * Null until it is edited.
    */
   edit: VideoEdit | null;
+};
+/**
+ * 0 to 1; what a recording with one track uses is `sound`.
+ */
+export type VideoVolumes = {
+  sound: number;
+  microphone: number;
+  system: number;
 };
 export type VideoZoom = {
   startMs: number;

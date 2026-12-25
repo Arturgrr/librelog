@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 
 import { toast } from "@anlg/ui/components/ui/toast";
 
@@ -15,6 +15,7 @@ import {
 } from "~/ai/task-window-sync";
 import { getEnhancerService, type LlmChoice } from "~/services/enhancer";
 import { getEligibility } from "~/services/enhancer/eligibility";
+import { showShortMeetingToast } from "~/services/enhancer/short-meeting-toast";
 import { loadSessionContentSnapshot } from "~/session/content-queries";
 import { useEnhancedNote } from "~/session/queries";
 import { createTaskId } from "~/store/zustand/ai-task/task-configs";
@@ -37,10 +38,20 @@ export function useEnhancedNoteActions({
 
   const enhanceTask = useAITaskTask(taskId, "enhance");
 
+  const onRegenerateRef = useRef<
+    (
+      templateId: string | null,
+      options?: { instruction?: string; model?: LlmChoice; short?: boolean },
+    ) => Promise<void>
+  >(async () => {});
   const onRegenerate = useCallback(
     async (
       templateId: string | null,
-      options: { instruction?: string; model?: LlmChoice } = {},
+      options: {
+        instruction?: string;
+        model?: LlmChoice;
+        short?: boolean;
+      } = {},
     ) => {
       if (!enhancedNoteId) {
         return;
@@ -55,17 +66,26 @@ export function useEnhancedNoteActions({
       }
 
       const snapshot = await loadSessionContentSnapshot(sessionId);
+      let brief = false;
       if (snapshot) {
         const eligibility = getEligibility(snapshot.transcripts);
         if (
           !eligibility.eligible &&
           eligibility.code === "transcript_too_short"
         ) {
-          toast.warning(t`Summary wasn't generated`, {
-            id: `auto-summary-too-short-${sessionId}`,
-            description: eligibility.reason,
-          });
-          return;
+          if (!options.short || eligibility.wordCount === 0) {
+            showShortMeetingToast({
+              sessionId,
+              wordCount: eligibility.wordCount,
+              onSummarize: () =>
+                void onRegenerateRef.current(templateId, {
+                  ...options,
+                  short: true,
+                }),
+            });
+            return;
+          }
+          brief = true;
         }
       }
 
@@ -95,6 +115,7 @@ export function useEnhancedNoteActions({
           ...(options.instruction?.trim()
             ? { instruction: options.instruction.trim() }
             : {}),
+          ...(brief ? { brief } : {}),
         },
       });
     },
@@ -108,6 +129,8 @@ export function useEnhancedNoteActions({
       note,
     ],
   );
+
+  onRegenerateRef.current = onRegenerate;
 
   const onCancel = useCallback(() => {
     if (!taskId) {

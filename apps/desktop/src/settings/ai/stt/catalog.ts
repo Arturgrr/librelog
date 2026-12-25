@@ -6,6 +6,7 @@ import type {
   TimestampGranularity,
 } from "@anlg/plugin-local-stt";
 import { commands as miscCommands } from "@anlg/plugin-misc";
+import { providerCredentialIdentity } from "@anlg/provider-validation";
 import type { AIProviderStorage } from "@anlg/store";
 
 import {
@@ -22,6 +23,7 @@ import {
 import { sttDevicesQuery } from "./speech-engine";
 
 import { providerRowId, useProviderAvailability } from "~/settings/ai/shared";
+import { listLiteLlmTranscriptionModels } from "~/settings/ai/shared/list-litellm";
 import {
   getProviderSetup,
   type ProviderSetup,
@@ -69,6 +71,7 @@ export type SttProviderGroup = "local" | "cloud" | "self_hosted";
 const SELF_HOSTED_PROVIDERS: readonly string[] = [
   "nvidia",
   "openai_compatible",
+  "litellm",
   "custom",
 ];
 
@@ -79,7 +82,8 @@ export function sttProviderGroup(providerId: string): SttProviderGroup {
 }
 
 export function usesFreeformSttModel(providerId: string) {
-  return SELF_HOSTED_PROVIDERS.includes(providerId);
+  // LiteLLM is self-hosted too, but tells which models it serves.
+  return SELF_HOSTED_PROVIDERS.includes(providerId) && providerId !== "litellm";
 }
 
 // Capture requests live transcription unless a model is known to work only
@@ -140,6 +144,26 @@ export function useSttCatalog(): {
   });
   const ggufDownloaded = useQueries({
     queries: ggufModels.map((m) => sttModelQueries.isDownloaded(m.key)),
+  });
+
+  const litellm = configuredProviders[providerRowId("stt", "litellm")];
+  const litellmUrl = litellm?.base_url?.trim() ?? "";
+  const litellmKey = litellm?.api_key?.trim() ?? "";
+  const litellmModels = useQuery({
+    // eslint-disable-next-line @tanstack/query/exhaustive-deps -- the identity hashes the address and key.
+    queryKey: [
+      "stt-models",
+      "litellm",
+      providerCredentialIdentity({
+        provider: "litellm",
+        baseUrl: litellmUrl,
+        apiKey: litellmKey,
+      }),
+    ],
+    queryFn: () => listLiteLlmTranscriptionModels(litellmUrl, litellmKey),
+    enabled: !!litellmUrl,
+    retry: 1,
+    staleTime: 30_000,
   });
 
   const runsOnThisPlatform = (providerId: string) =>
@@ -251,7 +275,10 @@ export function useSttCatalog(): {
           setup,
           models: usesFreeformSttModel(provider.id)
             ? []
-            : provider.models.map((model) => ({
+            : (provider.id === "litellm"
+                ? (litellmModels.data ?? [])
+                : provider.models
+              ).map((model: string) => ({
                 id: model,
                 isDownloaded: true,
                 isDeprecated: isDeprecatedSttModel(provider.id, model),

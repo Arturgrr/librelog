@@ -110,6 +110,19 @@ pub async fn set_tray_recent_dictations(
         .map_err(|error| error.to_string())
 }
 
+/// Shows the latest captures in a submenu of the tray menu, to open one;
+/// with none it says so, disabled, and `null` hides it.
+#[tauri::command]
+#[specta::specta]
+pub async fn set_tray_recent_captures(
+    app: tauri::AppHandle<tauri::Wry>,
+    recent: Option<crate::TrayRecentCaptures>,
+) -> Result<(), String> {
+    app.tray()
+        .set_recent_captures(recent)
+        .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn set_tray_recording_title(

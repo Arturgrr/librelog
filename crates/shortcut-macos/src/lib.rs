@@ -4,6 +4,7 @@ pub mod double_tap;
 pub mod hotkey;
 pub mod key_event;
 pub mod listener;
+pub mod own_presses;
 pub mod processor;
 pub mod secure;
 pub mod tap;

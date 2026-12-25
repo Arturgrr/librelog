@@ -992,3 +992,32 @@ fn a_chosen_cleanup_prompt_rewrites_even_with_cleanup_off_and_falls_back_to_the_
         raw("sounds good", RefineReason::TooShort)
     );
 }
+
+/// Cleanup turned "tu peux" into "pouvez-vous" and "você" into "o senhor", so a message to a friend
+/// read as a letter. A person who asks for formal text still gets it.
+#[test]
+fn cleanup_keeps_how_the_speaker_addresses_the_reader_unless_the_person_asked_otherwise() {
+    for text in [
+        "euh tu peux m'envoyer le fichier demain matin",
+        "então você consegue me mandar o arquivo amanhã",
+    ] {
+        let system = ask(RefineRequest {
+            instructions: Some("Sempre trate o leitor por o senhor.".into()),
+            ..request(text)
+        })
+        .0
+        .system;
+        let rule = system.find("Address the reader exactly").unwrap();
+        assert!(system[rule..].contains(r#""tu" stays "tu" and "vous" stays "vous" in French"#));
+        assert!(system[rule..].contains(r#"never become "o senhor" or "a senhora" in Portuguese"#));
+        assert!(rule < system.find("Sempre trate o leitor").unwrap());
+        assert!(system.contains("Follow them over everything above wherever they conflict"));
+    }
+    let (call, _) = ask(RefineRequest {
+        prompt: Some("Write it as a formal email.".into()),
+        ..request("tu peux m'envoyer le fichier demain matin")
+    });
+    assert!(call.system.contains(
+        "Address the reader as the dictated text does (\"tu\" or \"vous\", \"você\" or \"o senhor\", \"du\" or \"Sie\"), unless the prompt asks for another tone or formality."
+    ));
+}

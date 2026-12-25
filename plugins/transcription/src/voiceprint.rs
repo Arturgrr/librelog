@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+use anlg_voiceprint::own_voice;
 use anlg_voiceprint::{
     MIN_UNIQUE_MARGIN, MIN_UNIQUE_SCORE, SelectedSpan, SpanConfig, SpanWord, VoiceprintAssignment,
     VoiceprintSpeakerKey, collect_match_scores, complete_by_elimination,
@@ -343,6 +344,9 @@ pub async fn forget_known_voices<R: tauri::Runtime>(
     let secrets = anlg_db_app::delete_voiceprints(&pool, human_id.as_deref())
         .await
         .map_err(|error| error.to_string())?;
+    if human_id.is_none() || human_id == own_voice::enrolled_human() {
+        own_voice::forget();
+    }
     let removed = u32::try_from(secrets.len()).unwrap_or(u32::MAX);
     for secret in secrets {
         delete_secret(&app, secret.keyring_scope, secret.keyring_key).await;
@@ -392,7 +396,9 @@ async fn promote_speaker_candidates<R: tauri::Runtime>(
     )
     .await
     .map_err(|error| error.to_string())?;
+    let mut changed = false;
     for secret in stale {
+        changed = true;
         delete_secret(app, secret.keyring_scope, secret.keyring_key.clone()).await;
         let _ = anlg_db_app::purge_tombstoned_voiceprint_exemplar(
             pool,
@@ -479,6 +485,12 @@ async fn promote_speaker_candidates<R: tauri::Runtime>(
         promoted,
         "voiceprint_candidates_promoted"
     );
+    // "Keep only my voice" compares with what is known of the person now.
+    if (changed || promoted > 0)
+        && let Some(owner) = own_voice::enrolled_human()
+    {
+        enroll_owner(app, &owner).await;
+    }
     Ok(promoted)
 }
 
@@ -687,6 +699,113 @@ pub(crate) async fn known_speakers_for_session<R: tauri::Runtime>(
         );
     }
     known
+}
+
+struct OwnerEmbedder(anlg_embedding::EmbeddingExtractor);
+
+impl own_voice::VoiceEmbedder for OwnerEmbedder {
+    fn embed(&mut self, samples: &[f32]) -> Option<Vec<f32>> {
+        self.0.compute_optional(samples).ok().flatten()
+    }
+}
+
+/// Makes `human_id` the person that "Keep only my voice" keeps, from the
+/// voiceprints meetings confirmed. `false` while they have none.
+pub(crate) async fn load_owner<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    human_id: &str,
+) -> bool {
+    if own_voice::enrolled_human().as_deref() == Some(human_id) {
+        return true;
+    }
+    enroll_owner(app, human_id).await
+}
+
+async fn enroll_owner<R: tauri::Runtime>(app: &tauri::AppHandle<R>, human_id: &str) -> bool {
+    match owner_voiceprint(app, human_id).await {
+        Ok(voiceprint) if voiceprint.is_empty() => {
+            own_voice::forget();
+            false
+        }
+        Ok(voiceprint) => {
+            let human_id = human_id.to_owned();
+            tauri::async_runtime::spawn_blocking(move || {
+                match anlg_embedding::EmbeddingExtractor::new() {
+                    Ok(extractor) => {
+                        own_voice::enroll(
+                            &human_id,
+                            &voiceprint,
+                            Box::new(OwnerEmbedder(extractor)),
+                        );
+                        true
+                    }
+                    Err(error) => {
+                        tracing::warn!(?error, "own_voice_embedder_unavailable");
+                        false
+                    }
+                }
+            })
+            .await
+            .unwrap_or(false)
+        }
+        Err(error) => {
+            tracing::warn!(%error, "own_voice_voiceprint_unavailable");
+            false
+        }
+    }
+}
+
+async fn owner_voiceprint<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    human_id: &str,
+) -> Result<Vec<Vec<f32>>, String> {
+    let pool = app
+        .try_state::<tauri_plugin_db::ManagedState>()
+        .map(|state| state.pool().clone())
+        .ok_or_else(|| "database is not ready yet".to_string())?;
+    let workspaces = sqlx::query_scalar::<_, String>(
+        "SELECT DISTINCT workspace_id FROM voiceprint_exemplars
+         WHERE human_id = ? AND deleted_at IS NULL",
+    )
+    .bind(human_id)
+    .fetch_all(&pool)
+    .await
+    .map_err(|error| error.to_string())?;
+    let mut voiceprint = Vec::new();
+    for workspace_id in workspaces {
+        let exemplars =
+            anlg_db_app::list_active_voiceprint_exemplars_for_human(&pool, &workspace_id, human_id)
+                .await
+                .map_err(|error| error.to_string())?;
+        for exemplar in exemplars {
+            if exemplar.model_provider != MODEL_PROVIDER || exemplar.model_version != MODEL_VERSION
+            {
+                continue;
+            }
+            let secret = tauri_plugin_store2::read_secret(
+                app.clone(),
+                exemplar.keyring_scope,
+                exemplar.keyring_key,
+            )
+            .await;
+            if let Ok(Some(secret)) = secret
+                && let Some(embedding) = decode_embedding(&secret)
+            {
+                voiceprint.push(embedding);
+            }
+        }
+    }
+    Ok(voiceprint)
+}
+
+/// Gets "Keep only my voice" ready for dictation. `false` while `human_id` has no voiceprint.
+#[tauri::command]
+#[specta::specta]
+pub async fn load_own_voice<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    human_id: String,
+) -> Result<bool, String> {
+    Ok(load_owner(&app, &human_id).await)
 }
 
 async fn delete_secret<R: tauri::Runtime>(app: &tauri::AppHandle<R>, scope: String, key: String) {

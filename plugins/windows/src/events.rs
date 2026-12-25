@@ -214,6 +214,13 @@ common_event_derives! {
 }
 
 common_event_derives! {
+    /// The pointer rests on the bar, or left it: opens the transcript meanwhile.
+    pub struct FloatingBarPeek {
+        pub open: bool,
+    }
+}
+
+common_event_derives! {
     pub struct FloatingBarOverlayState {
         pub state: crate::window::floating_bar::FloatingBarState,
     }

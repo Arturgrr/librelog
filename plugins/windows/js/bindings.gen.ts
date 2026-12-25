@@ -361,6 +361,7 @@ export const events = __makeEvents__<{
   floatingBarOpenMain: FloatingBarOpenMain;
   floatingBarOverlayAmplitude: FloatingBarOverlayAmplitude;
   floatingBarOverlayState: FloatingBarOverlayState;
+  floatingBarPeek: FloatingBarPeek;
   floatingBarSetMicMuted: FloatingBarSetMicMuted;
   floatingBarSetPaused: FloatingBarSetPaused;
   floatingBarSettingsChange: FloatingBarSettingsChange;
@@ -375,6 +376,7 @@ export const events = __makeEvents__<{
   floatingBarOpenMain: "plugin:windows:floating-bar-open-main",
   floatingBarOverlayAmplitude: "plugin:windows:floating-bar-overlay-amplitude",
   floatingBarOverlayState: "plugin:windows:floating-bar-overlay-state",
+  floatingBarPeek: "plugin:windows:floating-bar-peek",
   floatingBarSetMicMuted: "plugin:windows:floating-bar-set-mic-muted",
   floatingBarSetPaused: "plugin:windows:floating-bar-set-paused",
   floatingBarSettingsChange: "plugin:windows:floating-bar-settings-change",
@@ -459,6 +461,10 @@ export type FloatingBarOverlayLayout = {
   expandsUpward: boolean;
 };
 export type FloatingBarOverlayState = { state: FloatingBarState };
+/**
+ * The pointer rests on the bar, or left it: opens the transcript meanwhile.
+ */
+export type FloatingBarPeek = { open: boolean };
 export type FloatingBarSetMicMuted = { muted: boolean };
 export type FloatingBarSetPaused = { paused: boolean };
 export type FloatingBarSettingsChange = {
@@ -499,6 +505,11 @@ export type FloatingBarState = {
    * Muted in Librelog, which stays muted until unmuted there.
    */
   micMutedByYou?: boolean;
+  /**
+   * The transcript is open because the pointer is over the bar, not pinned.
+   * The macOS bar follows the pointer itself.
+   */
+  liveCaptionPeek?: boolean;
 };
 export type FloatingBarStatus = "recording" | "reconnecting" | "error";
 export type FloatingBarStop = Record<string, never>;

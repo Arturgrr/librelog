@@ -31,7 +31,7 @@ export function FollowUpBanner({ sessionId }: { sessionId: string }) {
   if (!previous && followUps.length === 0 && !suggestion) return null;
 
   return (
-    <div className="shrink-0 px-1 pt-1 pb-2">
+    <div className="note-column shrink-0 pt-1 pb-2 [--note-inset:0.25rem]">
       <div className="bg-card shadow-raised flex flex-col gap-2 rounded-lg px-3 py-2 text-[13px]">
         {previous ? (
           <PreviousMeeting sessionId={sessionId} previous={previous} />

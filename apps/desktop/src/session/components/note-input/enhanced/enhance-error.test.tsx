@@ -15,6 +15,7 @@ vi.mock("~/ai/contexts", () => ({
 
 vi.mock("~/ai/hooks", () => ({
   useLanguageModel: () => mocks.model,
+  useSummaryFallbackModel: () => null,
 }));
 
 vi.mock("~/session/queries", () => ({
@@ -69,6 +70,7 @@ describe("EnhanceError", () => {
 
     expect(mocks.generate).toHaveBeenCalledWith("enhance-task", {
       model: mocks.model,
+      fallback: null,
       taskType: "enhance",
       args: {
         sessionId: "session-1",

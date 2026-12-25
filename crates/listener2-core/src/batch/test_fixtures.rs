@@ -29,6 +29,8 @@ pub(super) fn params(provider: BatchProvider, base_url: &str, file_path: &str) -
         max_speakers: None,
         known_speakers: vec![],
         diarize_words: vec![],
+        noise_cleanup: false,
+        own_voice_only: false,
     }
 }
 

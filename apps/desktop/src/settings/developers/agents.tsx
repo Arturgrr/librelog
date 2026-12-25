@@ -40,6 +40,7 @@ function accessOf(scope: AgentScope | null): AgentAccess | null {
     annotations: scope.annotations ?? false,
     writeNotes: scope.write_notes ?? false,
     controlRecording: scope.control_recording ?? false,
+    onlyMeeting: scope.only_meeting ?? undefined,
   };
 }
 
@@ -73,7 +74,7 @@ function useAgentDataVersion() {
   return data;
 }
 
-const refreshAgents = (queryClient: QueryClient) =>
+export const refreshAgents = (queryClient: QueryClient) =>
   queryClient.invalidateQueries({ queryKey: ["local-agents"] });
 
 const showError = (error: Error) => {
@@ -172,17 +173,19 @@ export function LocalAgentsSection() {
                 }
               />,
               <div className="flex justify-end gap-1">
-                <Button
-                  variant={agent.scope ? "outline" : "default"}
-                  size="sm"
-                  onClick={() => setEditing(agent)}
-                >
-                  {agent.scope ? (
-                    <Trans>Access</Trans>
-                  ) : (
-                    <Trans>Choose access</Trans>
-                  )}
-                </Button>
+                {!agent.scope?.only_meeting && (
+                  <Button
+                    variant={agent.scope ? "outline" : "default"}
+                    size="sm"
+                    onClick={() => setEditing(agent)}
+                  >
+                    {agent.scope ? (
+                      <Trans>Access</Trans>
+                    ) : (
+                      <Trans>Choose access</Trans>
+                    )}
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"

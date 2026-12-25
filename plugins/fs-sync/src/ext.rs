@@ -34,6 +34,22 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> FsSync<'a, R, M> {
         Ok(deleted)
     }
 
+    /// Parts of the session's recording as MP3s, in the order of `ranges`
+    /// (start and end in milliseconds); empty for a part past its end.
+    pub async fn session_audio_clips(
+        &self,
+        session_id: &str,
+        ranges: Vec<(u64, u64)>,
+    ) -> std::io::Result<Vec<Vec<u8>>> {
+        let session_dir =
+            crate::commands::resolve_session_dir(self.manager.app_handle(), session_id)
+                .map_err(std::io::Error::other)?;
+        let _guard = self.lock_session_audio(session_id).await;
+        tauri::async_runtime::spawn_blocking(move || crate::audio::clips(&session_dir, &ranges))
+            .await
+            .map_err(std::io::Error::other)?
+    }
+
     pub fn list_folders(&self) -> Result<crate::ListFoldersResult, crate::Error> {
         self.core()?.list_folders()
     }

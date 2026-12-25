@@ -1,5 +1,6 @@
 mod chunk_policy;
 mod continuous;
+mod noisy_room;
 mod session;
 
 use anlg_vad::silero_onnx::CHUNK_SIZE_16KHZ;

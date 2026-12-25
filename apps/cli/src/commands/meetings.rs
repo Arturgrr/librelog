@@ -38,6 +38,7 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
         | MeetingCommand::Dashboard { .. }
         | MeetingCommand::Status { .. }
         | MeetingCommand::Capabilities
+        | MeetingCommand::Doubtful { .. }
         | MeetingCommand::InitializeManaged => {
             unreachable!("handled before opening a data source")
         }

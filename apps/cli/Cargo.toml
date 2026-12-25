@@ -15,6 +15,7 @@ anlg-backup = { workspace = true }
 anlg-db-app = { workspace = true }
 anlg-db-core = { workspace = true }
 anlg-gguf-model = { workspace = true }
+anlg-managed-policy = { workspace = true }
 anlg-pii = { workspace = true }
 anlg-portable = { workspace = true }
 anlg-text-embedding = { workspace = true }

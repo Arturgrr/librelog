@@ -7,5 +7,6 @@ export {
   useLanguageModelFactory,
   useLLMConnection,
   useLLMConnectionStatus,
+  useSummaryFallbackModel,
 } from "./useLLMConnection";
 export { useTitleGenerating } from "./useTitleGenerating";

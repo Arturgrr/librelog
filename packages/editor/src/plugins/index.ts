@@ -1,4 +1,8 @@
 export { autolinkPlugin } from "./autolink";
+export {
+  changeHighlightsPlugin,
+  setChangeHighlights,
+} from "./change-highlights";
 export { clipboardPlugin, serializeClipboardText } from "./clipboard";
 export { clearMarksOnEnterPlugin } from "./clear-marks-on-enter";
 export {

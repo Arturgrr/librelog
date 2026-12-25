@@ -6,7 +6,10 @@ use std::sync::{Arc, PoisonError};
 
 use anlg_agent_access::{EarlierImport, ImportedMeeting, MeetingImport};
 use anlg_backup::Failure;
-use anlg_meeting_import::{Client, Error as ImportError, Listed, Service, Stop};
+use anlg_meeting_import::{
+    Client, Error as ImportError, ImportedDictation, Listed, LocalApp, Service, Stop,
+    TextReplacement,
+};
 use tauri::ipc::Channel;
 
 use crate::{Error, Library};
@@ -29,7 +32,8 @@ pub struct ImportProgress {
 #[serde(rename_all = "camelCase")]
 pub struct ImportItem {
     pub index: u32,
-    /// `granola`, `fireflies`, `otter` or `file`.
+    /// `granola`, `fireflies`, `otter`, `notion`, `macwhisper`, `apple-notes`
+    /// or `file`.
     pub source: String,
     pub title: String,
     /// Unix milliseconds.
@@ -177,6 +181,55 @@ pub(crate) async fn preview_import_service(
         Err(ImportError::Cancelled) => Ok(None),
         Err(error) => Err(error.to_string()),
     }
+}
+
+/// Lists the notes of Apple's Notes app, once macOS allows reading them.
+/// `None` when it was stopped.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn preview_apple_notes(
+    library: tauri::State<'_, Arc<Library>>,
+) -> Result<Option<ImportPreview>, String> {
+    let stop = Stop::default();
+    let _running = library.start({
+        let stop = stop.clone();
+        move || stop.stop()
+    })?;
+    match anlg_meeting_import::read_apple_notes(&stop).await {
+        Ok(read) => Ok(Some(
+            library
+                .show(Preview::Files(read.notes), read.failures, 0)
+                .await?,
+        )),
+        Err(ImportError::Cancelled) => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// The dictations another app keeps on this computer.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn read_app_dictations(
+    library: tauri::State<'_, Arc<Library>>,
+    app: LocalApp,
+) -> Result<Vec<ImportedDictation>, String> {
+    let stop = Stop::default();
+    let _running = library.start({
+        let stop = stop.clone();
+        move || stop.stop()
+    })?;
+    Ok(anlg_meeting_import::read_dictations(app, &stop)
+        .await
+        .map_err(Error::from)?)
+}
+
+/// The text replacements of macOS' keyboard settings.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn read_text_replacements() -> Result<Vec<TextReplacement>, String> {
+    Ok(anlg_meeting_import::read_text_replacements()
+        .await
+        .map_err(Error::from)?)
 }
 
 /// Imports the chosen meetings of the preview, each whole or not at all.

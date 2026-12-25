@@ -14,7 +14,7 @@ use sqlx::{Row, SqlitePool};
 use crate::{Error, GetMeetingInput, MeetingListItem, Result, normalize_folder_path};
 
 /// The meetings one connection reads. Every connection has one: either every
-/// meeting, or those in some folders or with some tags.
+/// meeting, those in some folders or with some tags, or a single one.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, Type)]
 #[serde(rename_all = "snake_case")]
 pub struct MeetingScope {
@@ -26,6 +26,10 @@ pub struct MeetingScope {
     /// Tag names, compared without case.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// The id of the one meeting it reads. It wins over everything above, so a
+    /// scope that names a meeting never reaches another one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_meeting: Option<String>,
 }
 
 impl MeetingScope {
@@ -36,12 +40,30 @@ impl MeetingScope {
         }
     }
 
+    pub fn one(meeting_id: &str) -> Self {
+        Self {
+            only_meeting: Some(meeting_id.to_owned()),
+            ..Self::default()
+        }
+    }
+
+    /// Whether it reads every meeting there is.
+    pub fn reads_all(&self) -> bool {
+        self.all_meetings && self.only_meeting.is_none()
+    }
+
     /// A scope that names nothing reads nothing.
     pub fn is_empty(&self) -> bool {
+        if let Some(id) = &self.only_meeting {
+            return id.is_empty();
+        }
         !self.all_meetings && self.folders.is_empty() && self.tags.is_empty()
     }
 
     fn folders(&self) -> Vec<String> {
+        if self.only_meeting.is_some() {
+            return Vec::new();
+        }
         self.folders
             .iter()
             .filter_map(|f| normalize_folder_path(f))
@@ -51,7 +73,7 @@ impl MeetingScope {
 
     /// Whether `path` is one of the scope's folders or inside one.
     pub fn covers_folder(&self, path: &str) -> bool {
-        if self.all_meetings {
+        if self.reads_all() {
             return true;
         }
         let path = normalize_folder_path(path).unwrap_or_default();
@@ -71,6 +93,9 @@ impl MeetingScope {
 
     /// The meetings the scope reads; `None` when it reads every meeting.
     pub async fn meeting_ids(&self, pool: &SqlitePool) -> Result<Option<HashSet<String>>> {
+        if let Some(id) = &self.only_meeting {
+            return Ok(Some(HashSet::from([id.clone()])));
+        }
         if self.all_meetings {
             return Ok(None);
         }
@@ -141,6 +166,11 @@ impl MeetingScope {
     /// Where a new note may go: a folder in scope. Tags alone never allow writing.
     pub fn require_writable_folder(&self, folder: Option<&str>) -> Result<()> {
         let folder = folder.unwrap_or_default();
+        if self.only_meeting.is_some() {
+            return Err(Error::Invalid(
+                "this connection reads one meeting and writes nowhere else".into(),
+            ));
+        }
         if self.all_meetings || (!folder.trim().is_empty() && self.covers_folder(folder)) {
             Ok(())
         } else {
@@ -404,6 +434,7 @@ pub async fn get_context(
             all_meetings: false,
             folders: vec![folder],
             tags: vec![],
+            only_meeting: None,
         };
         narrow(&mut ids, only.meeting_ids(pool).await?.unwrap_or_default());
     }
@@ -413,6 +444,7 @@ pub async fn get_context(
             all_meetings: false,
             folders: vec![],
             tags: vec![tag.to_string()],
+            only_meeting: None,
         };
         narrow(&mut ids, only.meeting_ids(pool).await?.unwrap_or_default());
     }
@@ -535,6 +567,7 @@ mod tests {
             all_meetings: false,
             folders: vec!["Clients/Acme".into()],
             tags: vec![],
+            only_meeting: None,
         };
         assert!(scope.covers_folder("Clients/Acme"));
         assert!(scope.covers_folder("Clients/Acme/Calls"));

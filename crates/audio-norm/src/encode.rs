@@ -509,6 +509,7 @@ mod tests {
     use super::*;
 
     const MIN_MP3_BYTES: usize = 1024;
+    const MAX_MP3_PADDING_FRAMES: usize = 5 * 576;
 
     fn make_source(
         channels: u16,
@@ -552,10 +553,13 @@ mod tests {
 
             let actual_frames = samples.len() / channels as usize;
             let expected_frames = TARGET_SAMPLE_RATE_HZ as usize * secs;
-            let ratio = actual_frames as f64 / expected_frames as f64;
+            // MP3 adds the encoder's delay and fills the last block with
+            // silence: a fixed amount, never a share of the duration. Nothing
+            // from the source may be missing.
             assert!(
-                (ratio - 1.0).abs() < 0.03,
-                "channels={channels}, source_rate={source_rate}, secs={secs}: expected ~{expected_frames} frames, got {actual_frames} (ratio {ratio:.4})",
+                (expected_frames..expected_frames + MAX_MP3_PADDING_FRAMES)
+                    .contains(&actual_frames),
+                "channels={channels}, source_rate={source_rate}, secs={secs}: expected {expected_frames} frames plus padding, got {actual_frames}",
             );
         }
     }

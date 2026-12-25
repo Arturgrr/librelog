@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 
+import { Button } from "@anlg/ui/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -9,20 +10,84 @@ import {
 } from "@anlg/ui/components/ui/select";
 
 import { sttProviderGroup } from "./catalog";
+import { useSttSettings } from "./context";
+import { formatLanguageList } from "./language-support";
+import { rankModelsForLanguages } from "./on-device-recommendation";
+import { formatModelSize } from "./shared";
 
+import { useNotifications } from "~/contexts/notifications";
+import { InlineNotice } from "~/settings/ai/shared/in-use-bar";
 import { useSetSettingValues } from "~/settings/queries";
 import {
   SETTING_CONTROL_CLASS,
   SettingRow,
   SettingSwitchRow,
 } from "~/settings/setting-row";
-import { useConfigValues } from "~/shared/config";
+import { useConfigValue, useConfigValues } from "~/shared/config";
+import { useLocalModelsForLanguages } from "~/stt/auto-model";
 import {
   targetKey,
   useTranscriptionTargets,
 } from "~/stt/transcription-targets";
 
 const NONE = "none";
+
+function AutoModelSetting() {
+  const { i18n } = useLingui();
+  const setValues = useSetSettingValues();
+  const checked = useConfigValue("stt_auto_model_per_language");
+  const { languages, cpu, models } = useLocalModelsForLanguages();
+  const { startDownload, queuedDownloads } = useSttSettings();
+  const { activeDownloads } = useNotifications();
+  const { recommended } = rankModelsForLanguages(models, languages, { cpu });
+  const best = models.find(({ id }) => id === recommended);
+  const isDownloading =
+    !!best &&
+    (queuedDownloads.includes(best.id) ||
+      activeDownloads.some(({ model }) => model === best.id));
+  const size = formatModelSize(best?.sizeBytes);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <SettingSwitchRow
+        id="auto-model-per-language"
+        title={<Trans>Best model for each language</Trans>}
+        description={
+          <Trans>
+            Switches to the most accurate downloaded model for the languages you
+            speak, before you record or dictate. Choosing a model yourself turns
+            this off.
+          </Trans>
+        }
+        checked={checked}
+        onChange={(value) => setValues({ stt_auto_model_per_language: value })}
+      />
+      {checked && best && !best.isDownloaded && !isDownloading ? (
+        <InlineNotice
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => startDownload(best.id, "gguf")}
+            >
+              {size ? (
+                <Trans>Download · {size}</Trans>
+              ) : (
+                <Trans>Download</Trans>
+              )}
+            </Button>
+          }
+        >
+          <Trans>
+            {best.displayName} is the best one for{" "}
+            {formatLanguageList(languages, i18n)}, but it isn't downloaded.
+          </Trans>
+        </InlineNotice>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * How transcription runs beyond the model: the model a failed transcription
@@ -106,6 +171,7 @@ export function SttRunOptions({
           </Select>
         )}
       </SettingRow>
+      {current?.provider === "gguf" ? <AutoModelSetting /> : null}
       {onDevice ? (
         <>
           <SettingRow

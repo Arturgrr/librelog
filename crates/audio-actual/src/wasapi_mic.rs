@@ -237,6 +237,11 @@ fn capture(
     let mut bytes = VecDeque::new();
     let mut interleaved = Vec::new();
     let mut scratch = vec![0.0f32; crate::rt_ring::DEFAULT_SCRATCH_LEN];
+    let mut mix = crate::channel_mix::ChannelMix::microphone(
+        pick,
+        opened.format.channels,
+        opened.format.sample_rate,
+    );
     while !stop.load(Ordering::Acquire) {
         match &opened.event {
             Some(event) => {
@@ -267,7 +272,7 @@ fn capture(
         let stats = crate::rt_ring::push_interleaved_downmix_to_mono_ringbuf(
             &interleaved,
             opened.format.channels,
-            pick,
+            &mut mix,
             &mut scratch,
             &mut producer,
         );

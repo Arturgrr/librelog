@@ -286,7 +286,7 @@ export function shouldRefineSpeakers(
     );
   if (
     remoteSpeechMs <= REMOTE_SILENCE_MAX_MS &&
-    words.some((word) => word.channel === 0)
+    words.some((word) => word.channel !== undefined && word.channel !== 1)
   ) {
     return true;
   }
@@ -318,6 +318,7 @@ export function getSttModelTranscriptionMode(
   if (
     provider === "groq" ||
     provider === "openai_compatible" ||
+    provider === "litellm" ||
     provider === "openrouter" ||
     provider === "siliconflow" ||
     provider === "together" ||
@@ -334,7 +335,8 @@ export function getSttModelTranscriptionMode(
     provider === "scaleway" ||
     provider === "tinfoil" ||
     provider === "fishaudio" ||
-    provider === "sarvam"
+    provider === "sarvam" ||
+    provider === "speechify"
   ) {
     return "batch";
   }
@@ -423,6 +425,8 @@ function languageSupportProvider(provider: string) {
   if (provider === "custom" || provider === "cloudflare_workers_ai") {
     return "deepgram";
   }
+
+  if (provider === "litellm") return "openai_compatible";
 
   return provider === "apple_speech" ? "apple-speech" : provider;
 }

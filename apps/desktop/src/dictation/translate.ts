@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { generateText, type LanguageModel } from "ai";
 
 import { getBaseLanguageDisplayName } from "~/settings/general/language";
+import { isManaged } from "~/shared/managed-policy";
 
 /** The translation is a rewrite of what was said, so it can be somewhat longer. */
 const MAX_TRANSLATION_RATIO = 3;
@@ -42,7 +43,7 @@ export async function translateDictation({
 }): Promise<string> {
   const source = text.trim();
   if (!source) return text;
-  if (!model) {
+  if (!model || isManaged("ai_rewriting")) {
     throw new TranslationFailed(
       t`No AI model is available to translate this dictation, so it was typed as you said it.`,
     );

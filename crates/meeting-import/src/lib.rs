@@ -2,9 +2,10 @@
 //! [`ImportedMeeting`]s that `agent-access` writes as notes.
 //!
 //! Only documented formats and APIs are read: Granola's public API,
-//! Fireflies' GraphQL API, Otter's text and subtitle exports, and TXT,
-//! Markdown, Word, PDF, SubRip and WebVTT files, alone, in folders or in ZIP
-//! files.
+//! Fireflies' GraphQL API, Otter's text and subtitle exports, Notion's ZIP
+//! files, MacWhisper's JSON, and TXT, Markdown, Word, PDF, SubRip and WebVTT
+//! files, alone, in folders or in ZIP files. [`local`] reads what other apps
+//! keep on this computer.
 
 #![forbid(unsafe_code)]
 
@@ -13,6 +14,8 @@ mod document;
 mod files;
 mod fireflies;
 mod granola;
+mod local;
+mod macwhisper;
 mod subtitle;
 mod text;
 
@@ -23,6 +26,10 @@ use serde::{Deserialize, Serialize};
 
 pub use anlg_agent_access::ImportedMeeting;
 pub use files::{EXTENSIONS, ReadFiles, read_files};
+pub use local::{
+    ImportedDictation, LocalApp, ReadNotes, TextReplacement, read_apple_notes, read_dictations,
+    read_text_replacements,
+};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -52,6 +59,14 @@ pub enum Error {
     Unsupported,
     #[error("This file is damaged: {0}")]
     Damaged(String),
+    #[error("Nothing from {0} was found on this computer.")]
+    NotFound(&'static str),
+    #[error("This version of {0} keeps its history in a way Librelog can't read yet.")]
+    Changed(&'static str),
+    #[error(
+        "Librelog isn't allowed to read Notes. Allow it in System Settings > Privacy & Security > Automation."
+    )]
+    NotesNotAllowed,
     #[error("{0}")]
     Io(#[from] std::io::Error),
 }

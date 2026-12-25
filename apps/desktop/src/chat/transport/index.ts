@@ -205,6 +205,7 @@ export class CustomChatTransport implements ChatTransport<AnlgUIMessage> {
   sendMessages: ChatTransport<AnlgUIMessage>["sendMessages"] = async (
     options,
   ) => {
+    const turnStartedAt = Date.now();
     const cache = new Map<string, string | null>();
     const scope = findLastUserMessage(options.messages)?.metadata
       ?.questionScope;
@@ -275,6 +276,7 @@ export class CustomChatTransport implements ChatTransport<AnlgUIMessage> {
       experimental_context: {
         currentSessionId,
         mentionedFolderPaths,
+        turnStartedAt,
       } satisfies ChatToolContext,
       stopWhen: stepCountIs(MAX_TOOL_STEPS),
       prepareStep: async ({ messages, stepNumber }) => {

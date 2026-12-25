@@ -5,6 +5,7 @@ const COMMANDS: &[&str] = &[
     "validate",
     "validate_cancel",
     "set_active",
+    "set_processing",
     "configure_paste_last",
     "validate_paste_last",
     "configure_annotate",

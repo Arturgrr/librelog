@@ -29,6 +29,7 @@ import {
 import { normalizeAudioRetention } from "~/services/audio-retention";
 import { getBaseLanguageDisplayName } from "~/settings/general/language";
 import { useConfigValue } from "~/shared/config";
+import { isManaged } from "~/shared/managed-policy";
 import { listenerStore } from "~/store/zustand/listener/instance";
 import { useTabs } from "~/store/zustand/tabs";
 import {
@@ -91,6 +92,8 @@ export function useStartListeningState(
   );
   const pauseMedia = useConfigValue("meeting_pause_media");
   const liveDiarization = useConfigValue("meeting_live_diarization");
+  const noiseCleanup = useConfigValue("meeting_noise_cleanup");
+  const ownVoiceOnly = useConfigValue("meeting_own_voice_only");
 
   const start = useListener((state) => state.start);
   const stop = useListener((state) => state.stop);
@@ -110,6 +113,10 @@ export function useStartListeningState(
   );
 
   const startListening = useCallback(async () => {
+    if (isManaged("meetings")) {
+      toast.error(t`Your organization turned off recording meetings.`);
+      return;
+    }
     if (!canStartLiveSession(sessionId)) {
       return;
     }
@@ -202,6 +209,8 @@ export function useStartListeningState(
           live_transcript: lifecycle.liveTranscript,
           pause_media: pauseMedia,
           live_diarization: liveDiarization,
+          noise_cleanup: noiseCleanup,
+          own_voice_of: ownVoiceOnly ? session?.user_id || null : null,
         },
         {
           handlePersist: lifecycle.handlePersist,
@@ -331,6 +340,8 @@ export function useStartListeningState(
     participantHumanIds,
     pauseMedia,
     liveDiarization,
+    noiseCleanup,
+    ownVoiceOnly,
     session,
     sessionId,
     setStopMeetingChatCapture,

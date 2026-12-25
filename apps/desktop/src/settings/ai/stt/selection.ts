@@ -55,7 +55,8 @@ export function getDefaultSttSelection(
         allowSavedModelWithoutChoices:
           provider === "custom" ||
           provider === "nvidia" ||
-          provider === "openai_compatible",
+          provider === "openai_compatible" ||
+          provider === "litellm",
       },
     );
 
