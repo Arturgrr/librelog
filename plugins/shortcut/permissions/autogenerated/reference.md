@@ -8,6 +8,7 @@ Default permissions for the plugin
 - `allow-validate`
 - `allow-validate-cancel`
 - `allow-set-active`
+- `allow-set-processing`
 - `allow-configure-paste-last`
 - `allow-validate-paste-last`
 - `allow-configure-annotate`
@@ -456,6 +457,32 @@ Enables the set_annotate_recording command without any pre-configured scope.
 <td>
 
 Denies the set_annotate_recording command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:allow-set-processing`
+
+</td>
+<td>
+
+Enables the set_processing command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`shortcut:deny-set-processing`
+
+</td>
+<td>
+
+Denies the set_processing command without any pre-configured scope.
 
 </td>
 </tr>

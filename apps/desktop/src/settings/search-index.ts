@@ -241,6 +241,12 @@ export const SETTINGS_INDEX = {
     title: msg`Type live into the field`,
     keywords: msg`live typing type as you speak wayland linux gtk`,
   },
+  "live-typing-canvas": {
+    tab: "dictation",
+    section: "general",
+    title: msg`Type live into Google Docs, Sheets and Slides`,
+    keywords: msg`live typing type as you speak canvas browser google mac`,
+  },
   "faster-live-text": {
     tab: "dictation",
     section: "general",
@@ -431,6 +437,12 @@ export const SETTINGS_INDEX = {
     section: "text",
     title: msg`Type into terminals`,
     keywords: msg`terminal claude code codex agent pasted text lines`,
+  },
+  "copy-without-field": {
+    tab: "dictation",
+    section: "text",
+    title: msg`Copy when there is no text field`,
+    keywords: msg`clipboard copied card no field focus indicator`,
   },
   "shift-enter": {
     tab: "dictation",

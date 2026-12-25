@@ -53,6 +53,8 @@ struct Job {
     press: Press,
     target: Option<Option<DictationTarget>>,
     cancelled: bool,
+    /// The cancel shortcut dropped it once recorded, so its audio is kept to retry.
+    keep_audio: bool,
     stage: Stage,
     recording: Option<DictationRecording>,
     transcript: Option<DictationTranscript>,
@@ -83,7 +85,12 @@ enum Stage {
 /// that step changes nothing, so a late or repeated answer is harmless.
 pub fn reduce(mut state: State, event: Event) -> (State, Vec<Effect>) {
     let mut effects = Vec::new();
+    let processing = state.cancellable().is_some();
     state.handle(event, &mut effects);
+    let cancellable = state.cancellable().is_some();
+    if cancellable != processing {
+        effects.push(Effect::Processing { cancellable });
+    }
     (state, effects)
 }
 
@@ -169,6 +176,25 @@ impl State {
                 self.release(effects);
             }
             Event::CancelCapture => self.cancel_capture(effects),
+            Event::CancelLast => {
+                if self
+                    .capture
+                    .as_ref()
+                    .is_some_and(|capture| !capture.cancelled)
+                {
+                    return self.cancel_capture(effects);
+                }
+                let Some(index) = self.cancellable() else {
+                    return;
+                };
+                let job = &mut self.jobs[index];
+                job.cancelled = true;
+                job.keep_audio = true;
+                effects.push(Effect::AbortJob {
+                    job: job.press.id.clone(),
+                });
+                self.advance(effects);
+            }
             Event::Abandon { capture } => {
                 if self.capture_named(&capture).is_some() {
                     self.cancel_capture(effects);
@@ -288,6 +314,17 @@ impl State {
         }
     }
 
+    /// The last dictation accepted whose text is not on its way in yet.
+    fn cancellable(&self) -> Option<usize> {
+        self.jobs.iter().rposition(|job| {
+            !job.cancelled
+                && !matches!(
+                    job.stage,
+                    Stage::Inserting | Stage::Finishing | Stage::Discarding
+                )
+        })
+    }
+
     fn capture_named(&mut self, id: &str) -> Option<&mut Capture> {
         self.capture
             .as_mut()
@@ -370,6 +407,7 @@ impl State {
             press,
             target,
             cancelled: false,
+            keep_audio: false,
             stage: Stage::Recording,
             recording: None,
             transcript: None,
@@ -599,6 +637,7 @@ impl State {
                 raw_text,
                 inserted,
                 cancelled: job.cancelled,
+                keep_audio: job.keep_audio,
                 audio_path: job
                     .recording
                     .as_ref()

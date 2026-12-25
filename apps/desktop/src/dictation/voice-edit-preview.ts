@@ -225,7 +225,7 @@ export async function insertVoiceEditDraft() {
     current.returnTo,
   );
   if (session !== current) return;
-  if (inserted.status === "ok") {
+  if (inserted.status === "ok" && !inserted.data.noField) {
     session = null;
     return;
   }

@@ -92,7 +92,10 @@ common_event_derives! {
         /// The shortcut's keys were down when Return was pressed: the
         /// dictation ends as with `Released`, and Return follows its text.
         ReleasedToSend,
+        /// Cancels the dictation that records, or else the last one still
+        /// being transcribed or cleaned up.
         Cancelled,
+        /// Lets go of the dictation that records, and no other.
         Discarded,
         /// A long dictation's cancel shortcut was pressed once: it keeps
         /// recording until a second press within a few seconds discards it.

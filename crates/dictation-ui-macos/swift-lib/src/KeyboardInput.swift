@@ -93,6 +93,23 @@ enum KeyboardInput {
     return [down, up]
   }
 
+  /// Backspace pressed `count` times, to post with `post(_:)`.
+  static func backspaces(_ count: Int) -> [CGEvent]? {
+    guard let source = CGEventSource(stateID: .combinedSessionState) else { return nil }
+    var events: [CGEvent] = []
+    for _ in 0..<max(count, 0) {
+      for keyDown in [true, false] {
+        guard
+          let event = CGEvent(
+            keyboardEventSource: source, virtualKey: CGKeyCode(kVK_Delete), keyDown: keyDown)
+        else { return nil }
+        event.flags = []
+        events.append(event)
+      }
+    }
+    return events
+  }
+
   static func post(_ events: [CGEvent]) {
     for event in events { event.post(tap: .cghidEventTap) }
   }

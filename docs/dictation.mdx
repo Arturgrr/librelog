@@ -24,7 +24,7 @@ With an on-device model from **Local models** or **BYO-model**, which transcribe
 Choose a mode beside each shortcut; **How modes work** shows each one as an animation (still when your system reduces motion). The modes work the same on macOS, Windows and Linux.
 
 - **Hold or double-tap**: hold the shortcut while you speak and let go to finish, or tap it twice quickly to keep dictating hands-free until you press it again.
-- **Hold**: hold the shortcut while you speak; let go to finish.
+- **Hold**: hold the shortcut while you speak; let go to finish. A press too short to say anything shows a reminder beside the indicator, the first few times.
 - **Tap**: press once to start and once more to finish. This is the default, as **Hands-free dictation** was.
 - **Double tap**: tap the shortcut twice quickly to start, and press it once to finish. A single press does nothing.
 
@@ -123,9 +123,9 @@ Librelog opens your sound output only while a sound plays and releases it right 
 
 ### Cancel a dictation
 
-The cancel shortcut, Escape unless you choose another one at **Cancel shortcut** in **Settings → Shortcuts**, cancels the dictation you are recording, whether you hold its shortcut or record hands-free, and one the [CLI](/reference/cli#dictation-and-transcription-commands) started. Librelog takes the key from other apps only while a dictation records, so it reaches them the rest of the time. The cancel shortcut can be Escape, a function key, or a key with modifiers, but not another Librelog shortcut. On Wayland, Control + Alt + period cancels instead. Once a dictation has recorded for 10 seconds, the first press keeps recording and the indicator shows **Press again to discard this dictation**; press it again within 3 seconds to discard the recording. A later press asks again, so one stray key press never throws a long dictation away. Shorter dictations cancel on the first press, and **Cancel dictation** in Settings always cancels at once.
+The cancel shortcut, Escape unless you choose another one at **Cancel shortcut** in **Settings → Shortcuts**, cancels the dictation you are recording, whether you hold its shortcut or record hands-free, and one the [CLI](/reference/cli#dictation-and-transcription-commands) started. With nothing recording, it cancels the last dictation still being transcribed or cleaned up: its text is never inserted, and its recording stays in the [history](#dictation-history) for 24 hours so you can transcribe it later. Each press cancels one dictation. Librelog takes the key from other apps only while there is something to cancel, so it reaches them the rest of the time. The cancel shortcut can be Escape, a function key, or a key with modifiers, but not another Librelog shortcut. On Wayland, Control + Alt + period cancels instead. Once a dictation has recorded for 10 seconds, the first press keeps recording and the indicator shows **Press again to discard this dictation**; press it again within 3 seconds to discard the recording. A later press asks again, so one stray key press never throws a long dictation away. Shorter dictations cancel on the first press, and **Cancel dictation** in Settings always cancels at once.
 
-A cancelled dictation is thrown away, unless you turn on **Keep cancelled dictations** under **History** in **Settings → Dictation**. Its recording is then kept there for 24 hours, marked **Cancelled**, so you can still transcribe it if you cancelled by mistake. Cancelled recordings shorter than a second are not kept. It is off by default, and does nothing while the history is off.
+A dictation cancelled while it records is thrown away, unless you turn on **Keep cancelled dictations** under **History** in **Settings → Dictation**. Its recording is then kept there for 24 hours, marked **Cancelled**, so you can still transcribe it if you cancelled by mistake. Cancelled recordings shorter than a second are not kept. It is off by default, and does nothing while the history is off.
 
 ### Mute while dictating
 
@@ -255,6 +255,8 @@ Speech models trained on subtitled video sometimes add a closing line to the end
 
 These are removed only at the very end: the same words elsewhere in a dictation are kept. If you really end a dictation with one of them, add it yourself. A dictation that is only "Thank you.", "Obrigado." or "Gracias." is dropped too, unless the speech detector heard you speak.
 
+Whisper models on Groq, and OpenAI's `whisper-1`, also say how likely each sentence covers only silence. Librelog cuts the last sentences they mark that way and were unsure of, in dictations and meetings alike, and keeps the text whole when that would leave nothing. Other models don't report it.
+
 ## Where the text goes
 
 Text goes to the app you started dictating in, into the field that has keyboard focus there when it is inserted. With [Return to the app you started in](#return-to-the-app-you-started-in) off, it goes to whatever has keyboard focus then, in any app. Insertions happen one at a time: dictations and **Paste last dictation** never interrupt each other.
@@ -277,7 +279,7 @@ To also hand each dictation's text to a script of yours, on its standard input, 
 
 ### Choose how text goes in
 
-**Insert text by** in **Settings → Dictation** is **Automatic** by default: each app gets the text as described above. If an app, a terminal or a remote desktop doesn't take your dictations, choose another way. It applies to dictations and **Paste last dictation** alike.
+**Insert text by** in **Settings → Dictation** is **Automatic** by default: each app gets the text as described above. If an app, a terminal or a remote desktop doesn't take your dictations, choose another way. It applies to dictations and **Paste last dictation** alike. With **Automatic**, the Omnissa Horizon Client and, on macOS, Screen Sharing already get the text as typed keys.
 
 - **Clipboard and Control+V** (**Command+V** on macOS), **Clipboard and Control+Shift+V** and **Clipboard and Shift+Insert** put the text on the clipboard and press those keys in every app, then put back what was on the clipboard. macOS offers only Command+V.
 - **Typing the text** types the characters without using the clipboard. On Windows, terminals are typed into too instead of pasted.
@@ -318,6 +320,10 @@ Turn on **Send by voice** to end a dictation with "send it" or "send message" ("
 - The phrase must be the last words of the dictation, matched as whole words in any case, so "send it to Mina" types as said. It works with any transcription model, in every app, whatever **Send after pasting** says, but never in Librelog's own windows, with **Copy only**, after editing selected text by voice, or when the app didn't take the whole dictation.
 - The phrases follow the languages you dictate in. Under the switch you can set your own phrase of at least two words and six letters, which replaces them.
 - It is off by default.
+
+### Copy when there is no text field
+
+Turn on **Copy when there is no text field** in **Settings → Dictation** if you often finish a dictation with a button, a file or a list selected instead of a text field. The dictation then goes to the clipboard and a small card beside the indicator says so, and nothing is typed. When Librelog can't tell what is selected, such as in some web pages, games and remote desktops, it inserts the text as usual. On Windows, where Librelog refuses to dictate without a text field, this also lets the dictation start. It is off by default.
 
 ### Copy only
 
@@ -620,6 +626,13 @@ With the live preview on, **Settings > Dictation > Type live into the field** sh
 - If you use another input method, such as Fcitx, it stays in charge and Librelog doesn't show the words there. With IBus, Librelog takes its place while you dictate and gives it back when you finish, so a Chinese or Japanese input method pauses meanwhile.
 - Where neither works, as usually on KDE Plasma or in an X11 session, Librelog types the words into GTK apps' fields through accessibility.
 - Password fields never show them. In any other field that can't, and for a text with more than one line, the dictation goes in at the end as usual.
+
+On macOS, **Type live into Google Docs, Sheets and Slides**, beside the live preview, does this in those three editors, in any browser. They hide their text from other apps, so Librelog types the words with the keyboard and corrects what changed with Backspace, and the finished text takes their place. It is experimental and off by default.
+
+- While you hold a modifier key, as to record in **Hold** mode, the words wait until you let go. **Tap** suits it best.
+- If you type, click or switch windows meanwhile, Librelog stops correcting, so it never erases what you wrote. The words typed so far stay, and only what follows them is added at the end.
+- A finished text of several lines is pasted instead, once the typed words are taken out.
+- The editor's own autocorrect may change a word as it is typed, which can leave a stray letter behind. Turn off **Automatic substitution** in Google Docs if that happens.
 
 ### XWayland
 

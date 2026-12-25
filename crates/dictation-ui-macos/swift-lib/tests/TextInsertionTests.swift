@@ -59,6 +59,8 @@ final class TextInsertionTests: XCTestCase {
     XCTAssertEqual(route("org.mozilla.firefox", firefox), .paste)
     XCTAssertEqual(route("com.mitchellh.ghostty", nil), .paste)
     XCTAssertNil(route("com.apple.TextEdit", native))
+    XCTAssertEqual(route("com.omnissa.horizon.client.mac", nil), .typeInBlocks(keys: true))
+    XCTAssertEqual(route("com.apple.ScreenSharing", nil), .typeInBlocks(keys: true))
 
     let field = FocusedText(
       role: kAXTextAreaRole, selectedTextSettable: true, characterCount: 0, inWebArea: false)
@@ -67,6 +69,21 @@ final class TextInsertionTests: XCTestCase {
     webField.inWebArea = true
     XCTAssertEqual(InsertionRoute.forFocus(webField), .paste)
     XCTAssertEqual(InsertionRoute.forFocus(nil), .paste)
+  }
+
+  /// A dictation finished over a button or the Finder's files was pasted into nothing. A game, a
+  /// spreadsheet or a web editor, whose focus isn't a text field either, must still get it.
+  func testOnlyWhatSurelyTakesNoTextCountsAsNoTextField() {
+    func takesNone(_ role: String?, settable: Bool = false, app: String = "com.example.app") -> Bool
+    { InsertionRoute.takesNoText(role: role, textSettable: settable, bundleID: app) }
+    XCTAssertTrue(takesNone(kAXButtonRole))
+    XCTAssertFalse(takesNone(kAXImageRole, app: "com.apple.ScreenSharing"))
+    XCTAssertTrue(takesNone(kAXGroupRole, app: "com.apple.finder"))
+    XCTAssertFalse(takesNone(kAXTextFieldRole, app: "com.apple.finder"))
+    XCTAssertFalse(takesNone(kAXListRole, settable: true))
+    for role in [nil, kAXWindowRole, kAXGroupRole, kAXTableRole, "AXWebArea"] {
+      XCTAssertFalse(takesNone(role))
+    }
   }
 
   /// A Quartz keyboard event carries at most 20 UTF-16 units; a split surrogate pair types

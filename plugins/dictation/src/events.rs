@@ -39,6 +39,11 @@ pub enum HudEvent {
         reason: Option<String>,
     },
     Cancelled,
+    /// The dictation ended with nothing to type, and `text` says what to do
+    /// next time, beside the HUD for a few seconds.
+    Hint {
+        text: String,
+    },
     /// The live preview's words so far, shown beside the HUD while recording.
     Preview {
         stable: String,

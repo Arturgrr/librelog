@@ -84,12 +84,16 @@ impl Policy {
 }
 
 #[derive(Default)]
-pub struct CancelConfirm(Mutex<Policy>);
+pub struct CancelConfirm {
+    policy: Mutex<Policy>,
+    /// When a cancel was last heard, repeats included.
+    cancelled_at: Mutex<Option<Instant>>,
+}
 
 impl CancelConfirm {
     /// A capture started (`true`) or ended, however it ended.
     pub fn set_active(&self, active: bool) {
-        let mut policy = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut policy = self.policy.lock().unwrap_or_else(|e| e.into_inner());
         if active {
             policy.started(Instant::now());
         } else {
@@ -104,7 +108,7 @@ impl CancelConfirm {
 pub fn pressed<R: Runtime>(app: &AppHandle<R>) -> bool {
     let press = app
         .state::<CancelConfirm>()
-        .0
+        .policy
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .press(Instant::now());
@@ -113,6 +117,19 @@ pub fn pressed<R: Runtime>(app: &AppHandle<R>) -> bool {
         let _ = ShortcutEvent::CancelAsked.emit(app);
     }
     press == Press::Cancel
+}
+
+/// Whether a cancel comes from the press the last one did: a second one would
+/// cancel another dictation.
+pub fn heard_again<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let confirm = app.state::<CancelConfirm>();
+    let mut last = confirm
+        .cancelled_at
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let now = Instant::now();
+    last.replace(now)
+        .is_some_and(|last| now.saturating_duration_since(last) < SAME_PRESS)
 }
 
 #[cfg(test)]

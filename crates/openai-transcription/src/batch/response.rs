@@ -147,7 +147,9 @@ pub struct TranscriptionWord {
     pub end: f64,
 }
 
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+/// A field a compatible server leaves out must not lose the whole verbose response.
+#[derive(Debug, Default, Clone, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct TranscriptionSegment {
     pub id: u64,
     pub avg_logprob: f64,

@@ -6,6 +6,7 @@ use reqwest::multipart::Form;
 use serde::Deserialize;
 
 use crate::adapter::http::{ensure_success, streaming_file_part};
+use crate::adapter::silent_tail::{self, JudgedSegment};
 use crate::adapter::{ClientWithMiddleware, MIXED_CAPTURE_CHANNEL, append_path_if_missing};
 use crate::error::Error;
 
@@ -56,6 +57,10 @@ pub(crate) async fn transcribe(
     }
     if let Some(field) = config.timestamp_field {
         form = form.text(field.to_string(), "word");
+        // Groq reports `no_speech_prob` and `avg_logprob` only with the segments.
+        if config.provider == "groq" {
+            form = form.text(field.to_string(), "segment");
+        }
     }
     if config.include_language
         && let Some(language) = params.languages.first()
@@ -119,6 +124,10 @@ struct CompatibleSegment {
     start: f64,
     #[serde(default)]
     end: f64,
+    #[serde(default, deserialize_with = "deserialize_null_as_default")]
+    no_speech_prob: f64,
+    #[serde(default, deserialize_with = "deserialize_null_as_default")]
+    avg_logprob: f64,
     #[serde(default, deserialize_with = "deserialize_null_as_default")]
     words: Vec<CompatibleWord>,
     /// Some providers diarize at segment/phrase granularity rather than per
@@ -217,7 +226,7 @@ fn convert_response(provider: &str, payload: CompatibleResponse) -> Response {
         }
     }
 
-    let transcript = if text.trim().is_empty() {
+    let mut transcript = if text.trim().is_empty() {
         segments
             .iter()
             .map(|segment| segment.text.trim())
@@ -228,6 +237,37 @@ fn convert_response(provider: &str, payload: CompatibleResponse) -> Response {
         text.trim().to_string()
     };
 
+    let mut words: Vec<Word> = words
+        .into_iter()
+        .filter(|word| !word.word.trim().is_empty())
+        .map(|word| Word {
+            punctuated_word: Some(word.word.clone()),
+            word: word.word,
+            start: word.start,
+            end: word.end,
+            confidence: word.confidence,
+            // Channel 0 (DirectMic) is treated downstream as always exactly one speaker (a real
+            // single mic), so a diarized word from a single mixed-audio batch upload must use the
+            // mixed-capture channel instead, or the render pipeline collapses every provider
+            // speaker back into one label.
+            channel: if word.speaker.is_some() {
+                MIXED_CAPTURE_CHANNEL
+            } else {
+                0
+            },
+            speaker: word.speaker,
+        })
+        .collect();
+    let judged: Vec<_> = segments
+        .iter()
+        .map(|segment| JudgedSegment {
+            text: &segment.text,
+            no_speech_prob: segment.no_speech_prob,
+            avg_logprob: segment.avg_logprob,
+        })
+        .collect();
+    silent_tail::cut(&mut transcript, &mut words, &judged);
+
     Response {
         metadata: serde_json::json!({ "provider": provider }),
         results: Results {
@@ -235,29 +275,7 @@ fn convert_response(provider: &str, payload: CompatibleResponse) -> Response {
                 alternatives: vec![Alternatives {
                     transcript,
                     confidence: 1.0,
-                    words: words
-                        .into_iter()
-                        .filter(|word| !word.word.trim().is_empty())
-                        .map(|word| Word {
-                            punctuated_word: Some(word.word.clone()),
-                            word: word.word,
-                            start: word.start,
-                            end: word.end,
-                            confidence: word.confidence,
-                            // Channel 0 (DirectMic) is treated downstream as
-                            // always exactly one speaker (a real single mic),
-                            // so a diarized word from a single mixed-audio
-                            // batch upload must use the mixed-capture channel
-                            // instead, or the render pipeline collapses every
-                            // provider speaker back into one label.
-                            channel: if word.speaker.is_some() {
-                                MIXED_CAPTURE_CHANNEL
-                            } else {
-                                0
-                            },
-                            speaker: word.speaker,
-                        })
-                        .collect(),
+                    words,
                 }],
             }],
         },
@@ -292,6 +310,34 @@ mod tests {
         assert_eq!(word_alternative.words[1].speaker, Some(2));
         assert_eq!(segment_alternative.transcript, "Fallback segment.");
         assert_eq!(segment_alternative.words[0].start, 1.0);
+    }
+
+    /// Groq invented a goodbye over the silence after the last word, and marked it as such.
+    #[test]
+    fn a_groq_segment_marked_as_silence_at_the_end_is_cut() {
+        let payload: CompatibleResponse = serde_json::from_value(serde_json::json!({
+            "text": " Send the report. See you next time.",
+            "words": [
+                { "word": "Send", "start": 0.0, "end": 0.3 },
+                { "word": "the", "start": 0.3, "end": 0.4 },
+                { "word": "report", "start": 0.4, "end": 0.9 },
+                { "word": "See", "start": 2.0, "end": 2.2 },
+                { "word": "you", "start": 2.2, "end": 2.3 },
+                { "word": "next", "start": 2.3, "end": 2.5 },
+                { "word": "time", "start": 2.5, "end": 2.8 }
+            ],
+            "segments": [
+                { "text": " Send the report.", "start": 0.0, "end": 1.0,
+                  "no_speech_prob": 0.01, "avg_logprob": -0.1 },
+                { "text": " See you next time.", "start": 2.0, "end": 3.0,
+                  "no_speech_prob": 0.9, "avg_logprob": -0.9 }
+            ]
+        }))
+        .unwrap();
+        let response = convert_response("groq", payload);
+        let alternative = &response.results.channels[0].alternatives[0];
+        assert_eq!(alternative.transcript, "Send the report.");
+        assert_eq!(alternative.words.len(), 3);
     }
 
     #[test]

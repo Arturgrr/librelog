@@ -9,6 +9,7 @@ import {
   type DictationAttached,
   type DictationKind,
   type HudEvent,
+  type LiveTypingEnd,
   type RecordingUpdate,
   type ReturnTarget,
   type SendPhrase,
@@ -43,6 +44,7 @@ import {
   recordingEnvironmentConfig,
 } from "./environment";
 import { recordDictation } from "./history/store";
+import { wantsHoldHint } from "./hold-hint";
 import {
   hudPositionBesideAnnotate,
   normalizeHudBottomGap,
@@ -128,7 +130,7 @@ import {
 } from "~/ai/hooks/useLLMConnection";
 import { useAnnotateStatus } from "~/annotate/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
-import { useSettingsReady } from "~/settings/queries";
+import { setSettingValue, useSettingsReady } from "~/settings/queries";
 import { isAppStoreBuild } from "~/shared/app-store";
 import { useConfigValue, useDictionaryEntries } from "~/shared/config";
 import { useLocalUserId } from "~/shared/owner-user";
@@ -169,6 +171,8 @@ type DictationRequest = {
   print?: DictationPrint;
   /** Return, pressed with the shortcut that ended it, asked to send it. */
   send?: boolean;
+  /** How long its shortcut was down, unless a double tap locked it. */
+  heldMs?: number;
 };
 
 const EXTRA_KINDS = ["raw", "cleanup", "memo"] as const;
@@ -386,14 +390,15 @@ function TranscriptRetention({ children }: { children: React.ReactNode }) {
   return children;
 }
 
-// Live typing (Labs, Linux): the live preview's words in the focused field as
-// they come, one edit at a time and in order. The newest words wait for the
-// edit before them, and replace any that wait already. Once a type fails it
-// stops; the finished dictation then goes in as usual.
-function liveTyper() {
+// Live typing (Labs, Linux; on macOS, editors that hide their text): the live
+// preview's words in the focused field as they come, one edit at a time and in
+// order. The newest words wait for the edit before them, and replace any that
+// wait already. Once a type fails it stops; the finished dictation then goes in
+// as usual. `onTyping` hears, after each edit, whether it still types live.
+function liveTyper(onTyping?: (typing: boolean) => void) {
   const token = crypto.randomUUID();
   let queue = Promise.resolve(true);
-  let finished: Promise<boolean> | null = null;
+  let finished: Promise<LiveTypingEnd> | null = null;
   let waiting: { text: string; tentative: string } | null = null;
   return {
     type(text: string, tentative: string) {
@@ -408,12 +413,18 @@ function liveTyper() {
           ? dictation
               .typeDictationLive(token, words.text, words.tentative)
               .catch(() => false)
+              .then((still) => {
+                onTyping?.(still);
+                return still;
+              })
           : typing;
       });
     },
     finish(text: string | null) {
       finished ??= queue.then(() =>
-        dictation.finishLiveTyping(token, text).catch(() => false),
+        dictation
+          .finishLiveTyping(token, text)
+          .catch(() => ({ placed: false, rest: text })),
       );
       return finished;
     },
@@ -486,7 +497,12 @@ function ActiveDictation() {
   const microphone = useMicrophoneDevice();
   const avoidBluetooth = useConfigValue("dictation_avoid_bluetooth_microphone");
   const livePreview = useConfigValue("dictation_live_preview");
-  const liveTyping = useConfigValue("dictation_live_typing");
+  const liveTypingLinux = useConfigValue("dictation_live_typing");
+  const liveTypingCanvas = useConfigValue("dictation_live_typing_canvas");
+  const liveTyping =
+    platform() === "linux"
+      ? liveTypingLinux
+      : platform() === "macos" && liveTypingCanvas;
   const fasterLiveText = useConfigValue("dictation_faster_live_text");
   const dictionary = useConfigValue("personalization_dictionary_terms");
   const dictionaryStrength = useConfigValue(
@@ -537,6 +553,7 @@ function ActiveDictation() {
   const stopPhrase = useStopPhrase(spoken.languages);
   const sendPhrase = useSendPhrase(spoken.languages);
   const silenceStop = useConfigValue("dictation_silence_stop_seconds");
+  const holdHints = useConfigValue("dictation_hold_hints_shown");
   const keepCancelled = useConfigValue("dictation_history_keep_cancelled");
   const sounds = useConfigValue("dictation_sounds");
   const soundSet = useConfigValue("dictation_sound_set");
@@ -630,6 +647,7 @@ function ActiveDictation() {
     sendPhrase,
     silenceStop,
     keepCancelled,
+    holdHints,
   });
   current.current = {
     runBatch,
@@ -695,6 +713,7 @@ function ActiveDictation() {
     sendPhrase,
     silenceStop,
     keepCancelled,
+    holdHints,
   };
 
   useMountEffect(() => {
@@ -773,6 +792,7 @@ function ActiveDictation() {
     void transcription
       .setVirtualMicrophoneDictating(false)
       .catch(console.error);
+    void shortcuts.setProcessing(false).catch(console.error);
     // When the last stop sound played; null while one is still to play.
     let stoppedAt: number | null = null;
     // Keeps the local model loaded while a dictation records; its job lets
@@ -816,6 +836,11 @@ function ActiveDictation() {
     // was typed to learn from, and the HUD says where the text went.
     const copied = new WeakSet<object>();
     let doneLabel: string | null = null;
+    // Shown instead of nothing when the last dictation was only a short tap.
+    let hint: string | null = null;
+    // When the shortcut of the capture in progress went down; null once a
+    // double tap locked it.
+    let downAt: number | null = null;
     // One at a time, so the HUD sees events in the order they happened.
     let hudEvents: Promise<unknown> = Promise.resolve();
     const sendHud = (event: HudEvent) => {
@@ -1280,13 +1305,15 @@ function ActiveDictation() {
             ? { watch: watchCopiedDuring(), items: [] }
             : null;
         const typer =
-          liveTyping &&
-          livePreview &&
-          typed &&
-          !copyOnly &&
-          !memo &&
-          platform() === "linux"
-            ? liveTyper()
+          liveTyping && livePreview && typed && !copyOnly && !memo
+            ? // On macOS most apps can't, so earlier dictations wait only once
+              // this one does.
+              platform() === "macos"
+              ? liveTyper((typing) => {
+                  capture.insertsAlone = typing || copied !== null;
+                  pauseInsertions();
+                })
+              : liveTyper()
             : null;
         const capture = {
           id: press.id,
@@ -1294,7 +1321,8 @@ function ActiveDictation() {
           typer,
           // An earlier dictation's text would land among the words typed
           // live, or its paste count as text copied meanwhile.
-          insertsAlone: typer !== null || copied !== null,
+          insertsAlone:
+            (typer !== null && platform() === "linux") || copied !== null,
           cancelled: false,
           preview: conn &&
             (preview || pieces) && {
@@ -1724,7 +1752,9 @@ function ActiveDictation() {
       asHeard: withoutEndingPhrases,
       insert: async (text, { context, edit }) => {
         // The words typed live become the dictation's text in place; any
-        // other ending takes them out of the field first.
+        // other ending takes them out of the field first. Words left there
+        // because someone typed meanwhile are followed by the rest.
+        let rest: string | null = null;
         if (context.liveTyper) {
           const typedLive =
             !edit &&
@@ -1735,8 +1765,12 @@ function ActiveDictation() {
             !context.print &&
             !context.request?.send &&
             !context.sending;
-          if (await context.liveTyper.finish(typedLive ? text : null))
-            return text;
+          const ended = await context.liveTyper.finish(typedLive ? text : null);
+          if (ended.placed) return text;
+          if (typedLive && ended.rest !== null && ended.rest !== text) {
+            if (!ended.rest.trim()) return text;
+            rest = ended.rest;
+          }
         }
         if (taught.has(context)) {
           doneLabel = t`Pronunciation learned`;
@@ -1830,7 +1864,7 @@ function ActiveDictation() {
         try {
           const inserted = unwrap(
             await dictation.insertDictation(
-              text,
+              rest ?? text,
               fingerprint
                 ? { type: "replaceSelection", fingerprint }
                 : { type: "fit" },
@@ -1839,9 +1873,19 @@ function ActiveDictation() {
               await context.returning,
             ),
           );
+          if (inserted.noField) {
+            await copyDictation(text);
+            copied.add(context);
+            rememberInsertion(null);
+            const label = t`No text field, so it was copied to the clipboard`;
+            // The indicator is the next dictation's while one records.
+            if (status.capturing) hud({ type: "notice", text: label });
+            else doneLabel = label;
+            return text;
+          }
           // A rewritten selection can't be undone by erasing it.
-          rememberInsertion(edit ? null : inserted);
-          return inserted;
+          rememberInsertion(edit ? null : inserted.text);
+          return rest === null ? inserted.text : text;
         } finally {
           if (spoken) waitToSend(false);
           await keepOnClipboard(text).catch(console.error);
@@ -1856,9 +1900,32 @@ function ActiveDictation() {
         if (!job.inserted) void job.context.liveTyper?.finish(null);
         const { print } = job.context;
         print?.settle(printResult(job));
+        hint = null;
+        if (
+          !job.inserted &&
+          !job.cancelled &&
+          job.error === null &&
+          !status.capturing &&
+          normalizeHudPosition(current.current.hudPosition, platform()) !==
+            "hidden" &&
+          wantsHoldHint({
+            mode: job.context.request?.mode ?? "tap",
+            heldMs: job.context.request?.heldMs ?? null,
+            shown: current.current.holdHints,
+          })
+        ) {
+          hint = t`Hold the shortcut while you speak`;
+          void setSettingValue(
+            "dictation_hold_hints_shown",
+            current.current.holdHints + 1,
+          ).catch(console.error);
+        }
         if (job.cancelled) {
           void cue("cancel");
-          if (!current.current.keepCancelled || !job.audioPath)
+          if (
+            !(current.current.keepCancelled || job.keepAudio) ||
+            !job.audioPath
+          )
             return { claimedAudio: false };
           return recordDictation({
             id: job.id,
@@ -1944,6 +2011,15 @@ function ActiveDictation() {
         if (!disposed) useDictationStatus.setState({ lastTranscript });
       },
       onError,
+      // Escape is taken from other apps for a dictation that can still be
+      // cancelled, though it no longer records.
+      onProcessing: (cancellable) => {
+        presentation = presentation
+          .then(async () => {
+            unwrap(await shortcuts.setProcessing(cancellable && !disposed));
+          })
+          .catch(onError);
+      },
       onStatus: (next, outcome, failure, byShortcut) => {
         const previous = status;
         status = next;
@@ -1962,16 +2038,19 @@ function ActiveDictation() {
           if (next.phase === "transcribing") hud({ type: "processing" });
           if (next.phase === "idle") {
             hud(
-              outcome === "completed" && doneLabel
-                ? { type: "copied", label: doneLabel }
-                : outcome === "failed"
-                  ? { type: "failed", reason: failureReason(failure) }
-                  : { type: outcome },
+              outcome === "cancelled" && hint
+                ? { type: "hint", text: hint }
+                : outcome === "completed" && doneLabel
+                  ? { type: "copied", label: doneLabel }
+                  : outcome === "failed"
+                    ? { type: "failed", reason: failureReason(failure) }
+                    : { type: outcome },
             );
+            hint = null;
             hudShown = false;
           }
         }
-        // Escape is only taken from other apps while a capture is in progress.
+        // A capture takes Escape from other apps as long as it is in progress.
         if (next.capturing === previous.capturing) return;
         // A meeting recording meanwhile hears silence from the microphone the
         // dictation uses, and keeps the call audio.
@@ -2055,24 +2134,32 @@ function ActiveDictation() {
           } else if (type === "cancelled") cancelSend();
         }
         if (type === "pressed") {
+          downAt = Date.now();
           controller.press({
             kind,
             handsFree: isHandsFree(mode),
             byShortcut: true,
             request: { mode, microphone: null },
           });
-        } else if (type === "released") controller.release();
-        else if (type === "releasedToSend")
+        } else if (type === "released") {
+          const heldMs = downAt === null ? undefined : Date.now() - downAt;
+          controller.release((request) => {
+            request.heldMs = heldMs;
+          });
+        } else if (type === "releasedToSend")
           controller.release((request) => {
             request.send = true;
           });
-        else if (type === "handsFree") controller.lockHandsFree();
-        else if (type === "cancelAsked")
+        else if (type === "handsFree") {
+          downAt = null;
+          controller.lockHandsFree();
+        } else if (type === "cancelAsked")
           hud({
             type: "notice",
             text: t`Press again to discard this dictation`,
           });
-        else void controller.cancelCapture();
+        else if (type === "discarded") void controller.cancelCapture();
+        else controller.cancelLast();
       },
       stopCapture: async () => {
         await controller.cancelCapture();

@@ -13900,6 +13900,7 @@ dependencies = [
  "script-transform",
  "serde",
  "serde_json",
+ "shortcut-macos",
  "specta",
  "specta-typescript",
  "tauri",

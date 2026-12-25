@@ -447,6 +447,7 @@ pub fn input<R: Runtime>(app: &AppHandle<R>, source: usize, input: Input) {
 pub fn return_pressed<R: Runtime>(app: &AppHandle<R>) -> bool {
     let ends = app.state::<Presses>().ends_with_return(Instant::now());
     if ends {
+        anlg_shortcut_macos::own_presses::note();
         let _ = ShortcutEvent::ReleasedToSend.emit(app);
     }
     ends
@@ -462,7 +463,17 @@ pub fn cancel_pressed<R: Runtime>(app: &AppHandle<R>) {
 
 pub fn cancel<R: Runtime>(app: &AppHandle<R>) {
     app.state::<Presses>().reset();
-    let _ = ShortcutEvent::Cancelled.emit(app);
+    if !crate::cancel_confirm::heard_again(app) {
+        let _ = ShortcutEvent::Cancelled.emit(app);
+    }
+}
+
+/// The desktop took the shortcuts back, so nothing could end the dictation
+/// that records: it is let go, and the ones before it carry on.
+#[cfg(target_os = "linux")]
+pub fn keys_lost<R: Runtime>(app: &AppHandle<R>) {
+    app.state::<Presses>().reset();
+    let _ = ShortcutEvent::Discarded.emit(app);
 }
 
 #[cfg(test)]
