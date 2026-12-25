@@ -110,6 +110,9 @@ fn recording(output: RecordingOutput) -> RecordingRequest {
         codec: crate::VideoCodec::H264,
         camera: false,
         bar: false,
+        separate_tracks: false,
+        record_keys: false,
+        draw_keys: Vec::new(),
     }
 }
 

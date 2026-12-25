@@ -125,16 +125,19 @@ export function useEditor({
   onSaveAs,
   onOpen,
   onClose,
+  closeAfterCopy = false,
 }: {
   image: Source;
   scale: number;
-  onCopy: (png: Blob) => Promise<void>;
+  /** `edited`: the picture holds changes no file has yet. */
+  onCopy: (png: Blob, edited: boolean) => Promise<void>;
   onSave: (png: Blob) => Promise<void>;
   /** Resolves false when the user cancelled choosing where. */
   onSaveAs: (png: Blob) => Promise<void | false>;
   /** Opens the merged picture in the system's image app. */
   onOpen: (png: Blob) => Promise<void>;
   onClose: () => void;
+  closeAfterCopy?: boolean;
 }) {
   const [history, setHistoryState] = useState<History<Doc>>(() => {
     const { width, height } = sourceSize(image);
@@ -292,20 +295,26 @@ export function useEditor({
 
   const zoomFit = () => setViewState(FIT);
 
-  const callbacks = {
-    copy: onCopy,
-    save: onSave,
-    saveAs: onSaveAs,
-    open: onOpen,
-  };
   const action = useMutation({
     mutationFn: async (kind: ActionKind) => {
       const current = historyRef.current.present;
-      const done = await callbacks[kind](await flatten(current, image));
-      return done === false ? null : current;
+      const png = await flatten(current, image);
+      if (kind === "copy") {
+        await onCopy(png, current !== savedRef.current);
+        return current;
+      }
+      const write = { save: onSave, saveAs: onSaveAs, open: onOpen }[kind];
+      return (await write(png)) === false ? null : current;
     },
-    onSuccess: (exported) => {
+    onSuccess: (exported, kind) => {
       if (exported) savedRef.current = exported;
+      // What was drawn while it copied, or an area not cropped yet, stays.
+      const settled =
+        historyRef.current.present === exported &&
+        !interaction.current &&
+        !textEditRef.current &&
+        !cropDraft;
+      if (kind === "copy" && closeAfterCopy && settled) onClose();
     },
   });
   const { reset: resetAction, status: actionStatus } = action;

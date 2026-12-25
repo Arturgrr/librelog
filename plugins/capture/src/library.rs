@@ -86,7 +86,7 @@ impl Session {
         self.copy_entry(&self.entry(id)?)
     }
 
-    /// Removes the entry and its thumbnail. A file in the library is
+    /// Removes the entry, its thumbnail and what was kept beside it. A file in the library is
     /// deleted; one in the user's folder goes to the Trash on macOS and
     /// stays where it is elsewhere.
     pub fn delete_capture(&self, id: &str) -> Result<(), Error> {
@@ -95,6 +95,9 @@ impl Session {
         let thumbnail = Path::new(&entry.thumbnail_path);
         if self.layout.in_thumbs(thumbnail) {
             let _ = std::fs::remove_file(thumbnail);
+        }
+        if let Some(parts) = self.layout.parts_dir(&entry.id) {
+            let _ = std::fs::remove_dir_all(parts);
         }
         let file = Path::new(&entry.path);
         if entry.in_library && self.layout.in_library(file) {

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use anlg_annotate_macos::{AnnotateError, capture, codes};
 use serde::Deserialize;
 
-use crate::edit::VideoClick;
+use crate::edit::{CameraMove, VideoClick, VideoKeyPress};
 use crate::types::{CaptureKind, RecordingOptions};
 
 /// `anlg_annotate_macos::capture`'s calls, plus revealing a file in Finder
@@ -224,6 +224,10 @@ pub struct RecordStopReply {
     pub warnings: Vec<String>,
     #[serde(default)]
     pub clicks: Vec<VideoClick>,
+    /// The files written in `parts_dir`, by name.
+    pub parts: Vec<String>,
+    pub camera_moves: Vec<CameraMove>,
+    pub keys: Vec<VideoKeyPress>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

@@ -13,9 +13,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub use ext::*;
 pub use menu_items::{
-    AddToDictionaryEvent, AnlgMenuItem, CopyRecentDictationEvent, PrivacyModeEvent,
-    TrayDictationPresets, TrayRecentDictation, TrayRecentDictations, TrayScreenHistory,
-    UpdateMenuState, WakeWordOffEvent, handle_dictation_preset_menu_event, quit_completely,
+    AddToDictionaryEvent, AnlgMenuItem, CopyRecentDictationEvent, OpenRecentCaptureEvent,
+    PrivacyModeEvent, TrayDictationPresets, TrayRecentCapture, TrayRecentCaptures,
+    TrayRecentDictation, TrayRecentDictations, TrayScreenHistory, UpdateMenuState,
+    WakeWordOffEvent, handle_dictation_preset_menu_event, quit_completely,
     set_meeting_pause_handler,
 };
 
@@ -32,6 +33,7 @@ pub fn init(enable_updates: bool) -> tauri::plugin::TauriPlugin<tauri::Wry> {
             specta_builder.mount_events(app);
             app.on_menu_event(|app, event| {
                 menu_items::tray_recent_dictations::handle_menu_event(app, event.id());
+                menu_items::tray_recent_captures::handle_menu_event(app, event.id());
             });
             #[cfg(target_os = "linux")]
             {
@@ -99,6 +101,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             commands::set_tray_screen_history,
             commands::set_tray_dictation_presets,
             commands::set_tray_recent_dictations,
+            commands::set_tray_recent_captures,
             commands::set_tray_privacy_mode,
             commands::set_tray_wake_word,
             commands::take_pending_tray_start,
@@ -106,6 +109,7 @@ fn make_specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         ])
         .events(tauri_specta::collect_events![
             CopyRecentDictationEvent,
+            OpenRecentCaptureEvent,
             AddToDictionaryEvent,
             PrivacyModeEvent,
             WakeWordOffEvent

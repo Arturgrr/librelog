@@ -43,6 +43,7 @@ import { DesktopShortcutsNote } from "./desktop";
 import {
   DOUBLE_TAP_PREFIX,
   lonelyModifier,
+  onlyModifiers,
   shortcutIdentity,
   ShortcutKeys,
   shortcutKeys,
@@ -100,6 +101,10 @@ function useValidate(kind: ShortcutKind) {
         return t`Librelog already uses this shortcut. Choose another one.`;
       return null;
     }
+    if (kind === "hold")
+      return onlyModifiers(shortcut)
+        ? null
+        : t`Use only modifiers, such as Shift or Control + Option.`;
     const result = await {
       dictation: () => shortcutCommands.validate(shortcut, null, [], [], null),
       cancel: () => shortcutCommands.validateCancel(shortcut, [], []),
@@ -220,7 +225,7 @@ export function ShortcutEditor({
     <ShortcutCapture
       label={t`New shortcut for ${title}`}
       doubleTap={kind === "dictation" && platform() === "macos"}
-      chords={kind === "dictation"}
+      chords={kind === "dictation" || kind === "hold"}
       tab={kind === "suggestion"}
       busy={recorder.saving}
       onInput={recorder.input}
@@ -308,7 +313,7 @@ export function ShortcutEditor({
                 >
                   <ShortcutKeys keys={shortcutKeys(binding.shortcut)} />
                 </button>
-                {kind === "dictation" ? (
+                {kind === "dictation" || kind === "hold" ? (
                   <BindingMenu
                     binding={binding}
                     label={written(binding.shortcut)}

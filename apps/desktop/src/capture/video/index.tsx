@@ -22,6 +22,7 @@ import { type ExportActions, ExportPanel } from "./export-panel";
 import { editedDuration } from "./layout";
 import { Preview } from "./preview";
 import { clock, Timeline } from "./timeline";
+import { TracksPanel } from "./tracks-panel";
 import { useVideoEditor, type VideoEditorState } from "./use-video-editor";
 
 export function VideoEditor({
@@ -37,7 +38,7 @@ export function VideoEditor({
 }) {
   const { t } = useLingui();
   const editor = useVideoEditor({ project, onSave });
-  const [tab, setTab] = useState<"background" | "zoom" | "export">(
+  const [tab, setTab] = useState<"background" | "zoom" | "tracks" | "export">(
     "background",
   );
   // Choosing a zoom on the timeline opens its settings.
@@ -50,6 +51,7 @@ export function VideoEditor({
   const tabs = [
     ["background", t`Background`],
     ["zoom", t`Zoom`],
+    ["tracks", t`Tracks`],
     ["export", t`Export`],
   ] as const;
 
@@ -61,7 +63,7 @@ export function VideoEditor({
             <Preview editor={editor} />
             <Controls editor={editor} />
           </div>
-          <aside className="border-border bg-layer-1 flex w-72 shrink-0 flex-col border-l">
+          <aside className="border-border bg-layer-1 flex w-80 shrink-0 flex-col border-l">
             <div
               role="tablist"
               aria-label={t`Video editor`}
@@ -75,7 +77,7 @@ export function VideoEditor({
                   variant="ghost"
                   size="sm"
                   className={cn([
-                    "flex-1",
+                    "flex-auto px-2",
                     tab === value && "before:bg-pressed",
                   ])}
                   onClick={() => setTab(value)}
@@ -94,6 +96,7 @@ export function VideoEditor({
                 />
               )}
               {tab === "zoom" && <ZoomPanel editor={editor} />}
+              {tab === "tracks" && <TracksPanel editor={editor} />}
               {/* Kept while hidden: an export goes on behind another tab. */}
               <div hidden={tab !== "export"}>
                 <ExportPanel

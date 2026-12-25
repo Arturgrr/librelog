@@ -65,8 +65,26 @@ struct CaptureExportRequest: Decodable {
   var zooms: [CaptureZoom]
   var backdrop: CaptureBackdrop
   var muted: Bool?
+  /// What the recording kept apart; a recording without any is only
+  /// `video`.
+  var parts: CaptureParts?
+  var volumes: CaptureVolumes?
+  /// Where the edit put the camera; as recorded without it.
+  var camera: CaptureCameraPlace?
+  var cameraMoves: [CaptureCameraMove]?
+  var cameraHidden: Bool?
+  /// Shown in the movie; empty for none.
+  var clicks: [CaptureClick]?
+  var keys: [CaptureKeyPress]?
 
   enum CodingKeys: String, CodingKey {
+    case parts
+    case volumes
+    case camera
+    case cameraMoves = "camera_moves"
+    case cameraHidden = "camera_hidden"
+    case clicks
+    case keys
     case video
     case outPath = "out_path"
     case width
@@ -83,6 +101,10 @@ struct CaptureExportRequest: Decodable {
     guard video.hasPrefix("/"), outPath.hasPrefix("/") else {
       return AnnotateFailure(.invalidArgument, "video and out_path must be absolute paths")
     }
+    let kept = [parts?.screen, parts?.camera, parts?.microphone, parts?.system]
+    guard kept.allSatisfy({ $0?.hasPrefix("/") ?? true }) else {
+      return AnnotateFailure(.invalidArgument, "parts must be absolute paths")
+    }
     guard width >= 2, height >= 2, width <= 8192, height <= 8192 else {
       return AnnotateFailure(.invalidArgument, "the size must be 2 to 8192 pixels a side")
     }
@@ -90,6 +112,39 @@ struct CaptureExportRequest: Decodable {
       return AnnotateFailure(.invalidArgument, "nothing of the movie is left")
     }
     return nil
+  }
+}
+
+/// One sound of an export and how loud it is.
+struct CaptureSound: Equatable {
+  var path: String
+  var gain: Float
+}
+
+extension CaptureExportRequest {
+  /// The picture everything is drawn on: without the camera when the
+  /// camera's own file is there to put back.
+  var picturePath: String { hasCamera ? parts?.screen ?? video : video }
+
+  private var hasCamera: Bool { parts?.screen != nil && parts?.camera != nil }
+
+  /// The camera's file, when it still has to be drawn.
+  var cameraPath: String? { hasCamera && cameraHidden != true ? parts?.camera : nil }
+
+  /// The sounds that are heard: both tracks when they were kept apart,
+  /// the movie's own otherwise.
+  var sounds: [CaptureSound] {
+    if muted == true { return [] }
+    let all: [CaptureSound]
+    if let microphone = parts?.microphone, let system = parts?.system {
+      all = [
+        CaptureSound(path: microphone, gain: CaptureVolumes.gain(volumes?.microphone)),
+        CaptureSound(path: system, gain: CaptureVolumes.gain(volumes?.system)),
+      ]
+    } else {
+      all = [CaptureSound(path: video, gain: CaptureVolumes.gain(volumes?.sound))]
+    }
+    return all.filter { $0.gain > 0 }
   }
 }
 

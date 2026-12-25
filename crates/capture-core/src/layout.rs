@@ -1,5 +1,6 @@
 //! Where captures live: `<root>/files/` (the library, for captures not saved
-//! to a folder), `<root>/thumbs/<id>.png`, `<root>/index.json` and the
+//! to a folder), `<root>/thumbs/<id>.png`, `<root>/parts/<id>/` (what a
+//! recording kept beside its movie for the editor), `<root>/index.json` and the
 //! backup of the macOS screenshot shortcuts. `<root>` is
 //! `<app data dir>/captures`.
 
@@ -41,6 +42,45 @@ impl Layout {
 
     pub fn thumbs_dir(&self) -> PathBuf {
         self.root.join("thumbs")
+    }
+
+    fn all_parts_dir(&self) -> PathBuf {
+        self.root.join("parts")
+    }
+
+    /// The camera and sounds of the recording `id`, kept apart from its
+    /// movie; none for an id [`new_id`] could not have made, since this
+    /// folder is deleted with the capture.
+    pub fn parts_dir(&self, id: &str) -> Option<PathBuf> {
+        is_capture_id(id).then(|| self.all_parts_dir().join(id))
+    }
+
+    /// Where a recording being made writes them.
+    pub fn temp_parts_dir(&self) -> PathBuf {
+        self.all_parts_dir().join(format!(
+            "{}{}",
+            TEMP_PREFIXES[0],
+            uuid::Uuid::new_v4().simple()
+        ))
+    }
+
+    /// Deletes the parts last touched more than `older_than` ago that belong
+    /// to no capture `known` says is there: what a quit or crash left.
+    pub fn sweep_parts(&self, older_than: std::time::Duration, known: impl Fn(&str) -> bool) {
+        let Ok(dirs) = std::fs::read_dir(self.all_parts_dir()) else {
+            return;
+        };
+        for dir in dirs.filter_map(Result::ok) {
+            let old = dir
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .ok()
+                .and_then(|modified| modified.elapsed().ok())
+                .is_some_and(|age| age > older_than);
+            if old && !known(&dir.file_name().to_string_lossy()) {
+                let _ = std::fs::remove_dir_all(dir.path());
+            }
+        }
     }
 
     pub fn index_path(&self) -> PathBuf {
@@ -107,7 +147,12 @@ impl Layout {
 
     /// Creates the folders, readable by this user only.
     pub fn ensure(&self) -> std::io::Result<()> {
-        for dir in [self.root.clone(), self.files_dir(), self.thumbs_dir()] {
+        for dir in [
+            self.root.clone(),
+            self.files_dir(),
+            self.thumbs_dir(),
+            self.all_parts_dir(),
+        ] {
             ensure_private_dir(&dir)?;
         }
         Ok(())
@@ -214,6 +259,27 @@ mod tests {
         for bad in ["", "../note", "cap 1", "cap/1", "cap-é", &"a".repeat(65)] {
             assert!(!is_capture_id(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn only_old_parts_of_no_capture_are_swept() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path().to_path_buf());
+        layout.ensure().unwrap();
+        assert_eq!(layout.parts_dir("../files"), None);
+        let known = layout.parts_dir("cap-1-0000").unwrap();
+        let orphan = layout.parts_dir("cap-2-0000").unwrap();
+        let temp = layout.temp_parts_dir();
+        for path in [&known, &orphan, &temp] {
+            std::fs::create_dir(path).unwrap();
+        }
+        let sweep =
+            |age| layout.sweep_parts(std::time::Duration::from_secs(age), |id| id == "cap-1-0000");
+        sweep(3600);
+        assert!(orphan.exists() && temp.exists());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        sweep(0);
+        assert!(known.exists() && !orphan.exists() && !temp.exists());
     }
 
     #[test]

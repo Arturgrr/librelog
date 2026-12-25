@@ -1028,6 +1028,18 @@ export const SETTINGS_INDEX = {
     title: msg`Enable screenshots and recordings`,
     keywords: msg`screenshot screen recording capture`,
   },
+  "capture-close-after-copy": {
+    tab: "capture",
+    section: "general",
+    title: msg`Close the editor after copying`,
+    keywords: msg`screenshot editor copy clipboard close card`,
+  },
+  "capture-record-keys": {
+    tab: "capture",
+    section: "recordings",
+    title: msg`Keep the shortcuts I use`,
+    keywords: msg`recording video keystrokes keys pressed show shortcuts clicks`,
+  },
   "privacy-mode": {
     tab: "privacy",
     title: msg`Privacy Mode`,
@@ -1171,6 +1183,12 @@ export const SETTINGS_INDEX = {
     tab: "shortcuts",
     title: msg`Record GIF`,
     keywords: msg`gif animation recording shortcut`,
+    shortcut: true,
+  },
+  "capture-draw-shortcut": {
+    tab: "shortcuts",
+    title: msg`Draw while recording`,
+    keywords: msg`draw pen ink annotate screen recording shift shortcut`,
     shortcut: true,
   },
 } satisfies Record<

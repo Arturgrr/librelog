@@ -5,7 +5,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@anlg/utils";
 
 import { cssBackground, hasBackdrop, shaped, SHADOW } from "../backdrop/layout";
+import { CameraLayer, ClicksLayer, KeysLayer, Sounds } from "./layers";
 import { framePadding, videoFrame, viewport } from "./layout";
+import { soundTracks } from "./tracks";
 import type { VideoEditorState } from "./use-video-editor";
 
 const PAD = 24;
@@ -26,7 +28,11 @@ export function Preview({ editor }: { editor: VideoEditorState }) {
     return () => observer.disconnect();
   }, []);
 
-  const { edit, size, time, selectedZoom, playing } = editor;
+  const { edit, size, time, selectedZoom, playing, project } = editor;
+  const { parts } = project;
+  // With the camera apart, the picture without it is under it.
+  const apart = parts.screen !== null && parts.camera !== null;
+  const sounds = soundTracks(parts).length > 1;
   const { backdrop } = edit;
   const on = hasBackdrop(backdrop);
   const shape = shaped(size, edit.aspect);
@@ -68,6 +74,7 @@ export function Preview({ editor }: { editor: VideoEditorState }) {
       ref={stage}
       className="bg-layer-2 relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
     >
+      <Sounds editor={editor} picture={apart} />
       <div
         className="relative shrink-0 overflow-hidden bg-black"
         style={{
@@ -100,8 +107,8 @@ export function Preview({ editor }: { editor: VideoEditorState }) {
         >
           <video
             ref={editor.video}
-            src={convertFileSrc(editor.project.entry.path)}
-            muted={edit.muted}
+            src={convertFileSrc(apart ? parts.screen! : project.entry.path)}
+            muted={edit.muted || sounds}
             playsInline
             preload="auto"
             aria-label={t`Recording`}
@@ -112,6 +119,13 @@ export function Preview({ editor }: { editor: VideoEditorState }) {
             onLoadedMetadata={(event) => editor.onLoaded(event.currentTarget)}
             onClick={() => !aiming && editor.toggle()}
           />
+          {edit.showClicks && (
+            <ClicksLayer editor={editor} view={view} frame={frame} />
+          )}
+          {apart && !edit.cameraHidden && (
+            <CameraLayer editor={editor} path={parts.camera!} frame={frame} />
+          )}
+          {edit.showKeys && <KeysLayer editor={editor} frame={frame} />}
           {aiming && box && (
             <div
               className="absolute inset-0 cursor-crosshair touch-none"

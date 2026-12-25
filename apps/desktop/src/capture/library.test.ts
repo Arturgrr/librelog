@@ -2,7 +2,6 @@ import { expect, it, vi } from "vitest";
 
 vi.mock("@anlg/plugin-annotate", () => ({ commands: {} }));
 vi.mock("@anlg/plugin-capture", () => ({ commands: {}, events: {} }));
-vi.mock("./editor-window", () => ({ CAPTURE_EDITED_EVENT: "edited" }));
 vi.mock("./lifecycle", () => ({ unwrap: vi.fn() }));
 
 import { mergeCaptures } from "./library";

@@ -18,6 +18,7 @@ struct Fake {
     events: Mutex<Vec<String>>,
     calls: Mutex<Vec<String>>,
     movie: Mutex<Option<PathBuf>>,
+    parts: Mutex<Option<PathBuf>>,
     screenshot_delay: Mutex<Option<Duration>>,
     record_start_delay: Mutex<Option<Duration>>,
     copy_delay: Mutex<Option<Duration>>,
@@ -94,6 +95,13 @@ impl Native for Fake {
         let out = path_field(request, "out_path");
         std::fs::write(&out, b"mp4").unwrap();
         *self.movie.lock().unwrap() = Some(out);
+        if let Some(parts) = field(request, "parts_dir").as_str().map(PathBuf::from) {
+            std::fs::create_dir_all(&parts).unwrap();
+            for part in ["screen.mp4", "camera.mp4", "microphone.m4a", "system.m4a"] {
+                std::fs::write(parts.join(part), b"part").unwrap();
+            }
+            *self.parts.lock().unwrap() = Some(parts);
+        }
         if let Some(reply) = self.start_reply.lock().unwrap().clone() {
             return Ok(reply);
         }
@@ -119,6 +127,23 @@ impl Native for Fake {
             "video_path": movie, "duration_ms": 1500, "width_px": 100, "height_px": 50,
             "ended_by": "stop", "warnings": [],
             "clicks": [{"t_ms": 400, "x": 0.25, "y": 0.5}],
+            "parts": if self.parts.lock().unwrap().is_some() {
+                vec!["screen", "camera", "microphone", "system"]
+            } else {
+                Vec::new()
+            },
+            "camera_moves": [{"t_ms": 0, "place": {
+                "x": 0.8, "y": 0.7, "width": 0.1, "height": 0.2, "radius": 0.5,
+            }}],
+            "keys": [
+                {"t_ms": 100, "keys": ["⌘", "S"]},
+                {"t_ms": 200, "keys": ["S"]},
+                {"t_ms": 300, "keys": ["⇧", "S"]},
+                {"t_ms": 400, "keys": ["⌥", "é"]},
+                {"t_ms": 500, "keys": ["⌘", "hunter2"]},
+                {"t_ms": 600, "keys": ["F5"]},
+                {"t_ms": 700, "keys": []},
+            ],
         })
         .to_string())
     }
@@ -304,6 +329,9 @@ fn recording(output: RecordingOutput, save_dir: Option<&str>) -> RecordingReques
         codec: VideoCodec::H264,
         camera: false,
         bar: false,
+        separate_tracks: false,
+        record_keys: false,
+        draw_keys: Vec::new(),
     }
 }
 
@@ -1008,4 +1036,77 @@ async fn an_edited_recording_exports_beside_the_original_and_keeps_its_edit() {
     assert_eq!(h.session.list_captures().unwrap().len(), 2);
     let files = h.dir.path().join("captures/files");
     assert_eq!(std::fs::read_dir(files).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn a_recording_keeps_its_tracks_and_shortcuts_until_it_is_deleted() {
+    let h = Harness::new();
+    let apart = || RecordingRequest {
+        separate_tracks: true,
+        ..recording(RecordingOutput::Mp4, Some(""))
+    };
+    let folders = || {
+        std::fs::read_dir(h.dir.path().join("captures/parts"))
+            .unwrap()
+            .count()
+    };
+    h.session.start_recording(apart()).await.unwrap();
+    let Ok(CaptureOutcome::Captured { entry }) = h.session.stop_recording().await else {
+        panic!("not captured");
+    };
+    let project = h.session.video_project(&entry.id).unwrap();
+    assert!(Path::new(project.parts.camera.as_deref().unwrap()).is_file());
+    assert!(project.parts.system.is_some());
+    assert_eq!(project.camera_moves[0].place.x, 0.8);
+    // What could have been typed never reaches the index.
+    let keys: Vec<_> = project
+        .keys
+        .iter()
+        .map(|press| press.keys.join(""))
+        .collect();
+    assert_eq!(keys, ["⌘S", "F5"]);
+
+    let mut request = VideoExport {
+        edit: VideoEdit::default(),
+        output: RecordingOutput::Mp4,
+        width: 1920,
+        height: 1080,
+        fps: 60,
+        codec: VideoCodec::H264,
+        gif_fps: 15,
+        gif_max_width: 720,
+        copy: false,
+    };
+    let exported = |request: VideoExport| {
+        h.session.export_video(&entry.id, request).unwrap().unwrap();
+        let call = h.fake.calls().pop().unwrap();
+        serde_json::from_str::<serde_json::Value>(call.strip_prefix("export ").unwrap()).unwrap()
+    };
+    let sent = exported(request.clone());
+    assert_eq!(sent["keys"], serde_json::json!([]));
+    assert_eq!(sent["clicks"], serde_json::json!([]));
+    request.edit.show_keys = true;
+    request.edit.volumes.microphone = 0.0;
+    let sent = exported(request);
+    assert_eq!(sent["keys"][0]["keys"], serde_json::json!(["⌘", "S"]));
+    assert_eq!(sent["volumes"]["microphone"], 0.0);
+    assert_eq!(sent["camera_moves"][0]["t_ms"], 0);
+
+    // A second one, thrown away, leaves nothing; nor does the first, deleted.
+    h.session.start_recording(apart()).await.unwrap();
+    assert_eq!(folders(), 2);
+    h.session.cancel_recording().await.unwrap();
+    assert_eq!(folders(), 1);
+    h.session.delete_capture(&entry.id).unwrap();
+    assert_eq!(folders(), 0);
+}
+
+#[test]
+fn an_edit_from_before_the_tracks_plays_them_all_as_recorded() {
+    let edit: VideoEdit =
+        serde_json::from_str(r#"{"clips":[],"zooms":[],"muted":true,"aspect":"1:1"}"#).unwrap();
+    assert!(edit.muted && !edit.camera_hidden && !edit.show_clicks && !edit.show_keys);
+    assert_eq!(edit.volumes, VideoVolumes::default());
+    assert_eq!(edit.volumes.microphone, 1.0);
+    assert_eq!(edit.camera, None);
 }

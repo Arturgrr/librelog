@@ -23,7 +23,8 @@ export type ShortcutGroupId = keyof typeof SHORTCUT_GROUPS;
  * `dictation` also takes modifiers alone, mouse buttons and double taps;
  * `cancel`, `mute` and `suggestion` may be a key alone, since they are taken
  * from other apps only while they have something to do; `action` is any key
- * with a modifier.
+ * with a modifier; `hold` is modifiers alone, held down while the mouse does
+ * something.
  */
 export type ShortcutKind =
   | "app"
@@ -31,7 +32,8 @@ export type ShortcutKind =
   | "action"
   | "cancel"
   | "mute"
-  | "suggestion";
+  | "suggestion"
+  | "hold";
 
 export type ShortcutDefinition = {
   key: SettingKey;
@@ -326,6 +328,17 @@ const definitions = [
     available: captureAvailable,
   },
   {
+    key: "capture_draw_shortcut",
+    id: "capture-draw-shortcut",
+    group: "capture",
+    kind: "hold",
+    title: msg`Draw while recording`,
+    description: () =>
+      msg`While recording the screen, hold it and drag to draw. The drawing fades by itself and shows in the movie. Typing with it works as usual.`,
+    featureKey: "capture_enabled",
+    available: () => captureAvailable() && !captureOnLinux(),
+  },
+  {
     key: "replay_shortcut",
     id: "replay-shortcut",
     group: "capture",
@@ -387,5 +400,10 @@ export function availableShortcuts() {
  * the others for it.
  */
 export function heldInContext(kind: ShortcutKind) {
-  return kind === "cancel" || kind === "mute" || kind === "suggestion";
+  return (
+    kind === "cancel" ||
+    kind === "mute" ||
+    kind === "suggestion" ||
+    kind === "hold"
+  );
 }

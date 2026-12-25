@@ -10,13 +10,11 @@ import {
 } from "@anlg/plugin-capture";
 import { useMountEffect } from "@anlg/ui/hooks/use-mount-effect";
 
-import { CAPTURE_EDITED_EVENT } from "./editor-window";
+import { CAPTURE_EDITED_EVENT, CAPTURES_QUERY_KEY } from "./keys";
 import { unwrap } from "./lifecycle";
 import { captureAvailable } from "./system";
 
 import { annotateAvailable } from "~/annotate/system";
-
-export const CAPTURES_QUERY_KEY = ["captures"];
 
 /** A picture, video or annotation of the screen, whichever plugin keeps it. */
 export type CaptureLibraryItem =

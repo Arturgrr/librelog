@@ -1057,6 +1057,12 @@ export const SETTING_DEFINITIONS = {
     path: ["capture", "shortcut_gif"],
     default: "Alt+Shift+Digit6" as string,
   },
+  // Modifiers alone, held while recording the screen to draw on it.
+  capture_draw_shortcut: {
+    type: "string",
+    path: ["capture", "draw_shortcut"],
+    default: "Shift" as string,
+  },
   capture_replace_system_shortcuts: {
     type: "boolean",
     path: ["capture", "replace_system_shortcuts"],
@@ -1094,6 +1100,11 @@ export const SETTING_DEFINITIONS = {
     type: "boolean",
     path: ["capture", "open_editor"],
     default: false as boolean,
+  },
+  capture_close_after_copy: {
+    type: "boolean",
+    path: ["capture", "close_after_copy"],
+    default: true as boolean,
   },
   // "png" | "jpeg"
   capture_image_format: {
@@ -1149,6 +1160,11 @@ export const SETTING_DEFINITIONS = {
   capture_record_camera: {
     type: "boolean",
     path: ["capture", "record_camera"],
+    default: false as boolean,
+  },
+  capture_record_keys: {
+    type: "boolean",
+    path: ["capture", "record_keys"],
     default: false as boolean,
   },
   capture_adjust_area: {

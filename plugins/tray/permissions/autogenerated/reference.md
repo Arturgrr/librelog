@@ -11,6 +11,7 @@ Default permissions for the plugin
 - `allow-set-tray-screen-history`
 - `allow-set-tray-dictation-presets`
 - `allow-set-tray-recent-dictations`
+- `allow-set-tray-recent-captures`
 - `allow-set-tray-recording-title`
 - `allow-take-pending-tray-start`
 - `allow-tray-icon-shown-by-desktop`
@@ -178,6 +179,32 @@ Enables the set_tray_privacy_mode command without any pre-configured scope.
 <td>
 
 Denies the set_tray_privacy_mode command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`anlg-tray:allow-set-tray-recent-captures`
+
+</td>
+<td>
+
+Enables the set_tray_recent_captures command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`anlg-tray:deny-set-tray-recent-captures`
+
+</td>
+<td>
+
+Denies the set_tray_recent_captures command without any pre-configured scope.
 
 </td>
 </tr>

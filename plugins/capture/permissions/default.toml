@@ -12,6 +12,7 @@ permissions = [
   "allow-save-capture-as",
   "allow-save-edited",
   "allow-show-card",
+  "allow-close-card",
   "allow-close-cards",
   "allow-system-shortcuts",
   "allow-replace-system-shortcuts",
