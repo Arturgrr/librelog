@@ -16,7 +16,10 @@ html[data-live-caption] #root {
   background: transparent !important;
 }
 
+/* The translucent border needs the app's color under it: the window is opaque,
+   and WebKitGTK is white behind a transparent page. */
 html[data-rounded-window] #root {
+  background-color: var(--background) !important;
   border: 1px solid var(--border);
 }
 
