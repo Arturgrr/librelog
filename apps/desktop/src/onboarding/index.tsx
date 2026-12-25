@@ -251,7 +251,11 @@ function OnboardingScreenContent({
             <X size={16} className="text-muted-foreground" />
           </button>
         ) : null}
-        {windowControls ? <WindowsWindowControls /> : null}
+        {windowControls ? (
+          <div className="self-start">
+            <WindowsWindowControls />
+          </div>
+        ) : null}
       </div>
 
       <div
