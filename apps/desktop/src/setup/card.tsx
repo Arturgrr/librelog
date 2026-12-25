@@ -1,6 +1,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 
 import { CaretRight, CheckCircle, Circle, X } from "@anlg/ui/components/icons";
+import { Button } from "@anlg/ui/components/ui/button";
 import { focusRingClassName } from "@anlg/ui/lib/focus-ring";
 import { cn } from "@anlg/utils";
 
@@ -63,8 +64,11 @@ function openSetupItem({ place, row }: SetupItem) {
   if (row) revealSetting(row);
 }
 
+/** How many the home screen lists, so the recent notes stay in view. */
+const NEXT_ITEMS = 4;
+
 /**
- * What is left to set up, on the home screen: gone once nothing is, or when
+ * What to set up next, on the home screen: gone once nothing is, or when
  * the person closes it. Settings › General shows the whole list.
  */
 export function SetupCard() {
@@ -98,7 +102,7 @@ export function SetupCard() {
         </IconButton>
       </div>
       <ul className="flex flex-col">
-        {left.map((item) => (
+        {left.slice(0, NEXT_ITEMS).map((item) => (
           <li key={item.id}>
             <button
               type="button"
@@ -125,6 +129,20 @@ export function SetupCard() {
           </li>
         ))}
       </ul>
+      {left.length > NEXT_ITEMS ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={() => {
+            openSettingsPage("app");
+            revealSetting("setup-checklist");
+          }}
+        >
+          <Trans>See all</Trans>
+        </Button>
+      ) : null}
     </section>
   );
 }

@@ -14,7 +14,6 @@ anlg-audio = { workspace = true }
 anlg-audio-device = { workspace = true }
 anlg-audio-utils = { workspace = true }
 anlg-denoise = { workspace = true }
-anlg-voiceprint = { workspace = true }
 anlg-device-monitor = { workspace = true }
 anlg-language = { workspace = true }
 anlg-storage = { workspace = true }
@@ -23,6 +22,7 @@ anlg-transcribe-soniqo = { workspace = true }
 anlg-transcribe-speechanalyzer = { workspace = true }
 anlg-transcript = { workspace = true }
 anlg-vad-masking = { workspace = true }
+anlg-voiceprint = { workspace = true }
 
 owhisper-client = { workspace = true, features = ["local"] }
 owhisper-interface = { workspace = true }

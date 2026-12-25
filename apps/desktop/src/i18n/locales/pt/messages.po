@@ -2852,12 +2852,12 @@ msgid "Cancelled"
 msgstr "Cancelado"
 
 #: src/shortcuts/registry.ts
-msgid "Cancels the dictation recording, and only while one records. A dictation longer than 10 seconds asks for a second press."
-msgstr "Cancela o ditado que está gravando, e só enquanto um grava. Um ditado com mais de 10 segundos pede uma segunda pressão."
+msgid "Cancels the dictation you are recording, or else the last one still being transcribed. A dictation longer than 10 seconds asks for a second press."
+msgstr "Cancela o ditado que você está gravando ou, se não houver, o último que ainda está sendo transcrito. Um ditado com mais de 10 segundos pede uma segunda pressão."
 
 #: src/shortcuts/registry.ts
-msgid "Cancels the dictation recording, and only while one records. On Wayland, use Control + Alt + period instead."
-msgstr "Cancela o ditado que está gravando, e só enquanto um grava. No Wayland, use Control + Alt + ponto."
+msgid "Cancels the dictation you are recording, or else the last one still being transcribed. On Wayland, use Control + Alt + period instead."
+msgstr "Cancela o ditado que você está gravando ou, se não houver, o último que ainda está sendo transcrito. No Wayland, use Control + Alt + ponto."
 
 #: src/shortcuts/row.tsx
 msgid "Caps Lock"
@@ -14307,6 +14307,10 @@ msgstr "Ações da seção"
 msgid "See"
 msgstr "Ver"
 
+#: src/setup/card.tsx
+msgid "See all"
+msgstr "Ver tudo"
+
 #: src/session/components/folder-picker.tsx
 #: src/settings/notes.tsx
 msgid "See all folders"
@@ -14631,7 +14635,7 @@ msgstr "Configurações de {title}"
 
 #: src/settings/general/index.tsx
 msgid "Setup"
-msgstr "Configuração inicial"
+msgstr "O que falta configurar"
 
 #: src/settings/search-index.ts
 msgid "setup checklist configure missing start guide"

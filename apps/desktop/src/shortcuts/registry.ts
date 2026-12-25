@@ -119,8 +119,8 @@ const definitions = [
     title: msg`Cancel shortcut`,
     description: () =>
       platform() === "linux"
-        ? msg`Cancels the dictation recording, and only while one records. On Wayland, use Control + Alt + period instead.`
-        : msg`Cancels the dictation recording, and only while one records. A dictation longer than 10 seconds asks for a second press.`,
+        ? msg`Cancels the dictation you are recording, or else the last one still being transcribed. On Wayland, use Control + Alt + period instead.`
+        : msg`Cancels the dictation you are recording, or else the last one still being transcribed. A dictation longer than 10 seconds asks for a second press.`,
     featureKey: "dictation_enabled",
   },
   {

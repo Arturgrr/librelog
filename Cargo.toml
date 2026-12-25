@@ -57,8 +57,8 @@ anlg-db-core = { path = "crates/db-core", package = "db-core" }
 anlg-db-execute = { path = "crates/db-execute", package = "db-execute" }
 anlg-db-migrate = { path = "crates/db-migrate", package = "db-migrate" }
 anlg-db-reactive = { path = "crates/db-reactive", package = "db-reactive" }
-anlg-desktop-portal = { path = "crates/desktop-portal", package = "desktop-portal" }
 anlg-denoise = { path = "crates/denoise", package = "denoise" }
+anlg-desktop-portal = { path = "crates/desktop-portal", package = "desktop-portal" }
 anlg-detect = { path = "crates/detect", package = "detect" }
 anlg-device-monitor = { path = "crates/device-monitor", package = "device-monitor" }
 anlg-dictation-core = { path = "crates/dictation-core", package = "dictation-core" }

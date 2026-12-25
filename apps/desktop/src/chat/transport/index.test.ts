@@ -214,6 +214,7 @@ describe("CustomChatTransport", () => {
         experimental_context: {
           currentSessionId: "new",
           mentionedFolderPaths: [],
+          turnStartedAt: expect.any(Number),
         },
       }),
     );
