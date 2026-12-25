@@ -596,11 +596,14 @@ export async function syncLocalSttServer(): Promise<void> {
       isOnDeviceSttModel(provider, model)
     ) {
       const started = await localSttCommands.startFeatureServer(feature, model);
-      if (started.status === "error")
+      if (started.status === "error") {
         console.warn(
           `[stt] the ${feature} model could not start`,
           started.error,
         );
+      } else if (values.local_model_prewarm) {
+        await localSttCommands.holdModel(model, PREWARM_HOLD_MS);
+      }
     } else {
       await localSttCommands.stopServer(feature);
     }

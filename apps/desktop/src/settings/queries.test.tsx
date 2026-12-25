@@ -5,6 +5,10 @@ const mocks = vi.hoisted(() => ({
   getPreferredLanguages: vi.fn(),
   getTemplateSource: vi.fn(),
   setAutomaticUpdatesEnabled: vi.fn(async () => undefined),
+  startServer: vi.fn(async () => ({ status: "ok", data: "" })),
+  startFeatureServer: vi.fn(async () => ({ status: "ok", data: null })),
+  stopServer: vi.fn(async () => ({ status: "ok", data: true })),
+  holdModel: vi.fn(async (_model: string) => ({ status: "ok", data: "hold" })),
   executeTransaction: vi.fn(
     (_statements: Array<{ sql: string; params: unknown[] }>) =>
       Promise.resolve([1]),
@@ -19,6 +23,15 @@ vi.mock("@tauri-apps/plugin-os", () => ({
 vi.mock("@anlg/plugin-detect", () => ({
   commands: {
     getPreferredLanguages: mocks.getPreferredLanguages,
+  },
+}));
+
+vi.mock("@anlg/plugin-local-stt", () => ({
+  commands: {
+    startServer: mocks.startServer,
+    startFeatureServer: mocks.startFeatureServer,
+    stopServer: mocks.stopServer,
+    holdModel: mocks.holdModel,
   },
 }));
 
@@ -46,6 +59,7 @@ import {
   parseSettingRows,
   setDownloadedSttSelection,
   setSettingValues,
+  syncLocalSttServer,
   updateSettingValue,
 } from "./queries";
 
@@ -579,4 +593,28 @@ Start with decisions.`);
       JSON.stringify(next),
     ]);
   });
+
+  it.each([
+    [true, ["gguf-whisper-small", "gguf-whisper-tiny"]],
+    [false, []],
+  ])(
+    "with loading at startup %s, loads the notes' and dictation's own models: %j",
+    async (prewarm, loaded) => {
+      mocks.execute.mockResolvedValue(
+        Object.entries({
+          current_stt_provider: "gguf",
+          current_stt_model: "gguf-whisper-small",
+          dictation_stt_provider: "gguf",
+          dictation_stt_model: "gguf-whisper-tiny",
+          local_model_prewarm: prewarm,
+        }).map(([id, value]) => ({ id, value_json: JSON.stringify(value) })),
+      );
+
+      await syncLocalSttServer();
+
+      expect(mocks.holdModel.mock.calls.map(([model]) => model)).toEqual(
+        loaded,
+      );
+    },
+  );
 });
