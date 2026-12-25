@@ -109,6 +109,8 @@ final class CapturePartWriter {
   }
 
   func hear(at frame: Int, _ samples: [Float], gain: Float) {
+    // Nothing takes the samples out again once the file failed.
+    guard writer.status == .writing else { return }
     mixer.push(part.rawValue, at: frame, samples, gain: gain)
   }
 

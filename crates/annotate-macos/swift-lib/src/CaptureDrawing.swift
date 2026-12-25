@@ -176,6 +176,8 @@ final class CaptureDrawing {
     self.isRecording = isRecording
     keyDowns = Self.countKeyDowns()
     panel.inkView.onMouse = { [weak self] kind, point in self?.mouse(kind, point) }
+    // The first step of a scroll lends the pointer to the app below for the rest.
+    panel.inkView.onPass = { [weak self] _ in self?.lend(for: 1) }
     panel.orderFrontRegardless()
     let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in self?.tick() }
     RunLoop.main.add(timer, forMode: .common)
@@ -186,6 +188,7 @@ final class CaptureDrawing {
     timer?.invalidate()
     timer = nil
     panel.inkView.onMouse = nil
+    panel.inkView.onPass = nil
     panel.orderOut(nil)
     panel.close()
   }
@@ -256,13 +259,22 @@ final class CaptureDrawing {
     }
   }
 
-  /// A click without a drag was meant for the app below, such as Shift and
-  /// a click to select up to there. Posting it needs Accessibility.
-  private func handOn() {
-    guard AXIsProcessTrusted(), let at = CGEvent(source: nil)?.location else { return }
-    let flags = CGEventSource.flagsState(.combinedSessionState)
-    lentUntil = Date().addingTimeInterval(0.25)
+  private func lend(for seconds: TimeInterval) {
+    guard pressed == nil else { return }
+    lentUntil = Date().addingTimeInterval(seconds)
     take(false)
+  }
+
+  /// A click without a drag was meant for the app below, such as Shift and
+  /// a click to select up to there. Posting it needs Accessibility; without
+  /// it, clicking again reaches the app.
+  private func handOn() {
+    guard AXIsProcessTrusted(), let at = CGEvent(source: nil)?.location else {
+      lend(for: 1)
+      return
+    }
+    let flags = CGEventSource.flagsState(.combinedSessionState)
+    lend(for: 0.25)
     // The window server needs a moment to stop sending clicks here.
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
       for type in [CGEventType.leftMouseDown, .leftMouseUp] {

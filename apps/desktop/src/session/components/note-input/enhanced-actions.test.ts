@@ -2,6 +2,10 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  fallback: {
+    model: { id: "fallback" },
+    llm: { provider: "openai", model: "b" },
+  },
   model: null as unknown,
   modelFor: vi.fn(),
   start: vi.fn(),
@@ -26,6 +30,7 @@ vi.mock("~/ai/hooks", () => ({
   }),
   useLanguageModel: () => mocks.model,
   useLanguageModelFactory: () => mocks.modelFor,
+  useSummaryFallbackModel: () => mocks.fallback,
 }));
 
 vi.mock("~/ai/task-window-sync", () => ({
@@ -85,6 +90,7 @@ describe("useEnhancedNoteActions", () => {
     });
     expect(mocks.start).toHaveBeenCalledWith({
       model: chosen,
+      fallback: mocks.fallback,
       args: {
         sessionId: "session-1",
         enhancedNoteId: "summary-1",

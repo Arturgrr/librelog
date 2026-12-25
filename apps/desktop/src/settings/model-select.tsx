@@ -95,6 +95,9 @@ export function TranscriptionModelSetting({
               setValues({
                 [STT_FEATURE_KEYS[feature].provider]: nextProvider,
                 [STT_FEATURE_KEYS[feature].model]: nextModel,
+                ...(nextProvider === "gguf"
+                  ? { stt_auto_model_per_language: false }
+                  : {}),
               });
             }}
           >
