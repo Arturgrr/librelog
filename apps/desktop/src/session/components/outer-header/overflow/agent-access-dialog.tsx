@@ -90,8 +90,8 @@ export function AgentAccessDialog({
         <Ticks
           items={[
             <Trans>
-              It reads this meeting's notes, transcript, people and next steps,
-              and no other meeting.
+              It reads this meeting's notes, transcript with short audio of its
+              unclear parts, people and next steps, and no other meeting.
             </Trans>,
             <Trans>
               If the meeting has no summary, it may propose the first one. You

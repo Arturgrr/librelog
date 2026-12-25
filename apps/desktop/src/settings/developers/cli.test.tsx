@@ -74,6 +74,7 @@ vi.mock("@anlg/ui/components/ui/toast", () => ({
 }));
 
 import {
+  buildConnectionMcpSetup,
   CliSettingsSections,
   buildMcpConfiguration,
   getCliInstallNotification,
@@ -93,6 +94,24 @@ describe("buildMcpConfiguration", () => {
         },
       },
     });
+  });
+});
+
+describe("buildConnectionMcpSetup", () => {
+  it("names the connection, and quotes a path with spaces in the command", () => {
+    const connection = "meeting-0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9";
+    const setup = buildConnectionMcpSetup("/My Apps/librelog", connection);
+    expect(JSON.parse(setup.configuration)).toEqual({
+      mcpServers: {
+        "librelog-meeting-0a1b2c3d": {
+          command: "/My Apps/librelog",
+          args: ["mcp", "--connection", connection],
+        },
+      },
+    });
+    expect(setup.claudeCode).toBe(
+      `claude mcp add librelog-meeting-0a1b2c3d -- "/My Apps/librelog" mcp --connection ${connection}`,
+    );
   });
 });
 

@@ -59,6 +59,11 @@ pub use connections::{
 };
 mod screens;
 pub use screens::{MeetingScreen, MeetingScreens, MeetingScreensInput, meeting_screens};
+mod doubtful;
+pub use doubtful::{
+    DEFAULT_DOUBTFUL_LIMIT, Doubt, DoubtfulSegment, DoubtfulSegments, DoubtfulSegmentsInput,
+    DoubtfulWord, MAX_DOUBTFUL_LIMIT, MAX_DOUBTFUL_MS, doubtful_segments, doubtful_segments_hiding,
+};
 mod private_data;
 pub use private_data::{private_data_kinds, private_data_redactor, stays_on_this_computer};
 mod transcript_render;

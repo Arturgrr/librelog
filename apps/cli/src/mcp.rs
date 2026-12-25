@@ -1,3 +1,4 @@
+mod doubtful;
 mod screens;
 
 use std::sync::Arc;
@@ -85,6 +86,7 @@ const ALL_MEETINGS_TOOLS: &[&str] = &["get_agent_profile", "search_knowledge_bas
 /// of these keeps to the meeting itself.
 const ONE_MEETING_TOOLS: &[&str] = &[
     "export_meeting",
+    "get_doubtful_segments",
     "get_live_meeting",
     "get_live_transcript",
     "get_meeting",
@@ -265,7 +267,7 @@ impl LibrelogMcpServer {
         error
     }
 
-    /// `result` as the agent may see it. Images are returned as they are.
+    /// `result` as the agent may see it. Images and audio are returned as they are.
     fn redact_result(
         &self,
         mut result: CallToolResult,
@@ -2036,7 +2038,7 @@ impl LibrelogMcpServer {
             self.require_meeting(meeting_id).await?;
         }
         let tcc = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
-        let result = (Self::tool_router() + Self::screens_router())
+        let result = (Self::tool_router() + Self::screens_router() + Self::doubtful_router())
             .call(tcc)
             .await;
         if result.is_ok() && !SELF_LOGGED_TOOLS.contains(&tool.as_str()) {
@@ -2060,7 +2062,7 @@ impl LibrelogMcpServer {
     }
 }
 
-#[tool_handler(router = (Self::tool_router() + Self::screens_router()))]
+#[tool_handler(router = (Self::tool_router() + Self::screens_router() + Self::doubtful_router()))]
 #[prompt_handler]
 impl ServerHandler for LibrelogMcpServer {
     async fn call_tool(
@@ -2112,7 +2114,7 @@ impl ServerHandler for LibrelogMcpServer {
         .with_protocol_version(ProtocolVersion::V_2026_07_28)
         .with_server_info(Implementation::new("librelog", crate::VERSION))
         .with_instructions(
-            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes, get_live_meeting returns the whole of it with its note, add_live_note writes a timestamped line in its note when the user asks you to take notes, and propose_live_item suggests a note, decision, question or action item for the user to accept. control_recording starts, pauses and stops the recording, only when the user asks. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit, or propose_first_summary for a meeting without a summary; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. When the user would explain something better by showing it, request_annotation asks them to record one. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, rename_note, move_note, complete_next_step) or control the recording; respect a refusal and tell them where to change it instead of looking for another way in. Labels such as [CPF 1] or [EMAIL 2] stand for private values the user hides from you: keep them exactly as written, also when you write to a note, where they become the real values again. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
+            "Local access to Librelog meeting data. Start with list_meetings to resolve a meeting_id, or search_meetings to find meetings by what was said or written, by person, or by date range, or semantic_search to find them by meaning when the exact words are unknown; to scope work to a project or client, call list_folders and pass a returned path as folder_path. Then call get_meeting for notes, summaries, participants, and action items. Request transcript pages with get_meeting_transcript and continue with pagination.next_offset; each page is capped at 500 words. get_doubtful_segments lists what the transcript's model was unsure of, with its audio, to check a name or number before relying on it. Use get_recurring_meeting_history for series context. During a meeting being recorded, get_live_transcript returns its last minutes, get_live_meeting returns the whole of it with its note, add_live_note writes a timestamped line in its note when the user asks you to take notes, and propose_live_item suggests a note, decision, question or action item for the user to accept. control_recording starts, pauses and stops the recording, only when the user asks. Use export_meeting only when the task needs the complete record including transcripts. To persist an edit, call propose_summary_edit or propose_memo_edit, or propose_first_summary for a meeting without a summary; the result stays pending until a human applies it in the desktop app. List or inspect staged work with list_proposals and get_proposal. decline_proposal discards a pending proposal without changing the meeting. Never invent meeting titles, dates, or ids. If list_meetings returns no meetings, say so. Never access SQLite directly, or claim a proposal was applied. For screen annotations the user recorded (screen, red ink, narration), call get_annotation, or list_annotations to choose one; reply_to_annotation or resolve_annotation when you have worked on it. When the user would explain something better by showing it, request_annotation asks them to record one. Call whats_new to catch up, get_context for everything about a person or project, and list_next_steps for open action items. The user chooses which folders, tags or meetings this connection reads and whether it may write notes (create_note, append_to_note, rename_note, move_note, complete_next_step) or control the recording; respect a refusal and tell them where to change it instead of looking for another way in. Labels such as [CPF 1] or [EMAIL 2] stand for private values the user hides from you: keep them exactly as written, also when you write to a note, where they become the real values again. Documentation: https://github.com/Arturgrr/librelog/blob/main/docs/reference/mcp.mdx",
         )
     }
 
@@ -2790,6 +2792,7 @@ mod tests {
                 "get_annotation",
                 "get_annotation_frame",
                 "get_context",
+                "get_doubtful_segments",
                 "get_live_meeting",
                 "get_live_transcript",
                 "get_meeting",
@@ -3309,7 +3312,12 @@ mod tests {
                 "{tool} answered"
             );
         }
-        for tool in ["get_meeting", "list_meetings", "propose_first_summary"] {
+        for tool in [
+            "get_doubtful_segments",
+            "get_meeting",
+            "list_meetings",
+            "propose_first_summary",
+        ] {
             assert!(answered.contains(tool), "{tool} did not answer");
         }
 
@@ -3497,7 +3505,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 41);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 42);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

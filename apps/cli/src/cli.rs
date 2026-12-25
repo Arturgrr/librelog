@@ -825,6 +825,23 @@ pub enum MeetingCommand {
         #[arg(long, default_value_t = 0, help = "Number of screens to skip")]
         offset: u32,
     },
+    /// List the parts of a transcript its model was unsure of, and save their audio
+    Doubtful {
+        /// Meeting id
+        id: String,
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..=20), help = "Maximum segments (1-20)")]
+        limit: u32,
+        #[arg(long, default_value_t = 0, help = "Number of segments to skip")]
+        offset: u32,
+        #[arg(
+            long,
+            value_name = "DIR",
+            help = "Save each segment's audio in this folder; Librelog must be open"
+        )]
+        clips: Option<PathBuf>,
+        #[arg(long, requires = "clips", help = "Replace clips already there")]
+        force: bool,
+    },
     /// List meetings from the same recurring series
     History {
         id: String,

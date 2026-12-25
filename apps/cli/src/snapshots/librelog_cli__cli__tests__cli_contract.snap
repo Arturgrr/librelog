@@ -547,6 +547,55 @@ expression: canonicalize_json(contract)
           "synopsis": "librelog meetings screens [--limit] [--offset] [-h] [id]"
         },
         {
+          "about": "List the parts of a transcript its model was unsure of, and save their audio",
+          "arguments": [
+            {
+              "help": "Meeting id",
+              "name": "ID",
+              "required": true
+            }
+          ],
+          "name": "librelog meetings doubtful",
+          "options": [
+            {
+              "default": "20",
+              "flags": "--limit",
+              "help": "Maximum segments (1-20)",
+              "is_flag": false,
+              "required": false,
+              "value_name": "LIMIT"
+            },
+            {
+              "default": "0",
+              "flags": "--offset",
+              "help": "Number of segments to skip",
+              "is_flag": false,
+              "required": false,
+              "value_name": "OFFSET"
+            },
+            {
+              "flags": "--clips",
+              "help": "Save each segment's audio in this folder; Librelog must be open",
+              "is_flag": false,
+              "required": false,
+              "value_name": "DIR"
+            },
+            {
+              "flags": "--force",
+              "help": "Replace clips already there",
+              "is_flag": true,
+              "required": false
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog meetings doubtful [--limit] [--offset] [--clips] [--force] [-h] <id>"
+        },
+        {
           "about": "List meetings from the same recurring series",
           "arguments": [
             {

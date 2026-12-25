@@ -22,7 +22,7 @@ See [MCP for agents](/agents/mcp) for setup details.
 
 Every connection reads only what you chose for it in **Settings → Agents and integrations → Agents**. See [Choose what each agent reads](/agents/mcp#choose-what-each-agent-reads).
 
-A connection [given a single meeting](/agents/mcp#give-an-agent-one-meeting) may call only `get_meeting`, `get_meeting_transcript`, `export_meeting`, `list_meeting_speakers`, `get_meeting_screens`, `list_next_steps`, `list_proposals`, `get_proposal`, `propose_first_summary`, `list_meetings` (which lists that meeting alone), and `get_live_meeting` and `get_live_transcript` while that meeting records. Every other tool is refused, any other meeting is not found, and only that meeting is listed as a resource.
+A connection [given a single meeting](/agents/mcp#give-an-agent-one-meeting) may call only `get_meeting`, `get_meeting_transcript`, `get_doubtful_segments`, `export_meeting`, `list_meeting_speakers`, `get_meeting_screens`, `list_next_steps`, `list_proposals`, `get_proposal`, `propose_first_summary`, `list_meetings` (which lists that meeting alone), and `get_live_meeting` and `get_live_transcript` while that meeting records. Every other tool is refused, any other meeting is not found, and only that meeting is listed as a resource.
 
 Meetings [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) in the desktop app are left out of every tool and resource: they are never listed, and asking for one by ID returns not found, as do proposals on it.
 
@@ -125,6 +125,19 @@ Reads the meeting Librelog is recording right now, from what the desktop app has
 | `offset` | integer | `0` | Screens to skip. |
 
 What others shared on screen in the meeting, oldest first. Each of `screens` has `captured_at` (RFC 3339), `platform`, and `description` with the `model` that wrote it; both are null when [describing shared screens](/meetings#describe-shared-screens) was off. Without `meeting_id` it errors like `get_live_transcript` when no meeting is being recorded. A sensitive meeting is not found.
+
+### `get_doubtful_segments`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `meeting_id` | string | required | The meeting to read. |
+| `limit` | integer | `5` | Clamped to `1..20`. |
+| `offset` | integer | `0` | Segments to skip. |
+| `audio` | boolean | `true` | Whether to return the audio too. |
+
+The parts of the transcript its model was unsure of, the ones the note underlines, in order. Each of `segments` has `speaker`, `start_ms` and `end_ms` (milliseconds into the recording, at most 20 seconds apart), `text` with a few words around, `doubt` (`low` below 0.5, `unsure` below 0.75) and the doubtful `words` with their `confidence`. Many transcription models give no confidence: then `confidence_available` is false and there are no segments.
+
+After the text comes each segment's audio, as an MP3 the running app cuts from the recording. It needs the [local transcription API](/reference/transcription-api) on. When the app is closed or the recording was deleted, the segments still come and `audio_unavailable` says why there is no audio. While you [hide private data from agents](/data-and-privacy), segments that contain a digit or a hidden value have no audio either, since a recording can't be redacted; a number the model misheard as other words can still be heard in the rest.
 
 ### `add_live_note`
 

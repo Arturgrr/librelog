@@ -2,6 +2,7 @@ pub mod app_settings;
 pub mod backup;
 pub mod dictation;
 pub mod doctor;
+pub mod doubtful;
 pub mod local_transcribe;
 pub mod meetings;
 pub mod notes;

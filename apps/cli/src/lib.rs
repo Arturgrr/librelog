@@ -100,6 +100,26 @@ pub async fn run(mut args: Args) -> Result<u8> {
                 commands::meetings::search_by_meaning(&db, &embedder, input, json).await?;
                 return Ok(0);
             }
+            if let cli::MeetingCommand::Doubtful {
+                id,
+                limit,
+                offset,
+                clips,
+                force,
+            } = command
+            {
+                let input = anlg_agent_access::DoubtfulSegmentsInput {
+                    meeting_id: id,
+                    offset: Some(offset),
+                    limit: Some(limit),
+                };
+                // Asked for first, so a closed app is said before anything else.
+                let clips = clips
+                    .map(|dir| local_api::connect(&args).map(|api| (api, dir, force)))
+                    .transpose()?;
+                commands::doubtful::run(&db, input, clips, json).await?;
+                return Ok(0);
+            }
             commands::meetings::run(&db, command, json).await?
         }
         cli::Command::Notes { command } => notes(&args, command, json).await?,

@@ -17,6 +17,7 @@ use serde_json::json;
 use tokio::sync::Semaphore;
 
 use super::bridge::{Backend, Hold};
+use super::clips::{self, ClipError};
 use super::format::{self, Transcript};
 use super::request::{self, Upload};
 use super::{
@@ -286,6 +287,7 @@ pub(crate) fn router(state: ApiState) -> Router {
             }),
         )
         .route("/v1/meeting/{action}", post(meeting_control))
+        .route("/v1/meetings/{id}/clips", post(meeting_clips))
         .route("/v1/app/{action}", post(app_action))
         .route(SETTINGS_CHANGED_PATH, post(settings_changed))
         .route(DATA_CHANGED_PATH, post(data_changed))
@@ -704,6 +706,30 @@ async fn control(
         DictationControlOutcome::Failed { code, message } => {
             Err(ApiError::from_control(&code, message))
         }
+    }
+}
+
+/// Cuts parts out of a meeting's recording, for an agent to hear again what
+/// the transcript is unsure of.
+async fn meeting_clips(
+    State(state): State<ApiState>,
+    AxumPath(id): AxumPath<String>,
+    body: Bytes,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let ranges = clips::parse(&body)?;
+    match state.backend.meeting_clips(id, ranges.clone()).await {
+        Ok(cut) => Ok(Json(clips::answer(&ranges, &cut))),
+        Err(ClipError::NoMeeting) => Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "There is no such meeting.",
+        )),
+        Err(ClipError::NoRecording) => Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "no_recording",
+            "This meeting has no recording on this computer.",
+        )),
+        Err(ClipError::Failed) => Err(ApiError::internal("The recording could not be read.")),
     }
 }
 
@@ -1161,6 +1187,22 @@ mod tests {
             })
         }
 
+        fn meeting_clips(
+            &self,
+            meeting_id: String,
+            ranges: Vec<clips::ClipRange>,
+        ) -> BoxFuture<Result<Vec<Vec<u8>>, ClipError>> {
+            Box::pin(async move {
+                match meeting_id.as_str() {
+                    "a b" => Ok((0..ranges.len())
+                        .map(|i| if i == 0 { b"mp3".to_vec() } else { Vec::new() })
+                        .collect()),
+                    "silent" => Err(ClipError::NoRecording),
+                    _ => Err(ClipError::NoMeeting),
+                }
+            })
+        }
+
         fn settings_changed(&self, keys: Vec<String>) {
             self.settings.lock().unwrap().push(keys);
         }
@@ -1286,6 +1328,34 @@ mod tests {
         let status = response.status().as_u16();
         let body: serde_json::Value = response.json().await.unwrap();
         (status, body["error"]["code"].as_str().unwrap().to_string())
+    }
+
+    #[tokio::test]
+    async fn meeting_clips_answer_in_order_and_say_why_there_are_none() {
+        let server = serve(Duration::ZERO, 1024).await;
+        let ask = async |id: &str, token: &str| {
+            let response = reqwest::Client::new()
+                .post(format!("{}/v1/meetings/{id}/clips", server.url))
+                .bearer_auth(token)
+                .body(r#"{"clips":[{"start_ms":0,"end_ms":900},{"start_ms":5,"end_ms":6}]}"#)
+                .send()
+                .await
+                .unwrap();
+            let status = response.status().as_u16();
+            (status, response.json::<serde_json::Value>().await.unwrap())
+        };
+        let (status, body) = ask("a%20b", TOKEN).await;
+        assert_eq!(status, 200);
+        assert_eq!(body["clips"][0]["data"], "bXAz");
+        assert_eq!(body["clips"][0]["mime_type"], "audio/mpeg");
+        assert!(body["clips"][1]["data"].is_null());
+        let (status, body) = ask("silent", TOKEN).await;
+        assert_eq!(
+            (status, &body["error"]["code"]),
+            (404, &json!("no_recording"))
+        );
+        assert_eq!(ask("other", TOKEN).await.0, 404);
+        assert_eq!(ask("a%20b", "wrong").await.0, 401);
     }
 
     #[tokio::test]

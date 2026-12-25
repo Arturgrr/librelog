@@ -69,6 +69,7 @@ The folder is `~/Library/Application Support/librelog` on macOS, `~/.local/share
 | `POST /v1/annotations/requests` | Asks the person to record an [annotation](/annotate). |
 | `GET /v1/annotations/requests/{id}` | Says where that request stands. |
 | `POST /v1/meeting/start`, `/stop`, `/toggle`, `/pause`, `/resume`, `/toggle-pause`, `/mute`, `/unmute`, `/toggle-mute` | Drive the meeting recorder. See [Control the app](#control-the-app). |
+| `POST /v1/meetings/{id}/clips` | Parts of a meeting's recording as MP3s. See [Meeting clips](#meeting-clips). |
 | `POST /v1/app/show`, `/new-note`, `/annotate` | Bring the app forward, open a new note, or start and stop an annotation. |
 | `POST /v1/settings/changed` | Tells the app to read settings another program changed in its database. |
 
@@ -214,6 +215,12 @@ curl -N http://127.0.0.1:47810/v1/meeting/events \
 ```
 
 `librelog meetings status`, with `--follow` for the stream, prints the same.
+
+## Meeting clips
+
+`POST /v1/meetings/{id}/clips` cuts parts out of a meeting's recording. Send `{"clips": [{"start_ms": 60000, "end_ms": 65000}]}`, with 1 to 20 clips of at most 30 seconds each, in milliseconds into the recording. It answers `clips` in the same order, each with `start_ms`, `end_ms`, `mime_type` (`audio/mpeg`) and `data`, the MP3 in base64, or `null` past the recording's end.
+
+It answers 404 with `not_found` for a meeting that doesn't exist or is [sensitive](/data-and-privacy#keep-a-meeting-away-from-agents), and with `no_recording` when the recording is not on this computer. `librelog meetings doubtful ID --clips DIR` uses it to save the parts the transcript is unsure of.
 
 ## Control the app
 

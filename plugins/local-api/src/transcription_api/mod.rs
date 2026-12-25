@@ -6,6 +6,7 @@
 //! [`bridge::Bridge`].
 
 pub(crate) mod bridge;
+pub(crate) mod clips;
 pub(crate) mod commands;
 mod format;
 mod http;
