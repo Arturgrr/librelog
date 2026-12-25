@@ -733,6 +733,12 @@ impl AppWindow {
 
         if let Some(window) = self.get(app) {
             self.ensure_visible(app, &window);
+            // On Linux, showing and focusing an iconified GTK window can leave
+            // it minimized when the user launches the app again.
+            #[cfg(target_os = "linux")]
+            if matches!(self, Self::Main) && window.is_minimized()? {
+                window.unminimize()?;
+            }
             window.show()?;
             window.set_focus()?;
             self.request_webview_health_check(app, &window);
