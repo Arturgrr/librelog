@@ -170,12 +170,15 @@ impl EngineSlot {
         state.last_used = Instant::now();
         Ok(())
     }
+}
 
-    /// Loads the model now, so the first request doesn't wait for it.
-    pub(crate) async fn warm(&self) -> Result<(), String> {
-        let engine = self.take().await?;
-        self.put_back(engine).await;
-        Ok(())
+/// glibc keeps what a transcription freed for its next one, about 100 MB that
+/// an idle app would hold on to.
+fn return_freed_memory() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: malloc_trim takes no pointers and locks each arena itself.
+    unsafe {
+        libc::malloc_trim(0);
     }
 }
 
@@ -191,7 +194,11 @@ async fn release_when_idle(state: Weak<tokio::sync::Mutex<SlotState>>) {
             tracing::info!("releasing the idle transcription model");
             if let Some(engine) = state.engine.take() {
                 drop(state);
-                let _ = tokio::task::spawn_blocking(move || drop(engine)).await;
+                let _ = tokio::task::spawn_blocking(move || {
+                    drop(engine);
+                    return_freed_memory();
+                })
+                .await;
             }
         }
     }
@@ -267,7 +274,8 @@ mod tests {
             .unwrap();
         assert!(!loaded(&slot).await);
 
-        slot.warm().await.unwrap();
+        let engine = slot.take().await.unwrap();
+        slot.put_back(engine).await;
         tokio::time::sleep(IDLE_UNLOAD + IDLE_CHECK * 5).await;
         assert!(!loaded(&slot).await);
     }

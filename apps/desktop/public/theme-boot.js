@@ -26,10 +26,18 @@
     document.documentElement.dataset.overlayWindow = "";
   }
 
-  // The undecorated Linux main window is transparent; `useRoundedWindowFrame`
-  // takes over `data-rounded-window` once React mounts.
   var ua = navigator.userAgent;
   var isLinuxDesktop = /\bLinux\b/.test(ua) && !/Android/.test(ua);
+  // WebKitGTK draws on the CPU here (startup.rs turns its DMA-BUF renderer
+  // off), where masks over scrolling content cost a quarter of the frames.
+  if (isLinuxDesktop) {
+    document.documentElement.dataset.softwareRendered = "";
+  }
+
+  // The undecorated Linux main window has a border of its own;
+  // `useRoundedWindowFrame` takes over `data-rounded-window` once React mounts.
+  // It stays opaque and square: without accelerated compositing, a transparent
+  // WebKitGTK window loses everything outside the area it repaints.
   if (isLinuxDesktop && label === "main") {
     document.documentElement.dataset.roundedWindow = "";
     var windowState = function (command) {

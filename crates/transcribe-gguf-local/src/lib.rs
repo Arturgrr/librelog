@@ -129,19 +129,10 @@ impl TranscribeServiceBuilder {
         let loader = self
             .loader
             .expect("TranscribeServiceBuilder requires a loader");
-        let warm = self.preloaded.is_none();
-        let slot = engine::EngineSlot::new(loader, self.preloaded);
-        if warm && let Ok(handle) = tokio::runtime::Handle::try_current() {
-            let slot = slot.clone();
-            handle.spawn(async move {
-                match slot.warm().await {
-                    Ok(()) => tracing::info!("gguf_model_warmup_completed"),
-                    Err(error) => tracing::warn!(error, "gguf_model_warmup_failed"),
-                }
-            });
-        }
         TranscribeService {
-            slot,
+            // Loads with the first request or hold: the server starts with
+            // the app, whose setting for loading the model then is a hold.
+            slot: engine::EngineSlot::new(loader, self.preloaded),
             batch_admission: batch::http_batch_admission(),
         }
     }
@@ -315,6 +306,21 @@ mod tests {
             Some(accept) => request.header("accept", accept),
             None => request,
         }
+    }
+
+    #[tokio::test]
+    async fn starting_the_server_does_not_load_the_model() {
+        let loads = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = Arc::clone(&loads);
+        let service = TranscribeService::builder()
+            .loader(Arc::new(move || {
+                counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Err("not needed".to_string())
+            }))
+            .build();
+        let _addr = serve(service).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert_eq!(loads.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
+  holdModel: vi.fn(),
   getPreferredLanguages: vi.fn(),
   getTemplateSource: vi.fn(),
   setAutomaticUpdatesEnabled: vi.fn(async () => undefined),
@@ -19,6 +20,15 @@ vi.mock("@tauri-apps/plugin-os", () => ({
 vi.mock("@anlg/plugin-detect", () => ({
   commands: {
     getPreferredLanguages: mocks.getPreferredLanguages,
+  },
+}));
+
+vi.mock("@anlg/plugin-local-stt", () => ({
+  commands: {
+    startServer: async () => ({ status: "ok" }),
+    startFeatureServer: async () => ({ status: "ok" }),
+    stopServer: async () => ({ status: "ok" }),
+    holdModel: mocks.holdModel,
   },
 }));
 
@@ -46,6 +56,7 @@ import {
   parseSettingRows,
   setDownloadedSttSelection,
   setSettingValues,
+  syncLocalSttServer,
   updateSettingValue,
 } from "./queries";
 
@@ -68,6 +79,28 @@ describe("SQLite settings", () => {
       status: "ok",
       data: "- Use Markdown.",
     });
+  });
+
+  it("prewarms separate dictation and Annotate models only when enabled", async () => {
+    const dictation = "gguf-whisper-large-v3-turbo";
+    const annotate = "gguf-parakeet-tdt-0.6b-v3";
+    const rows = [
+      { id: "dictation_stt_provider", value_json: '"gguf"' },
+      { id: "dictation_stt_model", value_json: JSON.stringify(dictation) },
+      { id: "annotate_stt_provider", value_json: '"gguf"' },
+      { id: "annotate_stt_model", value_json: JSON.stringify(annotate) },
+    ];
+    mocks.execute.mockResolvedValue(rows);
+    await syncLocalSttServer();
+    expect(mocks.holdModel).not.toHaveBeenCalled();
+
+    mocks.execute.mockResolvedValue([
+      ...rows,
+      { id: "local_model_prewarm", value_json: "true" },
+    ]);
+    await syncLocalSttServer();
+    expect(mocks.holdModel).toHaveBeenCalledWith(dictation, 60_000);
+    expect(mocks.holdModel).toHaveBeenCalledWith(annotate, 60_000);
   });
 
   it("persists download completion without overriding newer provider choices", async () => {

@@ -38,9 +38,11 @@ import { OnboardingSection } from "./shared";
 import { captureOnLinux } from "~/capture/system";
 import { NotificationProvider } from "~/contexts/notifications";
 import { DictationLifecycle } from "~/dictation/lifecycle";
+import { WindowsWindowControls } from "~/main/windows-window-controls";
 import { openSettingsPage } from "~/settings/links";
 import { useSettingsReady } from "~/settings/queries";
 import { useConfigValues } from "~/shared/config";
+import { usesWindowsStyleTitleBar } from "~/shared/hooks/useWindowControlsGutter";
 import { StandaloneWindowShell } from "~/shared/window-shell";
 import { usePendingSttSelection } from "~/store/zustand/pending-stt-selection";
 import { type Tab, useTabs } from "~/store/zustand/tabs";
@@ -86,6 +88,7 @@ export function StandaloneOnboardingScreen({
           headerClassName="px-12 pt-4 pb-8"
           headerDragRegion
           runsDictation
+          windowControls={usesWindowsStyleTitleBar()}
         />
       </NotificationProvider>
     </StandaloneWindowShell>
@@ -98,6 +101,7 @@ function OnboardingScreenContent({
   headerClassName,
   headerDragRegion = false,
   runsDictation = false,
+  windowControls = false,
 }: {
   onFinish?: (sessionId: string) => void;
   /** A setup done before ends without a welcome note, or is left midway. */
@@ -106,6 +110,8 @@ function OnboardingScreenContent({
   headerDragRegion?: boolean;
   /** Without the main window's services, dictation runs here to practice. */
   runsDictation?: boolean;
+  /** Without the main window's title bar, the window's buttons are here. */
+  windowControls?: boolean;
 }) {
   const queryClient = useQueryClient();
   const { t } = useLingui();
@@ -172,41 +178,54 @@ function OnboardingScreenContent({
 
   return (
     <div className="bg-card relative flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <motion.div
-          className="absolute inset-0"
-          initial={{ opacity: 0, y: 40 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 2, ease: [0.22, 1, 0.36, 1], delay: 0.4 }}
-        >
-          <video
-            ref={onboardingVideoRef}
-            className="absolute inset-0 h-full w-full object-cover object-bottom opacity-28 grayscale"
-            autoPlay
-            loop
-            muted
-            playsInline
-            preload="auto"
-            aria-hidden="true"
-          >
-            <source src="/assets/onboarding-video.mp4" type="video/mp4" />
-          </video>
-          <div className="from-background/8 via-background/18 absolute inset-0 bg-linear-to-t to-transparent" />
-        </motion.div>
-        <div className="absolute inset-x-0 top-0 h-[80%] [mask-image:linear-gradient(to_bottom,black,black_18%,rgba(0,0,0,0.9)_36%,rgba(0,0,0,0.6)_58%,transparent)] backdrop-blur-[32px]" />
-        <div className="absolute inset-x-0 top-0 h-[92%] [mask-image:linear-gradient(to_bottom,black,rgba(0,0,0,0.8)_34%,rgba(0,0,0,0.35)_62%,transparent)] backdrop-blur-[12px]" />
-        <div className="from-background via-background/82 via-background/97 to-background/0 absolute inset-x-0 top-0 h-[84%] bg-linear-to-b via-18% via-42%" />
-        <motion.div
-          className="bg-background absolute inset-0"
-          initial={{ opacity: 1 }}
-          animate={{ opacity: 0 }}
-          transition={{ duration: 1.0, ease: "easeOut", delay: 0.1 }}
+      {/* On Linux the page is drawn on the CPU, and a looping video under two
+          blurs leaves too few frames to scroll with. */}
+      {currentPlatform === "linux" ? (
+        <img
+          src="/assets/onboarding-poster.jpg"
+          alt=""
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-bottom opacity-20 grayscale"
         />
-      </div>
+      ) : (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <motion.div
+            className="absolute inset-0"
+            initial={{ opacity: 0, y: 40 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 2, ease: [0.22, 1, 0.36, 1], delay: 0.4 }}
+          >
+            <video
+              ref={onboardingVideoRef}
+              className="absolute inset-0 h-full w-full object-cover object-bottom opacity-28 grayscale"
+              autoPlay
+              loop
+              muted
+              playsInline
+              preload="auto"
+              aria-hidden="true"
+            >
+              <source src="/assets/onboarding-video.mp4" type="video/mp4" />
+            </video>
+            <div className="from-background/8 via-background/18 absolute inset-0 bg-linear-to-t to-transparent" />
+          </motion.div>
+          <div className="absolute inset-x-0 top-0 h-[80%] [mask-image:linear-gradient(to_bottom,black,black_18%,rgba(0,0,0,0.9)_36%,rgba(0,0,0,0.6)_58%,transparent)] backdrop-blur-[32px]" />
+          <div className="absolute inset-x-0 top-0 h-[92%] [mask-image:linear-gradient(to_bottom,black,rgba(0,0,0,0.8)_34%,rgba(0,0,0,0.35)_62%,transparent)] backdrop-blur-[12px]" />
+          <div className="from-background via-background/82 via-background/97 to-background/0 absolute inset-x-0 top-0 h-[84%] bg-linear-to-b via-18% via-42%" />
+          <motion.div
+            className="bg-background absolute inset-0"
+            initial={{ opacity: 1 }}
+            animate={{ opacity: 0 }}
+            transition={{ duration: 1.0, ease: "easeOut", delay: 0.1 }}
+          />
+        </div>
+      )}
 
       <div
         data-tauri-drag-region={headerDragRegion || undefined}
-        className="relative z-30 flex h-12 shrink-0 items-center justify-end gap-1 pr-3 pl-12"
+        className={cn([
+          "relative z-30 flex h-12 shrink-0 items-center justify-end gap-1 pl-12",
+          !windowControls && "pr-3",
+        ])}
       >
         <WelcomeLanguagePicker />
         <button
@@ -231,6 +250,11 @@ function OnboardingScreenContent({
           >
             <X size={16} className="text-muted-foreground" />
           </button>
+        ) : null}
+        {windowControls ? (
+          <div className="self-start">
+            <WindowsWindowControls />
+          </div>
         ) : null}
       </div>
 
