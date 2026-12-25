@@ -710,6 +710,7 @@ mod tests {
             live_transcript: Default::default(),
             mic_isolated: false,
             live_diarization: false,
+            live_voices: Default::default(),
         }
     }
 

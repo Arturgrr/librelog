@@ -8,6 +8,8 @@ Default permissions for the plugin
 - `allow-check-microphone`
 - `allow-check-sound-output`
 - `allow-preview-voice-filter`
+- `allow-preview-own-voice`
+- `allow-load-own-voice`
 - `allow-configure-virtual-microphone`
 - `allow-virtual-microphone-status`
 - `allow-set-virtual-microphone-dictating`
@@ -1130,6 +1132,32 @@ Denies the list_transcription_sessions command without any pre-configured scope.
 <tr>
 <td>
 
+`transcription:allow-load-own-voice`
+
+</td>
+<td>
+
+Enables the load_own_voice command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-load-own-voice`
+
+</td>
+<td>
+
+Denies the load_own_voice command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `transcription:allow-mark-capture-audio-saved`
 
 </td>
@@ -1175,6 +1203,32 @@ Enables the parse_subtitle command without any pre-configured scope.
 <td>
 
 Denies the parse_subtitle command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:allow-preview-own-voice`
+
+</td>
+<td>
+
+Enables the preview_own_voice command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`transcription:deny-preview-own-voice`
+
+</td>
+<td>
+
+Denies the preview_own_voice command without any pre-configured scope.
 
 </td>
 </tr>

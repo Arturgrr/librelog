@@ -1,6 +1,8 @@
 use dasp::sample::ToSample;
 use ringbuf::traits::Producer;
 
+use crate::channel_mix::ChannelMix;
+
 pub(crate) const DEFAULT_SCRATCH_LEN: usize = 8192;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -9,13 +11,11 @@ pub(crate) struct PushStats {
     pub(crate) dropped: usize,
 }
 
-/// Pushes `data`'s frames as mono: the average of every channel, or only
-/// channel `pick` (0-based) when the device has it, for an audio interface
-/// whose inputs each carry a different source.
+/// Pushes `data`'s frames as mono, its channels put together by `mix`.
 pub(crate) fn push_interleaved_downmix_to_mono_ringbuf<S, P>(
     data: &[S],
     channels: usize,
-    pick: Option<usize>,
+    mix: &mut ChannelMix,
     scratch: &mut [f32],
     producer: &mut P,
 ) -> PushStats
@@ -69,7 +69,6 @@ where
         };
     }
 
-    let pick = pick.filter(|channel| *channel < channels);
     while offset < frame_count {
         let count = (frame_count - offset).min(scratch.len());
 
@@ -83,16 +82,9 @@ where
 
         for (i, sample) in scratch.iter_mut().enumerate().take(convert_count) {
             let frame_offset = (offset + i) * channels;
-            *sample = match pick {
-                Some(channel) => data[frame_offset + channel].to_sample_(),
-                None => {
-                    let mut sum = 0.0f32;
-                    for channel in 0..channels {
-                        sum += data[frame_offset + channel].to_sample_();
-                    }
-                    sum / channels as f32
-                }
-            };
+            *sample = mix.mix(channels, |channel| {
+                data[frame_offset + channel].to_sample_()
+            });
         }
 
         let pushed = producer.push_slice(&scratch[..convert_count]);
@@ -253,7 +245,7 @@ mod tests {
         let stats = push_interleaved_downmix_to_mono_ringbuf(
             &[0.1_f32, 0.2, 0.3, 0.4],
             1,
-            None,
+            &mut ChannelMix::Average,
             &mut scratch,
             &mut producer,
         );
@@ -274,7 +266,7 @@ mod tests {
         let stats = push_interleaved_downmix_to_mono_ringbuf(
             &[0.2_f32, 0.6, 0.1, 0.5],
             2,
-            None,
+            &mut ChannelMix::Average,
             &mut scratch,
             &mut producer,
         );
@@ -295,7 +287,7 @@ mod tests {
         let stats = push_interleaved_downmix_to_mono_ringbuf(
             &[0.2_f32, 0.6, 0.9, 0.1, 0.5, 0.7],
             3,
-            Some(1),
+            &mut ChannelMix::Picked(1),
             &mut scratch,
             &mut producer,
         );
@@ -315,7 +307,7 @@ mod tests {
         push_interleaved_downmix_to_mono_ringbuf(
             &[0.2_f32, 0.6],
             2,
-            Some(2),
+            &mut ChannelMix::Picked(2),
             &mut scratch,
             &mut producer,
         );

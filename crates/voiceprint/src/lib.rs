@@ -2,6 +2,7 @@
 //! speaker-embedding model can turn them into voiceprint candidates.
 
 mod matching;
+pub mod own_voice;
 
 pub use matching::{
     MIN_UNIQUE_MARGIN, MIN_UNIQUE_SCORE, VoiceprintAssignment, VoiceprintSpeakerKey,

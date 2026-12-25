@@ -385,6 +385,7 @@ mod tests {
                 }
                 ListenerMsg::UpdateConfig(ListenerConfigUpdate { .. })
                 | ListenerMsg::StreamError(_)
+                | ListenerMsg::ResponsesLabeled
                 | ListenerMsg::StreamEnded
                 | ListenerMsg::StreamTimeout(_) => {}
             }
@@ -423,6 +424,7 @@ mod tests {
                 }
                 ListenerMsg::UpdateConfig(ListenerConfigUpdate { .. })
                 | ListenerMsg::StreamError(_)
+                | ListenerMsg::ResponsesLabeled
                 | ListenerMsg::StreamEnded
                 | ListenerMsg::StreamTimeout(_) => {}
             }

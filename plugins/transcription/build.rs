@@ -3,6 +3,8 @@ const COMMANDS: &[&str] = &[
     "check_microphone",
     "check_sound_output",
     "preview_voice_filter",
+    "preview_own_voice",
+    "load_own_voice",
     "configure_virtual_microphone",
     "virtual_microphone_status",
     "set_virtual_microphone_dictating",

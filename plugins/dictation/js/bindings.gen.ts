@@ -130,11 +130,13 @@ async setWarmMicrophone(enabled: boolean, microphoneDevice: string | null, avoid
  * closes it as the dictation ends), so a quick next one starts at once, and
  * records dictations through the system's voice processing (Voice Isolation
  * on macOS) with `voice_isolation`, falling back to the microphone as it is.
- * `noise_reduction` cuts background noise from dictations as they record.
+ * `noise_reduction` cuts background noise from dictations as they record, and
+ * `own_voice_only` other people's voices once the transcription plugin loaded
+ * the voice to keep.
  */
-async setMicrophoneOptions(keepOpenSeconds: number, voiceIsolation: boolean, noiseReduction: boolean) : Promise<Result<null, string>> {
+async setMicrophoneOptions(keepOpenSeconds: number, voiceIsolation: boolean, noiseReduction: boolean, ownVoiceOnly: boolean) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|set_microphone_options", { keepOpenSeconds, voiceIsolation, noiseReduction }) };
+    return { status: "ok", data: await TAURI_INVOKE("plugin:dictation|set_microphone_options", { keepOpenSeconds, voiceIsolation, noiseReduction, ownVoiceOnly }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };

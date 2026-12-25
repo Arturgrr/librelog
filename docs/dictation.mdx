@@ -69,7 +69,11 @@ A Bluetooth headset's microphone switches the headset to call audio, so music an
 
 On macOS, turn on **Voice isolation** to record dictation through Apple's voice processing. Then Control Center's **Mic Mode** offers **Voice Isolation** for Librelog, which cuts background noise. It is off by default. macOS may lower other audio while the microphone is open, a Bluetooth headset may switch to call audio, and if voice processing can't start on your microphone, dictation records as usual. Meetings and the level meter always use the microphone as it is.
 
-On Windows and Linux, turn on **Noise reduction** to cut steady background noise, such as a fan, hum or traffic, from your voice before the dictation is transcribed. It runs on your computer with the RNNoise noise suppressor, and only on dictation: meetings and the level meter use the microphone as it is. It is off by default.
+An audio interface or a microphone array has several inputs. Librelog mixes them and gives the most weight to the one where it hears a voice, so an empty or noisy input does not bury yours. To record only one of them, in dictations and in meetings, pick it under **Input channel**.
+
+On Windows and Linux, turn on **Noise reduction** to cut steady background noise, such as a fan, hum or traffic, from your voice before the dictation is transcribed. It runs on your computer with the RNNoise noise suppressor, and only on dictation: the level meter uses the microphone as it is, and meetings have [their own setting](/meetings#record-in-a-noisy-room). It is off by default.
+
+**Keep only my voice**, an experimental option that is off by default, leaves other people nearby out of your dictations. Librelog compares what the microphone hears with your voiceprint and silences the stretches where someone else talks. It works on whole stretches of about a second: someone talking at the same time as you stays, and so does anything it isn't sure about. Nothing is cut until your voice was recognized in that dictation. It runs on your computer. You can only turn it on once Librelog knows your voice, which it learns from meetings with [Remember speakers](/notes#speakers-in-a-transcript) on. **Preview** records eight seconds and plays them before and after. While it is on, the live preview trails your voice by about a second and a half.
 
 If the microphone hears nothing at all in the first three seconds of a dictation, it is probably muted at its switch or turned all the way down: the dictation indicator says **Your microphone seems muted** for a moment, once per dictation, and the dictation goes on. A quiet room still registers, so speaking softly or waiting a moment to start doesn't trigger it.
 
@@ -236,7 +240,7 @@ Polished, Casual and Notes also drop hesitations, with the same words as **Remov
 
 ## When nothing was said
 
-If you start a dictation and say nothing, it ends quietly: the indicator goes away, nothing is typed, and no error shows. Before anything is transcribed, Librelog checks how loud the recording is and runs the on-device speech detector it also uses for on-device transcription. A recording that is too quiet, or holds only noise such as a key click, a fan or the room, never reaches your transcription model or provider, because models tend to invent text such as "Thank you." for silence. The same happens when a dictation's transcript comes back empty.
+If you start a dictation and say nothing, it ends quietly: the indicator goes away, nothing is typed, and no error shows. Before anything is transcribed, Librelog checks how loud the recording is and runs the on-device speech detector it also uses for on-device transcription. A recording that is too quiet, or holds only noise such as a key click, a fan or the room, never reaches your transcription model or provider, because models tend to invent text such as "Thank you." for silence. When there is steady noise in the room, such as a fan, Librelog listens a second time with that noise removed, so words the detector would miss under it are still transcribed. The same happens when a dictation's transcript comes back empty.
 
 Such a dictation still appears in **Dictations**, in the sidebar. If Librelog took a very quiet voice for silence, and **Keep dictation audio** is on, choose **Transcribe again** there, and speak closer to the microphone next time.
 

@@ -22,6 +22,8 @@ tokio-tungstenite = { workspace = true }
 [dependencies]
 anlg-audio = { workspace = true }
 anlg-audio-chunking = { workspace = true }
+anlg-denoise = { workspace = true }
+anlg-voiceprint = { workspace = true }
 anlg-audio-device = { workspace = true }
 anlg-dictation-core = { workspace = true }
 anlg-dictation-runtime = { workspace = true }
@@ -37,7 +39,6 @@ url = { workspace = true }
 
 futures-util = { workspace = true }
 hound = { workspace = true }
-nnnoiseless = { version = "0.5.2", default-features = false }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

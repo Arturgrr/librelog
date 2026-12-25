@@ -33,6 +33,7 @@ import {
   isStoppedTranscriptionError,
   isTerminalTranscriptionError,
   reconcileRefinedSpeakerClusters,
+  separatedSpeakers,
   useRunBatch,
 } from "./useRunBatch";
 import { useSTTConnection } from "./useSTTConnection";
@@ -365,12 +366,23 @@ export function useCaptureLifecycle(sessionId: string) {
             () => participantHumanIds,
           ),
         );
-        const words =
-          (await getTranscriptRecord(transcriptId).catch(() => null))?.words ??
-          [];
-        if (!shouldRefineSpeakers(words, remoteParticipants)) return null;
+        const { words, speakerHints } = (await getTranscriptRecord(
+          transcriptId,
+        ).catch(() => null)) ?? { words: [], speakerHints: [] };
+        // Voices separated live are checked against the whole recording, but
+        // never taken away from under a name given by hand.
+        const voicesHeardLive =
+          (separatedSpeakers(speakerHints) ||
+            words.some((word) => word.channel === 2)) &&
+          !speakerHints.some((hint) => hint.type === "user_speaker_assignment");
+        if (
+          !voicesHeardLive &&
+          !shouldRefineSpeakers(words, remoteParticipants)
+        ) {
+          return null;
+        }
         return target.provider === LOCAL_DIARIZATION_TARGET.provider
-          ? { ...target, diarizeWords: words }
+          ? { ...target, diarizeWords: words, voicesHeardLive }
           : target;
       };
       let pendingSummaryMode = recoveredMarker?.summaryMode;

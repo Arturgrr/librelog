@@ -343,7 +343,7 @@ fn mix_down<T: Copy + ToSample<f32>>(ctx: &mut Ctx, samples: &[T]) -> crate::rt_
     crate::rt_ring::push_interleaved_downmix_to_mono_ringbuf(
         samples,
         ctx.channels,
-        None,
+        &mut crate::channel_mix::ChannelMix::Average,
         &mut ctx.conversion_buffer,
         &mut ctx.producer,
     )

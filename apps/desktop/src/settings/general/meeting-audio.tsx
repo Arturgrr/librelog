@@ -13,6 +13,7 @@ import {
 } from "@anlg/ui/components/ui/select";
 
 import { dictationAudioBehaviors } from "~/dictation/environment";
+import { OwnVoiceSetting } from "~/settings/own-voice";
 import { useSetSettingValue } from "~/settings/queries";
 import {
   SETTING_CONTROL_CLASS,
@@ -83,6 +84,39 @@ export function ExcludeDictationSetting() {
         <Trans>
           While you dictate into another app, your microphone is left out of the
           meeting recording. The call audio keeps recording.
+        </Trans>
+      }
+    />
+  );
+}
+
+export function NoiseCleanupSetting() {
+  return (
+    <SettingToggle
+      setting="meeting_noise_cleanup"
+      id="meeting-noise-cleanup"
+      title={<Trans>Reduce noise before transcribing</Trans>}
+      description={
+        <Trans>
+          Cuts steady noise, such as a fan or an air conditioner, from what the
+          transcription hears. The recording keeps the original sound. Leave it
+          off in a quiet room, where it can take away quiet words.
+        </Trans>
+      }
+    />
+  );
+}
+
+export function MeetingOwnVoiceSetting() {
+  return (
+    <OwnVoiceSetting
+      setting="meeting_own_voice_only"
+      id="meeting-own-voice-only"
+      title={<Trans>Keep only my voice on the microphone (experimental)</Trans>}
+      description={
+        <Trans>
+          Leaves people talking near you out of the transcript. The recording
+          keeps them. Leave it off when several people share your microphone.
         </Trans>
       }
     />

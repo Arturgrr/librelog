@@ -336,7 +336,9 @@ pub(crate) async fn set_warm_microphone<R: tauri::Runtime>(
 /// closes it as the dictation ends), so a quick next one starts at once, and
 /// records dictations through the system's voice processing (Voice Isolation
 /// on macOS) with `voice_isolation`, falling back to the microphone as it is.
-/// `noise_reduction` cuts background noise from dictations as they record.
+/// `noise_reduction` cuts background noise from dictations as they record, and
+/// `own_voice_only` other people's voices once the transcription plugin loaded
+/// the voice to keep.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn set_microphone_options<R: tauri::Runtime>(
@@ -344,6 +346,7 @@ pub(crate) async fn set_microphone_options<R: tauri::Runtime>(
     keep_open_seconds: u32,
     voice_isolation: bool,
     noise_reduction: bool,
+    own_voice_only: bool,
 ) -> Result<(), String> {
     let recorder = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -351,6 +354,7 @@ pub(crate) async fn set_microphone_options<R: tauri::Runtime>(
             Some(std::time::Duration::from_secs(keep_open_seconds.into())),
             voice_isolation,
             noise_reduction,
+            own_voice_only,
         )
     })
     .await

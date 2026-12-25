@@ -801,6 +801,7 @@ version = "0.1.0"
 dependencies = [
  "audio-interface",
  "data",
+ "denoise",
  "futures-util",
  "hound",
  "onnx",
@@ -2927,6 +2928,13 @@ name = "deflate64"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac6b926516df9c60bfa16e107b21086399f8285a44ca9711344b9e553c5146e2"
+
+[[package]]
+name = "denoise"
+version = "0.1.0"
+dependencies = [
+ "nnnoiseless",
+]
 
 [[package]]
 name = "der"
@@ -7282,6 +7290,7 @@ dependencies = [
  "audio-utils",
  "bytes",
  "data",
+ "denoise",
  "device-monitor",
  "futures-util",
  "hound",
@@ -7309,6 +7318,7 @@ dependencies = [
  "transcript",
  "uuid",
  "vad-masking",
+ "voiceprint",
 ]
 
 [[package]]
@@ -7321,6 +7331,7 @@ dependencies = [
  "audio-utils",
  "axum",
  "data",
+ "denoise",
  "embedding",
  "futures-util",
  "gguf-model",
@@ -13866,6 +13877,7 @@ dependencies = [
  "audio-chunking",
  "audio-device",
  "data",
+ "denoise",
  "desktop-portal",
  "detect",
  "device-monitor",
@@ -13875,7 +13887,6 @@ dependencies = [
  "futures-util",
  "hound",
  "language",
- "nnnoiseless",
  "objc2",
  "objc2-app-kit",
  "objc2-core-foundation",
@@ -13902,6 +13913,7 @@ dependencies = [
  "tracing",
  "url",
  "vad",
+ "voiceprint",
  "wayland-input",
  "windows 0.62.2",
  "x11rb",

@@ -86,6 +86,12 @@ export const SETTING_DEFINITIONS = {
     path: ["dictation", "noise_reduction"],
     default: false as boolean,
   },
+  // Leaves other people's voices out of dictations, by the enrolled voiceprint.
+  dictation_own_voice_only: {
+    type: "boolean",
+    path: ["dictation", "own_voice_only"],
+    default: false as boolean,
+  },
   // On by default, as meetings always do: a Bluetooth headset's microphone
   // drops what it plays to call quality.
   dictation_avoid_bluetooth_microphone: {
@@ -1570,6 +1576,20 @@ export const SETTING_DEFINITIONS = {
   meeting_exclude_dictation: {
     type: "boolean",
     path: ["general", "meeting_exclude_dictation"],
+    default: false as boolean,
+  },
+  // Transcribes a meeting, live and after, with its steady noise cut; the
+  // recording keeps the original audio.
+  meeting_noise_cleanup: {
+    type: "boolean",
+    path: ["general", "meeting_noise_cleanup"],
+    default: false as boolean,
+  },
+  // Transcribes only the enrolled person from the meeting's microphone; the
+  // recording keeps everyone.
+  meeting_own_voice_only: {
+    type: "boolean",
+    path: ["general", "meeting_own_voice_only"],
     default: false as boolean,
   },
   // JSON string[] of words or phrases that raise an alert when the other side

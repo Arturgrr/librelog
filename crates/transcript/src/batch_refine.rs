@@ -211,6 +211,11 @@ pub struct BatchRefinementSource {
     pub started_at: f64,
     pub words: Vec<StoredTranscriptWord>,
     pub speaker_hints: Vec<StoredSpeakerHint>,
+    /// Its voices were told apart on this device as the meeting went, from a
+    /// few seconds at a time, so the whole recording knows better how many
+    /// there are. Only read from the database.
+    #[serde(skip)]
+    pub voices_heard_live: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -873,6 +878,10 @@ pub fn reconcile_refined_speaker_clusters(
         }
     }
 
+    if source.voices_heard_live {
+        source_speaker_by_target = one_live_voice_each(&weights);
+    }
+
     let mut used_speaker_indices_by_channel: OrderedMap<NumericKey, Vec<f64>> =
         OrderedMap::default();
     for (target_speaker_key, speaker_index) in source_speaker_by_target.iter() {
@@ -955,8 +964,91 @@ pub fn reconcile_refined_speaker_clusters(
             }
             hint
         })
-        .collect();
+        .collect::<Vec<_>>();
+    if source.voices_heard_live {
+        return carry_live_voice_names(
+            source,
+            words,
+            reconciled_provider_hints,
+            &source_speaker_by_target,
+            &target_speaker_keys,
+        );
+    }
     reconcile_refined_speaker_assignments(source, words, reconciled_provider_hints)
+}
+
+/// The live number each settled voice keeps: the longest shared speech goes
+/// first and no number is given twice, so voices heard as one live come apart.
+fn one_live_voice_each(
+    weights: &OrderedMap<String, OrderedMap<String, f64>>,
+) -> OrderedMap<String, f64> {
+    let mut pairs = weights
+        .iter()
+        .flat_map(|(target, sources)| {
+            sources
+                .iter()
+                .map(move |(source, overlap_ms)| (target, source, *overlap_ms))
+        })
+        .collect::<Vec<_>>();
+    pairs.sort_by(|left, right| {
+        compare_numbers(right.2, left.2).then_with(|| (left.0, left.1).cmp(&(right.0, right.1)))
+    });
+    let mut kept = OrderedMap::default();
+    let mut taken = Vec::new();
+    for (target, source, _) in pairs {
+        if kept.contains_key(target) || taken.contains(&source) {
+            continue;
+        }
+        if let Some(speaker) = parse_speaker_key(source) {
+            kept.set(target.clone(), speaker.speaker_index);
+            taken.push(source);
+        }
+    }
+    kept
+}
+
+/// A name given to a live voice belongs to the settled voice that kept its
+/// number, for all it said; other names stay on the words they were given to.
+fn carry_live_voice_names(
+    source: &BatchRefinementSource,
+    words: &[StoredTranscriptWord],
+    mut hints: Vec<StoredSpeakerHint>,
+    live_number_by_target: &OrderedMap<String, f64>,
+    target_speaker_keys: &OrderedMap<String, SpeakerKey>,
+) -> Vec<StoredSpeakerHint> {
+    let mut remaining = source.clone();
+    remaining.speaker_hints.retain(|hint| {
+        if hint.hint_type != "user_speaker_assignment" {
+            return true;
+        }
+        let Some(value) = parse_hint_value_for_render(&hint.value) else {
+            return true;
+        };
+        if value.get("scope").and_then(Value::as_str) != Some("speaker") {
+            return true;
+        }
+        let (Some(channel), Some(number)) = (
+            value.get("channel").and_then(Value::as_f64),
+            value.get("speaker_index").and_then(Value::as_f64),
+        ) else {
+            return true;
+        };
+        let settled = words.iter().find(|word| {
+            target_speaker_keys.get(&word.id).is_some_and(|key| {
+                key.channel == channel && live_number_by_target.get(&key.key) == Some(&number)
+            })
+        });
+        let Some(word) = settled else {
+            return true;
+        };
+        hints.push(StoredSpeakerHint {
+            id: format!("{}:user_speaker_assignment", word.id),
+            word_id: Some(word.id.clone()),
+            ..hint.clone()
+        });
+        false
+    });
+    reconcile_refined_speaker_assignments(&remaining, words, hints)
 }
 
 fn reconcile_refined_speaker_assignments(
@@ -1001,7 +1093,11 @@ fn reconcile_refined_speaker_assignments(
                     && (word.channel == channel
                         || (channel == 2.0
                             && (word.channel == 0.0 || word.channel == 1.0)
-                            && !channels.contains(&word.channel)))
+                            && !channels.contains(&word.channel))
+                        || (source.voices_heard_live
+                            && channel == 0.0
+                            && word.channel == 2.0
+                            && !channels.contains(&2.0)))
             })
             .cloned()
             .collect::<Vec<_>>();
@@ -1485,6 +1581,7 @@ mod tests {
             started_at: 0.0,
             words,
             speaker_hints,
+            voices_heard_live: false,
         }
     }
 
@@ -1746,6 +1843,62 @@ mod tests {
     }
 
     #[test]
+    fn settled_voices_keep_live_numbers_and_names_without_being_merged() {
+        // Live, one voice stood for two people and the owner's words were
+        // partly credited to the named one.
+        let source_words = vec![
+            word("a", 0.0, 4_000.0, 2.0),
+            word("b", 4_000.0, 6_000.0, 2.0),
+            word("c", 6_000.0, 7_000.0, 2.0),
+            word("d", 7_000.0, 9_000.0, 0.0),
+        ];
+        let mut live = source_words[..3]
+            .iter()
+            .map(|word| provider(word, 1))
+            .collect::<Vec<_>>();
+        live.push(assignment(serde_json::json!({
+            "scope": "speaker", "channel": 2, "speaker_index": 1,
+        })));
+        let words = source_words
+            .iter()
+            .map(|source| StoredTranscriptWord {
+                channel: Some(2.0),
+                ..source.clone()
+            })
+            .collect::<Vec<_>>();
+        let hints = words
+            .iter()
+            .zip([0, 1, 2, 2])
+            .map(|(word, speaker)| provider(word, speaker))
+            .collect();
+
+        let result = reconcile_refined_speaker_clusters(
+            &BatchRefinementSource {
+                voices_heard_live: true,
+                ..source(source_words, live)
+            },
+            &words,
+            hints,
+        );
+
+        let numbers = result
+            .iter()
+            .filter(|hint| hint.hint_type == "provider_speaker_index")
+            .map(|hint| speaker_value(hint)["speaker_index"].as_i64().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(numbers, [1, 3, 2, 2]);
+        let names =
+            resolve_scoped_word_human_ids(&build_render_transcript(&words, &result).unwrap());
+        assert_eq!(
+            words
+                .iter()
+                .map(|word| names.contains_key(&word.id))
+                .collect::<Vec<_>>(),
+            [true, false, false, false]
+        );
+    }
+
+    #[test]
     fn reanchors_manual_names_to_validated_replacement_words_on_channels_one_and_two() {
         for channel in [1.0, 2.0] {
             let source_word = word("old-a", 0.0, 100.0, 1.0);
@@ -1961,6 +2114,7 @@ mod tests {
                     }),
                 ),
             ],
+            voices_heard_live: false,
         };
 
         let (_, speaker_hints, _, _, _) = ready(refine_batch_transcript(current_request(
@@ -2447,6 +2601,7 @@ mod tests {
             started_at: 99_000.0,
             words: vec![word("live-word", 0.0, 500.0, 1.0)],
             speaker_hints: vec![],
+            voices_heard_live: false,
         };
         let (words, hints, replace_session, replace_transcript_id, started_at) =
             ready(refine_batch_transcript(current_request(
@@ -2568,6 +2723,7 @@ mod tests {
                 })
                 .collect(),
             speaker_hints: vec![],
+            voices_heard_live: false,
         };
         let outcome = refine_batch_transcript(BatchRefinementRequest {
             words: vec![StoredTranscriptWord {
@@ -2591,6 +2747,7 @@ mod tests {
                 ..word("old", 0.0, 100.0, 0.0)
             }],
             speaker_hints: vec![],
+            voices_heard_live: false,
         };
         let outcome = refine_batch_transcript(BatchRefinementRequest {
             words: vec![StoredTranscriptWord {
@@ -2621,6 +2778,7 @@ mod tests {
                     ..word("old", 0.0, 100.0, 0.0)
                 }],
                 speaker_hints: vec![],
+                voices_heard_live: false,
             };
             let outcome = refine_batch_transcript(BatchRefinementRequest {
                 words: vec![StoredTranscriptWord {
@@ -2647,6 +2805,7 @@ mod tests {
                 ..word("live-word", 0.0, 100.0, 0.0)
             }],
             speaker_hints: vec![],
+            voices_heard_live: false,
         };
         let outcome = refine_batch_transcript(current_request(
             vec![
@@ -2678,6 +2837,7 @@ mod tests {
                 started_at: 50.0,
                 words: vec![],
                 speaker_hints: vec![],
+                voices_heard_live: false,
             }],
         });
         let (_, _, replace_session, replace_transcript_id, started_at) = ready(outcome);

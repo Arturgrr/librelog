@@ -1,4 +1,5 @@
 mod accumulator;
+mod cleanup;
 mod consolidate;
 mod diarize;
 mod progressive;
@@ -163,6 +164,14 @@ pub struct BatchParams {
     /// on-device diarizer labels these words from the recording.
     #[serde(default)]
     pub diarize_words: Vec<owhisper_interface::batch::Word>,
+    /// Transcribes a copy of the recording with the steady noise cut. Speakers
+    /// are still told apart from the recording itself.
+    #[serde(default)]
+    pub noise_cleanup: bool,
+    /// Leaves out other people heard by the microphone of a recording with a
+    /// side for each end of the call, once a voice is enrolled.
+    #[serde(default)]
+    pub own_voice_only: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -248,6 +257,8 @@ async fn run_batch_inner(
     runtime: Arc<dyn BatchRuntime>,
     params: BatchParams,
 ) -> crate::Result<BatchRunOutput> {
+    let recording = params.clone();
+    let (params, _cleaned) = cleanup::clean_for_transcription(&runtime, params).await;
     let metadata_joined = tokio::task::spawn_blocking({
         let path = params.file_path.clone();
         move || anlg_audio_utils::audio_file_metadata(path)
@@ -274,7 +285,7 @@ async fn run_batch_inner(
 
     let listen_params = build_listen_params(&params, metadata.channels, metadata.sample_rate);
 
-    let post_process = (runtime.clone(), params.clone(), listen_params.clone());
+    let post_process = (runtime.clone(), recording, listen_params.clone());
     let mut output = match params.provider {
         BatchProvider::OpenAI => {
             let adapter_kind = resolve_batch_adapter_kind(&params, &listen_params);
@@ -489,6 +500,8 @@ mod tests {
             max_speakers: None,
             known_speakers: vec![],
             diarize_words: vec![],
+            noise_cleanup: false,
+            own_voice_only: false,
         }
     }
 

@@ -5,6 +5,8 @@ permissions = [
     "allow-check-microphone",
     "allow-check-sound-output",
     "allow-preview-voice-filter",
+    "allow-preview-own-voice",
+    "allow-load-own-voice",
     "allow-configure-virtual-microphone",
     "allow-virtual-microphone-status",
     "allow-set-virtual-microphone-dictating",

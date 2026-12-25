@@ -91,6 +91,8 @@ export function useStartListeningState(
   );
   const pauseMedia = useConfigValue("meeting_pause_media");
   const liveDiarization = useConfigValue("meeting_live_diarization");
+  const noiseCleanup = useConfigValue("meeting_noise_cleanup");
+  const ownVoiceOnly = useConfigValue("meeting_own_voice_only");
 
   const start = useListener((state) => state.start);
   const stop = useListener((state) => state.stop);
@@ -202,6 +204,8 @@ export function useStartListeningState(
           live_transcript: lifecycle.liveTranscript,
           pause_media: pauseMedia,
           live_diarization: liveDiarization,
+          noise_cleanup: noiseCleanup,
+          own_voice_of: ownVoiceOnly ? session?.user_id || null : null,
         },
         {
           handlePersist: lifecycle.handlePersist,
@@ -331,6 +335,8 @@ export function useStartListeningState(
     participantHumanIds,
     pauseMedia,
     liveDiarization,
+    noiseCleanup,
+    ownVoiceOnly,
     session,
     sessionId,
     setStopMeetingChatCapture,

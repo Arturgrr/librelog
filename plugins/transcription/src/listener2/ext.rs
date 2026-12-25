@@ -89,7 +89,12 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Listener2<'a, R, M> {
             let session_id = session_id.clone();
             let app = app.clone();
             async move {
+                let own_voice_of = params.own_voice_of.clone();
                 let mut batch_params: core::BatchParams = params.into();
+                if let Some(human_id) = own_voice_of {
+                    batch_params.own_voice_only =
+                        crate::voiceprint::load_owner(&app, &human_id).await;
+                }
                 batch_params.known_speakers =
                     crate::voiceprint::known_speakers_for_session(&app, &session_id).await;
                 let _ = core::run_batch(runtime, batch_params).await;
@@ -725,6 +730,8 @@ mod tests {
             max_speakers: None,
             resume_context: None,
             diarize_words: vec![],
+            noise_cleanup: false,
+            own_voice_of: None,
         }
     }
 

@@ -9,6 +9,8 @@ use futures_util::{FutureExt, StreamExt};
 use tauri::async_runtime::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use anlg_voiceprint::own_voice::OwnVoiceGate;
+
 use crate::Error;
 use crate::environment::{Quiet, RecordingEnvironment};
 use crate::level::{LevelMonitor, LevelSource, LevelUpdate};
@@ -129,6 +131,8 @@ struct Policy {
     voice_isolation: bool,
     /// Cuts background noise from dictations (Linux and Windows).
     noise_reduction: bool,
+    /// Cuts other people's voices from dictations.
+    own_voice_only: bool,
     /// Counts dictations started and ended, so a close due after one gives
     /// way to the next.
     generation: u64,
@@ -186,9 +190,11 @@ impl Recorder {
         keep_open: Option<std::time::Duration>,
         voice_isolation: bool,
         noise_reduction: bool,
+        own_voice_only: bool,
     ) -> Result<(), Error> {
         let mut policy = lock(&self.policy);
         policy.noise_reduction = noise_reduction;
+        policy.own_voice_only = own_voice_only;
         if policy.voice_isolation != voice_isolation {
             crate::microphone::forget_voice_processing_failures();
         }
@@ -418,12 +424,17 @@ impl Recorder {
         };
         let quiet = Quiet::new(environment, updates.clone());
         self.muted.store(false, Ordering::SeqCst);
+        let (noise_reduction, own_voice_only) = {
+            let policy = lock(&self.policy);
+            (policy.noise_reduction, policy.own_voice_only)
+        };
         let shaping = Shaping {
             muted: self.muted.clone(),
-            denoiser: lock(&self.policy)
-                .noise_reduction
-                .then(crate::denoise::Denoiser::new),
+            denoiser: noise_reduction.then(anlg_denoise::Denoiser::new),
         };
+        let own_voice = own_voice_only
+            .then(anlg_voiceprint::own_voice::gate)
+            .flatten();
         self.hold_open(&audio, &microphone_device);
         let source = if voice_turn.is_some_and(|turn| turn.without_echo) {
             crate::voice_turn::open_without_echo(audio.as_ref(), microphone_device)
@@ -485,6 +496,7 @@ impl Recorder {
                     preview,
                     packet,
                     pieces,
+                    own_voice,
                 },
                 meter,
                 task_finalize,
@@ -693,6 +705,8 @@ struct Output {
     packet: usize,
     pending: Vec<f32>,
     pieces: Option<Pieces>,
+    /// Holds back about a second while it judges whose voice it is.
+    own_voice: Option<OwnVoiceGate>,
 }
 
 /// What transcribes a recording while it records.
@@ -701,21 +715,43 @@ struct Live {
     /// The preview's packet size, in samples.
     packet: usize,
     pieces: Option<Pieces>,
+    own_voice: Option<OwnVoiceGate>,
 }
 
 impl Output {
     fn write(&mut self, samples: &[f32]) -> Result<(), Error> {
-        for sample in samples {
-            self.writer
-                .write_sample(*sample)
-                .map_err(|error| Error::Recording(error.to_string()))?;
-        }
         self.sample_count += samples.len() as u64;
         let rms = crate::events::rms(samples);
         self.loudest = self.loudest.max(rms);
         self.levels.extend(samples);
         if let Some(meter) = &self.meter {
             meter(rms);
+        }
+        match &mut self.own_voice {
+            Some(gate) => {
+                let kept = gate.process(samples);
+                self.keep(&kept)
+            }
+            None => self.keep(samples),
+        }
+    }
+
+    /// Keeps what is still being judged, once the recording ended.
+    fn finish_voices(&mut self) -> Result<(), Error> {
+        match &mut self.own_voice {
+            Some(gate) => {
+                let kept = gate.flush();
+                self.keep(&kept)
+            }
+            None => Ok(()),
+        }
+    }
+
+    fn keep(&mut self, samples: &[f32]) -> Result<(), Error> {
+        for sample in samples {
+            self.writer
+                .write_sample(*sample)
+                .map_err(|error| Error::Recording(error.to_string()))?;
         }
         if let Some(pieces) = &mut self.pieces {
             pieces.push(samples);
@@ -742,7 +778,7 @@ struct Shaping {
     /// Muted, the audio is dropped: the recording has no gap of silence, it
     /// goes on from where it was.
     muted: Arc<AtomicBool>,
-    denoiser: Option<crate::denoise::Denoiser>,
+    denoiser: Option<anlg_denoise::Denoiser>,
 }
 
 impl Shaping {
@@ -767,6 +803,7 @@ async fn record_to_file(
         preview,
         packet,
         pieces,
+        own_voice,
     }: Live,
     meter: Option<Meter>,
     finalize: Arc<AtomicBool>,
@@ -791,6 +828,7 @@ async fn record_to_file(
         packet,
         pending: Vec::with_capacity(packet),
         pieces,
+        own_voice,
     };
     let deadline = tokio::time::sleep(MAX_RECORDING);
     tokio::pin!(deadline);
@@ -936,6 +974,7 @@ async fn record_to_file(
     // open the microphone meanwhile, and other audio comes back now.
     drop(stream);
     drop(quiet);
+    output.finish_voices()?;
     let Output {
         writer,
         sample_count,
@@ -1656,7 +1695,7 @@ mod tests {
         let audio = Arc::new(TestAudio::default());
         let recorder = Recorder::new();
         recorder
-            .set_microphone_options(Some(Duration::from_millis(200)), true, false)
+            .set_microphone_options(Some(Duration::from_millis(200)), true, false, false)
             .unwrap();
         recorder
             .start(audio.clone(), None, "system".into())
@@ -1682,7 +1721,7 @@ mod tests {
         let audio = Arc::new(TestAudio::default());
         let recorder = Recorder::new();
         recorder
-            .set_microphone_options(Some(Duration::from_millis(100)), false, false)
+            .set_microphone_options(Some(Duration::from_millis(100)), false, false, false)
             .unwrap();
         recorder
             .start(audio.clone(), None, "system".into())
