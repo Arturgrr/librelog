@@ -79,7 +79,10 @@ pub(crate) async fn recording_meeting(pool: &SqlitePool) -> Result<Option<String
 
 /// Applies the transcript's pending live deltas to its words and speaker
 /// hints.
-async fn apply_pending_deltas(pool: &SqlitePool, transcript: &mut crate::Transcript) -> Result<()> {
+pub(crate) async fn apply_pending_deltas(
+    pool: &SqlitePool,
+    transcript: &mut crate::Transcript,
+) -> Result<()> {
     let deltas: Vec<String> = sqlx::query_scalar(
         "SELECT delta_json FROM transcript_live_deltas
          WHERE transcript_id = ? ORDER BY sequence",

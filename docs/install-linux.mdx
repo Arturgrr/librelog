@@ -94,7 +94,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 - **Shortcuts.** On Wayland your desktop asks you to approve Librelog's shortcuts and may let you choose other keys. See [Dictation](/dictation#linux).
 - **Dictation.** Text goes into the focused field through accessibility, or is pasted through the clipboard where a field does not take it. On Wayland your desktop asks once to let Librelog press the paste keys.
 - **Screenshots and recordings.** They use your desktop's screenshot tool and screen-sharing dialog. Recordings are MP4, or WebM when no H.264 encoder is installed, and have no sound, countdown or outline yet. On Fedora, `gstreamer1-plugin-openh264` provides the H.264 encoder; dnf installs it with the RPM when the Cisco OpenH264 repository is enabled. See [Screenshots and recordings](/capture#on-linux).
-- **Annotate.** The capsule and your red marks are part of the screen recording. With `LIBRELOG_WAYLAND=1` there is no drawing overlay. See [Annotate](/annotate#on-linux).
+- **Show.** The capsule and your red marks are part of the screen recording. With `LIBRELOG_WAYLAND=1` there is no drawing overlay. See [Show](/annotate#on-linux).
 - **Built-in models.** The model server ships inside the packages and needs a CPU with AVX2. It uses your GPU through Vulkan when it works.
 
 ## KDE Plasma
@@ -106,7 +106,7 @@ What works as on GNOME, without extensions:
 - **The tray icon.** Plasma shows it in the system tray, and closing Librelog's window hides it there. The icon is dark on a light panel and white on a dark one, following Plasma's colour scheme; with a third-party Plasma style it gets a dark outline that shows on either. Librelog's notifications also follow the colour scheme.
 - **Shortcuts.** Librelog's shortcuts go through KDE's Global Shortcuts portal. KDE may ask you to confirm them the first time; afterwards they are listed under **Librelog** in **System Settings → Keyboard → Shortcuts**, where you can give them other keys, and Librelog's Settings show the keys KDE uses. KDE reports when you let go of a shortcut, so holding the dictation shortcut to talk works. Control + Alt + period cancels a dictation; Control + Alt + Escape stays KWin's.
 - **Pasting.** The first dictation that needs a paste makes KDE ask whether Librelog may control the keyboard (remote control). If KDE gives Librelog a way to restore that approval, Librelog keeps it and does not ask again. On Plasma versions that do not, KDE asks again when Librelog needs it after a while: Librelog closes the remote-control session after 10 idle minutes, so Plasma does not show that the computer is being controlled remotely the whole time.
-- **Screenshots, recordings and Annotate.** They use KDE's screenshot and screen-sharing dialogs.
+- **Screenshots, recordings and Show.** They use KDE's screenshot and screen-sharing dialogs.
 - **The Trash.** Deleting a capture moves it to the Trash, which Dolphin lists, with or without GNOME's `gio`.
 
 ### Accessibility for Qt apps
@@ -125,11 +125,11 @@ Librelog asks KWin which window is in front, so Konsole and Yakuake get Control 
 
 ### Scaling
 
-Librelog's windows run through XWayland. With fractional scaling (125% or 150%), the **Legacy applications (X11)** setting in **System Settings → Display & Monitor** decides how they look: **Scaled by the system** makes them blurry, **Apply scaling themselves** keeps them sharp but they may look smaller than other apps. Starting Librelog with `LIBRELOG_WAYLAND=1` makes it sharp at the right size, but KWin then places the dictation indicator, the meeting bar and notifications itself and may cover them, and Annotate has no ink.
+Librelog's windows run through XWayland. With fractional scaling (125% or 150%), the **Legacy applications (X11)** setting in **System Settings → Display & Monitor** decides how they look: **Scaled by the system** makes them blurry, **Apply scaling themselves** keeps them sharp but they may look smaller than other apps. Starting Librelog with `LIBRELOG_WAYLAND=1` makes it sharp at the right size, but KWin then places the dictation indicator, the meeting bar and notifications itself and may cover them, and Show has no ink.
 
 ### Known limitations on KDE
 
-- Annotate's summary has no app name on KDE.
+- Show's summary has no app name on KDE.
 - The dictation indicator, the meeting bar and notifications stay below full-screen windows.
 - Plasma 5 and xdg-desktop-portal versions before 1.19 (Kubuntu 24.04) are not tested. Librelog names its login entry and its process after its app id so KDE should see one app however it starts, but this has not been tried there.
 
@@ -143,7 +143,7 @@ Librelog's windows run through XWayland. With fractional scaling (125% or 150%),
 - Packages for ARM64
 
 <Warning>
-  The Linux app has been built and installed by automated checks, but it has not been used on a real desktop yet. Recording a meeting, dictating, screenshots, recordings and Annotate may fail in ways the checks cannot see. Please [report](https://github.com/Arturgrr/librelog/issues/new/choose) what breaks.
+  The Linux app has been built and installed by automated checks, but it has not been used on a real desktop yet. Recording a meeting, dictating, screenshots, recordings and Show may fail in ways the checks cannot see. Please [report](https://github.com/Arturgrr/librelog/issues/new/choose) what breaks.
 </Warning>
 
 If something else does not work, see [Troubleshooting](/troubleshooting) or [report it](https://github.com/Arturgrr/librelog/issues/new/choose).

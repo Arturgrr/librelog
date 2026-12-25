@@ -22,6 +22,10 @@ vi.mock("~/session/queries", () => ({
   useEnhancedNote: () => ({ templateId: "template-1" }),
 }));
 
+vi.mock("~/session/queries/short-meeting", () => ({
+  useIsShortMeeting: () => false,
+}));
+
 vi.mock("~/store/zustand/ai-task/task-configs", () => ({
   createTaskId: () => "enhance-task",
 }));

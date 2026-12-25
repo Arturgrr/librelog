@@ -35,6 +35,7 @@ permissions = [
     "allow-entity-dir",
     "allow-attachment-save",
     "allow-attachment-import",
+    "allow-attachment-copy",
     "allow-attachment-list",
     "allow-attachment-read",
     "allow-attachment-remove",

@@ -108,8 +108,8 @@ function ModelsAndSummary() {
           feature="notes"
           description={
             <Trans>
-              Used for meetings and files you transcribe. Dictation and Annotate
-              can have their own.
+              Used for meetings and files you transcribe. Dictation and Show can
+              have their own.
             </Trans>
           }
         />

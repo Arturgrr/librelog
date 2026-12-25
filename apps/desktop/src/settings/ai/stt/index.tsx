@@ -189,8 +189,7 @@ function SttPickerBody({
         title={<Trans>Transcription</Trans>}
         subtitle={
           <Trans>
-            Where and how speech becomes text, for notes, dictation and
-            Annotate.
+            Where and how speech becomes text, for notes, dictation and Show.
           </Trans>
         }
         search={search}
@@ -383,7 +382,7 @@ function SttFunctions({
   const functions = [
     card("notes", t`Notes and meetings`),
     card("dictation", t`Dictation`),
-    ...(annotateAvailable() ? [card("annotate", t`Annotate`)] : []),
+    ...(annotateAvailable() ? [card("annotate", t`Show`)] : []),
   ];
   const chosen = sttSelection(active, values);
   const differs = (["notes", "dictation", "annotate"] as const).some((id) => {

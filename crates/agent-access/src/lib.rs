@@ -59,6 +59,11 @@ pub use connections::{
 };
 mod screens;
 pub use screens::{MeetingScreen, MeetingScreens, MeetingScreensInput, meeting_screens};
+mod captures;
+pub use captures::{
+    MeetingCapture, MeetingCaptures, MeetingCapturesInput, meeting_captures,
+    meeting_captures_hiding,
+};
 mod doubtful;
 pub use doubtful::{
     DEFAULT_DOUBTFUL_LIMIT, Doubt, DoubtfulSegment, DoubtfulSegments, DoubtfulSegmentsInput,

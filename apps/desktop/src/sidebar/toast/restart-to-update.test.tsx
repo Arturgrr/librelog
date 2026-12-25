@@ -1,8 +1,10 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   config: {} as Record<string, unknown>,
+  tasks: {} as Record<string, { status: string }>,
+  flushEditors: vi.fn(),
   message: vi.fn(),
   dismiss: vi.fn(),
 }));
@@ -16,6 +18,16 @@ vi.mock("~/shared/config", () => ({
 vi.mock("~/shared/self-update", () => ({ canSelfUpdate: () => true }));
 vi.mock("~/db/write-queue", () => ({
   flushDatabaseWritesWithin: async () => undefined,
+}));
+vi.mock("~/ai/contexts", () => ({
+  useAITask: (select: (state: { tasks: object }) => unknown) =>
+    select({ tasks: mocks.tasks }),
+}));
+vi.mock("~/session/editor-activity", () => ({
+  flushAllCanonicalSessionEditors: mocks.flushEditors,
+}));
+vi.mock("~/shared/note-window-flush", () => ({
+  flushNoteWindowsWithin: async () => undefined,
 }));
 vi.mock("~/store/zustand/listener/instance", async () => {
   const { createStore } = await import("zustand/vanilla");
@@ -51,13 +63,18 @@ const wait = (seconds: number) =>
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  mocks.tasks = {};
   mocks.config = { restart_to_update: true, automatic_updates: true };
   useDictationStatus.setState({ phase: "idle", capturing: false, pending: 0 });
   listenerStore.setState({
     live: { status: "inactive", loading: false },
   } as never);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  // A hook left mounted would count again in the next test.
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("useRestartToUpdate", () => {
   it("restarts once the countdown ends", async () => {
@@ -66,9 +83,18 @@ describe("useRestartToUpdate", () => {
     await wait(29);
     expect(installUpdate).not.toHaveBeenCalled();
     await wait(2);
+    expect(mocks.flushEditors).toHaveBeenCalled();
     expect(installUpdate).toHaveBeenCalledTimes(1);
     await wait(60);
     expect(installUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for a summary being written", async () => {
+    mocks.tasks = { "note-1-enhance": { status: "generating" } };
+    const { result } = renderHook(() => useRestartToUpdate(ready));
+    await wait(60);
+    expect(result.current).toBe(false);
+    expect(installUpdate).not.toHaveBeenCalled();
   });
 
   it("stays when the person says not now", async () => {

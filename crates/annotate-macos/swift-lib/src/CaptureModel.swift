@@ -44,6 +44,8 @@ struct CaptureLabels: Decodable, Equatable {
   var show: String?
   var edit: String?
   var close: String?
+  var attach: String?
+  var attached: String?
   /// The selector's bar and the recording's controls.
   var bar: CaptureBarLabels?
 
@@ -59,6 +61,8 @@ struct CaptureLabels: Decodable, Equatable {
     case show
     case edit
     case close
+    case attach
+    case attached
   }
 
   init() {}
@@ -88,7 +92,8 @@ struct CaptureLabels: Decodable, Equatable {
   var card: CaptureCardLabels {
     CaptureCardLabels(
       copy: copy ?? "Copy", save: save ?? "Save", show: show ?? "Show in Finder",
-      edit: edit ?? "Edit", close: close ?? "Close")
+      edit: edit ?? "Edit", close: close ?? "Close",
+      attach: attach ?? "Attach to the meeting", attached: attached ?? "Attached to the meeting")
   }
 }
 
@@ -103,6 +108,8 @@ struct CaptureCardLabels: Equatable {
   var show: String
   var edit: String
   var close: String
+  var attach: String
+  var attached: String
 }
 
 /// A rectangle in display points from the display's top-left corner.
@@ -500,6 +507,8 @@ enum CaptureCardAction: String, Codable, Equatable {
   case save
   case edit
   case open
+  /// The pin: into the meeting it was captured in.
+  case attach
   case close
   case dragged
 }
@@ -512,6 +521,11 @@ struct CaptureCardRequest: Decodable {
   var displayId: UInt32?
   var durationMs: Int?
   var saved: Bool?
+  /// A finished annotation: `path` is its picture, and it has no editor.
+  var annotation: Bool?
+  /// Made during a meeting: the card has the pin.
+  var attach: Bool?
+  var attached: Bool?
   var labels: CaptureLabels?
 
   enum CodingKeys: String, CodingKey {
@@ -522,6 +536,9 @@ struct CaptureCardRequest: Decodable {
     case displayId = "display_id"
     case durationMs = "duration_ms"
     case saved
+    case annotation
+    case attach
+    case attached
     case labels
   }
 

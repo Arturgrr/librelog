@@ -288,6 +288,9 @@ export function setDownloadedSttSelection(selection: {
     await persistSettingValues({
       [keys.provider]: selection.provider,
       [keys.model]: selection.model,
+      ...(selection.provider === "gguf"
+        ? { stt_auto_model_per_language: false }
+        : {}),
     });
   });
 }

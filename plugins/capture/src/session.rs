@@ -20,13 +20,14 @@ use anlg_capture_core::names::FileName;
 use anlg_capture_core::{Entry, Kind, Layout, Stamp, index};
 
 use crate::Error;
-use crate::events::{CaptureEvent, CardActionKind};
+use crate::events::{AnnotationCardAction, CaptureEvent, CardActionKind};
 use crate::native::{
     Event, GifReply, Native, RecordStartReply, RecordStatus, RecordStopReply, ScreenshotReply,
 };
 use crate::types::{
-    CaptureEntry, CaptureKind, CaptureLabels, CaptureOutcome, CapturePhase, CaptureStatus,
-    ImageFormat, RecordingOutput, RecordingRequest, RecordingStart, ScreenshotRequest,
+    AnnotationCard, CaptureEntry, CaptureKind, CaptureLabels, CaptureOutcome, CapturePhase,
+    CaptureStatus, ImageFormat, RecordingOutput, RecordingRequest, RecordingStart,
+    ScreenshotRequest,
 };
 
 const POLL: Duration = Duration::from_millis(100);
@@ -92,6 +93,11 @@ pub(crate) struct Meta {
     /// The user's folder the card's Save moves a library capture to.
     pub folder: Option<String>,
     pub display_id: Option<u64>,
+    /// The session of the meeting being recorded when it was made.
+    pub meeting: Option<String>,
+    pub attached: bool,
+    /// An annotation's card: nothing of it is in the index.
+    pub annotation: Option<AnnotationCard>,
 }
 
 #[derive(Default)]
@@ -103,6 +109,8 @@ pub(crate) struct Cards {
     polling: bool,
     pub labels: CaptureLabels,
     meta: HashMap<String, (u64, Meta)>,
+    /// The session of the meeting being recorded, as the frontend says.
+    meeting: Option<String>,
     next: u64,
 }
 
@@ -113,6 +121,13 @@ impl Cards {
 
     pub fn meta(&self, id: &str) -> Option<&Meta> {
         self.meta.get(id).map(|(_, meta)| meta)
+    }
+
+    /// Whether this is news about `id`.
+    fn set_attached(&mut self, id: &str, attached: bool) -> bool {
+        self.meta
+            .get_mut(id)
+            .is_some_and(|(_, meta)| std::mem::replace(&mut meta.attached, attached) != attached)
     }
 
     /// Remembers `meta` for `id`; past [`MAX_META`] the oldest go, never
@@ -513,6 +528,8 @@ impl Session {
         let meta = Meta {
             folder: request.folder,
             display_id: reply.display_id,
+            meeting: self.lock_cards().meeting.clone(),
+            ..Default::default()
         };
         let entry = self
             .finish(entry, meta, request.copy, request.show_card, request.labels)
@@ -631,11 +648,14 @@ impl Session {
         {
             let mut cards = self.lock_cards();
             cards.labels = request.labels;
+            let meeting = cards.meeting.clone();
             cards.remember(
                 id.clone(),
                 Meta {
                     folder: request.folder,
                     display_id: reply.display_id,
+                    meeting,
+                    ..Default::default()
                 },
             );
         }
@@ -880,10 +900,10 @@ impl Session {
         };
         let (meta, labels) = {
             let cards = self.lock_cards();
-            (
-                cards.meta(&recording.id).cloned().unwrap_or_default(),
-                cards.labels.clone(),
-            )
+            let mut meta = cards.meta(&recording.id).cloned().unwrap_or_default();
+            // One that started before the meeting did can go into it too.
+            meta.meeting = meta.meeting.or_else(|| cards.meeting.clone());
+            (meta, cards.labels.clone())
         };
         let (copy, show_card) = match how {
             Finish::Normal => (recording.copy, recording.show_card),
@@ -1004,10 +1024,10 @@ impl Session {
     }
 
     pub(crate) fn show_entry_card(self: &Arc<Self>, entry: &Entry) -> Result<(), Error> {
-        let (display_id, labels) = {
+        let (meta, labels) = {
             let cards = self.lock_cards();
             (
-                cards.meta(&entry.id).and_then(|meta| meta.display_id),
+                cards.meta(&entry.id).cloned().unwrap_or_default(),
                 cards.labels.card_json(),
             )
         };
@@ -1016,21 +1036,122 @@ impl Session {
             "kind": entry.kind.as_str(),
             "path": entry.path,
             "thumbnail_path": entry.thumbnail_path,
-            "display_id": display_id,
+            "display_id": meta.display_id,
             "duration_ms": entry.duration_ms,
             "saved": !entry.in_library,
+            "attach": meta.meeting.is_some(),
+            "attached": meta.attached,
             "labels": labels,
-        })
-        .to_string();
-        self.native.card_show(&json)?;
+        });
+        self.put_card(&entry.id, &json)
+    }
+
+    fn put_card(self: &Arc<Self>, id: &str, card: &serde_json::Value) -> Result<(), Error> {
+        self.native.card_show(&card.to_string())?;
         {
             let mut cards = self.lock_cards();
-            cards.up.retain(|(id, _)| *id != entry.id);
+            cards.up.retain(|(up, _)| up != id);
             // The native layer lets cards go (four a display) and says so
             // with `card_closed`.
-            cards.up.push((entry.id.clone(), Instant::now()));
+            cards.up.push((id.to_owned(), Instant::now()));
         }
         self.ensure_poll();
+        Ok(())
+    }
+
+    /// The card a finished annotation leaves.
+    pub fn show_annotation_card(self: &Arc<Self>, card: AnnotationCard) -> Result<(), Error> {
+        if !self.native.available() {
+            return Err(Error::Unavailable);
+        }
+        self.lock_cards().remember(
+            card.id.clone(),
+            Meta {
+                meeting: card.meeting.clone(),
+                annotation: Some(card.clone()),
+                ..Default::default()
+            },
+        );
+        self.put_annotation_card(&card, false)
+    }
+
+    fn put_annotation_card(
+        self: &Arc<Self>,
+        card: &AnnotationCard,
+        attached: bool,
+    ) -> Result<(), Error> {
+        let json = serde_json::json!({
+            "id": card.id,
+            // A picture to the native layer, with an annotation's buttons.
+            "kind": "screenshot",
+            "annotation": true,
+            "path": card.path,
+            "thumbnail_path": card.path,
+            "duration_ms": card.duration_ms,
+            "saved": true,
+            "attach": card.meeting.is_some(),
+            "attached": attached,
+            "labels": card.labels.card_json(),
+        });
+        self.put_card(&card.id, &json)
+    }
+
+    /// Which meeting is being recorded: captures made from now on can be
+    /// attached to it.
+    pub fn set_meeting(&self, meeting: Option<String>) {
+        self.lock_cards().meeting = meeting.filter(|meeting| !meeting.is_empty());
+    }
+
+    /// A capture or an annotation is in its meeting now, or no longer: its
+    /// card says so, if it is still up.
+    pub fn card_attached(self: &Arc<Self>, id: &str, attached: bool) -> Result<(), Error> {
+        let (up, annotation) = {
+            let mut cards = self.lock_cards();
+            if !cards.set_attached(id, attached) {
+                return Ok(());
+            }
+            (
+                cards.is_up(id),
+                cards.meta(id).and_then(|meta| meta.annotation.clone()),
+            )
+        };
+        match annotation {
+            _ if !up => Ok(()),
+            Some(card) => self.put_annotation_card(&card, attached),
+            None => self.show_card(id),
+        }
+    }
+
+    /// A card's pin: the capture is saved on the computer, then the
+    /// frontend puts a copy in the meeting.
+    fn card_attach(self: &Arc<Self>, id: &str) -> Result<(), Error> {
+        let meeting = match self.lock_cards().meta(id) {
+            Some(Meta {
+                meeting: Some(meeting),
+                attached: false,
+                ..
+            }) => meeting.clone(),
+            _ => return Ok(()),
+        };
+        let mut entry = self.entry(id)?;
+        if entry.in_library {
+            match self.move_to_folder(&entry) {
+                Ok(moved) => {
+                    entry = moved;
+                    // The card follows the file, so dragging it out still
+                    // works while the meeting gets its copy.
+                    if let Err(error) = self.show_entry_card(&entry) {
+                        tracing::warn!(%error, "the saved capture's card was not updated");
+                    }
+                }
+                // The meeting still gets its copy.
+                Err(error) => self.failed(error.to_string()),
+            }
+        }
+        (self.emit)(CaptureEvent::Attach {
+            entry: entry.into(),
+            meeting,
+        });
         Ok(())
     }
 
@@ -1180,6 +1301,22 @@ impl Session {
     }
 
     async fn card_action(self: Arc<Self>, id: String, action: String) {
+        let meta = self.lock_cards().meta(&id).cloned().unwrap_or_default();
+        if meta.annotation.is_some() && action != "close" {
+            let action = match action.as_str() {
+                "copy" => AnnotationCardAction::Copy,
+                "save" => AnnotationCardAction::Show,
+                "open" => AnnotationCardAction::Open,
+                "attach" if !meta.attached => AnnotationCardAction::Attach,
+                _ => return,
+            };
+            (self.emit)(CaptureEvent::AnnotationCard {
+                id,
+                action,
+                meeting: meta.meeting,
+            });
+            return;
+        }
         let forwarded = match action.as_str() {
             "edit" => Some(CardActionKind::Edit),
             "open" => Some(CardActionKind::Open),
@@ -1201,6 +1338,12 @@ impl Session {
                 blocking(move || session.card_save(&id))
                     .await
                     .and_then(|saved| saved)
+            }
+            "attach" => {
+                let session = self.clone();
+                blocking(move || session.card_attach(&id))
+                    .await
+                    .and_then(|attached| attached)
             }
             "close" => {
                 self.close_card(&id);

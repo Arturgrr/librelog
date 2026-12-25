@@ -11,6 +11,7 @@ anlg-pii = { workspace = true }
 anlg-tiptap = { workspace = true }
 anlg-transcript = { workspace = true }
 
+chrono = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

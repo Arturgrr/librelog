@@ -58,7 +58,7 @@ export function useSettingsNavGroups(): SettingsNavGroup[] {
         { id: "notes", label: t`AI notes`, icon: Note },
         { id: "dictation", label: t`Dictation`, icon: Microphone },
         ...(annotateSupported()
-          ? [{ id: "annotate" as const, label: t`Annotate`, icon: Highlighter }]
+          ? [{ id: "annotate" as const, label: t`Show`, icon: Highlighter }]
           : []),
         ...(captureAvailable() || screenHistoryAvailable()
           ? [{ id: "capture" as const, label: t`Captures`, icon: Camera }]

@@ -30,6 +30,7 @@ import {
   INK_COLORS,
   type InkColor,
 } from "~/annotate/system";
+import { captureAvailable } from "~/capture/system";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSetSettingValue } from "~/settings/queries";
 import {
@@ -64,6 +65,8 @@ export function SettingsAnnotate() {
   const setClicks = useSetSettingValue("annotate_clicks");
   const pointing = useConfigValue("annotate_pointing");
   const setPointing = useSetSettingValue("annotate_pointing");
+  const card = useConfigValue("capture_show_card");
+  const setCard = useSetSettingValue("capture_show_card");
   const phase = useAnnotateStatus((state) => state.phase);
   const registrationError = useAnnotateStatus((state) => state.error);
   const available = annotateAvailable();
@@ -88,7 +91,7 @@ export function SettingsAnnotate() {
 
   if (isManaged("annotate")) {
     return (
-      <SettingsPage title={<Trans>Annotate</Trans>}>
+      <SettingsPage title={<Trans>Show</Trans>}>
         <ManagedNote />
       </SettingsPage>
     );
@@ -96,10 +99,10 @@ export function SettingsAnnotate() {
 
   if (!available) {
     return (
-      <SettingsPage title={<Trans>Annotate</Trans>}>
+      <SettingsPage title={<Trans>Show</Trans>}>
         <p className="text-muted-foreground text-sm">
           <Trans>
-            Annotate is available in the apps downloaded from the website.
+            Show is available in the apps downloaded from the website.
           </Trans>
         </p>
       </SettingsPage>
@@ -119,7 +122,7 @@ export function SettingsAnnotate() {
 
   return (
     <SettingsPage
-      title={<Trans>Annotate</Trans>}
+      title={<Trans>Show</Trans>}
       lead={
         <Trans>
           Experimental. Record your screen while you draw on it, click, point
@@ -132,10 +135,10 @@ export function SettingsAnnotate() {
       <div className="flex flex-col gap-6">
         <SettingSwitchRow
           id="enable-annotate"
-          title={<Trans>Enable Annotate</Trans>}
+          title={<Trans>Enable Show</Trans>}
           description={
             <Trans>
-              Keep Librelog running to use the Annotate shortcuts in other apps.
+              Keep Librelog running to use the Show shortcuts in other apps.
             </Trans>
           }
           checked={enabled}
@@ -168,15 +171,15 @@ export function SettingsAnnotate() {
           </>
         ) : mac ? (
           <ScreenRecordingPermission
-            notAsked={t`Not asked yet. macOS asks the first time you annotate.`}
+            notAsked={t`Not asked yet. macOS asks the first time you use Show.`}
           />
         ) : null}
         <TranscriptionModelSetting
           feature="annotate"
           description={
             <Trans>
-              Writes down what you say while you annotate. It can be different
-              from the one for notes.
+              Writes down what you say while you show something. It can be
+              different from the one for notes.
             </Trans>
           }
         />
@@ -267,6 +270,20 @@ export function SettingsAnnotate() {
           checked={pointing}
           onChange={setPointing}
         />
+        {captureAvailable() && (
+          <SettingSwitchRow
+            title={<Trans>Show a card</Trans>}
+            description={
+              <Trans>
+                In the corner of the screen when an annotation is ready. During
+                a meeting its pin attaches it to the note. The same switch as in
+                Captures.
+              </Trans>
+            }
+            checked={card}
+            onChange={setCard}
+          />
+        )}
       </SettingsSection>
       <SettingsSection title={<Trans>Keeping</Trans>}>
         <SettingRow
@@ -319,7 +336,7 @@ export function SettingsAnnotate() {
               disabled={pickVideo.isPending || phase !== "idle"}
               onClick={() => pickVideo.mutate()}
             >
-              <Trans>Annotate from a video…</Trans>
+              <Trans>Make an annotation from a video…</Trans>
             </Button>
           )}
         </div>

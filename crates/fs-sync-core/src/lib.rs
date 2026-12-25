@@ -215,6 +215,20 @@ impl FsSyncCore {
         source: &std::path::Path,
         filename: &str,
     ) -> Result<AttachmentImportResult> {
+        let imported = self.attachment_copy(session_id, source, filename)?;
+        if let Err(error) = std::fs::remove_file(source) {
+            tracing::warn!(%error, "imported attachment's source could not be removed");
+        }
+        Ok(imported)
+    }
+
+    /// Copies a file into the session's attachments, leaving the source where it is.
+    pub fn attachment_copy(
+        &self,
+        session_id: &str,
+        source: &std::path::Path,
+        filename: &str,
+    ) -> Result<AttachmentImportResult> {
         use sha2::{Digest, Sha256};
         use std::io::{Read, Write};
 
@@ -239,9 +253,6 @@ impl FsSyncCore {
                 }
                 file.sync_all()
             })?;
-        if let Err(error) = std::fs::remove_file(source) {
-            tracing::warn!(%error, "imported attachment's source could not be removed");
-        }
         Ok(AttachmentImportResult {
             path: file_path.to_string_lossy().to_string(),
             attachment_id: final_filename,
@@ -750,6 +761,15 @@ mod tests {
         );
         assert_eq!(std::fs::read_to_string(&imported.path).unwrap(), "hello");
         source.assert(predicates::path::missing());
+
+        // A copy leaves the source, and never replaces what is there.
+        source.write_str("again").unwrap();
+        let copied = core
+            .attachment_copy(UUID_1, source.path(), "screen.mp4")
+            .unwrap();
+        assert_ne!(copied.attachment_id, "screen.mp4");
+        assert_eq!(std::fs::read_to_string(&copied.path).unwrap(), "again");
+        source.assert(predicates::path::exists());
     }
 
     #[test]

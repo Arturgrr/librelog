@@ -190,6 +190,12 @@ struct CardRequest {
     #[serde(default)]
     saved: bool,
     #[serde(default)]
+    annotation: bool,
+    #[serde(default)]
+    attach: bool,
+    #[serde(default)]
+    attached: bool,
+    #[serde(default)]
     labels: CardLabels,
 }
 
@@ -265,10 +271,16 @@ impl Native for Linux {
         self.cards.show(
             CaptureCard {
                 id: request.id,
-                kind: request.kind,
+                kind: if request.annotation {
+                    "annotation".into()
+                } else {
+                    request.kind
+                },
                 thumbnail_path: request.thumbnail_path,
                 saved: request.saved,
                 duration_ms: request.duration_ms,
+                attach: request.attach,
+                attached: request.attached,
             },
             request.labels,
             Instant::now(),

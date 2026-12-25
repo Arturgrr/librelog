@@ -130,6 +130,8 @@ type Dependencies<Context, Request> = {
   onTranscript: (text: string) => void;
   /** A capture ended without a job: cancelled, or it failed to start. */
   onCaptureDropped?: (request: Request | undefined) => void;
+  /** A job ended here because the core can no longer say how it ended. */
+  onJobDropped?: (context: Context) => void;
   onError: (error: unknown) => void;
 };
 
@@ -353,6 +355,7 @@ export class DictationController<Context, Request = never> {
     for (const entry of entries) {
       entry.abort.abort();
       this.dependencies.onCaptureDropped?.(entry.request);
+      if (entry.opened) this.dependencies.onJobDropped?.(entry.opened.context);
       entry.captured.resolve();
       entry.finished.resolve();
     }

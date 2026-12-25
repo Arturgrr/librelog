@@ -2007,6 +2007,8 @@ function ActiveDictation() {
           code: "cancelled",
           message: "The dictation ended before anything was recorded.",
         }),
+      // The next dictation can only type live once this one let go.
+      onJobDropped: (context) => void context.liveTyper?.finish(null),
       onTranscript: (lastTranscript) => {
         if (!disposed) useDictationStatus.setState({ lastTranscript });
       },

@@ -45,7 +45,7 @@ function useSetupTexts(): Record<
       detail: t`Capture the screen with a shortcut.`,
     },
     annotate: {
-      title: t`Annotate`,
+      title: t`Show`,
       detail: t`Record the screen while you explain, for an agent to read.`,
     },
     "about-me": {

@@ -280,7 +280,7 @@ function OnboardingScreenContent({
             description={
               <Trans>
                 Install a model on this computer or connect a cloud provider. It
-                works for notes, dictation and Annotate; each can have its own
+                works for notes, dictation and Show; each can have its own
                 later.
               </Trans>
             }
@@ -390,8 +390,8 @@ function OnboardingScreenContent({
 
           <OnboardingSection
             eyebrow={<Trans>Optional</Trans>}
-            title={<Trans>Annotate your screen</Trans>}
-            completedTitle={<Trans>Annotate</Trans>}
+            title={<Trans>Show your screen</Trans>}
+            completedTitle={<Trans>Show</Trans>}
             description={
               <Trans>
                 Record your screen while you draw and talk, to show something to

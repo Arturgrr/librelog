@@ -180,10 +180,26 @@ final class CaptureGeometryTests: XCTestCase {
         CGRect(x: 67, y: 60, width: 30, height: 30), CGRect(x: 105, y: 60, width: 30, height: 30),
         CGRect(x: 143, y: 60, width: 30, height: 30), CGRect(x: 6, y: 122, width: 22, height: 22),
       ])
-    // A sliver of a card keeps only ✕.
-    let thin = CaptureCardLayout.buttons(
-      [.copy, .save, .close], size: CGSize(width: 240, height: 32))
-    XCTAssertEqual(thin.map { $0.0 }, [.close])
+  }
+
+  func testEveryCardHasRoomForThePinWithoutButtonsOverlapping() {
+    let all: [CaptureCardAction] = [.copy, .save, .edit, .attach, .close]
+    for size in [
+      CGSize(width: 240, height: 150), CGSize(width: 240, height: 32),
+      CGSize(width: 110, height: 168), CGSize(width: 77, height: 168),
+      CGSize(width: 48, height: 168),
+    ] {
+      let placed = CaptureCardLayout.buttons(all, size: size)
+      XCTAssertTrue(placed.contains { $0.0 == .attach }, "\(size)")
+      for (index, button) in placed.enumerated() {
+        XCTAssertTrue(CGRect(origin: .zero, size: size).contains(button.1), "\(size) \(button)")
+        for other in placed.dropFirst(index + 1) {
+          XCTAssertFalse(button.1.intersects(other.1), "\(size) \(button) \(other)")
+        }
+      }
+    }
+    XCTAssertEqual(
+      CaptureCardLayout.buttons(all, size: CGSize(width: 110, height: 168)).count, all.count)
   }
 
   func testTheRecordingCapsuleWithoutAPenGivesItsRoomToTheClock() {

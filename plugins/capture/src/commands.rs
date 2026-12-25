@@ -5,8 +5,8 @@ use tauri::Manager;
 use crate::edit::{VideoEdit, VideoExport, VideoProject};
 use crate::session::{Session, blocking};
 use crate::types::{
-    AreaChoice, AreaFrame, CaptureCards, CaptureEntry, CaptureOutcome, CaptureStatus,
-    RecordingRequest, RecordingStart, ScreenshotRequest, SystemShortcuts,
+    AnnotationCard, AreaChoice, AreaFrame, CaptureCards, CaptureEntry, CaptureOutcome,
+    CaptureStatus, RecordingRequest, RecordingStart, ScreenshotRequest, SystemShortcuts,
 };
 use crate::{Error, system};
 
@@ -156,6 +156,40 @@ pub(crate) async fn show_card<R: tauri::Runtime>(
     on_worker(&app, move |session| session.show_card(&id)).await
 }
 
+/// Shows the card a finished annotation leaves, like a capture's.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn show_annotation_card<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    card: AnnotationCard,
+) -> Result<()> {
+    on_worker(&app, move |session| session.show_annotation_card(card)).await
+}
+
+/// Which meeting is being recorded (its session's id), or null: a capture
+/// made meanwhile can be attached to it from its card.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn set_meeting<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    meeting: Option<String>,
+) -> Result<()> {
+    session(&app).set_meeting(meeting);
+    Ok(())
+}
+
+/// The capture or annotation is in its meeting now, or was taken out of it;
+/// its card shows it.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn card_attached<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    id: String,
+    attached: bool,
+) -> Result<()> {
+    on_worker(&app, move |session| session.card_attached(&id, attached)).await
+}
+
 /// Closes a capture's card, if it has one up.
 #[tauri::command]
 #[specta::specta]
@@ -226,7 +260,8 @@ pub(crate) async fn card_stack<R: tauri::Runtime>(
     Ok(CaptureCards::default())
 }
 
-/// A button on a Linux card: `copy`, `save`, `edit`, `open` or `close`.
+/// A button on a Linux card: `copy`, `save`, `edit`, `open`, `attach`
+/// or `close`.
 /// False when that card is gone.
 #[tauri::command]
 #[specta::specta]

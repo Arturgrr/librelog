@@ -424,6 +424,10 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Updater2<'a, R, M> {
             });
         }
 
+        if self.meeting_active() {
+            return Err(crate::Error::MeetingActive);
+        }
+
         let bytes = self.get_cached_update_bytes(version)?;
 
         // The check only supplies the platform install plumbing; download()
@@ -437,6 +441,10 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Updater2<'a, R, M> {
 
         let _ = self.manager.store2().save();
 
+        // One may have started while the update server answered.
+        if self.meeting_active() {
+            return Err(crate::Error::MeetingActive);
+        }
         update.install(&bytes)?;
         self.manager.app_handle().restart();
     }

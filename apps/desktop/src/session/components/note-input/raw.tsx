@@ -15,11 +15,13 @@ import { cn } from "@anlg/utils";
 import { AudioDropTarget } from "./audio-drop-target";
 import { CreateBriefSuggestion } from "./create-brief-suggestion";
 import { useNoteFileHandlerConfig } from "./file-handler";
+import { MeetingCaptures } from "./meeting-captures";
 import { MeetingChatHighlights } from "./meeting-chat-highlights";
 import { MeetingScreenGallery } from "./meeting-screen-gallery";
 import { MeetingScreenVideoPlayer } from "./meeting-screen-video";
 
 import { useAudioPlayer } from "~/audio-player";
+import { useMeetingCaptures } from "~/capture/meeting-captures";
 import { AppLinkView } from "~/editor-bridge/app-link-view";
 import { useHashtagConfig } from "~/editor-bridge/hashtag-config";
 import { useMentionConfig } from "~/editor-bridge/mention-config";
@@ -110,6 +112,7 @@ export const RawEditor = forwardRef<
     const updateSession = useUpdateSession(sessionId);
     const { audioExists, audioExistsResolved } = useAudioPlayer();
     const canShowTranscript = useCanShowTranscript(sessionId, { audioExists });
+    const hasCaptures = useMeetingCaptures(sessionId).length > 0;
     const resolveAttachment = useAttachmentResolver(sessionId);
     const { audioDropTargetProps, fileHandlerConfig, isAudioDragActive } =
       useNoteFileHandlerConfig(sessionId);
@@ -301,7 +304,7 @@ export const RawEditor = forwardRef<
               onViewReady={onViewReady}
               onViewDisposed={onViewDisposed}
             />
-            {isMemoEmpty && !isGenerating ? (
+            {isMemoEmpty && !isGenerating && !hasCaptures ? (
               <div className="pointer-events-none absolute inset-x-0 top-8 z-10 flex flex-col">
                 {briefVisible && audioExistsResolved && !canShowTranscript ? (
                   <CreateBriefSuggestion onCreate={createBrief} />
@@ -318,6 +321,7 @@ export const RawEditor = forwardRef<
           </div>
           <MeetingScreenVideoPlayer sessionId={sessionId} />
           <MeetingScreenGallery sessionId={sessionId} />
+          <MeetingCaptures sessionId={sessionId} />
           <MeetingChatHighlights sessionId={sessionId} />
         </>
       </AudioDropTarget>

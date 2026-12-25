@@ -547,6 +547,42 @@ expression: canonicalize_json(contract)
           "synopsis": "librelog meetings screens [--limit] [--offset] [-h] [id]"
         },
         {
+          "about": "Show the screenshots, recordings and annotations attached to the meeting, with their files",
+          "arguments": [
+            {
+              "help": "Meeting id; the meeting being recorded now when omitted",
+              "name": "ID",
+              "required": false
+            }
+          ],
+          "name": "librelog meetings captures",
+          "options": [
+            {
+              "default": "50",
+              "flags": "--limit",
+              "help": "Maximum captures (1-50)",
+              "is_flag": false,
+              "required": false,
+              "value_name": "LIMIT"
+            },
+            {
+              "default": "0",
+              "flags": "--offset",
+              "help": "Number of captures to skip",
+              "is_flag": false,
+              "required": false,
+              "value_name": "OFFSET"
+            },
+            {
+              "flags": "-h, --help",
+              "help": "Print help",
+              "is_flag": false,
+              "required": false
+            }
+          ],
+          "synopsis": "librelog meetings captures [--limit] [--offset] [-h] [id]"
+        },
+        {
           "about": "List the parts of a transcript its model was unsure of, and save their audio",
           "arguments": [
             {

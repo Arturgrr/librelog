@@ -201,7 +201,7 @@ function MacOSPermissions() {
         description={
           screen.access.data === "needs_restart"
             ? t`Allowed. Quit and reopen Librelog to use it.`
-            : t`Capture your screen, annotate and keep screen memory.`
+            : t`Capture your screen, draw on it and keep screen memory.`
         }
         status={
           screen.access.data === "granted"

@@ -165,12 +165,12 @@ export function localizeExternalMessage(message: string): string {
       return t`This shortcut already pastes the last dictation. Choose another one.`;
     case "This shortcut already switches the dictation preset. Choose another one.":
       return t`This shortcut already switches the dictation preset. Choose another one.`;
-    case "This shortcut is already used by Annotate. Choose another one.":
-      return t`This shortcut is already used by Annotate. Choose another one.`;
+    case "This shortcut is already used by Show. Choose another one.":
+      return t`This shortcut is already used by Show. Choose another one.`;
     case "This shortcut is already used by another Librelog shortcut. Choose another one.":
       return t`This shortcut is already used by another Librelog shortcut. Choose another one.`;
-    case "Annotate is only available in the macOS app.":
-      return t`Annotate is only available in the macOS app.`;
+    case "Show is only available in the macOS app.":
+      return t`Show is only available in the macOS app.`;
     case "Screen Recording is not allowed for Librelog.":
       return t`Screen Recording is not allowed for Librelog.`;
     case "Capture is only available in the macOS app.":

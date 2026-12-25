@@ -4,16 +4,16 @@ use serde::{Serialize, ser::Serializer};
 pub enum Error {
     #[cfg_attr(
         not(any(target_os = "linux", target_os = "windows")),
-        error("Annotate is only available in the macOS app.")
+        error("Show is only available in the macOS app.")
     )]
     #[cfg_attr(
         target_os = "windows",
-        error("Annotate needs Windows 10 version 1903 or later.")
+        error("Show needs Windows 10 version 1903 or later.")
     )]
     #[cfg_attr(
         target_os = "linux",
         error(
-            "Annotate can't record on this computer: Librelog could not start its connection to the desktop's portals."
+            "Show can't record on this computer: Librelog could not start its connection to the desktop's portals."
         )
     )]
     Unavailable,

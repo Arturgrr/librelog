@@ -47,6 +47,7 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
             commands::entity_dir::<tauri::Wry>,
             commands::attachment_save::<tauri::Wry>,
             commands::attachment_import::<tauri::Wry>,
+            commands::attachment_copy::<tauri::Wry>,
             commands::attachment_list::<tauri::Wry>,
             commands::attachment_read::<tauri::Wry>,
             commands::attachment_remove::<tauri::Wry>,

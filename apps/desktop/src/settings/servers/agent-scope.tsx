@@ -145,8 +145,8 @@ export function AgentAccessEditor({
         description={
           <Trans>
             Your screen annotations with their video, frames and narration. It
-            can reply to them and mark them resolved. No other recording is
-            shared with agents.
+            can reply to them and mark them resolved. Screenshots and recordings
+            are shared only when you attach them to a meeting it reads.
           </Trans>
         }
         checked={value.annotations}

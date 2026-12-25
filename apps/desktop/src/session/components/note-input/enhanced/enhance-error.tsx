@@ -7,6 +7,7 @@ import { useAITask } from "~/ai/contexts";
 import { useLanguageModel, useSummaryFallbackModel } from "~/ai/hooks";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useEnhancedNote } from "~/session/queries";
+import { useIsShortMeeting } from "~/session/queries/short-meeting";
 import { getAIErrorSource } from "~/store/zustand/ai-task/shared/error-source";
 import { createTaskId } from "~/store/zustand/ai-task/task-configs";
 
@@ -21,6 +22,7 @@ export function EnhanceError({
 }) {
   const model = useLanguageModel();
   const fallback = useSummaryFallbackModel();
+  const brief = useIsShortMeeting(sessionId);
   const generate = useAITask((state) => state.generate);
   const templateId = useEnhancedNote(enhancedNoteId)?.templateId || undefined;
 
@@ -32,7 +34,12 @@ export function EnhanceError({
       model,
       fallback,
       taskType: "enhance",
-      args: { sessionId, enhancedNoteId, templateId },
+      args: {
+        sessionId,
+        enhancedNoteId,
+        templateId,
+        ...(brief ? { brief } : {}),
+      },
     });
   };
 

@@ -26,7 +26,7 @@ const NEEDS_MODIFIER: &str = "Choose a shortcut with Control, Alt, Shift, or Com
 const TAKEN_BY_DICTATION: &str = "This shortcut already starts dictation. Choose another one.";
 const TAKEN_BY_PASTE_LAST: &str =
     "This shortcut already pastes the last dictation. Choose another one.";
-const TAKEN_BY_ANNOTATE: &str = "This shortcut is already used by Annotate. Choose another one.";
+const TAKEN_BY_ANNOTATE: &str = "This shortcut is already used by Show. Choose another one.";
 const TAKEN_BY_CAPTURE: &str = "This shortcut is already used by Screenshots. Choose another one.";
 const TAKEN_BY_PRESET: &str =
     "This shortcut already switches the dictation preset. Choose another one.";
@@ -633,9 +633,7 @@ impl Keys {
             self.yield_preset(backend, key)?;
             self.yield_pen(backend, key)?;
             backend.register(key, action).map_err(|e| {
-                format!(
-                    "Could not register the Annotate shortcut. It may be used by another app: {e}"
-                )
+                format!("Could not register the Show shortcut. It may be used by another app: {e}")
             })?;
             match action {
                 Action::Annotate => self.annotate = Some(key),
@@ -713,7 +711,7 @@ impl Keys {
         for key in wanted {
             backend.register(key, Action::AnnotatePen).map_err(|e| {
                 format!(
-                    "Could not register the Annotate pen shortcut. It may be used by another app: {e}"
+                    "Could not register the Show pen shortcut. It may be used by another app: {e}"
                 )
             })?;
             self.annotate_pen_held.push(key);

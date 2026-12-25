@@ -1772,68 +1772,7 @@ msgstr ""
 msgid "Animals & Nature"
 msgstr ""
 
-#: src/onboarding/index.tsx
-#: src/settings/ai/stt/index.tsx
-#: src/settings/annotate.tsx
-#: src/setup/card.tsx
-#: src/shortcuts/registry.ts
-#: src/sidebar/settings-nav-groups.ts
-msgid "Annotate"
-msgstr ""
-
-#: src/settings/search-index.ts
-msgid "annotate click mouse button record"
-msgstr ""
-
-#: src/settings/annotate.tsx
-msgid "Annotate from a video…"
-msgstr ""
-
-#: src/settings/search-index.ts
-msgid "annotate ink pen draw color red yellow"
-msgstr ""
-
-#: src/settings/annotate.tsx
-msgid "Annotate is available in the apps downloaded from the website."
-msgstr ""
-
-#: src/i18n/external-messages.ts
-msgid "Annotate is only available in the macOS app."
-msgstr ""
-
-#: src/annotate/lifecycle.tsx
-msgid "Annotate is paused while Privacy Mode is on."
-msgstr ""
-
-#: src/settings/search-index.ts
-msgid "annotate paste shortcut"
-msgstr ""
-
-#: src/settings/search-index.ts
-msgid "annotate pen draw shortcut"
-msgstr ""
-
-#: src/settings/search-index.ts
-msgid "annotate point pointer halo control"
-msgstr ""
-
-#: src/settings/search-index.ts
-msgid "annotate record draw shortcut"
-msgstr ""
-
-#: src/settings/search-index.ts
-msgid "annotate screen ink draw"
-msgstr ""
-
-#: src/settings/search-index.ts
-#: src/shortcuts/registry.ts
-msgid "Annotate shortcut"
-msgstr ""
-
-#: src/onboarding/index.tsx
-msgid "Annotate your screen"
-msgstr ""
-
+#: src/capture/meeting-captures.ts
 #: src/sidebar/captures.tsx
 msgid "Annotation"
 msgstr ""
@@ -2218,8 +2157,17 @@ msgstr ""
 msgid "Attach Markdown or text"
 msgstr ""
 
+#: src/capture/lifecycle.tsx
+msgid "Attach to the meeting"
+msgstr ""
+
 #: src/templates/auto-format-examples-dialog.tsx
 msgid "Attach up to three past summaries you like. Librelog will learn how you prefer meeting notes to be structured and written."
+msgstr ""
+
+#: src/capture/lifecycle.tsx
+#: src/capture/meeting-lifecycle.tsx
+msgid "Attached to the meeting"
 msgstr ""
 
 #: src/settings/general/storage/backup-counts.tsx
@@ -2911,10 +2859,11 @@ msgid "Capture window"
 msgstr ""
 
 #: src/settings/general/permissions.tsx
-msgid "Capture your screen, annotate and keep screen memory."
+msgid "Capture your screen, draw on it and keep screen memory."
 msgstr ""
 
 #: src/main/nav.ts
+#: src/session/components/note-input/meeting-captures.tsx
 #: src/settings/capture.tsx
 #: src/shortcuts/registry.ts
 #: src/sidebar/captures.tsx
@@ -4253,6 +4202,10 @@ msgstr ""
 msgid "Could not assign {failedLabel}. Speakers listed before it were saved; try again to finish."
 msgstr ""
 
+#: src/capture/meeting-lifecycle.tsx
+msgid "Could not attach it to the meeting"
+msgstr ""
+
 #: src/i18n/external-messages.ts
 msgid "Could not capture the screen: {rest}"
 msgstr ""
@@ -4610,6 +4563,10 @@ msgstr ""
 #: src/settings/automations/index.tsx
 #: src/settings/automations/workflow-builder.tsx
 msgid "Could not update the automation"
+msgstr ""
+
+#: src/capture/meeting-lifecycle.tsx
+msgid "Could not update the copy in the meeting"
 msgstr ""
 
 #: src/settings/automations/starter-config.tsx
@@ -6126,12 +6083,6 @@ msgstr ""
 msgid "Enable {0}"
 msgstr ""
 
-#: src/onboarding/annotate.tsx
-#: src/settings/annotate.tsx
-#: src/settings/search-index.ts
-msgid "Enable Annotate"
-msgstr ""
-
 #: src/settings/dictation.tsx
 #: src/settings/search-index.ts
 msgid "Enable dictation"
@@ -6156,6 +6107,12 @@ msgstr ""
 #: src/settings/capture.tsx
 #: src/settings/search-index.ts
 msgid "Enable screenshots and recordings"
+msgstr ""
+
+#: src/onboarding/annotate.tsx
+#: src/settings/annotate.tsx
+#: src/settings/search-index.ts
+msgid "Enable Show"
 msgstr ""
 
 #: src/settings/automations/index.tsx
@@ -7827,6 +7784,10 @@ msgstr ""
 msgid "In every app"
 msgstr ""
 
+#: src/settings/annotate.tsx
+msgid "In the corner of the screen when an annotation is ready. During a meeting its pin attaches it to the note. The same switch as in Captures."
+msgstr ""
+
 #: src/settings/general/import-apps-dialog.tsx
 msgid "In the Trash"
 msgstr ""
@@ -8000,7 +7961,7 @@ msgid "Install <0>Google’s Antigravity command-line tool</0>, then run <1>agy 
 msgstr ""
 
 #: src/onboarding/index.tsx
-msgid "Install a model on this computer or connect a cloud provider. It works for notes, dictation and Annotate; each can have its own later."
+msgid "Install a model on this computer or connect a cloud provider. It works for notes, dictation and Show; each can have its own later."
 msgstr ""
 
 #: src/settings/dictation-voice-filter.tsx
@@ -8240,7 +8201,7 @@ msgid "Keep last dictation on the clipboard"
 msgstr ""
 
 #: src/settings/annotate.tsx
-msgid "Keep Librelog running to use the Annotate shortcuts in other apps."
+msgid "Keep Librelog running to use the Show shortcuts in other apps."
 msgstr ""
 
 #: src/settings/dictation.tsx
@@ -9358,6 +9319,10 @@ msgstr ""
 #: src/settings/search-index.ts
 msgid "Main language"
 msgstr "Hlavní jazyk"
+
+#: src/settings/annotate.tsx
+msgid "Make an annotation from a video…"
+msgstr ""
 
 #: src/chat/components/body/empty.tsx
 msgid "Make the current summary more detailed than it is now. Add supporting context, rationale, and examples from the transcript without inventing anything."
@@ -10765,12 +10730,12 @@ msgstr ""
 msgid "Not an LLM type"
 msgstr ""
 
-#: src/settings/annotate.tsx
-msgid "Not asked yet. macOS asks the first time you annotate."
-msgstr ""
-
 #: src/settings/capture.tsx
 msgid "Not asked yet. macOS asks the first time you capture."
+msgstr ""
+
+#: src/settings/annotate.tsx
+msgid "Not asked yet. macOS asks the first time you use Show."
 msgstr ""
 
 #: src/settings/stats/insights.tsx
@@ -11350,7 +11315,7 @@ msgid "Only when using speakers"
 msgstr ""
 
 #: src/onboarding/permissions.tsx
-msgid "Only while you capture, record or annotate"
+msgid "Only while you capture, record or show something"
 msgstr ""
 
 #: src/stt/system-audio-silence.ts
@@ -11366,6 +11331,7 @@ msgstr ""
 #: src/coding-agent/settings.tsx
 #: src/dictation/voice-commands.ts
 #: src/main/folder-tree.tsx
+#: src/session/components/note-input/meeting-captures.tsx
 #: src/stt/detect-events.ts
 #: src/tags/tag-tree.tsx
 msgid "Open"
@@ -13141,6 +13107,10 @@ msgstr ""
 msgid "Remove from {path}"
 msgstr ""
 
+#: src/session/components/note-input/meeting-captures.tsx
+msgid "Remove from the meeting"
+msgstr ""
+
 #: src/settings/dictation-spoken.tsx
 #: src/settings/search-index.ts
 msgid "Remove hesitations"
@@ -14049,6 +14019,7 @@ msgid "ScreenCaptureKit Core Audio mute silent system sound mac"
 msgstr ""
 
 #: src/capture/lifecycle.tsx
+#: src/capture/meeting-captures.ts
 msgid "Screenshot"
 msgstr ""
 
@@ -14098,7 +14069,7 @@ msgid "Screenshots and screen recordings are available in the macOS and Linux ap
 msgstr ""
 
 #: src/settings/diagnostics.tsx
-msgid "Screenshots, screen recordings and Annotate need screen recording access."
+msgid "Screenshots, screen recordings and Show need screen recording access."
 msgstr ""
 
 #: src/settings/search-index.ts
@@ -14696,12 +14667,50 @@ msgstr ""
 msgid "Shortcuts for {title}"
 msgstr ""
 
+#: src/onboarding/index.tsx
+#: src/settings/ai/stt/index.tsx
+#: src/settings/annotate.tsx
+#: src/setup/card.tsx
+#: src/shortcuts/registry.ts
+#: src/sidebar/settings-nav-groups.ts
+msgid "Show"
+msgstr ""
+
+#: src/settings/annotate.tsx
 #: src/settings/capture.tsx
 msgid "Show a card"
 msgstr ""
 
 #: src/i18n/native-labels.tsx
 msgid "Show All"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "show annotate click mouse button record"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "show annotate ink pen draw color red yellow"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "show annotate paste shortcut"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "show annotate pen draw shortcut"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "show annotate point pointer halo control"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "show annotate record draw shortcut"
+msgstr ""
+
+#: src/settings/search-index.ts
+msgid "show annotate screen ink draw"
 msgstr ""
 
 #: src/settings/annotate.tsx
@@ -14767,10 +14776,23 @@ msgstr ""
 #: src/annotate/lifecycle.tsx
 #: src/capture/screen.tsx
 #: src/screen-history/lifecycle.tsx
+#: src/session/components/note-input/meeting-captures.tsx
 #: src/settings/ai/llm/builtin.tsx
 #: src/settings/ai/stt/model-rows.tsx
 #: src/sidebar/timeline/item.tsx
 msgid "Show in folder"
+msgstr ""
+
+#: src/settings/annotate.tsx
+msgid "Show is available in the apps downloaded from the website."
+msgstr ""
+
+#: src/i18n/external-messages.ts
+msgid "Show is only available in the macOS app."
+msgstr ""
+
+#: src/annotate/lifecycle.tsx
+msgid "Show is paused while Privacy Mode is on."
 msgstr ""
 
 #: src/settings/general/app-settings.tsx
@@ -14791,6 +14813,11 @@ msgstr ""
 
 #: src/settings/replay.tsx
 msgid "Show replays folder"
+msgstr ""
+
+#: src/settings/search-index.ts
+#: src/shortcuts/registry.ts
+msgid "Show shortcut"
 msgstr ""
 
 #: src/capture/video/tracks-panel.tsx
@@ -14868,6 +14895,10 @@ msgstr ""
 
 #: src/settings/dictation.tsx
 msgid "Show words in the floating panel as you speak. Uses a live connection to your selected transcription provider when supported; an on-device model transcribes what you said again every second or so, which uses more of your computer. Text is inserted when you finish."
+msgstr ""
+
+#: src/onboarding/index.tsx
+msgid "Show your screen"
 msgstr ""
 
 #. placeholder {0}: models.length
@@ -16333,6 +16364,10 @@ msgstr ""
 msgid "The annotation is still being prepared."
 msgstr ""
 
+#: src/capture/meeting-captures.ts
+msgid "The annotation no longer exists."
+msgstr ""
+
 #: src/settings/general/portable-copy.tsx
 msgid "The API keys and sign-ins this portable copy saved are deleted from this computer. Your notes and settings stay on the drive."
 msgstr ""
@@ -16543,6 +16578,10 @@ msgstr ""
 
 #: src/stt/forgotten-meeting-stop.ts
 msgid "The meeting reached the 1-hour limit you set."
+msgstr ""
+
+#: src/capture/meeting-captures.ts
+msgid "The meeting's note no longer exists."
 msgstr ""
 
 #: src/stt/meeting-screen-video.ts
@@ -17337,15 +17376,15 @@ msgid "This shortcut is already in your list."
 msgstr ""
 
 #: src/i18n/external-messages.ts
-msgid "This shortcut is already used by Annotate. Choose another one."
-msgstr ""
-
-#: src/i18n/external-messages.ts
 msgid "This shortcut is already used by another Librelog shortcut. Choose another one."
 msgstr ""
 
 #: src/i18n/external-messages.ts
 msgid "This shortcut is already used by Screenshots. Choose another one."
+msgstr ""
+
+#: src/i18n/external-messages.ts
+msgid "This shortcut is already used by Show. Choose another one."
 msgstr ""
 
 #: src/settings/ai/llm/subscriptions/connect.tsx
@@ -18157,7 +18196,7 @@ msgid "Until you allow Screen Recording, meetings keep using Core Audio."
 msgstr ""
 
 #: src/settings/privacy/index.tsx
-msgid "Until you turn it off, dictations stay out of your history and learning, dictation reads nothing on screen, from the clipboard or from earlier dictations, calls are neither recorded automatically nor announced, and Annotate stays off. Dictation itself keeps working."
+msgid "Until you turn it off, dictations stay out of your history and learning, dictation reads nothing on screen, from the clipboard or from earlier dictations, calls are neither recorded automatically nor announced, and Show stays off. Dictation itself keeps working."
 msgstr ""
 
 #: src/chat/components/message/tool/search-meetings.tsx
@@ -18638,7 +18677,7 @@ msgid "Use your microphone to capture your voice"
 msgstr ""
 
 #: src/settings/notes.tsx
-msgid "Used for meetings and files you transcribe. Dictation and Annotate can have their own."
+msgid "Used for meetings and files you transcribe. Dictation and Show can have their own."
 msgstr ""
 
 #: src/settings/ai/llm/model-parameters.tsx
@@ -18756,6 +18795,7 @@ msgid "Version history"
 msgstr ""
 
 #: src/capture/lifecycle.tsx
+#: src/capture/meeting-captures.ts
 #: src/capture/recent-tray.tsx
 #: src/sidebar/captures.tsx
 msgid "Video"
@@ -19252,7 +19292,7 @@ msgid "When your laptop's lid is closed, as with an external display, dictate wi
 msgstr ""
 
 #: src/settings/ai/stt/index.tsx
-msgid "Where and how speech becomes text, for notes, dictation and Annotate."
+msgid "Where and how speech becomes text, for notes, dictation and Show."
 msgstr ""
 
 #: src/settings/dictation.tsx
@@ -19540,7 +19580,7 @@ msgstr ""
 
 #: src/onboarding/annotate.tsx
 #: src/settings/annotate.tsx
-msgid "Writes down what you say while you annotate. It can be different from the one for notes."
+msgid "Writes down what you say while you show something. It can be different from the one for notes."
 msgstr ""
 
 #: src/settings/servers/agent-scope.tsx
@@ -19619,16 +19659,16 @@ msgstr ""
 msgid "You can change this later in Settings › AI notes."
 msgstr ""
 
-#: src/onboarding/annotate.tsx
-msgid "You can change this later in Settings › Annotate."
-msgstr ""
-
 #: src/onboarding/capture.tsx
 msgid "You can change this later in Settings › Captures."
 msgstr ""
 
 #: src/onboarding/dictation.tsx
 msgid "You can change this later in Settings › Dictation."
+msgstr ""
+
+#: src/onboarding/annotate.tsx
+msgid "You can change this later in Settings › Show."
 msgstr ""
 
 #: src/settings/dictionary/replacements.tsx
@@ -19947,7 +19987,7 @@ msgid "Your role"
 msgstr ""
 
 #: src/settings/servers/agent-scope.tsx
-msgid "Your screen annotations with their video, frames and narration. It can reply to them and mark them resolved. No other recording is shared with agents."
+msgid "Your screen annotations with their video, frames and narration. It can reply to them and mark them resolved. Screenshots and recordings are shared only when you attach them to a meeting it reads."
 msgstr ""
 
 #: src/capture/screen.tsx

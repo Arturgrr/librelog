@@ -216,9 +216,14 @@ impl Native for Fake {
 
     fn card_show(&self, request: &str) -> Result<(), AnnotateError> {
         self.call(format!(
-            "card_show {} saved={}",
+            "card_show {} saved={}{}",
             field(request, "id").as_str().unwrap(),
-            field(request, "saved")
+            field(request, "saved"),
+            match (field(request, "attach"), field(request, "attached")) {
+                (_, attached) if attached == true => " attached",
+                (attach, _) if attach == true => " pin",
+                _ => "",
+            }
         ));
         Ok(())
     }
@@ -520,6 +525,96 @@ async fn a_cards_save_moves_a_library_capture_to_the_users_folder_then_reveals_i
         id: entry.id.clone(),
         action: CardActionKind::Edit
     }));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cards_pin_saves_the_capture_and_hands_it_to_the_meeting_it_was_made_in() {
+    let h = Harness::new();
+    let press = |id: &str, action: &str| {
+        h.fake.push(&format!(
+            r#"{{"type":"card_action","id":"{id}","action":"{action}"}}"#
+        ));
+    };
+    let wait = || async {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+    };
+    let attached = || {
+        h.events()
+            .into_iter()
+            .filter_map(|event| match event {
+                CaptureEvent::Attach { entry, meeting } => Some((entry, meeting)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    // No meeting: no pin, and a press that comes anyway does nothing.
+    let outside = h.screenshot(ImageFormat::Png, None).await;
+    let shown = format!("card_show {} saved=false", outside.id);
+    assert!(h.fake.calls().contains(&shown));
+    press(&outside.id, "attach");
+    wait().await;
+    assert!(attached().is_empty());
+
+    h.session.set_meeting(Some("meeting-1".into()));
+    let entry = h.screenshot(ImageFormat::Png, None).await;
+    assert!(
+        h.fake
+            .calls()
+            .contains(&format!("card_show {} saved=false pin", entry.id))
+    );
+    // The meeting ended before the press: it is still that meeting's.
+    h.session.set_meeting(None);
+    press(&entry.id, "attach");
+    wait().await;
+    let (saved, meeting) = attached().remove(0);
+    assert_eq!(meeting, "meeting-1");
+    assert!(!saved.in_library && Path::new(&saved.path).starts_with(h.downloads()));
+    assert!(Path::new(&saved.path).is_file());
+
+    // The card follows the moved file before the meeting has its copy.
+    assert!(
+        h.fake
+            .calls()
+            .contains(&format!("card_show {} saved=true pin", entry.id))
+    );
+
+    h.session.card_attached(&entry.id, true).unwrap();
+    assert!(
+        h.fake
+            .calls()
+            .contains(&format!("card_show {} saved=true attached", entry.id))
+    );
+    press(&entry.id, "attach");
+    wait().await;
+    assert_eq!(attached().len(), 1, "attached once");
+
+    // Taken out of the meeting, it can go back in.
+    h.session.card_attached(&entry.id, false).unwrap();
+    press(&entry.id, "attach");
+    wait().await;
+    assert_eq!(attached().len(), 2);
+
+    // An annotation's buttons are all the frontend's.
+    h.session
+        .show_annotation_card(AnnotationCard {
+            id: "annotation-1".into(),
+            path: "/a/contact-sheet.png".into(),
+            duration_ms: 10,
+            meeting: Some("meeting-1".into()),
+            labels: CaptureLabels::default(),
+        })
+        .unwrap();
+    press("annotation-1", "save");
+    press("annotation-1", "attach");
+    wait().await;
+    for action in [AnnotationCardAction::Show, AnnotationCardAction::Attach] {
+        assert!(h.events().contains(&CaptureEvent::AnnotationCard {
+            id: "annotation-1".into(),
+            action,
+            meeting: Some("meeting-1".into()),
+        }));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

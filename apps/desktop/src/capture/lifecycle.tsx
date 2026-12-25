@@ -69,6 +69,8 @@ export function useCaptureLabels() {
     show: captureOnLinux() ? t`Show in Files` : t`Show in Finder`,
     edit: t`Edit`,
     close: t`Close`,
+    attach: t`Attach to the meeting`,
+    attached: t`Attached to the meeting`,
     // The names `CaptureBarLabels` reads on macOS.
     bar: {
       screenshot: t`Screenshot`,

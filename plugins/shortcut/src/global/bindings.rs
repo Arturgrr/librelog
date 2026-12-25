@@ -154,7 +154,7 @@ impl Held {
                 ),
                 Action::Annotate => (
                     "annotate".into(),
-                    "Start, stop or draw with Librelog Annotate".into(),
+                    "Start, stop or draw with Librelog Show".into(),
                 ),
                 Action::PasteLastAnnotation => (
                     "paste-last-annotation".into(),

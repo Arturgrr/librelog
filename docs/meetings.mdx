@@ -27,7 +27,7 @@ The check uses the microphone a meeting would use. It isn't available while a me
 
 ### Choose an order of microphones
 
-Under **Microphone order** in **Settings → AI notes → Audio**, add the microphones you use, most preferred first, and move them with the arrows. Dictation, meetings and Annotate's narration then record from the first one in the list that is connected, ahead of the microphone chosen above it. If the microphone a meeting records from disconnects, the meeting moves to the next one in the list, or to the chosen microphone when none is connected, and Librelog tells you which. A preferred microphone that comes back is used from the next recording, not in the middle of one. A dictation whose microphone disconnects keeps what it heard, and the next dictation uses the next microphone. With no list, Librelog uses the chosen microphone, as before.
+Under **Microphone order** in **Settings → AI notes → Audio**, add the microphones you use, most preferred first, and move them with the arrows. Dictation, meetings and Show's narration then record from the first one in the list that is connected, ahead of the microphone chosen above it. If the microphone a meeting records from disconnects, the meeting moves to the next one in the list, or to the chosen microphone when none is connected, and Librelog tells you which. A preferred microphone that comes back is used from the next recording, not in the middle of one. A dictation whose microphone disconnects keeps what it heard, and the next dictation uses the next microphone. With no list, Librelog uses the chosen microphone, as before.
 
 ### Name the note first
 
@@ -144,6 +144,10 @@ Turn on **Capture shared screens in Memos** and then **Describe shared screens**
 - Agents can read them with `librelog meetings screens` or the [`get_meeting_screens`](/reference/mcp) MCP tool, also while the meeting is still recording. Meetings marked sensitive stay hidden.
 - Turn on **Use descriptions in the summary** to also give them to the model that writes the summary.
 - A model that fails three times in a row is left alone until you choose another or restart Librelog. Nothing is described while [Privacy Mode](/data-and-privacy#privacy-mode) is on.
+
+### Attach what you capture
+
+While a meeting records, the card that appears after a [screenshot, a recording, a GIF](/capture#during-a-meeting) or an [annotation made with Show](/annotate#show-during-a-meeting) has a pin, on macOS and Linux. Click it to attach that capture to the meeting: it appears under **Captures** in the note, and its files are copied into the meeting's folder. Agents can read them with `librelog meetings captures` or the [`get_meeting_captures`](/reference/mcp#get_meeting_captures) MCP tool, also while the meeting is still recording.
 
 ### Floating bar
 
