@@ -72,6 +72,11 @@ pub(crate) async fn delete_session_rows(
         .bind(id)
         .execute(&mut **tx)
         .await?;
+    // An agent connected to this meeting alone is named after it.
+    sqlx::query("DELETE FROM agent_connections WHERE json_valid(scope_json) AND json_extract(scope_json, '$.only_meeting')=?")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
     // Only names enumerated by SQLite and quoted as identifiers are used.
     // This includes document history, proposals and local attachment jobs.
     let tables: Vec<String> = sqlx::query_scalar(

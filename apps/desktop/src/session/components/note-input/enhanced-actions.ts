@@ -7,6 +7,7 @@ import {
   useAITaskTask,
   useLanguageModel,
   useLanguageModelFactory,
+  useSummaryFallbackModel,
 } from "~/ai/hooks";
 import {
   isMainAITaskHostWindow,
@@ -29,6 +30,7 @@ export function useEnhancedNoteActions({
 }) {
   const configuredModel = useLanguageModel();
   const modelFor = useLanguageModelFactory();
+  const fallback = useSummaryFallbackModel();
   const taskId = enhancedNoteId
     ? createTaskId(enhancedNoteId, "enhance")
     : null;
@@ -108,6 +110,7 @@ export function useEnhancedNoteActions({
 
       await enhanceTask.start({
         model,
+        fallback,
         args: {
           sessionId,
           enhancedNoteId,
@@ -123,6 +126,7 @@ export function useEnhancedNoteActions({
       enhancedNoteId,
       configuredModel,
       modelFor,
+      fallback,
       enhanceTask.start,
       sessionId,
       noteTemplateId,

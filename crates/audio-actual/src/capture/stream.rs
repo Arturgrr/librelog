@@ -407,6 +407,8 @@ async fn run_dual_loop(
                     if !emit_silence(&tx, &cancel_token, lost, chunk_size.max(lost / 16)).await {
                         return;
                     }
+                    // Filled, even when only one side has come back so far.
+                    last_frame_at = Some(tokio::time::Instant::now());
                 }
             }
             Some(ChannelItem::Ready(channel, device)) => {
@@ -1208,6 +1210,50 @@ mod tests {
         }
         assert_eq!((before, after), (10, 1000));
         assert!((2000..=2110).contains(&silence), "filled {silence} samples");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stall_is_filled_once_when_one_side_comes_back_first() {
+        let (chunks_tx, chunks_rx) = tokio::sync::mpsc::channel(128);
+        let (tx, mut rx) = tokio::sync::mpsc::channel(256);
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(run_dual_loop(
+            tx,
+            cancel.clone(),
+            1000,
+            120,
+            Arc::new(AtomicBool::new(false)),
+            chunks_rx,
+            Arc::default(),
+        ));
+        let send = async |channel, level: f32| {
+            chunks_tx
+                .send(ChannelItem::Chunk(channel, vec![level; 120]))
+                .await
+                .unwrap();
+        };
+        for channel in [CaptureChannel::Mic, CaptureChannel::Speaker] {
+            chunks_tx
+                .send(ChannelItem::Ready(channel, None))
+                .await
+                .unwrap();
+            send(channel, 0.5).await;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        for _ in 0..4 {
+            send(CaptureChannel::Mic, 0.25).await;
+            tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+        }
+        cancel.cancel();
+        task.await.unwrap();
+
+        let mut silence = 0;
+        while let Ok(event) = rx.try_recv() {
+            if let CaptureEvent::Gap(frame) = event.unwrap() {
+                silence += frame.raw_mic.len();
+            }
+        }
+        assert!((2800..=3200).contains(&silence), "filled {silence} samples");
     }
 
     #[test]

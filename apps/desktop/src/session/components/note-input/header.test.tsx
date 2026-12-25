@@ -158,6 +158,7 @@ vi.mock("~/shared/hooks/useNow", () => ({
 }));
 
 vi.mock("~/ai/hooks", () => ({
+  useSummaryFallbackModel: () => null,
   useAITaskTask: () => ({
     isIdle: true,
     isGenerating: hoisted.isGenerating,
