@@ -7800,6 +7800,10 @@ msgstr "Em conflito ({0})"
 msgid "In every app"
 msgstr "Em todos os apps"
 
+#: src/settings/annotate.tsx
+msgid "In the corner of the screen when an annotation is ready. During a meeting its pin attaches it to the note. The same switch as in Captures."
+msgstr "No canto da tela, quando uma anotação fica pronta. Durante uma reunião, o alfinete dele a anexa à nota. É a mesma opção de Capturas."
+
 #: src/settings/general/import-apps-dialog.tsx
 msgid "In the Trash"
 msgstr "Na Lixeira"
@@ -9331,6 +9335,10 @@ msgstr "Principal"
 #: src/settings/search-index.ts
 msgid "Main language"
 msgstr "Idioma principal"
+
+#: src/settings/annotate.tsx
+msgid "Make an annotation from a video…"
+msgstr "Criar uma anotação a partir de um vídeo…"
 
 #: src/chat/components/body/empty.tsx
 msgid "Make the current summary more detailed than it is now. Add supporting context, rationale, and examples from the transcript without inventing anything."
@@ -14684,6 +14692,7 @@ msgstr "Atalhos de {title}"
 msgid "Show"
 msgstr "Mostrar"
 
+#: src/settings/annotate.tsx
 #: src/settings/capture.tsx
 msgid "Show a card"
 msgstr "Mostrar um cartão"
@@ -14755,10 +14764,6 @@ msgstr "Mostrar menos"
 #: src/settings/search-index.ts
 msgid "Show floating bar"
 msgstr "Mostrar barra flutuante"
-
-#: src/settings/annotate.tsx
-msgid "Show from a video…"
-msgstr "Mostrar a partir de um vídeo…"
 
 #: src/session/components/note-input/header-transcript.tsx
 msgid "Show hesitations (literal transcript)"
@@ -20008,8 +20013,8 @@ msgid "Your role"
 msgstr "Sua função"
 
 #: src/settings/servers/agent-scope.tsx
-msgid "Your screen annotations with their video, frames and narration. It can reply to them and mark them resolved. No other recording is shared with agents."
-msgstr "Suas anotações de tela com vídeo, quadros e narração. Ele pode responder a elas e marcá-las como resolvidas. Nenhuma outra gravação é compartilhada com agentes."
+msgid "Your screen annotations with their video, frames and narration. It can reply to them and mark them resolved. Screenshots and recordings are shared only when you attach them to a meeting it reads."
+msgstr "Suas anotações de tela com vídeo, quadros e narração. Ele pode responder a elas e marcá-las como resolvidas. Capturas de tela e gravações só são compartilhadas quando você as anexa a uma reunião que ele lê."
 
 #: src/capture/screen.tsx
 msgid "Your screenshots, recordings and annotations stay on this computer."

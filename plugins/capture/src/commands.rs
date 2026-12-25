@@ -178,14 +178,16 @@ pub(crate) async fn set_meeting<R: tauri::Runtime>(
     Ok(())
 }
 
-/// The capture or annotation is in its meeting now; its card shows it.
+/// The capture or annotation is in its meeting now, or was taken out of it;
+/// its card shows it.
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn card_attached<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     id: String,
+    attached: bool,
 ) -> Result<()> {
-    on_worker(&app, move |session| session.card_attached(&id)).await
+    on_worker(&app, move |session| session.card_attached(&id, attached)).await
 }
 
 /// Closes a capture's card, if it has one up.

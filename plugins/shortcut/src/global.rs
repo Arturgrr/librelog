@@ -633,9 +633,7 @@ impl Keys {
             self.yield_preset(backend, key)?;
             self.yield_pen(backend, key)?;
             backend.register(key, action).map_err(|e| {
-                format!(
-                    "Could not register the Show shortcut. It may be used by another app: {e}"
-                )
+                format!("Could not register the Show shortcut. It may be used by another app: {e}")
             })?;
             match action {
                 Action::Annotate => self.annotate = Some(key),

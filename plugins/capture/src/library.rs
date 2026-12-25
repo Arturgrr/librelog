@@ -281,6 +281,13 @@ impl Session {
         // Moved under the index's lock, which would otherwise drop the
         // entry of a file it no longer finds.
         self.with_index(|index| {
+            // A second press may have moved it since `entry` was read.
+            if let Some(moved) = index
+                .entries()
+                .find(|now| now.id == entry.id && !now.in_library)
+            {
+                return Ok(moved.clone());
+            }
             let target = move_to_free_name(&file, &folder, |copy| names::nth_like(&name, copy))?;
             if let Some(leftover) = target.leftover {
                 tracing::warn!(%leftover, "capture leftover in the library");

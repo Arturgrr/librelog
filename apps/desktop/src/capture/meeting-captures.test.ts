@@ -84,7 +84,9 @@ beforeEach(() => {
     }),
   );
   mocks.attachmentRemove.mockResolvedValue({ status: "ok", data: null });
-  mocks.execute.mockResolvedValue([]);
+  mocks.execute.mockImplementation(async (sql: string) =>
+    sql.includes("FROM sessions") ? [{ id: "m1" }] : [],
+  );
   mocks.executeTransaction.mockResolvedValue([1]);
 });
 
@@ -138,9 +140,11 @@ describe("captures attached to a meeting", () => {
   it("puts an edited capture in the place of the copy the meeting has", async () => {
     const before = { ...captureAttachable(clip), attachmentId: "old.mp4" };
     mocks.execute.mockImplementation(async (sql: string) =>
-      sql.includes("SELECT session_id")
-        ? [{ session_id: "m1" }]
-        : [{ id: "doc", body: JSON.stringify(before) }],
+      sql.includes("FROM sessions")
+        ? [{ id: "m1" }]
+        : sql.includes("SELECT session_id")
+          ? [{ session_id: "m1" }]
+          : [{ id: "doc", body: JSON.stringify(before) }],
     );
     mocks.listCaptures.mockResolvedValue({ status: "ok", data: [clip] });
 
@@ -148,6 +152,22 @@ describe("captures attached to a meeting", () => {
 
     expect(saved()?.attachmentId).toBe("clip.mp4");
     expect(mocks.attachmentRemove.mock.calls).toEqual([["m1", "old.mp4"]]);
+  });
+
+  it("copies nothing into a note that was deleted", async () => {
+    mocks.execute.mockResolvedValue([]);
+    await expect(
+      attachToMeeting("m1", captureAttachable(clip)),
+    ).rejects.toThrow("no longer exists");
+    expect(mocks.attachmentCopy).not.toHaveBeenCalled();
+  });
+
+  it("does not bring back a capture removed while it was refreshed", async () => {
+    mocks.executeTransaction.mockResolvedValue([0]);
+    await attachToMeeting("m1", captureAttachable(clip), {
+      onlyIfListed: true,
+    });
+    expect(mocks.attachmentRemove).toHaveBeenCalledTimes(2);
   });
 
   it("copies nothing when no meeting has the capture", async () => {

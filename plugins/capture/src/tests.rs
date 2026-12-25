@@ -572,7 +572,14 @@ async fn a_cards_pin_saves_the_capture_and_hands_it_to_the_meeting_it_was_made_i
     assert!(!saved.in_library && Path::new(&saved.path).starts_with(h.downloads()));
     assert!(Path::new(&saved.path).is_file());
 
-    h.session.card_attached(&entry.id).unwrap();
+    // The card follows the moved file before the meeting has its copy.
+    assert!(
+        h.fake
+            .calls()
+            .contains(&format!("card_show {} saved=true pin", entry.id))
+    );
+
+    h.session.card_attached(&entry.id, true).unwrap();
     assert!(
         h.fake
             .calls()
@@ -581,6 +588,12 @@ async fn a_cards_pin_saves_the_capture_and_hands_it_to_the_meeting_it_was_made_i
     press(&entry.id, "attach");
     wait().await;
     assert_eq!(attached().len(), 1, "attached once");
+
+    // Taken out of the meeting, it can go back in.
+    h.session.card_attached(&entry.id, false).unwrap();
+    press(&entry.id, "attach");
+    wait().await;
+    assert_eq!(attached().len(), 2);
 
     // An annotation's buttons are all the frontend's.
     h.session

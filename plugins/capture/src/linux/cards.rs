@@ -77,14 +77,17 @@ impl Cards {
             let mut stack = self.lock();
             stack.labels = labels;
             let mut left = Vec::new();
-            if let Some(index) = stack.up.iter().position(|up| up.card.id == card.id) {
-                stack.up.remove(index);
-                // The same card again: no `card_closed` for it.
-            }
+            // The same card again: no `card_closed` for it, and the pointer
+            // that was over it still is.
+            let hovered = stack
+                .up
+                .iter()
+                .position(|up| up.card.id == card.id)
+                .is_some_and(|index| stack.up.remove(index).hovered);
             stack.up.push(Up {
                 card,
                 since: now,
-                hovered: false,
+                hovered,
             });
             while stack.up.len() > MAX_CARDS {
                 left.push(stack.up.remove(0).card.id);

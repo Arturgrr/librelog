@@ -206,9 +206,11 @@ You can take screenshots and record the screen while Librelog records a meeting;
 
 While the meeting records, each capture's card has one more button, a pin: **Attach to the meeting**. Click it to keep that capture with the meeting:
 
-- The capture is saved to your folder, as **Save** does, and copied into the meeting's own folder. Deleting the capture later doesn't delete the meeting's copy, and an edit you save updates it.
+- The capture is saved to your folder, as **Save** does, and copied into the meeting's own folder. Deleting the capture later doesn't delete the meeting's copy, and an edit you save to a screenshot updates it. An edited recording is exported as a new file, so the meeting keeps the one you attached.
 - It shows under **Captures** in the meeting's note, where you can open it, show its file or remove it from the meeting. Removing it leaves the capture itself alone.
 - Agents you let read the meeting get it with [`get_meeting_captures`](/reference/mcp#get_meeting_captures) or `librelog meetings captures`, together with what was being said around that moment. You can ask one to turn the meeting and what you showed into a list of tasks.
+
+An agent that reads several meetings gets attached annotations only if you also let it read your **Annotations**; one given that single meeting gets them all.
 
 Nothing is attached unless you click the pin. The pin stays on the card if the meeting ends while the card is up, and attaches to the meeting the capture was made in. Recordings made with [Show](/annotate#show-during-a-meeting) have the same card and pin.
 

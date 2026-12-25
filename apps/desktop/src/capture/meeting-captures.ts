@@ -130,7 +130,13 @@ function withoutPaths({ summary, dir }: Listed) {
 export async function attachToMeeting(
   meeting: string,
   item: Attachable,
+  { onlyIfListed = false }: { onlyIfListed?: boolean } = {},
 ): Promise<void> {
+  const [note] = await liveQueryClient.execute<{ id: string }>(
+    `SELECT id FROM sessions WHERE id = ? AND deleted_at IS NULL`,
+    [meeting],
+  );
+  if (!note) throw new Error(noteGone());
   const id = meetingCaptureId(meeting, item.captureId);
   const [before] = await loadMeetingCaptures(meeting, id);
   const copied: string[] = [];
@@ -180,7 +186,12 @@ export async function attachToMeeting(
       frameIds: [],
     };
     for (const frame of frames) record.frameIds.push(await copy(frame));
-    await save(meeting, record);
+    if (!(await save(meeting, record, onlyIfListed))) {
+      if (!onlyIfListed) throw new Error(noteGone());
+      // Removed from the meeting meanwhile.
+      await removeFiles(meeting, copied);
+      return;
+    }
   } catch (error) {
     await removeFiles(meeting, copied);
     throw error;
@@ -188,7 +199,14 @@ export async function attachToMeeting(
   if (before) await removeFiles(meeting, filesOf(before));
 }
 
-async function save(meeting: string, record: MeetingCapture) {
+const noteGone = () => t`The meeting's note no longer exists.`;
+
+/** Whether it was written: not into a note that is gone. */
+async function save(
+  meeting: string,
+  record: MeetingCapture,
+  onlyIfListed: boolean,
+): Promise<boolean> {
   const now = new Date().toISOString();
   const [written] = await enqueueDatabaseWrite(`session:${meeting}`, () =>
     executeTransaction([
@@ -204,6 +222,10 @@ async function save(meeting: string, record: MeetingCapture) {
             owner_user_id, ?, ?, NULL
           FROM sessions
           WHERE id = ? AND deleted_at IS NULL
+            AND (? = 0 OR EXISTS (
+              SELECT 1 FROM session_documents
+              WHERE id = ? AND deleted_at IS NULL
+            ))
           ON CONFLICT(id) DO UPDATE SET
             body = excluded.body,
             source_hash = excluded.source_hash,
@@ -220,11 +242,13 @@ async function save(meeting: string, record: MeetingCapture) {
           now,
           now,
           meeting,
+          onlyIfListed ? 1 : 0,
+          record.id,
         ],
       },
     ]),
   );
-  if (!written) throw new Error(t`The meeting's note no longer exists.`);
+  return Boolean(written);
 }
 
 export async function removeMeetingCapture(
@@ -242,6 +266,9 @@ export async function removeMeetingCapture(
     ]),
   );
   await removeFiles(meeting, filesOf(record));
+  // Its card, if still up, can attach it again.
+  const told = await capture.cardAttached(record.captureId, false);
+  if (told.status === "error") console.error("[capture] card", told.error);
 }
 
 function filesOf(record: MeetingCapture) {
@@ -290,7 +317,9 @@ export async function refreshMeetingCaptures(captureId: string): Promise<void> {
   const entry = captures.data.find((candidate) => candidate.id === captureId);
   if (!entry) return;
   for (const row of rows) {
-    await attachToMeeting(row.session_id, captureAttachable(entry));
+    await attachToMeeting(row.session_id, captureAttachable(entry), {
+      onlyIfListed: true,
+    });
   }
 }
 

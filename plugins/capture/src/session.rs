@@ -123,11 +123,11 @@ impl Cards {
         self.meta.get(id).map(|(_, meta)| meta)
     }
 
-    /// Whether this is news: `id` was not attached yet.
-    fn attached(&mut self, id: &str) -> bool {
+    /// Whether this is news about `id`.
+    fn set_attached(&mut self, id: &str, attached: bool) -> bool {
         self.meta
             .get_mut(id)
-            .is_some_and(|(_, meta)| !std::mem::replace(&mut meta.attached, true))
+            .is_some_and(|(_, meta)| std::mem::replace(&mut meta.attached, attached) != attached)
     }
 
     /// Remembers `meta` for `id`; past [`MAX_META`] the oldest go, never
@@ -1102,12 +1102,12 @@ impl Session {
         self.lock_cards().meeting = meeting.filter(|meeting| !meeting.is_empty());
     }
 
-    /// A capture or an annotation is in its meeting: its card says so, if it
-    /// is still up.
-    pub fn card_attached(self: &Arc<Self>, id: &str) -> Result<(), Error> {
+    /// A capture or an annotation is in its meeting now, or no longer: its
+    /// card says so, if it is still up.
+    pub fn card_attached(self: &Arc<Self>, id: &str, attached: bool) -> Result<(), Error> {
         let (up, annotation) = {
             let mut cards = self.lock_cards();
-            if !cards.attached(id) {
+            if !cards.set_attached(id, attached) {
                 return Ok(());
             }
             (
@@ -1117,7 +1117,7 @@ impl Session {
         };
         match annotation {
             _ if !up => Ok(()),
-            Some(card) => self.put_annotation_card(&card, true),
+            Some(card) => self.put_annotation_card(&card, attached),
             None => self.show_card(id),
         }
     }
@@ -1136,7 +1136,14 @@ impl Session {
         let mut entry = self.entry(id)?;
         if entry.in_library {
             match self.move_to_folder(&entry) {
-                Ok(moved) => entry = moved,
+                Ok(moved) => {
+                    entry = moved;
+                    // The card follows the file, so dragging it out still
+                    // works while the meeting gets its copy.
+                    if let Err(error) = self.show_entry_card(&entry) {
+                        tracing::warn!(%error, "the saved capture's card was not updated");
+                    }
+                }
                 // The meeting still gets its copy.
                 Err(error) => self.failed(error.to_string()),
             }

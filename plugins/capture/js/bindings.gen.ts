@@ -211,13 +211,20 @@ export const commands = {
     }
   },
   /**
-   * The capture or annotation is in its meeting now; its card shows it.
+   * The capture or annotation is in its meeting now, or was taken out of it;
+   * its card shows it.
    */
-  async cardAttached(id: string): Promise<Result<null, string>> {
+  async cardAttached(
+    id: string,
+    attached: boolean,
+  ): Promise<Result<null, string>> {
     try {
       return {
         status: "ok",
-        data: await TAURI_INVOKE("plugin:capture|card_attached", { id }),
+        data: await TAURI_INVOKE("plugin:capture|card_attached", {
+          id,
+          attached,
+        }),
       };
     } catch (e) {
       if (e instanceof Error) throw e;

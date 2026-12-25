@@ -65,6 +65,8 @@ pub struct MeetingCaptures {
     /// The meeting's files on this computer.
     pub folder: Option<String>,
     pub captures: Vec<MeetingCapture>,
+    /// Annotations attached to it that this connection may not read.
+    pub annotations_left_out: u32,
     pub pagination: Pagination,
 }
 
@@ -89,15 +91,16 @@ pub async fn meeting_captures(
     pool: &SqlitePool,
     input: MeetingCapturesInput,
 ) -> Result<MeetingCaptures> {
-    meeting_captures_hiding(pool, input, |_| {}).await
+    meeting_captures_hiding(pool, input, true, |_| {}).await
 }
 
 /// As [`meeting_captures`], with private values taken out of what was said by `hide`, which
 /// reads each transcript whole, as `{"words": [...]}`: what is told of it may start or end
-/// inside a value.
+/// inside a value. Without `annotations` those are left out and only counted.
 pub async fn meeting_captures_hiding(
     pool: &SqlitePool,
     input: MeetingCapturesInput,
+    annotations: bool,
     mut hide: impl FnMut(&mut Value),
 ) -> Result<MeetingCaptures> {
     let limit = input
@@ -118,6 +121,11 @@ pub async fn meeting_captures_hiding(
             let stored = serde_json::from_str::<Stored>(&document.body).ok()?;
             Some((document.id, stored))
         })
+        .collect::<Vec<_>>();
+    let all = stored.len();
+    let stored = stored
+        .into_iter()
+        .filter(|(_, stored)| annotations || stored.kind != "annotation")
         .collect::<Vec<_>>();
     let total = stored.len();
     let page = stored
@@ -182,6 +190,7 @@ pub async fn meeting_captures_hiding(
     Ok(MeetingCaptures {
         meeting_id,
         folder: folder.map(|folder| folder.to_string_lossy().into_owned()),
+        annotations_left_out: (all - total) as u32,
         pagination: pagination(
             offset,
             limit,
@@ -326,6 +335,19 @@ mod tests {
         // Neither a file that is gone nor one outside the meeting's folder.
         assert_eq!((&annotation.file, annotation.frame_files.len()), (&None, 0));
         assert_eq!(annotation.said, None);
+        let input = MeetingCapturesInput {
+            meeting_id: Some("open".into()),
+            offset: None,
+            limit: None,
+        };
+        let without = meeting_captures_hiding(db.pool(), input, false, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(
+            (without.captures.len(), without.annotations_left_out),
+            (1, 1)
+        );
+        assert_eq!(without.pagination.next_offset, None);
         assert!(matches!(read("secret", 5).await, Err(Error::NotFound(_))));
     }
 }

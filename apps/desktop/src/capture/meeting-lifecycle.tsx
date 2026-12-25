@@ -70,7 +70,7 @@ function ActiveMeetingCaptures() {
         async () => {
           try {
             await attachToMeeting(meeting, await find());
-            unwrap(await capture.cardAttached(id));
+            unwrap(await capture.cardAttached(id, true));
             toast.success(t`Attached to the meeting`);
           } finally {
             attaching.delete(id);

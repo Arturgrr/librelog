@@ -30,6 +30,7 @@ import {
   INK_COLORS,
   type InkColor,
 } from "~/annotate/system";
+import { captureAvailable } from "~/capture/system";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { useSetSettingValue } from "~/settings/queries";
 import {
@@ -64,6 +65,8 @@ export function SettingsAnnotate() {
   const setClicks = useSetSettingValue("annotate_clicks");
   const pointing = useConfigValue("annotate_pointing");
   const setPointing = useSetSettingValue("annotate_pointing");
+  const card = useConfigValue("capture_show_card");
+  const setCard = useSetSettingValue("capture_show_card");
   const phase = useAnnotateStatus((state) => state.phase);
   const registrationError = useAnnotateStatus((state) => state.error);
   const available = annotateAvailable();
@@ -267,6 +270,20 @@ export function SettingsAnnotate() {
           checked={pointing}
           onChange={setPointing}
         />
+        {captureAvailable() && (
+          <SettingSwitchRow
+            title={<Trans>Show a card</Trans>}
+            description={
+              <Trans>
+                In the corner of the screen when an annotation is ready. During
+                a meeting its pin attaches it to the note. The same switch as in
+                Captures.
+              </Trans>
+            }
+            checked={card}
+            onChange={setCard}
+          />
+        )}
       </SettingsSection>
       <SettingsSection title={<Trans>Keeping</Trans>}>
         <SettingRow
@@ -319,7 +336,7 @@ export function SettingsAnnotate() {
               disabled={pickVideo.isPending || phase !== "idle"}
               onClick={() => pickVideo.mutate()}
             >
-              <Trans>Show from a video…</Trans>
+              <Trans>Make an annotation from a video…</Trans>
             </Button>
           )}
         </div>

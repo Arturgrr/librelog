@@ -75,15 +75,25 @@ impl LibrelogMcpServer {
         if let Some(meeting_id) = &input.captures.meeting_id {
             self.require_meeting(meeting_id).await?;
         }
-        let found = access::meeting_captures_hiding(self.db.pool(), input.captures, |words| {
-            self.redact(|redactor| redactor.redact_json(words));
-        })
-        .await
-        .map_err(command_error)?;
+        // A connection given this one meeting was given all that is in it.
+        let scope = self.conn().scope.unwrap_or_default();
+        let annotations = scope.annotations || scope.meetings.only_meeting.is_some();
+        let found =
+            access::meeting_captures_hiding(self.db.pool(), input.captures, annotations, |words| {
+                self.redact(|redactor| redactor.redact_json(words))
+            })
+            .await
+            .map_err(command_error)?;
         if live {
             self.require_live(&found.meeting_id).await?;
         }
         let mut result = structured(&found)?;
+        if found.annotations_left_out > 0 {
+            result.content.push(ContentBlock::text(format!(
+                "{} attached annotation(s) are left out: this connection doesn't read annotations; the person can allow it in Librelog, in Settings > Agents and integrations.",
+                found.annotations_left_out
+            )));
+        }
         if input.images.unwrap_or(true) {
             let blocks = tokio::task::spawn_blocking(move || {
                 let mut room = MAX_ANSWER_IMAGE_BYTES;

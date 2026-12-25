@@ -3511,7 +3511,7 @@ mod tests {
         let tools = client.receive().await.unwrap();
         let tools = serde_json::to_value(tools).unwrap();
         assert_eq!(tools["result"]["resultType"], "complete");
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 42);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 43);
 
         drop(client);
         server_task.await.unwrap().cancel().await.unwrap();

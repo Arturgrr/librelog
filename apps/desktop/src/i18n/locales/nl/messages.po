@@ -7784,6 +7784,10 @@ msgstr ""
 msgid "In every app"
 msgstr ""
 
+#: src/settings/annotate.tsx
+msgid "In the corner of the screen when an annotation is ready. During a meeting its pin attaches it to the note. The same switch as in Captures."
+msgstr ""
+
 #: src/settings/general/import-apps-dialog.tsx
 msgid "In the Trash"
 msgstr ""
@@ -9315,6 +9319,10 @@ msgstr ""
 #: src/settings/search-index.ts
 msgid "Main language"
 msgstr "Hoofdtaal"
+
+#: src/settings/annotate.tsx
+msgid "Make an annotation from a video…"
+msgstr ""
 
 #: src/chat/components/body/empty.tsx
 msgid "Make the current summary more detailed than it is now. Add supporting context, rationale, and examples from the transcript without inventing anything."
@@ -14668,6 +14676,7 @@ msgstr ""
 msgid "Show"
 msgstr ""
 
+#: src/settings/annotate.tsx
 #: src/settings/capture.tsx
 msgid "Show a card"
 msgstr ""
@@ -14738,10 +14747,6 @@ msgstr ""
 #: src/settings/notes.tsx
 #: src/settings/search-index.ts
 msgid "Show floating bar"
-msgstr ""
-
-#: src/settings/annotate.tsx
-msgid "Show from a video…"
 msgstr ""
 
 #: src/session/components/note-input/header-transcript.tsx
@@ -19982,7 +19987,7 @@ msgid "Your role"
 msgstr ""
 
 #: src/settings/servers/agent-scope.tsx
-msgid "Your screen annotations with their video, frames and narration. It can reply to them and mark them resolved. No other recording is shared with agents."
+msgid "Your screen annotations with their video, frames and narration. It can reply to them and mark them resolved. Screenshots and recordings are shared only when you attach them to a meeting it reads."
 msgstr ""
 
 #: src/capture/screen.tsx
