@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Builds, checks and smoke-tests the stable app's Windows installer (NSIS,
-# x86_64), from Git Bash on Windows. release.yaml and desktop_ci.yaml's
-# windows_bundle job run the same steps:
+# x86_64), from Git Bash on Windows. No workflow runs it: releases have no
+# Windows build for now.
 #
 #   windows-installer.sh build   cargo xtask prepare-binaries, then tauri build
 #   windows-installer.sh verify  the installer's name and its signatures
 #   windows-installer.sh smoke   installs it silently, starts the app and the
 #                                command-line tool, then uninstalls it
-#   windows-installer.sh assets  prints the files a release uploads
+#   windows-installer.sh assets  prints the files a release would upload
 #
 # There is no MSI: Windows Installer takes no version such as 0.1.0-beta.1.
 #

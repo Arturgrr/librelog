@@ -1,6 +1,6 @@
 # https://github.com/tauri-apps/tauri-action/blob/3013cac/examples/test-build-only.yml
 #
-# The native jobs (macOS, Windows, Linux) are the slow ones, so pull requests
+# The native jobs (macOS, Linux) are the slow ones, so pull requests
 # and pushes get them only when they touch what those jobs build; `changes`
 # decides, and `ci` counts a native job it skipped as passing. Schedule and
 # manual runs always get them.
@@ -21,8 +21,7 @@
 # checks keep going after a failure, so that one run reports all of them.
 # Last, it builds the llama-server the release bundles, with the release's own
 # `cargo xtask prepare-binaries`, which nothing else here runs, and runs the
-# built-in model end-to-end tests against that build; windows_ci does the same
-# for the Windows llama-server. That build is long, so
+# built-in model end-to-end tests against that build. That build is long, so
 # it runs on schedule and manual runs, and on pull requests and pushes only
 # when crates/xtask changes (`changes` decides that too).
 # When no hosted runner comes, the repository variable MACOS_RUNS_ON, a JSON
@@ -35,11 +34,10 @@
 # pull requests and pushes get it only when what decides the packages changes
 # (bundle configuration, dependencies, the packaging scripts; `changes`
 # decides); schedule and manual runs always do.
-# windows_bundle does the same for the Windows installer, with the release's own
-# scripts/windows-installer.sh, on the Windows runner itself.
+# Nothing here runs on Windows, which is neither tested nor released for now.
 # Each job builds its tests in one cargo invocation where it can: a different
 # set of packages resolves different features and rebuilds the crates they
-# share. windows_ci says why it cannot.
+# share.
 #
 # Only main saves Rust caches (rust_install), one per platform; everything else
 # restores them, so a pull request can neither evict nor replace them. A cache
@@ -68,7 +66,6 @@ on:
       - scripts/repack-linux-appimage.mjs
       - scripts/setup-linux-others.sh
       - scripts/setup-linux-tauri.sh
-      - scripts/windows-installer.sh
       - skills/**
       - Cargo.toml
       - Cargo.lock
@@ -90,7 +87,6 @@ on:
       - scripts/repack-linux-appimage.mjs
       - scripts/setup-linux-others.sh
       - scripts/setup-linux-tauri.sh
-      - scripts/windows-installer.sh
       - skills/**
       - Cargo.toml
       - Cargo.lock
@@ -156,7 +152,6 @@ jobs:
       native: ${{ steps.paths.outputs.native }}
       xtask: ${{ steps.paths.outputs.xtask }}
       packaging: ${{ steps.paths.outputs.packaging }}
-      installer: ${{ steps.paths.outputs.installer }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -186,17 +181,10 @@ jobs:
           packaging_pattern+='|^\.github/workflows/desktop_ci\.yaml$'
           packaging_pattern+='|^\.github/actions/(install_desktop_deps|rust_install)/'
           packaging_pattern+='|^scripts/(linux-bundles\.sh|release\.mjs|repack-linux-appimage\.mjs|setup-linux-others\.sh|setup-linux-tauri\.sh)$'
-          # What decides the Windows installer windows_bundle builds.
-          installer_pattern='^apps/desktop/src-tauri/(tauri[^/]*\.json|icons/|Cargo\.toml|build\.rs|capabilities/)'
-          installer_pattern+='|^apps/desktop/package\.json$'
-          installer_pattern+='|^(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml)$|^crates/xtask/'
-          installer_pattern+='|^\.github/workflows/desktop_ci\.yaml$|^\.github/actions/rust_install/'
-          installer_pattern+='|^scripts/(windows-installer\.sh|release\.mjs)$'
 
           native=true
           xtask=true
           packaging=true
-          installer=true
           if [[ "$EVENT_NAME" == pull_request || "$EVENT_NAME" == push ]] &&
             git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             # --no-renames lists both sides of a move.
@@ -211,12 +199,10 @@ jobs:
             fi
             grep -qE "$xtask_pattern" <<<"$changed" || xtask=false
             grep -qE "$packaging_pattern" <<<"$changed" || packaging=false
-            grep -qE "$installer_pattern" <<<"$changed" || installer=false
           fi
           echo "native=$native" | tee -a "$GITHUB_OUTPUT"
           echo "xtask=$xtask" | tee -a "$GITHUB_OUTPUT"
           echo "packaging=$packaging" | tee -a "$GITHUB_OUTPUT"
-          echo "installer=$installer" | tee -a "$GITHUB_OUTPUT"
 
   js_ci:
     if: ${{ !startsWith(github.head_ref || '', 'blog/') }}
@@ -336,91 +322,6 @@ jobs:
           echo "$MODEL_SHA256  $model" | shasum -a 256 -c -
           export LIBRELOG_LLAMA_SERVER="$PWD/apps/desktop/src-tauri/binaries/librelog-llama-server-aarch64-apple-darwin"
           export LIBRELOG_LLAMA_TEST_MODEL="$model"
-          cargo test --locked -p local-llm --test llama_server
-
-  windows_ci:
-    needs: changes
-    if: needs.changes.outputs.native == 'true'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - uses: $/.github/actions/rust_install
-        with:
-          platform: windows
-          cache-key: desktop
-      # transcribe.cpp's Vulkan backend (tauri-plugin-local-stt/gguf-vulkan)
-      # builds against the Vulkan SDK (headers, loader import library, glslc)
-      # and the SPIR-V headers' CMake package. These come after rust_install,
-      # whose cache key would otherwise take in CMAKE_PREFIX_PATH.
-      - uses: humbletim/install-vulkan-sdk@30ba978f977e81b72d091fc8888feb1fb26f9aff # v1.2
-        with:
-          version: 1.4.309.0
-          cache: true
-      - run: |
-          vcpkg_root="$(cygpath -u "$VCPKG_INSTALLATION_ROOT")"
-          "$vcpkg_root/vcpkg" install spirv-headers:x64-windows
-          echo "CMAKE_PREFIX_PATH=$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows" >>"$GITHUB_ENV"
-      # Builds every desktop test target, so it also covers `cargo check -p
-      # desktop`, but runs none: the desktop test executables fail to load on
-      # the Windows runner (STATUS_ENTRYPOINT_NOT_FOUND, 0xc0000139) before any
-      # test starts. The notification plugin's test therefore gets its own
-      # build. Built with the desktop's features it would link tauri's tray
-      # icon support, which may fail to load the same way; its own build costs
-      # about 4.5 minutes on a cold cache and seconds on a warm one.
-      - run: |
-          cargo test --locked -p desktop --no-run --message-format=json-render-diagnostics \
-            >"$(cygpath -u "$RUNNER_TEMP")/desktop-tests.jsonl"
-      # vulkan-1.dll comes with GPU drivers, not with Windows, so the app may
-      # only delay-load it (apps/desktop/src-tauri/build.rs): a direct import
-      # would keep it from starting on a computer without one. The desktop
-      # test executables link like the app.
-      - run: |
-          vswhere="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
-          dumpbin="$("$vswhere" -latest -products '*' -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' | tr -d '\r' | sed -n 1p)"
-          [[ -n "$dumpbin" ]] || { echo "::error::dumpbin.exe not found"; exit 1; }
-          dumpbin="$(cygpath -u "$dumpbin")"
-          mapfile -t executables < <(
-            jq -r 'select(.executable != null) | .executable' \
-              <"$(cygpath -u "$RUNNER_TEMP")/desktop-tests.jsonl" | tr -d '\r'
-          )
-          [[ ${#executables[@]} -gt 0 ]] || { echo "::error::no desktop test executables"; exit 1; }
-          delay_loaded=false
-          for executable in "${executables[@]}"; do
-            dependents="$("$dumpbin" -nologo -dependents "$executable" | tr -d '\r')"
-            echo "$dependents"
-            if awk '/delay load dependencies/ { exit } tolower($0) ~ /vulkan-1\.dll/ { found = 1 } END { exit !found }' <<<"$dependents"; then
-              echo "::error::$executable imports vulkan-1.dll directly"
-              exit 1
-            fi
-            if grep -qi 'vulkan-1\.dll' <<<"$dependents"; then delay_loaded=true; fi
-          done
-          [[ "$delay_loaded" == true ]] || { echo "::error::no desktop test executable links vulkan-1.dll"; exit 1; }
-      - run: cargo test --locked -p tauri-plugin-notification --lib
-      # The built-in model server for Windows, as a source build gets it from
-      # `cargo xtask prepare-binaries`: the xtask fails if the server needs a
-      # DLL that Windows does not have to start. It then runs end to end
-      # (crates/local-llm/tests/llama_server.rs). The runner has no GPU, so
-      # this covers the CPU only. As on macOS, only when crates/xtask changes,
-      # or on schedule and manual runs.
-      - if: ${{ needs.changes.outputs.xtask == 'true' }}
-        env:
-          MODEL_URL: https://huggingface.co/ggml-org/test-model-stories260K/resolve/479896ec924af6d40fd419ab8f4d1eb2101de00d/stories260K-f32.gguf
-          MODEL_SHA256: 270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d
-        run: |
-          cargo xtask prepare-llama-server
-          server="$PWD/apps/desktop/src-tauri/binaries/librelog-llama-server-x86_64-pc-windows-msvc.exe"
-          GGML_DISABLE_VULKAN=1 "$server" --version
-          model="$(cygpath -u "$RUNNER_TEMP")/stories260K-f32.gguf"
-          if ! curl -fsSL --retry 3 -o "$model" "$MODEL_URL"; then
-            echo "::warning::Could not download the test model; the built server's end-to-end tests skip."
-            exit 0
-          fi
-          echo "$MODEL_SHA256  $model" | sha256sum --check --strict
-          export LIBRELOG_LLAMA_SERVER="$(cygpath -m "$server")"
-          export LIBRELOG_LLAMA_TEST_MODEL="$(cygpath -m "$model")"
           cargo test --locked -p local-llm --test llama_server
 
   linux_ci:
@@ -549,41 +450,6 @@ jobs:
       - run: scripts/linux-bundles.sh verify
       - run: scripts/linux-bundles.sh smoke
 
-  windows_bundle:
-    needs: changes
-    if: needs.changes.outputs.installer == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 180
-    env:
-      # The workspace target directory is the one the Rust cache saves.
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          submodules: recursive
-          persist-credentials: false
-      # The release build's cache, which release.yaml saves on main too.
-      - uses: $/.github/actions/rust_install
-        with:
-          platform: windows
-          cache-key: windows-bundle
-      # As in windows_ci.
-      - uses: humbletim/install-vulkan-sdk@30ba978f977e81b72d091fc8888feb1fb26f9aff # v1.2
-        with:
-          version: 1.4.309.0
-          cache: true
-      - run: |
-          vcpkg_root="$(cygpath -u "$VCPKG_INSTALLATION_ROOT")"
-          "$vcpkg_root/vcpkg" install spirv-headers:x64-windows
-          echo "CMAKE_PREFIX_PATH=$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows" >>"$GITHUB_ENV"
-      - uses: $/.github/actions/pnpm_install
-      - run: pnpm -F @anlg/ui build
-      # No signing key here: the installer has no updater signature and is not
-      # signed; release.yaml checks both.
-      - run: scripts/windows-installer.sh build
-      - run: scripts/windows-installer.sh verify
-      - run: scripts/windows-installer.sh smoke
-
   desktop_i18n:
     if: ${{ !startsWith(github.head_ref || '', 'blog/') }}
     runs-on: ubuntu-latest
@@ -601,24 +467,21 @@ jobs:
       changes,
       js_ci,
       macos_ci,
-      windows_ci,
       linux_ci,
       linux_arm_ci,
       linux_bundle,
-      windows_bundle,
       desktop_i18n,
     ]
     runs-on: ubuntu-latest
     steps:
       # Every job must succeed, except that the JS jobs skip blog/ branches and
-      # the native jobs and the two bundle jobs skip changes that do not touch what
-      # they build. A job that never got a runner fails this, whatever result
+      # the native jobs and linux_bundle skip changes that do not touch what they
+      # build. A job that never got a runner fails this, whatever result
       # GitHub reports.
       - env:
           NEEDS: ${{ toJSON(needs) }}
           NATIVE: ${{ needs.changes.outputs.native }}
           PACKAGING: ${{ needs.changes.outputs.packaging }}
-          INSTALLER: ${{ needs.changes.outputs.installer }}
           BLOG: ${{ startsWith(github.head_ref || '', 'blog/') }}
         run: |
           status=0
@@ -629,7 +492,6 @@ jobs:
               js_ci:skipped | desktop_i18n:skipped) [[ "$BLOG" == true ]] && continue ;;
               changes:skipped) ;;
               linux_bundle:skipped) [[ "$PACKAGING" == true ]] || continue ;;
-              windows_bundle:skipped) [[ "$INSTALLER" == true ]] || continue ;;
               *:skipped) [[ "$NATIVE" == true ]] || continue ;;
             esac
             echo "::error::$job finished with $result but had to succeed."

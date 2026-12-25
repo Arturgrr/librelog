@@ -110,11 +110,9 @@ Releases are cut by merging a version bump into `main`:
 
 1. Set `version` in `apps/desktop/package.json`, for example `0.1.0-beta.2`.
 2. Add the release notes at `packages/changelog/content/desktop/<version>.md`, and optionally translations at `packages/changelog/content/desktop/<locale>/<version>.md` (`pt` for Portuguese; see `packages/changelog/content/AGENTS.md`).
-3. Merge to `main`. `.github/workflows/release.yaml` builds the macOS, Linux and Windows apps, uploads the updater manifest and checksums, and publishes the release; installed apps pick it up on their next update check.
+3. Merge to `main`. `.github/workflows/release.yaml` builds the macOS and Linux apps, uploads the updater manifest and checksums, and publishes the release; installed apps pick it up on their next update check.
 
 Betas are published as regular releases, not prereleases, because the updater reads `releases/latest`. If a build fails, rerun the workflow from the Actions tab with the same version.
-
-A release does not wait for the Windows installer: if only that build fails, the release goes out without it, and re-running the failed job adds it. The installer is signed when the `release` environment has `WINDOWS_CERTIFICATE` (a code signing certificate with its key, a `.pfx` in base64) and `WINDOWS_CERTIFICATE_PASSWORD`; without them it ships unsigned and Windows warns about it. The updater checks its own signature either way.
 
 When the macOS build never starts because GitHub has no runner for it ("The job was not acquired by Runner of type hosted"), release from an Apple silicon Mac instead. Check out the `main` commit that carries the version bump, cancel any queued release run, and run `scripts/release-local.sh build`, then `scripts/release-local.sh publish`. The build signs with the certificate in `~/.librelog-signing` (from `scripts/create-macos-signing-certificate.sh`) and the updater key in `~/.tauri/anarlog-fork-updater.key`; publishing uploads the same files the workflow would and publishes the draft it created.
 
