@@ -22,7 +22,7 @@ See [MCP for agents](/agents/mcp) for setup details.
 
 Every connection reads only what you chose for it in **Settings → Agents and integrations → Agents**. See [Choose what each agent reads](/agents/mcp#choose-what-each-agent-reads).
 
-A connection [given a single meeting](/agents/mcp#give-an-agent-one-meeting) may call only `get_meeting`, `get_meeting_transcript`, `get_doubtful_segments`, `export_meeting`, `list_meeting_speakers`, `get_meeting_screens`, `list_next_steps`, `list_proposals`, `get_proposal`, `propose_first_summary`, `list_meetings` (which lists that meeting alone), and `get_live_meeting` and `get_live_transcript` while that meeting records. Every other tool is refused, any other meeting is not found, and only that meeting is listed as a resource.
+A connection [given a single meeting](/agents/mcp#give-an-agent-one-meeting) may call only `get_meeting`, `get_meeting_transcript`, `get_doubtful_segments`, `export_meeting`, `list_meeting_speakers`, `get_meeting_screens`, `get_meeting_captures`, `list_next_steps`, `list_proposals`, `get_proposal`, `propose_first_summary`, `list_meetings` (which lists that meeting alone), and `get_live_meeting` and `get_live_transcript` while that meeting records. Every other tool is refused, any other meeting is not found, and only that meeting is listed as a resource.
 
 Meetings [marked sensitive](/data-and-privacy#keep-a-meeting-away-from-agents) in the desktop app are left out of every tool and resource: they are never listed, and asking for one by ID returns not found, as do proposals on it.
 
@@ -125,6 +125,19 @@ Reads the meeting Librelog is recording right now, from what the desktop app has
 | `offset` | integer | `0` | Screens to skip. |
 
 What others shared on screen in the meeting, oldest first. Each of `screens` has `captured_at` (RFC 3339), `platform`, and `description` with the `model` that wrote it; both are null when [describing shared screens](/meetings#describe-shared-screens) was off. Without `meeting_id` it errors like `get_live_transcript` when no meeting is being recorded. A sensitive meeting is not found.
+
+### `get_meeting_captures`
+
+| Parameter | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `meeting_id` | string | the meeting being recorded | The meeting to read. |
+| `limit` | integer | `5` | Clamped to `1..50`. |
+| `offset` | integer | `0` | Captures to skip. |
+| `images` | boolean | `true` | Whether to return the images too. |
+
+What the person [attached to the meeting](/capture#during-a-meeting) from the capture cards, oldest first. Each of `captures` has `id`, `kind` (`screenshot`, `video`, `gif` or `annotation`), `captured_at` (RFC 3339), `offset_ms` (milliseconds into the recording), `duration_ms`, `file`, and `said`: what the meeting was saying from half a minute before it to half a minute after. A video or GIF has a still in `thumbnail_file`. An annotation has its contact sheet in `file`, its recording in `video_file`, its key frames in `frame_files` and a `summary` of what was said and marked. `folder` is the meeting's folder on this computer; a path is null when the file isn't there.
+
+After the text comes each capture's picture, up to 16 MB in one answer; past that, the text gives the path instead. Without `meeting_id` it errors like `get_live_transcript` when no meeting is being recorded. A sensitive meeting is not found.
 
 ### `get_doubtful_segments`
 
@@ -350,7 +363,7 @@ Returns the key frame at full size, or the region of it, as PNG image content, w
 
 Asks the person at this computer to record an annotation. Librelog shows them the message with a **Record** button; nothing records until they start it, and they can decline. Returns `request_id`, `state` (`asked`, `recording`, `preparing`, `done`, `declined`, `expired`, `replaced` or `failed`), what to do `next`, and once it is `done` the `annotation` as `get_annotation` returns it, with the contact sheet image. When it returns while still `asked`, `recording` or `preparing`, call it again with `request_id`.
 
-It needs the Librelog app open with **Settings → Annotate → Enable Annotate** and **Settings → Agents and integrations → Local transcription API** turned on. A new request replaces one nobody answered yet; requests expire after 30 minutes. `librelog annotations request` does the same from a terminal.
+It needs the Librelog app open with **Settings → Show → Enable Show** and **Settings → Agents and integrations → Local transcription API** turned on. A new request replaces one nobody answered yet; requests expire after 30 minutes. `librelog annotations request` does the same from a terminal.
 
 ### `get_agent_profile`
 

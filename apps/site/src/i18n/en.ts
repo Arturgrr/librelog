@@ -24,7 +24,7 @@ export const en = {
     listen: "listening",
     work: "transcribing on your Mac",
     done: "done",
-    rec: "annotate · drawing",
+    rec: "show · drawing",
   },
   hero: {
     eyebrow:
@@ -122,7 +122,7 @@ export const en = {
       ],
       ["dict", "Dictation → Terminal", 'git commit -m "live landing"'],
       ["model", "Parakeet TDT 0.6B v3", "~705 MB · SHA-256 checked"],
-      ["ann", "Annotate", "3 frames · contact sheet ready"],
+      ["ann", "Show", "3 frames · contact sheet ready"],
       ["cap", "Capture", "6 s GIF saved to the Desktop"],
       ["dict", "Dictation → Slack", "Beta is up, go try it."],
       ["auto", "Automation", "Summary redone with the right names"],

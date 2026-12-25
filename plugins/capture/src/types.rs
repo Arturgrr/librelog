@@ -51,7 +51,7 @@ pub enum RecordingOutput {
 
 /// The overlays' and cards' words in the app's language; one left out stays
 /// English.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, specta::Type)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CaptureLabels {
     pub area_hint: Option<String>,
@@ -64,6 +64,12 @@ pub struct CaptureLabels {
     pub show: Option<String>,
     pub edit: Option<String>,
     pub close: Option<String>,
+    /// Attaches the capture to the meeting being recorded.
+    #[serde(default)]
+    pub attach: Option<String>,
+    /// The same button once it is attached.
+    #[serde(default)]
+    pub attached: Option<String>,
     /// The words of the selector's bar and the recording's controls on
     /// macOS, by the names `CaptureBarLabels` gives them (`system_audio`).
     pub bar: BTreeMap<String, String>,
@@ -107,6 +113,8 @@ impl CaptureLabels {
             "show": or(&self.show, "Show in Finder"),
             "edit": or(&self.edit, "Edit"),
             "close": or(&self.close, "Close"),
+            "attach": or(&self.attach, "Attach to the meeting"),
+            "attached": or(&self.attached, "Attached to the meeting"),
         })
     }
 }
@@ -374,6 +382,8 @@ pub struct CardLabels {
     pub show: String,
     pub edit: String,
     pub close: String,
+    pub attach: String,
+    pub attached: String,
 }
 
 /// A card in the Linux card window.
@@ -381,13 +391,31 @@ pub struct CardLabels {
 #[serde(rename_all = "camelCase")]
 pub struct CaptureCard {
     pub id: String,
-    /// `screenshot`, `video` or `gif`.
+    /// `screenshot`, `video`, `gif` or `annotation`.
     pub kind: String,
     /// Empty when there is none.
     pub thumbnail_path: String,
     /// In the user's folder (its button shows it), not only the library.
     pub saved: bool,
     pub duration_ms: u64,
+    /// Made during a meeting, so its card has the pin that attaches it.
+    pub attach: bool,
+    /// Already attached to that meeting.
+    pub attached: bool,
+}
+
+/// A finished annotation, for the card it leaves like a capture does. Its
+/// buttons come back as [`crate::CaptureEvent::AnnotationCard`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AnnotationCard {
+    pub id: String,
+    /// The picture the card shows and dragging it carries.
+    pub path: String,
+    pub duration_ms: u64,
+    /// The meeting being recorded when the annotation started.
+    pub meeting: Option<String>,
+    pub labels: CaptureLabels,
 }
 
 /// The cards up on Linux, newest first: what the card window shows. Sent

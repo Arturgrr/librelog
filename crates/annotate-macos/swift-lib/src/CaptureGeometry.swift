@@ -346,19 +346,38 @@ enum CaptureCardLayout {
   }
 
   /// The hover buttons on a card of `size` (its own points, y up): ✕ in the
-  /// top-left corner, the others in a centred row when they fit.
+  /// top-left corner, the others centred: in one row when they fit, in more
+  /// on a narrow card, and beside ✕ on a flat one. What still doesn't fit is
+  /// left out, the pin last.
   static func buttons(_ actions: [CaptureCardAction], size: CGSize) -> [(
     CaptureCardAction, CGRect
   )] {
     var placed: [(CaptureCardAction, CGRect)] = []
-    let row = actions.filter { $0 != .close }
-    let total = CGFloat(row.count) * button + CGFloat(max(row.count - 1, 0)) * buttonGap
-    if !row.isEmpty, total <= size.width - 8, size.height >= 64 {
-      var x = ((size.width - total) / 2).rounded()
-      let y = ((size.height - button) / 2).rounded()
-      for action in row {
-        placed.append((action, CGRect(x: x, y: y, width: button, height: button)))
-        x += button + buttonGap
+    let step = button + buttonGap
+    let corner = closeInset + closeButton
+    // A centred row would reach ✕.
+    let flat = size.height < 2 * corner + button
+    let columns = Int((size.width - (flat ? 2 * corner : 0) - 8 + buttonGap) / step)
+    // Several rows stay below ✕.
+    let rows = flat ? 1 : max(Int((size.height - 2 * corner + buttonGap) / step), 1)
+    var shown = actions.filter { $0 != .close }
+    let room = size.height >= button && columns > 0 ? columns * rows : 0
+    while shown.count > room {
+      shown.remove(at: shown.lastIndex { $0 != .attach } ?? 0)
+    }
+    if !shown.isEmpty {
+      let lines = stride(from: 0, to: shown.count, by: columns).map {
+        Array(shown[$0..<min($0 + columns, shown.count)])
+      }
+      let tall = CGFloat(lines.count) * step - buttonGap
+      var y = ((size.height + tall) / 2 - button).rounded()
+      for line in lines {
+        var x = ((size.width - CGFloat(line.count) * step + buttonGap) / 2).rounded()
+        for action in line {
+          placed.append((action, CGRect(x: x, y: y, width: button, height: button)))
+          x += step
+        }
+        y -= step
       }
     }
     if actions.contains(.close) {

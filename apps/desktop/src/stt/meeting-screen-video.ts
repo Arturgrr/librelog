@@ -79,6 +79,8 @@ export async function startMeetingScreenVideo({
         show: null,
         edit: null,
         close: null,
+        attach: null,
+        attached: null,
         bar: {},
       },
       maxDurationS: MAX_MEETING_VIDEO_S,

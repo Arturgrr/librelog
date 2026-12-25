@@ -825,6 +825,15 @@ pub enum MeetingCommand {
         #[arg(long, default_value_t = 0, help = "Number of screens to skip")]
         offset: u32,
     },
+    /// Show the screenshots, recordings and annotations attached to the meeting, with their files
+    Captures {
+        /// Meeting id; the meeting being recorded now when omitted
+        id: Option<String>,
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=50), help = "Maximum captures (1-50)")]
+        limit: u32,
+        #[arg(long, default_value_t = 0, help = "Number of captures to skip")]
+        offset: u32,
+    },
     /// List the parts of a transcript its model was unsure of, and save their audio
     Doubtful {
         /// Meeting id

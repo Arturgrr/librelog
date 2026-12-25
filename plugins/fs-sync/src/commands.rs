@@ -734,6 +734,29 @@ pub(crate) async fn attachment_import<R: tauri::Runtime>(
     Ok(result)
 }
 
+/// Copies a file into the session's attachments, such as a capture attached
+/// to the meeting; the source stays where it is.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn attachment_copy<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    session_id: String,
+    source_path: String,
+    filename: String,
+) -> Result<crate::AttachmentImportResult, String> {
+    let scope = app.asset_protocol_scope();
+    let result = spawn_blocking!({
+        app.fs_sync()
+            .attachment_copy(&session_id, std::path::Path::new(&source_path), &filename)
+            .map_err(|e| e.to_string())
+    })?;
+    // See attachment_save above.
+    scope
+        .allow_file(&result.path)
+        .map_err(|error| error.to_string())?;
+    Ok(result)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn attachment_list<R: tauri::Runtime>(

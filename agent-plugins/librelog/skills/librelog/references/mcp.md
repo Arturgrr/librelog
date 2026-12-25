@@ -8,6 +8,7 @@ The local MCP server (`librelog mcp`) reads the local database. Proposal tools i
 | `list_folders`                  | List local meeting folder paths. Pass a returned `path` as `list_meetings` `folder_path` to include its subfolders.        |
 | `get_meeting`                   | Read metadata, canonical note, summaries, participants, and action items.                                                  |
 | `get_meeting_transcript`        | Read a transcript page. Start with `limit: 200`; continue from `pagination.next_offset` only as needed.                    |
+| `get_meeting_captures`          | Read the screenshots, recordings and annotations the user attached to a meeting, with images and what was being said.      |
 | `get_recurring_meeting_history` | Find meetings from the same recurring series as a known meeting.                                                           |
 | `export_meeting`                | Read the complete meeting record including transcripts. Use only when smaller reads are insufficient.                      |
 | `propose_summary_edit`          | Stage a complete summary replacement. Pass `target_id` when multiple summaries exist.                                      |

@@ -2,8 +2,9 @@ use crate::cli::{DocumentKind, ExportFormat, MeetingCommand};
 use crate::{Error, Result, output};
 use anlg_agent_access::{
     Document, Folder, GetMeetingInput, GetMeetingTranscriptInput, GetRecurringMeetingHistoryInput,
-    ListFoldersInput, ListMeetingsInput, MeetingListItem, MeetingScreensInput, MeetingSearchResult,
-    SearchMeetingsInput, SemanticSearchInput, SemanticSearchPage, SubtitleFormat, render_subtitles,
+    ListFoldersInput, ListMeetingsInput, MeetingCapturesInput, MeetingListItem,
+    MeetingScreensInput, MeetingSearchResult, SearchMeetingsInput, SemanticSearchInput,
+    SemanticSearchPage, SubtitleFormat, render_subtitles,
 };
 use anlg_db_core::Db;
 
@@ -237,6 +238,33 @@ pub async fn run(db: &Db, command: MeetingCommand, json: bool) -> Result<()> {
             output::emit(&rendered);
             Ok(())
         }
+        MeetingCommand::Captures { id, limit, offset } => {
+            let page = anlg_agent_access::meeting_captures(
+                pool,
+                MeetingCapturesInput {
+                    meeting_id: id,
+                    offset: Some(offset),
+                    limit: Some(limit),
+                },
+            )
+            .await?;
+            let rendered = if json {
+                let content = serde_json::json!({
+                    "meeting_id": &page.meeting_id,
+                    "folder": &page.folder,
+                    "captures": &page.captures,
+                });
+                output::json("meetings.captures", &content, Some(&page.pagination))?
+            } else {
+                page.captures
+                    .iter()
+                    .map(render_capture)
+                    .collect::<Vec<_>>()
+                    .join("\n\n")
+            };
+            output::emit(&rendered);
+            Ok(())
+        }
         MeetingCommand::History { id, limit, offset } => {
             let page = anlg_agent_access::get_recurring_meeting_history(
                 pool,
@@ -388,6 +416,28 @@ fn render_search(results: &[MeetingSearchResult]) -> String {
         }
     }
     rendered.join("\n")
+}
+
+fn render_capture(capture: &anlg_agent_access::MeetingCapture) -> String {
+    let when = match capture.offset_ms {
+        Some(offset) => super::doubtful::clock(offset),
+        None => capture.captured_at.clone(),
+    };
+    let mut lines = vec![format!("{when}  {}", capture.kind)];
+    lines.extend(
+        [&capture.file, &capture.video_file]
+            .into_iter()
+            .flatten()
+            .chain(&capture.frame_files)
+            .cloned(),
+    );
+    if let Some(summary) = &capture.summary {
+        lines.push(summary.clone());
+    }
+    if let Some(said) = &capture.said {
+        lines.push(format!("Said around it:\n{said}"));
+    }
+    lines.join("\n")
 }
 
 fn render_list(meetings: &[MeetingListItem]) -> String {

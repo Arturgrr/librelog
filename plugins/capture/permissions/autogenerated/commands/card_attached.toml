@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-card-attached"
+description = "Enables the card_attached command without any pre-configured scope."
+commands.allow = ["card_attached"]
+
+[[permission]]
+identifier = "deny-card-attached"
+description = "Denies the card_attached command without any pre-configured scope."
+commands.deny = ["card_attached"]

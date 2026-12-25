@@ -262,7 +262,8 @@ final class CaptureCards {
         cgImage: picture, size: NSSize(width: picture.width, height: picture.height))
     }
     card.view.fileURL = file
-    if request.kind != .screenshot {
+    let annotation = request.annotation ?? false
+    if request.kind != .screenshot || annotation {
       card.view.pill = AnnotateMachine.clock(ms: request.durationMs ?? 0)
     }
     let labels = (request.labels ?? CaptureLabels()).card
@@ -273,13 +274,22 @@ final class CaptureCards {
       (action: CaptureCardAction.copy, symbol: "doc.on.doc", label: labels.copy),
       (action: CaptureCardAction.save, symbol: saveSymbol, label: saveLabel),
     ]
-    if request.kind != .gif {
+    let editable = request.kind != .gif && !annotation
+    if editable {
       items.append((action: CaptureCardAction.edit, symbol: "pencil", label: labels.edit))
+    }
+    if request.attach ?? false {
+      let attached = request.attached ?? false
+      items.append(
+        (
+          action: CaptureCardAction.attach, symbol: attached ? "pin.fill" : "pin",
+          label: attached ? labels.attached : labels.attach
+        ))
     }
     items.append((action: CaptureCardAction.close, symbol: "xmark", label: labels.close))
     let id = request.id
     card.view.setButtons(items) { [weak self] action in self?.act(id, action) }
-    let click: CaptureCardAction = request.kind == .gif ? .open : .edit
+    let click: CaptureCardAction = editable ? .edit : .open
     card.view.onClick = { [weak self] in self?.act(id, click) }
     card.view.onDragged = { [weak self] in self?.act(id, .dragged) }
     card.view.onHover = { [weak card] inside in card?.hovered = inside }

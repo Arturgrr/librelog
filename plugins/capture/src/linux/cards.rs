@@ -12,7 +12,7 @@ use super::Events;
 
 pub const MAX_CARDS: usize = 4;
 pub const LIFETIME: Duration = Duration::from_secs(8);
-const ACTIONS: [&str; 5] = ["copy", "save", "edit", "open", "close"];
+const ACTIONS: [&str; 6] = ["copy", "save", "edit", "open", "attach", "close"];
 
 /// Shows the stack; an empty one hides the window.
 pub trait CardView: Send + Sync {
@@ -185,6 +185,8 @@ mod tests {
             thumbnail_path: String::new(),
             saved: false,
             duration_ms: 0,
+            attach: false,
+            attached: false,
         }
     }
 

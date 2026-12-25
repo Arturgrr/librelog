@@ -9,6 +9,10 @@ import {
 import type { ToolDependencies } from "./types";
 
 import {
+  formatMeetingCaptures,
+  loadMeetingCaptures,
+} from "~/capture/meeting-captures";
+import {
   loadActiveSessionIds,
   loadSessionContentSnapshot,
   type SessionContentSnapshot,
@@ -76,6 +80,7 @@ function extractTranscriptText(
 function buildNoteSections(
   snapshot: SessionContentSnapshot,
   meetingChatMarkdown = "",
+  captures = "",
 ): NoteSection[] {
   const sections: NoteSection[] = [];
 
@@ -90,6 +95,13 @@ function buildNoteSections(
     sections.push({
       title: "Meeting chat",
       text: meetingChatMarkdown.trim(),
+    });
+  }
+
+  if (captures) {
+    sections.push({
+      title: "Captures attached in the meeting",
+      text: captures,
     });
   }
 
@@ -122,6 +134,8 @@ async function loadNoteFile(sessionId: string): Promise<LoadedNoteFile | null> {
     await loadMeetingChatRecords(sessionId),
   );
 
+  const captures = formatMeetingCaptures(await loadMeetingCaptures(sessionId));
+
   const participantIds = snapshot.participants.map(
     (participant) => participant.humanId,
   );
@@ -143,7 +157,7 @@ async function loadNoteFile(sessionId: string): Promise<LoadedNoteFile | null> {
     participantIds,
     participants,
     participantNamesById,
-    sections: buildNoteSections(snapshot, meetingChatMarkdown),
+    sections: buildNoteSections(snapshot, meetingChatMarkdown, captures),
   };
 }
 

@@ -9,6 +9,7 @@ import {
   type TranscriptInput,
   type VideoImport,
 } from "@anlg/plugin-annotate";
+import { type CaptureLabels, commands as capture } from "@anlg/plugin-capture";
 import { commands as dictation, type FrontPlace } from "@anlg/plugin-dictation";
 import {
   commands as localApi,
@@ -48,11 +49,15 @@ import {
   openScreenRecordingSettings,
 } from "./system";
 
+import { useCaptureLabels } from "~/capture/lifecycle";
+import { findAnnotation } from "~/capture/meeting-captures";
+import { captureAvailable } from "~/capture/system";
 import { shortcutsReleased, useDictationStatus } from "~/dictation/state";
 import { localizeExternalMessage } from "~/i18n/external-messages";
 import { getStoredSettingValues, useSettingsReady } from "~/settings/queries";
 import { resolveConfigValue, useConfigValue } from "~/shared/config";
 import { useShortcutKeys } from "~/shortcuts/bindings";
+import { liveMeeting } from "~/stt/live-meeting";
 import { holdLocalModel } from "~/stt/local-model-hold";
 import { useMicrophoneDevice } from "~/stt/microphone-priority";
 import { useRunBatch } from "~/stt/useRunBatch";
@@ -125,6 +130,8 @@ const live: {
   inkColor: string;
   privacy: boolean;
   exclusions: Parameters<typeof dictation.placeInFront>[0];
+  /** The words of its card; null leaves none, as Capture's setting says. */
+  card: CaptureLabels | null;
 } = {
   runBatch: null,
   conn: null,
@@ -136,6 +143,7 @@ const live: {
   inkColor: annotateInkColor(null),
   privacy: false,
   exclusions: null,
+  card: null,
 };
 let shared: Flow | null = null;
 let listening = false;
@@ -152,6 +160,27 @@ const REQUEST_NOTIFICATION_SECONDS = 60;
 const destinations = createLastDestinations(localStorage);
 /** The app or website each annotation of this run was recorded in. */
 const recordedIn = new Map<string, string>();
+/**
+ * The meeting each one was recorded in: its card comes only once the
+ * narration is transcribed, which may be after the meeting.
+ */
+const recordedDuring = new Map<string, string>();
+
+/** The same card a capture leaves in the corner of the screen. */
+async function showCard(id: string) {
+  if (!live.card || !captureAvailable()) return;
+  const annotation = await findAnnotation(id);
+  unwrap(
+    await capture.showAnnotationCard({
+      id,
+      path: annotation.contactSheet,
+      durationMs: Math.round(annotation.durationMs),
+      meeting: recordedDuring.get(id) ?? liveMeeting(),
+      labels: live.card,
+    }),
+  );
+}
+
 /** The paste the native notification offers. */
 let offered: { key: string; paste: () => void } | null = null;
 
@@ -264,7 +293,7 @@ const requests = createAnnotationRequests({
     toast.dismiss(requestKey(request.id));
   },
   unavailable: () =>
-    live.privacy ? "Annotate is paused while Privacy Mode is on." : null,
+    live.privacy ? "Show is paused while Privacy Mode is on." : null,
 });
 
 /** Makes an annotation of a ready video; Annotate must be on. */
@@ -287,8 +316,8 @@ export function AnnotationRequests() {
           .setAnnotationRequest(payload.id, {
             state: "failed",
             message: annotateAvailable()
-              ? "Annotate is turned off. It is in Librelog's Settings > Annotate."
-              : "Annotate isn't available in this Librelog.",
+              ? "Show is turned off. It is in Librelog's Settings > Show."
+              : "Show isn't available in this Librelog.",
           })
           .catch((error) => console.error("[annotate] request", error));
         return;
@@ -329,11 +358,12 @@ function annotateFlow(): Flow {
         unwrap(await annotate.requestScreenRecording()),
       start: async (narrate) => {
         if (live.privacy)
-          throw new Error(t`Annotate is paused while Privacy Mode is on.`);
+          throw new Error(t`Show is paused while Privacy Mode is on.`);
         const microphone = await narrationMicrophone(
           async () => unwrap(await transcription.getCurrentMicrophoneDevice()),
           live.microphone || null,
         );
+        const meeting = liveMeeting();
         // Read before the selector, and never what keeps the screen waiting.
         const place = dictation.placeInFront(live.exclusions).catch(() => null);
         const started = unwrap(
@@ -359,13 +389,15 @@ function annotateFlow(): Flow {
             },
           ),
         );
+        const during = liveMeeting() ?? meeting;
+        if (during) recordedDuring.set(started.id, during);
         const source = await place;
         if (source) recordedIn.set(started.id, source.key);
         return started;
       },
       importVideo: async (video) => {
         if (live.privacy)
-          throw new Error(t`Annotate is paused while Privacy Mode is on.`);
+          throw new Error(t`Show is paused while Privacy Mode is on.`);
         return unwrap(await annotate.importVideo(video));
       },
       stop: async () => unwrap(await annotate.stop()),
@@ -388,7 +420,7 @@ function annotateFlow(): Flow {
     transcribe: async (audioPath) => {
       let words: TranscriptInput["words"] = [];
       const runBatch = live.runBatch;
-      if (!runBatch) throw new Error("Annotate is not running.");
+      if (!runBatch) throw new Error("Show is not running.");
       const used = await runBatch(audioPath, {
         deferAudioFinalization: true,
         notifyOnCompletion: false,
@@ -439,6 +471,9 @@ function annotateFlow(): Flow {
       ready: (finalized: Finalized) => {
         const asked = requests.pending !== null;
         requests.ready(finalized.id);
+        void showCard(finalized.id).catch((error) =>
+          console.error("[annotate] card", error),
+        );
         const source = recordedIn.get(finalized.id);
         // An agent that asked for it gets it without a paste.
         const session = source && !asked ? destinations.suggest(source) : null;
@@ -545,6 +580,8 @@ function ActiveAnnotate() {
   live.clicks = useConfigValue("annotate_clicks");
   live.pointing = useConfigValue("annotate_pointing");
   live.inkColor = annotateInkColor(useConfigValue("annotate_ink_color"));
+  const labels = useCaptureLabels().screenshot;
+  live.card = useConfigValue("capture_show_card") ? labels : null;
   live.privacy = useConfigValue("privacy_mode");
   live.exclusions = useConfigValue("dictation_context_exclusions");
 

@@ -98,6 +98,15 @@ impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> FsSync<'a, R, M> {
         self.core()?.attachment_import(session_id, source, filename)
     }
 
+    pub fn attachment_copy(
+        &self,
+        session_id: &str,
+        source: &std::path::Path,
+        filename: &str,
+    ) -> Result<crate::AttachmentImportResult, crate::Error> {
+        self.core()?.attachment_copy(session_id, source, filename)
+    }
+
     pub fn attachment_list(
         &self,
         session_id: &str,

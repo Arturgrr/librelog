@@ -13,6 +13,7 @@ import {
 import { AnnotateLifecycle, AnnotateRetention } from "~/annotate/lifecycle";
 import { AutomationsLifecycle } from "~/automations/lifecycle";
 import { CaptureLifecycle } from "~/capture/lifecycle";
+import { MeetingCaptureLifecycle } from "~/capture/meeting-lifecycle";
 import { useSessionTab } from "~/chat/components/use-session-tab";
 import { buildChatTools } from "~/chat/tools";
 import { searchContacts } from "~/contacts/queries";
@@ -133,6 +134,7 @@ export function ClassicMainServices() {
       <AnnotateLifecycle />
       <AnnotateRetention />
       <CaptureLifecycle />
+      <MeetingCaptureLifecycle />
       <ScreenHistoryLifecycle />
       <ToolRegistration />
       <EnhancerInit />

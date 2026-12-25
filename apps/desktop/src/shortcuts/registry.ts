@@ -12,7 +12,7 @@ export const SHORTCUT_GROUPS = {
   general: msg`General`,
   notes: msg`Notes and meetings`,
   dictation: msg`Dictation`,
-  annotate: msg`Annotate`,
+  annotate: msg`Show`,
   capture: msg`Captures`,
   assistant: msg`Assistant`,
 } satisfies Record<string, MessageDescriptor>;
@@ -228,7 +228,7 @@ const definitions = [
     id: "annotate-shortcut",
     group: "annotate",
     kind: "action",
-    title: msg`Annotate shortcut`,
+    title: msg`Show shortcut`,
     description: () =>
       annotateOnLinux()
         ? msg`Press to start recording the screen you share, and again to finish. While recording, hold it to draw, for up to 8 seconds at a time.`

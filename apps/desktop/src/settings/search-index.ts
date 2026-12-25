@@ -1040,8 +1040,8 @@ export const SETTINGS_INDEX = {
   },
   "enable-annotate": {
     tab: "annotate",
-    title: msg`Enable Annotate`,
-    keywords: msg`annotate screen ink draw`,
+    title: msg`Enable Show`,
+    keywords: msg`show annotate screen ink draw`,
   },
   "enable-replay": {
     tab: "capture",
@@ -1194,34 +1194,34 @@ export const SETTINGS_INDEX = {
   "annotate-ink-color": {
     tab: "annotate",
     title: msg`Ink color`,
-    keywords: msg`annotate ink pen draw color red yellow`,
+    keywords: msg`show annotate ink pen draw color red yellow`,
   },
   "annotate-clicks": {
     tab: "annotate",
     title: msg`Mark clicks`,
-    keywords: msg`annotate click mouse button record`,
+    keywords: msg`show annotate click mouse button record`,
   },
   "annotate-pointing": {
     tab: "annotate",
     title: msg`Hold Control to point`,
-    keywords: msg`annotate point pointer halo control`,
+    keywords: msg`show annotate point pointer halo control`,
   },
   "annotate-shortcut": {
     tab: "shortcuts",
-    title: msg`Annotate shortcut`,
-    keywords: msg`annotate record draw shortcut`,
+    title: msg`Show shortcut`,
+    keywords: msg`show annotate record draw shortcut`,
     shortcut: true,
   },
   "annotate-paste-shortcut": {
     tab: "shortcuts",
     title: msg`Paste last annotation shortcut`,
-    keywords: msg`annotate paste shortcut`,
+    keywords: msg`show annotate paste shortcut`,
     shortcut: true,
   },
   "annotate-pen-shortcut": {
     tab: "shortcuts",
     title: msg`Pen shortcut`,
-    keywords: msg`annotate pen draw shortcut`,
+    keywords: msg`show annotate pen draw shortcut`,
     shortcut: true,
   },
   "capture-area-shortcut": {

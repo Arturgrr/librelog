@@ -74,7 +74,7 @@ pub fn record_status() -> Result<String, AnnotateError> {
 /// call, as a JSON array: `{"type": "record_stop"}`, `{"type":
 /// "record_discard"}`, `{"type": "record_stopped", "reason": "cap" |
 /// "stream_error"}`, `{"type": "card_action", "id", "action": "copy" |
-/// "save" | "edit" | "open" | "close" | "dragged"}`, `{"type":
+/// "save" | "edit" | "open" | "attach" | "close" | "dragged"}`, `{"type":
 /// "card_closed", "id"}` (a card left the screen for any reason: its timer,
 /// its close button, [`card_close`], a newer card pushing it out, a drag
 /// it waited for ending, or its display going away; once per card, after it
@@ -124,7 +124,10 @@ pub fn copy(request: &str) -> Result<(), AnnotateError> {
 
 /// Shows a capture's card in the corner of its display. Request: `{"id",
 /// "kind", "path", "thumbnail_path", "display_id", "duration_ms", "saved",
-/// "labels": {"copy", "save", "show", "edit", "close"}}`.
+/// "annotation", "attach", "attached", "labels": {"copy", "save", "show",
+/// "edit", "close", "attach", "attached"}}`. With `annotation` the picture at
+/// `path` stands for a finished annotation, which has no editor; `attach`
+/// adds the pin, filled once `attached`.
 pub fn card_show(request: &str) -> Result<(), AnnotateError> {
     reply::parse(&sys::card_show(request)).map(drop)
 }

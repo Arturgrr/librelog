@@ -21,6 +21,8 @@ vi.mock("@anlg/plugin-capture", () => ({
             thumbnailPath: "/thumbs/cap-2.png",
             saved: true,
             durationMs: 1500,
+            attach: true,
+            attached: true,
           },
           {
             id: "cap-1",
@@ -28,6 +30,8 @@ vi.mock("@anlg/plugin-capture", () => ({
             thumbnailPath: "/thumbs/cap-1.png",
             saved: false,
             durationMs: 0,
+            attach: true,
+            attached: false,
           },
         ],
         labels: {
@@ -36,6 +40,8 @@ vi.mock("@anlg/plugin-capture", () => ({
           show: "Show in Files",
           edit: "Edit",
           close: "Close",
+          attach: "Attach to the meeting",
+          attached: "Attached to the meeting",
         },
       },
     }),
@@ -61,7 +67,13 @@ it("reports each card's buttons, its click and the pointer over it to the plugin
 
   fireEvent.mouseEnter(shot);
   fireEvent.click(shot.querySelector("button")!);
-  for (const name of ["Copy", "Save", "Edit", "Close"]) {
+  for (const name of [
+    "Copy",
+    "Save",
+    "Edit",
+    "Attach to the meeting",
+    "Close",
+  ]) {
     fireEvent.click(
       Array.from(shot.querySelectorAll("button")).find(
         (button) => button.title === name,
@@ -74,6 +86,7 @@ it("reports each card's buttons, its click and the pointer over it to the plugin
     ["cap-1", "copy"],
     ["cap-1", "save"],
     ["cap-1", "edit"],
+    ["cap-1", "attach"],
     ["cap-1", "close"],
   ]);
   expect(mocks.hovered.mock.calls).toEqual([
@@ -86,7 +99,12 @@ it("reports each card's buttons, its click and the pointer over it to the plugin
   const titles = Array.from(video.querySelectorAll("button[title]")).map(
     (button) => button.getAttribute("title"),
   );
-  expect(titles).toEqual(["Copy", "Show in Files", "Close"]);
+  expect(titles).toEqual([
+    "Copy",
+    "Show in Files",
+    "Attached to the meeting",
+    "Close",
+  ]);
   fireEvent.click(video.querySelector("button")!);
   expect(mocks.pressed.mock.calls).toEqual([["cap-2", "open"]]);
 });

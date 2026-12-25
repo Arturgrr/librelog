@@ -388,7 +388,7 @@ function CapturePermissionChecks() {
           title={<Trans>Screen recording</Trans>}
           missing={
             <Trans>
-              Screenshots, screen recordings and Annotate need screen recording
+              Screenshots, screen recordings and Show need screen recording
               access.
             </Trans>
           }

@@ -25,7 +25,7 @@ export const ptBR: Dictionary = {
     listen: "ouvindo",
     work: "transcrevendo no Mac",
     done: "pronto",
-    rec: "annotate · riscando",
+    rec: "mostrar · riscando",
   },
   hero: {
     eyebrow:
@@ -119,7 +119,7 @@ export const ptBR: Dictionary = {
       ["meet", "Aula 7 · Cálculo II", "Resumo pronto no formato Aula"],
       ["dict", "Ditado → Terminal", 'git commit -m "landing ao vivo"'],
       ["model", "Parakeet TDT 0.6B v3", "~705 MB · SHA-256 conferido"],
-      ["ann", "Annotate", "3 quadros · folha de contato pronta"],
+      ["ann", "Mostrar", "3 quadros · folha de contato pronta"],
       ["cap", "Captura", "GIF de 6 s salvo na Mesa"],
       ["dict", "Ditado → Slack", "Subi o beta, podem testar."],
       ["auto", "Automação", "Resumo refeito com os nomes certos"],

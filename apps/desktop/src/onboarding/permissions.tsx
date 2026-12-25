@@ -355,7 +355,7 @@ export function ScreenRecordingBlock() {
         enabledLabel={t`Librelog can see your screen`}
         enableLabel={t`Let Librelog see your screen`}
         enabledBody={t`Screen Recording access turned on`}
-        enableBody={t`Only while you capture, record or annotate`}
+        enableBody={t`Only while you capture, record or show something`}
         Icon={AppWindow}
         permissionName={t`Screen Recording`}
         status={

@@ -88,7 +88,7 @@ export function SettingsAnnotate() {
 
   if (isManaged("annotate")) {
     return (
-      <SettingsPage title={<Trans>Annotate</Trans>}>
+      <SettingsPage title={<Trans>Show</Trans>}>
         <ManagedNote />
       </SettingsPage>
     );
@@ -96,10 +96,10 @@ export function SettingsAnnotate() {
 
   if (!available) {
     return (
-      <SettingsPage title={<Trans>Annotate</Trans>}>
+      <SettingsPage title={<Trans>Show</Trans>}>
         <p className="text-muted-foreground text-sm">
           <Trans>
-            Annotate is available in the apps downloaded from the website.
+            Show is available in the apps downloaded from the website.
           </Trans>
         </p>
       </SettingsPage>
@@ -119,7 +119,7 @@ export function SettingsAnnotate() {
 
   return (
     <SettingsPage
-      title={<Trans>Annotate</Trans>}
+      title={<Trans>Show</Trans>}
       lead={
         <Trans>
           Experimental. Record your screen while you draw on it, click, point
@@ -132,10 +132,10 @@ export function SettingsAnnotate() {
       <div className="flex flex-col gap-6">
         <SettingSwitchRow
           id="enable-annotate"
-          title={<Trans>Enable Annotate</Trans>}
+          title={<Trans>Enable Show</Trans>}
           description={
             <Trans>
-              Keep Librelog running to use the Annotate shortcuts in other apps.
+              Keep Librelog running to use the Show shortcuts in other apps.
             </Trans>
           }
           checked={enabled}
@@ -168,15 +168,15 @@ export function SettingsAnnotate() {
           </>
         ) : mac ? (
           <ScreenRecordingPermission
-            notAsked={t`Not asked yet. macOS asks the first time you annotate.`}
+            notAsked={t`Not asked yet. macOS asks the first time you use Show.`}
           />
         ) : null}
         <TranscriptionModelSetting
           feature="annotate"
           description={
             <Trans>
-              Writes down what you say while you annotate. It can be different
-              from the one for notes.
+              Writes down what you say while you show something. It can be
+              different from the one for notes.
             </Trans>
           }
         />
@@ -319,7 +319,7 @@ export function SettingsAnnotate() {
               disabled={pickVideo.isPending || phase !== "idle"}
               onClick={() => pickVideo.mutate()}
             >
-              <Trans>Annotate from a video…</Trans>
+              <Trans>Show from a video…</Trans>
             </Button>
           )}
         </div>

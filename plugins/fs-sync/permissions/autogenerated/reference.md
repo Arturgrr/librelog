@@ -38,6 +38,7 @@ Default permissions for the fs-sync plugin
 - `allow-entity-dir`
 - `allow-attachment-save`
 - `allow-attachment-import`
+- `allow-attachment-copy`
 - `allow-attachment-list`
 - `allow-attachment-read`
 - `allow-attachment-remove`
@@ -54,6 +55,31 @@ Default permissions for the fs-sync plugin
 <th>Description</th>
 </tr>
 
+<tr>
+<td>
+
+`fs-sync:allow-attachment-copy`
+
+</td>
+<td>
+
+Enables the attachment_copy command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`fs-sync:deny-attachment-copy`
+
+</td>
+<td>
+
+Denies the attachment_copy command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>

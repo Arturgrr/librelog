@@ -136,7 +136,7 @@ export async function answerAppControl({
         ? done(true)
         : failed(
             "turned_off",
-            "Annotate is off. Turn it on in Librelog's Settings.",
+            "Show is off. Turn it on in Librelog's Settings.",
           );
   }
 }
