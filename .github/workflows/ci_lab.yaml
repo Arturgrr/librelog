@@ -1,0 +1,54 @@
+name: ci-lab
+on:
+  push:
+    branches: [claude/project-thread-87i38z]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [base, tuned]
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      TARGET: aarch64-apple-darwin
+      VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: sysctl hw.ncpu hw.memsize machdep.cpu.brand_string; df -h /
+      - uses: $/.github/actions/install_desktop_deps
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: "1.94.0"
+      - run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+      - uses: $/.github/actions/pnpm_install
+      - run: pnpm -F @anlg/ui build
+      - run: pnpm -F desktop exec vite build && du -sh apps/desktop/dist
+      - if: matrix.variant == 'tuned'
+        run: |
+          sed -i '' 's/crate-type = \["staticlib", "rlib"\]/crate-type = ["rlib"]/' apps/desktop/src-tauri/Cargo.toml
+          for p in brotli brotli-decompressor alloc-no-stdlib alloc-stdlib tauri-codegen; do
+            printf '\n[profile.release.package.%s]\nopt-level = 3\n' "$p" >> Cargo.toml
+          done
+      - run: |
+          export RUSTC_WRAPPER="$PWD/.github/lab/rustc-wrapper.sh"
+          cd apps/desktop/src-tauri
+          time cargo build --locked --release --bins --target "$TARGET" -p desktop --features direct-distribution,tauri/custom-protocol --timings
+      - run: python3 .github/lab/timings.py target
+      - run: |
+          d=$(ls -d target/$TARGET/release/build/transcribe-soniqo-*/out)
+          du -sh $d $d/swift-rs/soniqo-swift/* target/$TARGET/release/deps target/$TARGET/release/build target/release || true
+          find $d -name '*.a' -size +1M | xargs ls -la
+          du -sh target/$TARGET/release/build/* | sort -h | tail -15
+          cat target/$TARGET/release/build/transcribe-soniqo-*/output
+          ls -la target/$TARGET/release
+      - run: |
+          export RUSTC_WRAPPER="$PWD/.github/lab/rustc-wrapper.sh"
+          cd apps/desktop/src-tauri
+          touch src/lib.rs
+          time cargo build --locked --release --bins --target "$TARGET" -p desktop --features direct-distribution,tauri/custom-protocol
