@@ -259,7 +259,7 @@ jobs:
       - uses: $/.github/actions/rust_install
         with:
           platform: macos
-          cache-key: desktop-v3
+          cache-key: desktop-v4
           save-cache: ${{ github.event_name == 'push' }}
           workspace-crates: "true"
       - id: setup
@@ -313,7 +313,7 @@ jobs:
       - if: ${{ success() && github.event_name == 'push' }}
         uses: $/.github/actions/save_workspace_crates
         with:
-          cache-key: desktop-v3
+          cache-key: desktop-v4
       # The release job's sidecar step, as release.yaml runs it. The xtask
       # builds llama-server from source and fails if it links anything outside
       # the system; this then checks that the bundled file starts.
@@ -358,12 +358,12 @@ jobs:
       - uses: $/.github/actions/install_desktop_deps
         with:
           target: linux
-      # desktop-v3: linux_ci also tests the crates moved to
+      # desktop-v4: linux_ci also tests the crates moved to
       # MACOS_AND_LINUX_TESTS.
       - uses: $/.github/actions/rust_install
         with:
           platform: linux-x86_64
-          cache-key: desktop-v3
+          cache-key: desktop-v4
           save-cache: ${{ github.event_name == 'push' }}
           workspace-crates: "true"
       # The built-in model server's end-to-end tests
@@ -427,7 +427,7 @@ jobs:
       - if: ${{ success() && github.event_name == 'push' }}
         uses: $/.github/actions/save_workspace_crates
         with:
-          cache-key: desktop-v3
+          cache-key: desktop-v4
 
   linux_arm_ci:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -469,7 +469,7 @@ jobs:
       - uses: $/.github/actions/rust_install
         with:
           platform: linux-x86_64
-          cache-key: linux-bundle-v2
+          cache-key: linux-bundle-v3
           save-cache: "false"
           workspace-crates: "true"
       - uses: $/.github/actions/llama_server_cache

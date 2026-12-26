@@ -25,7 +25,7 @@ jobs:
       - uses: $/.github/actions/rust_install
         with:
           platform: macos
-          cache-key: macos-bundle-v2
+          cache-key: macos-bundle-v3
           target-dir: apps/desktop/src-tauri/target
           workspace-crates: "true"
           save-cache: "true"
@@ -35,6 +35,7 @@ jobs:
       - run: pnpm -F @anlg/ui build
       - env:
           TAURI_ENV_TARGET_TRIPLE: aarch64-apple-darwin
+          CARGO_TARGET_DIR: ${{ github.workspace }}/apps/desktop/src-tauri/target
         run: |
           pnpm -F desktop exec vite build --logLevel error &
           frontend=$!
@@ -65,7 +66,7 @@ jobs:
           ls -la | tail -30
       - uses: $/.github/actions/save_workspace_crates
         with:
-          cache-key: macos-bundle-v2
+          cache-key: macos-bundle-v3
           target-dir: apps/desktop/src-tauri/target
       - run: ls -la .workspace-cache
 
@@ -84,7 +85,7 @@ jobs:
       - uses: $/.github/actions/rust_install
         with:
           platform: linux-x86_64
-          cache-key: linux-bundle-v2
+          cache-key: linux-bundle-v3
           workspace-crates: "true"
           save-cache: "true"
       - uses: $/.github/actions/llama_server_cache
@@ -97,5 +98,5 @@ jobs:
       - run: scripts/linux-bundles.sh smoke
       - uses: $/.github/actions/save_workspace_crates
         with:
-          cache-key: linux-bundle-v2
+          cache-key: linux-bundle-v3
       - run: ls -la .workspace-cache; df -h /

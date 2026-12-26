@@ -187,7 +187,10 @@ export function workspaceFiles(targetDir, packages) {
   for (const file of walk(targetDir)) {
     if (path.basename(file) === "mlx.metallib") files.push(file);
   }
-  return [...new Set(files)].map((file) => path.relative(targetDir, file));
+  // Sorted, so that a crate's .rlib and .rmeta compress together.
+  return [...new Set(files)]
+    .map((file) => path.relative(targetDir, file))
+    .sort();
 }
 
 export function save(root, cacheDir, targetDir) {

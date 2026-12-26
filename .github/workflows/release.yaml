@@ -127,7 +127,7 @@ jobs:
       - uses: $/.github/actions/rust_install
         with:
           platform: macos
-          cache-key: macos-bundle-v2
+          cache-key: macos-bundle-v3
           # apps/desktop/src-tauri/.cargo/config.toml puts the build there.
           target-dir: apps/desktop/src-tauri/target
           workspace-crates: "true"
@@ -140,6 +140,8 @@ jobs:
       # run number; CFBundleShortVersionString keeps the semver and beta tag.
       - env:
           TAURI_ENV_TARGET_TRIPLE: ${{ matrix.target }}
+          # The app's own, so that xtask is cached with the rest.
+          CARGO_TARGET_DIR: ${{ github.workspace }}/apps/desktop/src-tauri/target
         run: |
           # The frontend builds beside the sidecars, which leave cores idle;
           # tauri build is told below that it is there. desktop_ci.yaml has
@@ -203,7 +205,7 @@ jobs:
         continue-on-error: true
         uses: $/.github/actions/save_workspace_crates
         with:
-          cache-key: macos-bundle-v2
+          cache-key: macos-bundle-v3
           target-dir: apps/desktop/src-tauri/target
 
   # Builds the RPM, AppImage and deb on Ubuntu 24.04 (glibc 2.39 is their
@@ -242,7 +244,7 @@ jobs:
       - uses: $/.github/actions/rust_install
         with:
           platform: linux-x86_64
-          cache-key: linux-bundle-v2
+          cache-key: linux-bundle-v3
           workspace-crates: "true"
       - uses: $/.github/actions/llama_server_cache
       - uses: $/.github/actions/pnpm_install
@@ -295,7 +297,7 @@ jobs:
         continue-on-error: true
         uses: $/.github/actions/save_workspace_crates
         with:
-          cache-key: linux-bundle-v2
+          cache-key: linux-bundle-v3
 
   # Publishes only when every platform built: a failed build leaves the
   # release a draft, and re-running the failed jobs finishes it.

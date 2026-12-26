@@ -82,6 +82,20 @@ runs:
       with:
         toolchain: ${{ steps.toolchain.outputs.channel }}
         components: ${{ steps.toolchain.outputs.components }}
+    # The cache action compresses with a plain zstdmt, whose window is too small
+    # to see that each crate's .rlib repeats its .rmeta. Sorted by name, with a
+    # wider window, the same files take 40% less of the repository's 10 GB. Any
+    # zstd still reads a window of 27 (128 MB) without being told. The PATH
+    # entry holds only this script, and nothing a pull request says goes in.
+    - if: inputs.save-cache == 'true' && runner.os != 'Windows'
+      run: | # zizmor: ignore[github-env]
+        tools="$RUNNER_TEMP/cache-tools"
+        mkdir -p "$tools"
+        printf '#!/bin/sh\nexec "%s" -T0 -9 --long=27 "$@"\n' "$(command -v zstd)" > "$tools/zstdmt"
+        chmod +x "$tools/zstdmt"
+        echo "$tools" >> "$GITHUB_PATH"
+        echo "TAR_OPTIONS=--sort=name" >> "$GITHUB_ENV"
+      shell: bash
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         cache-targets: "true"
