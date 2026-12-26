@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { restore, save, workspaceFiles } from "./workspace-cache.mjs";
+import { localPackages, restore, save, workspaceFiles } from "./workspace-cache.mjs";
 
 const temporary = (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "workspace-cache-"));
@@ -106,4 +106,22 @@ test("only the workspace's crates are stored, without programs or Swift checkout
     ]).sort(),
     [files[0], files[2], files[3], files[5], files[8]].sort(),
   );
+});
+
+test("a vendored crate outside the workspace counts as this repository's", () => {
+  const lock = `version = 4
+
+[[package]]
+name = "serde"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+
+[[package]]
+name = "vendored"
+version = "0.0.2"
+dependencies = [
+ "serde",
+]
+`;
+  assert.deepEqual(localPackages(lock), ["vendored"]);
 });

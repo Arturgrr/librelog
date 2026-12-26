@@ -193,6 +193,15 @@ export function workspaceFiles(targetDir, packages) {
     .sort();
 }
 
+// The crates of Cargo.lock that come from this repository.
+export function localPackages(lock) {
+  return lock
+    .split("[[package]]")
+    .slice(1)
+    .filter((entry) => !/^source = /m.test(entry))
+    .map((entry) => /^name = "(.+)"$/m.exec(entry)[1]);
+}
+
 export function save(root, cacheDir, targetDir) {
   const manifest = JSON.parse(
     fs.readFileSync(path.join(cacheDir, ASSIGNED), "utf8"),
@@ -209,13 +218,22 @@ export function save(root, cacheDir, targetDir) {
       { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 },
     ),
   );
-  const packages = metadata.packages
-    .filter(({ name }) => !ALWAYS_REBUILT.has(name))
-    .map(({ name, targets }) => ({
-      name,
-      targets: targets.map((target) => target.name),
-    }));
-  const files = workspaceFiles(targetDir, packages);
+  const packages = metadata.packages.map(({ name, targets }) => ({
+    name,
+    targets: targets.map((target) => target.name),
+  }));
+  // A crate the workspace excludes, such as a vendored one, is not in the
+  // metadata, but rebuilding it would rebuild everything above it.
+  const lock = fs.readFileSync(path.join(root, "Cargo.lock"), "utf8");
+  for (const name of localPackages(lock)) {
+    if (!packages.some((member) => member.name === name)) {
+      packages.push({ name, targets: [name] });
+    }
+  }
+  const files = workspaceFiles(
+    targetDir,
+    packages.filter(({ name }) => !ALWAYS_REBUILT.has(name)),
+  );
   const list = path.join(cacheDir, "files");
   fs.writeFileSync(list, files.join("\0") + "\0");
   execFileSync(
