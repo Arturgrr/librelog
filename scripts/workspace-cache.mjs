@@ -31,6 +31,10 @@ const BUILD_SCRIPT_OUTPUTS = [
   /^apps\/desktop\/src-tauri\/binaries\/check-permissions-[^/]+$/,
 ];
 
+// The app depends on every other crate and embeds the frontend and the version,
+// so hardly any run could reuse it, and it is the largest by far.
+const ALWAYS_REBUILT = new Set(["desktop"]);
+
 const git = (root, ...args) =>
   execFileSync("git", ["-C", root, ...args], {
     encoding: "utf8",
@@ -167,8 +171,12 @@ export function workspaceFiles(targetDir, packages) {
       } else if (entry.name === "deps") {
         for (const file of fs.readdirSync(child)) {
           // Test programs, without an extension, are large; Cargo links them
-          // again.
-          if (path.extname(file) && isUnitOf(artifacts, file)) {
+          // again. Object files are left over from an interrupted build.
+          if (
+            /\.[a-z]+$/.test(file) &&
+            !file.endsWith(".o") &&
+            isUnitOf(artifacts, file)
+          ) {
             files.push(path.join(child, file));
           }
         }
@@ -203,10 +211,12 @@ export function save(root, cacheDir, targetDir) {
       { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 },
     ),
   );
-  const packages = metadata.packages.map(({ name, targets }) => ({
-    name,
-    targets: targets.map((target) => target.name),
-  }));
+  const packages = metadata.packages
+    .filter(({ name }) => !ALWAYS_REBUILT.has(name))
+    .map(({ name, targets }) => ({
+      name,
+      targets: targets.map((target) => target.name),
+    }));
   const files = workspaceFiles(targetDir, packages);
   const list = path.join(cacheDir, "files");
   fs.writeFileSync(list, files.join("\0") + "\0");
