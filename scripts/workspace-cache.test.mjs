@@ -5,7 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { localPackages, restore, save, workspaceFiles } from "./workspace-cache.mjs";
+import {
+  localPackages,
+  restore,
+  save,
+  workspaceFiles,
+} from "./workspace-cache.mjs";
 
 const temporary = (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "workspace-cache-"));
