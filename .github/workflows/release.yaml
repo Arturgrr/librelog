@@ -198,7 +198,9 @@ jobs:
       - if: always()
         run: scripts/macos-signing-keychain.sh cleanup
 
+      # Only the next build's speed depends on this, never this release.
       - if: github.ref == 'refs/heads/main'
+        continue-on-error: true
         uses: $/.github/actions/save_workspace_crates
         with:
           cache-key: macos-bundle-v2
@@ -288,7 +290,9 @@ jobs:
               --input "$file" > /dev/null
           done
 
+      # Only the next build's speed depends on this, never this release.
       - if: github.ref == 'refs/heads/main'
+        continue-on-error: true
         uses: $/.github/actions/save_workspace_crates
         with:
           cache-key: linux-bundle-v2

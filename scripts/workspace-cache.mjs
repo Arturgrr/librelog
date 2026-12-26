@@ -26,10 +26,7 @@ const EPOCH = Date.UTC(2020, 0, 1) / 1000;
 
 // What build scripts write outside the target directory. Cargo does not run a
 // fresh build script again, so these have to come back with it.
-const BUILD_SCRIPT_OUTPUTS = [
-  /^apps\/desktop\/src-tauri\/resources\/mlx\.metallib$/,
-  /^apps\/desktop\/src-tauri\/binaries\/check-permissions-[^/]+$/,
-];
+const BUILD_SCRIPT_OUTPUTS = ["apps/desktop/src-tauri/resources/mlx.metallib"];
 
 // The app depends on every other crate and embeds the frontend and the version,
 // so hardly any run could reuse it, and it is the largest by far.
@@ -105,11 +102,9 @@ export function restore(root, cacheDir, targetDir) {
   fs.mkdirSync(targetDir, { recursive: true });
   const archive = path.join(cacheDir, ARCHIVE);
   execFileSync("tar", ["-xf", archive, "-C", targetDir], { stdio: "inherit" });
-  for (const file of walk(path.join(cacheDir, "outputs"))) {
-    const relative = path.relative(path.join(cacheDir, "outputs"), file);
-    const destination = path.join(root, relative);
-    fs.mkdirSync(path.dirname(destination), { recursive: true });
-    fs.cpSync(file, destination, { preserveTimestamps: true });
+  const outputs = path.join(cacheDir, "outputs");
+  if (fs.existsSync(outputs)) {
+    fs.cpSync(outputs, root, { recursive: true, preserveTimestamps: true });
   }
   fs.rmSync(archive);
   console.log(
@@ -237,16 +232,8 @@ export function save(root, cacheDir, targetDir) {
   );
   fs.rmSync(list);
 
-  const ignored = git(
-    root,
-    "ls-files",
-    "-z",
-    "--others",
-    "apps/desktop/src-tauri/resources",
-    "apps/desktop/src-tauri/binaries",
-  ).split("\0");
-  for (const name of ignored) {
-    if (!BUILD_SCRIPT_OUTPUTS.some((output) => output.test(name))) continue;
+  for (const name of BUILD_SCRIPT_OUTPUTS) {
+    if (!fs.existsSync(path.join(root, name))) continue;
     const copy = path.join(cacheDir, "outputs", name);
     fs.mkdirSync(path.dirname(copy), { recursive: true });
     fs.cpSync(path.join(root, name), copy, { preserveTimestamps: true });
