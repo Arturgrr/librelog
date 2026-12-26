@@ -24,7 +24,7 @@ jobs:
       - uses: $/.github/actions/rust_install
         with:
           platform: macos
-          cache-key: macos-bundle
+          cache-key: macos-bundle-v2
           target-dir: apps/desktop/src-tauri/target
           workspace-crates: "true"
           save-cache: "true"
@@ -64,7 +64,7 @@ jobs:
           ls -la | tail -30
       - uses: $/.github/actions/save_workspace_crates
         with:
-          cache-key: macos-bundle
+          cache-key: macos-bundle-v2
           target-dir: apps/desktop/src-tauri/target
       - run: ls -la .workspace-cache
 

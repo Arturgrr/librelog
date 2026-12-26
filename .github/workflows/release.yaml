@@ -127,7 +127,7 @@ jobs:
       - uses: $/.github/actions/rust_install
         with:
           platform: macos
-          cache-key: macos-bundle
+          cache-key: macos-bundle-v2
           # apps/desktop/src-tauri/.cargo/config.toml puts the build there.
           target-dir: apps/desktop/src-tauri/target
           workspace-crates: "true"
@@ -201,7 +201,7 @@ jobs:
       - if: github.ref == 'refs/heads/main'
         uses: $/.github/actions/save_workspace_crates
         with:
-          cache-key: macos-bundle
+          cache-key: macos-bundle-v2
           target-dir: apps/desktop/src-tauri/target
 
   # Builds the RPM, AppImage and deb on Ubuntu 24.04 (glibc 2.39 is their

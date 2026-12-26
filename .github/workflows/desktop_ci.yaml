@@ -43,9 +43,9 @@
 # restores them, so a pull request can neither evict nor replace them. The
 # dependencies are saved only under a new key, and the key does not cover the
 # cargo commands or the profiles in Cargo.toml, so bump a job's cache-key when
-# you change what it builds or how. The
-# workspace's own crates go in a second cache on every push to main
-# (save_workspace_crates), so a run compiles only what changed since.
+# you change what it builds or how. The workspace's own crates go in a second
+# cache on every push to main (save_workspace_crates), so a run compiles only
+# what changed since.
 # GitHub keeps 10 GB of caches, and one set of ours takes most of that: a lost
 # macOS cache alone costs half an hour, so prune_caches deletes each replaced
 # cache, and a new job should share a cache-key or do without one.
