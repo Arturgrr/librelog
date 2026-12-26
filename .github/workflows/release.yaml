@@ -240,7 +240,7 @@ jobs:
       - uses: $/.github/actions/rust_install
         with:
           platform: linux-x86_64
-          cache-key: linux-bundle
+          cache-key: linux-bundle-v2
           workspace-crates: "true"
       - uses: $/.github/actions/llama_server_cache
       - uses: $/.github/actions/pnpm_install
@@ -291,7 +291,7 @@ jobs:
       - if: github.ref == 'refs/heads/main'
         uses: $/.github/actions/save_workspace_crates
         with:
-          cache-key: linux-bundle
+          cache-key: linux-bundle-v2
 
   # Publishes only when every platform built: a failed build leaves the
   # release a draft, and re-running the failed jobs finishes it.

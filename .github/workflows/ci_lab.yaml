@@ -83,7 +83,7 @@ jobs:
       - uses: $/.github/actions/rust_install
         with:
           platform: linux-x86_64
-          cache-key: linux-bundle
+          cache-key: linux-bundle-v2
           workspace-crates: "true"
           save-cache: "true"
       - uses: $/.github/actions/llama_server_cache
@@ -96,5 +96,5 @@ jobs:
       - run: scripts/linux-bundles.sh smoke
       - uses: $/.github/actions/save_workspace_crates
         with:
-          cache-key: linux-bundle
+          cache-key: linux-bundle-v2
       - run: ls -la .workspace-cache; df -h /
