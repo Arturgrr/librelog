@@ -1,0 +1,19 @@
+# The other half of rust_install's workspace-crates: stores the workspace's own
+# compiled crates. A job runs it last, once everything it builds is built.
+inputs:
+  cache-key:
+    required: true
+  target-dir:
+    required: false
+    default: target
+runs:
+  using: "composite"
+  steps:
+    - env:
+        TARGET_DIR: ${{ inputs.target-dir }}
+      run: node scripts/workspace-cache.mjs save .workspace-cache "$TARGET_DIR"
+      shell: bash
+    - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: .workspace-cache
+        key: workspace-${{ inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}

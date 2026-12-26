@@ -213,7 +213,8 @@ pub(crate) fn prepare(
         triple,
         &format!("librelog-llama-server-{triple}"),
     ));
-    let stamp = build.join("librelog-stamp");
+    // Beside the binary, so the pair can be cached without the build directory.
+    let stamp = binaries_dir.join(format!(".librelog-llama-server-{triple}.stamp"));
     let expected_stamp = format!("{COMMIT}\n{}\n", configure.join("\n"));
     if dst.is_file() && fs::read_to_string(&stamp).ok().as_deref() == Some(&expected_stamp) {
         println!("prepare-binaries: binaries/librelog-llama-server-{triple} is up to date");

@@ -21,6 +21,12 @@ concurrency:
   group: desktop-release
   cancel-in-progress: false
 
+env:
+  # desktop_ci.yaml's settings, though a release build uses neither: they are
+  # part of the Rust cache's key, and linux_bundle shares this workflow's cache.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
 jobs:
   draft:
     name: Draft release
@@ -121,6 +127,11 @@ jobs:
       - uses: $/.github/actions/rust_install
         with:
           platform: macos
+          cache-key: macos-bundle
+          # apps/desktop/src-tauri/.cargo/config.toml puts the build there.
+          target-dir: apps/desktop/src-tauri/target
+          workspace-crates: "true"
+      - uses: $/.github/actions/llama_server_cache
       - run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
       - uses: $/.github/actions/pnpm_install
       - run: pnpm -F @anlg/ui build
@@ -130,10 +141,17 @@ jobs:
       - env:
           TAURI_ENV_TARGET_TRIPLE: ${{ matrix.target }}
         run: |
+          # The frontend builds beside the sidecars, which leave cores idle;
+          # tauri build is told below that it is there. desktop_ci.yaml has
+          # type-checked it.
+          pnpm -F desktop exec vite build --logLevel error &
+          frontend=$!
           cargo xtask prepare-binaries
+          wait "$frontend"
           config=apps/desktop/src-tauri/tauri.conf.stable.json
           jq --arg build "$GITHUB_RUN_NUMBER" '
-            .bundle.externalBin = ((.bundle.externalBin // []) + ["binaries/librelog-chrome-native-host", "binaries/check-permissions", "binaries/librelog-llama-server", "resources/cli/librelog-cli"] | unique)
+            .build.beforeBuildCommand = ""
+            | .bundle.externalBin = ((.bundle.externalBin // []) + ["binaries/librelog-chrome-native-host", "binaries/check-permissions", "binaries/librelog-llama-server", "resources/cli/librelog-cli"] | unique)
             | .bundle.macOS.bundleVersion = $build
             | .bundle.macOS.files["Library/LibrelogMicrophone.driver"] = "resources/microphone-driver/LibrelogMicrophone.driver"
           ' "$config" > "$RUNNER_TEMP/tauri.conf.stable.json"
@@ -180,6 +198,12 @@ jobs:
       - if: always()
         run: scripts/macos-signing-keychain.sh cleanup
 
+      - if: github.ref == 'refs/heads/main'
+        uses: $/.github/actions/save_workspace_crates
+        with:
+          cache-key: macos-bundle
+          target-dir: apps/desktop/src-tauri/target
+
   # Builds the RPM, AppImage and deb on Ubuntu 24.04 (glibc 2.39 is their
   # floor), installs and launches each in a clean Fedora or Ubuntu container,
   # then uploads them with the AppImage's updater signature. RPM and deb
@@ -217,6 +241,8 @@ jobs:
         with:
           platform: linux-x86_64
           cache-key: linux-bundle
+          workspace-crates: "true"
+      - uses: $/.github/actions/llama_server_cache
       - uses: $/.github/actions/pnpm_install
       - run: pnpm -F @anlg/ui build
 
@@ -261,6 +287,11 @@ jobs:
               "https://uploads.github.com/$release/assets?name=$name" \
               --input "$file" > /dev/null
           done
+
+      - if: github.ref == 'refs/heads/main'
+        uses: $/.github/actions/save_workspace_crates
+        with:
+          cache-key: linux-bundle
 
   # Publishes only when every platform built: a failed build leaves the
   # release a draft, and re-running the failed jobs finishes it.
@@ -316,3 +347,19 @@ jobs:
           gh api -X PATCH "$release" -f tag_name="desktop_v$VERSION" \
             -f target_commitish="$GITHUB_SHA" -F draft=false -F prerelease=false \
             -f make_latest=true > /dev/null
+
+  prune-caches:
+    name: Delete replaced caches
+    needs: [build-macos, build-linux]
+    if: ${{ !cancelled() && needs.build-macos.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write # delete replaced caches
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: scripts/prune-caches.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
