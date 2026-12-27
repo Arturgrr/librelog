@@ -163,6 +163,7 @@ jobs:
     outputs:
       native: ${{ steps.paths.outputs.native }}
       xtask: ${{ steps.paths.outputs.xtask }}
+      swift: ${{ steps.paths.outputs.swift }}
       packaging: ${{ steps.paths.outputs.packaging }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -187,6 +188,10 @@ jobs:
           # The release's sidecar build, which macos_ci repeats; inside the
           # native inputs, so macos_ci runs whenever this matches.
           xtask_pattern='^crates/xtask/'
+          # The Swift packages macos_ci builds and tests on their own; the
+          # crates around them compile the same sources either way.
+          swift_pattern='^(plugins/windows|crates/(annotate|dictation-ui)-macos)/swift-lib/'
+          swift_pattern+='|^\.github/workflows/desktop_ci\.yaml$'
           # What decides the Linux packages linux_bundle builds. The release
           # scripts are not native inputs: they alone run only linux_bundle.
           packaging_pattern='^apps/desktop/src-tauri/(tauri[^/]*\.json|linux/|icons/|Cargo\.toml|build\.rs|capabilities/)'
@@ -198,6 +203,7 @@ jobs:
 
           native=true
           xtask=true
+          swift=true
           packaging=true
           if [[ "$EVENT_NAME" == pull_request || "$EVENT_NAME" == push ]] &&
             git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
@@ -212,11 +218,13 @@ jobs:
               head -n 20 <<<"$matched"
             fi
             grep -qE "$xtask_pattern" <<<"$changed" || xtask=false
+            grep -qE "$swift_pattern" <<<"$changed" || swift=false
             grep -qE "$packaging_pattern" <<<"$changed" || packaging=false
           fi
           [[ "$EVENT_NAME" != push ]] || packaging=false
           echo "native=$native" | tee -a "$GITHUB_OUTPUT"
           echo "xtask=$xtask" | tee -a "$GITHUB_OUTPUT"
+          echo "swift=$swift" | tee -a "$GITHUB_OUTPUT"
           echo "packaging=$packaging" | tee -a "$GITHUB_OUTPUT"
 
   js_ci:
@@ -267,11 +275,11 @@ jobs:
       # Every check after setup runs even when an earlier one failed. The Swift
       # checks build outside the sources: Cargo watches the package directories
       # and would rebuild their crates for a new .build inside.
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.changes.outputs.swift == 'true' }}
         run: swift build --package-path plugins/windows/swift-lib --scratch-path "$RUNNER_TEMP/windows"
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.changes.outputs.swift == 'true' }}
         run: swift test --package-path crates/dictation-ui-macos/swift-lib --scratch-path "$RUNNER_TEMP/dictation-ui-macos"
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.changes.outputs.swift == 'true' }}
         run: swift test --package-path crates/annotate-macos/swift-lib --scratch-path "$RUNNER_TEMP/annotate-macos"
       # The actions of the Shortcuts app, extracted as the release bundles them.
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -279,9 +287,20 @@ jobs:
       # The driver of "Librelog Microphone", which release.yaml bundles.
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: scripts/build-microphone-driver.sh "$RUNNER_TEMP/microphone-driver"
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          NEXTEST_URL: https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-universal-apple-darwin.tar.gz
+          NEXTEST_SHA256: 0418664e66de28e13d9e2cf8c3e0db947b2f59c6d5133c593538aef4e23f4ca8
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nextest.tar.gz" "$NEXTEST_URL"
+          echo "$NEXTEST_SHA256  $RUNNER_TEMP/nextest.tar.gz" | shasum -a 256 --check --strict
+          tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C "$HOME/.cargo/bin" cargo-nextest
       # The test build goes first so the long Soniqo Swift build in its build
       # script overlaps with compiling, not with waiting. Schedule and manual
       # runs test the macOS crates with the rest of the workspace below.
+      # nextest runs every crate's tests at once: many of them wait on real
+      # time, minutes in all. It has no documentation tests; linux_ci runs the
+      # only ones here.
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           packages=(-p desktop)
@@ -289,7 +308,7 @@ jobs:
             read -r -a crates <<<"$MACOS_TESTS $MACOS_AND_LINUX_TESTS"
             for crate in "${crates[@]}"; do packages+=(-p "$crate"); done
           fi
-          cargo test --locked "${packages[@]}"
+          cargo nextest run --locked --no-fail-fast "${packages[@]}"
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: cargo check --locked -p desktop --features direct-distribution
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -345,6 +364,17 @@ jobs:
           export LIBRELOG_LLAMA_SERVER="$PWD/apps/desktop/src-tauri/binaries/librelog-llama-server-aarch64-apple-darwin"
           export LIBRELOG_LLAMA_TEST_MODEL="$model"
           cargo test --locked -p local-llm --test llama_server
+      # GitHub drops a cache nobody restored for 7 days, and only releases use
+      # this one, so the daily run restores it to keep it.
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name == 'schedule' }}
+        continue-on-error: true
+        uses: $/.github/actions/rust_install
+        with:
+          platform: macos
+          cache-key: macos-bundle-v3
+          target-dir: apps/desktop/src-tauri/target
+          save-cache: "false"
+          workspace-crates: "true"
 
   linux_ci:
     needs: changes
@@ -478,8 +508,7 @@ jobs:
       # No signing key here: the build makes no updater artifacts and leaves
       # the AppImage unsigned; release.yaml checks the signature.
       - run: scripts/linux-bundles.sh build
-      - run: scripts/linux-bundles.sh verify
-      - run: scripts/linux-bundles.sh smoke
+      - run: scripts/linux-bundles.sh check
 
   desktop_i18n:
     if: ${{ !startsWith(github.head_ref || '', 'blog/') }}

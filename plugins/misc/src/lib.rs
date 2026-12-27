@@ -3,6 +3,8 @@ mod commands;
 mod ext;
 pub use ext::*;
 
+use tauri::Manager;
+
 const PLUGIN_NAME: &str = "misc";
 
 fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
@@ -19,11 +21,16 @@ fn make_specta_builder<R: tauri::Runtime>() -> tauri_specta::Builder<R> {
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
 
-pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+/// `git_hash` is the commit the app was built from.
+pub fn init<R: tauri::Runtime>(git_hash: &'static str) -> tauri::plugin::TauriPlugin<R> {
     let specta_builder = make_specta_builder();
 
     tauri::plugin::Builder::new(PLUGIN_NAME)
         .invoke_handler(specta_builder.invoke_handler())
+        .setup(move |app, _| {
+            app.manage(GitHash(git_hash));
+            Ok(())
+        })
         .build()
 }
 

@@ -42,7 +42,7 @@ runs:
       uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
       with:
         toolchain: ${{ steps.toolchain.outputs.channel }}
-        targets: aarch64-apple-darwin,x86_64-apple-darwin
+        targets: aarch64-apple-darwin
         components: ${{ steps.toolchain.outputs.components }}
     - if: inputs.platform == 'windows'
       uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master

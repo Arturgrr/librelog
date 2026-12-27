@@ -134,7 +134,8 @@ jobs:
       - uses: $/.github/actions/llama_server_cache
       - run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
       - uses: $/.github/actions/pnpm_install
-      - run: pnpm -F @anlg/ui build
+        with:
+          install: "false"
 
       # Bundles the sidecars. CFBundleVersion must be numeric, so it takes the
       # run number; CFBundleShortVersionString keeps the semver and beta tag.
@@ -143,10 +144,14 @@ jobs:
           # The app's own, so that xtask is cached with the rest.
           CARGO_TARGET_DIR: ${{ github.workspace }}/apps/desktop/src-tauri/target
         run: |
-          # The frontend builds beside the sidecars, which leave cores idle;
-          # tauri build is told below that it is there. desktop_ci.yaml has
-          # type-checked it.
-          pnpm -F desktop exec vite build --logLevel error &
+          # The frontend installs and builds beside the sidecars, which leave
+          # cores idle; tauri build is told below that it is there.
+          # desktop_ci.yaml has type-checked it.
+          {
+            pnpm install --frozen-lockfile --reporter=append-only &&
+              pnpm -F @anlg/ui build &&
+              pnpm -F desktop exec vite build --logLevel error
+          } &
           frontend=$!
           cargo xtask prepare-binaries
           wait "$frontend"
@@ -262,8 +267,7 @@ jobs:
           scripts/linux-bundles.sh build
       - env:
           REQUIRE_SIGNATURE: "1"
-        run: scripts/linux-bundles.sh verify
-      - run: scripts/linux-bundles.sh smoke
+        run: scripts/linux-bundles.sh check
 
       # The browser extension is plain JavaScript, so any runner builds it for
       # Chromium browsers and Firefox. It is not sent to the stores.

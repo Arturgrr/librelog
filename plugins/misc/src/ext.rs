@@ -12,6 +12,8 @@ pub struct DeviceInfo {
     pub locale: Option<String>,
 }
 
+pub(crate) struct GitHash(pub(crate) &'static str);
+
 pub struct Misc<'a, R: tauri::Runtime, M: tauri::Manager<R>> {
     #[allow(dead_code)]
     manager: &'a M,
@@ -20,7 +22,7 @@ pub struct Misc<'a, R: tauri::Runtime, M: tauri::Manager<R>> {
 
 impl<'a, R: tauri::Runtime, M: tauri::Manager<R>> Misc<'a, R, M> {
     pub fn get_git_hash(&self) -> String {
-        env!("VERGEN_GIT_SHA").to_string()
+        self.manager.state::<GitHash>().0.to_string()
     }
 
     pub fn get_fingerprint(&self) -> String {

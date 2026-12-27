@@ -1,0 +1,12 @@
+# macos_ci in .github/workflows/desktop_ci.yaml runs its tests with nextest,
+# which runs the tests of every crate at once instead of one crate after the
+# other. `cargo test` works as always.
+
+# These share the process's audio devices and hold `serial_test` locks, which
+# do not reach across the process nextest gives each test.
+[test-groups]
+audio-actual = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = "package(audio-actual)"
+test-group = "audio-actual"

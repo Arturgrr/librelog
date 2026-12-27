@@ -1,0 +1,148 @@
+name: ci-lab
+on:
+  push:
+    branches: [claude/project-thread-87i38z]
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  MACOS_TESTS: >-
+    afconvert annotate-macos app-intents-macos apple-todo audio-norm dictation-ui-macos
+    listener-core listener2-core local-model notification overlay-kit
+    owhisper-client shortcut-macos tauri-plugin-dock tauri-plugin-todo
+    tauri-plugin-transcription transcribe-soniqo transcribe-speechanalyzer
+    transcription-core
+  MACOS_AND_LINUX_TESTS: >-
+    transcribe-gguf local-llm audio-actual detect local-stt-core
+    recording-environment tauri-plugin-anlg-tray tauri-plugin-dictation
+    tauri-plugin-shortcut tauri-plugin-contacts
+defaults:
+  run:
+    shell: bash
+jobs:
+  mac-ci:
+    runs-on: macos-26
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: $/.github/actions/install_desktop_deps
+        with:
+          target: macos
+      - uses: $/.github/actions/rust_install
+        with:
+          platform: macos
+          cache-key: desktop-v4
+          save-cache: "true"
+          workspace-crates: "true"
+      - run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+      - env:
+          NEXTEST_URL: https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-universal-apple-darwin.tar.gz
+          NEXTEST_SHA256: 0418664e66de28e13d9e2cf8c3e0db947b2f59c6d5133c593538aef4e23f4ca8
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nextest.tar.gz" "$NEXTEST_URL"
+          echo "$NEXTEST_SHA256  $RUNNER_TEMP/nextest.tar.gz" | shasum -a 256 --check --strict
+          tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C "$HOME/.cargo/bin" cargo-nextest
+      - run: |
+          packages=(-p desktop)
+          read -r -a crates <<<"$MACOS_TESTS $MACOS_AND_LINUX_TESTS"
+          for crate in "${crates[@]}"; do packages+=(-p "$crate"); done
+          cargo nextest run --locked --no-fail-fast "${packages[@]}"
+      - run: cargo check --locked -p desktop --features direct-distribution
+      - run: cargo check --locked -p desktop --features app-store
+      - uses: $/.github/actions/save_workspace_crates
+        with:
+          cache-key: desktop-v4
+      - uses: $/.github/actions/rust_install
+        with:
+          platform: macos
+          cache-key: macos-bundle-v3
+          target-dir: apps/desktop/src-tauri/target
+          save-cache: "false"
+          workspace-crates: "true"
+      - run: ls -la .workspace-cache
+
+  mac-release:
+    runs-on: macos-26
+    timeout-minutes: 150
+    env:
+      APP_VERSION: 0.0.0-lab.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/install_desktop_deps
+      - uses: $/.github/actions/rust_install
+        with:
+          platform: macos
+          cache-key: macos-bundle-v3
+          target-dir: apps/desktop/src-tauri/target
+          workspace-crates: "true"
+          save-cache: "true"
+      - uses: $/.github/actions/llama_server_cache
+      - run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+      - uses: $/.github/actions/pnpm_install
+        with:
+          install: "false"
+      - env:
+          TAURI_ENV_TARGET_TRIPLE: aarch64-apple-darwin
+          CARGO_TARGET_DIR: ${{ github.workspace }}/apps/desktop/src-tauri/target
+        run: |
+          {
+            pnpm install --frozen-lockfile --reporter=append-only &&
+              pnpm -F @anlg/ui build &&
+              pnpm -F desktop exec vite build --logLevel error
+          } &
+          frontend=$!
+          cargo xtask prepare-binaries
+          wait "$frontend"
+          config=apps/desktop/src-tauri/tauri.conf.stable.json
+          jq --arg build "$GITHUB_RUN_NUMBER" '
+            .build.beforeBuildCommand = ""
+            | .bundle.createUpdaterArtifacts = false
+            | .bundle.externalBin = ((.bundle.externalBin // []) + ["binaries/librelog-chrome-native-host", "binaries/check-permissions", "binaries/librelog-llama-server", "resources/cli/librelog-cli"] | unique)
+            | .bundle.macOS.bundleVersion = $build
+            | .bundle.macOS.files["Library/LibrelogMicrophone.driver"] = "resources/microphone-driver/LibrelogMicrophone.driver"
+          ' "$config" > "$RUNNER_TEMP/tauri.conf.stable.json"
+          mv "$RUNNER_TEMP/tauri.conf.stable.json" "$config"
+      - run: scripts/build-microphone-driver.sh
+      - run: |
+          cd apps/desktop
+          pnpm tauri build --ci --target aarch64-apple-darwin --config src-tauri/tauri.conf.stable.json
+      - uses: $/.github/actions/save_workspace_crates
+        with:
+          cache-key: macos-bundle-v3
+          target-dir: apps/desktop/src-tauri/target
+      - run: ls -la .workspace-cache
+
+  linux-release:
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      APP_VERSION: 0.0.0-lab.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/install_desktop_deps
+        with:
+          target: linux
+      - uses: $/.github/actions/rust_install
+        with:
+          platform: linux-x86_64
+          cache-key: linux-bundle-v3
+          workspace-crates: "true"
+          save-cache: "true"
+      - uses: $/.github/actions/llama_server_cache
+      - uses: $/.github/actions/pnpm_install
+      - run: pnpm -F @anlg/ui build
+      - run: |
+          scripts/linux-bundles.sh build
+      - run: scripts/linux-bundles.sh check
+      - uses: $/.github/actions/save_workspace_crates
+        with:
+          cache-key: linux-bundle-v3
+      - run: ls -la .workspace-cache; df -h /

@@ -9,6 +9,7 @@
 #   linux-bundles.sh smoke    installs each package in a clean container
 #                             (Fedora for the RPM and AppImage, Ubuntu for the
 #                             deb) and launches the app headless
+#   linux-bundles.sh check    verify and smoke at once, which is faster
 #   linux-bundles.sh assets   prints the files a release uploads (with the
 #                             RPM's public key when the build signed it)
 #
@@ -457,6 +458,23 @@ EOF
   return "$status"
 }
 
+check() {
+  local log verify_pid smoke_status=0 verify_status=0
+  log="$(mktemp)"
+  "$0" verify >"$log" 2>&1 &
+  verify_pid=$!
+  "$0" smoke || smoke_status=$?
+  wait "$verify_pid" || verify_status=$?
+  echo "::group::Package metadata and contents"
+  cat "$log"
+  echo "::endgroup::"
+  rm -f "$log"
+  if [[ $verify_status -ne 0 ]]; then
+    fail "verify failed with status $verify_status"
+  fi
+  return "$smoke_status"
+}
+
 assets() {
   single "$BUNDLE_DIR/appimage/*.AppImage"
   single "$BUNDLE_DIR/appimage/*.AppImage.sig"
@@ -471,9 +489,10 @@ case "${1:-}" in
   build) build ;;
   verify) verify ;;
   smoke) smoke ;;
+  check) check ;;
   assets) assets ;;
   *)
-    echo "Usage: $0 build | verify | smoke | assets" >&2
+    echo "Usage: $0 build | verify | smoke | check | assets" >&2
     exit 1
     ;;
 esac

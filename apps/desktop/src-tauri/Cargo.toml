@@ -18,6 +18,7 @@ crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { workspace = true, features = [] }
+vergen-gix = { workspace = true, features = ["build"] }
 
 [dependencies]
 tauri = { workspace = true, features = ["specta", "protocol-asset"] }

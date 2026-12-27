@@ -15,15 +15,5 @@ const COMMANDS: &[&str] = &[
 ];
 
 fn main() {
-    let gitcl = vergen_gix::GixBuilder::default()
-        .sha(false)
-        .build()
-        .unwrap();
-    vergen_gix::Emitter::default()
-        .add_instructions(&gitcl)
-        .unwrap()
-        .emit()
-        .unwrap();
-
     tauri_plugin::Builder::new(COMMANDS).build();
 }
