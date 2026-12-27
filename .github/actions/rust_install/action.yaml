@@ -103,6 +103,11 @@ runs:
         shared-key: ${{ inputs.cache-key }}
         save-if: ${{ inputs.save-cache }}
         workspaces: ". -> ${{ inputs.target-dir }}"
+    # A job that sets up a second cache still has the first one's folder, and a
+    # miss would unpack that one.
+    - if: inputs.workspace-crates == 'true'
+      run: rm -rf .workspace-cache
+      shell: bash
     # After rust-cache, which clears the workspace's crates from what it
     # restores. Without a cache this only gives the sources a fixed time.
     - if: inputs.workspace-crates == 'true'
