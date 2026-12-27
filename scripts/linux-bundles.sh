@@ -9,6 +9,7 @@
 #   linux-bundles.sh smoke    installs each package in a clean container
 #                             (Fedora for the RPM and AppImage, Ubuntu for the
 #                             deb) and launches the app headless
+#   linux-bundles.sh check    verify and smoke at once, which is faster
 #   linux-bundles.sh assets   prints the files a release uploads (with the
 #                             RPM's public key when the build signed it)
 #
@@ -83,7 +84,15 @@ build() {
   [[ -f "$openssl_libs/libssl.a" && -f "$openssl_libs/libcrypto.a" ]] ||
     fail "$openssl_libs has no static OpenSSL to link into the app (install libssl-dev)"
   export OPENSSL_STATIC=1 OPENSSL_LIB_DIR="$openssl_libs" OPENSSL_INCLUDE_DIR=/usr/include/openssl
+  # The images the package steps run in, and the frontend, come in beside the
+  # sidecar build. `tauri build` below is told the frontend is there;
+  # desktop_ci.yaml type-checks it.
+  docker pull --quiet "$FEDORA_IMAGE" &
+  docker pull --quiet "$UBUNTU_IMAGE" &
+  (cd "$ROOT" && pnpm -F desktop exec vite build --logLevel error) &
+  local frontend=$!
   TAURI_ENV_TARGET_TRIPLE="$TARGET" cargo xtask prepare-binaries
+  wait "$frontend"
 
   local sidecars=(binaries/librelog-chrome-native-host resources/cli/librelog-cli)
   # crates/xtask builds the built-in model server only for the targets it
@@ -107,7 +116,8 @@ build() {
   # it in seconds.
   jq --argjson updater "$updater_artifacts" \
     --arg desktop "$DESKTOP_FILE" --arg entry "$entry" '
-    .bundle.externalBin = ((.bundle.externalBin // []) + $ARGS.positional | unique)
+    .build.beforeBuildCommand = ""
+    | .bundle.externalBin = ((.bundle.externalBin // []) + $ARGS.positional | unique)
     | if $updater then . else .bundle.createUpdaterArtifacts = false end
     | .bundle.linux.deb.files[$desktop] = $entry
     | .bundle.linux.rpm.files[$desktop] = $entry
@@ -119,6 +129,13 @@ build() {
     cd "$ROOT/apps/desktop"
     pnpm tauri build --ci --target "$TARGET" --bundles rpm,deb \
       --config src-tauri/tauri.conf.stable.json
+  )
+
+  # The deb and the RPM are finished while the AppImage is bundled.
+  set_package_versions &
+  local packages=$!
+  (
+    cd "$ROOT/apps/desktop"
     # The AppImage is bundled apart because the bundler gives it the deb's
     # desktop entry, and the deb's is the hidden one. An AppImage has no
     # other entry inside it, and appimagetool refuses one without Categories.
@@ -128,7 +145,7 @@ build() {
   )
 
   ARCH=x86_64 node "$ROOT/scripts/repack-linux-appimage.mjs" "$BUNDLE_DIR/appimage"
-  set_package_versions
+  wait "$packages"
 }
 
 # Fills in linux/app.desktop.in from the stable configuration and prints
@@ -199,6 +216,8 @@ set_package_versions() {
     --env HOST_OWNER="$(id -u):$(id -g)" \
     "$FEDORA_IMAGE" bash -euo pipefail -s <<'EOF'
 dnf install -y --setopt=install_weak_deps=False rpm-build rpmrebuild rpm-sign gnupg2 >/dev/null
+# Fedora's own compression, on every core instead of one.
+echo '%_binary_payload w19T0.zstdio' >> ~/.rpmmacros
 rpmrebuild --package --notest-install --directory=/tmp/rebuilt \
   --change-spec-preamble="sed -e 's/^Version:.*/Version: ${PACKAGE_VERSION}/'" \
   "/rpm/$RPM_NAME"
@@ -366,11 +385,14 @@ smoke() {
   )
   export LAUNCH
 
-  echo "::group::RPM on $FEDORA_IMAGE"
+  # Each container mostly downloads packages and waits for the app, so they run
+  # together and their logs print one after the other.
+  local logs pids=() names=()
+  logs="$(mktemp -d)"
   # dnf resolves every Requires against Fedora's own repositories here, so a
   # misspelled or missing package name fails the install.
   docker run "${common[@]}" --env PACKAGE="/bundle/rpm/$(basename "$rpm")" \
-    "$FEDORA_IMAGE" bash -euxo pipefail -s <<'EOF'
+    "$FEDORA_IMAGE" bash -euxo pipefail -s >"$logs/0" 2>&1 <<'EOF' &
 eval "$LAUNCH"
 # As a user would: import the published key first, so dnf checks the
 # signature of a signed build.
@@ -383,11 +405,11 @@ for binary in $BINARIES; do check_libraries "/usr/bin/$binary"; done
 librelog-cli --help
 launch /usr/bin/librelog
 EOF
-  echo "::endgroup::"
+  pids+=($!)
+  names+=("RPM on $FEDORA_IMAGE")
 
-  echo "::group::deb on $UBUNTU_IMAGE"
   docker run "${common[@]}" --env PACKAGE="/bundle/deb/$(basename "$deb")" \
-    "$UBUNTU_IMAGE" bash -euxo pipefail -s <<'EOF'
+    "$UBUNTU_IMAGE" bash -euxo pipefail -s >"$logs/1" 2>&1 <<'EOF' &
 eval "$LAUNCH"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
@@ -398,14 +420,14 @@ for binary in $BINARIES; do check_libraries "/usr/bin/$binary"; done
 librelog-cli --help
 launch /usr/bin/librelog
 EOF
-  echo "::endgroup::"
+  pids+=($!)
+  names+=("deb on $UBUNTU_IMAGE")
 
-  echo "::group::AppImage on $FEDORA_IMAGE"
   # What a Fedora desktop has and AppImages leave to the system (AppImage's
   # excludelist: GL, X11, fontconfig, ALSA, PipeWire; the repack adds Wayland
   # and PipeWire's SPA modules).
   docker run "${common[@]}" --env PACKAGE="/bundle/appimage/$(basename "$appimage")" \
-    "$FEDORA_IMAGE" bash -euxo pipefail -s <<'EOF'
+    "$FEDORA_IMAGE" bash -euxo pipefail -s >"$logs/2" 2>&1 <<'EOF' &
 eval "$LAUNCH"
 dnf install -y gtk3 pipewire-libs alsa-lib mesa-libGL mesa-libEGL mesa-libgbm \
   libwayland-client libwayland-cursor libwayland-egl libwayland-server \
@@ -417,7 +439,40 @@ chmod +x Librelog.AppImage
 check_libraries squashfs-root/usr/bin/librelog squashfs-root/usr/lib
 launch ./Librelog.AppImage --appimage-extract-and-run
 EOF
+  pids+=($!)
+  names+=("AppImage on $FEDORA_IMAGE")
+
+  local index status=0
+  for index in "${!pids[@]}"; do
+    local result=0
+    wait "${pids[$index]}" || result=$?
+    echo "::group::${names[$index]}"
+    cat "$logs/$index"
+    echo "::endgroup::"
+    if [[ $result -ne 0 ]]; then
+      echo "::error::${names[$index]} failed with status $result"
+      status=1
+    fi
+  done
+  rm -rf "$logs"
+  return "$status"
+}
+
+check() {
+  local log verify_pid smoke_status=0 verify_status=0
+  log="$(mktemp)"
+  "$0" verify >"$log" 2>&1 &
+  verify_pid=$!
+  "$0" smoke || smoke_status=$?
+  wait "$verify_pid" || verify_status=$?
+  echo "::group::Package metadata and contents"
+  cat "$log"
   echo "::endgroup::"
+  rm -f "$log"
+  if [[ $verify_status -ne 0 ]]; then
+    fail "verify failed with status $verify_status"
+  fi
+  return "$smoke_status"
 }
 
 assets() {
@@ -434,9 +489,10 @@ case "${1:-}" in
   build) build ;;
   verify) verify ;;
   smoke) smoke ;;
+  check) check ;;
   assets) assets ;;
   *)
-    echo "Usage: $0 build | verify | smoke | assets" >&2
+    echo "Usage: $0 build | verify | smoke | check | assets" >&2
     exit 1
     ;;
 esac

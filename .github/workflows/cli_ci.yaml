@@ -86,6 +86,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Debug info only slows linking and fills the cache here.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
 jobs:
   cli-ci:
     runs-on: ubuntu-24.04
@@ -95,9 +100,6 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           persist-credentials: false
-      - run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/powershell 2> /dev/null || true
-          df -h /
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22.23.4"
@@ -123,19 +125,21 @@ jobs:
             --no-deps \
             -- \
             -D warnings
-      - run: cargo build --locked --release -p librelog-cli
+      # The development build: desktop_ci.yaml's linux_bundle and release.yaml
+      # build the release one and start it from the installed packages.
+      - run: cargo build --locked -p librelog-cli
       - run: |
-          target/release/librelog --help
-          target/release/librelog --version
-          target/release/librelog meetings --help
-          target/release/librelog mcp --help
-          target/release/librelog proposals --help
-          if doctor_output="$(target/release/librelog --json --db-path "$RUNNER_TEMP/missing.db" doctor)"; then
+          target/debug/librelog --help
+          target/debug/librelog --version
+          target/debug/librelog meetings --help
+          target/debug/librelog mcp --help
+          target/debug/librelog proposals --help
+          if doctor_output="$(target/debug/librelog --json --db-path "$RUNNER_TEMP/missing.db" doctor)"; then
             echo "doctor unexpectedly reported a missing database as ready"
             exit 1
           fi
           grep -q '"ready": false' <<<"$doctor_output"
-          if invalid_output="$(target/release/librelog --json meetings list --limit 0 2>&1)"; then
+          if invalid_output="$(target/debug/librelog --json meetings list --limit 0 2>&1)"; then
             echo "invalid arguments unexpectedly succeeded"
             exit 1
           fi

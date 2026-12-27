@@ -1,3 +1,9 @@
+inputs:
+  # "false" only sets up pnpm and Node, for a job that installs beside other
+  # work.
+  install:
+    required: false
+    default: "true"
 runs:
   using: "composite"
   steps:
@@ -9,5 +15,6 @@ runs:
       with:
         node-version: "22.23.4"
 
-    - run: pnpm install --frozen-lockfile
+    - if: inputs.install == 'true'
+      run: pnpm install --frozen-lockfile
       shell: bash

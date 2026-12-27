@@ -7,6 +7,73 @@ debug = true
 opt-level = 1
 debug = false
 
+[profile.release]
+# The default runs LLVM a second time over each crate ("thin-local" LTO). On
+# this app that took longer than the first pass: 206 of the 380 seconds of the
+# desktop crate alone.
+lto = "off"
+
+# What that pass is for: inlining between the parts a crate is split into. The
+# crates that process audio keep all of it by not being split.
+[profile.release.package.aec]
+codegen-units = 1
+
+[profile.release.package.audio-norm]
+codegen-units = 1
+
+[profile.release.package.audio-sync]
+codegen-units = 1
+
+[profile.release.package.audio-utils]
+codegen-units = 1
+
+[profile.release.package.embedding]
+codegen-units = 1
+
+[profile.release.package.pyannote-local]
+codegen-units = 1
+
+[profile.release.package.realfft]
+codegen-units = 1
+
+[profile.release.package.resampler]
+codegen-units = 1
+
+[profile.release.package.rubato]
+codegen-units = 1
+
+[profile.release.package.rustfft]
+codegen-units = 1
+
+[profile.release.package.symphonia-bundle-mp3]
+codegen-units = 1
+
+[profile.release.package.symphonia-codec-aac]
+codegen-units = 1
+
+[profile.release.package.symphonia-core]
+codegen-units = 1
+
+[profile.release.package.vad]
+codegen-units = 1
+
+[profile.release.package.vad-masking]
+codegen-units = 1
+
+[profile.release.package.voiceprint]
+codegen-units = 1
+
+# These compress the frontend while the app's macros run, and code that runs in
+# the compiler is not optimized unless told to.
+[profile.release.package.alloc-no-stdlib]
+opt-level = 3
+
+[profile.release.package.alloc-stdlib]
+opt-level = 3
+
+[profile.release.package.brotli]
+opt-level = 3
+
 [workspace]
 resolver = "2"
 exclude = ["crates/tiptap/vendor/mdast_util_to_markdown"]

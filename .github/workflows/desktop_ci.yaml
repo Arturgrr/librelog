@@ -31,18 +31,28 @@
 # linux_bundle builds the stable app's RPM, AppImage and deb with the release's
 # own scripts/linux-bundles.sh, checks their metadata and installs and launches
 # each in a clean Fedora or Ubuntu container. A release build takes long, so
-# pull requests and pushes get it only when what decides the packages changes
-# (bundle configuration, dependencies, the packaging scripts; `changes`
-# decides); schedule and manual runs always do.
+# pull requests get it only when what decides the packages changes (bundle
+# configuration, dependencies, the packaging scripts; `changes` decides) and
+# pushes never do; schedule and manual runs always do.
 # Nothing here runs on Windows, which is neither tested nor released for now.
 # Each job builds its tests in one cargo invocation where it can: a different
 # set of packages resolves different features and rebuilds the crates they
 # share.
 #
 # Only main saves Rust caches (rust_install), one per platform; everything else
-# restores them, so a pull request can neither evict nor replace them. A cache
-# is saved only under a new key, and the key does not cover the cargo commands,
-# so bump a job's cache-key when you change what it builds.
+# restores them, so a pull request can neither evict nor replace them. The
+# dependencies are saved only under a new key, and the key does not cover the
+# cargo commands or the profiles in Cargo.toml, so bump a job's cache-key when
+# you change what it builds or how. The workspace's own crates go in a second
+# cache on every push to main (save_workspace_crates), so a run compiles only
+# what changed since.
+# GitHub keeps 10 GB of caches, and one set of ours takes most of that: a lost
+# macOS cache alone costs half an hour, so prune_caches deletes each replaced
+# cache, and a new job should share a cache-key or do without one.
+#
+# linux_arm_ci covers a platform no release ships, so only schedule and manual
+# runs have it, without a cache. linux_bundle does not run on pushes: the pull
+# request built the same packages, and release.yaml builds them again.
 on:
   workflow_dispatch:
   schedule:
@@ -66,6 +76,7 @@ on:
       - scripts/repack-linux-appimage.mjs
       - scripts/setup-linux-others.sh
       - scripts/setup-linux-tauri.sh
+      - scripts/workspace-cache.mjs
       - skills/**
       - Cargo.toml
       - Cargo.lock
@@ -87,6 +98,7 @@ on:
       - scripts/repack-linux-appimage.mjs
       - scripts/setup-linux-others.sh
       - scripts/setup-linux-tauri.sh
+      - scripts/workspace-cache.mjs
       - skills/**
       - Cargo.toml
       - Cargo.lock
@@ -151,11 +163,14 @@ jobs:
     outputs:
       native: ${{ steps.paths.outputs.native }}
       xtask: ${{ steps.paths.outputs.xtask }}
+      swift: ${{ steps.paths.outputs.swift }}
       packaging: ${{ steps.paths.outputs.packaging }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          # Only the names of changed files are compared, never old contents.
+          filter: blob:none
           persist-credentials: false
       - id: paths
         env:
@@ -169,10 +184,14 @@ jobs:
           pattern+='|^(Cargo\.toml|Cargo\.lock|rust-toolchain\.toml)$'
           pattern+='|^\.github/workflows/desktop_ci\.yaml$'
           pattern+='|^\.github/actions/(install_desktop_deps|rust_install)/'
-          pattern+='|^scripts/(bash-guard|setup-linux-others|setup-linux-tauri)\.sh$'
+          pattern+='|^scripts/((bash-guard|setup-linux-others|setup-linux-tauri)\.sh|workspace-cache\.mjs)$'
           # The release's sidecar build, which macos_ci repeats; inside the
           # native inputs, so macos_ci runs whenever this matches.
           xtask_pattern='^crates/xtask/'
+          # The Swift packages macos_ci builds and tests on their own; the
+          # crates around them compile the same sources either way.
+          swift_pattern='^(plugins/windows|crates/(annotate|dictation-ui)-macos)/swift-lib/'
+          swift_pattern+='|^\.github/workflows/desktop_ci\.yaml$'
           # What decides the Linux packages linux_bundle builds. The release
           # scripts are not native inputs: they alone run only linux_bundle.
           packaging_pattern='^apps/desktop/src-tauri/(tauri[^/]*\.json|linux/|icons/|Cargo\.toml|build\.rs|capabilities/)'
@@ -184,6 +203,7 @@ jobs:
 
           native=true
           xtask=true
+          swift=true
           packaging=true
           if [[ "$EVENT_NAME" == pull_request || "$EVENT_NAME" == push ]] &&
             git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
@@ -198,10 +218,13 @@ jobs:
               head -n 20 <<<"$matched"
             fi
             grep -qE "$xtask_pattern" <<<"$changed" || xtask=false
+            grep -qE "$swift_pattern" <<<"$changed" || swift=false
             grep -qE "$packaging_pattern" <<<"$changed" || packaging=false
           fi
+          [[ "$EVENT_NAME" != push ]] || packaging=false
           echo "native=$native" | tee -a "$GITHUB_OUTPUT"
           echo "xtask=$xtask" | tee -a "$GITHUB_OUTPUT"
+          echo "swift=$swift" | tee -a "$GITHUB_OUTPUT"
           echo "packaging=$packaging" | tee -a "$GITHUB_OUTPUT"
 
   js_ci:
@@ -244,26 +267,41 @@ jobs:
       - uses: $/.github/actions/rust_install
         with:
           platform: macos
-          cache-key: desktop-v2
+          cache-key: desktop-v4
           save-cache: ${{ github.event_name == 'push' }}
+          workspace-crates: "true"
       - id: setup
         run: echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
-      # Every check after setup runs even when an earlier one failed.
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: swift build --package-path plugins/windows/swift-lib
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: swift test --package-path crates/dictation-ui-macos/swift-lib
-      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: swift test --package-path crates/annotate-macos/swift-lib
+      # Every check after setup runs even when an earlier one failed. The Swift
+      # checks build outside the sources: Cargo watches the package directories
+      # and would rebuild their crates for a new .build inside.
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.changes.outputs.swift == 'true' }}
+        run: swift build --package-path plugins/windows/swift-lib --scratch-path "$RUNNER_TEMP/windows"
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.changes.outputs.swift == 'true' }}
+        run: swift test --package-path crates/dictation-ui-macos/swift-lib --scratch-path "$RUNNER_TEMP/dictation-ui-macos"
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.changes.outputs.swift == 'true' }}
+        run: swift test --package-path crates/annotate-macos/swift-lib --scratch-path "$RUNNER_TEMP/annotate-macos"
       # The actions of the Shortcuts app, extracted as the release bundles them.
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: crates/app-intents-macos/metadata.sh "$RUNNER_TEMP/app-intents" com.arturgrr.librelog
       # The driver of "Librelog Microphone", which release.yaml bundles.
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: scripts/build-microphone-driver.sh "$RUNNER_TEMP/microphone-driver"
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          NEXTEST_URL: https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-universal-apple-darwin.tar.gz
+          NEXTEST_SHA256: 0418664e66de28e13d9e2cf8c3e0db947b2f59c6d5133c593538aef4e23f4ca8
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/nextest.tar.gz" "$NEXTEST_URL"
+          echo "$NEXTEST_SHA256  $RUNNER_TEMP/nextest.tar.gz" | shasum -a 256 --check --strict
+          mkdir -p "$HOME/.cargo/bin"
+          tar -xzf "$RUNNER_TEMP/nextest.tar.gz" -C "$HOME/.cargo/bin" cargo-nextest
       # The test build goes first so the long Soniqo Swift build in its build
       # script overlaps with compiling, not with waiting. Schedule and manual
       # runs test the macOS crates with the rest of the workspace below.
+      # nextest runs every crate's tests at once: many of them wait on real
+      # time, minutes in all. It has no documentation tests; linux_ci runs the
+      # only ones here.
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
           packages=(-p desktop)
@@ -271,7 +309,7 @@ jobs:
             read -r -a crates <<<"$MACOS_TESTS $MACOS_AND_LINUX_TESTS"
             for crate in "${crates[@]}"; do packages+=(-p "$crate"); done
           fi
-          cargo test --locked "${packages[@]}"
+          cargo nextest run --locked --no-fail-fast "${packages[@]}"
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: cargo check --locked -p desktop --features direct-distribution
       - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -292,6 +330,10 @@ jobs:
             plugins/db/js/bindings.gen.ts \
             plugins/db/permissions/autogenerated \
             plugins/db/permissions/schemas/schema.json
+      - if: ${{ success() && github.event_name == 'push' }}
+        uses: $/.github/actions/save_workspace_crates
+        with:
+          cache-key: desktop-v4
       # The release job's sidecar step, as release.yaml runs it. The xtask
       # builds llama-server from source and fails if it links anything outside
       # the system; this then checks that the bundled file starts.
@@ -323,6 +365,17 @@ jobs:
           export LIBRELOG_LLAMA_SERVER="$PWD/apps/desktop/src-tauri/binaries/librelog-llama-server-aarch64-apple-darwin"
           export LIBRELOG_LLAMA_TEST_MODEL="$model"
           cargo test --locked -p local-llm --test llama_server
+      # GitHub drops a cache nobody restored for 7 days, and only releases use
+      # this one, so the daily run restores it to keep it.
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' && github.event_name == 'schedule' }}
+        continue-on-error: true
+        uses: $/.github/actions/rust_install
+        with:
+          platform: macos
+          cache-key: macos-bundle-v3
+          target-dir: apps/desktop/src-tauri/target
+          save-cache: "false"
+          workspace-crates: "true"
 
   linux_ci:
     needs: changes
@@ -336,12 +389,14 @@ jobs:
       - uses: $/.github/actions/install_desktop_deps
         with:
           target: linux
-      # desktop-v3: linux_ci also tests the crates moved to
+      # desktop-v4: linux_ci also tests the crates moved to
       # MACOS_AND_LINUX_TESTS.
       - uses: $/.github/actions/rust_install
         with:
           platform: linux-x86_64
-          cache-key: desktop-v3
+          cache-key: desktop-v4
+          save-cache: ${{ github.event_name == 'push' }}
+          workspace-crates: "true"
       # The built-in model server's end-to-end tests
       # (crates/local-llm/tests/llama_server.rs) run in the next step against
       # a 1 MB model pinned by SHA-256 and, when `changes` says xtask builds
@@ -400,10 +455,13 @@ jobs:
             plugins/db/js/bindings.gen.ts \
             plugins/db/permissions/autogenerated \
             plugins/db/permissions/schemas/schema.json
+      - if: ${{ success() && github.event_name == 'push' }}
+        uses: $/.github/actions/save_workspace_crates
+        with:
+          cache-key: desktop-v4
 
   linux_arm_ci:
-    needs: changes
-    if: needs.changes.outputs.native == 'true'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -417,6 +475,7 @@ jobs:
         with:
           platform: linux-aarch64
           cache-key: desktop
+          save-cache: "false"
       # The binary's test harness builds the library as a normal crate, so this
       # also covers `cargo check -p desktop`; only the library has these tests.
       - run: cargo test --locked --target aarch64-unknown-linux-gnu -p desktop --lib --bins embedded_cli
@@ -437,18 +496,20 @@ jobs:
       - uses: $/.github/actions/install_desktop_deps
         with:
           target: linux
-      # The release build's cache, which release.yaml saves on main too.
+      # The release build's caches, which release.yaml saves.
       - uses: $/.github/actions/rust_install
         with:
           platform: linux-x86_64
-          cache-key: linux-bundle
+          cache-key: linux-bundle-v3
+          save-cache: "false"
+          workspace-crates: "true"
+      - uses: $/.github/actions/llama_server_cache
       - uses: $/.github/actions/pnpm_install
       - run: pnpm -F @anlg/ui build
       # No signing key here: the build makes no updater artifacts and leaves
       # the AppImage unsigned; release.yaml checks the signature.
       - run: scripts/linux-bundles.sh build
-      - run: scripts/linux-bundles.sh verify
-      - run: scripts/linux-bundles.sh smoke
+      - run: scripts/linux-bundles.sh check
 
   desktop_i18n:
     if: ${{ !startsWith(github.head_ref || '', 'blog/') }}
@@ -460,6 +521,21 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/pnpm_install
       - run: pnpm -F desktop i18n:check
+
+  prune_caches:
+    needs: [macos_ci, linux_ci]
+    if: ${{ always() && github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write # delete replaced caches
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: scripts/prune-caches.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   ci:
     if: always()
@@ -482,6 +558,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           NATIVE: ${{ needs.changes.outputs.native }}
           PACKAGING: ${{ needs.changes.outputs.packaging }}
+          EVENT: ${{ github.event_name }}
           BLOG: ${{ startsWith(github.head_ref || '', 'blog/') }}
         run: |
           status=0
@@ -491,6 +568,8 @@ jobs:
               *:success) continue ;;
               js_ci:skipped | desktop_i18n:skipped) [[ "$BLOG" == true ]] && continue ;;
               changes:skipped) ;;
+              linux_arm_ci:skipped)
+                [[ "$EVENT" == pull_request || "$EVENT" == push ]] && continue ;;
               linux_bundle:skipped) [[ "$PACKAGING" == true ]] || continue ;;
               *:skipped) [[ "$NATIVE" == true ]] || continue ;;
             esac

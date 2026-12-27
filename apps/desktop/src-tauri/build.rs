@@ -18,8 +18,23 @@ fn main() {
     }
 
     delay_load_vulkan();
+    emit_git_hash();
 
     tauri_build::build()
+}
+
+/// Read here, where a new commit rebuilds only the app, and handed to
+/// `tauri-plugin-misc`, which other crates depend on.
+fn emit_git_hash() {
+    let gitcl = vergen_gix::GixBuilder::default()
+        .sha(false)
+        .build()
+        .unwrap();
+    vergen_gix::Emitter::default()
+        .add_instructions(&gitcl)
+        .unwrap()
+        .emit()
+        .unwrap();
 }
 
 /// On-device transcription links the Vulkan loader on x86_64 Windows

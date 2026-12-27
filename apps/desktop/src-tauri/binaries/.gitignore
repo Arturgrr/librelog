@@ -1,3 +1,4 @@
 librelog-chrome-native-host-*
 check-permissions-*
 librelog-llama-server-*
+.librelog-llama-server-*

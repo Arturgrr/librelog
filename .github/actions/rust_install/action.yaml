@@ -11,6 +11,16 @@ inputs:
   save-cache:
     required: false
     default: ${{ github.ref == 'refs/heads/main' }}
+  # Where Cargo builds, relative to the repository.
+  target-dir:
+    required: false
+    default: target
+  # Also brings back the workspace's own crates that `save_workspace_crates`
+  # stored under this cache key, so that only changed ones build again. Needs
+  # cache-key, and a checkout no later step rewrites before Cargo runs.
+  workspace-crates:
+    required: false
+    default: "false"
 runs:
   using: "composite"
   steps:
@@ -32,7 +42,7 @@ runs:
       uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
       with:
         toolchain: ${{ steps.toolchain.outputs.channel }}
-        targets: aarch64-apple-darwin,x86_64-apple-darwin
+        targets: aarch64-apple-darwin
         components: ${{ steps.toolchain.outputs.components }}
     - if: inputs.platform == 'windows'
       uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
@@ -72,9 +82,42 @@ runs:
       with:
         toolchain: ${{ steps.toolchain.outputs.channel }}
         components: ${{ steps.toolchain.outputs.components }}
+    # The cache action compresses with a plain zstdmt, whose window is too small
+    # to see that each crate's .rlib repeats its .rmeta. Sorted by name, with a
+    # wider window, the same files take 40% less of the repository's 10 GB. Any
+    # zstd still reads a window of 27 (128 MB) without being told. The PATH
+    # entry holds only this script, and nothing a pull request says goes in.
+    - if: inputs.save-cache == 'true' && runner.os != 'Windows'
+      run: | # zizmor: ignore[github-env]
+        tools="$RUNNER_TEMP/cache-tools"
+        mkdir -p "$tools"
+        printf '#!/bin/sh\nexec "%s" -T0 -9 --long=27 "$@"\n' "$(command -v zstd)" > "$tools/zstdmt"
+        chmod +x "$tools/zstdmt"
+        echo "$tools" >> "$GITHUB_PATH"
+        echo "TAR_OPTIONS=--sort=name" >> "$GITHUB_ENV"
+      shell: bash
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         cache-targets: "true"
         prefix-key: v0-rust${{ steps.cache-key.outputs.suffix }}
         shared-key: ${{ inputs.cache-key }}
         save-if: ${{ inputs.save-cache }}
+        workspaces: ". -> ${{ inputs.target-dir }}"
+    # A job that sets up a second cache still has the first one's folder, and a
+    # miss would unpack that one.
+    - if: inputs.workspace-crates == 'true'
+      run: rm -rf .workspace-cache
+      shell: bash
+    # After rust-cache, which clears the workspace's crates from what it
+    # restores. Without a cache this only gives the sources a fixed time.
+    - if: inputs.workspace-crates == 'true'
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: .workspace-cache
+        key: workspace-${{ inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+        restore-keys: workspace-${{ inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}-
+    - if: inputs.workspace-crates == 'true'
+      env:
+        TARGET_DIR: ${{ inputs.target-dir }}
+      run: node scripts/workspace-cache.mjs restore .workspace-cache "$TARGET_DIR"
+      shell: bash

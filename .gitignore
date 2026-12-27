@@ -31,3 +31,6 @@ internal
 .claude/worktrees/
 browser-extension/dist/
 apps/desktop/src-tauri/resources/microphone-driver/
+
+# Compiled crates that CI carries between runs (scripts/workspace-cache.mjs)
+.workspace-cache/

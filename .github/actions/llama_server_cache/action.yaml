@@ -1,0 +1,12 @@
+# Reuses the llama-server that `cargo xtask prepare-binaries` built for the
+# same pinned commit and options, which that file holds; the xtask builds it
+# again when it finds none.
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: |
+          apps/desktop/src-tauri/binaries/librelog-llama-server-*
+          apps/desktop/src-tauri/binaries/.librelog-llama-server-*
+        key: llama-server-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('crates/xtask/src/llama_server.rs') }}
