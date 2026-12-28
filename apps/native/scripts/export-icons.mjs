@@ -48,6 +48,7 @@ const names = [
   "FireIcon",
   "Flag01Icon",
   "Folder01Icon",
+  "FolderOpenIcon",
   "GlobeIcon",
   "GraduationCapIcon",
   "GripVerticalIcon",

@@ -1,4 +1,5 @@
 mod annotate;
+mod captures;
 mod contacts;
 mod dictation;
 mod dictations;
@@ -37,6 +38,10 @@ use tokio::{
 };
 
 pub use annotate::{AnnotateChoices, AnnotateKeys, AnnotateMicrophone, Kept};
+pub use captures::{
+    CaptureChoices, CaptureKeys, add_capture_folder, capture_folders, meeting_captures,
+    remove_capture_folder, remove_meeting_capture, save_capture_options,
+};
 pub use contacts::{
     Contact, ContactEdit, ContactKind, Contacts, Organization, Person, create_contact,
     delete_contact, edit_contact, load_contacts, merge_people, order_pins, set_photo, toggle_pin,

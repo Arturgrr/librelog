@@ -14,6 +14,7 @@ use gpui::{
 use crate::{
     annotate,
     audio::OutputOf,
+    capture,
     dictation::{self, GlobalKeys, ThisComputer, hud},
     hotkeys::Hotkeys,
     i18n,
@@ -115,6 +116,8 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
         annotate::computer(&hotkeys, cx),
         cx,
     )?;
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    capture::install(capture::computer(&hotkeys, cx), cx)?;
     let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),

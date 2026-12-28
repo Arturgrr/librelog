@@ -253,6 +253,11 @@ impl Annotate {
         self.choices.as_ref().is_some_and(|choices| choices.on)
     }
 
+    /// The computer it works on, whose permissions captures need too.
+    pub fn outside(&self) -> Arc<dyn Outside> {
+        self.outside.clone()
+    }
+
     /// Records, or ends what records. Nothing happens while it is off.
     pub fn toggle(&mut self, cx: &mut Context<Self>) {
         self.ask(Event::Toggle, cx);

@@ -1,5 +1,6 @@
 pub mod annotate;
 pub mod audio;
+pub mod capture;
 pub mod dictation;
 pub mod editor;
 pub mod hotkeys;

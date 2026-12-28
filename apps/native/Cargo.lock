@@ -1544,6 +1544,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "capture-runtime"
+version = "0.1.0"
+dependencies = [
+ "capture-core",
+]
+
+[[package]]
 name = "cast"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5213,6 +5220,8 @@ dependencies = [
  "audio-utils",
  "base64 0.22.1",
  "capture-editor",
+ "capture-engine",
+ "capture-runtime",
  "chrono",
  "db-app",
  "db-core",

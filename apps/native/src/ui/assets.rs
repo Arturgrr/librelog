@@ -65,6 +65,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "Flag01Icon",
     "FloppyDiskIcon",
     "Folder01Icon",
+    "FolderOpenIcon",
     "GlobeIcon",
     "GraduationCapIcon",
     "GripVerticalIcon",

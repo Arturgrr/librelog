@@ -20,8 +20,8 @@ mod x11 {
             randr::ConnectionExt as _,
             shape::{ConnectionExt as _, SK, SO},
             xproto::{
-                AtomEnum, ClipOrdering, ConfigureWindowAux, ConnectionExt as _, Rectangle,
-                StackMode,
+                AtomEnum, ClipOrdering, ConfigureWindowAux, ConnectionExt as _, InputFocus,
+                Rectangle, StackMode,
             },
         },
         rust_connection::RustConnection,
@@ -139,6 +139,26 @@ mod x11 {
             Ok(())
         }
 
+        /// The keys go to the window, which the window manager doesn't know.
+        pub fn focus(&self, window: RawWindowHandle) -> anyhow::Result<()> {
+            self.x
+                .set_input_focus(InputFocus::PARENT, id(window)?, x11rb::CURRENT_TIME)?
+                .check()?;
+            Ok(())
+        }
+
+        /// Which window has the keys, to give them back.
+        pub fn focused(&self) -> anyhow::Result<u32> {
+            Ok(self.x.get_input_focus()?.reply()?.focus)
+        }
+
+        pub fn focus_again(&self, window: u32) -> anyhow::Result<()> {
+            self.x
+                .set_input_focus(InputFocus::POINTER_ROOT, window, x11rb::CURRENT_TIME)?
+                .check()?;
+            Ok(())
+        }
+
         pub fn let_clicks_through(&self, window: RawWindowHandle) -> anyhow::Result<()> {
             self.take_clicks(window, &[])
         }
@@ -168,7 +188,7 @@ mod x11 {
     pub struct Monitor {
         pub whole: Area,
         pub free: Area,
-        primary: bool,
+        pub primary: bool,
     }
 
     pub fn id(window: RawWindowHandle) -> anyhow::Result<u32> {
