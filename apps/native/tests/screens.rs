@@ -21,7 +21,7 @@ use librelog_native::{
     audio::testing::{
         Answer, FakeSound, say_live, serve_live, serve_model, serve_speech, write_call,
     },
-    dictation::hud::indicator::Indicator,
+    dictation::{self, hud::indicator::Indicator, testing::FakeDesktop},
     i18n, launch,
     lock::Locks,
     recorder::{self, recorder},
@@ -108,6 +108,16 @@ fn main() {
         cx.set_global(Locks::new(Some(Rc::new(|_, _| {}))));
         let keys: Keys = Arc::new(|_| Ok(None));
         recorder::install(Arc::new(FakeSound { works: true }), keys.clone(), cx).unwrap();
+        let desktop = FakeDesktop::default();
+        let (sound, desk) = (FakeSound { works: true }, desktop.clone());
+        dictation::install(
+            Arc::new(sound),
+            keys.clone(),
+            Arc::new(desk),
+            |_, messages| desktop.keyboard(messages),
+            cx,
+        )
+        .unwrap();
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys, cx).unwrap();
     });

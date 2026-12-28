@@ -96,6 +96,58 @@ impl Transcriber {
     }
 }
 
+/// What a recording says, with a word on each model that fails on the way. The
+/// error is what to tell the person, or nothing when nothing was said.
+pub async fn hear_dictation(
+    id: &str,
+    path: &str,
+    speech: &Speech,
+    say: impl Fn(SharedString),
+) -> Result<(SpeechModel, String), Option<SharedString>> {
+    let (steps, mut taken) = mpsc::unbounded();
+    let link = Arc::new(Link {
+        stopped: Arc::default(),
+        steps,
+    });
+    // Whoever stops waiting for it also stops the model.
+    let _stop = StopOnDrop(link.stopped.clone());
+    let heard = async { hear_with_any(&link, id, path, speech).await };
+    let mut heard = std::pin::pin!(heard);
+    let outcome = loop {
+        tokio::select! {
+            outcome = &mut heard => break outcome,
+            Some(step) = taken.next() => {
+                if let Step::Fallback { failed, next } = step {
+                    say(fallback_text(&failed, &next));
+                }
+            }
+        }
+    };
+    match outcome {
+        Ok((model, words)) => Ok((model.clone(), text_of(words))),
+        Err(Failure::NoSpeech) => Err(None),
+        Err(failure) => {
+            tracing::warn!(%failure, "a dictation was not transcribed");
+            let text = failure.dictation_text();
+            Err(Some(text.unwrap_or_else(|| tr("Transcription failed"))))
+        }
+    }
+}
+
+struct StopOnDrop(Arc<AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+fn text_of(mut words: Vec<anlg_transcript::BatchTranscriptWord>) -> String {
+    words.sort_by_key(|word| word.start_ms);
+    let text: String = words.iter().map(|word| word.text.as_str()).collect();
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 async fn transcribe(
     db: &Db,
     folder: PathBuf,
@@ -112,10 +164,8 @@ async fn transcribe(
         .await
         .map_err(Failure::Setup)?;
     let recording = path.to_string_lossy();
-    let (used, mut words) = hear_with_any(link, id, &recording, &speech).await?;
-    words.sort_by_key(|word| word.start_ms);
-    let text: String = words.iter().map(|word| word.text.as_str()).collect();
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (used, words) = hear_with_any(link, id, &recording, &speech).await?;
+    let text = text_of(words);
     let spoken = tokio::task::spawn_blocking(move || audio::has_speech(&path).unwrap_or(false));
     let text = drop_ghost_text(&text, spoken.await.unwrap_or(false));
     if text.is_empty() {

@@ -153,3 +153,12 @@ msgstr "Ainda sem resumo"
 
 msgid "Writing the summary…"
 msgstr "Escrevendo o resumo…"
+
+msgid "The focused field changed. The text is in the history of your dictations."
+msgstr "O campo em foco mudou. O texto está no histórico de ditados."
+
+msgid "The text could not be typed. It is in the history of your dictations."
+msgstr "Não foi possível escrever o texto. Ele está no histórico de ditados."
+
+msgid "Release the shortcut's keys for the text to be typed. It is in the history of your dictations."
+msgstr "Solte as teclas do atalho para o texto ser escrito. Ele está no histórico de ditados."

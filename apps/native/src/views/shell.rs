@@ -23,6 +23,7 @@ use super::{
     trash::TrashPage,
 };
 use crate::{
+    dictation::{Dictated, dictation},
     i18n::tr,
     library::Library,
     recorder::{Phase, RecorderEvent, recorder},
@@ -157,6 +158,12 @@ impl Shell {
                     TranscriberEvent::Fallback(text) => overlays.say(text.clone(), None, cx),
                     TranscriberEvent::Failed(text) => overlays.say_failed(text.clone(), cx),
                     TranscriberEvent::Done { .. } | TranscriberEvent::Dictated { .. } => {}
+                });
+            }),
+            cx.subscribe(&dictation(cx), |this, _, event, cx| {
+                this.overlays.update(cx, |overlays, cx| match event {
+                    Dictated::Say(text) => overlays.say(text.clone(), None, cx),
+                    Dictated::Failed(text) => overlays.say_failed(text.clone(), cx),
                 });
             }),
             cx.subscribe(&summarizer(cx), |this, _, event, cx| {

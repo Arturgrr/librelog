@@ -1,4 +1,5 @@
 mod contacts;
+mod dictation;
 mod dictations;
 mod files;
 pub mod folders;
@@ -34,6 +35,10 @@ pub use contacts::{
     Contact, ContactEdit, ContactKind, Contacts, Organization, Person, create_contact,
     delete_contact, edit_contact, load_contacts, merge_people, order_pins, set_photo, toggle_pin,
 };
+pub use dictation::{
+    Destination, DictationChoices, DictationKeys, MicrophoneRules, Mode, MoreContext, Refining,
+    SoundRules,
+};
 pub use dictations::{
     Dictation, DictationQuery, DictationVersion, Dictations, FinishedDictation, NewText,
     RecentDictation, add_dictation_folder, clear_dictations, delete_dictations, dictation_audio,
@@ -46,14 +51,16 @@ pub use folders::{
     add_note_folder, create_folder, delete_folder, folder_instructions, move_folder, move_note,
     remove_note_folder, set_folder_instructions,
 };
-pub use intelligence::{ModelError, TextModel, Writers, has_text_model, load_writers};
+pub use intelligence::{
+    DictationWriters, ModelError, TextModel, Writers, has_text_model, load_writers,
+};
 pub use recordings::{
     delete_recording, list_missing_recordings, microphones, recorded_before, recording,
     settle_recording,
 };
 pub use speech::{
-    Keys, LiveSpeech, Speech, SpeechError, SpeechModel, load_dictation_speech, load_live_speech,
-    load_speech,
+    Keys, LiveModel, LiveSpeech, Speech, SpeechError, SpeechModel, load_dictation_speech,
+    load_live_speech, load_speech,
 };
 pub use summary::{
     Ask, Draft, Length, Refusal, SummaryState, Tasks, answer_text, auto_summary, has_summary,

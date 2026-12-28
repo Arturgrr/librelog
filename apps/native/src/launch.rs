@@ -13,6 +13,7 @@ use gpui::{
 
 use crate::{
     audio::OutputOf,
+    dictation::{self, GlobalKeys, ThisComputer, hud},
     i18n,
     i18n::tr,
     lock::Locks,
@@ -98,6 +99,14 @@ pub fn prepare(store: Store, cx: &mut App) -> anyhow::Result<()> {
 
 fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     prepare(store, cx)?;
+    hud::install(cx);
+    dictation::install(
+        Arc::new(ActualAudio),
+        transcriber::keys_of_the_computer(),
+        Arc::new(ThisComputer),
+        |runtime, messages| GlobalKeys::new(runtime, messages),
+        cx,
+    )?;
     let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -113,9 +122,10 @@ fn start(store: Store, cx: &mut App) -> anyhow::Result<()> {
     let mut menu = Menu::new("Librelog");
     menu.items.push(MenuItem::action(tr("Quit Librelog"), Quit));
     cx.set_menus(vec![menu]);
-    cx.open_window(options, |window, cx| cx.new(|cx| Shell::new(window, cx)))?;
-    cx.on_window_closed(|cx, _| {
-        if cx.windows().is_empty() {
+    let main = cx.open_window(options, |window, cx| cx.new(|cx| Shell::new(window, cx)))?;
+    // The indicator of dictation is a window too, and does not keep the app open.
+    cx.on_window_closed(move |cx, closed| {
+        if closed == main.window_id() {
             cx.quit();
         }
     })

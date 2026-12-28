@@ -16,6 +16,7 @@ use crate::{
             Answer, FakeSound, say_live, serve_live, serve_model, serve_speech, silent, write_call,
         },
     },
+    dictation::{self, testing::FakeDesktop},
     lock::{Ask, Locks},
     recorder::{Phase, install, recorder},
     store::{self, Page, PageKind, Store, TemplateIcon},
@@ -50,6 +51,16 @@ fn open(
         cx.set_global(silent());
         let keys: store::Keys = Arc::new(|_| Ok(None));
         install(Arc::new(FakeSound { works: true }), keys.clone(), cx).unwrap();
+        let desktop = FakeDesktop::default();
+        let (sound, desk) = (FakeSound { works: true }, desktop.clone());
+        dictation::install(
+            Arc::new(sound),
+            keys.clone(),
+            Arc::new(desk),
+            |_, messages| desktop.keyboard(messages),
+            cx,
+        )
+        .unwrap();
         transcriber::install(keys.clone(), cx).unwrap();
         summarizer::install(keys, cx).unwrap();
     });

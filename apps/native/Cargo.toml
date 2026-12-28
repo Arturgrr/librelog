@@ -22,6 +22,7 @@ anlg-db-core = { path = "../../crates/db-core", package = "db-core" }
 anlg-dictation-core = { path = "../../crates/dictation-core", package = "dictation-core" }
 anlg-dictation-engine = { path = "../../crates/dictation-engine", package = "dictation-engine", default-features = false, features = ["async-io"] }
 anlg-dictation-runtime = { path = "../../crates/dictation-runtime", package = "dictation-runtime" }
+anlg-dictation-sounds = { path = "../../crates/dictation-sounds", package = "dictation-sounds" }
 anlg-embedding = { path = "../../crates/embedding", package = "embedding" }
 anlg-fs-sync-core = { path = "../../crates/fs-sync-core", package = "fs-sync-core" }
 anlg-global-shortcuts = { path = "../../crates/global-shortcuts", package = "global-shortcuts", default-features = false, features = ["async-io"] }
@@ -34,6 +35,7 @@ anlg-meeting-transcripts = { path = "../../crates/meeting-transcripts", package 
 anlg-note-library = { path = "../../crates/note-library", package = "note-library" }
 anlg-note-summaries = { path = "../../crates/note-summaries", package = "note-summaries" }
 anlg-pii = { path = "../../crates/pii", package = "pii" }
+anlg-recording-environment = { path = "../../crates/recording-environment", package = "recording-environment", default-features = false, features = ["async-io"] }
 anlg-secure-store = { path = "../../crates/secure-store", package = "secure-store" }
 anlg-settings-core = { path = "../../crates/settings-core", package = "settings-core" }
 anlg-storage = { path = "../../crates/storage", package = "storage" }
@@ -70,6 +72,7 @@ sys-locale = "0.3"
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tokio-util = "0.7"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tungstenite = { version = "0.29", default-features = false, features = ["handshake"], optional = true }

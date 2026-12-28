@@ -153,3 +153,12 @@ msgstr "No summary yet"
 
 msgid "Writing the summary…"
 msgstr "Writing the summary…"
+
+msgid "The focused field changed. The text is in the history of your dictations."
+msgstr "The focused field changed. The text is in the history of your dictations."
+
+msgid "The text could not be typed. It is in the history of your dictations."
+msgstr "The text could not be typed. It is in the history of your dictations."
+
+msgid "Release the shortcut's keys for the text to be typed. It is in the history of your dictations."
+msgstr "Release the shortcut's keys for the text to be typed. It is in the history of your dictations."

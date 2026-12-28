@@ -55,6 +55,24 @@ pub fn weekday_name(date: chrono::NaiveDate) -> String {
     date.format_localized("%a", dates()).to_string()
 }
 
+/// `Monday`.
+pub fn whole_weekday_name(date: chrono::NaiveDate) -> String {
+    date.format_localized("%A", dates()).to_string()
+}
+
+/// A date and a time as they are written there.
+pub fn date_text(date: chrono::NaiveDate) -> String {
+    date.format_localized("%x", dates()).to_string()
+}
+
+pub fn time_text(time: chrono::NaiveTime) -> String {
+    let format = match dates() {
+        Locale::en_US | Locale::en_CA | Locale::en_AU => "%-I:%M %p",
+        _ => "%H:%M",
+    };
+    time.format(format).to_string()
+}
+
 /// Whether calendars there start the week on Sunday.
 pub fn starts_on_sunday() -> bool {
     let name = format!("{:?}", dates());

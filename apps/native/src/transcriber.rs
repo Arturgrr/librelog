@@ -24,7 +24,7 @@ use crate::{
     store::{self, Capture, Keys, Saved, Speech, SpeechError, SpeechModel, Store},
 };
 
-pub use dictations::Again;
+pub use dictations::{Again, hear_dictation};
 
 /// The room for what a provider says went wrong.
 const LONGEST_REASON: usize = 240;
@@ -134,21 +134,7 @@ impl Failure {
         Some(match self {
             Self::Stopped => return None,
             Self::NoSpeech => tr("No speech was detected in the audio."),
-            Self::Setup(SpeechError::NotSetUp) => {
-                tr("No transcription provider is set up, so only the sound was kept.")
-            }
-            Self::Setup(SpeechError::NotHere(model)) => fill(
-                tr("{model} doesn't run in this app yet, so only the sound was kept."),
-                "model",
-                model,
-            ),
-            Self::Setup(SpeechError::Languages(model)) => fill(
-                tr(
-                    "{providerLabel} is not available for batch transcription with the selected languages. Choose languages it supports, or configure another speech-to-text provider.",
-                ),
-                "providerLabel",
-                model,
-            ),
+            Self::Setup(error) => setup_text(error),
             Self::Provider(reason) => {
                 let reason: String = reason.trim().chars().take(LONGEST_REASON).collect();
                 format!("{}: {reason}", tr("Transcription failed")).into()
@@ -156,8 +142,30 @@ impl Failure {
             Self::MuchLess => tr(
                 "The new transcription returned much less text. Your saved transcript and recording were kept. Try transcribing again.",
             ),
-            Self::Setup(SpeechError::Other(_)) | Self::Other(_) => tr("Transcription failed"),
+            Self::Other(_) => tr("Transcription failed"),
         })
+    }
+}
+
+/// Why nothing can be transcribed with the settings as they are.
+pub fn setup_text(error: &SpeechError) -> SharedString {
+    match error {
+        SpeechError::NotSetUp => {
+            tr("No transcription provider is set up, so only the sound was kept.")
+        }
+        SpeechError::NotHere(model) => fill(
+            tr("{model} doesn't run in this app yet, so only the sound was kept."),
+            "model",
+            model,
+        ),
+        SpeechError::Languages(model) => fill(
+            tr(
+                "{providerLabel} is not available for batch transcription with the selected languages. Choose languages it supports, or configure another speech-to-text provider.",
+            ),
+            "providerLabel",
+            model,
+        ),
+        SpeechError::Other(_) => tr("Transcription failed"),
     }
 }
 
@@ -278,10 +286,13 @@ impl Transcriber {
 }
 
 fn say_fallback(failed: &str, next: &str, cx: &mut Context<Transcriber>) {
+    cx.emit(TranscriberEvent::Fallback(fallback_text(failed, next)));
+}
+
+fn fallback_text(failed: &str, next: &str) -> SharedString {
     let text =
         tr("{failedLabel} could not transcribe this recording. Trying {fallbackLabel} instead.");
-    let text = fill(fill(text, "failedLabel", failed), "fallbackLabel", next);
-    cx.emit(TranscriberEvent::Fallback(text));
+    fill(fill(text, "failedLabel", failed), "fallbackLabel", next)
 }
 
 async fn transcribe(

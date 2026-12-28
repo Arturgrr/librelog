@@ -1,7 +1,9 @@
 use std::{collections::HashSet, sync::Arc};
 
 use anlg_db_core::Db;
-use anlg_dictation_core::{FuzzySensitivity, VocabularyEntry};
+use anlg_dictation_core::{
+    FuzzySensitivity, RankRequest, Replacement, VocabularyEntry, rank_terms,
+};
 use anlg_language::Language;
 use anlg_listener_core::{TranscriptionMode, actors::resolve_transcription_mode};
 use anlg_transcription_core::listener2::{BatchProvider, is_supported_languages_batch};
@@ -140,6 +142,7 @@ pub enum SpeechError {
 }
 
 /// How the settings say that the recording of a note is transcribed.
+#[derive(Clone)]
 pub struct Speech {
     pub model: SpeechModel,
     /// Takes over when the first one fails.
@@ -167,6 +170,16 @@ pub struct LiveSpeech {
     pub separate_voices: bool,
 }
 
+/// The model that writes a dictation while it is said.
+#[derive(Clone, Debug)]
+pub struct LiveModel {
+    /// As the settings call it.
+    pub provider: String,
+    pub model: SpeechModel,
+    /// It only follows the main one of the languages.
+    pub main_language_only: bool,
+}
+
 /// Nothing when the chosen model only transcribes a whole recording.
 pub async fn load_live_speech(
     db: &Db,
@@ -176,11 +189,7 @@ pub async fn load_live_speech(
     let settings = Arc::new(Settings::load(db).await?);
     let provider = settings.text("current_stt_provider");
     let name = settings.text("current_stt_model");
-    if RECORDINGS_ONLY.contains(&&*provider)
-        || RECORDINGS_ONLY_MODELS
-            .iter()
-            .any(|(from, models)| *from == provider && models.contains(&&*name))
-    {
+    if only_recordings(&provider, &name) {
         return Ok(None);
     }
     let (reader, from) = (settings.clone(), provider.clone());
@@ -203,6 +212,14 @@ pub async fn load_live_speech(
         noise_cleanup: settings.is_on("meeting_noise_cleanup"),
         separate_voices: settings.is_on("meeting_live_diarization"),
     }))
+}
+
+/// Whether the model can't transcribe live.
+fn only_recordings(provider: &str, model: &str) -> bool {
+    RECORDINGS_ONLY.contains(&provider)
+        || RECORDINGS_ONLY_MODELS
+            .iter()
+            .any(|(from, models)| *from == provider && models.contains(&model))
 }
 
 /// The model with the languages that it can follow live, and whether that is
@@ -282,22 +299,33 @@ pub(super) async fn dictation_speech(
     settings: &Arc<Settings>,
     keys: &Keys,
 ) -> Result<Speech, SpeechError> {
-    let chosen_language = dictation_language(settings).and_then(|code| code.parse().ok());
-    let guesses = chosen_language.is_none();
+    let (model, language) = (dictation_model(settings), dictation_language(settings));
+    speech_with(settings, keys, model, language).await
+}
+
+/// How a dictation is transcribed with a `model`, that hears the `language` or
+/// else the ones of the settings.
+pub(super) async fn speech_with(
+    settings: &Arc<Settings>,
+    keys: &Keys,
+    model: (String, String),
+    language: Option<String>,
+) -> Result<Speech, SpeechError> {
+    let language = language.and_then(|code| code.parse().ok());
+    let guesses = language.is_none();
     let (model, fallback) = find_models(
         settings,
         keys,
-        dictation_model(settings),
-        chosen_language.map_or_else(|| languages(settings), |language| vec![language]),
+        model,
+        language.map_or_else(|| languages(settings), |language| vec![language]),
         guesses,
     )
     .await?;
-    let strength = settings.text("personalization_dictionary_strength");
     Ok(Speech {
         model,
         fallback,
-        keywords: heard_terms(settings, &strength),
-        keyword_boost: chosen(&strength),
+        keywords: rank_terms(&heard_terms(settings)),
+        keyword_boost: chosen(&settings.text("personalization_dictionary_strength")),
         speakers: Some(1),
         noise_cleanup: false,
         vocabulary: Vec::new(),
@@ -305,16 +333,55 @@ pub(super) async fn dictation_speech(
     })
 }
 
-/// The terms of the Dictionary that the model is told, best first.
-fn heard_terms(settings: &Settings, strength: &str) -> Vec<String> {
-    let mut terms: Vec<_> = dictionary(settings)
-        .into_iter()
-        .rev()
-        .filter(|_| strength != "off")
-        .map(|entry| entry.term)
-        .collect();
-    terms.truncate(MOST_KEYWORDS);
+/// Dictation's model with the languages that it can write live, when it can.
+pub(super) fn live_dictation(settings: &Settings, speech: &Speech) -> Option<LiveModel> {
+    let (provider, model) = dictation_model(settings);
+    if only_recordings(&provider, &model) {
+        return None;
+    }
+    let language = dictation_language(settings).and_then(|code| code.parse().ok());
+    let languages = language.map_or_else(|| languages(settings), |language| vec![language]);
+    let (model, main_language_only) = follow(speech.model.clone(), languages, settings, &provider)?;
+    Some(LiveModel {
+        provider,
+        model,
+        main_language_only,
+    })
+}
+
+/// The terms of the Dictionary, to be ranked for a dictation.
+pub(super) fn ranked_terms(settings: &Settings) -> RankRequest {
+    let learns = settings.is_on("dictation_learning") && !settings.is_on("privacy_mode");
+    let weights = settings.text("dictation_term_weights");
+    RankRequest {
+        now_ms: chrono::Utc::now().timestamp_millis().max(0) as u64,
+        dictionary: dictionary(settings)
+            .into_iter()
+            .map(|entry| entry.term)
+            .collect(),
+        replacements: replacements(settings),
+        context_terms: Vec::new(),
+        weights: (learns && !weights.is_empty()).then_some(weights),
+        limit: None,
+    }
+}
+
+/// The ones that the model is told: none when the person turned that off.
+pub(super) fn heard_terms(settings: &Settings) -> RankRequest {
+    let mut terms = ranked_terms(settings);
+    if settings.text("personalization_dictionary_strength") == "off" {
+        terms.dictionary.clear();
+    }
     terms
+}
+
+pub(super) fn replacements(settings: &Settings) -> Vec<Replacement> {
+    settings
+        .list("personalization_dictionary_replacements")
+        .into_iter()
+        .filter_map(|entry| serde_json::from_value::<Replacement>(entry).ok())
+        .filter(|entry| !entry.from.trim().is_empty())
+        .collect()
 }
 
 /// The provider and the model that a setting names.
@@ -326,12 +393,25 @@ fn chosen_model(settings: &Settings, name: &str) -> (String, String) {
 }
 
 /// Dictation's own model, or else the one of the notes.
-fn dictation_model(settings: &Settings) -> (String, String) {
+pub(super) fn dictation_model(settings: &Settings) -> (String, String) {
     let own = chosen_model(settings, "dictation_stt");
-    if own.0.is_empty() || own.1.is_empty() {
-        return chosen_model(settings, "current_stt");
+    let used = if own.0.is_empty() || own.1.is_empty() {
+        chosen_model(settings, "current_stt")
+    } else {
+        own
+    };
+    // The current app switches the model for the app in front, and says which
+    // one to go back to.
+    let switch: Value =
+        serde_json::from_str(&settings.text("dictation_mode_restore")).unwrap_or_default();
+    let named = |of: &Value| {
+        let name = |key: &str| of[key].as_str().filter(|name| !name.is_empty());
+        Some((name("provider")?.to_owned(), name("model")?.to_owned()))
+    };
+    match (named(&switch["applied"]), named(&switch["to"])) {
+        (Some(applied), Some(own)) if applied == used => own,
+        _ => used,
     }
-    own
 }
 
 /// The one language that dictation was told to expect: that of the preset it
@@ -477,7 +557,7 @@ fn on_device(provider: &BatchProvider) -> bool {
 }
 
 /// Whether the person chose to let the model find out the language, and it can.
-fn leaves_language(settings: &Settings, provider: &str, on_device: bool) -> bool {
+pub(super) fn leaves_language(settings: &Settings, provider: &str, on_device: bool) -> bool {
     (on_device || LANGUAGE_FINDERS.contains(&provider)) && settings.is_on("spoken_language_auto")
 }
 
@@ -534,7 +614,7 @@ fn reach(
 }
 
 /// The main language and the spoken ones, each once.
-fn languages(settings: &Settings) -> Vec<Language> {
+pub(super) fn languages(settings: &Settings) -> Vec<Language> {
     let mut seen = HashSet::new();
     let spoken = settings.list("spoken_languages").into_iter();
     std::iter::once(Value::from(settings.text("ai_language")))

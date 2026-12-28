@@ -88,6 +88,10 @@ pub struct TextModel {
 }
 
 impl TextModel {
+    pub fn runs_here(&self) -> bool {
+        runs_here(&self.model.provider, &self.model.model, &self.model.address)
+    }
+
     /// The size of a long answer. Only Anthropic has to be told one.
     pub fn answer_limit(&self) -> Option<u32> {
         let needed = self.model.protocol == Protocol::Anthropic;
@@ -141,6 +145,43 @@ pub async fn load_writers(db: &Db, keys: &Keys) -> Result<Writers, ModelError> {
     })
     .await
     .context("look for the model")?
+}
+
+/// The models that work on dictations: the one that cleans them up, which can be
+/// their own, and the chosen one, which does what the person asks for.
+#[derive(Clone, Default)]
+pub struct DictationWriters {
+    pub cleanup: Option<TextModel>,
+    pub main: Option<TextModel>,
+    pub http: reqwest::Client,
+}
+
+impl DictationWriters {
+    pub(super) fn find(settings: &Settings, keys: &Keys) -> anyhow::Result<Self> {
+        if settings.is_on("intelligence_disabled") {
+            return Ok(Self::default());
+        }
+        let find = |name: &str, effort| {
+            let choice = (
+                settings.text(&format!("{name}_provider")),
+                settings.text(&format!("{name}_model")),
+            );
+            reach(settings, keys, &choice, effort)
+                .inspect_err(|error| tracing::debug!(%error, name, "no model for dictations"))
+                .ok()
+        };
+        let main = find(
+            "current_llm",
+            chosen(&settings.text("current_llm_reasoning_effort")),
+        );
+        // A short rewrite, which the chosen effort would only make slower.
+        let cleanup = find("dictation_cleanup", None).or_else(|| main.clone());
+        Ok(Self {
+            http: client(settings, [&main, &cleanup].into_iter().flatten())?,
+            cleanup,
+            main,
+        })
+    }
 }
 
 /// Whether there is a model to write with, without asking for its key.
